@@ -1,10 +1,9 @@
-import { z } from "zod";
-
 import type { PluginIdentity } from "@repo/contract/plugin/manifest-schema";
 import type { PluginCategory } from "@repo/contract/plugin/plugin-schema";
 import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
 import { CONTRIBUTION_KINDS, localIdSchema, pluginIdSchema } from "@repo/contract/plugin/type-id";
 import type { ContributionWhen } from "@repo/contract/plugin/when";
+import { z } from "zod";
 
 import type { DataSourceTypeContribution } from "./contributions/data-source-types";
 import type { PanelContribution } from "./contributions/panels";

@@ -4,25 +4,25 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
-import { nameKey } from "@repo/contract/workspace/display-name";
 import type { MemberRole } from "@repo/contract/member/member-schema";
+import { nameKey } from "@repo/contract/workspace/display-name";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
 
+import { listObjects } from "../object/objects";
+import { listRecords } from "../record/records";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture, heldViewSql, holdReads } from "../testing/connected-source";
-import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { routerClientFor } from "../testing/router-client";
 import { backendOf, waiterOn } from "../testing/row-locks";
+import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
 import { timed, until } from "../testing/timing";
 import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
 import { disconnectDataSource, updateConnection, updateDataSource } from "./data-sources";
-import { listObjects } from "../object/objects";
-import { listRecords } from "../record/records";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);

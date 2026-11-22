@@ -1,11 +1,13 @@
-import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
+import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/test/client-render";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 
 import { RecordKeyForm } from "./record-key-form";

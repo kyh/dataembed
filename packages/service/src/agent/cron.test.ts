@@ -11,17 +11,17 @@ import { agentSessions, approvals, threadEvents } from "@repo/db/drizzle-schema"
 import { z } from "zod";
 
 import { sealSecret } from "../crypto/secret-box";
+import { startJob } from "../job/jobs";
 import { agentSessionRow, createAgentSession, fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
 import { replyLines } from "../testing/fake-agent-platform";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
+import { archiveThreadEvents } from "../thread/thread-archive";
 import { JOB_SILENT_MS, runAgentCron, serveAgentCron, STRANDED_START_MS } from "./cron";
-import { startJob } from "../job/jobs";
 import { retireAgentSessions } from "./retire";
 import type { AgentRuntime } from "./runtime";
-import { archiveThreadEvents } from "../thread/thread-archive";
 
 const CRON_SECRET = "cron-test-secret";
 const DAY_MS = 24 * 60 * 60 * 1000;

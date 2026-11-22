@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 
+import { ORPCError } from "@orpc/server";
 import type { Access } from "@repo/contract/access";
 import { isIrreversible } from "@repo/contract/access";
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
@@ -13,22 +14,21 @@ import {
 import type { AllowanceAgent } from "@repo/contract/allowance/allowance-schema";
 import type { PendingApprovalData } from "@repo/contract/approval/approval-schema";
 import { APPROVAL_TTL_MS, PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
+import { procedureNameOf } from "@repo/contract/procedure-path";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
 import { canonicalJson } from "@repo/contract/value/value-text";
-import { procedureNameOf } from "@repo/contract/procedure-path";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { approvals } from "@repo/db/drizzle-schema";
 import type { Sealed } from "@repo/db/sealed";
-import { ORPCError } from "@orpc/server";
 
+import { allowanceFor } from "../allowance/allowances";
 import { sealSecret } from "../crypto/secret-box";
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
 import { isCredential } from "../orpc-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { AGENT_ACTOR_NAMES, credentialWorkspace } from "../workspace/workspace-context";
-import { allowanceFor } from "../allowance/allowances";
 import { affectedRecordsOf, outcomeOf } from "./approval-describers";
 
 let toolsByAccess: ReadonlyMap<Access, AgentToolInfo> | null = null;

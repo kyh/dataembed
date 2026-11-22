@@ -1,5 +1,3 @@
-import type { z } from "zod";
-
 import type {
   AccessMode,
   ConnectDataSourceInput,
@@ -17,6 +15,7 @@ import type {
   PostgresConnection,
   PostgresSslMode,
 } from "@repo/contract/data-source/postgres-connection";
+import type { z } from "zod";
 
 export interface ConnectionDraft {
   accessMode: AccessMode;

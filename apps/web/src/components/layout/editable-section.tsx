@@ -1,8 +1,15 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import type { ComponentType, ReactNode } from "react";
-import { EllipsisIcon, GripVerticalIcon } from "lucide-react";
+import type {
+  LayoutContributionSummary,
+  LayoutDoc,
+  LayoutOp,
+  ResolvedSection,
+} from "@repo/contract/layout/layout-schema";
+import type { AdditiveSlotId } from "@repo/contract/plugin/slots";
+import { isAdditiveSlot, SLOTS, slotsOf } from "@repo/contract/plugin/slots";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import type { HostPanelOptionsFormProps } from "@repo/plugin-sdk/contributions/panels";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -15,17 +22,10 @@ import {
 import { Icon } from "@repo/ui/components/icon";
 import { SortableItem, SortableItemHandle } from "@repo/ui/components/sortable";
 import { cn } from "cn";
+import { EllipsisIcon, GripVerticalIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
+import type { ComponentType, ReactNode } from "react";
 
-import type {
-  LayoutContributionSummary,
-  LayoutDoc,
-  LayoutOp,
-  ResolvedSection,
-} from "@repo/contract/layout/layout-schema";
-import type { JsonObject } from "@repo/contract/value/value-schema";
-import type { AdditiveSlotId } from "@repo/contract/plugin/slots";
-import { isAdditiveSlot, slotsOf, SLOTS } from "@repo/contract/plugin/slots";
-import type { HostPanelOptionsFormProps } from "@repo/plugin-sdk/contributions/panels";
 import { parseObjectSchema } from "@/components/forms/json-schema";
 import { appRegistry } from "@/plugin-host/registry";
 

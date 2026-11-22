@@ -1,8 +1,8 @@
-import type { JsonObject } from "../value/value-schema";
 import type { Audience, LayerSource } from "../layer/layer-schema";
 import { AUDIENCES } from "../layer/layer-schema";
 import type { LayoutSurface, SlotId } from "../plugin/slots";
 import { isAdditiveSlot, SLOTS, slotsOf } from "../plugin/slots";
+import type { JsonObject } from "../value/value-schema";
 import type {
   LayoutContributionSummary,
   LayoutDiagnostic,

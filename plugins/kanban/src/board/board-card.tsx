@@ -1,7 +1,10 @@
 "use client";
 
-import { memo, useEffect, useRef } from "react";
-import { EllipsisIcon } from "lucide-react";
+import type { Field } from "@repo/contract/field/field-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
+import { recordHref } from "@repo/contract/workspace/workspace-paths";
+import { FieldValue, RecordLink, useHost } from "@repo/plugin-sdk/app";
+import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,12 +15,8 @@ import {
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
 import { KanbanItem, KanbanItemHandle } from "@repo/ui/components/kanban";
-
-import type { CrmRecord } from "@repo/contract/record/record-schema";
-import type { Field } from "@repo/contract/field/field-schema";
-import { recordHref } from "@repo/contract/workspace/workspace-paths";
-import { FieldValue, RecordLink, useHost } from "@repo/plugin-sdk/app";
-import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
+import { EllipsisIcon } from "lucide-react";
+import { memo, useEffect, useRef } from "react";
 
 import type { BoardColumn } from "./columns";
 import { columnKeyOf } from "./columns";

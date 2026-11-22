@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { fieldRef } from "@repo/contract/field/field-ref";
-import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { Layout, LayoutContributionSummary } from "@repo/contract/layout/layout-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
 import { presentLayout } from "./layouts";

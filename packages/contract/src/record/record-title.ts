@@ -1,6 +1,6 @@
 import type { Field } from "../field/field-schema";
-import type { JsonValue } from "../value/value-schema";
 import type { CrmObject } from "../object/object-schema";
+import type { JsonValue } from "../value/value-schema";
 
 export const recordTitle = (
   object: CrmObject,

@@ -1,7 +1,5 @@
 "use client";
 
-import { ItemSelect } from "@repo/ui/components/item-select";
-
 import type { chartOptions, ChartOptions } from "@repo/bundled-plugins/core-views";
 import { CHART_GROUP_TYPES, CHART_MEASURE_TYPES } from "@repo/bundled-plugins/core-views";
 import type { Field } from "@repo/contract/field/field-schema";
@@ -16,6 +14,7 @@ import {
 import type { ChartKind } from "@repo/contract/record/aggregate-series";
 import { CHART_KINDS } from "@repo/contract/record/aggregate-series";
 import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
+import { ItemSelect } from "@repo/ui/components/item-select";
 
 import { AggregateChart } from "./aggregate-chart";
 

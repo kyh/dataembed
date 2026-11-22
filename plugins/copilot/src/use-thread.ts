@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useReducer, useRef } from "react";
-import { useMutation } from "@tanstack/react-query";
 import { consumeAsyncIterator } from "@orpc/client";
-
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { useHost } from "@repo/plugin-sdk/app";
+import { useMutation } from "@tanstack/react-query";
+import { useEffect, useReducer, useRef } from "react";
 
 import { followFinishedCalls } from "./copilot-writes";
 import { sendLifecycle, threadReducer, threadStartedWith } from "./thread-state";

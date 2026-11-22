@@ -3,19 +3,19 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import { createRouterClient } from "@orpc/server";
 import type { Scope } from "@repo/contract/access";
 import { db } from "@repo/db/drizzle-client";
-import { createRouterClient } from "@orpc/server";
 
 import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { until } from "../testing/timing";
 import { fakeSession } from "../testing/session";
+import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
-  connectSalesSample,
   closeTestPools,
+  connectSalesSample,
   createTestWorkspace,
   insertTestKey,
 } from "../testing/workspace.fixture";

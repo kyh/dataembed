@@ -1,6 +1,5 @@
-import { Icon } from "@repo/ui/components/icon";
-
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { Icon } from "@repo/ui/components/icon";
 
 /** The record's title and its object, above the record sidebar's sections. */
 export const RecordTitleCard = ({ object, title }: { object: CrmObject; title: string }) => (

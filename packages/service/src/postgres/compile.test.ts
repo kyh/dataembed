@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { ListQuery, ObjectBinding, SourceCondition, SourceFilter } from "./source";
 import {
   compileCappedCount,
   compileDelete,
   compileGetMany,
-  compileKeyCheck,
   compileInsert,
   compileInsertBatch,
+  compileKeyCheck,
   compileList,
   compileLockMatches,
   compileMatchIds,
@@ -26,6 +25,7 @@ import {
   recordMembership,
 } from "./compile-filter";
 import { encodeCursor } from "./cursor";
+import type { ListQuery, ObjectBinding, SourceCondition, SourceFilter } from "./source";
 import { arrayLiteral, createParamList, escapeLike, quoteIdent } from "./sql";
 
 const deals: ObjectBinding = {

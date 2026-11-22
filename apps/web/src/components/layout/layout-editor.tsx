@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, use, useEffect, useEffectEvent, useState } from "react";
-import type { ReactNode } from "react";
-import { ChevronDownIcon, Undo2Icon, UsersIcon } from "lucide-react";
-import { useMutation, useMutationState, useSuspenseQuery } from "@tanstack/react-query";
+import type { Layout, LayoutOp, LayoutTarget } from "@repo/contract/layout/layout-schema";
+import { placesSection, updateLayoutInput } from "@repo/contract/layout/layout-schema";
+import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
+import { SLOTS } from "@repo/contract/plugin/slots";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -12,12 +13,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
+import type { MoveFocus } from "@repo/ui/lib/move-focus";
+import { createMoveFocus } from "@repo/ui/lib/move-focus";
+import { useMutation, useMutationState, useSuspenseQuery } from "@tanstack/react-query";
+import { ChevronDownIcon, Undo2Icon, UsersIcon } from "lucide-react";
+import { createContext, use, useEffect, useEffectEvent, useState } from "react";
+import type { ReactNode } from "react";
 
-import type { Layout, LayoutOp, LayoutTarget } from "@repo/contract/layout/layout-schema";
-import { placesSection, updateLayoutInput } from "@repo/contract/layout/layout-schema";
-import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
-import { SLOTS } from "@repo/contract/plugin/slots";
-import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
@@ -25,8 +27,6 @@ import { orpc } from "@/orpc/client";
 import type { EditBlock, EditMode } from "./edit-mode";
 import { ownsEditMode, useEditMode } from "./edit-mode";
 import { previewLayout, titleIn } from "./layout-preview";
-import type { MoveFocus } from "@repo/ui/lib/move-focus";
-import { createMoveFocus } from "@repo/ui/lib/move-focus";
 
 export const useLayout = (target: LayoutTarget) => {
   const workspace = useWorkspaceSlug();

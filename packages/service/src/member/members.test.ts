@@ -11,14 +11,16 @@ import { db } from "@repo/db/drizzle-client";
 import { invitations, members, users, workspaces } from "@repo/db/drizzle-schema-auth";
 import postgres from "postgres";
 
+import { connectDataSource } from "../data-source/data-sources";
+import { listRecords } from "../record/records";
 import { heldViewSql, holdReads } from "../testing/connected-source";
-import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
 import { timed, until } from "../testing/timing";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   closeTestPools,
   createTestWorkspace,
@@ -26,8 +28,6 @@ import {
   testKeyWorkspace,
 } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
-import { connectDataSource } from "../data-source/data-sources";
-import { listRecords } from "../record/records";
 import type { Roster } from "./member-rules";
 import { actionsOn, credentialRefusals } from "./member-rules";
 import {

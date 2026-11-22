@@ -1,6 +1,6 @@
+import { sqlHref } from "@repo/contract/workspace/workspace-paths";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { sqlHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
 import { HydrateClient, orpc, prefetch } from "@/orpc/server";

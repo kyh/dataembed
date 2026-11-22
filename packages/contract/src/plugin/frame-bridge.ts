@@ -2,11 +2,11 @@ import { z } from "zod";
 
 import type { Access, Scope } from "../access";
 import { objectRefSchema } from "../object/object-ref";
-import { recordIdSchema } from "../record/record-ref";
-import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema";
 import type { ProcedurePath } from "../procedure-path";
 import { procedureNameSchema, procedurePathOf } from "../procedure-path";
+import { recordIdSchema } from "../record/record-ref";
 import { utf8Length } from "../text";
+import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema";
 
 export const FRAME_HTML_MAX_BYTES = 256 * 1024;
 const MAX_FRAME_CALLS = 20;

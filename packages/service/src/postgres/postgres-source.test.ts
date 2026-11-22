@@ -8,13 +8,19 @@ import type { SortDirection } from "@repo/contract/filter/filter-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import postgres from "postgres";
 
-import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
+import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database";
 import { until } from "../testing/timing";
+import { causesOf } from "./driver-error";
 import { DataSourceError } from "./errors";
 import type { SourceHandle } from "./handle";
+import { createSourceHandle } from "./open";
+import { operationsOf } from "./operation";
+import type { SourceConnection } from "./pool-cache";
+import { closeSourcePools, evictSourcePool, getSourcePool } from "./pool-cache";
+import { createPostgresReader } from "./reader";
 import type {
   CountQuery,
   IntrospectedTableDetail,
@@ -22,12 +28,6 @@ import type {
   ObjectBinding,
   SourceCondition,
 } from "./source";
-import { causesOf } from "./driver-error";
-import { createSourceHandle } from "./open";
-import { operationsOf } from "./operation";
-import type { SourceConnection } from "./pool-cache";
-import { closeSourcePools, evictSourcePool, getSourcePool } from "./pool-cache";
-import { createPostgresReader } from "./reader";
 import type { Transaction } from "./transaction";
 import { runTransaction } from "./transaction";
 import { bindColumn } from "./type-map";

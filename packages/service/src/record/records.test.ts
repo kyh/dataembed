@@ -4,11 +4,15 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { FilterGroup } from "@repo/contract/filter/filter-schema";
-import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 
+import { addNote } from "../activity/activity";
+import { getObject } from "../object/objects";
+import { createPluginApis } from "../plugin/plugin-apis";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
+import { createRecord, fieldId, recordTimeline } from "../testing/records";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   addSalesColumn,
@@ -18,11 +22,8 @@ import {
   createTestWorkspace,
   testKeyWorkspace,
 } from "../testing/workspace.fixture";
-import { pluginWorkspace } from "../workspace/workspace-context";
-import { addNote } from "../activity/activity";
-import { getObject } from "../object/objects";
-import { createPluginApis } from "../plugin/plugin-apis";
 import { createView, deleteView, saveViewForEveryone } from "../view/views";
+import { pluginWorkspace } from "../workspace/workspace-context";
 import {
   addRecordNote,
   deleteRecords,
@@ -32,7 +33,6 @@ import {
   searchRecords,
   updateRecords,
 } from "./records";
-import { fieldId, createRecord, recordTimeline } from "../testing/records";
 
 describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;

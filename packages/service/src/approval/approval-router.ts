@@ -1,3 +1,4 @@
+import { os, requireWorkspace } from "../orpc";
 import {
   approveApproval,
   countPendingApprovals,
@@ -5,7 +6,6 @@ import {
   listApprovals,
   rejectApproval,
 } from "./approvals";
-import { os, requireWorkspace } from "../orpc";
 
 const inWorkspace = os.approvals.use(requireWorkspace);
 

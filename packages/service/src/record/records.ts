@@ -5,8 +5,6 @@ import type { RecordChange } from "@repo/contract/activity/activity-schema";
 import type { FilterVariant } from "@repo/contract/field/field-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/filter/filter-schema";
-import type { JsonValue, Provenance } from "@repo/contract/value/value-schema";
-import { sameJson, valueText } from "@repo/contract/value/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
 import {
@@ -21,36 +19,23 @@ import type {
   ReferenceLabels,
   RelatedRecords,
 } from "@repo/contract/record/record-schema";
+import type { JsonValue, Provenance } from "@repo/contract/value/value-schema";
+import { sameJson, valueText } from "@repo/contract/value/value-text";
 import { and, asc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { fields as fieldTable, objects } from "@repo/db/drizzle-schema";
 
-import { DataSourceError } from "../postgres/errors";
-import type { SourceHandle } from "../postgres/handle";
-import { isDatabaseUnavailable } from "../postgres/driver-error";
-import type { UpdatedRows } from "../postgres/writer";
-import { assertWritableRecordId, decodeRecordId } from "../postgres/record-id";
-import type {
-  ListQuery,
-  MatchedId,
-  ObjectBinding,
-  SourceFilter,
-  SourceRow,
-} from "../postgres/source";
-import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { NewRecordActivity } from "../activity/activity-log";
 import { insertActivityRow, logActivity } from "../activity/activity-log";
-import type { WriteMode } from "../object/capabilities";
-import { assertCan, isSortable, valueWriteRefusal } from "../object/capabilities";
 import { assertTablePresent, liveColumnOf, resyncAfterRefusal } from "../data-source/drift";
-import type { FieldRow } from "../field/field-dto";
-import type { ObjectRow } from "../object/object-dto";
-import { toField } from "../field/field-dto";
-import { toCrmObject } from "../object/object-dto";
+import { openSource } from "../data-source/source-handle";
 import type { ColumnField } from "../errors";
 import { badRequest, badValue, databaseUnavailable, notFound, toClientError } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { toField } from "../field/field-dto";
 import { parseFieldValue, registeredFieldType } from "../field/field-types";
-import { assertConditionAllowed } from "./filter-operators";
+import type { WriteMode } from "../object/capabilities";
+import { assertCan, isSortable, valueWriteRefusal } from "../object/capabilities";
 import type { ObjectSchemaRows } from "../object/metadata";
 import {
   bindingOf,
@@ -61,11 +46,26 @@ import {
   resolveKeyedFields,
   sameColumns,
 } from "../object/metadata";
+import type { ObjectRow } from "../object/object-dto";
+import { toCrmObject } from "../object/object-dto";
 import { requireKey } from "../object/object-key";
 import { listObjects } from "../object/objects";
-import { openSource } from "../data-source/source-handle";
-import { toStorableJson, toStorableProvenance } from "./storable-text";
+import { isDatabaseUnavailable } from "../postgres/driver-error";
+import { DataSourceError } from "../postgres/errors";
+import type { SourceHandle } from "../postgres/handle";
+import { assertWritableRecordId, decodeRecordId } from "../postgres/record-id";
+import type {
+  ListQuery,
+  MatchedId,
+  ObjectBinding,
+  SourceFilter,
+  SourceRow,
+} from "../postgres/source";
+import type { UpdatedRows } from "../postgres/writer";
 import { viewConfigFor } from "../view/views";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
+import { assertConditionAllowed } from "./filter-operators";
+import { toStorableJson, toStorableProvenance } from "./storable-text";
 import type { WriteLogEntry } from "./write-failures";
 import { logWriteFailure, objectLogName } from "./write-failures";
 

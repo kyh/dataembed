@@ -1,9 +1,9 @@
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
 import { ownSlugOf } from "../workspace/resolve-workspace";
 import { credentialWorkspace } from "../workspace/workspace-context";
-import { MAX_READ_RESULT_CHARS } from "./compact";
 import type { AgentCallOutcome } from "./call-outcome";
 import { invalidInputMessage, outcomeOfError } from "./call-outcome";
+import { MAX_READ_RESULT_CHARS } from "./compact";
 import type { AgentTool, AgentToolInput } from "./registry";
 
 const linksFor = async (principal: CredentialPrincipal, origin: string) => ({

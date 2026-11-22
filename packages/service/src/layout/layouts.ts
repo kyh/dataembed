@@ -1,5 +1,4 @@
 import { resolveFieldRefs, sanitizeFieldRefs } from "@repo/contract/field/field-ref";
-import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type {
   Audience,
   LayerEntries,
@@ -28,8 +27,16 @@ import type { LayoutSurface } from "@repo/contract/plugin/slots";
 import { slotsOf } from "@repo/contract/plugin/slots";
 import type { WhenFacts } from "@repo/contract/plugin/when";
 import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { db } from "@repo/db/drizzle-client";
 
+import { badRequest, firstIssueText } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { fieldRefRefusal } from "../field/field-refs";
+import { readLayers, writeLayers } from "../layer/layers";
+import { loadFieldRows, requireObjectRow } from "../object/metadata";
+import type { ObjectRow } from "../object/object-dto";
+import { requireKey } from "../object/object-key";
 import type { PluginAvailability } from "../plugin/availability";
 import { loadPluginAvailability } from "../plugin/availability";
 import type { PluginRegistry, RegisteredPanel } from "../plugin/registry";
@@ -37,13 +44,6 @@ import { registryOf } from "../plugin/registry";
 import type { ResolvedWorkspacePlugin } from "../plugin/workspace-plugins";
 import { resolveWorkspacePlugins } from "../plugin/workspace-plugins";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { fieldRefRefusal } from "../field/field-refs";
-import type { FieldRow } from "../field/field-dto";
-import type { ObjectRow } from "../object/object-dto";
-import { badRequest, firstIssueText } from "../errors";
-import { readLayers, writeLayers } from "../layer/layers";
-import { loadFieldRows, requireObjectRow } from "../object/metadata";
-import { requireKey } from "../object/object-key";
 
 interface LayoutOptions {
   registry?: PluginRegistry;

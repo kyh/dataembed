@@ -4,33 +4,33 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import { call, getRouter, ORPCError, Procedure } from "@orpc/server";
 import { getAccess, isIrreversible } from "@repo/contract/access";
-import { agentCatalog, WRITE_ONLY_MASK } from "@repo/contract/agent-catalog";
 import type { CredentialKind } from "@repo/contract/access";
+import { agentCatalog, WRITE_ONLY_MASK } from "@repo/contract/agent-catalog";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import { APPROVAL_STATUSES, hasRun } from "@repo/contract/approval/approval-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { approvals } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
-import { call, getRouter, ORPCError, Procedure } from "@orpc/server";
 
 import { authenticateApiKey } from "../api-key/api-key-auth";
 import { createApiKey, revokeApiKey } from "../api-key/api-keys";
-import { featureRouters } from "../feature-routers";
-import type { ORPCContext, RequestPrincipal } from "../orpc-context";
-import { getObject } from "../object/objects";
-import { appRouter } from "../root-router";
 import { sealSecret } from "../crypto/secret-box";
-import { checkNameOf, violatesCheck } from "../testing/errors";
+import { featureRouters } from "../feature-routers";
+import { getObject } from "../object/objects";
+import type { ORPCContext, RequestPrincipal } from "../orpc-context";
+import { appRouter } from "../root-router";
 import { agentPrincipal } from "../testing/agent-sessions";
-import { connectTestApp } from "../testing/connected-apps";
 import { approvedRun, failureOf, heldAs } from "../testing/approvals";
-import { sourceConnection } from "../testing/source-database";
+import { connectTestApp } from "../testing/connected-apps";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { fieldId, createRecord } from "../testing/records";
+import { checkNameOf, violatesCheck } from "../testing/errors";
+import { createRecord, fieldId } from "../testing/records";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
+import { sourceConnection } from "../testing/source-database";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   addMember,

@@ -1,7 +1,17 @@
 "use client";
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- the column resizer is a splitter (role="separator" with a value), not a thematic break (<hr>) */
 
+import { MAX_SORTS } from "@repo/contract/filter/filter-schema";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@repo/ui/components/dropdown-menu";
 import type { Column, Header, RowData, Table } from "@tanstack/react-table";
+import { cn } from "cn";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -13,17 +23,6 @@ import {
   XIcon,
 } from "lucide-react";
 import * as React from "react";
-
-import { MAX_SORTS } from "@repo/contract/filter/filter-schema";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@repo/ui/components/dropdown-menu";
-import { cn } from "cn";
 
 import { getBadgeListWidth } from "../../lib/badge-overflow";
 import {

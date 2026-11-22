@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
 import { createAtom, useSelector } from "@tanstack/react-store";
+import { useEffect, useId, useState } from "react";
 
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 

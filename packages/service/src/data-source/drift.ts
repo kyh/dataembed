@@ -1,14 +1,14 @@
-import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import { refusalReasonOf } from "@repo/contract/error-data";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
 
-import { DataSourceError } from "../postgres/errors";
-import { tableGoneMessage, tableName } from "../object/capabilities";
-import type { FieldRow } from "../field/field-dto";
-import type { ObjectRow } from "../object/object-dto";
 import { tableChanged } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { tableGoneMessage, tableName } from "../object/capabilities";
+import type { ObjectRow } from "../object/object-dto";
+import { DataSourceError } from "../postgres/errors";
 import { syncSoon } from "./table-sync";
 
 /** Every record operation passes here, through `openObject`, before its source is opened. */

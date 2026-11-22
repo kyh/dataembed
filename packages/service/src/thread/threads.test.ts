@@ -9,6 +9,10 @@ import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 
+import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability";
+import { THREAD_BUDGET_CENTS } from "../agent/budgets";
+import { sessionContext } from "../agent/eve-agent";
+import type { AgentRuntime } from "../agent/runtime";
 import { authenticateApiKey } from "../api-key/api-key-auth";
 import { setPluginEnabled } from "../plugin/plugins";
 import { agentSessionRow, fakeEveRuntime } from "../testing/agent-sessions";
@@ -26,10 +30,7 @@ import {
   insertTestKey,
 } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
-import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability";
-import { THREAD_BUDGET_CENTS } from "../agent/budgets";
-import { sessionContext } from "../agent/eve-agent";
-import type { AgentRuntime } from "../agent/runtime";
+import { threadHistory } from "./thread-archive";
 import {
   deleteThread,
   getThread,
@@ -39,7 +40,6 @@ import {
   startThread,
   THREAD_OUT_OF_BUDGET,
 } from "./threads";
-import { threadHistory } from "./thread-archive";
 
 const codeOf = async (work: Promise<unknown>) => {
   try {

@@ -1,13 +1,12 @@
 "use client";
 
-import { ArrowRightIcon } from "lucide-react";
-import { Icon } from "@repo/ui/components/icon";
-
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
 import { countLabel, pluralNoun } from "@repo/contract/text";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { Link, useHost, useObjects } from "@repo/plugin-sdk/app";
+import { Icon } from "@repo/ui/components/icon";
+import { ArrowRightIcon } from "lucide-react";
 
 const objectSubtitle = (object: CrmObject) =>
   object.approxRecords === null

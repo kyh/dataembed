@@ -1,6 +1,6 @@
+import { NEW_WORKSPACE_PATH } from "@repo/contract/workspace/workspace-paths";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { NEW_WORKSPACE_PATH } from "@repo/contract/workspace/workspace-paths";
 
 import { requireUser } from "@/auth/require-user";
 

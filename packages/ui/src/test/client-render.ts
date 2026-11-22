@@ -2,6 +2,7 @@ import "./browser";
 
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
+
 import { act } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";

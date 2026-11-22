@@ -1,20 +1,20 @@
 "use client";
 
-import NextLink from "next/link";
-import { Maximize2Icon, PlusIcon } from "lucide-react";
-import type { ColumnDef } from "@tanstack/react-table";
-import { Button } from "@repo/ui/components/button";
-import { iconComponent } from "@repo/ui/components/icon";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
-
 import type { Field } from "@repo/contract/field/field-schema";
-import type { JsonValue } from "@repo/contract/value/value-schema";
-import type { CrmRecord } from "@repo/contract/record/record-schema";
-import { valueText } from "@repo/contract/value/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { valueText } from "@repo/contract/value/value-text";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { getDataGridSelectColumn } from "@repo/datagrid/components/data-grid/data-grid-select-column";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
+import { Button } from "@repo/ui/components/button";
+import { iconComponent } from "@repo/ui/components/icon";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Maximize2Icon, PlusIcon } from "lucide-react";
+import NextLink from "next/link";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { appRegistry } from "@/plugin-host/registry";
 

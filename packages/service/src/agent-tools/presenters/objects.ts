@@ -1,14 +1,14 @@
-import type { JsonObject } from "@repo/contract/value/value-schema";
+import { call } from "@orpc/server";
 import {
   allowedWritesOf,
   objectRefInput,
   writeRefusalOf,
 } from "@repo/contract/object/object-schema";
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
-import { call } from "@orpc/server";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 
-import { describeField } from "../../workspace/describe";
 import { appRouter } from "../../root-router";
+import { describeField } from "../../workspace/describe";
 import { objectSlugs } from "../object-index";
 import type { PresenterLinks, Presenters } from "./presenter";
 import { NO_INPUT, presenter, toJson } from "./presenter";

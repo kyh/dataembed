@@ -1,7 +1,7 @@
+import { recordTitle } from "@repo/contract/record/record-title";
+import { valueText } from "@repo/contract/value/value-text";
 import { Suspense } from "react";
 
-import { valueText } from "@repo/contract/value/value-text";
-import { recordTitle } from "@repo/contract/record/record-title";
 import { RecordBodySkeleton } from "@/app/(app)/[workspace]/_components/record-body";
 import { RecordRoute } from "@/app/(app)/[workspace]/_components/record-route";
 import { titleFromRead } from "@/lib/page-metadata";

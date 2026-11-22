@@ -1,10 +1,9 @@
-import { z } from "zod";
-
 import {
   collapseDisplayText,
   WORKSPACE_NAME_MAX_LENGTH,
   workspaceNameProblem,
 } from "@repo/contract/workspace/display-name";
+import { z } from "zod";
 
 const WORKSPACE_NAME_TOO_LONG = `Use at most ${WORKSPACE_NAME_MAX_LENGTH} characters.`;
 

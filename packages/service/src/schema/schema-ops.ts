@@ -1,6 +1,6 @@
+import { ACCESS_MODE_LABELS, canChangeSchema } from "@repo/contract/data-source/data-source-schema";
 import type { FieldConfig } from "@repo/contract/field/field-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
-import { ACCESS_MODE_LABELS, canChangeSchema } from "@repo/contract/data-source/data-source-schema";
 import type {
   ChangeSchemaInput,
   NewColumn,
@@ -11,20 +11,13 @@ import { humanize, singularNoun } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { fields as fieldTable, objects, views } from "@repo/db/drizzle-schema";
 import type { DbExecutor } from "@repo/db/drizzle-client";
+import { fields as fieldTable, objects, views } from "@repo/db/drizzle-schema";
 
-import type { DdlColumn, DdlTable } from "../postgres/ddl";
-import { addColumnsStatements, createTableStatements, isKeySourceType } from "../postgres/ddl";
-import type { SqlQuery } from "../postgres/sql";
-import type { WorkspaceContext } from "../workspace/workspace-context";
 import { logBestEffort } from "../activity/activity-log";
-import { columnsRefusalOf, tableGoneMessage } from "../object/capabilities";
-import type { FieldRow } from "../field/field-dto";
 import type { DataSourceRow } from "../data-source/data-source-dto";
-import type { ObjectRow } from "../object/object-dto";
-import { toField } from "../field/field-dto";
-import { toCrmObject } from "../object/object-dto";
+import { openSource } from "../data-source/source-handle";
+import { syncAfterResponse, syncRecorded } from "../data-source/table-sync";
 import {
   badRequest,
   conflict,
@@ -33,13 +26,20 @@ import {
   schemaRan,
   tableChanged,
 } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { toField } from "../field/field-dto";
 import type { RegisteredFieldType } from "../field/field-types";
 import { parseFieldConfig, registeredFieldType } from "../field/field-types";
+import { fieldLabelTaken, objectNameTaken, storableLabel } from "../names";
+import { columnsRefusalOf, tableGoneMessage } from "../object/capabilities";
 import { loadFieldRows, loadObjectSchema, requireDataSourceRef } from "../object/metadata";
 import { fieldLabelColumns, objectNameColumns } from "../object/metadata-store";
-import { fieldLabelTaken, objectNameTaken, storableLabel } from "../names";
-import { openSource } from "../data-source/source-handle";
-import { syncAfterResponse, syncRecorded } from "../data-source/table-sync";
+import type { ObjectRow } from "../object/object-dto";
+import { toCrmObject } from "../object/object-dto";
+import type { DdlColumn, DdlTable } from "../postgres/ddl";
+import { addColumnsStatements, createTableStatements, isKeySourceType } from "../postgres/ddl";
+import type { SqlQuery } from "../postgres/sql";
+import type { WorkspaceContext } from "../workspace/workspace-context";
 
 interface PlannedColumn {
   config: FieldConfig;

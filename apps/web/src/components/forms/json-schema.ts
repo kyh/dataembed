@@ -1,9 +1,8 @@
-import { z } from "zod";
-
 import { fieldRefOptionsOfJsonSchema } from "@repo/contract/field/field-ref";
+import { keyLabel } from "@repo/contract/text";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
-import { keyLabel } from "@repo/contract/text";
+import { z } from "zod";
 
 const enumValueSchema = z.union([z.string(), z.number(), z.boolean()]);
 

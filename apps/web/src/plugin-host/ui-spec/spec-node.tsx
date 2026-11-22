@@ -1,15 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { skipToken, useQuery } from "@tanstack/react-query";
-import { cn } from "cn";
-import { z } from "zod";
-
 import { findRef } from "@repo/contract/field/field-ref";
 import type { Field } from "@repo/contract/field/field-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
-import type { JsonValue } from "@repo/contract/value/value-schema";
-import { isText } from "@repo/contract/value/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { DataRef, UiNode, UiNodeOf } from "@repo/contract/plugin/ui-spec";
 import { valueAt } from "@repo/contract/plugin/ui-spec";
@@ -20,6 +13,8 @@ import {
 import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { crmRecordSchema } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { isText } from "@repo/contract/value/value-schema";
 import { objectHref, recordHref } from "@repo/contract/workspace/workspace-paths";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import { Link, RecordLink, useHost } from "@repo/plugin-sdk/app";
@@ -27,6 +22,11 @@ import type { ReadState } from "@repo/plugin-sdk/read-state";
 import { joinReads, readStateOf, unreadable } from "@repo/plugin-sdk/read-state";
 import { Badge } from "@repo/ui/components/badge";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { skipToken, useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
+import type { ReactNode } from "react";
+import { z } from "zod";
+
 import { ReadFallback } from "@/components/app/read-fallback";
 import { AggregateResultChart } from "@/components/charts/aggregate-chart";
 import { measureShown, NO_VALUE } from "@/components/charts/measure-text";

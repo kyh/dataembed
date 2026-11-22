@@ -6,11 +6,11 @@ import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { Fact, Progress, TurnSettled } from "eve/events";
 
 import { conflict } from "../errors";
+import { cancelledForBudget } from "../thread/thread-events";
 import type { AgentPlatform } from "./platform";
 import { isEveSessionEnded } from "./platform";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { callerOf, RETIRED_WHILE_STARTING } from "./runtime";
-import { cancelledForBudget } from "../thread/thread-events";
 
 type SessionPhase =
   | { cancelling: boolean; phase: "starting" }

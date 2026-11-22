@@ -5,8 +5,8 @@ import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 
 import type { CredentialPrincipal } from "../orpc-context";
-import type { CredentialWorkspace } from "./workspace-context";
 import { scopeRefusal } from "./procedure-access";
+import type { CredentialWorkspace } from "./workspace-context";
 import { credentialWorkspace, pluginWorkspace, sessionWorkspace } from "./workspace-context";
 
 const WORKSPACE_ID = "workspace-1";

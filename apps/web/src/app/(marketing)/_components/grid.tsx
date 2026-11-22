@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
 import { cn } from "cn";
+import type { ReactNode } from "react";
 
 /** The 12-column layout grid: children size themselves with `col-span-*`. */
 export const Grid = ({

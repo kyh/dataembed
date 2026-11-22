@@ -1,7 +1,7 @@
 import type { FieldRefOption, RefField } from "@repo/contract/field/field-ref";
 import { fieldRefOptions, sanitizeFieldRefs } from "@repo/contract/field/field-ref";
-import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { z } from "zod";
 
 import { appRegistry } from "@/plugin-host/registry";

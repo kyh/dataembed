@@ -1,12 +1,11 @@
-import type { ComponentType, ReactNode } from "react";
-import type { z } from "zod";
-
 import type { Field } from "@repo/contract/field/field-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/filter/filter-schema";
-import type { JsonObject } from "@repo/contract/value/value-schema";
-import type { View, ViewCommonConfig, ViewConfig } from "@repo/contract/view/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ContributionWhen } from "@repo/contract/plugin/when";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import type { View, ViewCommonConfig, ViewConfig } from "@repo/contract/view/view-schema";
+import type { ComponentType, ReactNode } from "react";
+import type { z } from "zod";
 
 import type { ContributionBase, EagerBinding } from "./base";
 

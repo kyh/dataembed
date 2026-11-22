@@ -1,14 +1,14 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { Skeleton } from "@repo/ui/components/skeleton";
-
 import type { LayoutTarget } from "@repo/contract/layout/layout-schema";
 import { pluralize } from "@repo/contract/text";
 import { useMayCall } from "@repo/plugin-sdk/app";
-import { PageHeader } from "@/components/app/page-header";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+
 import { useSetPageContext } from "@/components/app/page-context";
+import { PageHeader } from "@/components/app/page-header";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { CustomizeButton } from "@/components/layout/customize-button";
 import { LayoutJustMeChip } from "@/components/layout/just-me-chip";

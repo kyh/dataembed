@@ -11,24 +11,18 @@ import {
   activityBodySchema,
 } from "@repo/contract/activity/activity-schema";
 import type { LayerEntries } from "@repo/contract/layer/layer-schema";
-import { sameJson } from "@repo/contract/value/value-text";
 import {
   manifestSummaryOf,
   WORKSPACE_PLUGIN_LAYER_PATH,
 } from "@repo/contract/plugin/workspace-plugin-schema";
+import { sameJson } from "@repo/contract/value/value-text";
 import { and, desc, eq, inArray, lt, lte, not, notExists, or, sql } from "@repo/db";
 import type { SQL } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { activity, layers, objects, unclearedActivity, views } from "@repo/db/drizzle-schema";
 import { getColumns } from "drizzle-orm";
-import type { DbExecutor } from "@repo/db/drizzle-client";
 
-import { undoWorkspacePluginChange } from "../plugin/workspace-plugins";
-
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { adminRefusal, hasScope, scopeRefusal } from "../workspace/procedure-access";
-import type { ActivityRow } from "./activity-log";
-import { undoFieldChange } from "../field/fields";
 import type { Refusal } from "../errors";
 import {
   badRequest,
@@ -38,11 +32,16 @@ import {
   refusalError,
   warnUnreadableOnce,
 } from "../errors";
+import { undoFieldChange } from "../field/fields";
 import { undoLayerChange } from "../layer/layers";
 import { requireObjectRow } from "../object/metadata";
 import { undoObjectChange } from "../object/objects";
+import { undoWorkspacePluginChange } from "../plugin/workspace-plugins";
 import { addRecordNote, revertRecordUpdates } from "../record/records";
 import { undoViewDelete, undoViewUpdate } from "../view/views";
+import { adminRefusal, hasScope, scopeRefusal } from "../workspace/procedure-access";
+import type { WorkspaceContext } from "../workspace/workspace-context";
+import type { ActivityRow } from "./activity-log";
 
 interface ListedRow {
   objectLabel: string | null;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
-import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
 import { getEventMeta } from "@orpc/client";
+import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
 
 import type { Person } from "./mcp-e2e/people";
 import { api, firstWorkspace, signUp } from "./mcp-e2e/people";

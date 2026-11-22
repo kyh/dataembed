@@ -1,18 +1,7 @@
+import { truncate } from "@repo/contract/text";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { sameJson } from "@repo/contract/value/value-text";
-import { truncate } from "@repo/contract/text";
 
-import {
-  conflictError,
-  DataSourceError,
-  missingRecordError,
-  notFoundError,
-  queryError,
-  staleError,
-  validationError,
-} from "./errors";
-import { assertWritableRecordId } from "./record-id";
-import type { ObjectBinding, SourceRow } from "./source";
 import { keyColumnsOf } from "./binding";
 import {
   compileDelete,
@@ -30,8 +19,19 @@ import {
 } from "./compile";
 import type { PlannedQuery, RowPlan, TextRow } from "./compile";
 import { hasErrorCode } from "./connect";
+import {
+  conflictError,
+  DataSourceError,
+  missingRecordError,
+  notFoundError,
+  queryError,
+  staleError,
+  validationError,
+} from "./errors";
 import type { Operations } from "./operation";
 import { firstRow } from "./operation";
+import { assertWritableRecordId } from "./record-id";
+import type { ObjectBinding, SourceRow } from "./source";
 import type { Transaction } from "./transaction";
 
 interface RowUpdate {

@@ -2,14 +2,31 @@ import type { ConfigActivityBody, ViewSnapshot } from "@repo/contract/activity/a
 import { eligibleFields, resolveFieldRefs } from "@repo/contract/field/field-ref";
 import { isVisibleField } from "@repo/contract/field/field-schema";
 import { activeFilterGroup } from "@repo/contract/filter/filter-schema";
+import type {
+  Audience,
+  LayerChange,
+  LayerDelta,
+  LayerEntries,
+  Layers,
+  LayerTarget,
+  LayerValues,
+} from "@repo/contract/layer/layer-schema";
+import {
+  keyOf,
+  liveMine,
+  promote,
+  resolveEntries,
+  withEveryone,
+  withMine,
+} from "@repo/contract/layer/layers";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import {
   columnPath,
   columnValueOf,
   optionsPath,
-  viewValuesOf,
   viewOf,
+  viewValuesOf,
 } from "@repo/contract/view/view-layer";
 import type {
   CreateViewInput,
@@ -29,44 +46,14 @@ import {
   sanitizeViewConfig,
   viewCommonConfigSchema,
 } from "@repo/contract/view/view-schema";
-import type {
-  Audience,
-  LayerChange,
-  LayerDelta,
-  LayerEntries,
-  Layers,
-  LayerTarget,
-  LayerValues,
-} from "@repo/contract/layer/layer-schema";
-import {
-  keyOf,
-  liveMine,
-  promote,
-  resolveEntries,
-  withEveryone,
-  withMine,
-} from "@repo/contract/layer/layers";
 import { and, asc, eq, inArray, max } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { objects, views } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
-import type { DbExecutor } from "@repo/db/drizzle-client";
 
-import type { PluginAvailability } from "../plugin/availability";
-import { loadPluginAvailability } from "../plugin/availability";
-import { getPluginRegistry } from "../plugin/registry";
-import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { NewActivity } from "../activity/activity-log";
 import { insertActivity } from "../activity/activity-log";
-import { fieldRefRefusal, fieldKind } from "../field/field-refs";
-import { isSortable } from "../object/capabilities";
-import { undoneKeys } from "../layer/config-changes";
-import { mergeConfigPatch } from "../layer/config-patch";
-import { registeredFieldType } from "../field/field-types";
-import type { FieldRow } from "../field/field-dto";
-import type { ObjectRow } from "../object/object-dto";
-import type { ViewRow } from "./view-dto";
-import { toView } from "./view-dto";
 import {
   badRequest,
   conflict,
@@ -75,6 +62,11 @@ import {
   parseOrBadRequest,
   preconditionFailed,
 } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { fieldKind, fieldRefRefusal } from "../field/field-refs";
+import { registeredFieldType } from "../field/field-types";
+import { undoneKeys } from "../layer/config-changes";
+import { mergeConfigPatch } from "../layer/config-patch";
 import {
   insertEveryoneLayer,
   lockWorkspaceRow,
@@ -85,6 +77,8 @@ import {
   writeLayers,
   writeLayersIn,
 } from "../layer/layers";
+import { pickByIdOrName } from "../names";
+import { isSortable } from "../object/capabilities";
 import {
   loadObjectSchema,
   nameList,
@@ -92,8 +86,14 @@ import {
   resolveField,
   slugList,
 } from "../object/metadata";
-import { pickByIdOrName } from "../names";
+import type { ObjectRow } from "../object/object-dto";
+import type { PluginAvailability } from "../plugin/availability";
+import { loadPluginAvailability } from "../plugin/availability";
+import { getPluginRegistry } from "../plugin/registry";
 import { planReorder, positionCase } from "../reorder";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
+import type { ViewRow } from "./view-dto";
+import { toView } from "./view-dto";
 import type { RegisteredViewType } from "./view-types";
 
 type Viewer = Pick<ActingContext, "workspaceId" | "userId">;

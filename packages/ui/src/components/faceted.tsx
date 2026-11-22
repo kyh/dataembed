@@ -2,13 +2,12 @@
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { Command as CommandPrimitive } from "cmdk";
-import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import type * as React from "react";
-
 import { Command } from "@repo/ui/components/command";
 import { PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
+import { Command as CommandPrimitive } from "cmdk";
 import { cn } from "cn";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
+import type * as React from "react";
 
 /**
  * A searchable option list in a popover (a "faceted" picker): field pickers, option filters and

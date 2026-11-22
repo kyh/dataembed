@@ -3,9 +3,9 @@ import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connec
 import { LRUCache } from "lru-cache";
 import postgres from "postgres";
 
-import { assertBetween, connectionKindOf, validationError } from "./errors";
 import type { HostTrust, ResolvedHost } from "./connect";
 import { resolveHost, tlsOptionsFor } from "./connect";
+import { assertBetween, connectionKindOf, validationError } from "./errors";
 import { DEADLINE_GRACE_MS } from "./limits";
 
 export interface SourceConnection {

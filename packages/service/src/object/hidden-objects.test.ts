@@ -7,17 +7,17 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { objects } from "@repo/db/drizzle-schema";
 
+import { undoActivity } from "../activity/activity";
+import { listSourceTables } from "../data-source/data-sources";
+import { listRecords } from "../record/records";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { backendOf, waiterOn } from "../testing/row-locks";
 import { closeTestPools } from "../testing/workspace.fixture";
-import { sessionWorkspace } from "../workspace/workspace-context";
-import { undoActivity } from "../activity/activity";
 import { describeWorkspace } from "../workspace/describe";
+import { sessionWorkspace } from "../workspace/workspace-context";
 import { getObject, listObjects, updateObject } from "./objects";
-import { listSourceTables } from "../data-source/data-sources";
-import { listRecords } from "../record/records";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, "Full Name" text NOT NULL);

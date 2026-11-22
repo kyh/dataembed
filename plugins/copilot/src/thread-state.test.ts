@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { setImmediate as settled } from "node:timers/promises";
 
-import { MutationObserver, QueryClient } from "@tanstack/react-query";
-
 import type { ThreadEvent, ThreadStopReason } from "@repo/contract/thread/thread-event-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
+import { MutationObserver, QueryClient } from "@tanstack/react-query";
 
 import {
   EMPTY_THREAD,

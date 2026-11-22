@@ -3,31 +3,31 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import type { DescribedAction } from "@repo/contract/workspace/describe-schema";
-import { db } from "@repo/db/drizzle-client";
 import { and, eq } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
 import { objects, pluginInstallations } from "@repo/db/drizzle-schema";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import type { AgentApi } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
-import { describeWorkspace } from "../workspace/describe";
 import { getObject } from "../object/objects";
 import { listRecords } from "../record/records";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
+import { createRecord } from "../testing/records";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
-  testKeyWorkspace,
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
+  testKeyWorkspace,
 } from "../testing/workspace.fixture";
+import { describeWorkspace } from "../workspace/describe";
 import { loadInstallation } from "./installation-store";
-import { createPluginRegistry } from "./registry";
 import {
   collectPluginInstructions,
   getPlugin,
@@ -37,7 +37,7 @@ import {
   setPluginEnabled,
   updatePluginSettings,
 } from "./plugins";
-import { createRecord } from "../testing/records";
+import { createPluginRegistry } from "./registry";
 
 const refusedAs = (title: string) => (error: Error) =>
   hasCode("BAD_REQUEST")(error) && error.message.startsWith(`${title}: `);

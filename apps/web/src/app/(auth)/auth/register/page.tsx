@@ -1,7 +1,7 @@
+import { SIGN_UP_GATE } from "@repo/service/auth/sign-up-gate";
+import { cn } from "cn";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { cn } from "cn";
-import { SIGN_UP_GATE } from "@repo/service/auth/sign-up-gate";
 
 import { ServerAuthForm, SwitchFormLink } from "@/app/(auth)/_components/auth-page";
 import { AtRequestTime } from "@/lib/at-request-time";

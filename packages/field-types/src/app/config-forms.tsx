@@ -1,8 +1,5 @@
 "use client";
 
-import { useId } from "react";
-import { useQuery } from "@tanstack/react-query";
-
 import { DEFAULT_CURRENCY, DEFAULT_RATING_MAX } from "@repo/contract/field/select-options";
 import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
 import type { FieldConfigFormProps } from "@repo/plugin-sdk/contributions/field-type-app";
@@ -18,6 +15,8 @@ import {
   SelectValue,
 } from "@repo/ui/components/select";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { useQuery } from "@tanstack/react-query";
+import { useId } from "react";
 
 import { SelectOptionsEditor } from "./select-options-editor";
 

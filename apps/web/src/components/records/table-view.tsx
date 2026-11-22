@@ -1,18 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
-import { InfoIcon, Trash2Icon } from "lucide-react";
-import { functionalUpdate } from "@tanstack/react-table";
-import { ActionBarItem } from "@repo/ui/components/action-bar";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
-import { Icon } from "@repo/ui/components/icon";
-import { toast } from "@repo/ui/components/sonner";
-
-import type { JsonValue } from "@repo/contract/value/value-schema";
-import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { deleteRecordsPrompt } from "@repo/contract/object/object-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { countLabel } from "@repo/contract/text";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
 import { DataGridRowCount } from "@repo/datagrid/components/data-grid/data-grid-row-count";
@@ -24,6 +15,15 @@ import { getDisplayColumns } from "@repo/datagrid/lib/data-grid-columns";
 import type { RowAddResult, RowsDeleteOutcome } from "@repo/datagrid/lib/data-grid-types";
 import { useReferenceLabels } from "@repo/plugin-sdk/app";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
+import { ActionBarItem } from "@repo/ui/components/action-bar";
+import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { Icon } from "@repo/ui/components/icon";
+import { toast } from "@repo/ui/components/sonner";
+import { functionalUpdate } from "@tanstack/react-table";
+import { InfoIcon, Trash2Icon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
+
 import { ExportMenu } from "@/components/app/export-menu";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useElementHeight } from "@/hooks/use-element-height";

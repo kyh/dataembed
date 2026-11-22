@@ -1,14 +1,13 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
-import { MessageSquareIcon, Trash2Icon } from "lucide-react";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
-import { Skeleton } from "@repo/ui/components/skeleton";
-import { cn } from "cn";
-
 import type { Thread } from "@repo/contract/thread/thread-schema";
 import { ReadFallback, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 import type { ReadState } from "@repo/plugin-sdk/read-state";
+import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { useMutation } from "@tanstack/react-query";
+import { cn } from "cn";
+import { MessageSquareIcon, Trash2Icon } from "lucide-react";
 
 interface ThreadListProps {
   activeId: string | null;

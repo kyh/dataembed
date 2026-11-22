@@ -1,12 +1,9 @@
-import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
-import { Activity } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { FrameBody } from "@repo/contract/plugin/frame-bridge";
 import {
   FRAME_CONNECT,
@@ -14,10 +11,14 @@ import {
   hostMessageSchema,
 } from "@repo/contract/plugin/frame-bridge";
 import type { SpecContext } from "@repo/contract/plugin/ui-spec";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 import { alertDialog, GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import type { AlertHandle } from "@repo/ui/components/alert-dialog";
+import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/test/client-render";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Activity } from "react";
 
 import { FramePanel, themeTokensOf } from "./frame-panel";
 

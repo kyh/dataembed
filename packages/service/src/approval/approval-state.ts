@@ -1,7 +1,7 @@
 import type { Access, Scope } from "@repo/contract/access";
+import { ACTIVITY_VALUES_KEPT_DAYS } from "@repo/contract/activity/activity-schema";
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentToolAt, maskWriteOnly } from "@repo/contract/agent-catalog";
-import { ACTIVITY_VALUES_KEPT_DAYS } from "@repo/contract/activity/activity-schema";
 import type { AllowanceAgent } from "@repo/contract/allowance/allowance-schema";
 import type {
   Approval,
@@ -21,9 +21,9 @@ import type { Sealed } from "@repo/db/sealed";
 
 import { SESSION_ENDED } from "../agent/session-principal";
 import { API_KEY_GONE } from "../api-key/api-key-auth";
-import type { Refusal } from "../errors";
-import { openSecret } from "../crypto/secret-box";
 import { CONNECTED_APP_REVOKED } from "../connected-app/connected-app-auth";
+import { openSecret } from "../crypto/secret-box";
+import type { Refusal } from "../errors";
 import { accessRefusal, adminRefusal, procedureAccess } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { Ran } from "./approval-requests";

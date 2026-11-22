@@ -1,6 +1,5 @@
-import type { ComponentType } from "react";
-
 import type { IconName } from "@repo/contract/icon";
+import type { ComponentType } from "react";
 
 export interface ContributionBase {
   description: string;

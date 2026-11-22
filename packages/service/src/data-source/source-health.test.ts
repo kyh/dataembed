@@ -3,11 +3,11 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import { ORPCError } from "@orpc/server";
 import type { TestConnectionResult } from "@repo/contract/data-source/data-source-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
-import { ORPCError } from "@orpc/server";
 
 import { sealSecret } from "../crypto/secret-box";
 import { dbSuiteSkip } from "../testing/db-suite";

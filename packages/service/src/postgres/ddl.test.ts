@@ -7,11 +7,11 @@ import { after, before, describe, test } from "node:test";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type postgres from "postgres";
 
-import { closeSourceAdmin, sourceAdmin, sourceEndpoint } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { DataSourceError } from "./errors";
+import { closeSourceAdmin, sourceAdmin, sourceEndpoint } from "../testing/source-database";
 import type { DdlColumn, DdlTable } from "./ddl";
 import { addColumnsStatements, createTableStatements, isKeySourceType } from "./ddl";
+import { DataSourceError } from "./errors";
 import { createSourceHandle } from "./open";
 import { closeSourcePools } from "./pool-cache";
 

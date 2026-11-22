@@ -8,16 +8,22 @@ import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
-import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
+import { updateField } from "../field/fields";
+import { getObject, listObjects, setObjectKey } from "../object/objects";
+import { getRecord, listRecords, updateRecords } from "../record/records";
+import { applySchemaChange } from "../schema/schema-ops";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
+import { createRecord, fieldOf, recordTimeline } from "../testing/records";
 import { holdObject, waiterOn } from "../testing/row-locks";
+import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
 } from "../testing/workspace.fixture";
+import { describeWorkspace } from "../workspace/describe";
 import {
   connectDataSource,
   disconnectDataSource,
@@ -25,12 +31,6 @@ import {
   syncDataSourceRef,
   updateConnection,
 } from "./data-sources";
-import { updateField } from "../field/fields";
-import { describeWorkspace } from "../workspace/describe";
-import { getObject, listObjects, setObjectKey } from "../object/objects";
-import { getRecord, listRecords, updateRecords } from "../record/records";
-import { applySchemaChange } from "../schema/schema-ops";
-import { fieldOf, createRecord, recordTimeline } from "../testing/records";
 
 const schema = `crm_it_${randomBytes(4).toString("hex")}`;
 const S = `"${schema}"`;

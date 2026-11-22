@@ -2,10 +2,9 @@
 
 import type { SelectOptionColor } from "@repo/contract/field/field-schema";
 import type { RowHeight } from "@repo/contract/view/view-schema";
-import type * as React from "react";
-
 import { badgeVariants } from "@repo/ui/components/badge";
 import { cn } from "cn";
+import type * as React from "react";
 
 import { getBadgeOverflow } from "../../lib/badge-overflow";
 import { ROW_HEIGHTS } from "../../lib/data-grid-layout";

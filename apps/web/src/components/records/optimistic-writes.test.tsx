@@ -1,8 +1,12 @@
-import { mount, settled } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
+
+import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { mount, settled } from "@repo/ui/test/client-render";
 import {
   MutationObserver,
   QueryClient,
@@ -11,8 +15,6 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 
-import type { JsonValue } from "@repo/contract/value/value-schema";
-import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
 import { orpc } from "@/orpc/client";
 
 import {

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { connectionKindOf } from "./errors";
 import { connectionFailureOf, normalizeHost, resolveHost, tlsOptionsFor } from "./connect";
+import { connectionKindOf } from "./errors";
 import { isBlockedAddress } from "./ip-address";
 
 const hasConnectionKind = (kind: string) => (thrown: Error) => connectionKindOf(thrown) === kind;

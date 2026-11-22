@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 
 import type { SignInAttempt, SignInEvent } from "./sign-in-attempt";

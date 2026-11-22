@@ -1,7 +1,7 @@
 import postgres from "postgres";
 
-import { quoteIdent } from "../postgres/sql";
 import { env } from "../env";
+import { quoteIdent } from "../postgres/sql";
 import { sampleName } from "../sample/sample-database";
 
 /** As the role, so what it creates is the sample's. */

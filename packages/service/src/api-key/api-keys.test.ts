@@ -17,7 +17,6 @@ import { backendOf, waiterOn } from "../testing/row-locks";
 import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace, insertTestKey } from "../testing/workspace.fixture";
-
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
 import { authenticateApiKey } from "./api-key-auth";

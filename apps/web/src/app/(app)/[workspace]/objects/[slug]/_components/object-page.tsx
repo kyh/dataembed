@@ -1,17 +1,16 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { Skeleton } from "@repo/ui/components/skeleton";
-
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { VIEW_PARAM, viewHref } from "@repo/contract/workspace/workspace-paths";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useMemo, useState } from "react";
+
 import { PageHeader } from "@/components/app/page-header";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
-
 import { ViewHost } from "@/components/records/view-host";
+import { orpc } from "@/orpc/client";
 
 export const ObjectPageSkeleton = () => (
   <>

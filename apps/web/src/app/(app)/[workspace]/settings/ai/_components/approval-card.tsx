@@ -1,9 +1,5 @@
 "use client";
 
-import { formatPinnedDateTime } from "@repo/datagrid/lib/data-grid-values";
-import { Badge } from "@repo/ui/components/badge";
-import { Button } from "@repo/ui/components/button";
-
 import type { CredentialKind } from "@repo/contract/access";
 import { agentToolAt } from "@repo/contract/agent-catalog";
 import type {
@@ -12,9 +8,13 @@ import type {
   ApprovalStatus,
 } from "@repo/contract/approval/approval-schema";
 import { hasRun } from "@repo/contract/approval/approval-schema";
-import type { JsonValue } from "@repo/contract/value/value-schema";
 import { changeSchemaInput } from "@repo/contract/schema/schema-change-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { formatPinnedDateTime } from "@repo/datagrid/lib/data-grid-values";
 import type { ApprovalDecision } from "@repo/plugin-sdk/app";
+import { Badge } from "@repo/ui/components/badge";
+import { Button } from "@repo/ui/components/button";
+
 import { TimeAgo } from "@/components/app/time-ago";
 import { SchemaPreviewPanel, useSchemaPreview } from "@/components/schema/schema-change";
 import type { SchemaChange } from "@/components/schema/schema-change-state";

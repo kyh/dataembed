@@ -1,7 +1,7 @@
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { Field } from "@repo/contract/field/field-schema";
 import { isRequiredOnCreate } from "@repo/contract/field/field-schema";
 import { selectOptionText } from "@repo/contract/field/select-options";
-import type { View } from "@repo/contract/view/view-schema";
 import {
   OPERATORS_BY_VARIANT,
   REFERENCE_OPERATORS,
@@ -9,33 +9,32 @@ import {
 } from "@repo/contract/filter/filter-schema";
 import type { CrmObject, ObjectDetail } from "@repo/contract/object/object-schema";
 import { allowedWritesOf, writeRefusalOf } from "@repo/contract/object/object-schema";
-import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import { truncate } from "@repo/contract/text";
+import type { View } from "@repo/contract/view/view-schema";
 import type {
   DescribedAction,
-  DescribedField,
   DescribedDataSource,
+  DescribedField,
   DescribedObject,
   DescribedView,
   DescribeWorkspaceInput,
   ShortenedPart,
   WorkspaceDescription,
 } from "@repo/contract/workspace/describe-schema";
-
 import { db } from "@repo/db/drizzle-client";
 
-import { loadPluginAvailability } from "../plugin/availability";
-import type { RegistryOptions } from "../plugin/registry";
-import { getPluginRegistry } from "../plugin/registry";
-import { listPluginActionsByTarget } from "../plugin/plugins";
-import type { WorkspaceContext } from "./workspace-context";
-import { hasScope } from "./procedure-access";
 import { listDataSources } from "../data-source/data-sources";
 import { toField } from "../field/field-dto";
 import { loadFieldRowsByObject } from "../object/metadata";
 import { getObject, listObjects } from "../object/objects";
+import { loadPluginAvailability } from "../plugin/availability";
+import { listPluginActionsByTarget } from "../plugin/plugins";
+import type { RegistryOptions } from "../plugin/registry";
+import { getPluginRegistry } from "../plugin/registry";
 import { describeViewType } from "../view/view-types";
 import { listViewsByObject } from "../view/views";
+import { hasScope } from "./procedure-access";
+import type { WorkspaceContext } from "./workspace-context";
 
 const MAX_OBJECTS = 50;
 const MAX_FIELDS = 60;

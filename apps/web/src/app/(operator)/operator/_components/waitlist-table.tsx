@@ -1,13 +1,5 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { InboxIcon, UserCheckIcon } from "lucide-react";
-import { Badge } from "@repo/ui/components/badge";
-import { Button } from "@repo/ui/components/button";
-import { Skeleton } from "@repo/ui/components/skeleton";
-import { toast } from "@repo/ui/components/sonner";
-import { useAppForm } from "@repo/ui/lib/form";
-
 import type { EmailDelivery } from "@repo/contract/email-delivery";
 import type {
   ApprovedWaitlistEntry,
@@ -16,6 +8,14 @@ import type {
 } from "@repo/contract/waitlist/waitlist-schema";
 import { joinWaitlistInput } from "@repo/contract/waitlist/waitlist-schema";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { Badge } from "@repo/ui/components/badge";
+import { Button } from "@repo/ui/components/button";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { toast } from "@repo/ui/components/sonner";
+import { useAppForm } from "@repo/ui/lib/form";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { InboxIcon, UserCheckIcon } from "lucide-react";
+
 import { LocalDate } from "@/components/app/local-date";
 import { ReadFallback } from "@/components/app/read-fallback";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";

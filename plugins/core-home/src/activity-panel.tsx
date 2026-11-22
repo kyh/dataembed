@@ -1,13 +1,12 @@
 "use client";
 
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { Icon } from "@repo/ui/components/icon";
-
 import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import { HOME_FEED_SIZE } from "@repo/contract/activity/activity-schema";
 import { changedPluginName } from "@repo/contract/plugin/workspace-plugin-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { ActivityUndo, RecordLink, TimeAgo, useHost, useObjects } from "@repo/plugin-sdk/app";
+import { Icon } from "@repo/ui/components/icon";
+import { useSuspenseQuery } from "@tanstack/react-query";
 
 type LayerEntry = Extract<ActivityEntry, { kind: "layer_updated" }>;
 

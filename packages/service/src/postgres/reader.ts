@@ -6,9 +6,6 @@ import type {
 import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import postgres from "postgres";
 
-import { CONNECTION_ERROR_MESSAGES } from "./errors";
-import type { ConnectionCode, DataSourceErrorCode } from "./errors";
-import type { AggregateQuery, CountQuery, ListQuery, ObjectBinding, SourceReader } from "./source";
 import {
   compileCappedCount,
   compileGetMany,
@@ -22,9 +19,12 @@ import {
 } from "./compile";
 import { compileAggregate, readAggregate } from "./compile-aggregate";
 import { causesOf, toDataSourceError } from "./driver-error";
+import { CONNECTION_ERROR_MESSAGES } from "./errors";
+import type { ConnectionCode, DataSourceErrorCode } from "./errors";
 import { introspectSchemas } from "./introspect";
 import type { Operations } from "./operation";
 import { firstNumber, firstRow, matchIn } from "./operation";
+import type { AggregateQuery, CountQuery, ListQuery, ObjectBinding, SourceReader } from "./source";
 import type { SqlQuery } from "./sql";
 import { arrayLiteral } from "./sql";
 

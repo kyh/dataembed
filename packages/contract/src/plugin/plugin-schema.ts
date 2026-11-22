@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { pluginActionSummarySchema } from "../action/action-schema";
-import { jsonObjectSchema } from "../value/value-schema";
 import { iconNameSchema } from "../icon";
+import { jsonObjectSchema } from "../value/value-schema";
 import { slotIdSchema } from "./slots";
 import { pluginIdSchema, pluginTierSchema, workspacePluginIdSchema } from "./type-id";
 import {

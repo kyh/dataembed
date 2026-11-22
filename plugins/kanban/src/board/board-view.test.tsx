@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, mock, test } from "node:test";
-import type { ReactNode } from "react";
-import { renderToString } from "react-dom/server";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { MutationOptions, QueryKey } from "@tanstack/react-query";
 
-import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { Field } from "@repo/contract/field/field-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { MutationOptions, QueryKey } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { renderToString } from "react-dom/server";
 
 import { boardOptions } from "../manifest";
 import type { BoardOptions } from "../manifest";

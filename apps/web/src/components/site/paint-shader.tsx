@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import { useReducedMotion } from "motion/react";
+import { useEffect, useRef } from "react";
 
 const STONE = [
   [0.22, 0.21, 0.2],

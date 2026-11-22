@@ -1,11 +1,11 @@
 "use client";
 
-import { createContext, use, useCallback, useMemo, useReducer, useState } from "react";
-import type { ReactNode } from "react";
-import { useRouter } from "next/navigation";
-import { useHotkey } from "@tanstack/react-hotkeys";
-import { useDebouncedValue } from "@tanstack/react-pacer";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import { isListed } from "@repo/contract/object/object-schema";
+import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
+import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
+import type { ReadState } from "@repo/plugin-sdk/read-state";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Button } from "@repo/ui/components/button";
 import {
   Command,
@@ -21,13 +21,13 @@ import {
 import { DialogClose } from "@repo/ui/components/dialog";
 import { Icon } from "@repo/ui/components/icon";
 import { Spinner } from "@repo/ui/components/spinner";
+import { useHotkey } from "@tanstack/react-hotkeys";
+import { useDebouncedValue } from "@tanstack/react-pacer";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { createContext, use, useCallback, useMemo, useReducer, useState } from "react";
+import type { ReactNode } from "react";
 
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import { isListed } from "@repo/contract/object/object-schema";
-import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
-import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
-import type { ReadState } from "@repo/plugin-sdk/read-state";
-import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { ReadFallback } from "@/components/app/read-fallback";
 import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";

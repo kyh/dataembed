@@ -1,6 +1,4 @@
 import type { FieldType } from "@repo/contract/field/field-schema";
-import { isCalendarDate } from "@repo/contract/value/value-schema";
-import { isEmailText, isIsoTimestamp, isNumericText } from "@repo/contract/value/value-text";
 import { MAX_LABEL_LENGTH } from "@repo/contract/object/object-schema";
 import {
   columnNameSchema,
@@ -9,6 +7,8 @@ import {
   toSqlName,
 } from "@repo/contract/schema/schema-change-schema";
 import { cutText } from "@repo/contract/text";
+import { isCalendarDate } from "@repo/contract/value/value-schema";
+import { isEmailText, isIsoTimestamp, isNumericText } from "@repo/contract/value/value-text";
 
 import type { CsvTable } from "./parse-csv";
 

@@ -5,6 +5,7 @@ import type {
 } from "@repo/contract/plugin/plugin-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import { pluralize } from "@repo/contract/text";
+
 import { parseObjectSchema } from "@/components/forms/json-schema";
 
 type ContributionKind = PluginContributionSummary["kind"];

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { z } from "zod";
+
 import { fieldRef, fieldRefOptions } from "../field/field-ref";
 import type { FilterVariant } from "../field/field-schema";
 import { hasLiveColumn } from "../field/field-schema";
@@ -16,7 +18,6 @@ import {
   viewConfigPatchSchema,
   viewSchema,
 } from "./view-schema";
-import { z } from "zod";
 
 const NAME = "00000000-0000-4000-8000-000000000001";
 const STAGE = "00000000-0000-4000-8000-000000000002";

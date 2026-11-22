@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { CrmRecord } from "@repo/contract/record/record-schema";
+
 import type { ColumnPages } from "./move";
 import { cardsOf, compareRows, moveCardInPages, undoCardMove, withCard } from "./move";
 

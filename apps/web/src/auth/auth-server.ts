@@ -1,6 +1,6 @@
-import { cache } from "react";
-import { headers } from "next/headers";
 import { getAuth } from "@repo/service/auth/auth";
+import { headers } from "next/headers";
+import { cache } from "react";
 
 /**
  * RSC-only session helper. It reads `next/headers`, so it lives in the web app

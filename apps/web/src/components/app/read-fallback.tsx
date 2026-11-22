@@ -1,10 +1,9 @@
 "use client";
 
-import { cn } from "cn";
+import type { ReadFallbackProps } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
-
-import type { ReadFallbackProps } from "@repo/plugin-sdk/app";
+import { cn } from "cn";
 
 /**
  * The host's `ReadFallback`. A span, so it nests in phrasing content (a stat, a heading, a menu),

@@ -1,10 +1,10 @@
 "use client";
 
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { ArrowLeftIcon } from "lucide-react";
+import Link from "next/link";
 import { useId } from "react";
 import type { ReactNode, Ref } from "react";
-import Link from "next/link";
-import { ArrowLeftIcon } from "lucide-react";
-import { Skeleton } from "@repo/ui/components/skeleton";
 
 interface SettingsPageProps {
   actions?: ReactNode;

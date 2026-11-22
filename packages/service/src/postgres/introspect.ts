@@ -1,14 +1,14 @@
-import type { FieldType } from "@repo/contract/field/field-schema";
 import type { IntrospectedTable } from "@repo/contract/data-source/data-source-schema";
+import type { FieldType } from "@repo/contract/field/field-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { z } from "zod";
 
-import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "./source";
-import { queryError, validationError } from "./errors";
 import { rowEstimatesSql } from "./compile";
-import type { Transaction } from "./transaction";
+import { queryError, validationError } from "./errors";
+import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "./source";
 import type { SqlQuery } from "./sql";
 import { arrayLiteral, qualifiedName } from "./sql";
+import type { Transaction } from "./transaction";
 import { fieldTypeOf, isWritableType, pgTypeInfo } from "./type-map";
 
 const MAX_RELATIONS = 2000;

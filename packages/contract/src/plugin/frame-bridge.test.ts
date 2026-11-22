@@ -6,12 +6,12 @@ import type { MessagePort } from "node:worker_threads";
 import { MessageChannel } from "node:worker_threads";
 
 import { agentCatalog } from "../agent-catalog";
-import type { JsonObject, JsonValue } from "../value/value-schema";
 import type { ContractPath } from "../index";
 import { accessAt } from "../index";
+import { MEMBER_ROLES } from "../member/member-schema";
 import { mayCall } from "../procedure-access";
 import type { ProcedurePath } from "../procedure-path";
-import { MEMBER_ROLES } from "../member/member-schema";
+import type { JsonObject, JsonValue } from "../value/value-schema";
 import type {
   FrameCallAccess,
   FrameNavigateTarget,

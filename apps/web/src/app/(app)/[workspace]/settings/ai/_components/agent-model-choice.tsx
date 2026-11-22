@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { CheckIcon, ChevronsUpDownIcon, GlobeIcon } from "lucide-react";
+import type { AgentModel } from "@repo/contract/ai/ai-schema";
+import { useMayCall } from "@repo/plugin-sdk/app";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Button } from "@repo/ui/components/button";
 import {
   Command,
@@ -15,11 +15,11 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
+import { CheckIcon, ChevronsUpDownIcon, GlobeIcon } from "lucide-react";
+import { useState } from "react";
 
-import type { AgentModel } from "@repo/contract/ai/ai-schema";
-import { useMayCall } from "@repo/plugin-sdk/app";
-import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { ReadFallback } from "@/components/app/read-fallback";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";

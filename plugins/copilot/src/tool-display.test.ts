@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { agentCatalog, ownInputOf, procedureAt, SUBJECT_KEYS } from "@repo/contract/agent-catalog";
-
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";

@@ -8,6 +8,7 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { fields as fieldTable } from "@repo/db/drizzle-schema";
 
+import { getObject } from "../object/objects";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -15,7 +16,6 @@ import { hasCode } from "../testing/errors";
 import { backendOf, waiterOn } from "../testing/row-locks";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { updateField } from "./fields";
-import { getObject } from "../object/objects";
 
 const COUNTRIES = Array.from({ length: 250 }, (_, index) => `c${index}`);
 

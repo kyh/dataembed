@@ -1,7 +1,7 @@
+import { call } from "@orpc/server";
 import { ownInputOf, procedureAt } from "@repo/contract/agent-catalog";
 import type { ProcedurePath } from "@repo/contract/procedure-path";
 import { procedureNameOf } from "@repo/contract/procedure-path";
-import { call } from "@orpc/server";
 
 import { procedureAtPath } from "../../feature-routers";
 import { appRouter } from "../../root-router";

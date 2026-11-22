@@ -1,8 +1,8 @@
 "use client";
 
+import { SETTINGS_SECTIONS, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { Icon } from "@repo/ui/components/icon";
 
-import { SETTINGS_SECTIONS, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { NavLink } from "@/components/app/nav-link";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 

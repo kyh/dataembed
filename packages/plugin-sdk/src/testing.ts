@@ -1,7 +1,6 @@
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { createElement, Fragment } from "react";
 import { z } from "zod";
-
-import type { JsonValue } from "@repo/contract/value/value-schema";
 
 import type { HostComponents, PluginHost } from "./app";
 

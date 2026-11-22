@@ -1,9 +1,11 @@
-import { buttonNamed, click, mount, settled } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { createElement } from "react";
+
 import { toast, Toaster } from "@repo/ui/components/sonner";
+import { buttonNamed, click, mount, settled } from "@repo/ui/test/client-render";
+import { createElement } from "react";
 
 import { toastUndo } from "./use-undo";
 

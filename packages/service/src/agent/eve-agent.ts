@@ -2,13 +2,15 @@ import { db } from "@repo/db/drizzle-client";
 import type { Fact, Progress } from "eve/events";
 import type { ToolModelOutput } from "eve/tools";
 
-import type { AgentTool, AgentToolInput } from "../agent-tools/registry";
-import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { callAgentTool } from "../agent-tools/call";
 import type { AgentCallOutcome } from "../agent-tools/call-outcome";
+import type { AgentTool, AgentToolInput } from "../agent-tools/registry";
+import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { APP_URL } from "../auth/app-url";
 import { agentInstructions } from "../mcp/instructions";
 import { countAgentSessionRequest, RATE_LIMITS } from "../rate-limit";
+import { archiveThreadEvents, threadTranscript } from "../thread/thread-archive";
+import { recordedThreadEvent } from "../thread/thread-events";
 import { slugOf } from "../workspace/resolve-workspace";
 import { credentialWorkspace } from "../workspace/workspace-context";
 import { eveCallerOf } from "./eve-admission";
@@ -21,8 +23,6 @@ import {
   saveCopyCost,
   saveEveSessionCost,
 } from "./session-state";
-import { archiveThreadEvents, threadTranscript } from "../thread/thread-archive";
-import { recordedThreadEvent } from "../thread/thread-events";
 
 /** The session's caller as eve hands it back: `ctx.session.auth.current`. */
 export type EveAuth = Parameters<typeof eveCallerOf>[0];

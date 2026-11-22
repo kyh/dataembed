@@ -1,14 +1,16 @@
-import { buttonNamed, click, mount, settledUntil } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { isText } from "@repo/contract/value/value-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
+import { buttonNamed, click, mount, settledUntil } from "@repo/ui/test/client-render";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
 import { orpc } from "@/orpc/client";
 
 import { appRegistry } from "./registry";

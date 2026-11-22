@@ -4,21 +4,24 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import { fieldRef } from "@repo/contract/field/field-ref";
-import type { JsonObject } from "@repo/contract/value/value-schema";
 import type {
   Layout,
   SaveLayoutForEveryoneInput,
   UpdateLayoutInput,
 } from "@repo/contract/layout/layout-schema";
 import { LAYOUT_SURFACES } from "@repo/contract/plugin/slots";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { layers, objects } from "@repo/db/drizzle-schema";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
-import { createPluginRegistry } from "../plugin/registry";
+import { deleteField } from "../field/fields";
+import { leaveWorkspace, removeMember } from "../member/members";
+import { getObject } from "../object/objects";
 import { setPluginEnabled } from "../plugin/plugins";
+import { createPluginRegistry } from "../plugin/registry";
 import { createWorkspacePlugin, resetWorkspacePlugin } from "../plugin/workspace-plugins";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
@@ -34,10 +37,7 @@ import {
 } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { deleteField } from "../field/fields";
 import { getLayout, saveLayoutForEveryone, updateLayout } from "./layouts";
-import { getObject } from "../object/objects";
-import { leaveWorkspace, removeMember } from "../member/members";
 
 const pages = definePluginManifest({
   category: "views",

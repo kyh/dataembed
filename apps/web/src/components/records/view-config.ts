@@ -1,4 +1,7 @@
 import type { Field } from "@repo/contract/field/field-schema";
+import { activeFilterGroup } from "@repo/contract/filter/filter-schema";
+import { changedEntries } from "@repo/contract/layer/layers";
+import { sameJson } from "@repo/contract/value/value-text";
 import type {
   SanitizeViewContext,
   ViewCommonConfig,
@@ -9,9 +12,6 @@ import {
   sanitizeViewConfig,
   viewCommonConfigSchema,
 } from "@repo/contract/view/view-schema";
-import { activeFilterGroup } from "@repo/contract/filter/filter-schema";
-import { sameJson } from "@repo/contract/value/value-text";
-import { changedEntries } from "@repo/contract/layer/layers";
 
 export type ViewTypeOf = SanitizeViewContext<Field>["viewTypeOf"];
 

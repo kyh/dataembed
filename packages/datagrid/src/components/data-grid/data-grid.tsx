@@ -3,18 +3,17 @@
 
 import { useIsoLayoutEffect } from "@base-ui/utils/useIsoLayoutEffect";
 import { useValueAsRef } from "@base-ui/utils/useValueAsRef";
-import type { RowData, Table } from "@tanstack/react-table";
-import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import type { Range, Virtualizer } from "@tanstack/react-virtual";
-import { PlusIcon } from "lucide-react";
-import * as React from "react";
-
 import type { ReadFailure } from "@repo/contract/failure";
 import { pluralize } from "@repo/contract/text";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Spinner } from "@repo/ui/components/spinner";
+import type { RowData, Table } from "@tanstack/react-table";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
+import type { Range, Virtualizer } from "@tanstack/react-virtual";
 import { cn } from "cn";
+import { PlusIcon } from "lucide-react";
+import * as React from "react";
 
 import type { UseDataGridReturn } from "../../hooks/use-data-grid";
 import { getDisplayColumns, getRowIndexById } from "../../lib/data-grid-columns";

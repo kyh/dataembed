@@ -3,10 +3,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { objects } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
-import type { DbExecutor } from "@repo/db/drizzle-client";
 import { until } from "./timing";
 
 const backendsOf = z.array(z.object({ pid: z.number() }));

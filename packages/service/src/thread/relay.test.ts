@@ -5,13 +5,15 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 
+import { getEventMeta } from "@orpc/server";
 import type { ThreadStreamEvent } from "@repo/contract/thread/thread-event-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
 import { members } from "@repo/db/drizzle-schema-auth";
-import { getEventMeta } from "@orpc/server";
 
+import type { AgentPlatform } from "../agent/platform";
+import type { AgentRuntime } from "../agent/runtime";
 import { createORPCContext } from "../orpc-context";
 import { createAgentSession, fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -24,11 +26,9 @@ import { routerClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { resolveWorkspace } from "../workspace/resolve-workspace";
-import type { AgentPlatform } from "../agent/platform";
 import { followThread, relayThread } from "./relay";
-import type { AgentRuntime } from "../agent/runtime";
-import { sendThreadMessage, startThread } from "./threads";
 import { archiveThreadEvents } from "./thread-archive";
+import { sendThreadMessage, startThread } from "./threads";
 
 interface Streamed {
   event: ThreadStreamEvent;

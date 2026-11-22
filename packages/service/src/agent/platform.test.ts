@@ -14,7 +14,7 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { verifyEveToken } from "./eve-token";
 import type { AgentCaller, AgentPlatformFailure, EveStreamEvent } from "./platform";
-import { AgentPlatformError, agentPlatformClientError, deploymentAgentPlatform } from "./platform";
+import { agentPlatformClientError, AgentPlatformError, deploymentAgentPlatform } from "./platform";
 
 interface SentRequest {
   body: JsonObject | null;

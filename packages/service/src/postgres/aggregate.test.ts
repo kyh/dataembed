@@ -8,11 +8,11 @@ import type { AggregateKey } from "@repo/contract/record/aggregate-schema";
 import postgres from "postgres";
 import { z } from "zod";
 
-import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
-import type { AggregateQuery, ObjectBinding } from "./source";
+import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database";
 import { createSourceHandle } from "./open";
 import { closeSourcePools } from "./pool-cache";
+import type { AggregateQuery, ObjectBinding } from "./source";
 import { bindColumn } from "./type-map";
 
 const schema = `agg_it_${randomBytes(4).toString("hex")}`;

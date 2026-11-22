@@ -1,8 +1,11 @@
-import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
+import { walkProcedureContractsSync } from "@orpc/server";
 import { contract } from "@repo/contract";
+import type { Scope } from "@repo/contract/access";
+import { DEFAULT_KEY_SCOPE, getAccess, isIrreversible, SCOPES } from "@repo/contract/access";
 import {
   agentCatalog,
   excludedOperations,
@@ -10,14 +13,11 @@ import {
   procedureAt,
   toolNameOf,
 } from "@repo/contract/agent-catalog";
-import type { Scope } from "@repo/contract/access";
+import { ACCESS_MODES } from "@repo/contract/data-source/data-source-schema";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 import { MEMBER_ROLES } from "@repo/contract/member/member-schema";
-import { DEFAULT_KEY_SCOPE, getAccess, isIrreversible, SCOPES } from "@repo/contract/access";
 import type { JsonValue } from "@repo/contract/value/value-schema";
-import { ACCESS_MODES } from "@repo/contract/data-source/data-source-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
-import { walkProcedureContractsSync } from "@orpc/server";
 import { z } from "zod";
 
 import { TOOL_GUIDE, toolGuide } from "../mcp/instructions";

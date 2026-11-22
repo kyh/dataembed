@@ -1,8 +1,7 @@
-import type { NextConfig } from "next";
+import { WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths";
 import { withEve } from "eve/next";
 import { createMDX } from "fumadocs-mdx/next";
-
-import { WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths";
+import type { NextConfig } from "next";
 
 const withMDX = createMDX();
 

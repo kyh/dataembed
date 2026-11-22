@@ -1,8 +1,6 @@
 import { ORPCError } from "@orpc/server";
-import { hasLiveColumn, isRequiredOnCreate } from "@repo/contract/field/field-schema";
-import type { JsonValue } from "@repo/contract/value/value-schema";
 import { fieldErrorData } from "@repo/contract/error-data";
-import { canonicalJson } from "@repo/contract/value/value-text";
+import { hasLiveColumn, isRequiredOnCreate } from "@repo/contract/field/field-schema";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
 import type {
   ImportConflictPolicy,
@@ -12,19 +10,21 @@ import type {
   ImportResult,
 } from "@repo/contract/record/import-schema";
 import { MAX_IMPORT_FAILURES } from "@repo/contract/record/import-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { canonicalJson } from "@repo/contract/value/value-text";
 
+import type { NewObjectActivity } from "../activity/activity-log";
+import { logActivity } from "../activity/activity-log";
+import { liveColumnOf } from "../data-source/drift";
+import { badRequest, badValue, toClientError } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { assertCan, capabilitiesOf } from "../object/capabilities";
+import { resolveFields } from "../object/metadata";
+import type { ObjectRow } from "../object/object-dto";
+import { requireKey } from "../object/object-key";
 import { explicitIdOf } from "../postgres/compile";
 import type { SourceRow } from "../postgres/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import type { NewObjectActivity } from "../activity/activity-log";
-import { logActivity } from "../activity/activity-log";
-import { assertCan, capabilitiesOf } from "../object/capabilities";
-import { liveColumnOf } from "../data-source/drift";
-import type { FieldRow } from "../field/field-dto";
-import type { ObjectRow } from "../object/object-dto";
-import { badRequest, badValue, toClientError } from "../errors";
-import { resolveFields } from "../object/metadata";
-import { requireKey } from "../object/object-key";
 import type { CanonicalUpdate, OpenedObject, ValueWrite } from "./records";
 import {
   columnValues,

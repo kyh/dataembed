@@ -1,13 +1,13 @@
 "use client";
 
+import { Button } from "@repo/ui/components/button";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { useQueryErrorResetBoundary } from "@tanstack/react-query";
+import { RotateCwIcon, TriangleAlertIcon } from "lucide-react";
 import { createContext, Suspense, use, useMemo } from "react";
 import type { ReactNode } from "react";
 import { ErrorBoundary } from "react-error-boundary";
 import type { FallbackProps, OnErrorCallback } from "react-error-boundary";
-import { RotateCwIcon, TriangleAlertIcon } from "lucide-react";
-import { useQueryErrorResetBoundary } from "@tanstack/react-query";
-import { Button } from "@repo/ui/components/button";
-import { Skeleton } from "@repo/ui/components/skeleton";
 
 const ContributionCrashed = ({ onRetry, title }: { onRetry: () => void; title: string }) => (
   <output className="flex flex-wrap items-center gap-2 rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">

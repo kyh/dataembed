@@ -1,7 +1,6 @@
+import { fieldRef } from "@repo/contract/field/field-ref";
 import { lazy } from "react";
 import { z } from "zod";
-
-import { fieldRef } from "@repo/contract/field/field-ref";
 
 import type { AppBindings } from "./app";
 import { definePluginApp, useHost } from "./app";

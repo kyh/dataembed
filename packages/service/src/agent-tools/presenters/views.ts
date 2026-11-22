@@ -1,4 +1,7 @@
+import { call } from "@orpc/server";
 import { presentFieldRefs } from "@repo/contract/field/field-ref";
+import { keyOf } from "@repo/contract/layer/layers";
+import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import type { View, ViewConfig } from "@repo/contract/view/view-schema";
@@ -7,10 +10,7 @@ import {
   saveViewForEveryoneInput,
   updateViewInput,
 } from "@repo/contract/view/view-schema";
-import { keyOf } from "@repo/contract/layer/layers";
-import type { CrmObject } from "@repo/contract/object/object-schema";
 import { viewHref } from "@repo/contract/workspace/workspace-paths";
-import { call } from "@orpc/server";
 
 import { getPluginRegistry } from "../../plugin/registry";
 import { appRouter } from "../../root-router";

@@ -1,10 +1,11 @@
-import type { JsonObject } from "@repo/contract/value/value-schema";
 import {
   connectionOfStored,
   postgresCredentials,
 } from "@repo/contract/data-source/postgres-connection";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 
 import { scheduleBackground } from "../background";
+import { toClientError } from "../errors";
 import {
   createSourceHandle,
   enteredHostTrust,
@@ -15,7 +16,6 @@ import type { SourceConnection } from "../postgres/pool-cache";
 import { evictSourcePool } from "../postgres/pool-cache";
 import type { DataSourceRow } from "./data-source-dto";
 import { credentialsOf } from "./secrets";
-import { toClientError } from "../errors";
 
 const SAMPLE_MAX_CONNECTIONS = 2;
 

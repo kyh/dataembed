@@ -1,8 +1,7 @@
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { eq } from "@repo/db";
-import { fields, objects } from "@repo/db/drizzle-schema";
-
 import type { DbExecutor } from "@repo/db/drizzle-client";
+import { fields, objects } from "@repo/db/drizzle-schema";
 
 type NewFieldRow = Omit<typeof fields.$inferInsert, "labelKey">;
 

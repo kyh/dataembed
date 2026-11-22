@@ -4,14 +4,14 @@ import type {
 } from "@repo/bundled-plugins/field-types";
 import { FIELD_TYPES, SERVER_BINDINGS } from "@repo/bundled-plugins/field-types";
 import type { FieldConfig, FilterVariant } from "@repo/contract/field/field-schema";
-import { fieldConfigSchema, CORE_FIELD_TYPES } from "@repo/contract/field/field-schema";
+import { CORE_FIELD_TYPES, fieldConfigSchema } from "@repo/contract/field/field-schema";
+import type { DdlColumnType } from "@repo/contract/schema/ddl-column-type";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { valueRefusalText } from "@repo/contract/value/value-text";
 import type { z } from "zod";
 
-import type { DdlColumnType } from "@repo/contract/schema/ddl-column-type";
-import type { ConfigValue } from "../layer/config-patch";
 import { badRequest, badValue, firstIssueText, parseOrBadRequest } from "../errors";
+import type { ConfigValue } from "../layer/config-patch";
 import { findUnstorableText } from "../record/storable-text";
 
 export interface RegisteredFieldType {

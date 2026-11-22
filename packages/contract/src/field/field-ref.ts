@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { unwrapped } from "../zod-walk";
 import type { JsonObject, JsonValue } from "../value/value-schema";
+import { unwrapped } from "../zod-walk";
 
 /** Never a label, which a rename moves to another field (`findRef`); stored refs are ids. */
 export const fieldRefSchema = z.string().trim().min(1).max(200).describe("Field slug or id");

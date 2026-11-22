@@ -2,10 +2,10 @@ import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources, objects } from "@repo/db/drizzle-schema";
 
+import { notFound } from "../errors";
 import { loadPluginAvailability } from "../plugin/availability";
 import { getPluginRegistry } from "../plugin/registry";
 import type { WorkspaceContext } from "./workspace-context";
-import { notFound } from "../errors";
 import { toWorkspace } from "./workspace-dto";
 
 export const getWorkspaceSummary = async (workspace: WorkspaceContext) => {

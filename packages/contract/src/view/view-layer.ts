@@ -1,10 +1,10 @@
 import { z } from "zod";
 
+import { fieldRefSchema } from "../field/field-ref";
+import { filterGroupSchema, sortListSchema } from "../filter/filter-schema";
 import type { LayerValues } from "../layer/layer-schema";
 import { keyedPath, keyOf } from "../layer/layers";
 import { typeIdSchema } from "../plugin/type-id";
-import { filterGroupSchema, sortListSchema } from "../filter/filter-schema";
-import { fieldRefSchema } from "../field/field-ref";
 import type { JsonValue } from "../value/value-schema";
 import { isJsonObject } from "../value/value-schema";
 import type { ViewColumn, ViewConfig } from "./view-schema";

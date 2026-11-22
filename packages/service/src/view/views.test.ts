@@ -3,15 +3,22 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import type { View, ViewColumn } from "@repo/contract/view/view-schema";
-import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { layers, objects, views as viewTable } from "@repo/db/drizzle-schema";
 import { workspaces } from "@repo/db/drizzle-schema-auth";
 
+import { listActivity, undoActivity } from "../activity/activity";
+import { deleteField } from "../field/fields";
+import { insertEveryoneLayer } from "../layer/layers";
+import { deleteWorkspace } from "../member/members";
+import { getObject } from "../object/objects";
 import { setPluginEnabled } from "../plugin/plugins";
+import { listRecords } from "../record/records";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode, listChanged } from "../testing/errors";
 import { fieldId } from "../testing/records";
@@ -26,15 +33,8 @@ import {
   connectSalesSample,
   createTestWorkspace,
 } from "../testing/workspace.fixture";
-import { sessionWorkspace } from "../workspace/workspace-context";
-import { listActivity, undoActivity } from "../activity/activity";
-import { deleteField } from "../field/fields";
-import type { DbExecutor } from "@repo/db/drizzle-client";
 import { describeWorkspace } from "../workspace/describe";
-import { insertEveryoneLayer } from "../layer/layers";
-import { getObject } from "../object/objects";
-import { listRecords } from "../record/records";
-import { deleteWorkspace } from "../member/members";
+import { sessionWorkspace } from "../workspace/workspace-context";
 import { createView, deleteView, reorderViews, saveViewForEveryone, updateView } from "./views";
 
 const BOARD = "kanban/board";

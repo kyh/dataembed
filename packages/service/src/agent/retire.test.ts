@@ -8,6 +8,7 @@ import { db } from "@repo/db/drizzle-client";
 import { users, workspaces } from "@repo/db/drizzle-schema-auth";
 
 import { getAuth } from "../auth/auth";
+import { startJob } from "../job/jobs";
 import { deleteWorkspace, leaveWorkspace, removeMember } from "../member/members";
 import { agentSessionRow, fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -16,7 +17,6 @@ import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
-import { startJob } from "../job/jobs";
 import { runAgentCron } from "./cron";
 import { AgentPlatformError } from "./platform";
 import type { AgentRuntime } from "./runtime";

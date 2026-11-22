@@ -1,12 +1,13 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
-import { redirect } from "next/navigation";
-import { Skeleton } from "@repo/ui/components/skeleton";
 import { readAuthorizationRequest } from "@repo/service/connected-app/authorization-request";
 import { pickOf } from "@repo/service/connected-app/workspace-pick";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
 
 import { oauthQueryOf } from "@/auth/next-path";
 import { requireUser } from "@/auth/require-user";
+
 import { ConsentForm } from "../_components/consent-form";
 import { StartAgain } from "../_components/start-again";
 

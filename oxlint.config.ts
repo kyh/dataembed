@@ -98,6 +98,7 @@ export default defineConfig({
       },
     ],
     "no-await-in-loop": "off",
+    "sort-imports": ["error", { ignoreCase: true, ignoreDeclarationSort: true }],
     "typescript/consistent-type-assertions": ["error", { assertionStyle: "never" }],
   },
 });

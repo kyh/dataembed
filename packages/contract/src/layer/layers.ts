@@ -1,6 +1,6 @@
 import type { JsonObject } from "../value/value-schema";
 import { byCodeUnit, sameJson } from "../value/value-text";
-import type { LayerChange, LayerDelta, LayerEntry, LayerEntries, Layers } from "./layer-schema";
+import type { LayerChange, LayerDelta, LayerEntries, LayerEntry, Layers } from "./layer-schema";
 
 const entryAt = (entries: LayerEntries, path: string) =>
   Object.hasOwn(entries, path) ? entries[path] : undefined;

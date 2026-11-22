@@ -2,11 +2,10 @@
 
 import { Toolbar as ToolbarPrimitive } from "@base-ui/react/toolbar";
 import { useIsHydrated } from "@base-ui/utils/hydration";
+import { Button } from "@repo/ui/components/button";
 import { XIcon } from "lucide-react";
 import * as React from "react";
 import { createPortal } from "react-dom";
-
-import { Button } from "@repo/ui/components/button";
 
 interface ActionBarContextValue {
   onOpenChange?: (open: boolean) => void;

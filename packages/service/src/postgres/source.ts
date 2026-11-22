@@ -1,9 +1,14 @@
 import type {
+  IntrospectedColumn,
+  IntrospectedTable,
+  TestConnectionResult,
+} from "@repo/contract/data-source/data-source-schema";
+import type {
   FilterJoin,
   FilterOperator,
   SortDirection,
 } from "@repo/contract/filter/filter-schema";
-import type { JsonValue } from "@repo/contract/value/value-schema";
+import type { KeyColumns } from "@repo/contract/object/object-schema";
 import type {
   AggregateFunction,
   AggregateKey,
@@ -11,13 +16,8 @@ import type {
   AggregateValue,
   TimeBucket,
 } from "@repo/contract/record/aggregate-schema";
-import type {
-  IntrospectedColumn,
-  IntrospectedTable,
-  TestConnectionResult,
-} from "@repo/contract/data-source/data-source-schema";
-import type { KeyColumns } from "@repo/contract/object/object-schema";
 import type { RecordTotal } from "@repo/contract/record/record-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 
 export type ColumnKind =
   | "text"

@@ -3,18 +3,18 @@ import "./testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import { ORPCError } from "@orpc/server";
 import { refusalReasonOf } from "@repo/contract/error-data";
 import { nameKey } from "@repo/contract/workspace/display-name";
-import { ORPCError } from "@orpc/server";
 
+import { connectDataSource, getDataSource, updateDataSource } from "./data-source/data-sources";
+import { updateField } from "./field/fields";
+import { getObject, listObjects, updateObject } from "./object/objects";
 import type { ConnectedFixture } from "./testing/connected-source";
 import { createConnectedFixture } from "./testing/connected-source";
-import { sourceConnection } from "./testing/source-database";
 import { dbSuiteSkip } from "./testing/db-suite";
+import { sourceConnection } from "./testing/source-database";
 import { closeTestPools } from "./testing/workspace.fixture";
-import { updateField } from "./field/fields";
-import { connectDataSource, getDataSource, updateDataSource } from "./data-source/data-sources";
-import { getObject, listObjects, updateObject } from "./object/objects";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (id int PRIMARY KEY, name text, notes text, "NOTES" text);

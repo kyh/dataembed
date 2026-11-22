@@ -1,18 +1,18 @@
 "use client";
 
-import Link from "next/link";
-import type { ReactNode } from "react";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { ChevronRightIcon } from "lucide-react";
-import { Badge } from "@repo/ui/components/badge";
-import { Icon } from "@repo/ui/components/icon";
-import { Switch } from "@repo/ui/components/switch";
-
 import type { BundledPluginSummary, PluginSummary } from "@repo/contract/plugin/plugin-schema";
 import { isBundled } from "@repo/contract/plugin/plugin-schema";
 import type { WorkspacePluginSummary } from "@repo/contract/plugin/workspace-plugin-schema";
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { Badge } from "@repo/ui/components/badge";
+import { Icon } from "@repo/ui/components/icon";
+import { Switch } from "@repo/ui/components/switch";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { ChevronRightIcon } from "lucide-react";
+import Link from "next/link";
+import type { ReactNode } from "react";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsGroup, SettingsPage } from "@/components/settings/settings-page";

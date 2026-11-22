@@ -6,14 +6,14 @@ import { after, before, describe, test } from "node:test";
 
 import postgres from "postgres";
 
+import { connectDataSource } from "../data-source/data-sources";
+import { getObject } from "../object/objects";
 import { closeSourcePools } from "../postgres/pool-cache";
-import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
 import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { connectDataSource } from "../data-source/data-sources";
-import { getObject } from "../object/objects";
 import { canonicalRecordIds, deleteRecords, updateRecords } from "./records";
 
 describe("record lookups by id", { skip: dbSuiteSkip }, () => {

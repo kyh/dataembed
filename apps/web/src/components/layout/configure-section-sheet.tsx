@@ -1,6 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import type { Field } from "@repo/contract/field/field-schema";
+import type { ResolvedSection } from "@repo/contract/layout/layout-schema";
+import type { AdditiveSlotId } from "@repo/contract/plugin/slots";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";
 import { Button } from "@repo/ui/components/button";
 import {
   Sheet,
@@ -10,12 +14,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@repo/ui/components/sheet";
+import { useState } from "react";
 
-import type { Field } from "@repo/contract/field/field-schema";
-import type { JsonObject } from "@repo/contract/value/value-schema";
-import type { ResolvedSection } from "@repo/contract/layout/layout-schema";
-import type { AdditiveSlotId } from "@repo/contract/plugin/slots";
-import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";
 import { JsonSchemaForm } from "@/components/forms/json-schema-form";
 
 import { optionsEditorOf } from "./editable-section";

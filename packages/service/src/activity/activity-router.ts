@@ -1,5 +1,5 @@
-import { addNote, listActivity, undoActivity } from "./activity";
 import { os, requireWorkspace } from "../orpc";
+import { addNote, listActivity, undoActivity } from "./activity";
 
 const activity = os.activity.use(requireWorkspace);
 

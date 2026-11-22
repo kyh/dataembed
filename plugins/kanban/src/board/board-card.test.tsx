@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { renderToString } from "react-dom/server";
 
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeObject } from "@repo/plugin-sdk/testing";
+import { renderToString } from "react-dom/server";
 
 import { BoardCard } from "./board-card";
 import type { BoardColumn } from "./columns";

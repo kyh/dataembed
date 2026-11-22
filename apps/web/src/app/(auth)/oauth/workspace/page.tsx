@@ -1,15 +1,16 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
-import { Skeleton } from "@repo/ui/components/skeleton";
 import { readAuthorizationRequest } from "@repo/service/connected-app/authorization-request";
 import { authorizeWithWorkspace } from "@repo/service/connected-app/workspace-pick";
 import { landingWorkspace } from "@repo/service/workspace/resolve-workspace";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { oauthQueryOf } from "@/auth/next-path";
 import { requireUser } from "@/auth/require-user";
+import { fetchQuery, orpc } from "@/orpc/server";
+
 import { StartAgain } from "../_components/start-again";
 import { WorkspacePicker } from "../_components/workspace-picker";
-import { fetchQuery, orpc } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Choose a workspace",

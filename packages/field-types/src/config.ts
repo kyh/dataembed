@@ -1,7 +1,6 @@
-import { z } from "zod";
-
 import { fieldConfigSchema } from "@repo/contract/field/field-schema";
 import { DEFAULT_CURRENCY, DEFAULT_RATING_MAX } from "@repo/contract/field/select-options";
+import { z } from "zod";
 
 /** A new option takes its name as its stored value, so a person reads a clash as a name. */
 export const DISTINCT_OPTIONS = "Each option needs a different name (its stored value).";

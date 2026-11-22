@@ -1,6 +1,5 @@
-import type { ComponentType } from "react";
-
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import type { ComponentType } from "react";
 
 import type { ContributionBase } from "./base";
 

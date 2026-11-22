@@ -1,13 +1,13 @@
 import { z } from "zod";
 
-import { objectRefSchema } from "../object/object-ref";
-import { jsonObjectSchema } from "../value/value-schema";
 import { iconNameSchema } from "../icon";
 import { audienceSchema, layerSourceSchema } from "../layer/layer-schema";
+import { objectRefSchema } from "../object/object-ref";
 import type { LayoutSurface, SlotId } from "../plugin/slots";
 import { layoutSurfaceSchema, slotIdSchema } from "../plugin/slots";
 import { pluginTierSchema, qualifiedIdSchema } from "../plugin/type-id";
 import { contributionStateSchema } from "../plugin/when";
+import { jsonObjectSchema } from "../value/value-schema";
 
 export const MAX_LAYOUT_SECTIONS = 100;
 const MAX_LAYOUT_OPS = 50;

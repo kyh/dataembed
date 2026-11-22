@@ -1,16 +1,16 @@
-import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { CallToolResult, JSONValue } from "@modelcontextprotocol/server";
 import {
   createMcpHandler,
   DEFAULT_MAX_REQUEST_BODY_SIZE,
-  isJSONRPCRequest,
   isJsonContentType,
+  isJSONRPCRequest,
   isLegacyRequest,
   PARSE_ERROR,
   readRequestBody,
   Server,
   WebStandardStreamableHTTPServerTransport,
 } from "@modelcontextprotocol/server";
+import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { AccessTokenAuthorization } from "better-auth/oauth2";
 import {
   createDpopReplayStore,

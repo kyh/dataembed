@@ -9,11 +9,11 @@ import { db } from "@repo/db/drizzle-client";
 import { workspaces } from "@repo/db/drizzle-schema-auth";
 import postgres from "postgres";
 
-import { connectionKindOf, DataSourceError } from "./postgres/errors";
+import { isUniqueViolation, toClientError } from "./errors";
 import { causesOf, isDatabaseUnavailable, toDataSourceError } from "./postgres/driver-error";
+import { connectionKindOf, DataSourceError } from "./postgres/errors";
 import { dbSuiteSkip } from "./testing/db-suite";
 import { closeTestPools } from "./testing/workspace.fixture";
-import { isUniqueViolation, toClientError } from "./errors";
 
 after(async () => {
   await closeTestPools();

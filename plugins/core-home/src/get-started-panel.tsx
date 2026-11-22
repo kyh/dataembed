@@ -1,11 +1,10 @@
 "use client";
 
-import { ArrowRightIcon, CheckIcon } from "lucide-react";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { Icon } from "@repo/ui/components/icon";
-
 import { isListed } from "@repo/contract/object/object-schema";
 import { Link, useHost, useMayCall, useObjects } from "@repo/plugin-sdk/app";
+import { Icon } from "@repo/ui/components/icon";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { ArrowRightIcon, CheckIcon } from "lucide-react";
 
 import type { Step } from "./steps";
 import { memberSteps, SETUP_PROCEDURE, setupSteps } from "./steps";

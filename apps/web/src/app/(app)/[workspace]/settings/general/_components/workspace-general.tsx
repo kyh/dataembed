@@ -1,15 +1,15 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { mayCall } from "@repo/contract/procedure-access";
+import { collapseDisplayText } from "@repo/contract/workspace/display-name";
+import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import { Button } from "@repo/ui/components/button";
 import { FieldGroup } from "@repo/ui/components/field";
 import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 
-import { collapseDisplayText } from "@repo/contract/workspace/display-name";
-import type { Workspace } from "@repo/contract/workspace/workspace-schema";
-import { mayCall } from "@repo/contract/procedure-access";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsPage } from "@/components/settings/settings-page";

@@ -1,9 +1,9 @@
 import "server-only";
 
-import { notFound } from "next/navigation";
-
 import { refusalReasonOf } from "@repo/contract/error-data";
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
+import { notFound } from "next/navigation";
+
 import { fetchQuery, orpc } from "@/orpc/server";
 
 import { requireUser } from "./require-user";

@@ -1,14 +1,14 @@
-import { excludedOperations } from "@repo/contract/agent-catalog";
 import type { ScopeInfo } from "@repo/contract/access";
 import { SCOPE_INFOS, scopeInfo } from "@repo/contract/access";
+import { excludedOperations } from "@repo/contract/agent-catalog";
 import { RELATIVE_DATE_HELP } from "@repo/contract/filter/filter-schema";
-import { MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
 import { roleInSentence } from "@repo/contract/member/member-schema";
+import { MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
 
 import { AGENT_TOOLS } from "../agent-tools/registry";
 import { collectPluginInstructions } from "../plugin/plugins";
-import type { CredentialWorkspace } from "../workspace/workspace-context";
 import { hasScope, missingScopeHint } from "../workspace/procedure-access";
+import type { CredentialWorkspace } from "../workspace/workspace-context";
 
 export const TOOL_GUIDE = [
   "# Dataembed's tools",

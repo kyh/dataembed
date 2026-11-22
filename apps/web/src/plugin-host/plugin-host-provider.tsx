@@ -1,12 +1,5 @@
 "use client";
 
-import { use, useMemo } from "react";
-import type { ReactNode } from "react";
-import NextLink from "next/link";
-import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
-import { cn } from "cn";
-
 import { APP_ENTRY_PATH, recordHref } from "@repo/contract/workspace/workspace-paths";
 import type {
   HostComponents,
@@ -16,16 +9,23 @@ import type {
   RecordLinkProps,
 } from "@repo/plugin-sdk/app";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { NavLink as SidebarNavLink } from "@/components/app/nav-link";
-import { ReadFallback } from "@/components/app/read-fallback";
+import { useQueryClient } from "@tanstack/react-query";
+import { cn } from "cn";
+import NextLink from "next/link";
+import { useRouter } from "next/navigation";
+import { use, useMemo } from "react";
+import type { ReactNode } from "react";
+
 import { ActivityUndo } from "@/components/activity/activity-undo";
 import { useUndo } from "@/components/activity/use-undo";
+import { NavLink as SidebarNavLink } from "@/components/app/nav-link";
+import { ReadFallback } from "@/components/app/read-fallback";
 import { SidebarNavigateContext } from "@/components/app/sidebar-navigate-context";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { FieldInput } from "@/components/fields/field-input";
-import { HostFieldValue } from "@/components/fields/host-field-value";
 import { formatFieldValue } from "@/components/fields/format-field-value";
+import { HostFieldValue } from "@/components/fields/host-field-value";
 import { showError } from "@/lib/show-error";
 import { applyAgentCalls } from "@/orpc/agent-calls";
 import { orpc } from "@/orpc/client";

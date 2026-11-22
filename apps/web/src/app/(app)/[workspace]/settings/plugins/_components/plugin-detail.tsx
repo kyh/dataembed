@@ -1,29 +1,29 @@
 "use client";
 
-import { useState } from "react";
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { TriangleAlertIcon } from "lucide-react";
-import { Badge } from "@repo/ui/components/badge";
-import { Icon } from "@repo/ui/components/icon";
-import { toast } from "@repo/ui/components/sonner";
-
 import type { ActionTargetKind } from "@repo/contract/action/action-schema";
 import type { BundledPluginSummary } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { Badge } from "@repo/ui/components/badge";
+import { Icon } from "@repo/ui/components/icon";
+import { toast } from "@repo/ui/components/sonner";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { TriangleAlertIcon } from "lucide-react";
+import { useState } from "react";
+
 import { useUndo } from "@/components/activity/use-undo";
 import { ErrorState } from "@/components/app/error-state";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { JsonSchemaForm } from "@/components/forms/json-schema-form";
+import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsBackLink, SettingsCard, SettingsPage } from "@/components/settings/settings-page";
 import { orpc } from "@/orpc/client";
 
 import { ContributionRow } from "./contribution-row";
-import { CoreBadge, CATEGORY_LABELS, PluginStateBadge } from "./plugin-badges";
+import { CATEGORY_LABELS, CoreBadge, PluginStateBadge } from "./plugin-badges";
 import { contributionLabel, hasSettings } from "./plugin-contributions";
 import { PluginEnabledSwitch } from "./plugin-list";
-import { switchedOn, useUpdatePluginSettings, usePluginToggle } from "./plugin-mutations";
+import { switchedOn, usePluginToggle, useUpdatePluginSettings } from "./plugin-mutations";
 import type { PluginToggle } from "./plugin-mutations";
 import type { PluginGone } from "./workspace-plugin-detail";
 import { WorkspacePluginPage } from "./workspace-plugin-detail";

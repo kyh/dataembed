@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 
-import { chromium } from "playwright";
-
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { users } from "@repo/db/drizzle-schema-auth";
+import { chromium } from "playwright";
 
 import { e2eFetch } from "./mcp-e2e/client-address";
 import type { Person } from "./mcp-e2e/people";

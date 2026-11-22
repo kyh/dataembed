@@ -1,11 +1,13 @@
-import { buttonNamed, click, mount, settled, settledUntil } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
+
+import { toast, Toaster } from "@repo/ui/components/sonner";
+import { buttonNamed, click, mount, settled, settledUntil } from "@repo/ui/test/client-render";
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { toast, Toaster } from "@repo/ui/components/sonner";
 
 import type { DesktopUpdateState } from "@/lib/desktop-bridge";
 

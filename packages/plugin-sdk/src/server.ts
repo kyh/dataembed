@@ -1,13 +1,12 @@
-import type { z } from "zod";
-
+import type { ActionTargetKind } from "@repo/contract/action/action-schema";
 import type { Field } from "@repo/contract/field/field-schema";
 import type { FilterGroup } from "@repo/contract/filter/filter-schema";
-import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { Job, JobKind } from "@repo/contract/job/job-schema";
 import type { CrmObject, RecordWrite } from "@repo/contract/object/object-schema";
-import type { ActionTargetKind } from "@repo/contract/action/action-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import type { z } from "zod";
 
 import type { SampleServerBinding } from "./contributions/samples";
 import type { LocalIdsOf, PluginManifest, SettingsOf } from "./manifest";

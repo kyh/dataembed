@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { agentSessionPrincipal } from "./session-principal";
 import type { EveTokenSubject } from "./eve-token";
 import { eveOperationId, verifyEveToken } from "./eve-token";
+import { agentSessionPrincipal } from "./session-principal";
 
 const ISSUER = "dataembed";
 

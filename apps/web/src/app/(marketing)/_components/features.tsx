@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
-import { CheckIcon } from "lucide-react";
 import { cn } from "cn";
+import { CheckIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { ShaderPanel } from "@/components/site/shader-panel";
 import { Text, TwoTone } from "@/components/site/text";

@@ -1,8 +1,8 @@
 import type { FieldRefOption, RefResolution } from "@repo/contract/field/field-ref";
 
+import { slugList } from "../object/metadata";
 import type { FieldRow } from "./field-dto";
 import { registeredFieldType } from "./field-types";
-import { slugList } from "../object/metadata";
 
 export const fieldKind = (types: readonly string[]) => {
   const labels = types.map((type) => registeredFieldType(type)?.label ?? type);

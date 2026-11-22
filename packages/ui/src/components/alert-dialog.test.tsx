@@ -1,10 +1,11 @@
-import { buttonNamed, mount, pressEscape, settled, shownAlert } from "../test/client-render";
+import "../test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
+import { buttonNamed, mount, pressEscape, settled, shownAlert } from "../test/client-render";
 import { alertDialog, GlobalAlertDialog } from "./alert-dialog";
 import type { AlertHandle, AlertOptions } from "./alert-dialog";
 

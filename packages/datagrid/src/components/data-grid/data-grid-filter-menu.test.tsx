@@ -1,13 +1,14 @@
-import { buttonNamed, settled, settledUntil, typeInto } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 import { setTimeout } from "node:timers/promises";
-import { useState } from "react";
-import { createRoot } from "react-dom/client";
 
 import type { FilterCondition, FilterGroup } from "@repo/contract/filter/filter-schema";
+import { buttonNamed, settled, settledUntil, typeInto } from "@repo/ui/test/client-render";
+import { useState } from "react";
+import { createRoot } from "react-dom/client";
 
 import type { FilterField } from "../../lib/filter-utils";
 import { DataGridFilterMenu } from "./data-grid-filter-menu";

@@ -1,9 +1,9 @@
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 
-import { connectionKindOf } from "./errors";
-import type { ObjectBinding } from "./source";
 import { compileMatchIds, readRow, REQUESTED_ALIAS } from "./compile";
+import { connectionKindOf } from "./errors";
 import type { DataSourceSql } from "./pool-cache";
+import type { ObjectBinding } from "./source";
 import type { SqlQuery } from "./sql";
 import type { Transaction, TransactionOptions } from "./transaction";
 import { runTransaction } from "./transaction";

@@ -1,9 +1,8 @@
-import type { InfiniteData } from "@tanstack/react-query";
-
 import type { SortItem } from "@repo/contract/filter/filter-schema";
-import type { JsonValue, recordValuesInput } from "@repo/contract/value/value-schema";
 import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
 import { withTotal } from "@repo/contract/record/record-schema";
+import type { JsonValue, recordValuesInput } from "@repo/contract/value/value-schema";
+import type { InfiniteData } from "@tanstack/react-query";
 import { z } from "zod";
 
 export type ColumnPages = InfiniteData<RecordPage, string | undefined>;

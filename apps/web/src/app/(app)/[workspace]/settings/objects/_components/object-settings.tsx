@@ -1,29 +1,9 @@
 "use client";
 
-import { useId, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { PencilIcon } from "lucide-react";
-import { useStore } from "@tanstack/react-form";
-import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { Button, buttonVariants } from "@repo/ui/components/button";
-import {
-  Field as FormField,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@repo/ui/components/field";
-import { showsError } from "@repo/ui/components/form/bound-field";
-import { Icon } from "@repo/ui/components/icon";
-import { Input } from "@repo/ui/components/input";
-import { toFieldErrors } from "@repo/ui/lib/field-errors";
-import { useAppForm } from "@repo/ui/lib/form";
-import { cn } from "cn";
-
+import { refusalReasonOf } from "@repo/contract/error-data";
 import type { Field } from "@repo/contract/field/field-schema";
 import { fieldDeleteProblem } from "@repo/contract/field/field-schema";
-import { refusalReasonOf } from "@repo/contract/error-data";
+import { objectIconSchema } from "@repo/contract/icon";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { keylessMessage, updateObjectInput } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
@@ -32,12 +12,34 @@ import {
   objectSettingsHref,
   settingsHref,
 } from "@repo/contract/workspace/workspace-paths";
-import { objectIconSchema } from "@repo/contract/icon";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { Button, buttonVariants } from "@repo/ui/components/button";
+import {
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  Field as FormField,
+} from "@repo/ui/components/field";
+import { showsError } from "@repo/ui/components/form/bound-field";
+import { Icon } from "@repo/ui/components/icon";
+import { Input } from "@repo/ui/components/input";
+import { toFieldErrors } from "@repo/ui/lib/field-errors";
+import { useAppForm } from "@repo/ui/lib/form";
+import { useStore } from "@tanstack/react-form";
+import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { cn } from "cn";
+import { PencilIcon } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useId, useState } from "react";
+
+import { ObjectFlags } from "@/app/(app)/[workspace]/settings/_components/object-flags";
+import { ObjectVisibilitySwitch } from "@/app/(app)/[workspace]/settings/_components/object-visibility-switch";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { contractRule } from "@/components/forms/contract-rule";
 import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
+import { contractRule } from "@/components/forms/contract-rule";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { Flag } from "@/components/settings/flag";
 import { inOrder, ReorderArrows } from "@/components/settings/reorder";
@@ -47,8 +49,6 @@ import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugin-host/registry";
 
 import { IconPicker } from "./icon-picker";
-import { ObjectFlags } from "@/app/(app)/[workspace]/settings/_components/object-flags";
-import { ObjectVisibilitySwitch } from "@/app/(app)/[workspace]/settings/_components/object-visibility-switch";
 import { RecordKeyForm } from "./record-key-form";
 
 const LABEL_TYPES = new Set(["text", "email", "url", "phone", "number"]);

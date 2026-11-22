@@ -1,3 +1,4 @@
+import { ORPCError } from "@orpc/server";
 import type { ConfigActivityBody, ObjectSnapshot } from "@repo/contract/activity/activity-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type {
@@ -8,32 +9,31 @@ import type {
   UpdateObjectInput,
 } from "@repo/contract/object/object-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
+import { pluralize } from "@repo/contract/text";
 import { and, asc, count, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { fields as fieldTable, dataSources, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
-import { ORPCError } from "@orpc/server";
-import { pluralize } from "@repo/contract/text";
 import type { DbExecutor, DbTransaction } from "@repo/db/drizzle-client";
+import { dataSources, fields as fieldTable, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
 
-import { DataSourceError } from "../postgres/errors";
-import type { ObjectBinding } from "../postgres/source";
-import type { WorkspaceContext } from "../workspace/workspace-context";
 import { insertActivity } from "../activity/activity-log";
-import type { ConfigChanges } from "../layer/config-changes";
-import { changedKeys, undoneKeys } from "../layer/config-changes";
-import type { FieldRow } from "../field/field-dto";
 import type { DataSourceRow } from "../data-source/data-source-dto";
-import type { ObjectRow } from "./object-dto";
-import { toCrmObject, toObjectSchema } from "./object-dto";
-import { badRequest, conflict, notFound } from "../errors";
-import { objectNameColumns } from "./metadata-store";
-import { objectNameTaken, storableLabel, withNameIndex } from "../names";
-import { bindingOf, loadObjectSchema, noObjectNamed, resolveField } from "./metadata";
-import { designateKey, keyText } from "./object-key";
-import { planReorder, positionCase } from "../reorder";
 import { openSource } from "../data-source/source-handle";
 import { syncSoon } from "../data-source/table-sync";
+import { badRequest, conflict, notFound } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import type { ConfigChanges } from "../layer/config-changes";
+import { changedKeys, undoneKeys } from "../layer/config-changes";
+import { objectNameTaken, storableLabel, withNameIndex } from "../names";
+import { DataSourceError } from "../postgres/errors";
+import type { ObjectBinding } from "../postgres/source";
+import { planReorder, positionCase } from "../reorder";
 import { listViewsByObject } from "../view/views";
+import type { WorkspaceContext } from "../workspace/workspace-context";
+import { bindingOf, loadObjectSchema, noObjectNamed, resolveField } from "./metadata";
+import { objectNameColumns } from "./metadata-store";
+import type { ObjectRow } from "./object-dto";
+import { toCrmObject, toObjectSchema } from "./object-dto";
+import { designateKey, keyText } from "./object-key";
 
 export const listObjects = async (workspace: WorkspaceContext) => {
   const sources = await db

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+
 import { functionalUpdate } from "@tanstack/react-table";
 import type { ColumnDef, OnChangeFn } from "@tanstack/react-table";
 import { renderToStaticMarkup } from "react-dom/server";

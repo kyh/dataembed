@@ -1,9 +1,9 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
-import { redirect } from "next/navigation";
 import { HOME_FEED_SIZE } from "@repo/contract/activity/activity-schema";
 import { mayCall } from "@repo/contract/procedure-access";
 import { settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
 
 import { requireMember } from "@/auth/require-member";
 import { HydrateClient, orpc, prefetch, prefetchLayoutSettled } from "@/orpc/server";

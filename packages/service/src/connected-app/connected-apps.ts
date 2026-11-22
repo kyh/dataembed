@@ -3,6 +3,7 @@ import { isUuid } from "@repo/contract/text";
 import type { SQL } from "@repo/db";
 import { and, desc, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import {
   connectedApps,
   oauthAccessTokens,
@@ -10,13 +11,12 @@ import {
   oauthRefreshTokens,
   users,
 } from "@repo/db/drizzle-schema-auth";
-import type { DbExecutor } from "@repo/db/drizzle-client";
 
 import { revokeKeysIssuedThroughConnectedApps } from "../api-key/api-keys";
 import { notFound } from "../errors";
 import { pickByIdOrName } from "../names";
-import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertAdmin, hasScope } from "../workspace/procedure-access";
+import type { WorkspaceContext } from "../workspace/workspace-context";
 import { appIdentity } from "./connected-app-auth";
 
 const lastTokenAt = sql<Date | null>`(

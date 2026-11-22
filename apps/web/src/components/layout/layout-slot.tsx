@@ -1,11 +1,5 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import { lazy, useState } from "react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
-import type { SortableMove } from "@repo/ui/components/sortable";
-import { Sortable, SortableContent } from "@repo/ui/components/sortable";
-
 import type {
   Layout,
   LayoutOp,
@@ -15,6 +9,12 @@ import type {
 import type { AdditiveSlotId, SlotId } from "@repo/contract/plugin/slots";
 import { isWorkspacePluginId } from "@repo/contract/plugin/workspace-plugin-schema";
 import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";
+import type { SortableMove } from "@repo/ui/components/sortable";
+import { Sortable, SortableContent } from "@repo/ui/components/sortable";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
+import { useSearchParams } from "next/navigation";
+import { lazy, useState } from "react";
+
 import { ContributionBoundary, UnknownContribution } from "@/plugin-host/contribution-boundary";
 import { appRegistry } from "@/plugin-host/registry";
 

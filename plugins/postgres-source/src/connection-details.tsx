@@ -1,7 +1,6 @@
-import type { ReactNode } from "react";
-
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import type { DataSourceDetailsProps } from "@repo/plugin-sdk/contributions/data-source-types";
+import type { ReactNode } from "react";
 
 const ENCRYPTION_LABELS: Record<PostgresSslMode, string> = {
   disable: "Off",

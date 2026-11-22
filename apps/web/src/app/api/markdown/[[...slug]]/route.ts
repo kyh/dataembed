@@ -1,4 +1,5 @@
 import { APP_URL } from "@repo/service/auth/app-url";
+
 import { MARKDOWN_CONTENT_TYPE } from "@/lib/agent/accept";
 import {
   renderDocMarkdown,

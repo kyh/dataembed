@@ -8,15 +8,15 @@ import { fields as fieldTable, objects } from "@repo/db/drizzle-schema";
 import { getTableName } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 
+import { updateField } from "../field/fields";
+import { getObject, updateObject } from "../object/objects";
 import { newValueOf, withAppTrigger } from "../testing/app-trigger";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace.fixture";
-import { updateField } from "../field/fields";
 import { syncDataSourceRef } from "./data-sources";
-import { getObject, updateObject } from "../object/objects";
 
 const HOLD_S = 1.5;
 

@@ -1,5 +1,5 @@
-import { getObject, listObjects, reorderObjects, setObjectKey, updateObject } from "./objects";
 import { os, requireWorkspace } from "../orpc";
+import { getObject, listObjects, reorderObjects, setObjectKey, updateObject } from "./objects";
 
 const objects = os.objects.use(requireWorkspace);
 

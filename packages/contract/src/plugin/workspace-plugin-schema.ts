@@ -1,11 +1,12 @@
 import { z } from "zod";
 
 import { activityIdsSchema } from "../activity/activity-schema";
-import type { JsonValue } from "../value/value-schema";
-import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema";
 import { iconNameSchema, storedIconSchema } from "../icon";
 import type { LayerEntries, Layers } from "../layer/layer-schema";
 import { liveMine } from "../layer/layers";
+import { utf8Length } from "../text";
+import type { JsonValue } from "../value/value-schema";
+import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema";
 import type { PanelAccessAt } from "./frame-bridge";
 import { frameBodySchema, panelCallVerdict } from "./frame-bridge";
 import { pluginIdentitySchema, recordPanelDeclarationSchema } from "./manifest-schema";
@@ -15,7 +16,6 @@ import { workspacePluginIdSchema } from "./type-id";
 import type { UiSpec } from "./ui-spec";
 import { uiSpecSchema, validateUiSpec } from "./ui-spec";
 import { storedWhenSchema } from "./when";
-import { utf8Length } from "../text";
 
 export const MAX_WORKSPACE_PLUGIN_PANELS = 10;
 const WORKSPACE_PLUGIN_MAX_BYTES = 512 * 1024;

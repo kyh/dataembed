@@ -1,9 +1,9 @@
 import type { InvitedRole } from "@repo/contract/invitation/invitation-schema";
-import type { MemberRole } from "@repo/contract/member/member-schema";
 import {
   invitedRoleSchema,
   STORED_INVITATION_STATUSES,
 } from "@repo/contract/invitation/invitation-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 import { MEMBER_ROLES } from "@repo/contract/member/member-schema";
 import {
   bigint,

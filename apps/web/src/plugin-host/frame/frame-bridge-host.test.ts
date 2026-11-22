@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 import { setImmediate, setTimeout } from "node:timers/promises";
-import { QueryClient } from "@tanstack/react-query";
 
-import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import type { FrameNavigateTarget, FrameToastTone } from "@repo/contract/plugin/frame-bridge";
 import { FRAME_CONNECT } from "@repo/contract/plugin/frame-bridge";
 import type { RecordPage } from "@repo/contract/record/record-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
+import { QueryClient } from "@tanstack/react-query";
+
 import { orpc } from "@/orpc/client";
 
 import type { FrameBridgeOptions, FrameContextMessage } from "./frame-bridge-host";

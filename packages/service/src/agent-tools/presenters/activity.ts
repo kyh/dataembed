@@ -1,8 +1,8 @@
+import { call } from "@orpc/server";
 import type { ActivityEntry, RecordChange } from "@repo/contract/activity/activity-schema";
 import { listActivityInput } from "@repo/contract/activity/activity-schema";
 import type { JsonObject, Provenance } from "@repo/contract/value/value-schema";
 import { sameJson } from "@repo/contract/value/value-text";
-import { call } from "@orpc/server";
 
 import { appRouter } from "../../root-router";
 import { LIST_TEXT_LIMIT, shortenedValue } from "../compact";

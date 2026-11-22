@@ -1,9 +1,9 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
-import { toast } from "@repo/ui/components/sonner";
-
 import type { BundledPluginSummary, PluginStatus } from "@repo/contract/plugin/plugin-schema";
+import { toast } from "@repo/ui/components/sonner";
+import { useMutation } from "@tanstack/react-query";
+
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";

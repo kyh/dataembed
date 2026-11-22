@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { PlusIcon, Trash2Icon } from "lucide-react";
+import type { SelectOption, SelectOptionColor } from "@repo/contract/field/field-schema";
+import { newOptionColor, selectOptionColorSchema } from "@repo/contract/field/field-schema";
+import { SelectOptionBadge } from "@repo/datagrid/components/data-grid/select-option-badge";
 import { Button } from "@repo/ui/components/button";
 import {
   DropdownMenu,
@@ -11,10 +12,8 @@ import {
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
 import { Input } from "@repo/ui/components/input";
-
-import type { SelectOption, SelectOptionColor } from "@repo/contract/field/field-schema";
-import { newOptionColor, selectOptionColorSchema } from "@repo/contract/field/field-schema";
-import { SelectOptionBadge } from "@repo/datagrid/components/data-grid/select-option-badge";
+import { PlusIcon, Trash2Icon } from "lucide-react";
+import { useRef, useState } from "react";
 
 const COLORS = selectOptionColorSchema.options;
 

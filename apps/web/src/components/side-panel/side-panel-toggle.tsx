@@ -1,12 +1,12 @@
 "use client";
 
-import { PanelRightIcon } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Button } from "@repo/ui/components/button";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
+import { useQuery } from "@tanstack/react-query";
+import { PanelRightIcon } from "lucide-react";
 
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { SHORTCUTS } from "@/lib/shortcuts";

@@ -2,14 +2,14 @@ import { and, asc, eq, inArray, isNotNull, isNull, lt, ne } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
 
+import { pruneApprovals } from "../approval/approval-state";
 import { serveCron } from "../cron";
 import { env } from "../env";
-import { pruneApprovals } from "../approval/approval-state";
+import { pruneThreadEvents } from "../thread/thread-archive";
 import { purgeAgentSession, retiredColumns } from "./retire";
 import type { AgentRuntime } from "./runtime";
 import { deploymentAgentRuntime } from "./runtime";
 import { reconcileJob, releaseJobSession } from "./session-state";
-import { pruneThreadEvents } from "../thread/thread-archive";
 
 const PURGE_BATCH = 10;
 const RELEASE_BATCH = 25;

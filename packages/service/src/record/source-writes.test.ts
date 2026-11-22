@@ -7,18 +7,18 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
+import { getObject, setObjectKey } from "../object/objects";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
-import { sourceDatabaseUrl } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode, mayHaveSaved } from "../testing/errors";
 import type { PgProxy } from "../testing/pg-proxy";
 import { COMMIT, startPgProxy, targetOf } from "../testing/pg-proxy";
+import { createRecord } from "../testing/records";
+import { sourceDatabaseUrl } from "../testing/source-database";
 import { timed } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace.fixture";
-import { getObject, setObjectKey } from "../object/objects";
 import { deleteRecords, updateRecords } from "./records";
-import { createRecord } from "../testing/records";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (

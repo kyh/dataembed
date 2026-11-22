@@ -1,8 +1,7 @@
-import Papa from "papaparse";
-
+import { asciiSlug } from "@repo/contract/text";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { isDecimalText, valueText } from "@repo/contract/value/value-text";
-import { asciiSlug } from "@repo/contract/text";
+import Papa from "papaparse";
 
 /** Built in the browser, so capped: past it the export stops and says so. */
 export const MAX_EXPORT_ROWS = 50_000;

@@ -1,14 +1,5 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { CodeIcon, LayoutTemplateIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
-import type { AlertHandle } from "@repo/ui/components/alert-dialog";
-import { Badge } from "@repo/ui/components/badge";
-import { Button } from "@repo/ui/components/button";
-import { Icon } from "@repo/ui/components/icon";
-
 import type {
   StoredPanel,
   WorkspacePluginDetail,
@@ -16,6 +7,15 @@ import type {
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { alertDialog } from "@repo/ui/components/alert-dialog";
+import type { AlertHandle } from "@repo/ui/components/alert-dialog";
+import { Badge } from "@repo/ui/components/badge";
+import { Button } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
+import { useMutation } from "@tanstack/react-query";
+import { CodeIcon, LayoutTemplateIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
+import { useState } from "react";
+
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { JustMeChip } from "@/components/layout/just-me-chip";

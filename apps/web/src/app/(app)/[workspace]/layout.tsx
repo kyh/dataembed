@@ -1,7 +1,7 @@
+import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
-import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 
 import { getSession } from "@/auth/auth-server";
 import { requireMember } from "@/auth/require-member";

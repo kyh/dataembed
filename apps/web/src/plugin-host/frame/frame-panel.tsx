@@ -1,19 +1,18 @@
 "use client";
 
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { SyntheticEvent } from "react";
 import { useIsHydrated } from "@base-ui/utils/hydration";
-import { useQueryClient } from "@tanstack/react-query";
-
 import { agentToolAt, callTitle } from "@repo/contract/agent-catalog";
-import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { FrameBody, FrameNavigateTarget } from "@repo/contract/plugin/frame-bridge";
 import { FRAME_SANDBOX, frameDocument } from "@repo/contract/plugin/frame-bridge";
 import type { SpecContext } from "@repo/contract/plugin/ui-spec";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { objectHref, recordHref, viewHref } from "@repo/contract/workspace/workspace-paths";
 import { useHost } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { toast } from "@repo/ui/components/sonner";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { SyntheticEvent } from "react";
 
 import type { FrameContextMessage } from "./frame-bridge-host";
 import { frameConnection } from "./frame-bridge-host";

@@ -4,8 +4,6 @@ import { and, desc, eq, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
 
-import { conflict, notFound, preconditionFailed } from "../errors";
-import type { WorkspaceContext } from "../workspace/workspace-context";
 import { THREAD_BUDGET_CENTS } from "../agent/budgets";
 import { launchSession } from "../agent/launch";
 import type { AgentMessage } from "../agent/platform";
@@ -15,6 +13,8 @@ import type { AgentRuntime, AgentSessionRow } from "../agent/runtime";
 import { callerOf, requireRuntime } from "../agent/runtime";
 import { sessionPluginOff } from "../agent/session-principal";
 import { endUnrecorded, markRotated } from "../agent/session-state";
+import { conflict, notFound, preconditionFailed } from "../errors";
+import type { WorkspaceContext } from "../workspace/workspace-context";
 import { threadEntityId } from "./thread-events";
 
 const MAX_TITLE_CHARS = 80;

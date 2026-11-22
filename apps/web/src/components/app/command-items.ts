@@ -1,5 +1,5 @@
-import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginActionSummary } from "@repo/contract/action/action-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RecordSearchResult } from "@repo/contract/record/record-schema";
 import type { SettingsSectionLink } from "@repo/contract/workspace/workspace-paths";
 import {

@@ -1,15 +1,15 @@
+import { ORPCError } from "@orpc/server";
 import type {
   SourceHealth,
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
 import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { dataSources } from "@repo/db/drizzle-schema";
-import { ORPCError } from "@orpc/server";
-
 import type { DbExecutor } from "@repo/db/drizzle-client";
-import type { DataSourceRow } from "./data-source-dto";
+import { dataSources } from "@repo/db/drizzle-schema";
+
 import { toClientError } from "../errors";
+import type { DataSourceRow } from "./data-source-dto";
 import { canOpenSecrets } from "./secrets";
 
 /** How long a source's tables are taken as read when listed, and how long a sync's claim holds. */

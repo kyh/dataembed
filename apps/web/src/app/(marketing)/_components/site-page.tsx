@@ -1,6 +1,6 @@
+import { cn } from "cn";
 import type { MDXComponents } from "mdx/types";
 import Link from "next/link";
-import { cn } from "cn";
 
 import { Text } from "@/components/site/text";
 import { JsonLd } from "@/lib/agent/json-ld";

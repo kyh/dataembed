@@ -1,10 +1,6 @@
 "use client";
 
 import { useIsHydrated } from "@base-ui/utils/hydration";
-import { useQuery } from "@tanstack/react-query";
-import { Icon } from "@repo/ui/components/icon";
-import { Skeleton } from "@repo/ui/components/skeleton";
-
 import type { RelatedRecords } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { countLabel } from "@repo/contract/text";
@@ -12,6 +8,9 @@ import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { Link, ReadFallback, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { Icon } from "@repo/ui/components/icon";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { useQuery } from "@tanstack/react-query";
 
 const DETAIL_COLUMNS = 3;
 

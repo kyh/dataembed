@@ -1,19 +1,20 @@
+import { call } from "@orpc/server";
 import type { ApprovalStatus, ApproveInput } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { and, count, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { approvals } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
-import { call } from "@orpc/server";
-import type { DbExecutor } from "@repo/db/drizzle-client";
 
+import { agentSessionPrincipal } from "../agent/session-principal";
+import { allow } from "../allowance/allowances";
 import { apiKeyPrincipalById } from "../api-key/api-key-auth";
+import { connectedAppPrincipalById } from "../connected-app/connected-app-auth";
 import { notFound, refusalError } from "../errors";
 import { featureRouters, procedureAtPath } from "../feature-routers";
-import { connectedAppPrincipalById } from "../connected-app/connected-app-auth";
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { allow } from "../allowance/allowances";
 import { ranOf, saveRun } from "./approval-requests";
 import type { AskerGone, StoredApproval } from "./approval-state";
 import {
@@ -31,7 +32,6 @@ import {
   toRejectedApproval,
   waitingFirst,
 } from "./approval-state";
-import { agentSessionPrincipal } from "../agent/session-principal";
 
 const LIST_LIMIT = 100;
 

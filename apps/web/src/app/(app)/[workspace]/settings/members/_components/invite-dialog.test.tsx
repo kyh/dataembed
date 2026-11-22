@@ -1,3 +1,10 @@
+import "@repo/ui/test/browser";
+
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import type { TestContext } from "node:test";
+
+import type { SentInvitation } from "@repo/contract/invitation/invitation-schema";
 import {
   buttonNamed,
   click,
@@ -8,14 +15,9 @@ import {
   settledUntil,
   typeInto,
 } from "@repo/ui/test/client-render";
-
-import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
-import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
 
-import type { SentInvitation } from "@repo/contract/invitation/invitation-schema";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 
 import { InviteDialog } from "./invite-dialog";

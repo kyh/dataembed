@@ -1,9 +1,8 @@
 "use client";
 
-import { Suspense } from "react";
-
-import { Skeleton } from "@repo/ui/components/skeleton";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { Suspense } from "react";
 
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsCard, SettingsPage } from "@/components/settings/settings-page";

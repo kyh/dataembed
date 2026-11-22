@@ -1,7 +1,7 @@
-import type { ProcedurePath } from "@repo/contract/procedure-path";
-import { procedureNameOf } from "@repo/contract/procedure-path";
 import type { AnyRouter } from "@orpc/server";
 import { getRouter, Procedure } from "@orpc/server";
+import type { ProcedurePath } from "@repo/contract/procedure-path";
+import { procedureNameOf } from "@repo/contract/procedure-path";
 
 import { actionRouter } from "./action/action-router";
 import { activityRouter } from "./activity/activity-router";

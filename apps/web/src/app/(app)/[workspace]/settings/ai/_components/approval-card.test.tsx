@@ -1,10 +1,11 @@
-import { buttonNamed, click, dialogTitle, mount } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 
 import type { Approval } from "@repo/contract/approval/approval-schema";
+import { buttonNamed, click, dialogTitle, mount } from "@repo/ui/test/client-render";
 
 import type { Responding } from "./approval-card";
 import { ApprovalCard } from "./approval-card";

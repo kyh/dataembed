@@ -9,11 +9,11 @@ import { authenticateApiKey } from "../api-key/api-key-auth";
 import { createApiKey } from "../api-key/api-keys";
 import { getObject } from "../object/objects";
 import { heldAs } from "../testing/approvals";
-import { sourceConnection } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import { fieldId, createRecord } from "../testing/records";
+import { createRecord, fieldId } from "../testing/records";
 import { routerClientFor, sessionClientFor } from "../testing/router-client";
+import { sourceConnection } from "../testing/source-database";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   closeTestPools,

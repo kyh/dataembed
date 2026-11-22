@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { RecordWrite, WriteAccess } from "@repo/contract/object/object-schema";
 import type { BundledPluginSummary } from "@repo/contract/plugin/plugin-schema";
-import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 
 import type { ObjectCapabilities, PluginNeedingSetup } from "./plugins-needing-setup";
 import { pluginsNeedingSetup } from "./plugins-needing-setup";

@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 import { storedFieldConfigSchema } from "../field/field-schema";
+import { audienceSchema, layerEntriesSchema, layerTargetSchema } from "../layer/layer-schema";
 import { objectRefSchema } from "../object/object-ref";
 import { recordIdSchema } from "../record/record-ref";
 import { actorSchema, jsonValueSchema, provenanceSchema } from "../value/value-schema";
-import { audienceSchema, layerEntriesSchema, layerTargetSchema } from "../layer/layer-schema";
 
 export const RECORD_ACTIVITY_KINDS = [
   "record_created",

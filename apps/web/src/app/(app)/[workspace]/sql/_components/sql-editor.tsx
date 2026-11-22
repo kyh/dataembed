@@ -1,14 +1,13 @@
 "use client";
 
-import { useImperativeHandle, useMemo, useRef } from "react";
-import type { Ref } from "react";
 import { useStableCallback } from "@base-ui/utils/useStableCallback";
 import { PostgreSQL, sql } from "@codemirror/lang-sql";
+import type { SourceTables } from "@repo/contract/data-source/data-source-schema";
 import CodeMirror, { EditorView, keymap, oneDark, Prec } from "@uiw/react-codemirror";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { useTheme } from "next-themes";
-
-import type { SourceTables } from "@repo/contract/data-source/data-source-schema";
+import { useImperativeHandle, useMemo, useRef } from "react";
+import type { Ref } from "react";
 
 export interface SqlEditorHandle {
   /** Focuses the editor on the character at `offset` (UTF-16 units), or the end if it's past it. */

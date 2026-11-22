@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { z } from "zod";
 
 import { SCOPES, scopeSchema } from "@repo/contract/access";
 import { procedureAt } from "@repo/contract/agent-catalog";
 import { actsInWorkspace } from "@repo/contract/base";
+import { z } from "zod";
 
 import { siteConfig } from "@/lib/site-config";
 

@@ -1,26 +1,26 @@
 "use client";
 
-import { createContext, createElement, use, useCallback, useMemo, useState } from "react";
-import type { ComponentType, Context, ReactNode } from "react";
-import { useMutationState, useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import type { QueryKey } from "@tanstack/react-query";
 import type { RouterUtils, SharedUtils } from "@orpc/tanstack-query";
-
 import type { ContractClient, ContractPath } from "@repo/contract";
+import type { ActionTarget, PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import type { AgentCall } from "@repo/contract/agent-catalog";
 import { approvalRefInput, approveInput } from "@repo/contract/approval/approval-schema";
 import type { Field } from "@repo/contract/field/field-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ActionTarget, PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import { mayCall } from "@repo/contract/procedure-access";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { mergeReferenceLabels, referenceLabelOf } from "@repo/contract/record/record-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
+import { useMutationState, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import type { QueryKey } from "@tanstack/react-query";
+import { createContext, createElement, use, useCallback, useMemo, useState } from "react";
+import type { ComponentType, Context, ReactNode } from "react";
 
+import type { ComponentBinding, EagerBinding } from "./contributions/base";
 import type { DataSourceTypeAppBinding } from "./contributions/data-source-types";
 import type { FieldValueContext } from "./contributions/field-type-app";
 import type {
@@ -29,7 +29,6 @@ import type {
   HostPanelProps,
   PanelAppBinding,
 } from "./contributions/panels";
-import type { ComponentBinding, EagerBinding } from "./contributions/base";
 import type { HostViewTypeProps, ViewTypeAppBinding } from "./contributions/view-types";
 import type {
   ContributionOf,

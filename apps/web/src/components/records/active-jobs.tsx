@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { BanIcon, CheckIcon, CircleAlertIcon, LoaderCircleIcon } from "lucide-react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Job } from "@repo/contract/job/job-schema";
+import { isJobActive } from "@repo/contract/job/job-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import { formatCount } from "@repo/contract/text";
 import { Button } from "@repo/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Progress } from "@repo/ui/components/progress";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BanIcon, CheckIcon, CircleAlertIcon, LoaderCircleIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
 
-import type { Job } from "@repo/contract/job/job-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import { isJobActive } from "@repo/contract/job/job-schema";
-import { formatCount } from "@repo/contract/text";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { invalidateReads } from "@/orpc/query-client";

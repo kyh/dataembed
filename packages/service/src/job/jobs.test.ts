@@ -14,9 +14,14 @@ import { definePluginServer } from "@repo/plugin-sdk/server";
 import type { Fact } from "eve/events";
 import { z } from "zod";
 
+import { FILL_BUDGET_MAX_CENTS, FIND_RECORDS_BUDGET_CENTS, jobBudgetCents } from "../agent/budgets";
+import { sessionContext } from "../agent/eve-agent";
+import type { AgentRuntime } from "../agent/runtime";
+import { agentSessionPrincipal } from "../agent/session-principal";
+import { applyEveTransition } from "../agent/session-state";
 import { getObject } from "../object/objects";
-import { createPluginRegistry } from "../plugin/registry";
 import { runPluginAction, setPluginEnabled } from "../plugin/plugins";
+import { createPluginRegistry } from "../plugin/registry";
 import { fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
@@ -31,15 +36,10 @@ import {
   createTestWorkspace,
   testKeyWorkspace,
 } from "../testing/workspace.fixture";
+import { BUDGET_HOOK } from "../thread/thread-events";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
-import { FILL_BUDGET_MAX_CENTS, FIND_RECORDS_BUDGET_CENTS, jobBudgetCents } from "../agent/budgets";
-import { sessionContext } from "../agent/eve-agent";
 import { cancelJob, getJob, jobStarter, listJobs, startJob } from "./jobs";
-import type { AgentRuntime } from "../agent/runtime";
-import { agentSessionPrincipal } from "../agent/session-principal";
-import { applyEveTransition } from "../agent/session-state";
-import { BUDGET_HOOK } from "../thread/thread-events";
 
 const rowOf = async (id: string) => {
   const row = await db.query.agentSessions.findFirst({ where: { id } });

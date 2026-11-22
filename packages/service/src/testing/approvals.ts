@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 
+import { ORPCError } from "@orpc/server";
 import type { Approval, RanApproval } from "@repo/contract/approval/approval-schema";
 import { PENDING_APPROVAL, pendingApprovalData } from "@repo/contract/approval/approval-schema";
-import { ORPCError } from "@orpc/server";
 
 import type { routerClientFor } from "./router-client";
 

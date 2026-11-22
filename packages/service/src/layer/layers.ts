@@ -11,15 +11,15 @@ import { layerEntriesSchema } from "@repo/contract/layer/layer-schema";
 import { layerDelta, undoPatch, withEveryone } from "@repo/contract/layer/layers";
 import { and, eq, inArray, isNull, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { layers, objects, views } from "@repo/db/drizzle-schema";
 import { members, workspaces } from "@repo/db/drizzle-schema-auth";
-import type { DbExecutor } from "@repo/db/drizzle-client";
 
-import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { NewActivity } from "../activity/activity-log";
 import { insertActivity } from "../activity/activity-log";
-import { changedAgainSince } from "./config-changes";
 import { badRequest, firstIssueText, notFound, warnUnreadableOnce } from "../errors";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
+import { changedAgainSince } from "./config-changes";
 
 type LayerRow = typeof layers.$inferSelect;
 

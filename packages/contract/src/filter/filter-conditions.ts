@@ -1,8 +1,8 @@
 import type { FieldConfig, FilterVariant } from "../field/field-schema";
-import type { FilterCondition } from "./filter-schema";
-import { operatorsFor } from "./filter-schema";
 import { isCalendarDate } from "../value/value-schema";
 import { isIsoTimestamp, isNumericText } from "../value/value-text";
+import type { FilterCondition } from "./filter-schema";
+import { operatorsFor } from "./filter-schema";
 
 export interface FilterTarget {
   config: FieldConfig;

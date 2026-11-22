@@ -124,6 +124,8 @@ the owner: say so before you do.
     `typescript/consistent-type-assertions` (`never`), whose disable directive carries the proof.
   - `no-await-in-loop` is off: sequential awaits in loops are deliberate (rate-limited source
     reads, ordered writes).
+  - `sort-imports` is on for the names inside braces only (`ignoreDeclarationSort`): oxfmt's
+    `sortImports` orders the declarations but not their specifiers.
   - `unicorn/filename-case` is off in `apps/web/agent/tools/**`: eve names a tool after its file
     and replaces a built-in only through its own slot (`read_file.ts`), and a directive can't reach
     a rule about a path.

@@ -1,6 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import type { RecordNouns } from "@repo/contract/object/object-schema";
+import { recordsChanged } from "@repo/contract/object/object-schema";
+import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
+import { mergeReferenceLabels, withTotal } from "@repo/contract/record/record-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
+import { toast } from "@repo/ui/components/sonner";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -8,14 +14,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type { InfiniteData } from "@tanstack/react-query";
-import { toast } from "@repo/ui/components/sonner";
+import { useMemo, useState } from "react";
 
-import type { JsonValue } from "@repo/contract/value/value-schema";
-import type { RecordNouns } from "@repo/contract/object/object-schema";
-import { recordsChanged } from "@repo/contract/object/object-schema";
-import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
-import { mergeReferenceLabels, withTotal } from "@repo/contract/record/record-schema";
-import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
 import { toastUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";

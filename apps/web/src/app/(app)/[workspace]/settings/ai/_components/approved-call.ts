@@ -1,9 +1,9 @@
-import type { QueryClient } from "@tanstack/react-query";
-import type { useRouter } from "next/navigation";
-
 import type { AgentCall } from "@repo/contract/agent-catalog";
 import { procedureNameOf } from "@repo/contract/procedure-path";
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+import type { QueryClient } from "@tanstack/react-query";
+import type { useRouter } from "next/navigation";
+
 import { applyAgentCalls } from "@/orpc/agent-calls";
 
 /**

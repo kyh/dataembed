@@ -1,3 +1,15 @@
+import "@repo/ui/test/browser";
+
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import type { TestContext } from "node:test";
+
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
+import { PluginHostContext } from "@repo/plugin-sdk/app";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
+import { toast } from "@repo/ui/components/sonner";
 import {
   buttonNamed,
   dialogTitle,
@@ -6,18 +18,8 @@ import {
   settled,
   settledUntil,
 } from "@repo/ui/test/client-render";
-
-import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { PluginActionSummary } from "@repo/contract/action/action-schema";
-import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
-import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
-import { toast } from "@repo/ui/components/sonner";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 

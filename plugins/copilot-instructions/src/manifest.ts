@@ -1,6 +1,5 @@
-import { z } from "zod";
-
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
+import { z } from "zod";
 
 const MAX_INSTRUCTIONS_LENGTH = 4000;
 

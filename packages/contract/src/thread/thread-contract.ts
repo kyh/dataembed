@@ -5,13 +5,13 @@ import { z } from "zod";
 import type { PeopleAccess } from "../access";
 import { access } from "../access";
 import { workspaceBase } from "../base";
+import { threadStreamEventSchema } from "./thread-event-schema";
 import {
-  threadSchema,
   sendThreadMessageInput,
   startThreadInput,
   threadRefInput,
+  threadSchema,
 } from "./thread-schema";
-import { threadStreamEventSchema } from "./thread-event-schema";
 
 const REASON =
   "A copilot conversation is the person's own: they start, follow and delete it in the copilot panel. Agents reach dataembed through these tools instead.";

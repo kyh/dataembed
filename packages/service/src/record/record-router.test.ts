@@ -8,8 +8,8 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { asKey } from "../testing/people";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
-  connectSalesSample,
   closeTestPools,
+  connectSalesSample,
   createTestWorkspace,
   insertTestKey,
 } from "../testing/workspace.fixture";

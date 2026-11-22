@@ -2,9 +2,9 @@ import { ORPCError } from "@orpc/server";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import postgres from "postgres";
 
-import { DataSourceError } from "../postgres/errors";
-import { causesOf } from "../postgres/driver-error";
 import { errorStatusOf } from "../error-status";
+import { causesOf } from "../postgres/driver-error";
+import { DataSourceError } from "../postgres/errors";
 
 export const objectLogName = (object: { id: string; labelPlural: string }) =>
   `${object.labelPlural} (${object.id})`;

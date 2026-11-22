@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
-import { Button, buttonVariants } from "@repo/ui/components/button";
-import { cn } from "cn";
-
+import type { AppIdentity as ConnectingApp } from "@repo/contract/connected-app/connected-app-schema";
 import { NEW_WORKSPACE_PATH } from "@repo/contract/workspace/workspace-paths";
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
-import type { AppIdentity as ConnectingApp } from "@repo/contract/connected-app/connected-app-schema";
+import { Button, buttonVariants } from "@repo/ui/components/button";
+import { cn } from "cn";
+import Link from "next/link";
+import { useState } from "react";
+
 import { ROLE_LABELS } from "@/components/workspace/role-labels";
 
 import { AppIdentity } from "./app-identity";

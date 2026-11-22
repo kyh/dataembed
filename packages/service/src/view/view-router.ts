@@ -1,5 +1,5 @@
-import { createView, deleteView, reorderViews, saveViewForEveryone, updateView } from "./views";
 import { os, requireWorkspace } from "../orpc";
+import { createView, deleteView, reorderViews, saveViewForEveryone, updateView } from "./views";
 
 const views = os.views.use(requireWorkspace);
 

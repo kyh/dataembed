@@ -4,16 +4,16 @@ import type { ApiKey, CreateApiKeyInput } from "@repo/contract/api-key/api-key-s
 import type { SQL } from "@repo/db";
 import { and, eq, inArray, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { apiKeyIssuances } from "@repo/db/drizzle-schema";
 import { apiKeys, connectedApps } from "@repo/db/drizzle-schema-auth";
 
-import type { DbExecutor } from "@repo/db/drizzle-client";
+import { createWorkspaceApiKey } from "../auth/api-key-plugin";
 import { badRequest, forbidden, notFound } from "../errors";
 import { pickByIdOrName } from "../names";
 import { membershipIdOf } from "../workspace/membership";
 import { grantRefusal, hasScope, scopeName } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { createWorkspaceApiKey } from "../auth/api-key-plugin";
 import { readKeys } from "./key-state";
 
 const MAX_ACTIVE_KEYS = 50;

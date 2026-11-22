@@ -1,30 +1,30 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
-import type { ReactNode } from "react";
-import Link from "next/link";
-
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
+import { actionOfferProblem } from "@repo/contract/action/action-offer";
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { Field } from "@repo/contract/field/field-schema";
 import { isVisibleField } from "@repo/contract/field/field-schema";
 import { activeFilterGroup } from "@repo/contract/filter/filter-schema";
+import type { CrmObject, ObjectDetail } from "@repo/contract/object/object-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { View } from "@repo/contract/view/view-schema";
 import { TABLE_VIEW_TYPE } from "@repo/contract/view/view-schema";
-import type { CrmObject, ObjectDetail } from "@repo/contract/object/object-schema";
-import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import type {
   HostViewTypeProps,
-  ViewHeaderProps as ViewTypeHeaderProps,
   ViewQuery,
+  ViewHeaderProps as ViewTypeHeaderProps,
 } from "@repo/plugin-sdk/contributions/view-types";
+import Link from "next/link";
+import { useCallback, useMemo, useState } from "react";
+import type { ReactNode } from "react";
+
 import { useSetPageContext } from "@/components/app/page-context";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AddFieldSheet, FieldEditorSheet } from "@/components/fields/field-editor-sheet";
-import { actionOfferProblem } from "@repo/contract/action/action-offer";
 import { useActionRunner } from "@/plugin-host/action-runner";
 import { ContributionBoundary } from "@/plugin-host/contribution-boundary";
 import { pluginsNeedingSetup } from "@/plugin-host/plugins-needing-setup";

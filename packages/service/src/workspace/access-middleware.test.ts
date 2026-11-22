@@ -4,8 +4,15 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import {
+  call,
+  getRouter,
+  ORPCError,
+  os,
+  Procedure,
+  walkProcedureContractsSync,
+} from "@orpc/server";
 import { accessAt, contract } from "@repo/contract";
-import { excludedOperations, procedureAt, toolNameOf } from "@repo/contract/agent-catalog";
 import type { Access, Scope } from "@repo/contract/access";
 import {
   access as declareAccess,
@@ -16,20 +23,13 @@ import {
   scopeInfo,
   scopeReaches,
 } from "@repo/contract/access";
+import { excludedOperations, procedureAt, toolNameOf } from "@repo/contract/agent-catalog";
 import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 import { actsInWorkspace, workspaceInput } from "@repo/contract/base";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { members, users, workspaces } from "@repo/db/drizzle-schema-auth";
-import {
-  call,
-  getRouter,
-  ORPCError,
-  os,
-  Procedure,
-  walkProcedureContractsSync,
-} from "@orpc/server";
 
 import { findAgentTool } from "../agent-tools/registry";
 import { allowAnyone, requireSession, requireWorkspace } from "../orpc";
@@ -44,8 +44,8 @@ import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   addMember,
-  connectSalesSample,
   closeTestPools,
+  connectSalesSample,
   createTestWorkspace,
   insertTestKey,
   membershipOf,

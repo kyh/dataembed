@@ -1,8 +1,7 @@
 "use client";
 
-import { RadioGroup, RadioGroupItem } from "@repo/ui/components/radio-group";
-
 import type { Scope, ScopeInfo } from "@repo/contract/access";
+import { RadioGroup, RadioGroupItem } from "@repo/ui/components/radio-group";
 
 interface ScopePickerProps {
   /** On the group itself: Base UI's radios ignore a disabled fieldset. */

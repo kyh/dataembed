@@ -1,22 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import type { LucideIcon } from "lucide-react";
-import {
-  ArrowRightIcon,
-  MessageSquareIcon,
-  PencilIcon,
-  PlusIcon,
-  SparklesIcon,
-  Trash2Icon,
-} from "lucide-react";
-import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { useIsHydrated } from "@base-ui/utils/hydration";
-import { Button } from "@repo/ui/components/button";
-import { Skeleton } from "@repo/ui/components/skeleton";
-import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
-import { useAppForm } from "@repo/ui/lib/form";
-
 import type {
   ActivityEntry,
   ActivityKind,
@@ -30,12 +14,27 @@ import {
   RECORD_ACTIVITY_KINDS,
 } from "@repo/contract/activity/activity-schema";
 import type { Field } from "@repo/contract/field/field-schema";
-import { sameJson, valueText } from "@repo/contract/value/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { sameJson, valueText } from "@repo/contract/value/value-text";
 import { ActivityUndo, ReadFallback, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import type { PagedRead } from "@repo/plugin-sdk/read-state";
 import { nextPageOf, readStateOf } from "@repo/plugin-sdk/read-state";
+import { Button } from "@repo/ui/components/button";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
+import { useAppForm } from "@repo/ui/lib/form";
+import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
+import type { LucideIcon } from "lucide-react";
+import {
+  ArrowRightIcon,
+  MessageSquareIcon,
+  PencilIcon,
+  PlusIcon,
+  SparklesIcon,
+  Trash2Icon,
+} from "lucide-react";
+import { useState } from "react";
 
 import type { ShownProvenance } from "./provenance";
 import { provenanceShown } from "./provenance";

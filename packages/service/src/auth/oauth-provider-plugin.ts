@@ -15,8 +15,8 @@ import {
   OAUTH_TOKEN_PREFIX,
 } from "../connected-app/connected-app-auth";
 import { pickOf, pickOfCurrentRequest, pickRefusal } from "../connected-app/workspace-pick";
-import { oauthProviderSchema } from "./auth-schema";
 import { grantRefusal } from "../workspace/procedure-access";
+import { oauthProviderSchema } from "./auth-schema";
 
 const OAUTH_PAGES = {
   consent: "/oauth/consent",

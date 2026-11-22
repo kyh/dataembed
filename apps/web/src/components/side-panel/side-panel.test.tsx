@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { prerender } from "react-dom/static";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { Layout } from "@repo/contract/layout/layout-schema";
 import { EMPTY_LAYOUT_DOC } from "@repo/contract/layout/layout-schema";
 import { keepOptions, section } from "@repo/contract/layout/layout.fixture";
 import { resolveLayout } from "@repo/contract/layout/resolve-layout";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { prerender } from "react-dom/static";
+
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 

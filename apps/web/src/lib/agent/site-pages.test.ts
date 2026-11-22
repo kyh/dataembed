@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { describe, test } from "node:test";
+
 import { frontmatter } from "fumadocs-core/content/md/frontmatter";
 import { getTableOfContents } from "fumadocs-core/content/toc";
 import { register } from "fumadocs-mdx/node";

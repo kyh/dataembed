@@ -1,4 +1,4 @@
-import { buttonNamed, click, mount, settled, typeInto } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -7,6 +7,8 @@ import type { TestContext } from "node:test";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
+import { buttonNamed, click, mount, settled, typeInto } from "@repo/ui/test/client-render";
+
 import { FieldInput } from "@/components/fields/field-input";
 
 import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog";

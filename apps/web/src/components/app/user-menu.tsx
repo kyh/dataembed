@@ -1,17 +1,6 @@
 "use client";
 
-import { use } from "react";
-import Link from "next/link";
-import { useTheme } from "next-themes";
-import { useMutation } from "@tanstack/react-query";
-import {
-  ChevronsUpDownIcon,
-  LogOutIcon,
-  MonitorIcon,
-  MoonIcon,
-  SettingsIcon,
-  SunIcon,
-} from "lucide-react";
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,8 +13,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
+import { useMutation } from "@tanstack/react-query";
+import {
+  ChevronsUpDownIcon,
+  LogOutIcon,
+  MonitorIcon,
+  MoonIcon,
+  SettingsIcon,
+  SunIcon,
+} from "lucide-react";
+import { useTheme } from "next-themes";
+import Link from "next/link";
+import { use } from "react";
 
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { authClient } from "@/auth/auth-client";
 import { useLeaving } from "@/hooks/use-leaving";
 import { initialOf } from "@/lib/initial";

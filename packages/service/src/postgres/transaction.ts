@@ -2,10 +2,10 @@ import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import pTimeout from "p-timeout";
 import type postgres from "postgres";
 
-import { assertBetween, lostCommitError, queryError, replicaError, timeoutError } from "./errors";
 import type { TextRow } from "./compile";
 import { connectionFailureOf, hasErrorCode } from "./connect";
 import { toDataSourceError } from "./driver-error";
+import { assertBetween, lostCommitError, queryError, replicaError, timeoutError } from "./errors";
 import {
   DEADLINE_GRACE_MS,
   localSetting,

@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
-import { useSuspenseQuery } from "@tanstack/react-query";
-
-import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { AdditiveSlotId } from "@repo/contract/plugin/slots";
 import type { SpecContext } from "@repo/contract/plugin/ui-spec";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 

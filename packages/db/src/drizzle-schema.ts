@@ -6,18 +6,18 @@ import {
   AGENT_SESSION_KINDS,
   AGENT_SESSION_STATUSES,
 } from "@repo/contract/agent/agent-schema";
-import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
 import { STORED_APPROVAL_STATUSES } from "@repo/contract/approval/approval-schema";
-import type { FieldConfig } from "@repo/contract/field/field-schema";
-import type { Actor, JsonObject } from "@repo/contract/value/value-schema";
 import {
   ACCESS_MODES,
   CONNECTION_ERROR_KINDS,
   DEFAULT_ACCESS_MODE,
   RELATION_KINDS,
 } from "@repo/contract/data-source/data-source-schema";
+import type { FieldConfig } from "@repo/contract/field/field-schema";
 import type { LayerEntries } from "@repo/contract/layer/layer-schema";
 import { LAYER_TARGET_KINDS } from "@repo/contract/layer/layer-schema";
+import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
+import type { Actor, JsonObject } from "@repo/contract/value/value-schema";
 import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
@@ -39,9 +39,9 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { baseColumns } from "./base-columns";
+import { apiKeys, connectedApps, members, users, workspaces } from "./drizzle-schema-auth";
 import { oneOf } from "./one-of";
 import type { Sealed } from "./sealed";
-import { apiKeys, connectedApps, members, users, workspaces } from "./drizzle-schema-auth";
 
 /** The unique indexes on a name: a write that breaks one is answered as the name being taken. */
 export const NAME_INDEXES = {

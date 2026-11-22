@@ -2,11 +2,12 @@ import "@repo/service/testing/test-env";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { NextRequest } from "next/server";
+
 import type { Scope } from "@repo/contract/access";
 import { excludedOperations } from "@repo/contract/agent-catalog";
 import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
+import { NextRequest } from "next/server";
 import { z } from "zod";
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;

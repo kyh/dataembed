@@ -1,5 +1,6 @@
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { useIsoLayoutEffect } from "@base-ui/utils/useIsoLayoutEffect";
+import { toast } from "@repo/ui/components/sonner";
 import { useTable } from "@tanstack/react-table";
 import type {
   ColumnDef,
@@ -12,8 +13,6 @@ import type {
 } from "@tanstack/react-table";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import * as React from "react";
-
-import { toast } from "@repo/ui/components/sonner";
 
 import { getRowIndexById, renderDefaultCell, renderDefaultHeader } from "../lib/data-grid-columns";
 import { getCellElement, getCellFocusTarget, scrollCellIntoView } from "../lib/data-grid-dom";

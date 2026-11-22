@@ -1,9 +1,9 @@
-import type { JsonValue } from "../value/value-schema";
-import { isText } from "../value/value-schema";
 import type { LayerEntries, LayerValues } from "../layer/layer-schema";
 import { keyedPath, keyOf } from "../layer/layers";
 import type { SlotId } from "../plugin/slots";
 import { slotIdSchema } from "../plugin/slots";
+import type { JsonValue } from "../value/value-schema";
+import { isText } from "../value/value-schema";
 import type { LayoutDoc } from "./layout-schema";
 import { compactItem, layoutDocSchema } from "./layout-schema";
 

@@ -1,14 +1,14 @@
 "use client";
 
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { ShieldCheckIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { toast } from "@repo/ui/components/sonner";
-
 import { agentToolAt } from "@repo/contract/agent-catalog";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import { hasRun } from "@repo/contract/approval/approval-schema";
 import { useApprovalDecisions } from "@repo/plugin-sdk/app";
+import { toast } from "@repo/ui/components/sonner";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { ShieldCheckIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { EmptyNote } from "@/components/settings/settings-table";
 import { orpc } from "@/orpc/client";

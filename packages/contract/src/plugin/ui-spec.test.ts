@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+
 import { z } from "zod";
 
-import type { JsonObject } from "../value/value-schema";
 import { accessAt } from "../index";
+import type { JsonObject } from "../value/value-schema";
 import type { FrameCallAccess } from "./frame-bridge";
 import type { UiNode, UiNodeType } from "./ui-spec";
 import {

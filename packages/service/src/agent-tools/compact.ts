@@ -1,11 +1,11 @@
 import type { Field } from "@repo/contract/field/field-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
-import { isJsonObject, isText } from "@repo/contract/value/value-schema";
-import { valueText } from "@repo/contract/value/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { referenceIdOf } from "@repo/contract/record/record-schema";
 import { truncate } from "@repo/contract/text";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
+import { isJsonObject, isText } from "@repo/contract/value/value-schema";
+import { valueText } from "@repo/contract/value/value-text";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 
 import type { ObjectIndex } from "./object-index";

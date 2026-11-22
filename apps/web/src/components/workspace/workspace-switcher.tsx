@@ -1,10 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import type { ReactNode } from "react";
-import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
-import { CheckIcon, ChevronsUpDownIcon, PlusIcon } from "lucide-react";
+import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,9 +12,13 @@ import {
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
 import { Spinner } from "@repo/ui/components/spinner";
+import { useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
+import { CheckIcon, ChevronsUpDownIcon, PlusIcon } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import type { ReactNode } from "react";
 
-import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { initialOf } from "@/lib/initial";
 import { orpc } from "@/orpc/client";

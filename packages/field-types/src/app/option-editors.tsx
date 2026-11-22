@@ -1,9 +1,5 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronDownIcon } from "lucide-react";
-import { cn } from "cn";
-
 import { valueText } from "@repo/contract/value/value-text";
 import { SelectOptionBadge } from "@repo/datagrid/components/data-grid/select-option-badge";
 import { getOptionsCellValue } from "@repo/datagrid/lib/data-grid-values";
@@ -19,6 +15,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
+import { cn } from "cn";
+import { ChevronDownIcon } from "lucide-react";
+import { useState } from "react";
 
 import { EDITOR_SURFACE } from "./inline-input";
 import { draftToCommit, unlistedValues } from "./multi-select-draft";

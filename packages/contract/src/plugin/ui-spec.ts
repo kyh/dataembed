@@ -1,20 +1,20 @@
 import { z } from "zod";
 
 import type { Access } from "../access";
-import { currencyCodeSchema } from "../field/field-schema";
 import { fieldRefSchema } from "../field/field-ref";
+import { currencyCodeSchema } from "../field/field-schema";
+import { slugSchema } from "../object/object-schema";
+import { procedureNameSchema, procedurePathOf } from "../procedure-path";
+import { MAX_AGGREGATE_MEASURES } from "../record/aggregate-schema";
+import { chartKindSchema } from "../record/aggregate-series";
 import { recordIdSchema } from "../record/record-ref";
+import { utf8Length } from "../text";
 import type { JsonObject, JsonValue } from "../value/value-schema";
 import { isJsonObject, isText, jsonObjectSchema } from "../value/value-schema";
-import { slugSchema } from "../object/object-schema";
-import { MAX_AGGREGATE_MEASURES } from "../record/aggregate-schema";
-import { procedureNameSchema, procedurePathOf } from "../procedure-path";
-import { chartKindSchema } from "../record/aggregate-series";
 import type { PanelAccessAt } from "./frame-bridge";
 import { panelCallVerdict } from "./frame-bridge";
 import type { SlotId } from "./slots";
 import { isRecordSlot } from "./slots";
-import { utf8Length } from "../text";
 
 export const UI_SPEC_LIMITS = {
   bindings: 20,

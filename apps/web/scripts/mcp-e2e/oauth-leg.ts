@@ -9,7 +9,7 @@ import type {
 } from "@modelcontextprotocol/client";
 import { auth, DpopSession, UnauthorizedError } from "@modelcontextprotocol/client";
 import type { Scope } from "@repo/contract/access";
-import { SCOPES, scopeInfo } from "@repo/contract/access";
+import { scopeInfo, SCOPES } from "@repo/contract/access";
 import { agentToolsFor } from "@repo/service/agent-tools/registry";
 import { WORKSPACE_PARAM } from "@repo/service/connected-app/workspace-pick";
 import type { Browser } from "playwright";

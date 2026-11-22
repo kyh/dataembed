@@ -1,7 +1,7 @@
+import { ORPCError, ValidationError } from "@orpc/server";
 import { toolNameOf } from "@repo/contract/agent-catalog";
 import type { PendingApprovalData } from "@repo/contract/approval/approval-schema";
 import { PENDING_APPROVAL, pendingApprovalData } from "@repo/contract/approval/approval-schema";
-import { ORPCError, ValidationError } from "@orpc/server";
 import { z } from "zod";
 
 import { databaseUnavailable } from "../errors";

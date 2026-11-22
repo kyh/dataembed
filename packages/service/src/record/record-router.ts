@@ -1,3 +1,4 @@
+import { os, requireWorkspace } from "../orpc";
 import { aggregateRecords } from "./record-aggregate";
 import { importRecords } from "./record-import";
 import {
@@ -9,7 +10,6 @@ import {
   searchRecords,
   updateRecords,
 } from "./records";
-import { os, requireWorkspace } from "../orpc";
 
 const records = os.records.use(requireWorkspace);
 

@@ -1,7 +1,7 @@
-import type { JsonValue } from "@repo/contract/value/value-schema";
-import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { UiNode } from "@repo/contract/plugin/ui-spec";
 import { uiNodeSchema, uiSpecSchema } from "@repo/contract/plugin/ui-spec";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 
 /** What stands where a stored node is one this version can't draw. */
 export const UNDRAWABLE_NODE: UiNode = {

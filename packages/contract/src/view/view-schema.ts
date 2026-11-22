@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-import { layerPathSchema, MAX_LAYER_PATHS } from "../layer/layer-schema";
-import { typeIdSchema } from "../plugin/type-id";
 import type { FieldRefOption } from "../field/field-ref";
 import { fieldIdSchema, fieldRefSchema, sanitizeFieldRefs } from "../field/field-ref";
 import type { Field, FilterVariant } from "../field/field-schema";
@@ -15,7 +13,9 @@ import {
   sortListOf,
   sortListSchema,
 } from "../filter/filter-schema";
+import { layerPathSchema, MAX_LAYER_PATHS } from "../layer/layer-schema";
 import { objectRefSchema } from "../object/object-ref";
+import { typeIdSchema } from "../plugin/type-id";
 import type { JsonObject } from "../value/value-schema";
 import { jsonObjectSchema } from "../value/value-schema";
 

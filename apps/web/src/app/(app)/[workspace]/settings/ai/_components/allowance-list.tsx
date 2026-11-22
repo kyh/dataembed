@@ -1,13 +1,13 @@
 "use client";
 
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
-import { Button } from "@repo/ui/components/button";
-import { toast } from "@repo/ui/components/sonner";
-import { useWorkspaceRole } from "@repo/plugin-sdk/app";
-
 import { roleReaches } from "@repo/contract/access";
 import { agentToolAt } from "@repo/contract/agent-catalog";
 import type { Allowance, AllowanceAgent } from "@repo/contract/allowance/allowance-schema";
+import { useWorkspaceRole } from "@repo/plugin-sdk/app";
+import { Button } from "@repo/ui/components/button";
+import { toast } from "@repo/ui/components/sonner";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 

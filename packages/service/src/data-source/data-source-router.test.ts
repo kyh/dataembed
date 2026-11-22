@@ -11,18 +11,18 @@ import { db } from "@repo/db/drizzle-client";
 import { members } from "@repo/db/drizzle-schema-auth";
 
 import { openSecret } from "../crypto/secret-box";
-import { dataSourceSecretAad } from "./secrets";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
-import { sourceConnection } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor, sessionClientFor } from "../testing/router-client";
+import { sourceConnection } from "../testing/source-database";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   closeTestPools,
   createTestWorkspace,
   testKeyPrincipal,
 } from "../testing/workspace.fixture";
+import { dataSourceSecretAad } from "./secrets";
 
 const FIXTURE = (S: string) => `CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text);`;
 

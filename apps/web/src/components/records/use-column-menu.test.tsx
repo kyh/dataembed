@@ -1,21 +1,22 @@
-import { click, menuItems, settled } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
-import { createRoot } from "react-dom/client";
-import { useTable } from "@tanstack/react-table";
+
+import type { Field } from "@repo/contract/field/field-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
+import { columnPath } from "@repo/contract/view/view-layer";
+import { dataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
+import { makeField, makeObject } from "@repo/plugin-sdk/testing";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
-
-import type { CrmRecord } from "@repo/contract/record/record-schema";
-import type { Field } from "@repo/contract/field/field-schema";
-import { columnPath } from "@repo/contract/view/view-layer";
-import { dataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
-import { makeField, makeObject } from "@repo/plugin-sdk/testing";
+import { click, menuItems, settled } from "@repo/ui/test/client-render";
+import { useTable } from "@tanstack/react-table";
+import { createRoot } from "react-dom/client";
 
 import { useColumnMenu } from "./use-column-menu";
 

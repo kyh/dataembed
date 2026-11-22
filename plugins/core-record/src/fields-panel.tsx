@@ -1,12 +1,11 @@
 "use client";
 
-import { useMemo } from "react";
-import { Icon } from "@repo/ui/components/icon";
-
 import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { FieldInput, Link, useHost, useObjects, useReferenceLabels } from "@repo/plugin-sdk/app";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
+import { Icon } from "@repo/ui/components/icon";
+import { useMemo } from "react";
 
 import { fieldsToShow } from "./fields";
 import type { FieldsOptions } from "./manifest";

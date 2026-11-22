@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import type { FilterVariant } from "../field/field-schema";
 import { fieldRefSchema } from "../field/field-ref";
+import type { FilterVariant } from "../field/field-schema";
 
 const FILTER_OPERATORS = [
   "iLike",

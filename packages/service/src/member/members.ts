@@ -1,12 +1,4 @@
 import { ROLE_RANK, roleReaches } from "@repo/contract/access";
-import {
-  collapseDisplayText,
-  confirmsWorkspaceName,
-  displayName,
-  hasVisibleText,
-  WORKSPACE_NAME_MAX_LENGTH,
-} from "@repo/contract/workspace/display-name";
-import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 import type {
   CreateInvitationInput,
   InvitationDetail,
@@ -20,30 +12,35 @@ import type {
   SetMemberRoleInput,
   WorkspaceMember,
 } from "@repo/contract/member/member-schema";
+import {
+  collapseDisplayText,
+  confirmsWorkspaceName,
+  displayName,
+  hasVisibleText,
+  WORKSPACE_NAME_MAX_LENGTH,
+} from "@repo/contract/workspace/display-name";
+import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 import type { SQL } from "@repo/db";
 import { and, asc, desc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { invitations, members, users, workspaces } from "@repo/db/drizzle-schema-auth";
 import type { DbTransaction } from "@repo/db/drizzle-client";
+import { invitations, members, users, workspaces } from "@repo/db/drizzle-schema-auth";
 
-import type { AgentRuntime } from "../agent/runtime";
-import { deploymentAgentRuntime } from "../agent/runtime";
 import {
   assertWorkspaceSessionsGone,
   purgeRetired,
   purgeWorkspaceSessions,
   tombstoneSessions,
 } from "../agent/retire";
+import type { AgentRuntime } from "../agent/runtime";
+import { deploymentAgentRuntime } from "../agent/runtime";
 import { revokeKeysMadeBy } from "../api-key/api-keys";
 import { APP_URL } from "../auth/app-url";
 import { INVITATION_EXPIRES_IN_SECONDS, invitationEmail } from "../auth/invitation-email";
 import { deliverEmail } from "../auth/send-email";
 import { revokeMemberConnectedApps } from "../connected-app/connected-apps";
-import { membershipIdOf } from "../workspace/membership";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { ADMINS_ONLY } from "../workspace/procedure-access";
-import { releaseSource } from "../data-source/data-sources";
 import type { DataSourceRow } from "../data-source/data-source-dto";
+import { releaseSource } from "../data-source/data-sources";
 import { badRequest, forbidden, notFound } from "../errors";
 import {
   addressedTo,
@@ -54,10 +51,13 @@ import {
   invitationStatusAt,
   openAt,
 } from "../invitation/invitations";
-import type { Roster } from "./member-rules";
-import { actionsOn, assertMemberChange, credentialRefusals, leavePermission } from "./member-rules";
+import { membershipIdOf } from "../workspace/membership";
+import { ADMINS_ONLY } from "../workspace/procedure-access";
+import type { WorkspaceContext } from "../workspace/workspace-context";
 import { toWorkspace } from "../workspace/workspace-dto";
 import { randomSlugSuffix, workspaceSlug } from "../workspace/workspace-slug";
+import type { Roster } from "./member-rules";
+import { actionsOn, assertMemberChange, credentialRefusals, leavePermission } from "./member-rules";
 
 const invitedRole = (role: InvitedRole | null) => role ?? "member";
 

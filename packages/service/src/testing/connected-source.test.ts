@@ -7,8 +7,8 @@ import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
 import { createConnectedFixture } from "./connected-source";
-import { sourceDatabaseUrl } from "./source-database";
 import { dbSuiteSkip } from "./db-suite";
+import { sourceDatabaseUrl } from "./source-database";
 import { closeTestPools } from "./workspace.fixture";
 
 describe("the connected-source fixture", { skip: dbSuiteSkip }, () => {

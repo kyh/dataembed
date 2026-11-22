@@ -1,10 +1,10 @@
+import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
 import {
   displayName,
   emailLocalPart,
   hasVisibleText,
   PERSON_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
-import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
 import { betterAuth } from "better-auth";
 import { APIError, getIP } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
@@ -12,17 +12,17 @@ import { oAuthProxy, organization } from "better-auth/plugins";
 
 import { retireAgentSessions } from "../agent/retire";
 import { deploymentAgentRuntime } from "../agent/runtime";
-import { createPersonalWorkspace } from "../member/members";
-import { env } from "../env";
-import { revokePersonConnectedApps } from "../connected-app/connected-apps";
 import { startBackground } from "../background";
+import { revokePersonConnectedApps } from "../connected-app/connected-apps";
+import { env } from "../env";
+import { createPersonalWorkspace } from "../member/members";
 import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url";
+import { advancedDatabase, authDatabase, workspaceSchema } from "./auth-schema";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";
 import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth-provider-plugin";
 import type { EmailMessage } from "./send-email";
 import { deliverEmail, EMAIL_MODE, emailModeWarning } from "./send-email";
 import { assertSignUpAllowed } from "./sign-up-gate";
-import { authDatabase, advancedDatabase, workspaceSchema } from "./auth-schema";
 
 // WARNING: only proxy OAuth callbacks on Vercel deployments that know their production URL; never fall back to a foreign domain.
 const oAuthProxyProductionUrl = process.env.VERCEL ? VERCEL_PRODUCTION_URL : null;

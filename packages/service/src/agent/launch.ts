@@ -4,7 +4,7 @@ import { agentSessions } from "@repo/db/drizzle-schema";
 
 import { preconditionFailed } from "../errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { AgentPlatformError, agentPlatformClientError } from "./platform";
+import { agentPlatformClientError, AgentPlatformError } from "./platform";
 import { retireAgentSessions } from "./retire";
 import type { AgentRuntime } from "./runtime";
 import { callerOf } from "./runtime";

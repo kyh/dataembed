@@ -1,5 +1,5 @@
-import { listConnectedApps, revokeConnectedApp } from "./connected-apps";
 import { os, requireWorkspace } from "../orpc";
+import { listConnectedApps, revokeConnectedApp } from "./connected-apps";
 
 const inWorkspace = os.connectedApps.use(requireWorkspace);
 

@@ -1,8 +1,8 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
-import Link from "next/link";
 import { invitationPath } from "@repo/contract/workspace/workspace-paths";
 import { buttonVariants } from "@repo/ui/components/button";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
 
 import { getSession } from "@/auth/auth-server";
 import { authPageHref } from "@/auth/next-path";

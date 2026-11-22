@@ -1,9 +1,9 @@
 "use client";
 
-import { Suspense } from "react";
-import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
+import type { ReactNode } from "react";
 
 import { isAtOrBelow } from "@/lib/paths";
 

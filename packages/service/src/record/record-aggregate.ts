@@ -1,4 +1,3 @@
-import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type {
   AggregateGrouping,
   AggregateMeasure,
@@ -6,11 +5,13 @@ import type {
   AggregateResult,
 } from "@repo/contract/record/aggregate-schema";
 import { isGroupable, isMeasurable } from "@repo/contract/record/aggregate-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 
-import type { WorkspaceContext } from "../workspace/workspace-context";
 import { liveColumnOf } from "../data-source/drift";
-import type { FieldRow } from "../field/field-dto";
 import { badRequest } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { viewConfigFor } from "../view/views";
+import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { OpenedObject } from "./records";
 import {
   definitionOf,
@@ -21,7 +22,6 @@ import {
   sourceFilterOf,
   withRecordErrors,
 } from "./records";
-import { viewConfigFor } from "../view/views";
 
 const aggregatedOf = (target: FieldRow) => ({
   ...target,

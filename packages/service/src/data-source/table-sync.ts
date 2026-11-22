@@ -1,23 +1,20 @@
 import { isDeepStrictEqual } from "node:util";
 
+import type { DataSourceSync } from "@repo/contract/data-source/data-source-schema";
 import type { FieldType } from "@repo/contract/field/field-schema";
 import { newOptionColor } from "@repo/contract/field/field-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
-import type { DataSourceSync } from "@repo/contract/data-source/data-source-schema";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
 import { humanize, singularNoun } from "@repo/contract/text";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { fields as fieldTable, dataSources, objects, views } from "@repo/db/drizzle-schema";
 import type { DbTransaction } from "@repo/db/drizzle-client";
+import { dataSources, fields as fieldTable, objects, views } from "@repo/db/drizzle-schema";
 
 import { scheduleBackground } from "../background";
-import { fieldTypeOf } from "../postgres/type-map";
-import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../postgres/source";
-import type { FieldRow } from "../field/field-dto";
-import type { DataSourceRow } from "./data-source-dto";
-import type { ObjectRow } from "../object/object-dto";
 import { conflict, isUniqueViolation, notFound } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { freeName, withSuffix } from "../names";
 import { loadFieldRowsByObject, sameColumns } from "../object/metadata";
 import {
   insertFieldRows,
@@ -25,13 +22,16 @@ import {
   nextPositionOf,
   objectNamesOf,
 } from "../object/metadata-store";
-import { freeName, withSuffix } from "../names";
+import type { ObjectRow } from "../object/object-dto";
 import { designateKey } from "../object/object-key";
+import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../postgres/source";
+import { fieldTypeOf } from "../postgres/type-map";
 import { prepareFirstObjects } from "../sample/sample-presets";
+import type { DataSourceRow } from "./data-source-dto";
 import { toSlug, uniqueSlug } from "./slugs";
+import { openSource } from "./source-handle";
 import type { SyncAttempt, SyncCandidate, SyncTrigger } from "./source-health";
 import { isSyncDue, isSyncing, saveHealth, startSync } from "./source-health";
-import { openSource } from "./source-handle";
 
 const LABEL_COLUMNS = [
   "name",

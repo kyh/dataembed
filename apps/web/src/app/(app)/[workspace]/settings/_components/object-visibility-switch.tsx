@@ -1,9 +1,9 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
-import { Switch } from "@repo/ui/components/switch";
-
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { Switch } from "@repo/ui/components/switch";
+import { useMutation } from "@tanstack/react-query";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 

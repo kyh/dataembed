@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { ORPCError } from "@orpc/server";
 import type {
   AccessMode,
   ConnectDataSourceInput,
@@ -14,22 +15,21 @@ import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, count, eq, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources, NAME_INDEXES, objects, SAMPLE_INDEX } from "@repo/db/drizzle-schema";
-import { ORPCError } from "@orpc/server";
 
 import { scheduleBackground } from "../background";
-import { testConnectionDetails } from "../postgres/open";
+import { badRequest, conflict, toClientError } from "../errors";
+import { dataSourceNameTaken, freeName, violatesIndex, withNameIndex } from "../names";
+import { loadFieldRowsByObject, requireDataSourceRef } from "../object/metadata";
 import { getPluginRegistry } from "../plugin/registry";
+import { testConnectionDetails } from "../postgres/open";
 import { buildSample, dropSample, sampleAvailable } from "../sample/sample-database";
-import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/procedure-access";
+import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { DataSourceRow } from "./data-source-dto";
 import { toDataSource } from "./data-source-dto";
-import { badRequest, conflict, toClientError } from "../errors";
-import { loadFieldRowsByObject, requireDataSourceRef } from "../object/metadata";
-import { dataSourceNameTaken, freeName, violatesIndex, withNameIndex } from "../names";
-import { saveHealth } from "./source-health";
 import { canOpenSecrets, sealSecrets } from "./secrets";
 import { evictSource, openSource } from "./source-handle";
+import { saveHealth } from "./source-health";
 import { syncRecorded } from "./table-sync";
 
 const countsOf = async (workspaceId: string, only?: string) => {

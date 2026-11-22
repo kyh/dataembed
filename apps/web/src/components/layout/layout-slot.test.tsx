@@ -1,9 +1,8 @@
-import { mount, settledUntil } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type {
   Layout,
@@ -19,13 +18,16 @@ import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 import { arrayMove } from "@repo/ui/components/sortable";
+import { mount, settledUntil } from "@repo/ui/test/client-render";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 import { optionsEditorOf } from "./editable-section";
 import { LayoutEditorProvider, useLayoutEditor } from "./layout-editor";
 import { previewLayout } from "./layout-preview";
-import { dragMoveOf, editLayoutOf, shownSectionIds, LayoutSlot } from "./layout-slot";
+import { dragMoveOf, editLayoutOf, LayoutSlot, shownSectionIds } from "./layout-slot";
 
 const workspace = "acme-k3x9q0";
 const HOME = { surface: "home" } as const;

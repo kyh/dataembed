@@ -1,6 +1,4 @@
 import { ORPCError } from "@orpc/client";
-
-import type { JsonObject } from "@repo/contract/value/value-schema";
 import { failureOf } from "@repo/contract/failure";
 import type {
   ImportConflictPolicy,
@@ -11,6 +9,7 @@ import type {
 } from "@repo/contract/record/import-schema";
 import { importRefusedData, MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
 import { utf8Length } from "@repo/contract/text";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 
 export type ImportMode = "check" | "import";
 

@@ -1,7 +1,7 @@
 "use client";
 
-import type { ReactNode, Ref } from "react";
-import { PlusIcon, TriangleAlertIcon } from "lucide-react";
+import type { Thread } from "@repo/contract/thread/thread-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { LoadingState } from "@repo/ui/components/ai/loading-state";
 import { Button } from "@repo/ui/components/button";
 import { Message, MessageContent } from "@repo/ui/components/message";
@@ -15,9 +15,8 @@ import {
   useMessageScroller,
 } from "@repo/ui/components/message-scroller";
 import { Trace } from "@repo/ui/components/trace";
-
-import type { Thread } from "@repo/contract/thread/thread-schema";
-import type { JsonObject } from "@repo/contract/value/value-schema";
+import { PlusIcon, TriangleAlertIcon } from "lucide-react";
+import type { ReactNode, Ref } from "react";
 
 import { acceptsSend, CopilotComposer } from "./copilot-composer";
 import type { ComposerStatus } from "./copilot-composer";

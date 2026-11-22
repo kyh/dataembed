@@ -10,12 +10,12 @@ import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { layers as layerTable } from "@repo/db/drizzle-schema";
 
+import { listActivity, undoActivity } from "../activity/activity";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { checkNameOf, hasCode, violatesCheck } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
-import { listActivity, undoActivity } from "../activity/activity";
 import { readLayers, writeLayers } from "./layers";
 
 describe("layers", { skip: dbSuiteSkip }, () => {

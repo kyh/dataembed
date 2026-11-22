@@ -1,9 +1,8 @@
-import type { ReactNode } from "react";
-import Link from "next/link";
+import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { buttonVariants } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
-
-import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+import Link from "next/link";
+import type { ReactNode } from "react";
 
 /**
  * The way out of the invitation page, to the workspace the person used last: a link styled as a

@@ -1,24 +1,23 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useStore } from "@tanstack/react-form";
-import { useMutation } from "@tanstack/react-query";
+import { confirmsWorkspaceName } from "@repo/contract/workspace/display-name";
+import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+import type { Workspace } from "@repo/contract/workspace/workspace-schema";
+import { deleteWorkspaceInput } from "@repo/contract/workspace/workspace-schema";
 import { Button } from "@repo/ui/components/button";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useStore } from "@tanstack/react-form";
+import { useMutation } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 
-import { confirmsWorkspaceName } from "@repo/contract/workspace/display-name";
-import type { Workspace } from "@repo/contract/workspace/workspace-schema";
-import { deleteWorkspaceInput } from "@repo/contract/workspace/workspace-schema";
-import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { focusHeadingOnRefusal } from "@/hooks/use-focus-heading-when-controls-go";
+import type { HeadingRef } from "@/hooks/use-focus-heading-when-controls-go";
 import { useLeaving } from "@/hooks/use-leaving";
 import { isRefusal, showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
-
-import { focusHeadingOnRefusal } from "@/hooks/use-focus-heading-when-controls-go";
-import type { HeadingRef } from "@/hooks/use-focus-heading-when-controls-go";
 
 interface DeleteWorkspaceDialogProps {
   /**

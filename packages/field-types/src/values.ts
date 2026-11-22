@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 import type { FieldConfig, FieldType } from "@repo/contract/field/field-schema";
 import { DEFAULT_RATING_MAX, selectOptionList } from "@repo/contract/field/select-options";
 import type { JsonValue } from "@repo/contract/value/value-schema";
@@ -10,6 +8,7 @@ import {
   isNumericText,
   isUrlOrDomain,
 } from "@repo/contract/value/value-text";
+import { z } from "zod";
 
 import { currencyConfig, optionsConfig, ratingConfig, referenceConfig } from "./config";
 

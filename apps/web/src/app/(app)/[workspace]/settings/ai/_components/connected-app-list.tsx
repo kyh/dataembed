@@ -1,20 +1,21 @@
 "use client";
 
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
-import { BadgeCheckIcon, PlugIcon } from "lucide-react";
+import type { Allowance } from "@repo/contract/allowance/allowance-schema";
+import type { ConnectedApp } from "@repo/contract/connected-app/connected-app-schema";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { BadgeCheckIcon, PlugIcon } from "lucide-react";
 
-import type { Allowance } from "@repo/contract/allowance/allowance-schema";
-import type { ConnectedApp } from "@repo/contract/connected-app/connected-app-schema";
 import { TimeAgo } from "@/components/app/time-ago";
-import { AllowanceList, useAllowancesOf } from "./allowance-list";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { ScopeBadge } from "@/components/scopes/scope-badge";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
 import { orpc } from "@/orpc/client";
+
+import { AllowanceList, useAllowancesOf } from "./allowance-list";
 
 const AppName = ({ app }: { app: ConnectedApp }) => (
   <div className="flex flex-col gap-1">

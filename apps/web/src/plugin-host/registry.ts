@@ -1,6 +1,3 @@
-import { lazy } from "react";
-import type { ComponentType } from "react";
-
 import { BUNDLED_APPS, CORE_FIELD_BINDINGS } from "@repo/bundled-plugins/app";
 import type { FieldTypeDeclaration } from "@repo/bundled-plugins/field-types";
 import { FIELD_TYPES } from "@repo/bundled-plugins/field-types";
@@ -9,8 +6,8 @@ import type { BundledId, InAppPluginId } from "@repo/bundled-plugins/manifests";
 import { fieldRefOptions } from "@repo/contract/field/field-ref";
 import { CORE_FIELD_TYPES } from "@repo/contract/field/field-schema";
 import type { FieldType } from "@repo/contract/field/field-schema";
-import type { ViewTypeSpec } from "@repo/contract/view/view-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
+import type { ViewTypeSpec } from "@repo/contract/view/view-schema";
 import type { ActionFormProps, PluginAppDefinition } from "@repo/plugin-sdk/app";
 import type { ComponentBinding } from "@repo/plugin-sdk/contributions/base";
 import type { DataSourceTypeAppBinding } from "@repo/plugin-sdk/contributions/data-source-types";
@@ -24,6 +21,8 @@ import type {
   ViewTypeContribution,
 } from "@repo/plugin-sdk/contributions/view-types";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
+import { lazy } from "react";
+import type { ComponentType } from "react";
 import type { z } from "zod";
 
 import { coreViewsApp } from "./core-views";

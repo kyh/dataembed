@@ -1,21 +1,9 @@
 "use client";
 
-import { memo } from "react";
-import type { ComponentProps, ReactNode } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import {
-  BanIcon,
-  CircleAlertIcon,
-  CircleDashedIcon,
-  CircleStopIcon,
-  DatabaseIcon,
-  GlobeIcon,
-  PencilIcon,
-  PlusIcon,
-  ShieldQuestionIcon,
-  WrenchIcon,
-} from "lucide-react";
-import { cn } from "cn";
+import { agentToolNamed } from "@repo/contract/agent-catalog";
+import { jsonText } from "@repo/contract/value/value-text";
+import { ReadFallback, useApprovalDecisions, useHost } from "@repo/plugin-sdk/app";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Button } from "@repo/ui/components/button";
 import {
   Item,
@@ -34,11 +22,22 @@ import {
   TraceLine,
   TraceTitle,
 } from "@repo/ui/components/trace";
-
-import { agentToolNamed } from "@repo/contract/agent-catalog";
-import { jsonText } from "@repo/contract/value/value-text";
-import { ReadFallback, useApprovalDecisions, useHost } from "@repo/plugin-sdk/app";
-import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
+import {
+  BanIcon,
+  CircleAlertIcon,
+  CircleDashedIcon,
+  CircleStopIcon,
+  DatabaseIcon,
+  GlobeIcon,
+  PencilIcon,
+  PlusIcon,
+  ShieldQuestionIcon,
+  WrenchIcon,
+} from "lucide-react";
+import { memo } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import type { ToolCall } from "./thread-state";
 import {

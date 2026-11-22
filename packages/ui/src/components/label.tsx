@@ -1,8 +1,7 @@
 "use client";
 
-import * as React from "react";
-
 import { cn } from "cn";
+import * as React from "react";
 
 const Label = ({ className, ...props }: React.ComponentProps<"label">) => (
   // oxlint-disable-next-line jsx-a11y/label-has-associated-control -- a bare primitive; callers pass htmlFor or nest the control

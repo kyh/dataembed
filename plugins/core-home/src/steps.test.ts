@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { mayCall } from "@repo/contract/procedure-access";
 import type { MemberRole } from "@repo/contract/member/member-schema";
+import { mayCall } from "@repo/contract/procedure-access";
 
 import type { SetupFacts, Step } from "./steps";
 import { memberSteps, SETUP_PROCEDURE, setupSteps } from "./steps";

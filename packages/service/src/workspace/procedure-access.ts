@@ -1,10 +1,10 @@
+import { ORPCError } from "@orpc/server";
 import { accessAt } from "@repo/contract";
 import type { Access, RoleRefusal, Scope } from "@repo/contract/access";
 import { roleCeiling, roleRefusal, scopeInfo, scopeReaches } from "@repo/contract/access";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 import type { ProcedurePath } from "@repo/contract/procedure-path";
 import { procedureNameOf } from "@repo/contract/procedure-path";
-import type { MemberRole } from "@repo/contract/member/member-schema";
-import { ORPCError } from "@orpc/server";
 
 import type { ActingContext, WorkspaceContext } from "./workspace-context";
 

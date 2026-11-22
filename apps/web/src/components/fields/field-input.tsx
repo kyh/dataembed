@@ -1,9 +1,9 @@
 "use client";
 
-import { createElement } from "react";
-import { LockIcon } from "lucide-react";
-
 import type { FieldInputProps } from "@repo/plugin-sdk/app";
+import { LockIcon } from "lucide-react";
+import { createElement } from "react";
+
 import { appRegistry } from "@/plugin-host/registry";
 
 import { HostFieldValue } from "./host-field-value";

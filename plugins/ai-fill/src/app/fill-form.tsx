@@ -1,19 +1,18 @@
 "use client";
 
-import { useId, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-
+import type { ActionTarget } from "@repo/contract/action/action-schema";
 import type { Field } from "@repo/contract/field/field-schema";
 import { AI_FILL_PROMPT_MAX_CHARS } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ActionTarget } from "@repo/contract/action/action-schema";
 import type { ActionFormProps } from "@repo/plugin-sdk/app";
 import { useHost, useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
-import { Field as FormField, FieldLabel } from "@repo/ui/components/field";
+import { FieldLabel, Field as FormField } from "@repo/ui/components/field";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useId, useState } from "react";
 
 const fillable = (field: Field) => field.writable.update && !field.hidden;
 

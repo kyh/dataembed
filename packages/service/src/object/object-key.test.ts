@@ -8,6 +8,7 @@ import { db } from "@repo/db/drizzle-client";
 
 import { authenticateApiKey } from "../api-key/api-key-auth";
 import { createApiKey } from "../api-key/api-keys";
+import { listRecords, updateRecords } from "../record/records";
 import { heldAs } from "../testing/approvals";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
@@ -16,7 +17,6 @@ import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { getObject, setObjectKey } from "./objects";
-import { listRecords, updateRecords } from "../record/records";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.tickets (

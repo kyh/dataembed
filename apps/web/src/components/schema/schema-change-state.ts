@@ -1,11 +1,10 @@
-import type { z } from "zod";
-
 import { refusalReasonOf } from "@repo/contract/error-data";
 import type {
   changeSchemaInput,
   SchemaChangeResult,
   SchemaPreview,
 } from "@repo/contract/schema/schema-change-schema";
+import type { z } from "zod";
 
 export type SchemaChange = z.input<typeof changeSchemaInput>;
 

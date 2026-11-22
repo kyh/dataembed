@@ -1,13 +1,13 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useMutation } from "@tanstack/react-query";
-import { LogOutIcon } from "lucide-react";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
-import { Button } from "@repo/ui/components/button";
-
 import type { Permit } from "@repo/contract/member/member-schema";
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { Button } from "@repo/ui/components/button";
+import { useMutation } from "@tanstack/react-query";
+import { LogOutIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useLeaving } from "@/hooks/use-leaving";
 import { orpc } from "@/orpc/client";

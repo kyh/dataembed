@@ -1,8 +1,7 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
+import { Spinner } from "@repo/ui/components/spinner";
 import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";
-
-import { Spinner } from "@repo/ui/components/spinner";
 import { cn } from "cn";
 
 const buttonClasses = cva(

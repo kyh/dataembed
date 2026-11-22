@@ -6,12 +6,12 @@ import type {
   RecordActivityBody,
 } from "@repo/contract/activity/activity-schema";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 import pTimeout from "p-timeout";
-import type { DbExecutor } from "@repo/db/drizzle-client";
 
-import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import { causeOf, objectLogName } from "../record/write-failures";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 
 const BEST_EFFORT_DEADLINE_MS = 3000;
 

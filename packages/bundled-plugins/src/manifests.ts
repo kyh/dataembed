@@ -1,6 +1,6 @@
 import { manifest as aiFill } from "@repo/plugin-ai-fill/manifest";
-import { manifest as copilot } from "@repo/plugin-copilot/manifest";
 import { manifest as copilotInstructions } from "@repo/plugin-copilot-instructions/manifest";
+import { manifest as copilot } from "@repo/plugin-copilot/manifest";
 import { manifest as coreHome } from "@repo/plugin-core-home/manifest";
 import { manifest as coreNav } from "@repo/plugin-core-nav/manifest";
 import { manifest as coreRecord } from "@repo/plugin-core-record/manifest";

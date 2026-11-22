@@ -1,17 +1,17 @@
 "use client";
 
-import { useCallback } from "react";
-import { PencilIcon, RotateCcwIcon } from "lucide-react";
-import type { Column } from "@tanstack/react-table";
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
+import type { Field } from "@repo/contract/field/field-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
+import { columnPath } from "@repo/contract/view/view-layer";
+import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import { DropdownMenuItem } from "@repo/ui/components/dropdown-menu";
 import { Icon } from "@repo/ui/components/icon";
+import type { Column } from "@tanstack/react-table";
+import { PencilIcon, RotateCcwIcon } from "lucide-react";
+import { useCallback } from "react";
 
-import type { CrmRecord } from "@repo/contract/record/record-schema";
-import type { Field } from "@repo/contract/field/field-schema";
-import { columnPath } from "@repo/contract/view/view-layer";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { PluginActionSummary } from "@repo/contract/action/action-schema";
-import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import { fieldActionsFor } from "@/plugin-host/use-plugins";
 
 import type { ViewCustomization } from "./use-view-customization";

@@ -3,12 +3,13 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { JsonObject } from "@repo/contract/value/value-schema";
 import { ORPCError } from "@orpc/server";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
 import { callAgentTool } from "../agent-tools/call";
 import { findAgentTool } from "../agent-tools/registry";
+import { getObject } from "../object/objects";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -20,7 +21,6 @@ import {
   insertTestKey,
   testKeyPrincipal,
 } from "../testing/workspace.fixture";
-import { getObject } from "../object/objects";
 
 const FIXTURE = (S: string) => `
   CREATE TYPE ${S}.stage AS ENUM ('lead', 'won', 'lost');

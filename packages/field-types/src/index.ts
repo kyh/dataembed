@@ -1,6 +1,6 @@
 import type { FieldType, FilterVariant } from "@repo/contract/field/field-schema";
-import type { DdlColumnType } from "@repo/contract/schema/ddl-column-type";
 import type { IconName } from "@repo/contract/icon";
+import type { DdlColumnType } from "@repo/contract/schema/ddl-column-type";
 
 export interface FieldTypeDeclaration {
   description: string;

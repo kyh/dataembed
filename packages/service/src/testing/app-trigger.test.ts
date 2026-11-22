@@ -6,6 +6,7 @@ import { after, describe, test } from "node:test";
 
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
+
 import { alterSharedTable, withAppTrigger } from "./app-trigger";
 import { dbSuiteSkip } from "./db-suite";
 import { closeTestPools } from "./workspace.fixture";

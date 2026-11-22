@@ -1,17 +1,17 @@
 "use client";
 
-import { Suspense, use, useId } from "react";
-import type { ReactNode } from "react";
-import { SearchIcon } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import type { Layout, LayoutTarget } from "@repo/contract/layout/layout-schema";
+import { byDefaultPlace } from "@repo/contract/layout/resolve-layout";
 import { Field, FieldLabel } from "@repo/ui/components/field";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Switch } from "@repo/ui/components/switch";
 import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
+import { useQuery } from "@tanstack/react-query";
+import { SearchIcon } from "lucide-react";
+import { Suspense, use, useId } from "react";
+import type { ReactNode } from "react";
 
-import type { Layout, LayoutTarget } from "@repo/contract/layout/layout-schema";
-import { byDefaultPlace } from "@repo/contract/layout/resolve-layout";
 import { CustomizeButton } from "@/components/layout/customize-button";
 import { LayoutJustMeChip } from "@/components/layout/just-me-chip";
 import {

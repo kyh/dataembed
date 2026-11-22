@@ -106,3 +106,7 @@ owner runs `pnpm agent:smoke` (below). An agent session never does: it spends re
   belong there; the service's in `src/testing/`. A test of one package's code mounted by another
   sits where the mounting code is and is named for that integration
   (`plugin-host/registry-reference-field.test.tsx`).
+- A test's setup is a side-effect import, its first: `import "../testing/test-env"` in the service
+  (the database client throws on import without its env), `import "@repo/ui/test/browser"` in a DOM
+  test (happy-dom must register before react-dom loads). The formatter sorts every other import and
+  keeps side-effect ones on top, so a setup imported for its names can land after what it sets up.

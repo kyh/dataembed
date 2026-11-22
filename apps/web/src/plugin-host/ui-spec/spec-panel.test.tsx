@@ -1,26 +1,28 @@
-import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { ReactNode } from "react";
-import { renderToString } from "react-dom/server";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { jsonValueSchema } from "@repo/contract/value/value-schema";
-import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { accessAt } from "@repo/contract";
+import { failureOf } from "@repo/contract/failure";
+import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import type { SpecContext, UiSpec } from "@repo/contract/plugin/ui-spec";
 import { resolveInput, uiSpecSchema, validateUiSpec } from "@repo/contract/plugin/ui-spec";
 import { UI_SPEC_FIXTURE } from "@repo/contract/plugin/ui-spec.fixture";
 import type { AggregateResult } from "@repo/contract/record/aggregate-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
-import { failureOf } from "@repo/contract/failure";
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import type { HostComponents } from "@repo/plugin-sdk/app";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
+import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/test/client-render";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { renderToString } from "react-dom/server";
+
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { NO_VALUE } from "@/components/charts/measure-text";
 import { orpc, procedureUtilsAt } from "@/orpc/client";

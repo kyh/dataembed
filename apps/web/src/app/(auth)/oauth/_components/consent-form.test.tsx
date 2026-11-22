@@ -1,10 +1,12 @@
-import { buttonNamed, mount, settled, settledUntil } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, mock, test } from "node:test";
 import type { TestContext } from "node:test";
-import { QueryClientProvider } from "@tanstack/react-query";
+
 import { toast } from "@repo/ui/components/sonner";
+import { buttonNamed, mount, settled, settledUntil } from "@repo/ui/test/client-render";
+import { QueryClientProvider } from "@tanstack/react-query";
 
 import { createQueryClient } from "@/orpc/query-client";
 

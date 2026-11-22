@@ -1,8 +1,10 @@
-import { mount, settled } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
+
+import { mount, settled } from "@repo/ui/test/client-render";
 import { createRef } from "react";
 
 import type { SqlEditorHandle } from "./sql-editor";

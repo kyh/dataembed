@@ -1,8 +1,8 @@
+import { ORPCError } from "@orpc/server";
+import type { RefusalData } from "@repo/contract/error-data";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { members, sessions, workspaces } from "@repo/db/drizzle-schema-auth";
-import type { RefusalData } from "@repo/contract/error-data";
-import { ORPCError } from "@orpc/server";
 
 import type { Session } from "../auth/auth";
 import { lastWorkspaceIdOf } from "../auth/auth-schema";

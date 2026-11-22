@@ -1,12 +1,12 @@
 import type { KeyColumns } from "@repo/contract/object/object-schema";
 import { keylessMessage, toKeyColumns } from "@repo/contract/object/object-schema";
 import { and, eq, isNull } from "@repo/db";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { objects } from "@repo/db/drizzle-schema";
 
-import type { DbExecutor } from "@repo/db/drizzle-client";
-import type { ObjectRow } from "./object-dto";
 import { badRequest, conflict, notFound } from "../errors";
 import { sameColumns } from "./metadata";
+import type { ObjectRow } from "./object-dto";
 
 export const keyText = (key: readonly string[]) => key.map((column) => `"${column}"`).join(" + ");
 

@@ -1,11 +1,11 @@
 import { agentToolNamed, maskWriteOnly } from "@repo/contract/agent-catalog";
+import { truncate } from "@repo/contract/text";
 import type {
   ThreadEvent,
   ThreadStopReason,
   ThreadToolRunner,
 } from "@repo/contract/thread/thread-event-schema";
 import { isJsonObject, jsonObjectSchema } from "@repo/contract/value/value-schema";
-import { truncate } from "@repo/contract/text";
 import type {
   CallSettled,
   DeliveryOutcome,

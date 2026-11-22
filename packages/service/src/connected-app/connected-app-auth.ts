@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import type { Scope } from "@repo/contract/access";
 import { highestScope, lowerScope, SCOPES } from "@repo/contract/access";
 import type { AppIdentity } from "@repo/contract/connected-app/connected-app-schema";
-import { displayName, hasVisibleText } from "@repo/contract/workspace/display-name";
 import type { MemberRole } from "@repo/contract/member/member-schema";
+import { displayName, hasVisibleText } from "@repo/contract/workspace/display-name";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import {

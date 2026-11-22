@@ -1,17 +1,19 @@
 "use client";
 
-import { useId, useMemo } from "react";
-import { revalidateLogic, useStore } from "@tanstack/react-form";
+import { eligibleFields } from "@repo/contract/field/field-ref";
+import type { Field } from "@repo/contract/field/field-schema";
+import { changedEntries } from "@repo/contract/layer/layers";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import {
-  Field as FormField,
   FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
   FieldLegend,
   FieldSet,
+  Field as FormField,
 } from "@repo/ui/components/field";
 import { BoundField, showsError } from "@repo/ui/components/form/bound-field";
 import { CheckboxField } from "@repo/ui/components/form/checkbox-field";
@@ -29,16 +31,13 @@ import {
 import { toFieldErrors } from "@repo/ui/lib/field-errors";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useFieldContext } from "@repo/ui/lib/form-context";
-
-import { eligibleFields } from "@repo/contract/field/field-ref";
-import type { Field } from "@repo/contract/field/field-schema";
-import type { JsonObject } from "@repo/contract/value/value-schema";
-import { changedEntries } from "@repo/contract/layer/layers";
+import { revalidateLogic, useStore } from "@tanstack/react-form";
+import { useId, useMemo } from "react";
 
 import type { FormValues, SchemaFormItem } from "./json-schema";
 import {
-  itemProblems,
   initialValuesOf,
+  itemProblems,
   parseObjectSchema,
   submittableValues,
   zodOfJsonSchema,

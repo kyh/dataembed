@@ -1,13 +1,13 @@
+import { ORPCError } from "@orpc/server";
 import { errorLocation } from "@repo/contract/sql/error-location";
 import type { SqlQueryInput } from "@repo/contract/sql/sql-schema";
 import { db } from "@repo/db/drizzle-client";
-import { ORPCError } from "@orpc/server";
 
+import { openSource } from "../data-source/source-handle";
+import { requireDataSourceRef } from "../object/metadata";
 import { SQL_STATEMENT_TIMEOUT_MS } from "../postgres/limits";
 import { SqlError } from "../postgres/sql-console";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { requireDataSourceRef } from "../object/metadata";
-import { openSource } from "../data-source/source-handle";
 
 const whereOf = (sql: string, position: number) => {
   const location = errorLocation(sql, position);

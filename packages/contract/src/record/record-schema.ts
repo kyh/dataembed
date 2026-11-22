@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { filterGroupSchema, sortListSchema } from "../filter/filter-schema";
 import { fieldRefSchema } from "../field/field-ref";
-import { objectRefSchema } from "../object/object-ref";
-import { recordIdSchema } from "./record-ref";
 import { fieldSchema } from "../field/field-schema";
+import { filterGroupSchema, sortListSchema } from "../filter/filter-schema";
+import { objectRefSchema } from "../object/object-ref";
+import { crmObjectSchema } from "../object/object-schema";
 import type { JsonValue } from "../value/value-schema";
 import {
   isJsonObject,
@@ -12,7 +12,7 @@ import {
   provenanceSchema,
   recordValuesInput,
 } from "../value/value-schema";
-import { crmObjectSchema } from "../object/object-schema";
+import { recordIdSchema } from "./record-ref";
 
 const fields = z
   .array(fieldRefSchema)

@@ -1,14 +1,14 @@
-import type { ThreadEvent, ThreadStreamEvent } from "@repo/contract/thread/thread-event-schema";
-import { db } from "@repo/db/drizzle-client";
-import { withEventMeta } from "@orpc/server";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import { withEventMeta } from "@orpc/server";
+import type { ThreadEvent, ThreadStreamEvent } from "@repo/contract/thread/thread-event-schema";
+import { db } from "@repo/db/drizzle-client";
+
 import type { AgentPlatform } from "../agent/platform";
 import { isEveSessionEnded } from "../agent/platform";
 import type { AgentRuntime, AgentSessionRow } from "../agent/runtime";
 import { callerOf, requireRuntime } from "../agent/runtime";
-import { ownThread } from "./threads";
+import type { WorkspaceContext } from "../workspace/workspace-context";
 import { threadHistory } from "./thread-archive";
 import type { ThreadPosition } from "./thread-events";
 import {
@@ -18,6 +18,7 @@ import {
   recordedThreadEvent,
   textStreamer,
 } from "./thread-events";
+import { ownThread } from "./threads";
 
 const NEXT_SESSION_POLL_MS = 2000;
 

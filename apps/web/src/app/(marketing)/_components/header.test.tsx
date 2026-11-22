@@ -1,7 +1,9 @@
-import { mount, pressEscape, settled, settledUntil } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, mock, test } from "node:test";
+
+import { mount, pressEscape, settled, settledUntil } from "@repo/ui/test/client-render";
 
 mock.method(globalThis, "fetch", () => Promise.resolve(Response.json(null)));
 

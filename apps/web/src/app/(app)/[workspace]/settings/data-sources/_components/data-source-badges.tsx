@@ -1,7 +1,6 @@
-import { cn } from "cn";
-
 import { ACCESS_MODE_LABELS, canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import type { DataSource, SourceHealth } from "@repo/contract/data-source/data-source-schema";
+import { cn } from "cn";
 
 import { Flag } from "@/components/settings/flag";
 

@@ -1,21 +1,21 @@
 "use client";
 
-import type { ReactNode } from "react";
-import Link from "next/link";
-import { KeyRoundIcon, LockIcon, PlusIcon, UploadIcon } from "lucide-react";
-import { Button, buttonVariants } from "@repo/ui/components/button";
-import { Icon } from "@repo/ui/components/icon";
-import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
-
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { CrmObject, WriteRefusal } from "@repo/contract/object/object-schema";
 import { recordWriteSchema, writeRefusalOf } from "@repo/contract/object/object-schema";
-import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import {
   dataSourceSettingsHref,
   objectSettingsHref,
 } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import type { ViewHeaderProps as ViewTypeHeaderProps } from "@repo/plugin-sdk/contributions/view-types";
+import { Button, buttonVariants } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
+import { KeyRoundIcon, LockIcon, PlusIcon, UploadIcon } from "lucide-react";
+import Link from "next/link";
+import type { ReactNode } from "react";
+
 import { PageHeader } from "@/components/app/page-header";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 

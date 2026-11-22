@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { SlidersHorizontalIcon } from "lucide-react";
-import { Button } from "@repo/ui/components/button";
-
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { Button } from "@repo/ui/components/button";
+import { SlidersHorizontalIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 import { useLayoutEditorContext } from "./layout-editor";
 

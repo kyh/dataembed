@@ -1,21 +1,21 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { Trash2Icon } from "lucide-react";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { Button } from "@repo/ui/components/button";
-import { Icon } from "@repo/ui/components/icon";
-import { Skeleton } from "@repo/ui/components/skeleton";
-
 import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { objectHref, recordHref } from "@repo/contract/workspace/workspace-paths";
 import { NO_PAGE } from "@repo/plugin-sdk/app";
 import type { RecordSlotContext } from "@repo/plugin-sdk/contributions/panels";
+import { Button } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Trash2Icon } from "lucide-react";
+import { useRouter } from "next/navigation";
+
 import { ErrorState } from "@/components/app/error-state";
-import { PageHeader } from "@/components/app/page-header";
 import { useSetPageContext } from "@/components/app/page-context";
+import { PageHeader } from "@/components/app/page-header";
 import { PageFailure } from "@/components/app/route-error";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { formatFieldValue } from "@/components/fields/format-field-value";

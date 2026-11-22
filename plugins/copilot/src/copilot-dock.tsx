@@ -1,23 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { ReactNode, Ref } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { HistoryIcon, PlusIcon, XIcon } from "lucide-react";
-import { LoadingState } from "@repo/ui/components/ai/loading-state";
-import { Button } from "@repo/ui/components/button";
-import { Kbd } from "@repo/ui/components/kbd";
-import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
-import { readStored, writeStored } from "@repo/ui/lib/stored";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
-import { cn } from "cn";
-
 import type { Thread } from "@repo/contract/thread/thread-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { LoadingState } from "@repo/ui/components/ai/loading-state";
+import { Button } from "@repo/ui/components/button";
+import { Kbd } from "@repo/ui/components/kbd";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
+import { readStored, writeStored } from "@repo/ui/lib/stored";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
+import { HistoryIcon, PlusIcon, XIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { CopilotComposer } from "./copilot-composer";
 import type { ComposerStatus } from "./copilot-composer";

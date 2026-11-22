@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+
+import { WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 
-import { WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths";
 import { config, proxy } from "@/proxy";
 
 import { isProtectedPath } from "./protected-routes";

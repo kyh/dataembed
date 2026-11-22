@@ -1,7 +1,7 @@
 import type { VariantProps } from "class-variance-authority";
-import type { HTMLAttributes, ReactNode } from "react";
 import { cva } from "class-variance-authority";
 import { cn } from "cn";
+import type { HTMLAttributes, ReactNode } from "react";
 
 const textVariants = cva("", {
   defaultVariants: {

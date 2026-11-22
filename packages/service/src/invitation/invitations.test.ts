@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import { STORED_INVITATION_STATUSES } from "@repo/contract/invitation/invitation-schema";
 import type { SQL } from "@repo/db";
 import { and, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { STORED_INVITATION_STATUSES } from "@repo/contract/invitation/invitation-schema";
 import { invitations } from "@repo/db/drizzle-schema-auth";
 
 import { dbSuiteSkip } from "../testing/db-suite";

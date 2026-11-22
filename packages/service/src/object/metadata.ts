@@ -1,18 +1,18 @@
 import type { RefField } from "@repo/contract/field/field-ref";
 import { findRef } from "@repo/contract/field/field-ref";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
-import { isUuid, listSome } from "@repo/contract/text";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
+import { isUuid, listSome } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, eq, inArray } from "@repo/db";
-import { fields as fieldTable, dataSources, objects } from "@repo/db/drizzle-schema";
 import type { DbExecutor } from "@repo/db/drizzle-client";
+import { dataSources, fields as fieldTable, objects } from "@repo/db/drizzle-schema";
 
-import { bindColumn } from "../postgres/type-map";
-import type { FieldRow } from "../field/field-dto";
 import type { DataSourceRow } from "../data-source/data-source-dto";
-import type { ObjectRow } from "./object-dto";
 import { badRequest, notFound } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { bindColumn } from "../postgres/type-map";
+import type { ObjectRow } from "./object-dto";
 
 const NAMES_LISTED = 40;
 

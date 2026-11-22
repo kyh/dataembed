@@ -7,10 +7,10 @@ import type {
 } from "@repo/contract/data-source/postgres-connection";
 
 import { env } from "../env";
-import { validationError } from "./errors";
 import type { HostTrust } from "./connect";
-import type { SourceHandle } from "./handle";
 import { runSchemaStatements } from "./ddl";
+import { validationError } from "./errors";
+import type { SourceHandle } from "./handle";
 import { STATEMENT_TIMEOUT_MS } from "./limits";
 import { operationsOf } from "./operation";
 import type { SourceConnection } from "./pool-cache";

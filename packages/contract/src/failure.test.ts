@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+
 import { ORPCError } from "@orpc/client";
 
 import type { Failure } from "./failure";

@@ -1,7 +1,6 @@
-import { z } from "zod";
-
-import { aiFillConfigSchema } from "@repo/contract/field/field-schema";
 import { fieldRefSchema } from "@repo/contract/field/field-ref";
+import { aiFillConfigSchema } from "@repo/contract/field/field-schema";
+import { z } from "zod";
 
 const promptInput = aiFillConfigSchema.shape.prompt
   .optional()

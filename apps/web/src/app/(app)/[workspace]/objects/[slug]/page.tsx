@@ -1,5 +1,5 @@
-import { Suspense } from "react";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
+import { Suspense } from "react";
 
 import { requireMember } from "@/auth/require-member";
 import { backHome, FailureState } from "@/components/app/error-state";

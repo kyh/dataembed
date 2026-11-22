@@ -1,16 +1,16 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
-import { ChevronRightIcon, PlusIcon } from "lucide-react";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { Button } from "@repo/ui/components/button";
-import { Icon } from "@repo/ui/components/icon";
-
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { Button } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { ChevronRightIcon, PlusIcon } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { SettingsPage } from "@/components/settings/settings-page";
 import { orpc } from "@/orpc/client";

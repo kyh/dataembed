@@ -1,3 +1,7 @@
+import { os, requireWorkspace } from "../orpc";
+import { testConnectionDetails } from "../postgres/open";
+import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
+import type { WorkspaceContext } from "../workspace/workspace-context";
 import {
   connectDataSource,
   connectSample,
@@ -10,10 +14,6 @@ import {
   updateConnection,
   updateDataSource,
 } from "./data-sources";
-import { testConnectionDetails } from "../postgres/open";
-import { os, requireWorkspace } from "../orpc";
-import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
-import type { WorkspaceContext } from "../workspace/workspace-context";
 
 const dataSources = os.dataSources.use(requireWorkspace);
 

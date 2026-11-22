@@ -1,6 +1,6 @@
 import type { PluginStatus } from "@repo/contract/plugin/plugin-schema";
-import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 import type { DbExecutor } from "@repo/db/drizzle-client";
+import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 
 import { agentUnavailableReason } from "../agent/availability";
 import { loadInstallations } from "./installation-store";

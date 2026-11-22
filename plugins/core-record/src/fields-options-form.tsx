@@ -1,14 +1,13 @@
 "use client";
 
-import { useId } from "react";
-import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
-import { Button } from "@repo/ui/components/button";
-import { Checkbox } from "@repo/ui/components/checkbox";
-import { Icon } from "@repo/ui/components/icon";
-
 import { isVisibleField } from "@repo/contract/field/field-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 import type { PanelOptionsFormProps } from "@repo/plugin-sdk/contributions/panels";
+import { Button } from "@repo/ui/components/button";
+import { Checkbox } from "@repo/ui/components/checkbox";
+import { Icon } from "@repo/ui/components/icon";
+import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
+import { useId } from "react";
 
 import { fieldsOption, fieldsToShow } from "./fields";
 import type { FieldsOptions } from "./manifest";

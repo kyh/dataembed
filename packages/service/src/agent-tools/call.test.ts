@@ -13,10 +13,11 @@ import { activity as activityTable, fields as fieldTable } from "@repo/db/drizzl
 import { invitations } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { APP_URL } from "../auth/app-url";
 import { clearOldActivityValues } from "../activity/activity";
-import { updateField } from "../field/fields";
+import { APP_URL } from "../auth/app-url";
 import { saveHealth, startSync } from "../data-source/source-health";
+import { updateField } from "../field/fields";
+import type { CredentialPrincipal } from "../orpc-context";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -32,7 +33,6 @@ import {
   dropSalesColumn,
   testKeyPrincipal,
 } from "../testing/workspace.fixture";
-import type { CredentialPrincipal } from "../orpc-context";
 import { callAgentTool } from "./call";
 import { MAX_READ_RESULT_CHARS } from "./compact";
 import { findAgentTool } from "./registry";

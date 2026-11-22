@@ -1,14 +1,14 @@
-import type { AgentModel } from "@repo/contract/ai/ai-schema";
 import { ORPCError } from "@orpc/server";
+import type { AgentModel } from "@repo/contract/ai/ai-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { workspaces } from "@repo/db/drizzle-schema-auth";
 import { LRUCache } from "lru-cache";
 import { z } from "zod";
 
+import { AGENT_UNAVAILABLE_MESSAGE, gatewayReachable } from "../agent/availability";
 import { badRequest, preconditionFailed } from "../errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { AGENT_UNAVAILABLE_MESSAGE, gatewayReachable } from "../agent/availability";
 
 /** What agents run when their workspace chose none. */
 export const AGENT_MODEL = "anthropic/claude-opus-5.5";

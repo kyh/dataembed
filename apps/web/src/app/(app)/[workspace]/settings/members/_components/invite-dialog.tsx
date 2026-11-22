@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import type { RefObject } from "react";
-import { useMutation } from "@tanstack/react-query";
+import type {
+  CreateInvitationInput,
+  SentInvitation,
+} from "@repo/contract/invitation/invitation-schema";
+import { createInvitationInput } from "@repo/contract/invitation/invitation-schema";
+import { roleInSentence } from "@repo/contract/member/member-schema";
 import { Button } from "@repo/ui/components/button";
 import {
   DialogClose,
@@ -14,25 +17,21 @@ import {
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useMutation } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import type { RefObject } from "react";
 
-import type {
-  CreateInvitationInput,
-  SentInvitation,
-} from "@repo/contract/invitation/invitation-schema";
-import { createInvitationInput } from "@repo/contract/invitation/invitation-schema";
-import { roleInSentence } from "@repo/contract/member/member-schema";
 import { CodeSnippet } from "@/components/app/code-snippet";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { isRefusal } from "@/lib/show-error";
-import { orpc } from "@/orpc/client";
-
 import { LocalDate } from "@/components/app/local-date";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import {
   INVITATION_EMAIL_NOTES,
   INVITED_ROLES,
   ROLE_DESCRIPTIONS,
   ROLE_LABELS,
 } from "@/components/workspace/role-labels";
+import { isRefusal } from "@/lib/show-error";
+import { orpc } from "@/orpc/client";
 
 const InvitationReady = ({
   onInviteAnother,

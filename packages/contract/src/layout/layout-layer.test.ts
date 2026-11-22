@@ -9,8 +9,8 @@ import {
   promotablePaths,
   sectionPath,
 } from "./layout-layer";
-import { ACTIVITY, doc, NOTES, FIELDS, RELATED } from "./layout.fixture";
 import { EMPTY_LAYOUT_DOC } from "./layout-schema";
+import { ACTIVITY, doc, FIELDS, NOTES, RELATED } from "./layout.fixture";
 
 const ARRANGED = doc({
   items: {

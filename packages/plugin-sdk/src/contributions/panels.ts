@@ -1,12 +1,11 @@
-import type { ComponentType } from "react";
-import type { z } from "zod";
-
 import type { Field } from "@repo/contract/field/field-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
+import type { ComponentType } from "react";
+import type { z } from "zod";
 
 import type { ComponentBinding } from "./base";
 

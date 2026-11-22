@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import type { ReactNode } from "react";
-import { MenuIcon, SearchIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { MenuIcon, SearchIcon } from "lucide-react";
+import { useState } from "react";
+import type { ReactNode } from "react";
 
 import {
   AppSidebar,

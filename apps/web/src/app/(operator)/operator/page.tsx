@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
-import { notFound } from "next/navigation";
+import { OPERATOR_PATH } from "@repo/contract/waitlist/waitlist-schema";
 import { operatorStanding } from "@repo/service/auth/operators";
 import type { EmailMode } from "@repo/service/auth/send-email";
 import { EMAIL_MODE } from "@repo/service/auth/send-email";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { OPERATOR_PATH } from "@repo/contract/waitlist/waitlist-schema";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
 
 import { requireUser } from "@/auth/require-user";
 import { HydrateClient, orpc, prefetchSettled } from "@/orpc/server";

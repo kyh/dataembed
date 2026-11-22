@@ -1,8 +1,5 @@
 "use client";
 
-import { ChevronsUpDownIcon, GripVerticalIcon, Trash2Icon } from "lucide-react";
-import * as React from "react";
-
 import { Button } from "@repo/ui/components/button";
 import {
   Faceted,
@@ -17,6 +14,8 @@ import {
 } from "@repo/ui/components/faceted";
 import { SortableItem, SortableItemHandle } from "@repo/ui/components/sortable";
 import { cn } from "cn";
+import { ChevronsUpDownIcon, GripVerticalIcon, Trash2Icon } from "lucide-react";
+import * as React from "react";
 
 import type { SvgIcon } from "../../lib/data-grid-types";
 

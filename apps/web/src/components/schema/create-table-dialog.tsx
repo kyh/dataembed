@@ -1,8 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import { useStore } from "@tanstack/react-form";
+import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import { ACCESS_MODE_LABELS } from "@repo/contract/data-source/data-source-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { NewColumn } from "@repo/contract/schema/schema-change-schema";
+import {
+  MAX_NEW_COLUMNS,
+  sqlNameSchema,
+  toSqlName,
+} from "@repo/contract/schema/schema-change-schema";
+import { formatCount, humanize, pluralize } from "@repo/contract/text";
+import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -16,25 +24,17 @@ import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { toast } from "@repo/ui/components/sonner";
 import { busyClose } from "@repo/ui/lib/busy-close";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useStore } from "@tanstack/react-form";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
 
-import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import { ACCESS_MODE_LABELS } from "@repo/contract/data-source/data-source-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { NewColumn } from "@repo/contract/schema/schema-change-schema";
-import {
-  MAX_NEW_COLUMNS,
-  sqlNameSchema,
-  toSqlName,
-} from "@repo/contract/schema/schema-change-schema";
-import { formatCount, humanize, pluralize } from "@repo/contract/text";
-import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import type { CsvFile } from "@/components/records/import/csv-file-input";
 import { CsvFileInput } from "@/components/records/import/csv-file-input";
-import { inferColumns } from "@/components/records/import/infer-types";
-import { rowsOf } from "@/components/records/import/map-columns";
 import type { SettledImportRun } from "@/components/records/import/import-run";
 import { rowOf, rowSpanText } from "@/components/records/import/import-run";
+import { inferColumns } from "@/components/records/import/infer-types";
+import { rowsOf } from "@/components/records/import/map-columns";
 import { useImportRun } from "@/components/records/import/use-import-run";
 
 import { SchemaPreviewPanel, useSchemaChange, useSchemaPreview } from "./schema-change";

@@ -1,8 +1,13 @@
 "use client";
 
-import { useCallback, useId, useMemo, useRef, useState } from "react";
-import type { ReactNode, RefObject } from "react";
-import { EllipsisIcon, EyeOffIcon, LockIcon, PlusIcon } from "lucide-react";
+import type { Field, SelectOptionColor } from "@repo/contract/field/field-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
+import { mergeReferenceLabels } from "@repo/contract/record/record-schema";
+import { recordTitle } from "@repo/contract/record/record-title";
+import { countLabel, pluralize, pluralNoun } from "@repo/contract/text";
+import { ReadFallback, useHost, useReferenceLabels } from "@repo/plugin-sdk/app";
+import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
+import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 import { Button } from "@repo/ui/components/button";
 import {
   DropdownMenu,
@@ -17,15 +22,9 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { Switch } from "@repo/ui/components/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { cn } from "cn";
-
-import type { CrmRecord } from "@repo/contract/record/record-schema";
-import type { Field, SelectOptionColor } from "@repo/contract/field/field-schema";
-import { mergeReferenceLabels } from "@repo/contract/record/record-schema";
-import { recordTitle } from "@repo/contract/record/record-title";
-import { countLabel, pluralNoun, pluralize } from "@repo/contract/text";
-import { ReadFallback, useHost, useReferenceLabels } from "@repo/plugin-sdk/app";
-import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
-import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
+import { EllipsisIcon, EyeOffIcon, LockIcon, PlusIcon } from "lucide-react";
+import { useCallback, useId, useMemo, useRef, useState } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import type { boardOptions, BoardOptions } from "../manifest";
 import { BoardCard, CardPreview } from "./board-card";

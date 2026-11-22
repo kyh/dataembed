@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo } from "react";
-import { revalidateLogic, useStore } from "@tanstack/react-form";
-import { useMutation } from "@tanstack/react-query";
+import type { Field } from "@repo/contract/field/field-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import type { View } from "@repo/contract/view/view-schema";
+import { createViewInput } from "@repo/contract/view/view-schema";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -16,21 +18,19 @@ import {
 import { FieldGroup } from "@repo/ui/components/field";
 import { busyClose } from "@repo/ui/lib/busy-close";
 import { useAppForm } from "@repo/ui/lib/form";
+import { revalidateLogic, useStore } from "@tanstack/react-form";
+import { useMutation } from "@tanstack/react-query";
+import { useMemo } from "react";
 
-import type { Field } from "@repo/contract/field/field-schema";
-import type { JsonObject } from "@repo/contract/value/value-schema";
-import type { View } from "@repo/contract/view/view-schema";
-import { createViewInput } from "@repo/contract/view/view-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { contractRule } from "@/components/forms/contract-rule";
-import { SchemaFormItemControl } from "@/components/forms/json-schema-form";
 import {
+  initialValuesOf,
   itemProblems,
   itemsOfZodSchema,
-  initialValuesOf,
   submittableValues,
 } from "@/components/forms/json-schema";
+import { SchemaFormItemControl } from "@/components/forms/json-schema-form";
 import { orpc } from "@/orpc/client";
 import type { ClientViewType } from "@/plugin-host/registry";
 

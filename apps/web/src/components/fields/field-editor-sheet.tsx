@@ -1,15 +1,21 @@
 "use client";
 
-import { createElement, useId, useState } from "react";
-import { useStore } from "@tanstack/react-form";
-import { useMutation } from "@tanstack/react-query";
+import type { Field, FieldConfigInput, FieldType } from "@repo/contract/field/field-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import { updateFieldInput } from "@repo/contract/object/object-schema";
+import {
+  columnNameSchema,
+  newColumnSchema,
+  toSqlName,
+} from "@repo/contract/schema/schema-change-schema";
+import { nameKey } from "@repo/contract/workspace/display-name";
 import { Button } from "@repo/ui/components/button";
 import {
-  Field as FormField,
   FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
+  Field as FormField,
 } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
 import {
@@ -24,16 +30,10 @@ import { toast } from "@repo/ui/components/sonner";
 import { Switch } from "@repo/ui/components/switch";
 import { busyClose } from "@repo/ui/lib/busy-close";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useStore } from "@tanstack/react-form";
+import { useMutation } from "@tanstack/react-query";
+import { createElement, useId, useState } from "react";
 
-import type { Field, FieldConfigInput, FieldType } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import { updateFieldInput } from "@repo/contract/object/object-schema";
-import {
-  columnNameSchema,
-  newColumnSchema,
-  toSqlName,
-} from "@repo/contract/schema/schema-change-schema";
-import { nameKey } from "@repo/contract/workspace/display-name";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useDeleteField } from "@/components/fields/use-delete-field";

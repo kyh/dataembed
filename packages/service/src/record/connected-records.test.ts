@@ -3,31 +3,31 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import { postgresConnection } from "@repo/contract/data-source/postgres-connection";
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
+import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, fields, dataSources } from "@repo/db/drizzle-schema";
+import { activity, dataSources, fields } from "@repo/db/drizzle-schema";
 
 import { createSecretBox } from "../crypto/secret-box";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { sourceEndpoint } from "../testing/source-database";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { fieldOf } from "../testing/records";
-import { closeTestPools } from "../testing/workspace.fixture";
 import {
   getDataSource,
   syncDataSourceRef,
   testDataSource,
   updateConnection,
 } from "../data-source/data-sources";
-import { getObject, updateObject } from "../object/objects";
-import { listRecords, relatedRecords, searchRecords, updateRecords } from "./records";
 import { dataSourceSecretAad } from "../data-source/secrets";
+import { getObject, updateObject } from "../object/objects";
+import type { ConnectedFixture } from "../testing/connected-source";
+import { createConnectedFixture } from "../testing/connected-source";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
+import { fieldOf } from "../testing/records";
+import { sourceEndpoint } from "../testing/source-database";
+import { closeTestPools } from "../testing/workspace.fixture";
 import { createView } from "../view/views";
+import { listRecords, relatedRecords, searchRecords, updateRecords } from "./records";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.accounts (

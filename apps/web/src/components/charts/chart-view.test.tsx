@@ -2,17 +2,18 @@ import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { ReactNode } from "react";
-import { renderToString } from "react-dom/server";
-import { ORPCError } from "@orpc/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import { ORPCError } from "@orpc/client";
 import type { ChartOptions } from "@repo/bundled-plugins/core-views";
-import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import type { AggregateResult } from "@repo/contract/record/aggregate-schema";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
+import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { renderToString } from "react-dom/server";
+
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 

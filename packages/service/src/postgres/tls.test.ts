@@ -5,9 +5,9 @@ import { after, before, describe, test } from "node:test";
 
 import type { ConnectionInput } from "@repo/contract/data-source/postgres-connection";
 
-import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { targetOf } from "../testing/pg-proxy";
+import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database";
 import type { TlsServer } from "../testing/tls-server";
 import { OTHER_CA, startTlsServer, TEST_CA } from "../testing/tls-server";
 import { testConnectionDetails } from "./open";

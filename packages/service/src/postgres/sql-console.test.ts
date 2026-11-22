@@ -7,8 +7,8 @@ import { after, before, describe, test } from "node:test";
 import { MAX_SQL_ROWS } from "@repo/contract/sql/sql-schema";
 import type postgres from "postgres";
 
-import { closeSourceAdmin, sourceAdmin, sourceEndpoint } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { closeSourceAdmin, sourceAdmin, sourceEndpoint } from "../testing/source-database";
 import { connectionKindOf, DataSourceError } from "./errors";
 import { createSourceHandle } from "./open";
 import type { SourceConnection } from "./pool-cache";

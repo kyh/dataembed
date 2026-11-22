@@ -1,7 +1,7 @@
+import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { ShaderPanel } from "@/components/site/shader-panel";
 import { siteButtonVariants } from "@/components/site/site-button";
 import { SiteTheme } from "@/components/site/site-theme";

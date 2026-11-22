@@ -6,12 +6,12 @@ import { z } from "zod";
 import type { AgentAccess, PeopleAccess } from "./access";
 import { getAccess } from "./access";
 import { workspaceInput } from "./base";
-import type { JsonObject, JsonValue } from "./value/value-schema";
-import { isJsonObject, isText, jsonValueSchema } from "./value/value-schema";
 import { accessAt, contract } from "./index";
 import type { ProcedurePath } from "./procedure-path";
 import { procedureNameOf } from "./procedure-path";
 import { pluralize, truncate } from "./text";
+import type { JsonObject, JsonValue } from "./value/value-schema";
+import { isJsonObject, isText, jsonValueSchema } from "./value/value-schema";
 import { unwrapped } from "./zod-walk";
 
 /** `failed`: refused, or broke. */

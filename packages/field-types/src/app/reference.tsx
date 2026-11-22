@@ -1,10 +1,5 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { XIcon } from "lucide-react";
-import { useDebouncedValue } from "@tanstack/react-pacer";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { referenceIdOf } from "@repo/contract/record/record-schema";
 import { ReadFallback, RecordLink, useHost } from "@repo/plugin-sdk/app";
@@ -24,6 +19,10 @@ import {
 import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Spinner } from "@repo/ui/components/spinner";
+import { useDebouncedValue } from "@tanstack/react-pacer";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { XIcon } from "lucide-react";
+import { useRef, useState } from "react";
 
 const CHIP_CLASS =
   "inline-flex h-5 max-w-full min-w-0 items-center gap-1 rounded-md border bg-muted/40 px-1.5 text-xs font-medium";

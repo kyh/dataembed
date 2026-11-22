@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { JsonObject } from "../value/value-schema";
-import { jsonValueSchema } from "../value/value-schema";
 import { accessAt } from "../index";
 import type { Layers } from "../layer/layer-schema";
+import type { JsonObject } from "../value/value-schema";
+import { jsonValueSchema } from "../value/value-schema";
 import { UI_SPEC_FIXTURE } from "./ui-spec.fixture";
 import type { ShownWorkspacePlugin } from "./workspace-plugin-schema";
 import {

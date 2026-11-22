@@ -1,13 +1,14 @@
-import { click, mount, settled } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
-import { useState } from "react";
-import { Subscribe } from "@tanstack/react-table";
-import type { ColumnDef } from "@tanstack/react-table";
 
 import type { JsonValue } from "@repo/contract/value/value-schema";
+import { click, mount, settled } from "@repo/ui/test/client-render";
+import { Subscribe } from "@tanstack/react-table";
+import type { ColumnDef } from "@tanstack/react-table";
+import { useState } from "react";
 
 import { useDataGrid } from "../../../hooks/use-data-grid";
 import type { DataGridFeatures } from "../../../lib/data-grid-features";

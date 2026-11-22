@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
-import { TriangleAlertIcon } from "lucide-react";
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
+import { TriangleAlertIcon } from "lucide-react";
+import Link from "next/link";
 
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 
 import type { PluginNeedingSetup } from "./plugins-needing-setup";

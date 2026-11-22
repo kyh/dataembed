@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import { RPCHandler } from "@orpc/server/fetch";
 import { eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { members, sessions } from "@repo/db/drizzle-schema-auth";
-import { RPCHandler } from "@orpc/server/fetch";
 import { z } from "zod";
 
 import { lastWorkspaceIdOf } from "../auth/auth-schema";

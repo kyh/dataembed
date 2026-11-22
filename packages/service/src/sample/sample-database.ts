@@ -1,13 +1,13 @@
 import { createHash, createHmac } from "node:crypto";
 
-import type { PostgresConnection } from "@repo/contract/data-source/postgres-connection";
 import { ORPCError } from "@orpc/server";
+import type { PostgresConnection } from "@repo/contract/data-source/postgres-connection";
 
 import { deriveSecret } from "../crypto/derive-secret";
+import { env } from "../env";
 import { DDL_STATEMENT_TIMEOUT_MS } from "../postgres/limits";
 import type { SourceConnection } from "../postgres/pool-cache";
 import { getSourcePool } from "../postgres/pool-cache";
-import { env } from "../env";
 import { buildSampleStatements, dropSampleStatements } from "./sample-sql";
 
 export interface SampleServer {

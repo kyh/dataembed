@@ -1,9 +1,9 @@
 import type { FilterVariant } from "@repo/contract/field/field-schema";
+import { selectOptionList } from "@repo/contract/field/select-options";
 import type { FilterTarget } from "@repo/contract/filter/filter-conditions";
 import { isOperatorAllowed, unknownOptions } from "@repo/contract/filter/filter-conditions";
 import type { FilterCondition } from "@repo/contract/filter/filter-schema";
 import { operatorsFor } from "@repo/contract/filter/filter-schema";
-import { selectOptionList } from "@repo/contract/field/select-options";
 
 import { badRequest } from "../errors";
 

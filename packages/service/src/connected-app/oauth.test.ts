@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, beforeEach, describe, test } from "node:test";
 
+import { call, getRouter, Procedure } from "@orpc/server";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -14,23 +15,21 @@ import {
   rateLimits,
   verifications,
 } from "@repo/db/drizzle-schema-auth";
-import { call, getRouter, Procedure } from "@orpc/server";
 import { z } from "zod";
 
 import { agentToolsFor } from "../agent-tools/registry";
 import { createApiKey } from "../api-key/api-keys";
+import { hashApprovalInput } from "../approval/approval-requests";
 import { getAuth } from "../auth/auth";
 import { DISABLED_OAUTH_PATHS } from "../auth/oauth-provider-plugin";
-import { handleMcpRequest } from "../mcp/server";
 import { agentInstructions } from "../mcp/instructions";
-import { hashApprovalInput } from "../approval/approval-requests";
+import { handleMcpRequest } from "../mcp/server";
 import type { ORPCContext } from "../orpc-context";
 import { createORPCContext } from "../orpc-context";
-import { appRouter } from "../root-router";
 import { credentialLimitKey, RATE_LIMITS } from "../rate-limit";
+import { appRouter } from "../root-router";
+import { answerOnceApproved, approvedRun, failureOf } from "../testing/approvals";
 import { dbSuiteSkip } from "../testing/db-suite";
-import type { SignedUpPerson } from "../testing/people";
-import { asKey, asPerson, removePeople, signUp } from "../testing/people";
 import {
   authFetch,
   authorize,
@@ -45,15 +44,11 @@ import {
   registerClient,
   resetOAuthRateLimits,
 } from "../testing/oauth";
-import { answerOnceApproved, approvedRun, failureOf } from "../testing/approvals";
+import type { SignedUpPerson } from "../testing/people";
+import { asKey, asPerson, removePeople, signUp } from "../testing/people";
 import { routerClientFor } from "../testing/router-client";
-import { pickOf, pickRefusal, WORKSPACE_PARAM } from "./workspace-pick";
 import { closeTestPools, setMemberRole } from "../testing/workspace.fixture";
 import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
-import {
-  authorizationServerMetadataResponse,
-  protectedResourceMetadataResponse,
-} from "./discovery";
 import {
   appIdentity,
   authenticateOAuthToken,
@@ -61,6 +56,11 @@ import {
   MCP_RESOURCE,
   OAUTH_ISSUER,
 } from "./connected-app-auth";
+import {
+  authorizationServerMetadataResponse,
+  protectedResourceMetadataResponse,
+} from "./discovery";
+import { pickOf, pickRefusal, WORKSPACE_PARAM } from "./workspace-pick";
 
 const READ = "read offline_access";
 const STANDARD = "read write offline_access";

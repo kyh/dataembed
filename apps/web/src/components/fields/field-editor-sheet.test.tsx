@@ -1,3 +1,13 @@
+import "@repo/ui/test/browser";
+
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import type { TestContext } from "node:test";
+
+import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
+import { PluginHostContext } from "@repo/plugin-sdk/app";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
+import { toast } from "@repo/ui/components/sonner";
 import {
   buttonNamed,
   click,
@@ -7,17 +17,9 @@ import {
   settledUntil,
   typeInto,
 } from "@repo/ui/test/client-render";
-
-import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
-import type { ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { toast } from "@repo/ui/components/sonner";
+import type { ReactNode } from "react";
 
-import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
-import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";

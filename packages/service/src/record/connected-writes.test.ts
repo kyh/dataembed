@@ -7,16 +7,16 @@ import { desc, eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
+import { getObject } from "../object/objects";
 import { newValueOf, REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
+import { createRecord } from "../testing/records";
 import { routerClientFor } from "../testing/router-client";
 import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
-import { getObject } from "../object/objects";
 import { canonicalRecordIds, updateRecords } from "./records";
-import { createRecord } from "../testing/records";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (

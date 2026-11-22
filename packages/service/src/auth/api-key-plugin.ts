@@ -12,7 +12,7 @@ import {
 
 import { startBackground } from "../background";
 import { APP_URL } from "./app-url";
-import { apiKeySchema, authDatabase, advancedDatabase, workspaceSchema } from "./auth-schema";
+import { advancedDatabase, apiKeySchema, authDatabase, workspaceSchema } from "./auth-schema";
 
 export const API_KEY_PREFIX = "de_";
 const SHOWN_CHARACTERS = API_KEY_PREFIX.length + 4;

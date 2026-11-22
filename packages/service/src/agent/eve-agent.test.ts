@@ -26,6 +26,8 @@ import {
   createTestWorkspace,
   setMemberRole,
 } from "../testing/workspace.fixture";
+import { archiveThreadEvents, threadHistory } from "../thread/thread-archive";
+import { BUDGET_HOOK } from "../thread/thread-events";
 import { credentialWorkspace } from "../workspace/workspace-context";
 import {
   agentCallModelOutput,
@@ -38,8 +40,6 @@ import {
   sessionOpening,
 } from "./eve-agent";
 import { agentSessionPrincipal } from "./session-principal";
-import { archiveThreadEvents, threadHistory } from "../thread/thread-archive";
-import { BUDGET_HOOK } from "../thread/thread-events";
 
 const RENAME = toolNameOf(["workspaces", "setName"]);
 

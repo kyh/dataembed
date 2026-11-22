@@ -1,3 +1,6 @@
+import { EMAIL_MAX_LENGTH } from "@repo/contract/email";
+import type { InvitedRole } from "@repo/contract/invitation/invitation-schema";
+import { roleInSentence } from "@repo/contract/member/member-schema";
 import { truncate } from "@repo/contract/text";
 import {
   asSeen,
@@ -6,9 +9,6 @@ import {
   WORKSPACE_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
 import { invitationLink } from "@repo/contract/workspace/workspace-paths";
-import type { InvitedRole } from "@repo/contract/invitation/invitation-schema";
-import { EMAIL_MAX_LENGTH } from "@repo/contract/email";
-import { roleInSentence } from "@repo/contract/member/member-schema";
 
 import type { EmailMessage } from "./send-email";
 

@@ -1,9 +1,11 @@
-import { mount, settled, settledUntil } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { useEffect } from "react";
+
+import { mount, settled, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider, useSuspenseQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import { ContributionBoundary } from "./contribution-boundary";
 

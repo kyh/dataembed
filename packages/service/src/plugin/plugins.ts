@@ -7,10 +7,9 @@ import { db } from "@repo/db/drizzle-client";
 import type { AgentApi } from "@repo/plugin-sdk/server";
 import pTimeout from "p-timeout";
 
-import { toCrmObject } from "../object/object-dto";
 import { badRequest, forbidden, notFound, preconditionFailed } from "../errors";
 import { loadObjectSchema } from "../object/metadata";
-import { createPluginApis } from "./plugin-apis";
+import { toCrmObject } from "../object/object-dto";
 import { hasScope } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { pluginWorkspace } from "../workspace/workspace-context";
@@ -18,9 +17,10 @@ import { resolveActionTarget } from "./action-target";
 import { pluginRefusal, pluginStatusOf } from "./availability";
 import type { InstallationState } from "./installation-store";
 import { loadInstallation, loadInstallations, updateInstallation } from "./installation-store";
-import { toActionSummary, toPluginSummary } from "./plugin-summary";
+import { createPluginApis } from "./plugin-apis";
 import { pluginFailureMessage, toPluginClientError } from "./plugin-errors";
 import { applySettingsUpdate, effectiveSettings } from "./plugin-settings";
+import { toActionSummary, toPluginSummary } from "./plugin-summary";
 import type { LoadedPlugin, PluginRegistry, RegistryOptions } from "./registry";
 import { registryOf } from "./registry";
 

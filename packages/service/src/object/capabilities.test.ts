@@ -8,11 +8,15 @@ import { RELATION_KINDS } from "@repo/contract/data-source/data-source-schema";
 import type { CrmObject, RecordWrite } from "@repo/contract/object/object-schema";
 import { crmObjectSchema, writeRefusalOf } from "@repo/contract/object/object-schema";
 
+import type { FieldRow } from "../field/field-dto";
+import { toField } from "../field/field-dto";
+import { getRecord, listRecords, updateRecords } from "../record/records";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode, tableChanged } from "../testing/errors";
 import { closeTestPools } from "../testing/workspace.fixture";
+import { describeField } from "../workspace/describe";
 import {
   assertCan,
   capabilitiesOf,
@@ -21,11 +25,7 @@ import {
   valueWriteRefusal,
   writeAccessOf,
 } from "./capabilities";
-import { describeField } from "../workspace/describe";
-import type { FieldRow } from "../field/field-dto";
-import { toField } from "../field/field-dto";
 import { getObject } from "./objects";
-import { getRecord, listRecords, updateRecords } from "../record/records";
 
 const row = (patch: Partial<FieldRow> = {}) =>
   ({

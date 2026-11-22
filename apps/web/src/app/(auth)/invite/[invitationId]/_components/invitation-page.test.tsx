@@ -1,10 +1,12 @@
-import { buttonNamed, mount, settled, settledUntil } from "@repo/ui/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, mock, test } from "node:test";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { InvitationDetail } from "@repo/contract/invitation/invitation-schema";
+import { buttonNamed, mount, settled, settledUntil } from "@repo/ui/test/client-render";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
 import { orpc } from "@/orpc/client";
 
 mock.method(globalThis, "fetch", () => Promise.resolve(Response.json({ success: true })));

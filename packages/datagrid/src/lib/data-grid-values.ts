@@ -1,5 +1,3 @@
-import Papa from "papaparse";
-
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { isCalendarDate } from "@repo/contract/value/value-schema";
 import {
@@ -11,6 +9,7 @@ import {
   sameJson,
   webLink,
 } from "@repo/contract/value/value-text";
+import Papa from "papaparse";
 
 import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-grid-types";
 

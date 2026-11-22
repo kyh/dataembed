@@ -1,7 +1,7 @@
+import { ORPCError } from "@orpc/server";
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { rateLimits } from "@repo/db/drizzle-schema-auth";
-import { ORPCError } from "@orpc/server";
 
 export interface RateLimit {
   id: string;

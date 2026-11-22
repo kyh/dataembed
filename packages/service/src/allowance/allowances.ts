@@ -1,10 +1,10 @@
 import type { AllowanceAgent } from "@repo/contract/allowance/allowance-schema";
 import { and, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { allowances } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 
-import type { DbExecutor } from "@repo/db/drizzle-client";
 import { notFound } from "../errors";
 import { assertAdmin } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";

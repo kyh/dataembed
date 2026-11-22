@@ -1,8 +1,8 @@
 import { z } from "zod";
 
+import { fieldRefSchema } from "../field/field-ref";
 import type { FilterVariant } from "../field/field-schema";
 import { filterGroupSchema, sortDirectionSchema } from "../filter/filter-schema";
-import { fieldRefSchema } from "../field/field-ref";
 import { objectRefSchema } from "../object/object-ref";
 import { listRecordsInput, referenceLabelsSchema } from "./record-schema";
 

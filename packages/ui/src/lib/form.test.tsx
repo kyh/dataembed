@@ -1,9 +1,10 @@
-import { mount, settled } from "../test/client-render";
+import "../test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 
+import { mount, settled } from "../test/client-render";
 import { useAppForm } from "./form";
 
 const NoteForm = ({

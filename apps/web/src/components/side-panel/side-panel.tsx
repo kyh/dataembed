@@ -1,15 +1,14 @@
 "use client";
 
-import { Suspense } from "react";
-import { useHotkey } from "@tanstack/react-hotkeys";
-import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
-
 import type { Layout } from "@repo/contract/layout/layout-schema";
+import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
+import { useHotkey } from "@tanstack/react-hotkeys";
+import { Suspense } from "react";
+
+import { useLayout } from "@/components/layout/layout-editor";
 import { SHORTCUTS } from "@/lib/shortcuts";
 import { ContributionBoundary, UnknownContribution } from "@/plugin-host/contribution-boundary";
 import { appRegistry } from "@/plugin-host/registry";
-
-import { useLayout } from "@/components/layout/layout-editor";
 
 import type { SidePanelState } from "./side-panel-provider";
 import { useSidePanel } from "./side-panel-provider";

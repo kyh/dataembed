@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
-import Link from "next/link";
-import { ChevronRightIcon } from "lucide-react";
 import { cn } from "cn";
+import { ChevronRightIcon } from "lucide-react";
+import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { SidePanelToggle } from "@/components/side-panel/side-panel-toggle";
 

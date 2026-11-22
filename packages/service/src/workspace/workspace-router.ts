@@ -5,10 +5,10 @@ import {
   listWorkspaces,
   setWorkspaceName,
 } from "../member/members";
-import { describeWorkspace } from "./describe";
-import { getWorkspaceSummary } from "./workspace";
 import { os, requireSession, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
+import { describeWorkspace } from "./describe";
+import { getWorkspaceSummary } from "./workspace";
 
 const inWorkspace = os.workspaces.use(requireWorkspace);
 const signedIn = os.workspaces.use(requireSession);

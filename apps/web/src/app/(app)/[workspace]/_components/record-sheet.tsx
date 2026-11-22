@@ -1,11 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
-import NextLink from "next/link";
-import { useRouter } from "next/navigation";
-import { Maximize2Icon } from "lucide-react";
 import { buttonVariants } from "@repo/ui/components/button";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
+import { Maximize2Icon } from "lucide-react";
+import NextLink from "next/link";
+import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
 
 const SHEET_CLASS =
   "gap-0 p-0 starting:opacity-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl data-[side=right]:starting:translate-x-[2.5rem]";
