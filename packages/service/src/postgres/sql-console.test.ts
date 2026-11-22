@@ -235,6 +235,44 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
     assert.ok(Date.now() - started < 5000);
   });
 
+  test("stopping a run cancels its statement on the server", async () => {
+    const marker = `stopped_${randomBytes(4).toString("hex")}`;
+    const started = Date.now();
+
+    const error = await failure(`SELECT pg_sleep(20) AS ${marker}`, {
+      rowCap: 1,
+      signal: AbortSignal.timeout(300),
+      timeoutMs: 30_000,
+    });
+
+    assert.ok(error instanceof SqlError, String(error));
+    assert.deepEqual(
+      { code: error.code, message: error.message },
+      {
+        code: "57014",
+        message: "Stopped.",
+      },
+    );
+    assert.ok(Date.now() - started < 5000);
+
+    const [still] = await customer.unsafe(
+      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE state = 'active' AND query LIKE $1 AND pid <> pg_backend_pid()",
+      [`%${marker}%`],
+    );
+
+    assert.equal(still?.n, 0);
+  });
+
+  test("a run stopped before it starts sends nothing", async () => {
+    const error = await failure("SELECT 1", {
+      rowCap: 1,
+      signal: AbortSignal.abort(),
+      timeoutMs: 5000,
+    });
+
+    assert.ok(error instanceof SqlError && error.code === "57014", String(error));
+  });
+
   test("an error carries the server's message and its position", async () => {
     const error = await failure(`SELECT nope FROM ${S}.t`);
     assert.ok(error instanceof SqlError, String(error));
