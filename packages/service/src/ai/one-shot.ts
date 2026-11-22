@@ -26,23 +26,12 @@ export interface OneShotRuntime {
   model: (id: string, feature: OneShotAiFeature) => LanguageModel;
 }
 
-const mockRuntime = async () => {
-  const [{ mockModel }, { mockOneShotReply }] = await Promise.all([
-    import("eve/evals"),
-    import("./mock-one-shot"),
-  ]);
-
-  return {
-    catalog: () => Promise.resolve(null),
-    model: (_id, feature) =>
-      mockModel(({ lastUserMessage }) => mockOneShotReply(feature, lastUserMessage ?? "")),
-  } satisfies OneShotRuntime;
-};
-
 /** The deployment's one-shot model calls, or null where AI isn't set up. */
 export const deploymentOneShotRuntime = async () => {
   if (agentMockModelOn()) {
-    return await mockRuntime();
+    const { mockOneShotRuntime } = await import("./mock-one-shot");
+
+    return mockOneShotRuntime;
   }
 
   return gatewayReachable()

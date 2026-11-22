@@ -1,7 +1,9 @@
 import type { OneShotAiFeature } from "@repo/contract/ai/ai-schema";
+import { mockModel } from "eve/evals";
 import { z } from "zod";
 
 import { FILTER_SECTIONS } from "../view/ask-filter";
+import type { OneShotRuntime } from "./one-shot";
 import { sectionIn } from "./prompt-sections";
 
 const mockSketchSchema = z.array(z.object({ operators: z.array(z.string()), slug: z.string() }));
@@ -33,16 +35,11 @@ const mockFilterReply = (prompt: string) => {
   );
 };
 
-const MOCK_COMPLETION = "1";
+const MOCK_COMPLETION = "1 AS answer";
 
 const firstLine = (text: string) => text.split("\n", 1).at(0) ?? "";
 
-/**
- * How eve's mock model answers a one-shot call on `next dev` with `AGENT_MOCK_MODEL`: a
- * completion, the request noted above the SQL for an edit, the error above the statement for a
- * fix, and a filter matching the request's words in the first text field the sketch lists.
- */
-export const mockOneShotReply = (feature: OneShotAiFeature, prompt: string) => {
+const mockOneShotReply = (feature: OneShotAiFeature, prompt: string) => {
   switch (feature) {
     case "sql_complete": {
       return MOCK_COMPLETION;
@@ -66,4 +63,31 @@ export const mockOneShotReply = (feature: OneShotAiFeature, prompt: string) => {
       throw feature satisfies never;
     }
   }
+};
+
+const MOCK_MODEL_ID = "eve-mock/one-shot";
+
+const mockListing = [
+  {
+    contextWindowTokens: 1_000_000,
+    id: MOCK_MODEL_ID,
+    name: "Mock",
+    pricing: { input: 1, output: 5 },
+    searches: false,
+  },
+];
+
+/**
+ * One-shot calls on `next dev` with `AGENT_MOCK_MODEL`, answered by eve's mock model at a nominal
+ * price so the usage panel counts them: a completion, the request noted above the SQL for an edit,
+ * the error above the statement for a fix, and a filter matching the request's words in the first
+ * text field the sketch lists.
+ */
+export const mockOneShotRuntime: OneShotRuntime = {
+  catalog: () => Promise.resolve(mockListing),
+  model: (_id, feature) =>
+    mockModel({
+      modelId: MOCK_MODEL_ID,
+      respond: ({ lastUserMessage }) => mockOneShotReply(feature, lastUserMessage ?? ""),
+    }),
 };

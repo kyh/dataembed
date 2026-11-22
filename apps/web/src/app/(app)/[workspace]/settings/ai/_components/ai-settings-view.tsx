@@ -35,13 +35,13 @@ export const AiSettingsView = ({ origin }: { origin: string }) => {
     >
       <SettingsPanel
         title="Model"
-        description="The copilot and every AI job here run on this model, through the Vercel AI Gateway. Budgets stay in dollars, so a pricier model reaches its budget sooner."
+        description="The copilot, every AI job, and the SQL console's edits and fixes and Ask AI filters run on this model, through the Vercel AI Gateway. Budgets stay in dollars, so a pricier model reaches its budget sooner."
       >
         <AgentModelPanel />
       </SettingsPanel>
       <SettingsPanel
         title="Usage this month"
-        description="What the workspace's AI use has cost since the month began: copilot threads, AI fills, web imports and automation runs."
+        description="What the workspace's AI use has cost since the month began: copilot threads, AI fills, web imports, automation runs, and the SQL console's and Ask AI's model calls."
       >
         <Suspense fallback={<Skeleton className="h-28" />}>
           <UsagePanel />
