@@ -732,6 +732,12 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     const pump = startPump(firstToken, knowing());
 
     try {
+      await until(async () => {
+        const { bridges } = await owner().bridges.list({ workspace: fixture.slug });
+
+        return bridges.find((each) => each.id === first.id)?.status.state === "online";
+      }, "the first Mac polls");
+
       await owner().dataSources.create({
         bridge: first.id,
         connection: bridgedConnection,
