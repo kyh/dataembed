@@ -23,7 +23,7 @@ const NO_SUCH_QUERY = "No such saved query in this workspace.";
 const byName = (a: SavedQuery, b: SavedQuery) =>
   a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 
-export const savedQueriesIn = (layers: Layers) => {
+const savedQueriesIn = (layers: Layers) => {
   const everyone = new Map(
     savedQueriesOf(valuesOf(layers.everyone)).map(({ id, query }) => [id, query]),
   );

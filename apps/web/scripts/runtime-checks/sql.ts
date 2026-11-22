@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 import type { Check } from "./harness";
-import { focused, gone, open, reload, shown, takeExpected } from "./harness";
+import { eventually, focused, gone, open, reload, shown, takeExpected } from "./harness";
 
 const QUERY = `SELECT name, amount FROM deals WHERE id IN (${[1, 2, 3]
   .map((n) => `'30000000-0000-4000-8000-00000000000${n}'`)
@@ -36,8 +36,9 @@ export const sqlConsole: Check = {
       "and the rows the grid shows",
     );
 
+    const runButton = page.getByRole("button", { name: /^Run(?! all)/u });
     await editor.fill("DELETE FROM deals");
-    await page.getByRole("button", { name: /^Run/u }).click();
+    await runButton.click();
     await shown(page.getByRole("alert").filter({ hasText: "Only queries that read run here" }));
     await gone(grid);
     await editor.fill("SELECT nme FROM deals");
@@ -60,6 +61,51 @@ export const sqlConsole: Check = {
     assert.equal(await editor.textContent(), QUERY, "the draft survives a reload");
     await editor.press("ControlOrMeta+Enter");
     await shown(page.getByText(/^3 rows in /u));
+
+    await editor.fill("select 1 as one;\nselect 2 as two");
+    await editor.press("ControlOrMeta+End");
+    await editor.press("ControlOrMeta+Enter");
+    await shown(grid.getByRole("columnheader", { name: "two" }));
+    await gone(grid.getByRole("columnheader", { name: "one" }));
+    await page.getByRole("button", { exact: true, name: "Run all" }).click();
+    await shown(page.getByText(/· 2 statements$/u));
+    await page.getByRole("button", { exact: true, name: "Format" }).click();
+    await shown(editor.getByText("SELECT", { exact: true }));
+
+    await editor.fill("select pg_sleep(20)");
+    await runButton.click();
+    await page.getByRole("button", { exact: true, name: "Stop" }).click();
+    await shown(page.getByText(/^Stopped: the database cancelled the query\.$/u));
+    takeExpected(run, /api\/orpc\/sql\/query/u);
+
+    await editor.fill(QUERY);
+    await page.getByRole("button", { exact: true, name: "Save" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Name").fill("Three deals");
+    await dialog.getByRole("button", { exact: true, name: "Save" }).click();
+    await shown(page.getByText("Saved “Three deals”"));
+    await editor.fill("select 3");
+    await page.getByRole("button", { exact: true, name: "Saved" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /^Three deals/u })
+      .click();
+    await shown(page.getByText(/^Opened Three deals · Just me$/u));
+    await eventually(async () => {
+      assert.equal(await editor.textContent(), QUERY, "a saved query opens into the editor");
+    });
+    await page.getByRole("button", { exact: true, name: "Saved" }).click();
+    await page.getByRole("button", { exact: true, name: "Delete “Three deals”" }).click();
+    await shown(page.getByText("Deleted “Three deals”"));
+
+    await page.getByRole("button", { exact: true, name: "History" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /^select pg_sleep\(20\)/u })
+      .click();
+    await eventually(async () => {
+      assert.equal(await editor.textContent(), "select pg_sleep(20)", "history opens it");
+    });
   },
   title: "The SQL console",
 };

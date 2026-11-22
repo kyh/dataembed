@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { errorLocation } from "./error-location";
+import { errorLocation, locationAt } from "./error-location";
 
 test("an error's position is its line and the column under it", () => {
   const sql = "select id,\n  nme\nfrom deals";
@@ -39,6 +39,15 @@ test("end of input on a later line is on that line", () => {
     line: 2,
     offset: 32,
     text: "from companies where",
+  });
+});
+
+test("an offset into a longer text names its line there, counting characters", () => {
+  assert.deepEqual(locationAt("select 1;\n  select '🙂', nope", 23), {
+    column: 12,
+    line: 2,
+    offset: 23,
+    text: "  select '🙂', nope",
   });
 });
 

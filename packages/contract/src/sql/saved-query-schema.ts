@@ -24,8 +24,6 @@ const storedSavedQuerySchema = z.object({
   sql: sqlQueryInput.shape.sql,
 });
 
-export type StoredSavedQuery = z.infer<typeof storedSavedQuerySchema>;
-
 export const savedQuerySchema = storedSavedQuerySchema.extend({
   dataSource: z.string().describe("The data source it runs on"),
   id: z.uuid(),

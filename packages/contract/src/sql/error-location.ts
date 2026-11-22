@@ -14,9 +14,10 @@ export const locationAt = (text: string, offset: number) => {
   const before = text.slice(0, offset);
   const lineStart = before.lastIndexOf("\n") + 1;
   const lineEnd = text.indexOf("\n", before.length);
+  const lineBefore = before.slice(lineStart);
 
   return {
-    column: [...before.slice(lineStart)].length,
+    column: [...lineBefore].length,
     line: before.split("\n").length,
     offset: before.length,
     text: text.slice(lineStart, lineEnd === -1 ? undefined : lineEnd),

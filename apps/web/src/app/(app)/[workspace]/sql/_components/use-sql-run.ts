@@ -37,7 +37,7 @@ interface Started {
   target: SqlRunTarget;
 }
 
-export type SqlRunDone = Started & { phase: "done" };
+type SqlRunDone = Started & { phase: "done" };
 
 export type SqlRunFailed = Started & {
   location: ErrorLocation | null;
