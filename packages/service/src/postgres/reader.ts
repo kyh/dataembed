@@ -23,6 +23,7 @@ import {
 import { compileAggregate, readAggregate } from "./compile-aggregate";
 import { causesOf, toDataSourceError } from "./driver-error";
 import { introspectSchemas } from "./introspect";
+import { readTableStructure } from "./structure";
 import type { Operations } from "./operation";
 import { firstNumber, firstRow, matchIn } from "./operation";
 import type { SqlQuery } from "./sql";
@@ -244,6 +245,7 @@ export const createPostgresReader = (operations: Operations) => {
         row: readRow(compiled.plan, row),
       }));
     },
+    structure: (schema, table) => read((scope) => readTableStructure(scope, schema, table)),
     test,
   } satisfies SourceReader;
 };

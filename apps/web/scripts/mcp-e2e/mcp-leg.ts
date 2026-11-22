@@ -261,6 +261,16 @@ const schemaPreviewOf = z.object({
   statements: z.array(z.string()),
 });
 
+const structureOf = z.object({
+  constraints: z.array(
+    z.object({
+      references: z.object({ object: z.string().nullable() }).optional(),
+      type: z.string(),
+    }),
+  ),
+  indexes: z.array(z.object({ name: z.string() }).loose()),
+});
+
 const schemaAppliedOf = z.object({ attributes: z.array(z.object({ label: z.string() }).loose()) });
 
 const keyedObjectOf = z.object({
@@ -323,6 +333,23 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
     name: SOURCE,
   });
   assert.equal(await refusalOf("accounts"), "source_read_only");
+
+  const contacts = structureOf.parse(
+    await callOk(owner, "objects_structure", { object: "contacts" }),
+  );
+
+  assert.deepEqual(
+    contacts.constraints.map((constraint) => [constraint.type, constraint.references?.object]),
+    [
+      ["primary_key", undefined],
+      ["foreign_key", "accounts"],
+    ],
+    "a read-only source's structure reads too, each foreign key naming its target's object",
+  );
+  assert.deepEqual(
+    contacts.indexes.map((index) => index.name),
+    ["contacts_pkey"],
+  );
 
   const counted = sqlResultOf.parse(
     await callOk(owner, "sql_query", {
