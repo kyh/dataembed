@@ -1791,8 +1791,7 @@ const dataGridSelectionFeature: TableFeature = {
         ],
       },
       table_openContextMenu: {
-        fn: ({ x, y }: NonNullable<ContextMenuState>) =>
-          setStateSlice(instance, "contextMenu", { x, y }),
+        fn: (menu: NonNullable<ContextMenuState>) => setStateSlice(instance, "contextMenu", menu),
       },
       table_select: { fn: (event: SelectionEvent) => select(instance, event) },
       table_startCellDrag: {

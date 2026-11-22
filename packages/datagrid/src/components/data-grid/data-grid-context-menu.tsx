@@ -107,7 +107,7 @@ const ContextMenu = <TData extends RowData>({
           Clear
         </DropdownMenuItem>
         {renderItems?.({
-          cell: table.getSelection().focus,
+          cell: contextMenu.cell,
           rowIds: getSelectionTargetRows(table),
         })}
         {table.getCanDeleteRows() && (
