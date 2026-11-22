@@ -1,0 +1,296 @@
+import {
+  decodeFrames,
+  encodeFrames,
+  FRAME_CONTENT_TYPE,
+  FrameError,
+  MAX_BODY_BYTES,
+} from "@repo/contract/bridge/bridge-frames";
+import type { BridgeClaim, BridgeStanding } from "@repo/contract/bridge/bridge-schema";
+import { BRIDGE_POLL_HOLD_MS } from "@repo/contract/bridge/bridge-schema";
+import { and, eq, isNotNull, sql } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { bridge, bridgeFrame, dataSource } from "@repo/db/drizzle-schema";
+import { ORPCError } from "@orpc/server";
+import { z } from "zod";
+
+import { clientAddressOf } from "../auth/auth";
+import { RATE_LIMITS, takeBridgeRateLimit, takeClientRateLimit } from "../rate-limit";
+import type { AuthenticatedBridge } from "./bridge-credential";
+import { authenticateBridge, claimPairing } from "./bridge-credential";
+import type { RelayBridge } from "./relay";
+import { bridgeChannel, pruneFrames, sendFrames, takeFrames } from "./relay";
+import { listenFor } from "./relay-listener";
+
+const ONLINE_AFTER_POLL = sql`interval '40 seconds'`;
+
+const NOT_PAIRED =
+  "This bridge isn't paired, or its pairing was revoked: make a new code in Settings → Data sources and pair it again.";
+
+const NO_STORE = { "cache-control": "no-store" };
+
+const refused = (status: number, message: string) =>
+  Response.json({ message }, { headers: NO_STORE, status });
+
+const relayOf = ({ row }: AuthenticatedBridge) =>
+  ({ id: row.id, organizationId: row.organizationId }) satisfies RelayBridge;
+
+const limited = async (take: () => Promise<void>) => {
+  try {
+    await take();
+
+    return null;
+  } catch (error) {
+    if (error instanceof ORPCError && error.code === "TOO_MANY_REQUESTS") {
+      return refused(429, error.message);
+    }
+
+    throw error;
+  }
+};
+
+const admit = async (request: Request) => {
+  const authenticated = await authenticateBridge(request.headers);
+
+  if (authenticated === null) {
+    return refused(401, NOT_PAIRED);
+  }
+
+  return (await limited(() => takeBridgeRateLimit(authenticated.row.id))) ?? authenticated;
+};
+
+const claimBody = z.object({ code: z.string().max(40) });
+
+/** A code typed on the bridge's computer, for its credential: shown there once, never again. */
+export const serveClaim = async (request: Request) => {
+  const address = clientAddressOf(request.headers) ?? "unknown";
+  const tooMany = await limited(() => takeClientRateLimit(RATE_LIMITS.bridgeClaim, address));
+
+  if (tooMany !== null) {
+    return tooMany;
+  }
+
+  const body = claimBody.safeParse(await request.json().catch(() => null));
+  const claimed = body.success ? await claimPairing(body.data.code) : null;
+
+  if (claimed === null) {
+    return refused(
+      400,
+      "This code isn't valid or has expired: make a new one in Settings → Data sources.",
+    );
+  }
+
+  return Response.json(
+    {
+      bridge: {
+        id: claimed.row.id,
+        name: claimed.row.name,
+        target: { host: claimed.row.targetHost, port: claimed.row.targetPort },
+      },
+      token: claimed.token,
+      workspace: claimed.workspace,
+    } satisfies BridgeClaim,
+    { headers: NO_STORE },
+  );
+};
+
+const markSeen = async (relay: RelayBridge, online: boolean) => {
+  await db
+    .update(bridge)
+    .set({
+      lastSeenAt: sql`now()`,
+      onlineUntil: online ? sql`now() + ${ONLINE_AFTER_POLL}` : sql`now()`,
+    })
+    .where(
+      and(
+        eq(bridge.organizationId, relay.organizationId),
+        eq(bridge.id, relay.id),
+        isNotNull(bridge.tokenHash),
+      ),
+    );
+};
+
+/**
+ * Streams the frames for the bridge as they're notified, for `BRIDGE_POLL_HOLD_MS`, then ends: the
+ * bridge reads them as they come and asks again. Streaming spares each round trip of a tunnel a
+ * poll of its own. Each poll counts the bridge online until a while after it ends.
+ */
+export const servePoll = async (request: Request) => {
+  const admitted = await admit(request);
+
+  if (admitted instanceof Response) {
+    return admitted;
+  }
+
+  const relay = relayOf(admitted);
+  await markSeen(relay, true);
+  await pruneFrames(relay);
+  const wakeup = await listenFor(bridgeChannel(relay.id));
+  const deadline = Date.now() + BRIDGE_POLL_HOLD_MS;
+  const cancelled = new AbortController();
+
+  request.signal.addEventListener("abort", () => {
+    cancelled.abort();
+    void wakeup.close();
+  });
+
+  const body = new ReadableStream<Uint8Array>({
+    cancel: async () => {
+      cancelled.abort();
+      await wakeup.close();
+    },
+    start: async (controller) => {
+      try {
+        while (!cancelled.signal.aborted && !request.signal.aborted && Date.now() < deadline) {
+          const frames = await takeFrames(relay, "to_bridge");
+
+          if (frames.length > 0) {
+            controller.enqueue(encodeFrames(frames));
+          } else {
+            await wakeup.next(deadline - Date.now());
+          }
+        }
+
+        controller.close();
+      } catch (error) {
+        controller.error(error);
+      } finally {
+        await wakeup.close();
+      }
+    },
+  });
+
+  return new Response(body, { headers: { ...NO_STORE, "content-type": FRAME_CONTENT_TYPE } });
+};
+
+const readCapped = async (request: Request) => {
+  const declared = Number(request.headers.get("content-length") ?? "0");
+
+  if (declared > MAX_BODY_BYTES || request.body === null) {
+    return declared > MAX_BODY_BYTES ? null : new Uint8Array();
+  }
+
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+
+  for await (const chunk of request.body) {
+    size += chunk.length;
+
+    if (size > MAX_BODY_BYTES) {
+      return null;
+    }
+
+    chunks.push(chunk);
+  }
+
+  return new Uint8Array(Buffer.concat(chunks));
+};
+
+/** What the bridge's computer read from its connections, on its way to the server's sockets. */
+export const serveFrames = async (request: Request) => {
+  const admitted = await admit(request);
+
+  if (admitted instanceof Response) {
+    return admitted;
+  }
+
+  const body = await readCapped(request);
+
+  if (body === null) {
+    return refused(413, `A post carries at most ${MAX_BODY_BYTES} bytes: send the rest after.`);
+  }
+
+  try {
+    await sendFrames(relayOf(admitted), "to_server", decodeFrames(body));
+  } catch (error) {
+    if (error instanceof FrameError) {
+      return refused(400, error.message);
+    }
+
+    throw error;
+  }
+
+  return new Response(null, { status: 204 });
+};
+
+/** For the bridge's `status`: what it is paired to, and the sources that reach their data through it. */
+export const serveStatus = async (request: Request) => {
+  const admitted = await admit(request);
+
+  if (admitted instanceof Response) {
+    return admitted;
+  }
+
+  const sources = await db
+    .select({ name: dataSource.name })
+    .from(dataSource)
+    .where(
+      and(
+        eq(dataSource.organizationId, admitted.row.organizationId),
+        eq(dataSource.bridgeId, admitted.row.id),
+      ),
+    )
+    .orderBy(dataSource.createdAt);
+
+  return Response.json(
+    {
+      bridge: {
+        id: admitted.row.id,
+        name: admitted.row.name,
+        target: { host: admitted.row.targetHost, port: admitted.row.targetPort },
+      },
+      dataSources: sources,
+      workspace: admitted.workspace,
+    } satisfies BridgeStanding,
+    { headers: NO_STORE },
+  );
+};
+
+/** A bridge stopping on purpose: offline at once, rather than once its last poll lapses. */
+export const serveStop = async (request: Request) => {
+  const admitted = await admit(request);
+
+  if (admitted instanceof Response) {
+    return admitted;
+  }
+
+  await markSeen(relayOf(admitted), false);
+
+  return new Response(null, { status: 204 });
+};
+
+/**
+ * The bridge's computer giving up its own credential. A bridge no data source uses goes; one in
+ * use stays revoked, for an admin to pair again.
+ */
+export const serveUnpair = async (request: Request) => {
+  const admitted = await admit(request);
+
+  if (admitted instanceof Response) {
+    return admitted;
+  }
+
+  const { row } = admitted;
+  const ofRow = and(eq(bridge.organizationId, row.organizationId), eq(bridge.id, row.id));
+
+  const [used] = await db
+    .select({ id: dataSource.id })
+    .from(dataSource)
+    .where(and(eq(dataSource.organizationId, row.organizationId), eq(dataSource.bridgeId, row.id)))
+    .limit(1);
+
+  if (used === undefined) {
+    await db.delete(bridge).where(ofRow);
+  } else {
+    await db
+      .update(bridge)
+      .set({ onlineUntil: null, revokedAt: sql`now()`, tokenHash: null })
+      .where(ofRow);
+    await db
+      .delete(bridgeFrame)
+      .where(
+        and(eq(bridgeFrame.organizationId, row.organizationId), eq(bridgeFrame.bridgeId, row.id)),
+      );
+  }
+
+  return new Response(null, { status: 204 });
+};

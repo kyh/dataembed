@@ -43,6 +43,7 @@ const connection = (overrides: Partial<ExternalConnection> = {}) => {
   return {
     ...endpoint,
     accessMode: "read_write",
+    bridge: null,
     ca: null,
     cacheKey: `test:${randomUUID()}`,
     maxConnections: 2,

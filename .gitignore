@@ -55,3 +55,6 @@ packages/db/supabase/.branches
 .claude/settings.local.json
 .claude/worktrees
 .playwright-mcp/
+
+# the bridge CLI as one file (`pnpm -F @repo/bridge bundle`)
+apps/bridge/dist

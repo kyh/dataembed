@@ -651,6 +651,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       );
 
       const { dataSource: updated } = await updateConnection(workspace(), {
+        bridge: null,
         connection: {
           ...postgresConnection.parse({ ...row.connection, kind: "postgres" }),
           password,

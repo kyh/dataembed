@@ -13,6 +13,10 @@
       // Tailwind runs through the shared PostCSS config and the stylesheets, which knip can't read.
       "ignoreDependencies": ["@tailwindcss/postcss", "postcss", "tailwindcss"],
     },
+    "apps/bridge": {
+      // Run by path: `pnpm bridge` and its bundle.
+      "entry": ["src/cli.ts"],
+    },
     "packages/lint": {
       // The rule tests run its binary by path.
       "ignoreDependencies": ["oxlint"],

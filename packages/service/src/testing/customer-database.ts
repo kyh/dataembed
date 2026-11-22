@@ -22,6 +22,7 @@ export const customerEndpoint = () => endpointOf(customerDatabaseUrl());
 
 export const customerConnection = (schema: string, via?: { host: string; port: number }) => ({
   accessMode: "read_write" as const,
+  bridge: null,
   connection: {
     ...customerEndpoint(),
     ...via,

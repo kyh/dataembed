@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type {
   AccessMode,
   CreateDataSourceInput,
+  TestConnectionInput,
   TestConnectionResult,
   UpdateConnectionInput,
   UpdateDataSourceInput,
@@ -16,6 +17,9 @@ import { crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
 import { scheduleBackground } from "../background";
+import type { BridgeRoute } from "../bridge/bridge-socket";
+import { bridgeRoute, requireBridgeRef, sourceBridgesOf } from "../bridge/bridges";
+import { normalizeHost } from "../postgres/connect";
 import { testConnectionDetails } from "../postgres/open";
 import { getPluginRegistry } from "../plugin/registry";
 import { buildSample, dropSample, sampleAvailable } from "../sample/sample-database";
@@ -59,24 +63,40 @@ const seesConnection = (workspace: WorkspaceContext) => ({
   connection: hasScope(workspace, "admin"),
 });
 
-const dto = async (row: DataSourceRow, workspace: WorkspaceContext) => {
-  const counts = await countsOf(row.organizationId, row.id);
+type SourceBridges = Awaited<ReturnType<typeof sourceBridgesOf>>;
 
-  return await toDataSource(row, counts(row.id), seesConnection(workspace));
+const bridgeOfRow = (row: DataSourceRow, bridges: SourceBridges) =>
+  row.bridgeId === null ? null : (bridges.get(row.bridgeId) ?? null);
+
+const dto = async (row: DataSourceRow, workspace: WorkspaceContext) => {
+  const [counts, bridges] = await Promise.all([
+    countsOf(row.organizationId, row.id),
+    sourceBridgesOf(row.organizationId),
+  ]);
+
+  return await toDataSource(
+    row,
+    counts(row.id),
+    seesConnection(workspace),
+    bridgeOfRow(row, bridges),
+  );
 };
 
 export const listDataSources = async (workspace: WorkspaceContext) => {
-  const [rows, counts] = await Promise.all([
+  const [rows, counts, bridges] = await Promise.all([
     db.query.dataSource.findMany({
       orderBy: { createdAt: "asc" },
       where: { organizationId: workspace.organizationId },
     }),
     countsOf(workspace.organizationId),
+    sourceBridgesOf(workspace.organizationId),
   ]);
 
   return {
     dataSources: await Promise.all(
-      rows.map((row) => toDataSource(row, counts(row.id), seesConnection(workspace))),
+      rows.map((row) =>
+        toDataSource(row, counts(row.id), seesConnection(workspace), bridgeOfRow(row, bridges)),
+      ),
     ),
     sample: { available: sampleAvailable() },
   };
@@ -120,8 +140,36 @@ const assertNameFree = async (organizationId: string, name: string, exceptId?: s
 const storingName = <T>(name: string, write: () => Promise<T>) =>
   withNameIndex(NAME_INDEXES.dataSource, () => dataSourceNameTaken(name), write);
 
+/**
+ * The route through the bridge the details name, or null to connect directly. The host and port
+ * must be the bridge's: it connects there and nowhere else.
+ */
+export const routeOfDetails = async (
+  workspace: WorkspaceContext,
+  input: Pick<TestConnectionInput, "bridge" | "connection">,
+  subject?: string,
+) => {
+  if (input.bridge === null) {
+    return null;
+  }
+
+  const { row } = await requireBridgeRef(workspace.organizationId, input.bridge);
+
+  if (
+    normalizeHost(input.connection.host) !== row.targetHost ||
+    input.connection.port !== row.targetPort
+  ) {
+    throw badRequest(
+      `The bridge "${row.name}" connects to ${row.targetHost}:${row.targetPort} only: set the host and port to those.`,
+    );
+  }
+
+  return bridgeRoute(row, subject ?? `The bridge "${row.name}"`) satisfies BridgeRoute;
+};
+
 interface NewSource {
   accessMode: AccessMode;
+  bridgeId: string | null;
   connection: ConnectionInput;
   name: string;
   sampleBuiltAt?: Date;
@@ -136,6 +184,7 @@ const insertSource = async (organizationId: string, source: NewSource) => {
     .insert(dataSource)
     .values({
       accessMode: source.accessMode,
+      bridgeId: source.bridgeId,
       connection,
       id,
       name: source.name,
@@ -171,8 +220,12 @@ export const createDataSource = async (
   input: CreateDataSourceInput,
 ) => {
   await assertNameFree(workspace.organizationId, input.name);
-  assertConnects(await testConnectionDetails(input));
-  const row = await storingName(input.name, () => insertSource(workspace.organizationId, input));
+  const bridge = await routeOfDetails(workspace, input, `${input.name}'s bridge`);
+  assertConnects(await testConnectionDetails(input, bridge));
+
+  const row = await storingName(input.name, () =>
+    insertSource(workspace.organizationId, { ...input, bridgeId: bridge?.bridge.id ?? null }),
+  );
 
   return { dataSource: await dto(await browse(row), workspace) };
 };
@@ -227,6 +280,7 @@ export const createSample = async (workspace: WorkspaceContext) => {
     row = await storingName(name, () =>
       insertSource(organizationId, {
         accessMode: "schema_write",
+        bridgeId: null,
         connection: { ...built.connection, password: built.password },
         name,
         sampleBuiltAt: built.builtAt,
@@ -311,18 +365,23 @@ export const updateConnection = async (
 ) => {
   const row = await requireConnected(workspace, input.dataSource);
   const settings = await settingsAfter(row, input);
+  const bridge = await routeOfDetails(workspace, input, `${settings.name ?? row.name}'s bridge`);
 
-  const checked = await testConnectionDetails({
-    accessMode: settings.accessMode ?? row.accessMode,
-    connection: input.connection,
-    schemas: settings.schemas ?? row.schemas,
-  });
+  const checked = await testConnectionDetails(
+    {
+      accessMode: settings.accessMode ?? row.accessMode,
+      connection: input.connection,
+      schemas: settings.schemas ?? row.schemas,
+    },
+    bridge,
+  );
 
   assertConnects(checked);
   const { connection, credentials } = storedPartsOf(input.connection);
 
   const updated = await saveSource(workspace, row, {
     ...settings,
+    bridgeId: bridge?.bridge.id ?? null,
     connection,
     secretVersion: row.secretVersion + 1,
     secrets: await sealSecrets(credentials, workspace.organizationId, row.id),
@@ -371,7 +430,10 @@ export const testDataSource = async (workspace: WorkspaceContext, ref: string) =
 
   const handle = await openSource(row);
   const result = await handle.reader.test(row.schemas);
-  await recordHealth(row, { kind: "checked", result });
+
+  if (result.ok || result.kind !== "bridge_offline") {
+    await recordHealth(row, { kind: "checked", result });
+  }
 
   return result;
 };

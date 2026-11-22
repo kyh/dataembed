@@ -91,6 +91,7 @@ export type Namespace =
   | "approvals"
   | "attributes"
   | "automations"
+  | "bridges"
   | "connectedApps"
   | "dataSources"
   | "jobs"

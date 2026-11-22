@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { AttributeType } from "../crm/attribute-schema";
+import { sourceBridgeSchema } from "../bridge/bridge-schema";
 import type { KeyColumns } from "../object/object-schema";
 import { connectionInput, identifierSchema, postgresConnection } from "./postgres-connection";
 
@@ -32,6 +33,7 @@ export const CONNECTION_ERROR_KINDS = [
   "database_not_found",
   "permission",
   "unknown",
+  "bridge_offline",
 ] as const;
 
 const connectionErrorKindSchema = z.enum(CONNECTION_ERROR_KINDS);
@@ -50,6 +52,7 @@ export const sourceHealthSchema = z.discriminatedUnion("state", [
     state: z.literal("connection_failed"),
   }),
   z.object({ state: z.literal("credentials_unreadable") }),
+  z.object({ message: z.string(), state: z.literal("bridge_offline") }),
 ]);
 
 export type SourceHealth = z.infer<typeof sourceHealthSchema>;
@@ -62,12 +65,23 @@ const schemasSchema = z
 
 const dataSourceRefSchema = z.string().trim().min(1).max(100).describe("Data source id or name");
 
+const bridgeChoice = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .nullable()
+  .describe(
+    "The bridge to connect through (bridges_list), whose host and port these must be; null: directly",
+  );
+
 export const testConnectionInput = z.object({
   accessMode: accessModeSchema
     .default(DEFAULT_ACCESS_MODE)
     .describe(
       "The access it would have: read_write (the default) also checks what record writes need, schema_write also whether the user may change the schema",
     ),
+  bridge: bridgeChoice.default(null),
   connection: connectionInput,
   schemas: schemasSchema.default(["public"]),
 });
@@ -99,6 +113,7 @@ export const updateConnectionInput = updateDataSourceInput.extend({
     .describe(
       "read_write lets dataembed create, edit and delete rows in this database; schema_write also lets it change the schema",
     ),
+  bridge: bridgeChoice.default(null),
   connection: connectionInput,
 });
 
@@ -109,6 +124,8 @@ export const dataSourceRefInput = z.object({ dataSource: dataSourceRefSchema });
 /** Never its credentials or their ciphertext. */
 export const dataSourceSchema = z.object({
   accessMode: accessModeSchema,
+  /** The bridge it connects through, or null for a direct connection. */
+  bridge: sourceBridgeSchema.nullable(),
   checkedAt: z.string(),
   /**
    * For callers whose call may manage credentials, on a source people connected; else null, and

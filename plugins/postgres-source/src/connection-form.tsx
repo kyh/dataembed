@@ -1,10 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { DialogDescription, DialogFooter } from "@repo/ui/components/dialog";
-import { FieldError, FieldGroup, FieldLegend, FieldSet } from "@repo/ui/components/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@repo/ui/components/field";
+import { ItemSelect } from "@repo/ui/components/item-select";
 import { RadioGroup, RadioGroupItem } from "@repo/ui/components/radio-group";
 import { useAppForm, withForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
@@ -19,11 +28,12 @@ import type {
   DataSource,
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
+import type { Bridge } from "@repo/contract/bridge/bridge-schema";
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import { useHost } from "@repo/plugin-sdk/app";
 import type { ConnectionFormProps } from "@repo/plugin-sdk/contributions/connection-forms";
 
-import type { SavePlan, TestPlan } from "./connection-draft";
+import type { ConnectionRoute, SavePlan, TestPlan } from "./connection-draft";
 import {
   DRAFT_FIELDS,
   draftOfSource,
@@ -43,11 +53,35 @@ const SSL_MODES: { description: string; label: string; value: PostgresSslMode }[
     value: "verify-full",
   },
   {
-    description: "No encryption. For development only: refused in production.",
+    description:
+      "No encryption. For development, or through a bridge whose network encrypts (StrongDM, Tailscale).",
     label: "Off",
     value: "disable",
   },
 ];
+
+const ROUTES: { description: string; label: string; value: ConnectionRoute }[] = [
+  {
+    description: "dataembed connects to the host over the internet.",
+    label: "Directly",
+    value: "direct",
+  },
+  {
+    description:
+      "A computer that reaches it (localhost, StrongDM, Tailscale) relays the connection.",
+    label: "Through a bridge",
+    value: "bridge",
+  },
+];
+
+const BRIDGE_LABELS: Record<Bridge["status"]["state"], string> = {
+  expired: "code expired",
+  offline: "offline",
+  online: "online",
+  owner_left: "owner left",
+  pairing: "waiting to pair",
+  revoked: "revoked",
+};
 
 const ACCESS_MODES: { description: string; label: string; value: AccessMode }[] = [
   {
@@ -109,6 +143,52 @@ const ChoiceGroup = <T extends string>({
 
 const TEXT_FIELDS = ["host", "port", "database", "username", "password"] as const;
 
+const BridgeChoice = ({
+  disabled,
+  error,
+  onChoose,
+  value,
+}: {
+  disabled: boolean;
+  error: string | null;
+  onChoose: (bridge: Bridge) => void;
+  value: string;
+}) => {
+  const { orpc, slug } = useHost();
+  const listed = useQuery(orpc.bridges.list.queryOptions({ input: { workspace: slug } }));
+  const bridges = listed.data?.bridges ?? [];
+
+  return (
+    <Field>
+      <FieldLabel htmlFor="connection-bridge">Bridge</FieldLabel>
+      <ItemSelect
+        id="connection-bridge"
+        className="w-full"
+        disabled={disabled || bridges.length === 0}
+        items={bridges.map((bridge) => ({
+          label: `${bridge.name} — ${bridge.target.host}:${bridge.target.port} (${BRIDGE_LABELS[bridge.status.state]})`,
+          value: bridge.id,
+        }))}
+        placeholder={bridges.length === 0 ? "No bridge yet" : "Choose a bridge…"}
+        value={value === "" ? null : value}
+        onValueChange={(id) => {
+          const chosen = bridges.find((bridge) => bridge.id === id);
+
+          if (chosen) {
+            onChoose(chosen);
+          }
+        }}
+      />
+      <FieldDescription>
+        {bridges.length === 0
+          ? "Pair one first, under Bridges in Settings → Data sources: its host and port are fixed when it's made."
+          : "Its host and port are the ones its computer reaches: the bridge connects there and nowhere else."}
+      </FieldDescription>
+      {error === null ? null : <FieldError>{error}</FieldError>}
+    </Field>
+  );
+};
+
 const ConnectionFields = withForm({
   defaultValues: EMPTY_CONNECTION,
   props: {
@@ -132,22 +212,73 @@ const ConnectionFields = withForm({
       }
     };
 
+    const choose = (chosen: Bridge) => {
+      form.setFieldValue("bridge", chosen.id);
+      form.setFieldValue("host", chosen.target.host);
+      form.setFieldValue("port", String(chosen.target.port));
+    };
+
     return (
       <FieldGroup className="gap-4">
         <PasteConnection disabled={disabled} onFill={fill} />
         <form.AppField name="name">
           {(field) => <field.TextField label="Name" placeholder="Production CRM" {...textProps} />}
         </form.AppField>
-        <div className="grid grid-cols-[1fr_6rem] gap-3">
-          <form.AppField name="host">
-            {(field) => (
-              <field.TextField label="Host" placeholder="db.example.com" {...textProps} />
-            )}
-          </form.AppField>
-          <form.AppField name="port">
-            {(field) => <field.TextField label="Port" inputMode="numeric" {...textProps} />}
-          </form.AppField>
-        </div>
+        <form.Field name="route">
+          {(field) => (
+            <ChoiceGroup
+              legend="Connection"
+              choices={ROUTES}
+              value={field.state.value}
+              disabled={disabled}
+              onChange={field.handleChange}
+            />
+          )}
+        </form.Field>
+        <form.Subscribe selector={(state) => state.values.route === "bridge"}>
+          {(bridged) =>
+            bridged ? (
+              <form.Field name="bridge">
+                {(field) => (
+                  <BridgeChoice
+                    disabled={disabled}
+                    error={
+                      field.state.meta.errors.length > 0 ? String(field.state.meta.errors[0]) : null
+                    }
+                    value={field.state.value}
+                    onChoose={choose}
+                  />
+                )}
+              </form.Field>
+            ) : null
+          }
+        </form.Subscribe>
+        <form.Subscribe selector={(state) => state.values.route === "bridge"}>
+          {(bridged) => (
+            <div className="grid grid-cols-[1fr_6rem] gap-3">
+              <form.AppField name="host">
+                {(field) => (
+                  <field.TextField
+                    label="Host"
+                    placeholder="db.example.com"
+                    {...textProps}
+                    disabled={disabled || bridged}
+                  />
+                )}
+              </form.AppField>
+              <form.AppField name="port">
+                {(field) => (
+                  <field.TextField
+                    label="Port"
+                    inputMode="numeric"
+                    {...textProps}
+                    disabled={disabled || bridged}
+                  />
+                )}
+              </form.AppField>
+            </div>
+          )}
+        </form.Subscribe>
         <div className="grid gap-3 sm:grid-cols-2">
           <form.AppField name="database">
             {(field) => <field.TextField label="Database" placeholder="postgres" {...textProps} />}

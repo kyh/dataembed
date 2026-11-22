@@ -33,6 +33,7 @@ const STORED_CONNECTION: PostgresConnection = {
 
 const STORED: DataSource = {
   accessMode: "read_write",
+  bridge: null,
   checkedAt: "2026-01-01T00:00:00.000Z",
   connection: STORED_CONNECTION,
   createdAt: "2026-01-01T00:00:00.000Z",
@@ -102,6 +103,7 @@ describe("a new connection", () => {
       {
         input: {
           accessMode: "read_write",
+          bridge: null,
           connection: {
             ca: null,
             database: "crm",
@@ -231,6 +233,7 @@ describe("a stored connection", () => {
       if (save.kind === "updateConnection") {
         assert.deepEqual(Object.keys(save.input).toSorted(), [
           "accessMode",
+          "bridge",
           "connection",
           "dataSource",
           "name",
@@ -291,5 +294,38 @@ describe("summarize", () => {
   test("says where the database is, or nothing when the server hides the connection", () => {
     assert.equal(summarize(STORED), "reader@db.example.com:5432/crm");
     assert.equal(summarize(HIDDEN), null);
+  });
+});
+
+describe("a connection through a bridge", () => {
+  test("names its bridge, and asks for one when none is picked", () => {
+    const plan = testPlan(draft({ bridge: "bridge-1", route: "bridge" }), null);
+    assert.equal(plan.kind === "testConnection" ? plan.input.bridge : "not tested", "bridge-1");
+    assert.deepEqual(testPlan(draft({ bridge: "", route: "bridge" }), null), {
+      errors: { bridge: "Pick the bridge that reaches this database, or connect directly." },
+      kind: "invalid",
+    });
+    assert.equal(
+      testPlan(draft({ bridge: "bridge-1", route: "direct" }), null).kind,
+      "testConnection",
+    );
+  });
+
+  test("moving a stored source onto a bridge needs its password again", () => {
+    const moved = savePlan({ ...STORED_DETAILS, bridge: "bridge-1", route: "bridge" }, STORED);
+    assert.equal(moved.kind, "needsPassword");
+  });
+
+  test("its summary says which bridge it goes through", () => {
+    const bridged = {
+      ...STORED,
+      bridge: {
+        id: "b1",
+        name: "Kim's Mac",
+        status: { lastSeenAt: null, state: "offline" as const },
+      },
+    };
+
+    assert.equal(summarize(bridged), "reader@db.example.com:5432/crm via Kim's Mac");
   });
 });

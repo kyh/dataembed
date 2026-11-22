@@ -12,6 +12,7 @@
     "./api-keys/*": "./src/api-keys/*.ts",
     "./auth/*": "./src/auth/*.ts",
     "./automation/*": "./src/automation/*.ts",
+    "./bridge/*": "./src/bridge/*.ts",
     "./cron": "./src/cron.ts",
     "./error-status": "./src/error-status.ts",
     "./mcp/*": "./src/mcp/*.ts",

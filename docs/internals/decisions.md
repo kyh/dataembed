@@ -11,7 +11,20 @@ the owner: say so before you do.
   a table only declutters, since access control belongs to the source's role.
 - **Values live only in source columns.** Our database holds config and the activity log, never a
   copy of a row, and the Mac app keeps none on the device: the customer's Postgres is the one
-  truth, with nothing to sync or drift, and a lost laptop holds no offline copy to wipe.
+  truth, with nothing to sync or drift, and a lost laptop holds no offline copy to wipe. The one
+  thing that passes through is a bridged source's wire protocol: its bytes wait in `bridge_frame`
+  until the other end takes them, each row deleted by the read that takes it (one left untaken,
+  its tunnel's other end gone, goes at its bridge's next poll after two minutes, or with the daily
+  prune), never kept or read for what it carries (and opaque under TLS).
+- **A bridge relays bytes, not queries.** A bridged source's postgres.js connects over a socket
+  whose bytes go through our database to a computer that reaches the database, so TLS, type
+  parsing and every compiled statement stay on the server and every caller works unchanged. The
+  bridge connects only to the host and port its pairing names, resolved and checked on its own
+  computer (where localhost, private ranges and Tailscale's are what it is for), never one a
+  frame asks for. Our database is the relay because a Vercel function can't hold a connection
+  to a desktop: polls stream frames woken by LISTEN/NOTIFY, posts answer them. A bridge acts
+  for the member who paired it while they stand; making, pairing and revoking one are owners'
+  and admins', and agents' asks wait for an approval, as for API keys.
 - **Activity is best effort, after COMMIT.** Our database can't join the source's transaction, and
   a write the source committed must never report failure; config writes log in their own.
 - **Undo writes `before` back, guarded by `after`**, and never undoes record creates or deletes,
@@ -89,8 +102,9 @@ the owner: say so before you do.
   its own. One view layer: a deploy reaches every installed copy at once, and no second frontend
   drifts from the first.
 - **The Mac app acts as the person's session**: it signs in like a browser, the better-auth
-  cookie in its own WebKit store. To the server it is a tab, so it needs no credential kind, scope
-  or approval rule of its own.
+  cookie in its own WebKit store. To the server it is a tab, so its pages need no credential kind,
+  scope or approval rule of their own. Its bridge is the exception, and only a bridge: a bridge
+  credential, as `pnpm bridge` holds, which relays what its pairing names and nothing else.
 - **The URLs a shipped Mac app calls never change**: the origin `https://www.dataembed.com`, the
   page it opens on `/workspaces`, the feed `/desktop/latest.json` and the download `/download/mac`. A build calls them for as long as
   it is installed, and a copy that loses its feed never updates again.
@@ -114,7 +128,10 @@ the owner: say so before you do.
   snapshot on the source and one transaction on the target, which must be `schema_write`. Only
   Postgres's own types and enums travel; a foreign key to a table left out is skipped and named.
 - **Data sources need verified TLS in production** (`disable` is for development): credentials and
-  rows cross the internet.
+  rows cross the internet. A bridged source may turn it off: what crosses the internet then is the
+  bridge's HTTPS and our database's TLS, and the last hop is the bridge's computer to its database
+  on a network it reaches (StrongDM's and Tailscale's encrypt their own; sdm's local listeners
+  speak no TLS).
 - **Customer SQL reads by default and writes on purpose.** `sql.query` runs one statement in a
   `READ ONLY` transaction that always rolls back, with no check of ours first (what Postgres
   refuses is its error), so any member with read scope may run it. `sql.execute` runs a script in

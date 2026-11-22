@@ -30,7 +30,7 @@ describe("the Mac app bridge's names, as the shell's Rust declares them", () => 
       listIn(
         shell("src/lib.rs"),
         /generate_handler!\[(?<list>[^\]]*)\]/u,
-        /updater::(?<name>\w+)/gu,
+        /(?:updater|bridge)::(?<name>\w+)/gu,
       ),
       commands,
     );
@@ -51,6 +51,7 @@ describe("the Mac app bridge's names, as the shell's Rust declares them", () => 
     const menu = shell("src/menu.rs");
     assert.ok(menu.includes(`"${DESKTOP_EVENTS.menuAction}"`));
     assert.ok(shell("src/updater.rs").includes(`"${DESKTOP_EVENTS.updateState}"`));
+    assert.ok(shell("src/bridge.rs").includes(`"${DESKTOP_EVENTS.bridgeState}"`));
 
     for (const action of DESKTOP_MENU_ACTIONS) {
       assert.ok(menu.includes(`"${action}"`), action);

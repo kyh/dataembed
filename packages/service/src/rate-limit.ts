@@ -37,6 +37,27 @@ export const RATE_LIMITS = {
     message: "Too many API keys created in the last hour. Try again later.",
     windowMs: HOUR_MS,
   },
+  /** Per bridge: every poll and every post of its computer, each one statement or two. */
+  bridge: {
+    id: "bridge.requests",
+    max: 6000,
+    message: "Too many requests from this bridge. Wait a minute and try again.",
+    windowMs: MINUTE_MS,
+  },
+  /** Per client IP: each guesses at a code. */
+  bridgeClaim: {
+    id: "bridge.claim",
+    max: 10,
+    message: "Too many pairing attempts from this address. Wait a minute and try again.",
+    windowMs: MINUTE_MS,
+  },
+  /** Each mints a code that becomes a long-lived credential. */
+  bridgePairing: {
+    id: "bridges.pairing",
+    max: 20,
+    message: "Too many bridge pairing codes made in the last hour. Try again later.",
+    windowMs: HOUR_MS,
+  },
   /** Each connects to a host the input names: the connector mustn't be a port scanner. */
   connection: {
     id: "data-sources.connection",
@@ -121,6 +142,10 @@ export const clientLimitKey = (ip: string, limit: RateLimit) => `ip:${ip}|${limi
 
 export const takeClientRateLimit = (limit: RateLimit, ip: string, now = Date.now()) =>
   take(limit, clientLimitKey(ip, limit), now);
+
+/** Per bridge, whoever's computer it runs on. */
+export const takeBridgeRateLimit = (bridgeId: string, now = Date.now()) =>
+  take(RATE_LIMITS.bridge, `bridge:${bridgeId}|${RATE_LIMITS.bridge.id}`, now);
 
 export const credentialLimitKey = (credentialId: string) =>
   `credential:${credentialId}|${RATE_LIMITS.credential.id}`;

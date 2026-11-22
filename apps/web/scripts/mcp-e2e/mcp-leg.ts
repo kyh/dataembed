@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 
 import type { Scope } from "@repo/contract/access";
 import { agentModelsSchema } from "@repo/contract/ai/ai-schema";
+import {
+  bridgeClaimSchema,
+  bridgeSchema,
+  pairedBridgeSchema,
+} from "@repo/contract/bridge/bridge-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { emailDeliverySchema } from "@repo/contract/email-delivery";
 import { writeRefusalSchema } from "@repo/contract/object/object-schema";
@@ -12,6 +17,7 @@ import { z } from "zod";
 
 import type { Agent } from "./agents";
 import { callFails, callOk, connectAgent, mcpStatus, v1 } from "./agents";
+import { e2eFetch } from "./client-address";
 import type { Approver } from "./approvals";
 import { approve, callApproved, callApprovedFails, callHeld, revokeAllowances } from "./approvals";
 import type { Person } from "./people";
@@ -1250,6 +1256,56 @@ const manageKeys = async (leg: McpLeg) => {
   assert.deepEqual(await listed(), ["K_issuer", "revoked"], "as the list says");
 };
 
+const bridgeStatus = async (origin: string, token: string) => {
+  const response = await e2eFetch(`${origin}/api/bridge/status`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+
+  return response.status;
+};
+
+const manageBridges = async (leg: McpLeg) => {
+  const owner = leg.ownerKey.agent;
+  const approver = approverOf(leg);
+
+  const made = pairedBridgeSchema.parse(
+    await callApproved(approver, owner, "bridges_create", {
+      host: "localhost",
+      name: "E2E laptop",
+      port: 10_001,
+    }),
+  );
+
+  const claimed = await e2eFetch(`${leg.origin}/api/bridge/pair`, {
+    body: JSON.stringify({ code: made.pairing.code }),
+    headers: { "content-type": "application/json" },
+    method: "POST",
+  });
+
+  assert.equal(claimed.status, 200, "the bridge's computer claims the code");
+  const { token } = bridgeClaimSchema.parse(await claimed.json());
+  assert.equal(await bridgeStatus(leg.origin, token), 200, "its credential works");
+
+  const { bridges } = z
+    .object({ bridges: z.array(bridgeSchema) })
+    .parse(await callOk(owner, "bridges_list"));
+
+  assert.deepEqual(
+    bridges.find(({ id }) => id === made.bridge.id)?.status,
+    { lastSeenAt: null, state: "offline" },
+    "paired, never polled",
+  );
+
+  await callApproved(approver, owner, "bridges_pair", { bridge: "E2E laptop" });
+  assert.equal(await bridgeStatus(leg.origin, token), 401, "a new code ends the old credential");
+
+  const revoked = z
+    .object({ bridge: bridgeSchema.nullable() })
+    .parse(await callApproved(approver, owner, "bridges_revoke", { bridge: made.bridge.id }));
+
+  assert.equal(revoked.bridge, null, "a bridge no data source uses is deleted");
+};
+
 const deleteWhatWasMade = async (
   owner: Agent,
   made: MadeSchema,
@@ -1294,6 +1350,8 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   await manageTeam(owner, leg, invitee);
   console.log("  manage keys");
   await manageKeys(leg);
+  console.log("  pair and revoke a bridge");
+  await manageBridges(leg);
   console.log("  rename the workspace");
   await callApproved(approver, owner, "workspace_rename", {
     name: `${leg.workspace.name} (renamed)`,

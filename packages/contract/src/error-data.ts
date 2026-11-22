@@ -6,7 +6,14 @@ export const attributeErrorData = z.object({ attributeId: z.string() });
 const refusalDataSchema = z.discriminatedUnion("reason", [
   z.object({ attributeId: z.string().optional(), reason: z.literal("table-changed") }),
   z.object({
-    reason: z.enum(["name-taken", "list-changed", "not-a-member", "schema-ran", "may-have-saved"]),
+    reason: z.enum([
+      "name-taken",
+      "list-changed",
+      "not-a-member",
+      "schema-ran",
+      "may-have-saved",
+      "bridge-offline",
+    ]),
   }),
 ]);
 

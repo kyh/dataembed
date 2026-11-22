@@ -107,6 +107,17 @@ const isOwnLogin = ({ database, host, username }: HostLogin) => {
   );
 };
 
+/** A host its bridge's computer resolves and reaches: the server takes it as given, by name. */
+export const bridgedHost = (host: string) => {
+  const hostname = normalizeHost(host);
+
+  return {
+    address: hostname,
+    addresses: [hostname],
+    servername: isIP(hostname) === 0 ? hostname : null,
+  } satisfies ResolvedHost;
+};
+
 export const resolveHost = async (login: HostLogin, options: ResolveHostOptions) => {
   const hostname = normalizeHost(login.host);
   const literal = isIP(hostname) !== 0;
@@ -145,11 +156,16 @@ export const resolveHost = async (login: HostLogin, options: ResolveHostOptions)
   return resolved;
 };
 
+/**
+ * A bridged host may run without TLS in production: the hops that leave the server are the bridge's
+ * HTTPS and our own database's TLS, and the last is the bridge's computer to its database, on a
+ * network that computer reaches (StrongDM and Tailscale encrypt their own).
+ */
 export const tlsOptionsFor = (
   sslMode: PostgresSslMode,
   target: Pick<ResolvedHost, "address" | "servername">,
   ca: string | null,
-  trust: HostTrust,
+  trust: HostTrust | "bridge",
   production = isProduction(),
 ) => {
   const identity =
@@ -167,7 +183,7 @@ export const tlsOptionsFor = (
     }
 
     case "disable": {
-      if (production && trust !== "deployment") {
+      if (production && trust !== "deployment" && trust !== "bridge") {
         throw connectionError("tls", "TLS cannot be disabled for data sources in production.");
       }
 

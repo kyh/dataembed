@@ -38,13 +38,31 @@ import {
 import { designateKey, keyText } from "./object-key";
 import { planReorder, positionCase } from "../crm/reorder";
 import { openSource } from "../data-source/sources";
+import { sourceBridgesOf } from "../bridge/bridges";
 import { syncSoon } from "../data-source/table-sync";
 import { listViewsByObject } from "../view/views";
 
+const reachableNow = async <T extends { bridgeId: string | null }>(
+  organizationId: string,
+  sources: readonly T[],
+) => {
+  if (sources.every((source) => source.bridgeId === null)) {
+    return sources;
+  }
+
+  const bridges = await sourceBridgesOf(organizationId);
+
+  return sources.filter(
+    ({ bridgeId }) => bridgeId === null || bridges.get(bridgeId)?.status.state === "online",
+  );
+};
+
+/** Lists the objects, syncing as it lists each source due, but one whose bridge isn't online. */
 export const listObjects = async (workspace: WorkspaceContext) => {
   const sources = await db
     .select({
       accessMode: dataSource.accessMode,
+      bridgeId: dataSource.bridgeId,
       id: dataSource.id,
       introspectedAt: dataSource.introspectedAt,
       organizationId: dataSource.organizationId,
@@ -54,7 +72,8 @@ export const listObjects = async (workspace: WorkspaceContext) => {
     .from(dataSource)
     .where(eq(dataSource.organizationId, workspace.organizationId));
 
-  const underWay = await Promise.all(sources.map((source) => syncSoon(source, "listed")));
+  const reachable = await reachableNow(workspace.organizationId, sources);
+  const underWay = await Promise.all(reachable.map((source) => syncSoon(source, "listed")));
   const syncing = underWay.some(Boolean);
 
   const [rows, fieldCounts] = await Promise.all([

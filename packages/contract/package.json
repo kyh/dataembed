@@ -13,6 +13,7 @@
     "./approval/*": "./src/approval/*.ts",
     "./automation/*": "./src/automation/*.ts",
     "./base": "./src/base.ts",
+    "./bridge/*": "./src/bridge/*.ts",
     "./crm/*": "./src/crm/*.ts",
     "./data-source/*": "./src/data-source/*.ts",
     "./email-delivery": "./src/email-delivery.ts",

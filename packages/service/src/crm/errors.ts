@@ -5,7 +5,7 @@ import type { z } from "zod";
 
 import { SecretBoxError } from "../crypto/secret-box";
 import type { DataSourceErrorCode } from "../postgres/errors";
-import { DataSourceError } from "../postgres/errors";
+import { connectionKindOf, DataSourceError } from "../postgres/errors";
 import { causesOf } from "../postgres/driver-error";
 import type { ConfigValue } from "./config-patch";
 
@@ -165,6 +165,14 @@ export const toClientError = (cause: unknown, attributeOf?: ColumnAttribute) => 
 
     if (cause.code === "schema_mismatch") {
       return tableChanged(message, cause, attribute ?? undefined);
+    }
+
+    if (connectionKindOf(cause) === "bridge_offline" && cause.code === "connection") {
+      return new ORPCError("PRECONDITION_FAILED", {
+        cause,
+        data: { reason: "bridge-offline" } satisfies RefusalData,
+        message,
+      });
     }
 
     if (cause.code === "commit_lost") {

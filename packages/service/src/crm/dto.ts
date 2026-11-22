@@ -1,5 +1,6 @@
 // WARNING: build every client-facing shape field by field, never a whole row, so `data_source.secrets` stays on the server.
 import type { Scope } from "@repo/contract/access";
+import type { SourceBridge } from "@repo/contract/bridge/bridge-schema";
 import type { View } from "@repo/contract/view/view-schema";
 import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -7,7 +8,7 @@ import { isKeyColumn, toKeyColumns } from "@repo/contract/object/object-schema";
 import type { attribute, crmObject, dataSource, view } from "@repo/db/drizzle-schema";
 
 import { capabilitiesOf, forCaller, takesColumnsOf, writeAccessOf } from "./capabilities";
-import { healthOf } from "../data-source/source-health";
+import { sourceHealthOf } from "../data-source/source-health";
 
 export type AttributeRow = typeof attribute.$inferSelect;
 
@@ -105,12 +106,14 @@ export const toDataSource = async (
   row: DataSourceRow,
   counts: { objects: number },
   { connection }: { connection: boolean },
+  bridge: SourceBridge | null,
 ) => ({
   accessMode: row.accessMode,
+  bridge,
   checkedAt: row.checkedAt.toISOString(),
   connection: connection && row.sampleBuiltAt === null ? connectionOfStored(row.connection) : null,
   createdAt: row.createdAt.toISOString(),
-  health: await healthOf(row),
+  health: await sourceHealthOf(row, bridge),
   id: row.id,
   introspectedAt: row.introspectedAt?.toISOString() ?? null,
   name: row.name,

@@ -9,6 +9,7 @@ import { aiRouter } from "./ai/ai-router";
 import { apiKeysRouter } from "./api-keys/api-keys-router";
 import { attributesRouter } from "./object/attribute-router";
 import { automationsRouter } from "./automation/automation-router";
+import { bridgesRouter } from "./bridge/bridge-router";
 import { connectedAppsRouter } from "./oauth/connected-apps-router";
 import { dataSourcesRouter } from "./data-source/data-source-router";
 import { jobsRouter } from "./job/job-router";
@@ -32,6 +33,7 @@ export const featureRouters = {
   apiKeys: apiKeysRouter,
   attributes: attributesRouter,
   automations: automationsRouter,
+  bridges: bridgesRouter,
   connectedApps: connectedAppsRouter,
   dataSources: dataSourcesRouter,
   jobs: jobsRouter,

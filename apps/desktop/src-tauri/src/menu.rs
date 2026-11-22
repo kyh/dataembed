@@ -1,5 +1,5 @@
-//! Tauri's default macOS menu, plus Settings… (⌘,), which the web app routes as a `menu-action`
-//! event, and Check for Updates… once the updater is configured.
+//! Tauri's default macOS menu, plus Settings… (⌘,) and Bridge…, which the web app routes as
+//! `menu-action` events, and Check for Updates… once the updater is configured.
 
 use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
@@ -11,6 +11,7 @@ use crate::window::{self, MAIN};
 /// The event the web app listens for (`apps/web/src/lib/desktop-bridge.ts`).
 const MENU_ACTION_EVENT: &str = "menu-action";
 const OPEN_SETTINGS: &str = "open-settings";
+const OPEN_BRIDGES: &str = "open-bridges";
 const CHECK_FOR_UPDATES: &str = "check-for-updates";
 
 /// Windows and Linux draw a menu as a bar across the web app, so there the window has none.
@@ -27,7 +28,11 @@ fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.first() {
         let settings =
             MenuItem::with_id(app, OPEN_SETTINGS, "Settings…", true, Some("CmdOrCtrl+,"))?;
-        app_menu.insert_items(&[&PredefinedMenuItem::separator(app)?, &settings], 1)?;
+        let bridges = MenuItem::with_id(app, OPEN_BRIDGES, "Bridge…", true, None::<&str>)?;
+        app_menu.insert_items(
+            &[&PredefinedMenuItem::separator(app)?, &settings, &bridges],
+            1,
+        )?;
         if app.state::<Updates>().enabled() {
             let check = MenuItem::with_id(
                 app,
@@ -44,11 +49,11 @@ fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
 pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: &MenuEvent) {
     match event.id().as_ref() {
-        OPEN_SETTINGS => {
+        action @ (OPEN_SETTINGS | OPEN_BRIDGES) => {
             if window::show_main(app)
-                && let Err(error) = app.emit_to(MAIN, MENU_ACTION_EVENT, OPEN_SETTINGS)
+                && let Err(error) = app.emit_to(MAIN, MENU_ACTION_EVENT, action)
             {
-                eprintln!("[desktop] could not send {OPEN_SETTINGS} to the window: {error}");
+                eprintln!("[desktop] could not send {action} to the window: {error}");
             }
         }
         CHECK_FOR_UPDATES => {
