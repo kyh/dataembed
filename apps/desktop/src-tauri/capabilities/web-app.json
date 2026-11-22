@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "web-app",
-  "description": "What the web app may ask of the shell: the update flow and the menu's events. With no `remote` list, Tauri grants it only to the app URL's origin (devUrl under `tauri dev`, frontendDist in a build). An OAuth provider's page, a workspace plugin's frame (about:srcdoc, an opaque origin) and any page a frame loads are remote, and no capability names a remote URL.",
+  "description": "What the web app may ask of the shell: the update flow, the bridge and the menu's events. With no `remote` list, Tauri grants it only to the app URL's origin (devUrl under `tauri dev`, frontendDist in a build). An OAuth provider's page, a workspace plugin's frame (about:srcdoc, an opaque origin) and any page a frame loads are remote, and no capability names a remote URL.",
   "windows": ["main"],
   "permissions": [
     "core:event:allow-listen",
@@ -9,6 +9,9 @@
     "allow-check-for-updates",
     "allow-update-state",
     "allow-download-update",
-    "allow-install-update"
+    "allow-install-update",
+    "allow-bridge-state",
+    "allow-pair-bridge",
+    "allow-unpair-bridge"
   ]
 }

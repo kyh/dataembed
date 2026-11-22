@@ -1,6 +1,8 @@
-//! The Dataembed desktop shell: one window on the web app, the macOS menu, and the update flow the
-//! web app drives through four commands.
+//! The Dataembed desktop shell: one window on the web app, the macOS menu, the update flow the
+//! web app drives through four commands, and the bridge it pairs through three.
 
+mod bridge;
+mod frames;
 mod menu;
 mod navigation;
 mod updater;
@@ -27,16 +29,21 @@ pub fn run() {
 
     let result = builder
         .manage(updater::Updates::new(updates))
+        .manage(bridge::Bridges::new())
         .invoke_handler(tauri::generate_handler![
             updater::check_for_updates,
             updater::update_state,
             updater::download_update,
             updater::install_update,
+            bridge::bridge_state,
+            bridge::pair_bridge,
+            bridge::unpair_bridge,
         ])
         .on_menu_event(|app, event| menu::on_event(app, &event))
         .setup(move |app| {
             menu::install(app.handle())?;
             window::create_main(app.handle())?;
+            bridge::resume(app.handle());
             if updates {
                 let app = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
