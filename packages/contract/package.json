@@ -33,6 +33,7 @@
     "./schema/*": "./src/schema/*.ts",
     "./sql/*": "./src/sql/*.ts",
     "./text": "./src/text.ts",
+    "./view-link/*": "./src/view-link/*.ts",
     "./view/*": "./src/view/*.ts",
     "./waitlist/*": "./src/waitlist/*.ts",
     "./workspace/*": "./src/workspace/*.ts"

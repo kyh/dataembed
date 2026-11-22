@@ -77,6 +77,10 @@ const searchOf = z.object({ results: z.array(recordRef) });
 
 const seededOf = z.object({ activityIds: z.array(z.string()).length(1), created: z.number() });
 
+const linkOf = z.object({ id: z.string(), status: z.string(), url: z.string() });
+const publishedLinkOf = z.object({ activityIds: z.array(z.string()), link: linkOf });
+const linksOf = z.object({ links: z.array(linkOf) });
+
 const aggregateOf = z.object({
   groups: z.array(z.record(z.string(), z.unknown())),
   truncated: z.boolean(),
@@ -1175,6 +1179,27 @@ const deleteWhatWasMade = async (
     object: made.object,
     recordIds: records,
   });
+
+  const published = publishedLinkOf.parse(
+    await callApproved(approver, owner, "view_links_publish", {
+      name: "E2E link",
+      object: made.object,
+      password: "a long password",
+      view: made.view,
+    }),
+  );
+
+  assert.match(published.link.url, /\/share\/[\w-]+$/u, "publishing answers the public url");
+  const { links } = linksOf.parse(await callOk(owner, "view_links_list", { object: made.object }));
+  assert.ok(links.some((link) => link.id === published.link.id && link.status === "active"));
+
+  const revoked = publishedLinkOf.parse(
+    await callOk(owner, "view_links_revoke", { link: published.link.id }),
+  );
+
+  assert.equal(revoked.link.status, "revoked");
+  undoneOf.parse(await callOk(owner, "activity_undo", { activityIds: revoked.activityIds }));
+  await callOk(owner, "view_links_revoke", { link: published.link.id });
   await callOk(owner, "views_delete", { object: made.object, view: made.view });
   await callOk(owner, "views_delete", { object: made.object, view: made.board });
   await callApprovedFails(

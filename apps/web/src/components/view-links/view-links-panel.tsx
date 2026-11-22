@@ -1,0 +1,165 @@
+"use client";
+
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { CopyIcon, LinkIcon, LockIcon } from "lucide-react";
+import { formatPinnedDate } from "@repo/datagrid/lib/data-grid-values";
+import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { Badge } from "@repo/ui/components/badge";
+import { Button } from "@repo/ui/components/button";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { toast } from "@repo/ui/components/sonner";
+import { cn } from "cn";
+
+import { formatCount } from "@repo/contract/text";
+import type { ViewLink } from "@repo/contract/view-link/view-link-schema";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { useUndo } from "@/components/activity/use-undo";
+import { ReadFallback } from "@/components/app/read-fallback";
+import { TimeAgo } from "@/components/app/time-ago";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
+import { orpc } from "@/orpc/client";
+
+const LinkStatus = ({ link }: { link: ViewLink }) => {
+  switch (link.status) {
+    case "active": {
+      return (
+        <span className="text-xs text-muted-foreground">
+          {link.expiresAt === null
+            ? "Never expires"
+            : `Expires ${formatPinnedDate(link.expiresAt)}`}
+        </span>
+      );
+    }
+
+    case "expired": {
+      return <Badge variant="secondary">Expired</Badge>;
+    }
+
+    case "revoked": {
+      return <Badge variant="secondary">Revoked</Badge>;
+    }
+
+    case "dead": {
+      return (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <Badge variant="secondary">Closed</Badge>
+          <span className="text-xs text-muted-foreground">Its publisher is no longer an admin</span>
+        </span>
+      );
+    }
+
+    default: {
+      return link satisfies never;
+    }
+  }
+};
+
+const copyLink = async (link: ViewLink) => {
+  await navigator.clipboard.writeText(link.url);
+  toast.success("Link copied");
+};
+
+const LinkRow = ({ link, onRevoke }: { link: ViewLink; onRevoke: () => void }) => {
+  const active = link.status === "active";
+
+  return (
+    <tr className={cn("border-b last:border-0", !active && "text-muted-foreground")}>
+      <td className="py-3 pr-3 align-top">
+        <div className="flex flex-col gap-1">
+          <span className="flex items-center gap-1.5 font-medium">
+            {link.name}
+            {link.hasPassword ? (
+              <LockIcon className="size-3" aria-label="Needs a password" />
+            ) : null}
+          </span>
+          <span className="text-xs text-muted-foreground">
+            {link.viewName} · up to {formatCount(link.rowLimit)} records
+            {link.applyFilters ? "" : ", unfiltered"}
+          </span>
+          <LinkStatus link={link} />
+        </div>
+      </td>
+      <td className="py-3 pr-3 align-top">
+        <div className="flex flex-col">
+          <TimeAgo value={link.createdAt} className="whitespace-nowrap" />
+          {link.createdByName ? (
+            <span className="text-xs text-muted-foreground">by {link.createdByName}</span>
+          ) : null}
+        </div>
+      </td>
+      <td className="py-3 text-right align-top whitespace-nowrap">
+        {active ? (
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => {
+                void copyLink(link);
+              }}
+            >
+              <CopyIcon />
+              Copy<span className="sr-only"> the link to {link.name}</span>
+            </Button>
+            <Button type="button" variant="ghost" size="xs" onClick={onRevoke}>
+              Revoke<span className="sr-only"> {link.name}</span>
+            </Button>
+          </>
+        ) : null}
+      </td>
+    </tr>
+  );
+};
+
+const LINK_COLUMNS = [
+  { label: "Link" },
+  { label: "Published" },
+  { label: "Actions", srOnly: true },
+];
+
+/** The workspace's public view links, or one view's: copy one, or revoke it with Undo. */
+export const ViewLinksPanel = ({ view }: { view?: string }) => {
+  const workspace = useWorkspaceSlug();
+  const offerUndo = useUndo();
+
+  const read = readStateOf(
+    useQuery(orpc.viewLinks.list.queryOptions({ input: { view, workspace } })),
+  );
+
+  const revoke = useMutation(orpc.viewLinks.revoke.mutationOptions());
+
+  const confirmRevoke = (link: ViewLink) => {
+    alertDialog.open(`Revoke “${link.name}”?`, {
+      action: {
+        label: "Revoke",
+        onClick: async () => {
+          const { activityIds } = await revoke.mutateAsync({ link: link.id, workspace });
+          offerUndo(`“${link.name}” revoked`, activityIds);
+        },
+        variant: "destructive",
+      },
+      description:
+        "Anyone opening it from now on sees that it isn't available. Undo opens it again.",
+    });
+  };
+
+  if (read.kind !== "ready") {
+    return <ReadFallback read={read} loading={<Skeleton className="h-24 w-full" />} />;
+  }
+
+  const { links } = read.data;
+
+  return links.length === 0 ? (
+    <EmptyNote icon={LinkIcon}>
+      No public links yet. Publish one from a view&apos;s menu: anyone with it can read the records
+      it shows, without an account.
+    </EmptyNote>
+  ) : (
+    <SettingsTable columns={LINK_COLUMNS}>
+      {links.map((link) => (
+        <LinkRow key={link.id} link={link} onRevoke={() => confirmRevoke(link)} />
+      ))}
+    </SettingsTable>
+  );
+};

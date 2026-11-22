@@ -629,6 +629,38 @@ export const view = pgTable.withRLS(
   ],
 );
 
+/**
+ * A view published read-only at `/share/<token>`: its token is derived from the id with a server
+ * key, never stored, and its rows are read from the source on every visit, never kept here.
+ */
+export const viewLink = pgTable.withRLS(
+  "view_link",
+  {
+    applyFilters: boolean("apply_filters").default(true).notNull(),
+    createdAt: createdAt(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    description: text("description"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    organizationId: organizationId(),
+    passwordHash: text("password_hash"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    rowLimit: integer("row_limit").notNull(),
+    viewId: uuid("view_id").notNull(),
+  },
+  (table) => [
+    index("view_link_org_view_idx").on(table.organizationId, table.viewId),
+    index("view_link_created_by_idx").on(table.createdBy),
+    check("view_link_row_limit_check", sql`${table.rowLimit} between 100 and 10000`),
+    foreignKey({
+      columns: [table.organizationId, table.viewId],
+      foreignColumns: [view.organizationId, view.id],
+      name: "view_link_view_fk",
+    }).onDelete("cascade"),
+  ],
+);
+
 export const pluginInstallation = pgTable.withRLS(
   "plugin_installation",
   {

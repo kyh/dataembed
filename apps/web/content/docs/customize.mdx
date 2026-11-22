@@ -27,6 +27,17 @@ The tab's menu:
 
 **New view** after the tabs adds one with no filters or sorts (owners and admins); **Duplicate** copies the open view. A type whose plugin is off offers **Turn on**; a type that needs a field the object lacks (a board needs a select) says so.
 
+### Public links
+
+Owners and admins can publish a view as a read-only page anyone with its link can open, without an account: **Publish link** in the tab's menu.
+
+- **Name** and **Description** head the page. A **Password**, if you set one, is asked of whoever opens it (stored only as a hash).
+- **Expires after** 1, 7 or 30 days, or never. **At most** 100 to 10,000 records.
+- It shows the view's fields and sort as everyone sees the view (your own changes aren't in it), and its filters unless you untick **Apply the view's filters**. A SQL condition saved in the view runs on the page too.
+- Each visit reads your database fresh: nothing is copied. The page shows values and field names only: no record ids, no links into the workspace, nothing about the workspace. Search engines are asked not to index it, and each address may open shared pages 60 times a minute.
+- The link closes when it expires, when you revoke it, or when its publisher is no longer an owner or admin. **Public links** in the tab's menu, or **Settings → Public links**, lists them with **Copy** and **Revoke**; a revoke offers **Undo**.
+- Publishing is in the activity log, and so is revoking. An agent's publish (`view_links_publish`) waits for an admin's approval, since it puts records where anyone can read them; `view_links_list` and `view_links_revoke` run at once.
+
 ## Page layouts
 
 **Customize** (top of the home page or a record page) or **Customize sidebar** (bottom of the sidebar) puts that layout in edit mode. A record page's layout belongs to its object. Each change saves at once, for you: the toolbar says "Changes save to Just me", with **Undo**, **Reset** (**Reset mine**; **Reset for everyone** for owners and admins), **Save for everyone** (owners and admins) and **Done** (or Escape). Edit mode needs a wider screen.

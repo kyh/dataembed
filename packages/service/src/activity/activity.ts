@@ -44,6 +44,7 @@ import { undoObjectChange } from "../object/objects";
 import { commentOnRecord, revertRecordUpdates } from "../record/records";
 import { undoSeed } from "../record/record-seed";
 import { undoViewDelete, undoViewUpdate } from "../view/views";
+import { undoViewUnpublish } from "../view-link/view-links";
 
 interface ListedRow {
   objectLabel: string | null;
@@ -161,6 +162,8 @@ const viewIdOf = (body: ActivityBody) => {
     }
 
     case "view_created":
+    case "view_published":
+    case "view_unpublished":
     case "view_updated": {
       return body.viewId;
     }
@@ -267,6 +270,7 @@ type UndoableBody = Kept<
         | "record_updated"
         | "records_seeded"
         | "view_deleted"
+        | "view_unpublished"
         | "view_updated";
     }
   >
@@ -281,7 +285,28 @@ const realChanges = (changes: readonly RecordChange[]) =>
 
 const undoable = (body: UndoableBody) => ({ body, state: "undoable" }) satisfies Verdict;
 
+const FINAL_REASONS = {
+  comment: "A note isn't a change to undo.",
+  plugin_deleted: "A deleted plugin can't be brought back.",
+  record_created: "A created record isn't undone: delete it instead.",
+  record_deleted: "A deleted record can't be brought back.",
+  records_imported:
+    "An import isn't undone as a whole: undo the edits it returned, delete the records it added.",
+  records_unseeded: "Seed again to bring test records back.",
+  schema_changed: "A schema change can't be undone.",
+  view_created: "A created view isn't undone: delete it instead.",
+  view_published: "A published link isn't undone: revoke it instead.",
+} as const;
+
+type FinalBody = Extract<ActivityBody, { kind: keyof typeof FINAL_REASONS }>;
+
+const isFinal = (body: ActivityBody): body is FinalBody => Object.hasOwn(FINAL_REASONS, body.kind);
+
 const byKind = (body: ActivityBody) => {
+  if (isFinal(body)) {
+    return refused("final", FINAL_REASONS[body.kind]);
+  }
+
   switch (body.kind) {
     case "record_updated": {
       if (body.cleared === true) {
@@ -300,49 +325,15 @@ const byKind = (body: ActivityBody) => {
 
     case "attribute_updated":
     case "object_updated":
+    case "view_unpublished":
     case "view_updated": {
       return undoable(body);
-    }
-
-    case "record_created": {
-      return refused("final", "A created record isn't undone: delete it instead.");
-    }
-
-    case "view_created": {
-      return refused("final", "A created view isn't undone: delete it instead.");
-    }
-
-    case "record_deleted": {
-      return refused("final", "A deleted record can't be brought back.");
-    }
-
-    case "comment": {
-      return refused("final", "A note isn't a change to undo.");
-    }
-
-    case "schema_changed": {
-      return refused("final", "A schema change can't be undone.");
-    }
-
-    case "records_imported": {
-      return refused(
-        "final",
-        "An import isn't undone as a whole: undo the edits it returned, delete the records it added.",
-      );
-    }
-
-    case "plugin_deleted": {
-      return refused("final", "A deleted plugin can't be brought back.");
     }
 
     case "records_seeded": {
       return body.recordIds.length === 0
         ? refused("no_change", "It added no records: there is nothing to undo.")
         : undoable(body);
-    }
-
-    case "records_unseeded": {
-      return refused("final", "Seed again to bring test records back.");
     }
 
     default: {
@@ -612,6 +603,7 @@ const planOf = (entries: readonly UndoableEntry[]) => {
       case "attribute_updated":
       case "layer_updated":
       case "object_updated":
+      case "view_unpublished":
       case "view_updated":
       case "view_deleted": {
         plan.config.push({ ...entry, body });
@@ -703,6 +695,14 @@ const undoConfig = async (
       }
 
       return undoObjectChange(tx, workspace, row.id, row.objectId, body);
+    }
+
+    case "view_unpublished": {
+      if (row.objectId === null) {
+        throw notFound("That link's object is gone.");
+      }
+
+      return undoViewUnpublish(tx, workspace, row.id, row.objectId, body);
     }
 
     default: {

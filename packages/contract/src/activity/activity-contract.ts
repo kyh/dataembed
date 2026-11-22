@@ -46,7 +46,15 @@ export const activityContract = {
       access({
         callers: "agents",
         destructive: true,
-        invalidates: ["activity", "layouts", "objects", "plugins", "records", "savedQueries"],
+        invalidates: [
+          "activity",
+          "layouts",
+          "objects",
+          "plugins",
+          "records",
+          "savedQueries",
+          "viewLinks",
+        ],
         kind: "write",
         scope: "write",
       }),

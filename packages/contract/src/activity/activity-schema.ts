@@ -22,6 +22,8 @@ export const ACTIVITY_KINDS = [
   "view_created",
   "view_updated",
   "view_deleted",
+  "view_published",
+  "view_unpublished",
   "schema_changed",
   "records_imported",
   "records_seeded",
@@ -156,6 +158,18 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     updated: z.number().int(),
   }),
   z.object({
+    kind: z.literal("view_published"),
+    linkId: z.uuid(),
+    name: z.string(),
+    viewId: z.uuid(),
+  }),
+  z.object({
+    kind: z.literal("view_unpublished"),
+    linkId: z.uuid(),
+    name: z.string(),
+    viewId: z.uuid(),
+  }),
+  z.object({
     count: z.number().int(),
     kind: z.literal("records_seeded"),
     recordIds: z.array(z.string()),
@@ -220,6 +234,8 @@ export type ConfigActivityBody = Extract<
       | "object_updated"
       | "view_created"
       | "view_deleted"
+      | "view_published"
+      | "view_unpublished"
       | "view_updated";
   }
 >;

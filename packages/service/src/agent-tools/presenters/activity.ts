@@ -81,7 +81,10 @@ const presentChange = (change: LoggedValue) => {
   return presented;
 };
 
-const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry) => {
+const presentChangeBody = (
+  slugs: ReadonlyMap<string, string>,
+  entry: Exclude<ActivityEntry, { kind: SummaryKind }>,
+) => {
   switch (entry.kind) {
     case "record_created":
     case "record_updated": {
@@ -166,23 +169,6 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry) =
       return body;
     }
 
-    case "records_imported": {
-      const body: JsonObject = {
-        inserted: entry.inserted,
-        skipped: entry.skipped,
-        updated: entry.updated,
-      };
-
-      return body;
-    }
-
-    case "records_seeded":
-    case "records_unseeded": {
-      const body: JsonObject = { count: entry.count };
-
-      return body;
-    }
-
     case "plugin_deleted": {
       const body: JsonObject = { name: entry.name, pluginId: entry.pluginId };
 
@@ -217,6 +203,58 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry) =
     }
   }
 };
+
+const SUMMARY_KINDS = [
+  "records_imported",
+  "records_seeded",
+  "records_unseeded",
+  "view_published",
+  "view_unpublished",
+] as const;
+
+type SummaryKind = (typeof SUMMARY_KINDS)[number];
+
+type SummaryEntry = Extract<ActivityEntry, { kind: SummaryKind }>;
+
+const isSummary = (entry: ActivityEntry): entry is SummaryEntry =>
+  SUMMARY_KINDS.some((kind) => kind === entry.kind);
+
+const presentSummary = (entry: SummaryEntry) => {
+  switch (entry.kind) {
+    case "records_imported": {
+      const body: JsonObject = {
+        inserted: entry.inserted,
+        skipped: entry.skipped,
+        updated: entry.updated,
+      };
+
+      return body;
+    }
+
+    case "records_seeded":
+    case "records_unseeded": {
+      const body: JsonObject = { count: entry.count };
+
+      return body;
+    }
+
+    case "view_published":
+    case "view_unpublished": {
+      const body: JsonObject = { link: entry.linkId, name: entry.name };
+
+      return body;
+    }
+
+    default: {
+      const unknownKind: never = entry;
+
+      return unknownKind;
+    }
+  }
+};
+
+const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry) =>
+  isSummary(entry) ? presentSummary(entry) : presentChangeBody(slugs, entry);
 
 const presentEntry = (
   objects: ReadonlyMap<string, string>,

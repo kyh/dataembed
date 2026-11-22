@@ -124,7 +124,13 @@ const describeChange = (entry: Exclude<ActivityEntry, { kind: BatchKind }>) => {
   }
 };
 
-const BATCH_KINDS = ["records_imported", "records_seeded", "records_unseeded"] as const;
+const BATCH_KINDS = [
+  "records_imported",
+  "records_seeded",
+  "records_unseeded",
+  "view_published",
+  "view_unpublished",
+] as const;
 
 type BatchKind = (typeof BATCH_KINDS)[number];
 
@@ -165,6 +171,20 @@ const batchPhrase = (entry: BatchEntry) => {
       return {
         subject: countedRecords(entry, entry.count, true),
         verb: "undid a seed of",
+      } satisfies EntryPhrase;
+    }
+
+    case "view_published": {
+      return {
+        subject: `a public link, “${entry.name}”, to the ${entry.viewName ?? "deleted"} view`,
+        verb: entry.revertsId === null ? "published" : "reopened",
+      } satisfies EntryPhrase;
+    }
+
+    case "view_unpublished": {
+      return {
+        subject: `the public link “${entry.name}”`,
+        verb: "revoked",
       } satisfies EntryPhrase;
     }
 

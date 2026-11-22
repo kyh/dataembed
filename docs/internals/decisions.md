@@ -115,6 +115,13 @@ the owner: say so before you do.
   refused anywhere, as Tamery does, and so are parentheses that don't balance outside quotes. One
   saved in a view for Everyone runs for every member who opens it, and on its public link: equal
   power, since any member may run any read in the SQL console.
+- **A public view link is the one way records leave without an account.** Publishing is
+  `irreversible` (a person confirms; an agent's call waits for an admin), revoking is reversible.
+  The page (`/share/<token>`, noindexed, counted per client address) reads the view as everyone
+  sees it, fresh on every visit through the record service, as its publisher with the read scope:
+  a publisher no longer an admin, an expiry or a revoke closes it, and our database keeps none of
+  its rows. It shows values and field labels only, never a record's id, the workspace or the
+  filter that chose them.
 - **The sample is a schema and a role per workspace** on a server of its own, at `schema_write` (a
   safe place to try DDL), kept after a workspace connects its own, never rebuilt; local for now.
 - **Small by choice**: a hand-rolled UI spec renderer (no `@json-render`), charts as a core-views

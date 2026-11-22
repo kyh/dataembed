@@ -427,7 +427,7 @@ const requireViewIn = (
   return row;
 };
 
-const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
+export const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
   const { attributes, object } = await loadObjectSchema(db, workspace.organizationId, ref.object);
   const rows = await loadViewRows(db, workspace.organizationId, [object.id]);
 
@@ -950,4 +950,15 @@ export const viewConfigFor = async (
   }
 
   return resolvedView(layers, attributes).config;
+};
+
+/** The view as everyone sees it, nobody's own changes in it: what its public link shows. */
+export const everyonesViewConfig = async (
+  organizationId: string,
+  viewId: string,
+  attributes: readonly AttributeRow[],
+) => {
+  const layers = await readLayers(db, { organizationId, userId: null }, viewTarget(viewId));
+
+  return everyonesView(layers.everyone, attributes).config;
 };

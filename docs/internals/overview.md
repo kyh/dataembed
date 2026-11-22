@@ -63,7 +63,10 @@ fails when a second push would change anything.
   `sample_built_at`, set only on the workspace's sample.
 - `object`, `attribute`: a table and its columns, with keys, capabilities, `drift`, `is_hidden`,
   a field `type` and `config`.
-- `view` (a name and a place) and `layer` (everything layered).
+- `view` (a name and a place) and `layer` (everything layered); `view_link`, a view published at
+  `/share/<token>`: its options and a password's hash, never a row (the page reads the source on
+  every visit, as its publisher with the read scope) or the token (an HMAC of its id under a key
+  derived from the auth secret, so rotating that secret closes every link).
 - `automation` (a trigger, a prompt, the person and scope it runs as, its queue),
   `mcp_server` (a workspace's MCP server, its headers sealed) and `ai_spend` (each increase of an
   agent session's model spend as it is recorded, kept after its session is purged: what

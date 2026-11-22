@@ -21,6 +21,7 @@ import { schemaRouter } from "./schema/schema-router";
 import { savedQueriesRouter } from "./sql/saved-query-router";
 import { sqlRouter } from "./sql/sql-router";
 import { viewsRouter } from "./view/view-router";
+import { viewLinksRouter } from "./view-link/view-link-router";
 import { workspaceRouter } from "./workspace/workspace-router";
 import { waitlistRouter } from "./waitlist/waitlist-router";
 
@@ -43,6 +44,7 @@ export const featureRouters = {
   savedQueries: savedQueriesRouter,
   schema: schemaRouter,
   sql: sqlRouter,
+  viewLinks: viewLinksRouter,
   views: viewsRouter,
   waitlist: waitlistRouter,
   workspace: workspaceRouter,
