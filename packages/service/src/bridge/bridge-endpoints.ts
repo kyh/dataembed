@@ -101,9 +101,11 @@ export const serveClaim = async (request: Request) => {
   const address = clientAddressOf(request.headers) ?? "unknown";
   const body = claimBody.safeParse(await request.json().catch(() => null));
   const typed = body.success ? body.data.code : "";
+
   const limit = PAIRING_SECRET_PATTERN.test(typed)
     ? RATE_LIMITS.bridgeClaimWait
     : RATE_LIMITS.bridgeClaim;
+
   const tooMany = await limited(() => takeClientRateLimit(limit, address));
 
   if (tooMany !== null) {

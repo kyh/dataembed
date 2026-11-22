@@ -16,17 +16,19 @@ export type DesktopUpdateState = z.infer<typeof updateStateSchema>;
 const bridgeStateSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("unpaired") }),
   z.object({
+    bridge: z.string(),
     name: z.string(),
     status: z.literal("running"),
     tunnels: z.number(),
     workspace: z.string(),
   }),
   z.object({
+    bridge: z.string(),
     message: z.string(),
     name: z.string(),
     status: z.literal("reconnecting"),
   }),
-  z.object({ message: z.string(), status: z.literal("error") }),
+  z.object({ bridge: z.string().nullable(), message: z.string(), status: z.literal("error") }),
 ]);
 
 export type DesktopBridgeState = z.infer<typeof bridgeStateSchema>;
@@ -180,6 +182,7 @@ const askBridge = async (
     return bridgeStateSchema.parse(await invoke<unknown>(command, args));
   } catch (error) {
     return {
+      bridge: null,
       message: error instanceof Error ? error.message : String(error),
       status: "error",
     } satisfies DesktopBridgeState;

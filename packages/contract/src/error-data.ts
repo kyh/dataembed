@@ -14,6 +14,7 @@ const refusalDataSchema = z.discriminatedUnion("reason", [
       "schema-ran",
       "may-have-saved",
       "bridge-offline",
+      "bridge-online",
     ]),
   }),
 ]);
