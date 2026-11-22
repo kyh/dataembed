@@ -18,6 +18,7 @@ import { appRegistry } from "@/plugins/registry";
 
 import { ConnectChoice, UseSampleButton } from "./connect-choice";
 import { ConnectSourceDialog } from "./connect-source-dialog";
+import { BridgesSection } from "./bridges-section";
 import { AccessPill, SourcePill, StatusPill } from "./data-source-badges";
 
 const SourceSummary = ({ source }: { source: DataSource }) => {
@@ -31,7 +32,8 @@ const SourceSummary = ({ source }: { source: DataSource }) => {
   );
 };
 
-export const DataSourceList = () => {
+/** `origin`: the app's, for the command that pairs a bridge. */
+export const DataSourceList = ({ origin }: { origin: string }) => {
   const workspace = useWorkspaceSlug();
   const [connecting, setConnecting] = useState(false);
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
@@ -99,6 +101,7 @@ export const DataSourceList = () => {
         </ul>
       )}
       {connectsMore ? <ConnectSourceDialog open={connecting} onOpenChange={setConnecting} /> : null}
+      <BridgesSection origin={origin} />
     </SettingsSection>
   );
 };

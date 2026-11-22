@@ -6,6 +6,7 @@ import type { DataSource, SourceHealth } from "@repo/contract/data-source/data-s
 import { Flag } from "@/components/settings/flag";
 
 const HEALTH_PILLS: Record<SourceHealth["state"], { dot: string; label: string }> = {
+  bridge_offline: { dot: "bg-amber-500", label: "Bridge offline" },
   connection_failed: { dot: "bg-destructive", label: "Can't connect" },
   credentials_unreadable: { dot: "bg-destructive", label: "Password unreadable" },
   ok: { dot: "bg-emerald-500", label: "Connected" },
@@ -22,7 +23,8 @@ export const healthProblem = (health: SourceHealth) => {
     }
 
     case "sync_failed":
-    case "connection_failed": {
+    case "connection_failed":
+    case "bridge_offline": {
       return health.message;
     }
 
@@ -47,10 +49,16 @@ export const StatusPill = ({ source }: { source: DataSource }) => {
   );
 };
 
-/** "Sample" for dataembed's sample database, else "PostgreSQL". */
-export const SourcePill = ({ source }: { source: DataSource }) => (
-  <Flag>{source.sample === null ? "PostgreSQL" : "Sample"}</Flag>
-);
+const sourceKind = (source: DataSource) => {
+  if (source.sample !== null) {
+    return "Sample";
+  }
+
+  return source.bridge === null ? "PostgreSQL" : "PostgreSQL, through a bridge";
+};
+
+/** "Sample" for dataembed's sample database, else "PostgreSQL", and whether through a bridge. */
+export const SourcePill = ({ source }: { source: DataSource }) => <Flag>{sourceKind(source)}</Flag>;
 
 export const AccessPill = ({ source }: { source: DataSource }) => (
   <Flag tone={canWriteRows(source.accessMode) ? "warn" : "muted"}>

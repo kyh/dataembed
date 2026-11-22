@@ -28,7 +28,7 @@ export const ConnectionDetails = ({ source }: ConnectionDetailsProps) => {
 
   return settings ? (
     <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-3">
-      <Detail label="Host">
+      <Detail label={source.bridge === null ? "Host" : "Host, from the bridge's computer"}>
         <span className="font-mono">
           {settings.host}:{settings.port}
         </span>

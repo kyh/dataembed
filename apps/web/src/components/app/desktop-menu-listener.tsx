@@ -3,12 +3,17 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
-import { settingsRootHref, workspaceOfPath } from "@repo/contract/workspace/workspace-paths";
+import {
+  settingsHref,
+  settingsRootHref,
+  workspaceOfPath,
+} from "@repo/contract/workspace/workspace-paths";
 import { desktopBridge } from "@/lib/desktop-bridge";
 
 /**
- * The Mac app's menu. Settings… (⌘,) opens the settings of the workspace on screen, and does
- * nothing outside one. Renders nothing, and in a browser tab does nothing.
+ * The Mac app's menu. Settings… (⌘,) opens the settings of the workspace on screen, Bridge… its
+ * data sources, where the app pairs; each does nothing outside a workspace. Renders nothing, and
+ * in a browser tab does nothing.
  */
 export const DesktopMenuListener = () => {
   const router = useRouter();
@@ -28,6 +33,16 @@ export const DesktopMenuListener = () => {
 
           if (workspace !== null) {
             router.push(settingsRootHref(workspace));
+          }
+
+          return;
+        }
+
+        case "open-bridges": {
+          const workspace = workspaceOfPath(window.location.pathname);
+
+          if (workspace !== null) {
+            router.push(settingsHref(workspace, "data-sources"));
           }
 
           return;

@@ -31,6 +31,7 @@ import { appRegistry } from "@/plugins/registry";
 
 import { ConnectSourceDialog } from "./connect-source-dialog";
 import { AccessPill, healthProblem, SourcePill, StatusPill } from "./data-source-badges";
+import { BridgeState } from "./bridge-state";
 
 const Detail = ({ label, children }: { children: ReactNode; label: string }) => (
   <div className="flex flex-col gap-0.5">
@@ -89,6 +90,11 @@ const LastSynced = ({ source }: { source: DataSource }) => {
 
 const SourceFacts = ({ source }: { source: DataSource }) => (
   <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-3">
+    {source.bridge === null ? null : (
+      <Detail label="Bridge">
+        <BridgeState bridge={source.bridge} />
+      </Detail>
+    )}
     <Detail label="Schemas">
       <span className="font-mono">{source.schemas.join(", ")}</span>
     </Detail>
@@ -205,6 +211,10 @@ const HealthFixes = ({ actions, health, offered }: HealthFixesProps) => {
       );
     }
 
+    case "bridge_offline": {
+      return offered.test ? <TestButton actions={actions} /> : null;
+    }
+
     case "credentials_unreadable": {
       return offered.edit ? <EditButton actions={actions} /> : null;
     }
@@ -234,7 +244,7 @@ const SourceHealthBanner = ({
       role="alert"
       className={cn(
         "flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm",
-        health.state === "sync_failed"
+        health.state === "sync_failed" || health.state === "bridge_offline"
           ? "border-amber-500/40 bg-amber-500/10"
           : "border-destructive/40 bg-destructive/10",
       )}

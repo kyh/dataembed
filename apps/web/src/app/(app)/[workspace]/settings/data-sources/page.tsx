@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { APP_URL } from "@repo/service/auth/app-url";
 
 import { requireMember } from "@/auth/require-member";
 import { DataSourceList } from "./_components/data-source-list";
@@ -17,7 +18,7 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/data-sources">)
 
   return (
     <HydrateClient>
-      <DataSourceList />
+      <DataSourceList origin={APP_URL} />
     </HydrateClient>
   );
 };

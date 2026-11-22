@@ -26,6 +26,7 @@ const WORKSPACE = "workspace";
 
 const STORED: DataSource = {
   accessMode: "read_write",
+  bridge: null,
   checkedAt: "2026-01-01T00:00:00.000Z",
   connection: {
     ca: null,

@@ -18,8 +18,13 @@ import type {
   PostgresSslMode,
 } from "@repo/contract/data-source/postgres-connection";
 
+/** How the server reaches the database: itself, or through a bridge on a computer that can. */
+export type ConnectionRoute = "bridge" | "direct";
+
 export interface ConnectionDraft {
   accessMode: AccessMode;
+  /** The bridge's id, when `route` is bridge. */
+  bridge: string;
   /** The CA certificate(s) as pasted; blank trusts the system's CAs. */
   ca: string;
   database: string;
@@ -27,6 +32,7 @@ export interface ConnectionDraft {
   name: string;
   password: string;
   port: string;
+  route: ConnectionRoute;
   schemas: string;
   sslMode: PostgresSslMode;
   username: string;
@@ -34,12 +40,14 @@ export interface ConnectionDraft {
 
 export const EMPTY_CONNECTION: ConnectionDraft = {
   accessMode: DEFAULT_ACCESS_MODE,
+  bridge: "",
   ca: "",
   database: "",
   host: "",
   name: "",
   password: "",
   port: "5432",
+  route: "direct",
   schemas: "public",
   sslMode: "verify-full",
   username: "",
@@ -51,12 +59,14 @@ export const draftOfSource = (source: DataSource) => {
 
   return {
     accessMode: source.accessMode,
+    bridge: source.bridge?.id ?? "",
     ca: settings?.ca ?? "",
     database: settings?.database ?? "",
     host: settings?.host ?? "",
     name: source.name,
     password: "",
     port: String(settings?.port ?? 5432),
+    route: source.bridge === null ? "direct" : "bridge",
     schemas: source.schemas.join(", "),
     sslMode: settings?.sslMode ?? EMPTY_CONNECTION.sslMode,
     username: settings?.username ?? "",
@@ -71,6 +81,7 @@ const isDraftField = (key: PropertyKey | undefined): key is keyof ConnectionDraf
 export const DRAFT_FIELDS = Object.keys(EMPTY_CONNECTION).filter(isDraftField);
 
 const FIELD_RULES: Partial<Record<keyof ConnectionDraft, string>> = {
+  bridge: "Pick the bridge that reaches this database, or connect directly.",
   ca: "Paste the CA as PEM: one or more -----BEGIN CERTIFICATE----- blocks.",
   database: "Enter the database name, at most 63 characters.",
   name: "Give the data source a name, at most 80 characters.",
@@ -82,6 +93,7 @@ const FIELD_RULES: Partial<Record<keyof ConnectionDraft, string>> = {
 
 const inputOf = (draft: ConnectionDraft) => ({
   accessMode: draft.accessMode,
+  bridge: draft.route === "bridge" ? draft.bridge : null,
   connection: {
     ca: draft.sslMode === "verify-full" && draft.ca.trim() !== "" ? draft.ca : null,
     database: draft.database,
@@ -144,7 +156,12 @@ const needsPassword = (message: string) => ({ kind: "needsPassword", message }) 
 
 const UNREADABLE = "The saved password can't be read anymore: enter it again.";
 
-const sameEndpoint = (input: PostgresConnection, stored: PostgresConnection) =>
+const sameEndpoint = (
+  input: PostgresConnection,
+  stored: PostgresConnection,
+  bridges: { input: string | null; stored: string | null },
+) =>
+  bridges.input === bridges.stored &&
   Object.values({
     ca: input.sslMode === "disable" || input.ca === stored.ca,
     database: input.database === stored.database,
@@ -165,7 +182,10 @@ const storedPasswordFor = (input: TestConnectionInput, source: DataSource) => {
   return (
     source.connection !== null &&
     input.accessMode === source.accessMode &&
-    sameEndpoint(input.connection, source.connection)
+    sameEndpoint(input.connection, source.connection, {
+      input: input.bridge,
+      stored: source.bridge?.id ?? null,
+    })
       ? "reusable"
       : "changed"
   ) satisfies "changed" | "reusable" | "unreadable";
@@ -212,11 +232,11 @@ export const savePlan = (draft: ConnectionDraft, source: DataSource | null) => {
     return { input: parsed.data, kind: "create" } satisfies SavePlan;
   }
 
-  const { accessMode, connection, name, schemas } = parsed.data;
+  const { accessMode, bridge, connection, name, schemas } = parsed.data;
 
   if (draft.password !== "") {
     return {
-      input: { accessMode, connection, dataSource: source.id, name, schemas },
+      input: { accessMode, bridge, connection, dataSource: source.id, name, schemas },
       kind: "updateConnection",
     } satisfies SavePlan;
   }
