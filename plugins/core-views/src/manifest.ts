@@ -40,6 +40,8 @@ export const chartOptions = z.object({
 
 export type ChartOptions = z.output<typeof chartOptions>;
 
+export const documentsOptions = z.object({});
+
 export const manifest = definePluginManifest({
   category: "views",
   contributes: {
@@ -60,12 +62,20 @@ export const manifest = definePluginManifest({
         options: chartOptions,
         title: "Chart",
       },
+      {
+        description:
+          "Each record as a card that expands to its fields as JSON, filtered and sorted like the view.",
+        icon: "braces",
+        id: "documents",
+        options: documentsOptions,
+        title: "Documents",
+      },
     ],
   },
   description:
-    "Show an object's records as a table you can sort, filter and edit in place, or as a chart.",
+    "Show an object's records as a table you can sort, filter and edit in place, as a chart, or as JSON documents.",
   icon: "table",
   id: "core-views",
-  name: "Table and chart views",
+  name: "Table, chart and documents views",
   tier: "core",
 });

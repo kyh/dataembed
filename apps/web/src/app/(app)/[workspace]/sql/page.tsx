@@ -15,6 +15,7 @@ const SqlConsoleContent = async ({ params }: Pick<PageProps<"/[workspace]/sql">,
   const { workspace } = await params;
   await requireMember(workspace, sqlHref(workspace));
   prefetch(orpc.dataSources.list.queryOptions({ input: { workspace } }));
+  prefetch(orpc.savedQueries.list.queryOptions({ input: { workspace } }));
 
   return (
     <HydrateClient>

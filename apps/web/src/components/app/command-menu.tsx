@@ -35,6 +35,7 @@ import { useActionRunner } from "@/plugin-host/action-runner";
 
 import { buildCommandGroups } from "./command-items";
 import type { CommandRun } from "./command-items";
+import { useKeyboardShortcuts } from "./keyboard-shortcuts";
 import { useWorkspaceSlug } from "./workspace-provider";
 
 const RECORDS_PER_OBJECT = 5;
@@ -136,6 +137,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   const [searched] = useDebouncedValue(text, { wait: 200 });
   const mayRunActions = useMayCallOnceKnown(["actions", "run"]);
   const mayQuery = useMayCallOnceKnown(["sql", "query"]);
+  const mayCopyTables = useMayCallOnceKnown(["tableCopies", "create"]);
   const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } }));
 
   const actions = useQuery(
@@ -168,6 +170,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
 
   const groups = buildCommandGroups({
     actions: actions.data?.actions ?? [],
+    mayCopyTables,
     mayQuery,
     mayRunActions,
     objects: listed,
@@ -231,19 +234,38 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   );
 };
 
-/** Picking an item closes the menu first; an action that takes input then opens its form. */
+/**
+ * Picking an item closes the menu first; an action that takes input then opens its form, and
+ * Keyboard shortcuts its list (also `?`).
+ */
 export const CommandMenu = () => {
   const { dispatch, open, opening } = useCommandMenuControl();
   const router = useRouter();
   const runner = useActionRunner(null);
+  const shortcuts = useKeyboardShortcuts();
 
   const pick = (run: CommandRun) => {
     dispatch("close");
 
-    if (run.kind === "navigate") {
-      router.push(run.href);
-    } else {
-      runner.run(run.action, {});
+    switch (run.kind) {
+      case "navigate": {
+        router.push(run.href);
+        break;
+      }
+
+      case "runAction": {
+        runner.run(run.action, {});
+        break;
+      }
+
+      case "showShortcuts": {
+        shortcuts.show();
+        break;
+      }
+
+      default: {
+        run satisfies never;
+      }
     }
   };
 
@@ -259,6 +281,7 @@ export const CommandMenu = () => {
         <CommandMenuBody key={opening} onPick={pick} />
       </CommandDialog>
       {runner.dialog}
+      {shortcuts.dialog}
     </>
   );
 };

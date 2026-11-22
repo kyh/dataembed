@@ -31,7 +31,13 @@ export const purgeAgentSession = async (platform: AgentPlatform, row: RetiredRow
 
   await db
     .delete(agentSessions)
-    .where(and(eq(agentSessions.id, row.id), isNotNull(agentSessions.deletedAt)));
+    .where(
+      and(
+        eq(agentSessions.id, row.id),
+        isNotNull(agentSessions.deletedAt),
+        isNull(agentSessions.automationClaim),
+      ),
+    );
 };
 
 export type RetiredSessions =

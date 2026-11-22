@@ -181,6 +181,8 @@ interface TableOptions_DataGridData<TData extends RowData> {
    * the grid is read-only.
    */
   onCellsUpdate?: (updates: CellUpdate[]) => void;
+  /** Space on a focused cell: shows its whole value. Without it Space opens the editor, as Enter. */
+  onCellPeek?: (cell: CellPosition) => void;
   /** Ctrl/Cmd+Shift+Z and Ctrl/Cmd+Y on an editable grid: redoes what `onUndo` undid. */
   onRedo?: () => void;
   /** Ctrl/Cmd+Z on an editable grid: undoes the caller's last write. Omit for no undo. */
@@ -1791,8 +1793,7 @@ const dataGridSelectionFeature: TableFeature = {
         ],
       },
       table_openContextMenu: {
-        fn: ({ x, y }: NonNullable<ContextMenuState>) =>
-          setStateSlice(instance, "contextMenu", { x, y }),
+        fn: (menu: NonNullable<ContextMenuState>) => setStateSlice(instance, "contextMenu", menu),
       },
       table_select: { fn: (event: SelectionEvent) => select(instance, event) },
       table_startCellDrag: {

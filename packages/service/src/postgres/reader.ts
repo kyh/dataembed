@@ -12,7 +12,7 @@ import {
   compileKeyCheck,
   compileList,
   compileMatchValues,
-  compileRowEstimate,
+  compileUnfilteredCount,
   MATCHED_AT_ALIAS,
   nextCursorOf,
   readRow,
@@ -27,6 +27,8 @@ import { firstNumber, firstRow, matchIn } from "./operation";
 import type { AggregateQuery, CountQuery, ListQuery, ObjectBinding, SourceReader } from "./source";
 import type { SqlQuery } from "./sql";
 import { arrayLiteral } from "./sql";
+import { withSqlConditions } from "./sql-conditions";
+import { readTableStructure } from "./structure";
 
 const TEST_FAILURE_KINDS: Record<
   Exclude<DataSourceErrorCode, ConnectionCode>,
@@ -141,14 +143,21 @@ export const createPostgresReader = (operations: Operations) => {
     return await read(
       async (tx) => {
         if (unfiltered) {
-          const estimate = await firstNumber(tx, compileRowEstimate(query.object), "n", -1);
+          const row = await firstRow(tx, compileUnfilteredCount(query.object, cap));
+          const estimate = Number(row?.estimate ?? -1);
 
           if (estimate > cap) {
             return { count: Math.round(estimate), kind: "estimate" };
           }
+
+          const counted = Number(row?.n ?? 0);
+
+          return counted > cap
+            ? { count: cap, kind: "at_least" }
+            : { count: counted, kind: "exact" };
         }
 
-        const counted = await firstNumber(tx, capped, "n", 0);
+        const counted = await withSqlConditions(tx, query, () => firstNumber(tx, capped, "n", 0));
 
         return counted > cap ? { count: cap, kind: "at_least" } : { count: counted, kind: "exact" };
       },
@@ -158,7 +167,7 @@ export const createPostgresReader = (operations: Operations) => {
 
   const aggregate = async (query: AggregateQuery) => {
     const compiled = compileAggregate(query);
-    const rows = await read((tx) => tx.query(compiled));
+    const rows = await read((tx) => withSqlConditions(tx, query, () => tx.query(compiled)));
 
     return readAggregate(compiled, rows);
   };
@@ -216,7 +225,7 @@ export const createPostgresReader = (operations: Operations) => {
     introspect: (schemas) => read((tx) => introspectSchemas(tx, schemas)),
     list: async (query: ListQuery) => {
       const compiled = compileList(query);
-      const rows = await read((tx) => tx.query(compiled));
+      const rows = await read((tx) => withSqlConditions(tx, query, () => tx.query(compiled)));
 
       return {
         nextCursor: nextCursorOf(compiled, rows),
@@ -244,6 +253,7 @@ export const createPostgresReader = (operations: Operations) => {
         row: readRow(compiled.plan, row),
       }));
     },
+    structure: (schema, table) => read((tx) => readTableStructure(tx, schema, table)),
     test,
   } satisfies SourceReader;
 };

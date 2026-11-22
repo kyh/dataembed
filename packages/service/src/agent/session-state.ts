@@ -1,7 +1,7 @@
 import type { AgentSessionEndReason, AgentSessionStatus } from "@repo/contract/agent/agent-schema";
 import { and, eq, inArray, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSessions } from "@repo/db/drizzle-schema";
+import { agentSessions, aiSpend } from "@repo/db/drizzle-schema";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { Fact, Progress, TurnSettled } from "eve/events";
 
@@ -139,6 +139,19 @@ const scheduleRelease = (runtime: AgentRuntime | null, row: AgentSessionRow) => 
   );
 };
 
+const scheduleNextRun = (runtime: AgentRuntime | null, row: AgentSessionRow) => {
+  const { automationId } = row;
+
+  if (runtime === null || automationId === null) {
+    return;
+  }
+
+  runtime.background(async () => {
+    const { drainAutomation } = await import("../automation/automation-runs");
+    await drainAutomation(runtime, automationId);
+  }, `start the next run of automation ${automationId}`);
+};
+
 const finish = async (
   runtime: AgentRuntime | null,
   row: AgentSessionRow,
@@ -154,6 +167,7 @@ const finish = async (
 
   if (finished.written) {
     scheduleRelease(runtime, finished.row);
+    scheduleNextRun(runtime, finished.row);
   }
 
   return finished.row;
@@ -180,7 +194,11 @@ export const markStarted = async (
   row: AgentSessionRow,
   eveSessionId: string,
 ) => {
-  const started = await write(row, ["starting"], { eveSessionId, status: "running" });
+  const started = await write(row, ["starting"], {
+    automationClaim: null,
+    eveSessionId,
+    status: "running",
+  });
 
   const current =
     started.row !== null && started.row.cancelRequestedAt !== null
@@ -404,15 +422,40 @@ export const saveEveSessionCost = async (
 ) => {
   const counted = sql`greatest(${agentSessions.eveSessionCostCents}, ${costCents}::int)`;
 
-  const [row] = await db
-    .update(agentSessions)
-    .set({
-      copyCostCents: sql`CASE WHEN ${costCents}::int > ${agentSessions.eveSessionCostCents} THEN '{}'::jsonb ELSE ${agentSessions.copyCostCents} END`,
-      costCents: sql`${agentSessions.costCents} - ${agentSessions.eveSessionCostCents} + ${counted}`,
-      eveSessionCostCents: counted,
-    })
-    .where(onEveSession(agentSessionId, eveSessionNumber))
-    .returning(spentColumns);
+  const row = await db.transaction(async (tx) => {
+    const [before] = await tx
+      .select({
+        eveSessionCostCents: agentSessions.eveSessionCostCents,
+        kind: agentSessions.kind,
+        workspaceId: agentSessions.workspaceId,
+      })
+      .from(agentSessions)
+      .where(onEveSession(agentSessionId, eveSessionNumber))
+      .for("update");
+
+    const [updated] = await tx
+      .update(agentSessions)
+      .set({
+        copyCostCents: sql`CASE WHEN ${costCents}::int > ${agentSessions.eveSessionCostCents} THEN '{}'::jsonb ELSE ${agentSessions.copyCostCents} END`,
+        costCents: sql`${agentSessions.costCents} - ${agentSessions.eveSessionCostCents} + ${counted}`,
+        eveSessionCostCents: counted,
+      })
+      .where(onEveSession(agentSessionId, eveSessionNumber))
+      .returning(spentColumns);
+
+    const spent = before === undefined ? 0 : costCents - before.eveSessionCostCents;
+
+    if (before !== undefined && spent > 0) {
+      await tx.insert(aiSpend).values({
+        agentSessionId,
+        cents: spent,
+        feature: before.kind,
+        workspaceId: before.workspaceId,
+      });
+    }
+
+    return updated;
+  });
 
   return atBudget(row);
 };

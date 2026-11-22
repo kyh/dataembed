@@ -1,6 +1,8 @@
 /* oxlint-disable landmines-structure/colocated-tests -- it tests the patched postgres driver in patches/, outside src, through testing/pg-proxy */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { after, afterEach, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -362,6 +364,34 @@ for (const [whose, url = ""] of databases) {
       } finally {
         await sql.end({ timeout: 1 });
       }
+    });
+
+    test("H10 a COPY FROM STDIN the server refuses fails its stream with the error; the connection runs on", async () => {
+      await withScratchTable(async (table) => {
+        const sql = proxied(sessionName());
+
+        try {
+          for (const rows of ["1\nnot a number\n", `1\n${"2\n".repeat(20_000)}x\n`]) {
+            const copied = await timed(
+              Promise.race([
+                sql.begin(async (tx) => {
+                  const writing = await tx.unsafe(`COPY ${table} (n) FROM STDIN`).writable();
+                  await pipeline(Readable.from([Buffer.from(rows)]), writing);
+                }),
+                sleep(3000, "still waiting after 3 s"),
+              ]),
+            );
+
+            assert.match(String(copied.error), /invalid input syntax for type integer/u);
+          }
+
+          assert.deepEqual(await valuesIn(table), []);
+          const [row] = await sql.unsafe("SELECT 4 AS four");
+          assert.equal(row?.four, 4);
+        } finally {
+          await sql.end({ timeout: 1 });
+        }
+      });
     });
   });
 }

@@ -29,6 +29,7 @@ import type { EndLatch, GridRowsStatus } from "../../lib/data-grid-rows-status";
 import type { ColumnWindow, RowAdd } from "../../lib/data-grid-types";
 import { getBodyColumnLayouts, getColumnLayoutKey } from "./data-grid-column-cell";
 import type { ColumnMenuItemsRenderer } from "./data-grid-column-header";
+import type { ContextMenuItemsRenderer } from "./data-grid-context-menu";
 import { DataGridContextMenu } from "./data-grid-context-menu";
 import { DataGridHeader } from "./data-grid-header";
 import { DataGridPasteDialog } from "./data-grid-paste-dialog";
@@ -50,8 +51,12 @@ type GridVirtualItems = ReturnType<GridVirtualizer["getVirtualItems"]>;
 export interface DataGridProps<TData extends RowData> extends UseDataGridReturn<TData> {
   /** Rendered in the body once every row is loaded and none came back; dimmed while replaced. */
   emptyState?: React.ReactNode;
+  /** What a failed read offers beside its message, as a way past it (give a password, …). */
+  failureAction?: (read: ReadFailure) => React.ReactNode;
   /** Max height of the scroll area in px. Defaults to 600. */
   height?: number;
+  /** Items after the grid's own in the cell menu (filter by a value, duplicate a record, …). */
+  renderContextMenuItems?: ContextMenuItemsRenderer;
   /** Items appended to each data column's header menu ("Edit field", plugin actions, …). */
   renderColumnMenuItems?: ColumnMenuItemsRenderer<TData>;
   /**
@@ -553,10 +558,12 @@ const SLOT_CLASS_NAME =
 const BodySlot = ({
   body,
   emptyState,
+  failureAction,
   rowCount,
 }: {
   body: GridBody;
   emptyState: React.ReactNode;
+  failureAction: ((read: ReadFailure) => React.ReactNode) | undefined;
   rowCount: number;
 }) => {
   if (body.kind === "failed") {
@@ -564,6 +571,7 @@ const BodySlot = ({
       <div role="alert" data-slot="data-grid-failed" className={cn(SLOT_CLASS_NAME, "gap-2")}>
         <span className="text-destructive">{body.read.failure.message}</span>
         <RetryButton read={body.read} />
+        {failureAction?.(body.read)}
       </div>
     );
   }
@@ -584,6 +592,7 @@ const DataGridViewport = <TData extends RowData>({
   dataGridBodyProps,
   dataGridRef,
   emptyState,
+  failureAction,
   footerRef,
   headerRef,
   height = 600,
@@ -696,7 +705,12 @@ const DataGridViewport = <TData extends RowData>({
         totalWidth={totalWidth}
         virtualRows={virtualRows}
       />
-      <BodySlot body={body} emptyState={emptyState} rowCount={rows.length} />
+      <BodySlot
+        body={body}
+        emptyState={emptyState}
+        failureAction={failureAction}
+        rowCount={rows.length}
+      />
       {rowAdd.kind === "unavailable" ? null : (
         <AddRowFooter
           footerRef={footerRef}
@@ -718,7 +732,11 @@ const DataGridViewport = <TData extends RowData>({
  */
 export const DataGrid = <TData extends RowData>(props: DataGridProps<TData>) => (
   <div data-slot="data-grid-wrapper" dir="ltr" className="relative flex w-full flex-col">
-    <DataGridContextMenu table={props.table} dataGridRef={props.dataGridRef} />
+    <DataGridContextMenu
+      table={props.table}
+      dataGridRef={props.dataGridRef}
+      renderItems={props.renderContextMenuItems}
+    />
     <DataGridPasteDialog table={props.table} />
     <DataGridViewport {...props} />
   </div>

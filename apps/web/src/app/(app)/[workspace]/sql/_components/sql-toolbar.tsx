@@ -1,0 +1,232 @@
+"use client";
+
+import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import type { SavedQuery } from "@repo/contract/saved-query/saved-query-schema";
+import { Button } from "@repo/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@repo/ui/components/dropdown-menu";
+import { ItemSelect } from "@repo/ui/components/item-select";
+import { Kbd } from "@repo/ui/components/kbd";
+import { Label } from "@repo/ui/components/label";
+import { Switch } from "@repo/ui/components/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
+import {
+  BookmarkPlusIcon,
+  BracesIcon,
+  ChevronDownIcon,
+  ListOrderedIcon,
+  NetworkIcon,
+  PlayIcon,
+  ScrollTextIcon,
+  SparklesIcon,
+  SquareIcon,
+  WandSparklesIcon,
+} from "lucide-react";
+
+import { ExportMenu } from "@/components/app/export-menu";
+import { downloadTable } from "@/lib/export-rows";
+import { SHORTCUTS } from "@/lib/shortcuts";
+
+import { SavedQueriesMenu } from "./saved-queries-menu";
+import { SqlHistoryMenu } from "./sql-history-menu";
+import type { SqlHistoryEntry } from "./use-sql-history";
+import type { SqlAnswer } from "./use-sql-run";
+
+const HintedButton = ({
+  children,
+  hint,
+  label,
+}: {
+  children: React.ReactElement;
+  hint: string;
+  label: string;
+}) => (
+  <Tooltip>
+    <TooltipTrigger render={children} />
+    <TooltipContent side="bottom">
+      {label}
+      <Kbd>{hint}</Kbd>
+    </TooltipContent>
+  </Tooltip>
+);
+
+const modeLabelOf = (source: DataSource) =>
+  source.accessMode === "read_only" ? "Read-only source" : "Writes ask first";
+
+/** What the toolbar does, each the tab's own. */
+export interface SqlToolbarActions {
+  code: () => void;
+  editWithAi: (() => void) | null;
+  explain: (analyze: boolean) => void;
+  format: () => void;
+  log: () => void;
+  openHistory: (entry: SqlHistoryEntry) => void;
+  openSaved: (query: SavedQuery) => void;
+  pickSource: (id: string) => void;
+  runAll: () => void;
+  runHere: () => void;
+  save: () => void;
+  setTransaction: (on: boolean) => void;
+  stop: () => void;
+}
+
+export interface SqlToolbarState {
+  blank: boolean;
+  history: readonly SqlHistoryEntry[];
+  running: boolean;
+  shown: { answer: SqlAnswer; sourceName: string } | null;
+  source: DataSource;
+  sources: readonly DataSource[];
+  tabId: string;
+  transaction: boolean;
+}
+
+const ExportShown = ({ shown }: Pick<SqlToolbarState, "shown">) => (
+  <ExportMenu
+    disabled={shown === null || shown.answer.result.rows.length === 0}
+    progress={null}
+    onExport={(exportFormat) => {
+      if (shown) {
+        downloadTable(
+          {
+            columns: shown.answer.result.columns.map((column) => column.name),
+            rows: shown.answer.result.rows,
+          },
+          exportFormat,
+          `${shown.sourceName} query`,
+        );
+      }
+    }}
+  />
+);
+
+const ExplainMenu = ({
+  disabled,
+  explain,
+}: {
+  disabled: boolean;
+  explain: (analyze: boolean) => void;
+}) => (
+  <DropdownMenu>
+    <DropdownMenuTrigger render={<Button variant="outline" disabled={disabled} />}>
+      <NetworkIcon />
+      Explain
+      <ChevronDownIcon />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end">
+      <DropdownMenuItem onClick={() => explain(false)}>
+        Explain: the plan, estimated
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => explain(true)}>
+        Explain analyze: run it and time each step (a write rolls back)
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
+
+const RunButtons = ({ actions, state }: { actions: SqlToolbarActions; state: SqlToolbarState }) => {
+  const runHint = useHotkeyLabel(SHORTCUTS.runQuery.defaultHotkey);
+  const runAllHint = useHotkeyLabel(SHORTCUTS.runQueryAll.defaultHotkey);
+  const toggle = `transaction-${state.tabId}`;
+  const { runAll, runHere, setTransaction, stop } = actions;
+
+  return (
+    <>
+      <div className="flex items-center gap-1.5">
+        <Switch id={toggle} checked={state.transaction} onCheckedChange={setTransaction} />
+        <Label htmlFor={toggle} className="text-xs font-normal">
+          In one transaction
+        </Label>
+      </div>
+      <HintedButton label="Run every statement, in order" hint={runAllHint}>
+        <Button variant="outline" disabled={state.running || state.blank} onClick={runAll}>
+          <ListOrderedIcon />
+          Run all
+        </Button>
+      </HintedButton>
+      {state.running ? (
+        <Button variant="destructive" onClick={stop}>
+          <SquareIcon className="fill-current" />
+          Stop
+        </Button>
+      ) : (
+        <Button disabled={state.blank} onClick={runHere}>
+          <PlayIcon />
+          Run
+          <Kbd className="bg-primary-foreground/15 text-primary-foreground">{runHint}</Kbd>
+        </Button>
+      )}
+    </>
+  );
+};
+
+/** A tab's controls: its source, saved queries and history, the log, and what runs its SQL. */
+export const SqlToolbar = ({
+  actions,
+  state,
+}: {
+  actions: SqlToolbarActions;
+  state: SqlToolbarState;
+}) => {
+  const formatHint = useHotkeyLabel(SHORTCUTS.formatQuery.defaultHotkey);
+  const editHint = useHotkeyLabel(SHORTCUTS.editQueryWithAi.defaultHotkey);
+  const logHint = useHotkeyLabel(SHORTCUTS.queryLog.defaultHotkey);
+
+  const { code, editWithAi, explain, format, log, openHistory, openSaved, pickSource, save } =
+    actions;
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <ItemSelect
+        aria-label="Data source"
+        className="min-w-40"
+        items={state.sources.map(({ id, name }) => ({ label: name, value: id }))}
+        value={state.source.id}
+        onValueChange={pickSource}
+      />
+      <SavedQueriesMenu onOpen={openSaved} />
+      <SqlHistoryMenu history={state.history} sources={state.sources} onOpen={openHistory} />
+      <HintedButton label="Query log" hint={logHint}>
+        <Button variant="outline" onClick={log}>
+          <ScrollTextIcon />
+          Log
+        </Button>
+      </HintedButton>
+      <span className="text-xs text-muted-foreground">
+        {modeLabelOf(state.source)} · stops after 30 s
+      </span>
+      <div className="ms-auto flex flex-wrap items-center gap-2">
+        <HintedButton label="Format" hint={formatHint}>
+          <Button variant="outline" disabled={state.blank} onClick={format}>
+            <WandSparklesIcon />
+            Format
+          </Button>
+        </HintedButton>
+        {editWithAi ? (
+          <HintedButton label="Edit the selection, or the tab, with AI" hint={editHint}>
+            <Button variant="outline" onClick={editWithAi}>
+              <SparklesIcon />
+              Edit with AI
+            </Button>
+          </HintedButton>
+        ) : null}
+        <Button variant="outline" disabled={state.blank} onClick={save}>
+          <BookmarkPlusIcon />
+          Save
+        </Button>
+        <Button variant="outline" disabled={state.blank} onClick={code}>
+          <BracesIcon />
+          Code
+        </Button>
+        <ExportShown shown={state.shown} />
+        <ExplainMenu disabled={state.blank || state.running} explain={explain} />
+        <RunButtons actions={actions} state={state} />
+      </div>
+    </div>
+  );
+};

@@ -5,6 +5,8 @@ import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { cn } from "cn";
 
+import { GivePasswordButton } from "@/components/app/give-password";
+
 /**
  * The host's `ReadFallback`. A span, so it nests in phrasing content (a stat, a heading, a menu),
  * and inline-level boxes, so a caller's padding takes room.
@@ -16,7 +18,17 @@ export const ReadFallback = ({ className, loading, read }: ReadFallbackProps) =>
     }
 
     case "unavailable": {
-      return (
+      return read.failure.kind === "needs_password" ? (
+        <span
+          className={cn(
+            "inline-flex flex-wrap items-center gap-2 text-sm text-muted-foreground",
+            className,
+          )}
+        >
+          {read.failure.message}
+          <GivePasswordButton dataSource={read.failure.dataSource} />
+        </span>
+      ) : (
         <span className={cn("inline-block text-sm text-muted-foreground", className)}>
           {read.failure.message}
         </span>

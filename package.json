@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "agent:smoke": "pnpm -F @repo/web agent:smoke",
+    "bridge": "tsx apps/bridge/src/cli.ts",
     "build": "turbo run build",
     "ci:local": "tsx scripts/ci-local.ts",
     "clean": "git clean -xdf node_modules",

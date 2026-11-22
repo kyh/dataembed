@@ -1,4 +1,5 @@
 import { refusalReasonOf } from "@repo/contract/error-data";
+import type { schemaAlterInput } from "@repo/contract/schema/schema-alter-schema";
 import type {
   changeSchemaInput,
   SchemaChangeResult,
@@ -8,15 +9,20 @@ import type { z } from "zod";
 
 export type SchemaChange = z.input<typeof changeSchemaInput>;
 
+export type SchemaAlter = z.input<typeof schemaAlterInput>;
+
 /** One state drives the preview and the button, so they can't disagree. */
-export type SchemaPreviewState =
+export type SchemaPreviewState<Change = SchemaChange> =
   | { kind: "incomplete" }
   | { kind: "checking"; previous: SchemaPreview | null }
   | { kind: "failed"; message: string }
   | { kind: "refused"; refusal: string; statements: readonly string[] }
-  | { kind: "ready"; change: SchemaChange; statements: readonly string[] };
+  | { change: Change; kind: "ready"; statements: readonly string[] };
 
-export type ReadySchemaPreview = Extract<SchemaPreviewState, { kind: "ready" }>;
+export type ReadySchemaPreview<Change = SchemaChange> = Extract<
+  SchemaPreviewState<Change>,
+  { kind: "ready" }
+>;
 
 /**
  * A form's `onSubmitMeta`: the preview checks the form's values, so it's read after the form and
@@ -35,36 +41,36 @@ interface PreviewAnswer {
 }
 
 /** `settled` is `change` once the debounce lets it through, else null. */
-export const previewStateOf = (
-  change: SchemaChange | null,
-  settled: SchemaChange | null,
+export const previewStateOf = <Change>(
+  change: Change | null,
+  settled: Change | null,
   { data, error, isPlaceholderData }: PreviewAnswer,
 ) => {
   if (change === null) {
-    return { kind: "incomplete" } satisfies SchemaPreviewState;
+    return { kind: "incomplete" } satisfies SchemaPreviewState<Change>;
   }
 
   if (settled === null || isPlaceholderData) {
-    return { kind: "checking", previous: data ?? null } satisfies SchemaPreviewState;
+    return { kind: "checking", previous: data ?? null } satisfies SchemaPreviewState<Change>;
   }
 
   if (error !== null) {
-    return { kind: "failed", message: error.message } satisfies SchemaPreviewState;
+    return { kind: "failed", message: error.message } satisfies SchemaPreviewState<Change>;
   }
 
   if (data === undefined) {
-    return { kind: "checking", previous: null } satisfies SchemaPreviewState;
+    return { kind: "checking", previous: null } satisfies SchemaPreviewState<Change>;
   }
 
   return (
     data.refusal === null
       ? { change: settled, kind: "ready", statements: data.statements }
       : { kind: "refused", refusal: data.refusal, statements: data.statements }
-  ) satisfies SchemaPreviewState;
+  ) satisfies SchemaPreviewState<Change>;
 };
 
-export type SchemaChangeOutcome =
-  | { kind: "applied"; result: SchemaChangeResult }
+export type SchemaChangeOutcome<Result = SchemaChangeResult> =
+  | { kind: "applied"; result: Result }
   | { kind: "ran"; message: string }
   | { kind: "refused" };
 

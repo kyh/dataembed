@@ -21,11 +21,56 @@ export const RATE_LIMITS = {
     message: "Too many requests from this agent session. Wait a minute and try again.",
     windowMs: MINUTE_MS,
   },
+  /** Per person: each is a model call the workspace pays for, and completion asks at every pause. */
+  aiAssist: {
+    id: "ai.assist",
+    max: 240,
+    message: "Too many AI requests in the last minute. Wait a minute and try again.",
+    windowMs: MINUTE_MS,
+  },
+  /** Per automation: each call can start a run, which the workspace pays for. */
+  automationHook: {
+    id: "automations.hook",
+    max: 60,
+    message: "Too many calls to this webhook in the last minute. Wait a minute and try again.",
+    windowMs: MINUTE_MS,
+  },
   /** Each is a long-lived credential. */
   apiKeyCreate: {
     id: "api-keys.create",
     max: 20,
     message: "Too many API keys created in the last hour. Try again later.",
+    windowMs: HOUR_MS,
+  },
+  /** Per bridge: every poll and every post of its computer, each one statement or two. */
+  bridge: {
+    id: "bridge.requests",
+    max: 6000,
+    message: "Too many requests from this bridge. Wait a minute and try again.",
+    windowMs: MINUTE_MS,
+  },
+  /** Per client IP: each guesses at a code. */
+  bridgeClaim: {
+    id: "bridge.claim",
+    max: 10,
+    message: "Too many pairing attempts from this address. Wait a minute and try again.",
+    windowMs: MINUTE_MS,
+  },
+  /**
+   * Per client IP: a computer asking, every few seconds, whether its pairing was confirmed. Its
+   * secret can't be guessed, so this only spares our database.
+   */
+  bridgeClaimWait: {
+    id: "bridge.claim-wait",
+    max: 60,
+    message: "Too many pairing checks from this address. Wait a minute and try again.",
+    windowMs: MINUTE_MS,
+  },
+  /** Each mints a code that becomes a long-lived credential. */
+  bridgePairing: {
+    id: "bridges.pairing",
+    max: 20,
+    message: "Too many bridge pairing codes made in the last hour. Try again later.",
     windowMs: HOUR_MS,
   },
   /** Each connects to a host the input names: the connector mustn't be a port scanner. */
@@ -60,6 +105,20 @@ export const RATE_LIMITS = {
     id: "sql.query",
     max: 60,
     message: "Too many SQL queries in the last minute. Wait a minute and try again.",
+    windowMs: MINUTE_MS,
+  },
+  /** Per client IP: a password guess. */
+  viewLinkUnlock: {
+    id: "view-links.unlock",
+    max: 10,
+    message: "Too many passwords tried. Wait a minute and try again.",
+    windowMs: MINUTE_MS,
+  },
+  /** Per client IP: each visit reads the customer's database. */
+  viewLinkVisit: {
+    id: "view-links.visit",
+    max: 60,
+    message: "Too many visits from this address. Wait a minute and try again.",
     windowMs: MINUTE_MS,
   },
   /** Per client IP: anyone may call it, and each row is an email kept. */
@@ -110,8 +169,16 @@ export const takeRateLimit = (limit: RateLimit, personId: string, now = Date.now
 
 export const clientLimitKey = (ip: string, limit: RateLimit) => `ip:${ip}|${limit.id}`;
 
+/** Counts the call, answering false past the limit, for a caller that words the refusal itself. */
+export const countClientRequest = (limit: RateLimit, ip: string, now = Date.now()) =>
+  count(limit, clientLimitKey(ip, limit), now);
+
 export const takeClientRateLimit = (limit: RateLimit, ip: string, now = Date.now()) =>
   take(limit, clientLimitKey(ip, limit), now);
+
+/** Per bridge, whoever's computer it runs on. */
+export const takeBridgeRateLimit = (bridgeId: string, now = Date.now()) =>
+  take(RATE_LIMITS.bridge, `bridge:${bridgeId}|${RATE_LIMITS.bridge.id}`, now);
 
 export const credentialLimitKey = (credentialId: string) =>
   `credential:${credentialId}|${RATE_LIMITS.credential.id}`;

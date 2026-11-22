@@ -1,3 +1,4 @@
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { agentMockModelOn, MOCK_MODEL_REPLY } from "@repo/service/agent/availability";
 import { eveCallerOf } from "@repo/service/agent/eve-admission";
 import { workspaceModel } from "@repo/service/ai/models";
@@ -8,6 +9,7 @@ const SESSION_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const MOCK_COMMAND_PREFIX = "$ ";
 const MOCK_FAN_OUT = /^fan out (?<count>\d+)$/u;
+const MOCK_TOOL_CALL = /^call (?<name>[a-z_]+) (?<input>\{.*\})$/u;
 const MOCK_CONTEXT_WINDOW_TOKENS = 1_000_000;
 
 const mockReply = ({ lastUserMessage, messages }: MockModelRequest) => {
@@ -25,6 +27,14 @@ const mockReply = ({ lastUserMessage, messages }: MockModelRequest) => {
 
     return {
       toolCalls: [{ input: { instructions: "Say which part is yours.", parts }, name: "fan_out" }],
+    } satisfies MockModelResponse;
+  }
+
+  const called = MOCK_TOOL_CALL.exec(said)?.groups;
+
+  if (called?.name !== undefined && called.input !== undefined) {
+    return {
+      toolCalls: [{ input: jsonObjectSchema.parse(JSON.parse(called.input)), name: called.name }],
     } satisfies MockModelResponse;
   }
 

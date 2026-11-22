@@ -5,14 +5,19 @@ import type { SettingsSectionLink } from "@repo/contract/workspace/workspace-pat
 import {
   objectHref,
   recordHref,
+  schemaHref,
   settingsHref,
   sqlHref,
   workspacePath,
 } from "@repo/contract/workspace/workspace-paths";
+import { formatForDisplay } from "@tanstack/react-hotkeys";
+
+import { SHORTCUTS } from "@/lib/shortcuts";
 
 export type CommandRun =
   | { href: `/${string}`; kind: "navigate" }
-  | { action: PluginActionSummary; kind: "runAction" };
+  | { action: PluginActionSummary; kind: "runAction" }
+  | { kind: "showShortcuts" };
 
 interface CommandMenuItem {
   /** Muted text after the label: a record's object, "Settings". */
@@ -26,7 +31,7 @@ interface CommandMenuItem {
 }
 
 export interface CommandMenuGroup {
-  heading: "Records" | "Go to" | "Actions";
+  heading: "Records" | "Go to" | "Actions" | "Help";
   items: CommandMenuItem[];
 }
 
@@ -39,6 +44,7 @@ interface ObjectRecords {
 
 export interface CommandSources {
   actions: readonly PluginActionSummary[];
+  mayCopyTables: boolean;
   mayQuery: boolean;
   mayRunActions: boolean;
   objects: readonly CommandObject[];
@@ -62,6 +68,7 @@ const matches = (query: string, texts: readonly string[]) => {
 /** Records aren't filtered here: the server already searched them. */
 export const buildCommandGroups = ({
   actions,
+  mayCopyTables,
   mayQuery,
   mayRunActions,
   objects,
@@ -107,6 +114,14 @@ export const buildCommandGroups = ({
     run: { href: sqlHref(slug), kind: "navigate" },
   };
 
+  const schema: CommandMenuItem = {
+    hint: null,
+    icon: "workflow",
+    id: "schema",
+    label: "Schema diagram",
+    run: { href: schemaHref(slug), kind: "navigate" },
+  };
+
   const goTo: CommandMenuItem[] = [
     ...(shown(home) ? [home] : []),
     ...objects.flatMap((object) => {
@@ -121,6 +136,7 @@ export const buildCommandGroups = ({
       return shown(item, [object.labelSingular, object.slug]) ? [item] : [];
     }),
     ...(mayQuery && shown(sqlConsole, ["query"]) ? [sqlConsole] : []),
+    ...(shown(schema, ["erd", "relations", "tables", "foreign keys"]) ? [schema] : []),
     ...settings.flatMap((section) => {
       const item: CommandMenuItem = {
         hint: "Settings",
@@ -148,10 +164,32 @@ export const buildCommandGroups = ({
       })
     : [];
 
+  const copyTables: CommandMenuItem = {
+    hint: "Data sources",
+    icon: "database",
+    id: "copy-tables",
+    label: "Copy tables to another data source",
+    run: { href: `${settingsHref(slug, "data-sources")}?copy`, kind: "navigate" },
+  };
+
+  const copying =
+    mayCopyTables && shown(copyTables, ["duplicate", "migrate", "move", "schema"])
+      ? [copyTables]
+      : [];
+
+  const shortcuts: CommandMenuItem = {
+    hint: formatForDisplay(SHORTCUTS.shortcuts.defaultHotkey),
+    icon: "list",
+    id: "shortcuts",
+    label: "Keyboard shortcuts",
+    run: { kind: "showShortcuts" },
+  };
+
   const groups: CommandMenuGroup[] = [
     { heading: "Records", items: records },
     { heading: "Go to", items: goTo },
-    { heading: "Actions", items: runnable },
+    { heading: "Actions", items: [...copying, ...runnable] },
+    { heading: "Help", items: shown(shortcuts, ["hotkeys", "keys"]) ? [shortcuts] : [] },
   ];
 
   return groups.filter((group) => group.items.length > 0);

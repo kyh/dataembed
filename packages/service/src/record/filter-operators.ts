@@ -3,7 +3,7 @@ import { selectOptionList } from "@repo/contract/field/select-options";
 import type { FilterTarget } from "@repo/contract/filter/filter-conditions";
 import { isOperatorAllowed, unknownOptions } from "@repo/contract/filter/filter-conditions";
 import type { FilterCondition } from "@repo/contract/filter/filter-schema";
-import { operatorsFor } from "@repo/contract/filter/filter-schema";
+import { conditionOperatorsFor } from "@repo/contract/filter/filter-schema";
 
 import { badRequest } from "../errors";
 
@@ -14,8 +14,12 @@ export const assertConditionAllowed = (
   condition: FilterCondition,
 ) => {
   if (!isOperatorAllowed(target, variant, condition)) {
+    const operators = conditionOperatorsFor(target.type, variant, condition);
+
     throw badRequest(
-      `${target.label} can't be filtered with "${condition.operator}". It takes: ${operatorsFor(target.type, variant).join(", ")}.`,
+      operators.length === 0
+        ? `${target.label} isn't a json field, so it takes no path.`
+        : `${target.label} can't be filtered with "${condition.operator}"${condition.path ? " on a path" : ""}. It takes: ${operators.join(", ")}.`,
     );
   }
 

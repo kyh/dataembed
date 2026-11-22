@@ -1,8 +1,9 @@
 // WARNING: build every client-facing shape field by field, never a whole row, so `data_sources.secrets` stays on the server.
+import type { SourceBridge } from "@repo/contract/bridge/bridge-schema";
 import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
 import type { dataSources } from "@repo/db/drizzle-schema";
 
-import { healthOf } from "./source-health";
+import { sourceHealthOf } from "./source-health";
 
 export type DataSourceRow = typeof dataSources.$inferSelect;
 
@@ -14,12 +15,14 @@ export const toDataSource = async (
   row: DataSourceRow,
   counts: { objects: number },
   { connection }: { connection: boolean },
+  bridge: SourceBridge | null,
 ) => ({
   accessMode: row.accessMode,
+  bridge,
   checkedAt: row.checkedAt.toISOString(),
   connection: connection && row.sampleBuiltAt === null ? connectionOfStored(row.connection) : null,
   createdAt: row.createdAt.toISOString(),
-  health: await healthOf(row),
+  health: await sourceHealthOf(row, bridge),
   id: row.id,
   introspectedAt: row.introspectedAt?.toISOString() ?? null,
   name: row.name,

@@ -53,6 +53,8 @@ export interface ORPCContext {
   approval?: ApprovedCall;
   headers: Headers;
   principal: RequestPrincipal;
+  /** The response's headers, on the web app's HTTP handlers only: what a procedure adds goes out. */
+  resHeaders?: Headers;
 }
 
 const NOT_AN_API_KEY = `Authenticate with a dataembed API key: Authorization: Bearer de_… (create one in ${AI_SETTINGS_LOCATION}).`;

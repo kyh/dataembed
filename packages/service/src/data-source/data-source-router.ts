@@ -9,6 +9,8 @@ import {
   getDataSource,
   listDataSources,
   listSourceTables,
+  routeOfDetails,
+  setSourcePassword,
   syncDataSourceRef,
   testDataSource,
   updateConnection,
@@ -38,6 +40,11 @@ export const dataSourceRouter = {
     getDataSource(context.workspace, input.dataSource),
   ),
   list: dataSources.list.handler(({ context }) => listDataSources(context.workspace)),
+  setPassword: dataSources.setPassword.handler(async ({ context, input }) => {
+    await takeConnectionAttempt(context.workspace);
+
+    return await setSourcePassword(context.workspace, input);
+  }),
   sync: dataSources.sync.handler(({ context, input }) =>
     syncDataSourceRef(context.workspace, input.dataSource),
   ),
@@ -50,7 +57,7 @@ export const dataSourceRouter = {
   testConnection: dataSources.testConnection.handler(async ({ context, input }) => {
     await takeConnectionAttempt(context.workspace);
 
-    return await testConnectionDetails(input);
+    return await testConnectionDetails(input, await routeOfDetails(context.workspace, input));
   }),
   update: dataSources.update.handler(({ context, input }) =>
     updateDataSource(context.workspace, input),

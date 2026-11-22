@@ -16,6 +16,7 @@ import type { DbExecutor, DbTransaction } from "@repo/db/drizzle-client";
 import { dataSources, fields as fieldTable, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
 
 import { insertActivity } from "../activity/activity-log";
+import { sourceBridgesOf } from "../bridge/bridges";
 import type { DataSourceRow } from "../data-source/data-source-dto";
 import { openSource } from "../data-source/source-handle";
 import { syncSoon } from "../data-source/table-sync";
@@ -29,16 +30,34 @@ import type { ObjectBinding } from "../postgres/source";
 import { planReorder, positionCase } from "../reorder";
 import { listViewsByObject } from "../view/views";
 import type { WorkspaceContext } from "../workspace/workspace-context";
+import { forCaller } from "./capabilities";
 import { bindingOf, loadObjectSchema, noObjectNamed, resolveField } from "./metadata";
 import { objectNameColumns } from "./metadata-store";
 import type { ObjectRow } from "./object-dto";
-import { toCrmObject, toObjectSchema } from "./object-dto";
+import { toCallerObjectSchema, toCrmObject } from "./object-dto";
 import { designateKey, keyText } from "./object-key";
 
+const reachableNow = async <T extends { bridgeId: string | null }>(
+  workspaceId: string,
+  sources: readonly T[],
+) => {
+  if (sources.every((source) => source.bridgeId === null)) {
+    return sources;
+  }
+
+  const bridges = await sourceBridgesOf(workspaceId);
+
+  return sources.filter(
+    ({ bridgeId }) => bridgeId === null || bridges.get(bridgeId)?.status.state === "online",
+  );
+};
+
+/** Lists the objects, syncing as it lists each source due, but one whose bridge isn't online. */
 export const listObjects = async (workspace: WorkspaceContext) => {
   const sources = await db
     .select({
       accessMode: dataSources.accessMode,
+      bridgeId: dataSources.bridgeId,
       id: dataSources.id,
       introspectedAt: dataSources.introspectedAt,
       syncClaimedAt: dataSources.syncClaimedAt,
@@ -48,7 +67,8 @@ export const listObjects = async (workspace: WorkspaceContext) => {
     .from(dataSources)
     .where(eq(dataSources.workspaceId, workspace.workspaceId));
 
-  const underWay = await Promise.all(sources.map((source) => syncSoon(source, "listed")));
+  const reachable = await reachableNow(workspace.workspaceId, sources);
+  const underWay = await Promise.all(reachable.map((source) => syncSoon(source, "listed")));
   const syncing = underWay.some(Boolean);
 
   const [rows, fieldCounts] = await Promise.all([
@@ -76,7 +96,7 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       }
 
       const listed: ObjectSummary = {
-        ...toCrmObject(row, source),
+        ...forCaller(workspace, toCrmObject(row, source)),
         visibleFieldCount: visibleFields.get(row.id) ?? 0,
       };
 
@@ -95,7 +115,7 @@ export const getObject = async (workspace: WorkspaceContext, ref: string) => {
     new Map([[schema.object.id, schema.fields]]),
   );
 
-  return { ...toObjectSchema(schema), views: views.get(schema.object.id) ?? [] };
+  return { ...toCallerObjectSchema(workspace, schema), views: views.get(schema.object.id) ?? [] };
 };
 
 const keyFields = (fields: readonly FieldRow[], keyColumns: KeyColumns) => {

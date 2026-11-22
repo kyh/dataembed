@@ -290,6 +290,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
   test("a read-only source refuses writes", async () => {
     await updateConnection(fixture.workspace, {
       accessMode: "read_only",
+      bridge: null,
       connection: connection.connection,
       dataSource: dataSourceId,
     });
@@ -404,6 +405,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     assert.equal(tier.type, "select", "an enum keeps its options");
     await updateConnection(fixture.workspace, {
       accessMode: "read_write",
+      bridge: null,
       connection: connection.connection,
       dataSource: dataSourceId,
     });
@@ -535,6 +537,7 @@ ALTER TABLE ${S}.audit_log ADD COLUMN id serial PRIMARY KEY;`,
   test("a field whose type a person chose keeps it when its column gains a foreign key and loses it", async () => {
     await updateConnection(fixture.workspace, {
       accessMode: "schema_write",
+      bridge: null,
       connection: connection.connection,
       dataSource: dataSourceId,
     });

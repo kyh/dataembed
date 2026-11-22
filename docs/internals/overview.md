@@ -14,7 +14,8 @@ choices a change could quietly undo; module headers hold the detail. A bare path
    row.
 2. **An AI built in.** One agent on eve does every AI job, on any model the Vercel AI Gateway
    serves. It reaches dataembed only through the tools external agents get over `/api/mcp`, built
-   from the contract and called in process.
+   from the contract and called in process. An editor's one-shot assist (SQL completion, edit and
+   fix, Ask AI filter) is one model call through the gateway, with no agent and no tools.
 3. **A view layer people shape.** Views, page layouts and workspace plugins resolve as defaults,
    then an Everyone layer, then the viewer's Just-me layer. The core UI ships as plugins.
 
@@ -50,17 +51,18 @@ Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`,
 
 `packages/db/src/drizzle-schema.ts`, every table `snakeCase.table.withRLS`: a column's name is its
 key in snake_case, never written by hand. An entity row spreads `baseColumns`: a uuid `id` that
-Postgres mints, and timestamptz `created_at` and `updated_at`. Append-only `activity` and
-`thread_events` have no `updated_at`; composite-key and 1:1 extension tables no `id`. better-auth's
-tables have the same ids (`generateId: "uuid"`), and it sends none, so each needs the column's
-default. Ours, but `waitlist`, are keyed by `workspace_id`, and reference each other by composite
-`(workspace_id, id)` keys, so a row never points into another workspace. The `on delete set null`
-links between workspace tables are single-column (`objects.label_field_id`,
-`agent_sessions.object_id`, `api_key_issuances.issued_by_connected_app_id`, `agent_session_id` on
-`approvals` and `activity`, and `approvals`' `api_key_id` and `connected_app_id`): their ids come
-from rows already resolved in the workspace, never from input. A column naming a row by its role
-says the table it points at (`created_by_user_id`, `reverts_activity_id`). PostgreSQL 15+ (`layers`'
-key is `NULLS NOT DISTINCT`). No migrations: `drizzle-kit push` brings a database to the schema, and
+Postgres mints, and timestamptz `created_at` and `updated_at`. Append-only `activity`,
+`thread_events`, `bridge_frames` and `ai_spend` have no `updated_at`; composite-key and 1:1
+extension tables no `id`. better-auth's tables have the same ids (`generateId: "uuid"`), and it
+sends none, so each needs the column's default. Ours, but `waitlist`, are keyed by `workspace_id`,
+and reference each other by composite `(workspace_id, id)` keys, so a row never points into another
+workspace. The `on delete set null` links between workspace tables are single-column
+(`objects.label_field_id`, `agent_sessions.object_id`, `agent_sessions.automation_id`,
+`api_key_issuances.issued_by_connected_app_id`, `agent_session_id` on `approvals` and `activity`,
+and `approvals`' `api_key_id` and `connected_app_id`): their ids come from rows already resolved in
+the workspace, never from input. A column naming a row by its role says the table it points at
+(`created_by_user_id`, `reverts_activity_id`). PostgreSQL 15+ (`layers`' key is
+`NULLS NOT DISTINCT`). No migrations: `drizzle-kit push` brings a database to the schema, and
 `pnpm -F db push:check` fails when a second push would change anything.
 
 - `data_sources`: `connection` (never a secret), sealed `secrets`, `connection_version`,
@@ -69,7 +71,25 @@ key is `NULLS NOT DISTINCT`). No migrations: `drizzle-kit push` brings a databas
   `sample_built_at`, set only on the workspace's sample.
 - `objects`, `fields`: a table and its columns, with the key (`key_columns`), the writes the
   database grants (`insert_granted`…), `missing`, `hidden`, a field `type` and `config`.
-- `views` (a name and a place) and `layers` (everything layered).
+- `views` (a name and a place) and `layers` (everything layered); `view_links`, a view published
+  at `/share/<token>`: its options and a password's hash, never a row (the page reads the source on
+  every visit, as its publisher with the read scope) or the token (an HMAC of its id under a key
+  derived from the auth secret, so rotating that secret closes every link).
+- `table_copies`: one copy of tables between data sources, its plan and rows copied so far (never
+  a row), `running` until it succeeds or fails; one still running past any function's life reads
+  as `interrupted`.
+- `automations` (a trigger, a prompt, the person and scope it runs as, its queue, the MCP servers
+  it may use), `mcp_servers` (a workspace's MCP server, its headers sealed) and `ai_spend` (by
+  feature, each increase of an agent session's model spend as it is recorded, and each one-shot
+  call's cost with no session, in fractions of a cent; kept after its session is purged: what
+  `ai.usage` and billing count).
+- `bridges` (a computer that serves local sources, as many as it reaches: the hash of its pairing
+  code or of the secret its `pnpm bridge` keeps, or of its credential, one state at a time, its
+  last poll, and whether that poll spoke an older protocol) and `bridge_frames` (messages in
+  transit, deleted as read; not UNLOGGED, which drizzle-kit can't declare);
+  `data_sources.bridge_id` names a local source's computer, its `connection` the host, port,
+  database and user there, and such a source's `secrets` stay null: its password is kept on that
+  computer. `table_copies.on_bridge` holds what a copy a bridge runs needs once it reports back.
 - `activity`; `agent_sessions`, `thread_events` (a thread's history), `approvals` and
   `allowances`; `plugin_installations` (on or off, and settings); `api_key_issuances` (a key's
   scope, creator and issuer); `waitlist`.
@@ -113,13 +133,15 @@ procedure is missing or mistyped. Each feature is a `<feature>-schema.ts` and a
 
 ## Requests and principals
 
-| Route         | Speaks                    | Credential                          |
-| ------------- | ------------------------- | ----------------------------------- |
-| `/api/orpc`   | oRPC, for the web app     | the session cookie; a bearer is 401 |
-| `/api/v1`     | OpenAPI (`/openapi.json`) | API key `de_…`, or the cookie       |
-| `/api/mcp`    | MCP, stateless            | API key, OAuth `deo_…`              |
-| `/eve/v1`     | eve, for the app alone    | a token minted per call             |
-| `/api/cron/*` | Vercel Cron               | the `CRON_SECRET` bearer            |
+| Route                                   | Speaks                    | Credential                          |
+| --------------------------------------- | ------------------------- | ----------------------------------- |
+| `/api/orpc`                             | oRPC, for the web app     | the session cookie; a bearer is 401 |
+| `/api/v1`                               | OpenAPI (`/openapi.json`) | API key `de_…`, or the cookie       |
+| `/api/mcp`                              | MCP, stateless            | API key, OAuth `deo_…`              |
+| `/eve/v1`                               | eve, for the app alone    | a token minted per call             |
+| `/api/cron/*`                           | Vercel Cron               | the `CRON_SECRET` bearer            |
+| `/api/hooks/automations/<automationId>` | an automation's webhook   | its secret, bearer or `?secret=`    |
+| `/api/bridge/*`                         | a bridge's poll and posts | a bridge credential `deb_…`         |
 
 Those a browser can call refuse another origin (`apps/web/src/orpc/http.ts`). `createORPCContext`
 (`orpc-context.ts`) resolves the credential once into a `RequestPrincipal`: anonymous, session,
@@ -130,16 +152,18 @@ before input validation. `requireWorkspace` refuses a `people` procedure to any 
 resolves the slug into a `WorkspaceContext` (`workspace/resolve-workspace.ts`, once per request): a
 person must be a member; a key, app or agent session acts only in its own workspace. The context
 holds the actor, the acted-for person, their role now, and a scope: the credential's, capped by the
-role's ceiling (members write, owners and admins admin). `workspace/procedure-access.ts` checks
-callers, role, then scope, each refusal saying what fixes it. Last, `holdForApproval` holds an
-irreversible call by anything but a session, unless an allowance lets it run (see Approvals). A
-credential acts only while its person stands (`workspace/standing.ts`): leaving ends it. A key is
-better-auth's api-key plugin's, on an instance never mounted (`auth/api-key-plugin.ts`), so only
-`apiKeys.*` makes, lists and revokes one; `api_key_issuances` holds what the plugin can't: its
-scope, the membership it was made with and who issued it. Its status is derived on every read
-(`api-key/key-state.ts`), through that membership, so it stays dead after a rejoin. Who may change
-whose role, remove whom and leave is `member/member-rules.ts`, which the members read and the writes
-share.
+role's ceiling (viewers read, members write, owners and admins admin). A `forOneself` procedure (a
+person's own layer, saved queries, apps and seat) passes a person's own session whatever the role,
+so a viewer keeps their Just-me tweaks while no read credential writes.
+`workspace/procedure-access.ts` checks callers, role, then scope, each refusal saying what fixes
+it. Last, `holdForApproval` holds an irreversible call by anything but a session, unless an
+allowance lets it run (see Approvals). A credential acts only while its person stands
+(`workspace/standing.ts`): leaving ends it. A key is better-auth's api-key plugin's, on an
+instance never mounted (`auth/api-key-plugin.ts`), so only `apiKeys.*` makes, lists and revokes
+one; `api_key_issuances` holds what the plugin can't: its scope, the membership it was made with
+and who issued it. Its status is derived on every read (`api-key/key-state.ts`), through that
+membership, so it stays dead after a rejoin. Who may change whose role, remove whom and leave is
+`member/member-rules.ts`, which the members read and the writes share.
 
 Auth is better-auth (`auth/auth.ts`); a workspace is one of its organizations. Sign-up passes
 `auth/sign-up-gate.ts`: operators (`OPERATOR_EMAILS`), approved waitlist addresses and pending
@@ -162,13 +186,38 @@ a `writer`, `sql` and `applySchema`:
   `reader.ts` and `writer.ts` run them; writes lock rows in key order, then batch a statement per
   run of rows writing the same columns, in the order given, all or none.
 - **Compiling.** `compile.ts`, `compile-filter.ts` and `compile-aggregate.ts` take identifiers only
-  from the object's binding (`binding.ts`) and values only as text parameters (`sql.ts`);
+  from the object's binding (`binding.ts`), a related field's from its object's (an `EXISTS` on
+  that table, in the same source), and values only as text parameters (`sql.ts`);
   `normalize.ts` and `type-map.ts` convert at the boundary. A record id is the key's canonical
   text (`record-id.ts`); lists page by keyset (`cursor.ts`).
 - **The rest.** `sql-console.ts` runs one statement on its own connection, `READ ONLY`, always
   rolled back (the source's role is the real limit); `ddl.ts` compiles schema changes from closed
-  type lists; `introspect.ts` reads the catalogs; `errors.ts` and `driver-error.ts` keep every
-  message safe.
+  op and type lists; `table-copy.ts` reads tables' definitions from the catalogs and copies them
+  and their rows between sources (a snapshot on one, a transaction on the other, rows streamed
+  with `COPY`, through a cloud source's `session`, a connection of its own, or handed to the
+  bridge when a side is local); `introspect.ts` reads the
+  catalogs; `errors.ts` and `driver-error.ts` keep every message safe. The driver is postgres.js
+  as patched in `patches/postgres@3.4.9.patch` (`driver-patch.test.ts` holds each fix).
+
+**Bridges** (`packages/service/src/bridge`) serve local sources, databases only one computer
+reaches, at any URL it reaches. A source's handle (`bridged-source.ts`, a `SourceHandle` of
+`kind: "bridged"`) has no pool and no password: `runTransaction` runs on
+`bridged-transaction.ts`'s driver, which opens a tunnel (`bridge-session.ts`) and sends the
+transaction's `begin` (the source's host, port, database and user) and its first batch in one
+post, each batch the statements asked in one tick; `bridged-console.ts` runs the console's
+statements the same way. A database that asks for a password the computer lacks closes the tunnel
+`NEEDS_SECRETS`, a `needs_password` connection error refused as `needs-password` with the
+source's id; `dataSources.setPassword` (and a password typed in the connect form) sends one to
+that bridge in a `password` message, which it keeps. Messages are `@repo/contract/bridge/bridge-protocol.ts`, carried in `bridge_frames` rows
+(with NOTIFY), taken as they're notified (`relay-listener.ts`, LISTEN on the direct URL, since a
+transaction pooler can't hold one). The bridge's computer streams its frames from
+`/api/bridge/poll`, posts answers to `/api/bridge/frames` and a copy's reports to
+`/api/bridge/copy` (`bridge-endpoints.ts`), one sequence per tunnel and direction
+(`bridge-frames.ts`). A call without today's protocol header is a 426, and marks the bridge
+`outdated`. A tunnel refuses at once while `bridge-status.ts` doesn't read the bridge as online, as
+a precondition (`bridge-offline`), in the sentence "<source> is on <computer>, which is offline".
+Its clients are `apps/bridge` (`pnpm bridge`, its executor `sessions.ts` on postgres.js) and the
+Mac app (`src/sessions.rs` on its own small Postgres client, `src/pg.rs`).
 
 `data-source/data-sources.ts` connects (test, seal the credentials, sync) and changes a connection,
 access mode included, only through the irreversible `dataSources.updateConnection`.
@@ -197,9 +246,14 @@ only through `countLabel` (`@repo/contract/text`).
 Beside it: `record/record-import.ts` (`records.import`: at most 500 rows, all or none, with a dry
 run; a matched row is skipped, updated or failed), `record/record-aggregate.ts`
 (`records.aggregate`: grouped count, sum, avg, min, max in one read-only statement), `sql/sql.ts`
-(`sql.query`, read scope), `schema/schema-ops.ts` (`schema.preview`, `schema.change`: columns or a
-table on a `schema_write` source, then a sync), and `workspace/describe.ts` (`workspaces.describe`,
-where an agent starts).
+(`sql.query` and `sql.explain`, read scope; `sql.execute`, a script in one transaction, write or
+admin by what it runs), `schema/schema-ops.ts` (`schema.preview`, `schema.change`: columns or a
+table on a `schema_write` source, then a sync), `schema/schema-alter.ts` (`schema.previewAlter`,
+`schema.alter`: drop, rename and retype columns and tables, indexes, constraints, enums, triggers
+and RLS, each op resolved against the table's live structure, then a sync that keeps a renamed
+column's field and a renamed table's object), `data-source/table-copies.ts`
+(`tableCopies.plan`, `copyTables`, `copyStatus`: a copy runs after the response, its progress
+in `table_copies`), and `workspace/describe.ts` (`workspaces.describe`, where an agent starts).
 
 ## Activity and undo
 
@@ -234,8 +288,11 @@ and each answers what it changed, for undo.
 
 - **Views.** The `views` row is a name and a place; type, columns, filter, sorts, row height and
   per-type options are paths (`@repo/contract/view/view-layer.ts`), sanitized against the object's
-  fields on every read and write (`view/views.ts`). `views.update` changes Just-me; create, rename,
-  reorder, delete and `views.saveForEveryone` are admin.
+  fields on every read and write (`view/views.ts`). A condition on a reference's `related` field
+  names a field of another object, so it is kept while the reference stands and the record
+  service checks the rest: a target table or field gone refuses the view's reads.
+  `views.update` changes Just-me; create, rename, reorder, delete and `views.saveForEveryone` are
+  admin.
 - **Layouts.** Surfaces `shell`, `home`, `record`; a closed slot catalog
   (`@repo/contract/plugin/slots.ts`); plugins declare the panels. `resolveLayout`
   (`@repo/contract/layout`) places them, then applies both layers. `layouts.update` applies ops
@@ -307,7 +364,9 @@ workspace's (`agent.ts`, read on every call from `ai/models.ts`: an admin picks 
 Gateway serves, else Claude Opus 5.5). Its tools: the dataembed tools (`tools/dataembed.ts`, the
 agent catalog's, run in process as the session's person), a sandbox per session (`sandbox.ts`: a
 Vercel Sandbox once deployed, open network), eve's fetch, the model's own web search, and
-`fan_out`, which runs a big job's parts at once as copies of the session. Its channel
+`fan_out`, which runs a big job's parts at once as copies of the session, and the workspace's
+MCP servers (`connections/workspace.ts`). An automation's run gets neither sandbox nor fetch, and
+only the MCP servers its automation names. Its channel
 (`channels/eve.ts`) admits only the app; its hooks keep thread history and the session's row
 (`hooks/facts.ts`) and its budget (`hooks/budget.ts`). AI is on once the gateway is reachable:
 the deployment's OIDC token on Vercel, `AI_GATEWAY_API_KEY` elsewhere.
@@ -330,9 +389,11 @@ In `packages/service/src`:
   rest of `/api/orpc`, and every route ends a stream before its `maxDuration` (`streamsEndAfter`),
   as a drop the browser reconnects from. The panel folds it in one view machine
   (`plugins/copilot/src/thread-state.ts`).
-- **Jobs** (`job/jobs.ts`): AI fill and finding records on the web, started by `ctx.agent.startJob`.
-  A job acts as the person who ran the action, with that call's scope, under a budget by kind
-  (`agent/budgets.ts`: model spend; search and the sandbox aren't counted). Its progress is its
+- **Jobs** (`job/jobs.ts`): AI fill and finding records on the web, started by
+  `ctx.agent.startJob`, and automations' runs ([copilot.md](./copilot.md)), started by what their
+  triggers match. A job acts as the person who ran the action, with that call's scope, under a
+  budget by kind (`agent/budgets.ts`: model spend; search and the sandbox aren't counted). Its
+  progress is its
   session's activity entries; Cancel stops its eve session and refuses its tools at once.
 - **Keeping rows true.** eve's hooks move a row as its turns start and settle, through
   `agent/session-state.ts`, the only writer of its status; `phaseOf` reads a row as starting,
@@ -381,6 +442,11 @@ sign-in, invitations and OAuth consent, `app/(operator)` the operator's waitlist
 the site to agents (Markdown, `llms.txt`, JSON-LD). The site pages (about, contact, privacy, terms)
 are Markdown in `apps/web/content/pages`, through the docs' fumadocs-mdx pipeline.
 
+**Others' changes.** `components/app/follow-activity.tsx`, in the workspace layout, reads the
+newest data change every ten seconds while the page is in view and, when it moved, reads records,
+activity, jobs and automations again: what a teammate, an automation or an outside agent changed
+shows up, and a frame panel gets it as its `invalidate`.
+
 **The cache.** Server components prefetch through the router in-process (`orpc/server.tsx`,
 `orpc/hydrate-queries.tsx`); the browser reads with TanStack Query and oRPC's utils
 (`orpc/client.ts`), and every write is a mutation. The MutationCache (`orpc/query-client.ts`)
@@ -405,33 +471,74 @@ in `packages/ui/src/lib/form.ts`.
 
 ## The Mac app
 
-`apps/desktop` is a Tauri 2 shell around the deployed web app: one window on `frontendDist`
+`apps/desktop` is a Tauri 2 shell around the deployed web app: windows on `frontendDist`
 (`https://www.dataembed.com`), or on `devUrl` under `pnpm dev:desktop`, and no screens of its own.
 A web deploy reaches every installed copy at its next page load; the shell changes only with a
 release. Paths here are in `apps/desktop/src-tauri`.
 
-- **The window** (`src/window.rs`, `src/navigation.rs`). It opens on `/workspaces`. Our origin,
+- **The windows** (`src/window.rs`, `src/navigation.rs`). `main` opens on `/workspaces`; File →
+  New Window (⌘N, macOS only: Windows and Linux have no menu) builds another from the same entry
+  on the front window's page, labelled `window-N` with the lowest N free, so
+  `tauri-plugin-window-state` (size, place, maximized, never visibility) brings each label back
+  where it was. Every window is built by the one `build`, so the rules below hold in each, and the
+  capability names `main` and `window-*`. A menu item, a link or a notification acts on the front
+  window: the focused one, else `main`, else any. Our origin,
   GitHub's (sign-in) and the apex that only redirects to www load in it, compared by origin, never
   by prefix; anything else is refused in place. WebKit asks about a frame's navigations too, without
   saying whose, so opening a refused one in the browser would let a plugin's frame send the person
   anywhere unasked: only a new-window request (`target="_blank"`, `window.open`) for a web page or
   `mailto:` reaches the system, and an off-site link must open in a new tab (`SiteLink` does). An
-  origin the web app embeds must be allowed there. No page gets a second window, the camera or the
-  microphone. The floor is macOS 13.3, the first whose WebKit is Safari 16.4, the web app's build
+  origin the web app embeds must be allowed there. No page opens a window of its own, or gets the
+  camera or the microphone. The floor is macOS 13.3, the first whose WebKit is Safari 16.4, the web app's build
   target; the updater doesn't check it, so raising it later strands older Macs on their version.
 - **The session.** The app signs in like a browser: the better-auth cookie and the site's storage
   sit in its own WebKit store, apart from any browser's. To the server it is a session like any tab,
   on `/api/orpc` with the cookie.
-- **The bridge.** The web app reaches the shell only through `apps/web/src/lib/desktop-bridge.ts`,
-  inert outside it: the commands `update_state`, `check_for_updates`, `download_update` and
-  `install_update`, and the events `update-state` and `menu-action` (Settings…, ⌘, sends
-  `open-settings`, which opens the workspace's settings from inside one). The bridge parses every
-  frame with zod against `UpdateState` (`src/updater.rs`). `capabilities/web-app.json` grants
+- **The desktop bridge.** The web app reaches the shell only through
+  `apps/web/src/lib/desktop-bridge.ts`, inert outside it: the commands `update_state`,
+  `check_for_updates`, `download_update`, `install_update`, `bridge_state`, `pair_bridge`,
+  `unpair_bridge`, `discover_databases`, `notify` and `take_connection`,
+  and the events `update-state`, `bridge-state`,
+  `connection-link` and `menu-action` (Settings…, ⌘, sends `open-settings`, which opens the
+  workspace's settings from inside one; Bridge… sends `open-bridges`). It parses every frame with
+  zod against `UpdateState` (`src/updater.rs`), `BridgeState` (`src/bridge.rs`, which serves the
+  workspace's local sources on this Mac while the app is open, its credential in a 0600 file in the
+  app's data folder and the passwords the server hands over in the Keychain (`src/secrets.rs`),
+  its tunnels each a task the relay
+  aborts on unpair, a new pairing or quit, an idle one closed after 10 minutes, a pooled
+  connection after one, and `/api/bridge/stop` told as the app quits, as the CLI does),
+  `Discovered` and
+  `NotifyOutcome` (`src/notify.rs`). A page asking an older shell for the bridge or a notification
+  finds the command missing and says so or does nothing. The commands that answer a page's origin
+  (`pair_bridge` claims from it; `notify` and `take_connection` refuse any other) read the asking
+  webview, not a window by label. `capabilities/web-app.json` grants
   exactly those, and only to the app URL, so a sign-in provider's page gets no IPC; every command is
   named in `build.rs`, and `removeUnusedCommands` drops the rest from the binary. Neither compiler
   sees the other side's strings, so `desktop-bridge.test.ts` reads the Rust and the capability as
   text and fails when a name differs. Installed copies lag the deployed web app: its side must keep
   working with every shell still in use, and renaming a command or an event breaks them.
+- **Notifications** (`src/notify.rs`, `components/app/desktop-notifications.tsx`). The web app
+  decides what is worth one: a workspace page in the app looks every 30 s, in the background too,
+  at the pending approvals (for whoever may approve) and the automation runs that ended, and asks
+  for each new one, the first look only learning what is there. The person's switch is in the
+  user menu, in the app's storage. The shell decides whether it shows: only while no window has
+  the focus, the page's path on our origin, plain text in its limits (`NOTICE_LIMITS` mirrors
+  them), five a minute, each tag once for 25 hours (every window on a workspace asks for the same).
+  A click opens the path in the asking window. macOS's own setting wins: the OS drops what it turned
+  off, and desktop Tauri has no permission to ask for.
+- **Links** (`src/links.rs`, `tauri-plugin-deep-link`, with single-instance forwarding a second
+  launch's link on Windows and Linux). `dataembed://acme/x` opens `/acme/x` in the front window,
+  through `navigation::route`, so nothing off our origin. A `postgres://` or `postgresql://` link
+  is a connection string with a password: it never enters a URL or a log. The shell holds it (5
+  minutes, taken once by a page of ours) and sends `connection-link` with no payload; the workspace
+  layout's `DesktopConnectionLink` takes it on that event and as it mounts (a link that launched the
+  app arrives before any page listens), keeps it in memory, and opens Settings → Data sources with
+  the plugin's connection form filled from it (`DataSourceFormProps.pasted`).
+- **Bundles.** macOS ships as the owner's signed DMG. `tauri.conf.json` also bundles Windows (MSI,
+  NSIS, per-user) and Linux (deb, AppImage; `linux/dataembed.desktop` adds the `%u` Tauri's own
+  entry leaves out, without which a link never reaches the app). `.github/workflows/desktop.yml`
+  runs clippy and the tests on all three (each compiles code the others leave out) and bundles
+  Linux and Windows unsigned; nothing publishes them.
 - **Updates.** Off under `tauri dev` and until `plugins.updater` in `tauri.conf.json` holds the
   public key (`src/lib.rs`). The shell checks once as it launches; a page reads what it found
   (`update_state`) as it loads, so a reload never asks the feed. The state is only what a page

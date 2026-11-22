@@ -4,11 +4,12 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import { postgresConnection } from "@repo/contract/data-source/postgres-connection";
+import type { FilterCondition } from "@repo/contract/filter/filter-schema";
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, dataSources, fields } from "@repo/db/drizzle-schema";
+import { activity, dataSources, fields, objects } from "@repo/db/drizzle-schema";
 
 import { createSecretBox } from "../crypto/secret-box";
 import {
@@ -22,11 +23,12 @@ import { getObject, updateObject } from "../object/objects";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
+import { hasCode, tableChanged } from "../testing/errors";
 import { fieldOf } from "../testing/records";
 import { sourceEndpoint } from "../testing/source-database";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { createView } from "../view/views";
+import { aggregateRecords } from "./record-aggregate";
 import { listRecords, relatedRecords, searchRecords, updateRecords } from "./records";
 
 const FIXTURE = (S: string) => `
@@ -34,7 +36,8 @@ CREATE TABLE ${S}.accounts (
   id int PRIMARY KEY,
   code int UNIQUE NOT NULL,
   name text NOT NULL,
-  founded date
+  founded date,
+  profile jsonb
 );
 CREATE TYPE ${S}.temperature AS ENUM ('hot', 'cold');
 CREATE TABLE ${S}.deals (
@@ -50,7 +53,9 @@ CREATE TABLE ${S}.deals (
   temperature ${S}.temperature
 );
 CREATE TABLE ${S}.notes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), body text);
-INSERT INTO ${S}.accounts VALUES (1, 2, 'Alpha', '2020-03-01'), (2, 1, 'Beta', '2019-07-15');
+INSERT INTO ${S}.accounts VALUES
+  (1, 2, 'Alpha', '2020-03-01', '{"address": {"city": "Berlin"}, "tier": "gold"}'),
+  (2, 1, 'Beta', '2019-07-15', '{"address": {"city": "Paris"}, "tier": ""}');
 INSERT INTO ${S}.deals (id, title, account_code, account_id, amount, score, won) VALUES
   (1, 'First', 1, 1, 10, '12', true),
   (2, 'Second', 2, 2, 20, '3', false),
@@ -84,6 +89,25 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       object: "deals",
       timeZone,
     });
+
+  const idsWhere = async (object: string, conditions: FilterCondition[]) => {
+    const page = await listRecords(workspace(), { filter: { conditions, join: "and" }, object });
+
+    return page.records.map((row) => row.id).toSorted();
+  };
+
+  const profile = () => fieldOf(accounts, "profile").id;
+  const account = () => fieldOf(deals, "account_id").id;
+  const name = () => fieldOf(accounts, "name").id;
+
+  const city = (operator: FilterCondition["operator"], value: string) =>
+    idsWhere("accounts", [{ field: profile(), operator, path: ["address", "city"], value }]);
+
+  const tier = (operator: "isEmpty" | "isNotEmpty") =>
+    idsWhere("accounts", [{ field: profile(), operator, path: ["tier"], value: "" }]);
+
+  const byName = (operator: FilterCondition["operator"], value: string) =>
+    idsWhere("deals", [{ field: account(), operator, related: "name", value }]);
 
   before(async () => {
     fixture = await createConnectedFixture(FIXTURE);
@@ -305,6 +329,121 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
     });
   });
 
+  describe("filters inside a field and across a reference", () => {
+    test("a json path compares the text at its keys", async () => {
+      assert.deepEqual(await city("eq", "Berlin"), ["1"]);
+      assert.deepEqual(await city("iLike", "AR"), ["2"]);
+      assert.deepEqual(await city("ne", "Berlin"), ["2"]);
+      assert.deepEqual(await tier("isNotEmpty"), ["1"]);
+      assert.deepEqual(await tier("isEmpty"), ["2"]);
+    });
+
+    test("a related field filters by the record a reference points to", async () => {
+      assert.deepEqual(await byName("eq", "Alpha"), ["1"]);
+      assert.deepEqual(await byName("iLike", "a"), ["1", "2"]);
+      assert.deepEqual(await byName("ne", "Alpha"), ["2"]);
+
+      assert.deepEqual(
+        await idsWhere("deals", [
+          {
+            field: account(),
+            operator: "eq",
+            path: ["address", "city"],
+            related: profile(),
+            value: "Paris",
+          },
+        ]),
+        ["2"],
+      );
+
+      const { groups } = await aggregateRecords(workspace(), {
+        filter: {
+          conditions: [{ field: account(), operator: "eq", related: name(), value: "Beta" }],
+          join: "and",
+        },
+        groupBy: [],
+        limit: 10,
+        measures: [{ fn: "count" }],
+        object: "deals",
+        sort: { by: "group", direction: "asc" },
+      });
+
+      assert.deepEqual(groups, [{ keys: [], values: [1] }]);
+    });
+
+    test("a related condition is checked against the target's field", async () => {
+      await assert.rejects(
+        idsWhere("deals", [
+          {
+            field: fieldOf(deals, "title").id,
+            operator: "eq",
+            related: "name",
+            value: "x",
+          },
+        ]),
+        hasCode("BAD_REQUEST", /isn't a reference/u),
+      );
+      await assert.rejects(
+        idsWhere("deals", [{ field: account(), operator: "eq", related: "nope", value: "x" }]),
+        hasCode("BAD_REQUEST"),
+      );
+      await assert.rejects(
+        idsWhere("deals", [
+          {
+            field: account(),
+            operator: "isRelativeToToday",
+            related: "name",
+            value: "1 day",
+          },
+        ]),
+        hasCode("BAD_REQUEST", /can't be filtered with "isRelativeToToday"/u),
+      );
+    });
+
+    test("a view keeps a related field by id, whatever name it was given", async () => {
+      const { view } = await createView(workspace(), {
+        config: {
+          ...emptyViewConfig(),
+          filter: {
+            conditions: [{ field: "account_id", operator: "eq", related: "name", value: "Beta" }],
+            join: "and",
+          },
+        },
+        name: "Beta deals",
+        object: deals.object.id,
+        type: "table",
+      });
+
+      assert.deepEqual(view.config.filter.conditions, [
+        { field: account(), operator: "eq", related: name(), value: "Beta" },
+      ]);
+    });
+
+    test("a target table or column gone is refused as drift", async () => {
+      const related = [
+        { field: account(), operator: "eq" as const, related: "name", value: "Alpha" },
+      ];
+
+      await db.update(fields).set({ missing: true }).where(eq(fields.id, name()));
+
+      try {
+        await assert.rejects(idsWhere("deals", related), tableChanged(/Name no longer exists/u));
+      } finally {
+        await db.update(fields).set({ missing: false }).where(eq(fields.id, name()));
+      }
+
+      await db.update(objects).set({ missing: true }).where(eq(objects.id, accounts.object.id));
+
+      try {
+        await assert.rejects(idsWhere("deals", related), tableChanged());
+      } finally {
+        await db.update(objects).set({ missing: false }).where(eq(objects.id, accounts.object.id));
+      }
+
+      assert.deepEqual(await idsWhere("deals", related), ["1"]);
+    });
+  });
+
   describe("checkbox filters", () => {
     test("an empty checkbox counts as false", async () => {
       const fieldId = fieldOf(deals, "won").id;
@@ -502,6 +641,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       );
 
       const { dataSource: updated } = await updateConnection(workspace(), {
+        bridge: null,
         connection: {
           ...postgresConnection.parse({ ...row.connection, kind: "postgres" }),
           password,

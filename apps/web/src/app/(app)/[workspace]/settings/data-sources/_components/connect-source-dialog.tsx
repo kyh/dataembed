@@ -31,6 +31,8 @@ interface ConnectSourceDialogProps {
   onConnected?: (dataSource: DataSource) => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
+  /** A connection string to fill a new source's fields from (a `postgres://` link's). */
+  pasted?: string;
   /** The stored source to edit; omit to connect a new one. */
   source?: DataSource;
 }
@@ -46,6 +48,7 @@ export const ConnectSourceDialog = ({
   onConnected,
   onOpenChange,
   open,
+  pasted,
   source,
 }: ConnectSourceDialogProps) => {
   const router = useRouter();
@@ -85,7 +88,13 @@ export const ConnectSourceDialog = ({
         {open ? (
           <ContributionBoundary id={form?.id ?? "data-source-type"} title={title}>
             {Form ? (
-              <Form onSaved={onSaved} source={source ?? null} />
+              <Form
+                key={pasted ?? "typed"}
+                onClose={() => onOpenChange(false)}
+                onSaved={onSaved}
+                pasted={pasted ?? null}
+                source={source ?? null}
+              />
             ) : (
               <UnknownContribution title={title} />
             )}

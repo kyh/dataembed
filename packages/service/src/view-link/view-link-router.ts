@@ -1,0 +1,34 @@
+import { clientAddressOf } from "../auth/auth";
+import { allowAnyone, os, requireWorkspace } from "../orpc";
+import { RATE_LIMITS, takeClientRateLimit } from "../rate-limit";
+import {
+  listViewLinks,
+  publishViewLink,
+  revokeViewLink,
+  unlockViewLink,
+  viewLinkCookie,
+} from "./view-links";
+
+const UNKNOWN_ADDRESS = "unknown";
+
+const links = os.viewLinks.use(requireWorkspace);
+
+export const viewLinkRouter = {
+  list: links.list.handler(({ context, input }) => listViewLinks(context.workspace, input)),
+  publish: links.publish.handler(({ context, input }) => publishViewLink(context.workspace, input)),
+  revoke: links.revoke.handler(({ context, input }) => revokeViewLink(context.workspace, input)),
+  unlock: os.viewLinks.unlock.use(allowAnyone).handler(async ({ context, input }) => {
+    await takeClientRateLimit(
+      RATE_LIMITS.viewLinkUnlock,
+      clientAddressOf(context.headers) ?? UNKNOWN_ADDRESS,
+    );
+
+    const proof = await unlockViewLink(input);
+
+    if (proof !== null) {
+      context.resHeaders?.append("Set-Cookie", viewLinkCookie(input.token, proof));
+    }
+
+    return { unlocked: proof !== null };
+  }),
+};

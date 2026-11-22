@@ -36,3 +36,34 @@ is moved by what its eve session last recorded (`reconcileJob`). A finished job'
 ended and its row kept; a removed member's and a leaver's are retired; a deleted workspace's are
 deleted before it is, or the delete is refused (with AI off, those left are logged and the delete
 goes on).
+
+The SQL console's inline AI (`sql.assist`, `sql/sql-assist.ts`) and Ask AI filter
+(`views.askFilter`, `view/ask-filter.ts`) are no sessions: each request is one `generateText`
+call through the gateway (`ai/one-shot.ts`), with no tools, no history and nothing outbound.
+Completion runs on a quick model (`quickModel`: 200 tokens, temperature 0, stopping at a blank
+line), edit, fix and filter on the workspace's model (`workspaceStrongModel`), each with a gateway
+fallback; the person's abort reaches the call. `requireOneShotRuntime` refuses them as a session
+would be refused (no gateway, the copilot plugin off), and `callModelOnce` writes one `ai_spend`
+row per call under its feature (`sql_complete`, `sql_edit`, `sql_fix`, `filter`), with no
+`agent_session_id`, priced from the gateway's reported cost or the listing's price. Ask AI filter
+reads the object's fields and the request, never a record, and applies the JSON it answers through
+`views.update`. Where the call comes from is a seam (`OneShotRuntime`): the gateway on a
+deployment, eve's mock model on `next dev` with `AGENT_MOCK_MODEL` (`ai/mock-one-shot.ts`), and in
+tests the same mock, answering what the test says (`testing/one-shot-models.ts`).
+
+The editor's side (`sql/_components/ghost-text.ts`, its pure rules in `ghost-offer.ts`) asks after
+a 150 ms pause in typing, or at once on ⌥\ / Alt+\, and aborts when the caret moves. What it shows
+is cut to the caret's statement, gets a space where it would run into the word before, and stays
+while what is typed matches it, without asking again.
+
+An automation (`automation/automations.ts`, `automation/automation-runs.ts`) is a row that wakes
+the agent: a records trigger, a schedule or a webhook (`/api/hooks/automations/<automationId>`,
+its secret's sha256 stored). A logged record write (`logActivity`) queues what its triggers match
+after the response; a schedule ticks from the agent sweep; a webhook's body is queued as data.
+`drainAutomation` starts the next run, a job of kind `automation` with `automation_id` set, only
+while none of its runs is starting or running, claiming the queue and the run's row in one
+transaction on the automation's row; a run that settles drains it again (`session-state.ts`),
+and the sweep drains whatever a drain missed. A run acts as the automation's person at most with
+write, is refused the sandbox, fetch and file tools (`sessionReachesOut`) and gets only the
+workspace MCP servers its automation names (`agent/connections/workspace.ts`, `sessionConnections`);
+the copilot and other jobs get every server that is on, its headers opened per connection.

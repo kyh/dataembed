@@ -169,6 +169,34 @@ describe("sanitizeViewConfig", () => {
     assert.deepEqual(sorts, [{ field: SCORE, direction: "desc" }]);
   });
 
+  it("keeps a path on a json field and a related field on a reference, nowhere else", () => {
+    const COMPANY = "00000000-0000-4000-8000-000000000009";
+    const nested = [...fields, column(COMPANY, "record_reference")];
+
+    const kept = [
+      { field: META, operator: "eq", path: ["address", "city"], value: "Berlin" },
+      { field: META, operator: "isNotEmpty", path: ["tier"], value: "" },
+      { field: COMPANY, operator: "iLike", related: "industry", value: "soft" },
+    ] satisfies ViewConfig["filter"]["conditions"];
+
+    const { filter } = sanitize(
+      config({
+        filter: {
+          conditions: [
+            ...kept,
+            { field: NAME, operator: "eq", path: ["a"], value: "x" },
+            { field: META, operator: "gt", path: ["a"], value: "1" },
+            { field: NAME, operator: "eq", related: "industry", value: "x" },
+          ],
+          join: "and",
+        },
+      }),
+      nested,
+    );
+
+    assert.deepEqual(filter.conditions, kept);
+  });
+
   it("drops conditions on a type no longer known", () => {
     const { filter } = sanitizeViewConfig(
       config({
@@ -238,7 +266,7 @@ describe("sanitizeViewConfig", () => {
 
 const fieldDescriptions = (parts: (typeof viewCommonConfigSchema)["shape"]) => [
   parts.columns.unwrap().element.shape.field.description,
-  parts.filter.unwrap().shape.conditions.element.shape.field.description,
+  parts.filter.unwrap().shape.conditions.element.options[0].shape.field.description,
   parts.sorts.unwrap().element.shape.field.description,
 ];
 

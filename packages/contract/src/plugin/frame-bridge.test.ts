@@ -214,16 +214,18 @@ describe("frameCallAllowed", () => {
     assert.ok(panelCallVerdict("records.update", accessAt).allowed);
   });
 
-  test("a panel never needs the viewer's role: every role may call what a panel may", () => {
+  test("a panel never needs admin: members may call what a panel may, viewers what reads", () => {
     const panelCallable = agentCatalog().filter(
       (tool) => panelCallVerdict(tool.path.join("."), accessAt).allowed,
     );
 
     assert.ok(panelCallable.length > 0);
 
-    for (const { path } of panelCallable) {
+    for (const { access, path } of panelCallable) {
       for (const role of MEMBER_ROLES) {
-        assert.ok(isContractPath(path) && mayCall(path, role), `${path.join(".")} as ${role}`);
+        const expected = role !== "viewer" || access.scope === "read" || access.forOneself === true;
+        assert.ok(isContractPath(path), path.join("."));
+        assert.equal(mayCall(path, role), expected, `${path.join(".")} as ${role}`);
       }
     }
   });

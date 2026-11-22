@@ -7,6 +7,9 @@ import { getSession } from "@/auth/auth-server";
 import { requireMember } from "@/auth/require-member";
 import { AppShell, AppShellSkeleton } from "@/components/app/app-shell";
 import { SidebarSections, WorkspaceName } from "@/components/app/app-sidebar";
+import { DesktopConnectionLink } from "@/components/app/desktop-connection-link";
+import { DesktopNotifications } from "@/components/app/desktop-notifications";
+import { FollowActivity } from "@/components/app/follow-activity";
 import { PageContextProvider } from "@/components/app/page-context";
 import { UserMenu } from "@/components/app/user-menu";
 import { WorkspaceProvider } from "@/components/app/workspace-provider";
@@ -47,9 +50,12 @@ const WorkspaceLayoutBody = async ({ children, modal, params }: LayoutProps<"/[w
   return (
     <WorkspaceProvider slug={workspace}>
       <PageContextProvider>
-        <PluginHostProvider>
-          <HydrateClient queries={snapshot}>
-            <SidePanelProvider defaultOpen={sidePanelOpen}>
+        <SidePanelProvider defaultOpen={sidePanelOpen}>
+          <PluginHostProvider>
+            <HydrateClient queries={snapshot}>
+              <FollowActivity />
+              <DesktopNotifications />
+              <DesktopConnectionLink />
               <AppShell
                 sidePanel={<SidePanel />}
                 sidebar={{
@@ -61,9 +67,9 @@ const WorkspaceLayoutBody = async ({ children, modal, params }: LayoutProps<"/[w
                 {children}
               </AppShell>
               {modal}
-            </SidePanelProvider>
-          </HydrateClient>
-        </PluginHostProvider>
+            </HydrateClient>
+          </PluginHostProvider>
+        </SidePanelProvider>
       </PageContextProvider>
     </WorkspaceProvider>
   );

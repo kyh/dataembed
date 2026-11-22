@@ -15,6 +15,7 @@ import { openBoardTakesChanges, openViewTakesChanges } from "./open-pages";
 import { pluginsPage, workspaceInstructions } from "./plugins";
 import { chartViews, csvImport, recordSheet } from "./records";
 import { sqlConsole } from "./sql";
+import { publicViewLink } from "./view-links";
 import { board, groupByAndPlugin, newViewAndOrder, viewLayers } from "./views";
 import { waitlist } from "./waitlist";
 import { consoleIconsHydration, mobile } from "./whole-app";
@@ -50,4 +51,5 @@ export const CHECKS: readonly Check[] = [
   connectedNumbers,
   mobile,
   consoleIconsHydration,
+  publicViewLink,
 ];

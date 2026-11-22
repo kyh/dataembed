@@ -6,6 +6,7 @@ export const ROLE_LABELS = {
   admin: "Admin",
   member: "Member",
   owner: "Owner",
+  viewer: "Viewer",
 } as const satisfies Record<MemberRole, string>;
 
 /** What each role may do, as the role pickers explain it. */
@@ -13,6 +14,7 @@ export const ROLE_DESCRIPTIONS = {
   admin: "Also manages data sources, objects, plugins, AI settings and the team.",
   member: "Works with records and views.",
   owner: "Everything an admin does, plus deleting the workspace.",
+  viewer: "Opens and reads everything and runs read-only SQL; changes no records or settings.",
 } as const satisfies Record<MemberRole, string>;
 
 /** What became of an invitation's email, and what to do about it. */
@@ -25,4 +27,8 @@ export const INVITATION_EMAIL_NOTES = {
 } as const satisfies Record<EmailDelivery, string>;
 
 /** The roles an invitation can grant, in the order the invite form offers them. */
-export const INVITED_ROLES = ["member", "admin"] as const satisfies readonly InvitedRole[];
+export const INVITED_ROLES = [
+  "member",
+  "viewer",
+  "admin",
+] as const satisfies readonly InvitedRole[];

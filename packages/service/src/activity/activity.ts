@@ -37,7 +37,9 @@ import { undoLayerChange } from "../layer/layers";
 import { requireObjectRow } from "../object/metadata";
 import { undoObjectChange } from "../object/objects";
 import { undoWorkspacePluginChange } from "../plugin/workspace-plugins";
+import { undoSeed } from "../record/record-seed";
 import { addRecordNote, revertRecordUpdates } from "../record/records";
+import { undoViewUnpublish } from "../view-link/view-links";
 import { undoViewDelete, undoViewUpdate } from "../view/views";
 import { adminRefusal, hasScope, scopeRefusal } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -156,6 +158,8 @@ const viewIdOf = (body: ActivityBody) => {
     }
 
     case "view_created":
+    case "view_published":
+    case "view_unpublished":
     case "view_updated": {
       return body.viewId;
     }
@@ -260,7 +264,9 @@ type UndoableBody = Kept<
         | "layer_updated"
         | "object_updated"
         | "record_updated"
+        | "records_seeded"
         | "view_deleted"
+        | "view_unpublished"
         | "view_updated";
     }
   >
@@ -275,7 +281,28 @@ const realChanges = (changes: readonly RecordChange[]) =>
 
 const undoable = (body: UndoableBody) => ({ body, state: "undoable" }) satisfies Verdict;
 
+const FINAL_REASONS = {
+  plugin_deleted: "A deleted plugin can't be brought back.",
+  record_created: "A created record isn't undone: delete it instead.",
+  record_deleted: "A deleted record can't be brought back.",
+  records_imported:
+    "An import isn't undone as a whole: undo the edits it returned, delete the records it added.",
+  note_added: "A note isn't a change to undo.",
+  records_unseeded: "Seed again to bring test records back.",
+  schema_changed: "A schema change can't be undone.",
+  view_created: "A created view isn't undone: delete it instead.",
+  view_published: "A published link isn't undone: revoke it instead.",
+} as const;
+
+type FinalBody = Extract<ActivityBody, { kind: keyof typeof FINAL_REASONS }>;
+
+const isFinal = (body: ActivityBody): body is FinalBody => Object.hasOwn(FINAL_REASONS, body.kind);
+
 const byKind = (body: ActivityBody) => {
+  if (isFinal(body)) {
+    return refused("final", FINAL_REASONS[body.kind]);
+  }
+
   switch (body.kind) {
     case "record_updated": {
       if (body.cleared === true) {
@@ -294,39 +321,19 @@ const byKind = (body: ActivityBody) => {
 
     case "field_updated":
     case "object_updated":
+    case "view_unpublished":
     case "view_updated": {
       return undoable(body);
     }
 
-    case "record_created": {
-      return refused("final", "A created record isn't undone: delete it instead.");
+    case "records_seeded": {
+      return body.recordIds.length === 0
+        ? refused("no_change", "It added no records: there is nothing to undo.")
+        : undoable(body);
     }
 
-    case "view_created": {
-      return refused("final", "A created view isn't undone: delete it instead.");
-    }
-
-    case "record_deleted": {
-      return refused("final", "A deleted record can't be brought back.");
-    }
-
-    case "note_added": {
-      return refused("final", "A note isn't a change to undo.");
-    }
-
-    case "schema_changed": {
-      return refused("final", "A schema change can't be undone.");
-    }
-
-    case "records_imported": {
-      return refused(
-        "final",
-        "An import isn't undone as a whole: undo the edits it returned, delete the records it added.",
-      );
-    }
-
-    case "plugin_deleted": {
-      return refused("final", "A deleted plugin can't be brought back.");
+    case "sql_executed": {
+      return refused("final", "SQL the console ran can't be undone: run SQL that reverses it.");
     }
 
     default: {
@@ -336,14 +343,24 @@ const byKind = (body: ActivityBody) => {
 };
 
 const undoableByMaker = (body: ActivityBody) =>
-  body.kind === "record_updated" || body.kind === "field_updated" || body.kind === "object_updated";
+  body.kind === "record_updated" ||
+  body.kind === "records_seeded" ||
+  body.kind === "field_updated" ||
+  body.kind === "object_updated";
+
+const personalLayer = (body: ActivityBody) =>
+  body.kind === "layer_updated" && body.audience === "me" && body.target.kind !== "plugin";
 
 const permissionRefusal = (workspace: WorkspaceContext, { body, row }: ParsedRow) => {
+  const own = row.userId === workspace.userId;
+
+  if (personalLayer(body)) {
+    return own ? null : refused("forbidden", "Only the person who made it can undo it.");
+  }
+
   if (!hasScope(workspace, "write")) {
     return refused("forbidden", scopeRefusal(workspace, "write"));
   }
-
-  const own = row.userId === workspace.userId;
 
   if (body.kind === "layer_updated" && body.audience === "me") {
     return own ? null : refused("forbidden", "Only the person who made it can undo it.");
@@ -555,15 +572,20 @@ type RecordUpdateEntry = UndoableEntry & {
   recordId: string;
 };
 
-type ConfigEntry = UndoableEntry & { body: Exclude<UndoableBody, { kind: "record_updated" }> };
+type SeedEntry = UndoableEntry & { body: Extract<UndoableBody, { kind: "records_seeded" }> };
+
+type ConfigEntry = UndoableEntry & {
+  body: Exclude<UndoableBody, { kind: "record_updated" | "records_seeded" }>;
+};
 
 interface UndoPlan {
   config: ConfigEntry[];
   records: RecordUpdateEntry[];
+  seeds: SeedEntry[];
 }
 
 const planOf = (entries: readonly UndoableEntry[]) => {
-  const plan: UndoPlan = { config: [], records: [] };
+  const plan: UndoPlan = { config: [], records: [], seeds: [] };
 
   for (const entry of entries) {
     const { body } = entry;
@@ -578,9 +600,15 @@ const planOf = (entries: readonly UndoableEntry[]) => {
         break;
       }
 
+      case "records_seeded": {
+        plan.seeds.push({ ...entry, body });
+        break;
+      }
+
       case "field_updated":
       case "layer_updated":
       case "object_updated":
+      case "view_unpublished":
       case "view_updated":
       case "view_deleted": {
         plan.config.push({ ...entry, body });
@@ -674,6 +702,14 @@ const undoConfig = async (
       return undoObjectChange(tx, workspace, row.id, row.objectId, body);
     }
 
+    case "view_unpublished": {
+      if (row.objectId === null) {
+        throw notFound("That link's object is gone.");
+      }
+
+      return undoViewUnpublish(tx, workspace, row.id, row.objectId, body);
+    }
+
     default: {
       throw body satisfies never;
     }
@@ -743,6 +779,16 @@ export const undoActivity = async (
 
   if (plan.records.length > 0 && plan.config.length > 0) {
     throw badRequest("Undo record changes and settings changes in separate calls.");
+  }
+
+  const [seed, ...moreSeeds] = plan.seeds;
+
+  if (seed !== undefined) {
+    if (moreSeeds.length > 0 || plan.records.length > 0 || plan.config.length > 0) {
+      throw badRequest("Undo a seed on its own, one at a time.");
+    }
+
+    return { activityIds: await undoSeed(workspace, seed.row, seed.body.recordIds) };
   }
 
   return {

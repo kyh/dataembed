@@ -56,15 +56,17 @@ const ContextChip = ({ context }: { context: PageContext }) => {
 };
 
 interface CopilotComposerProps {
+  /** What the box starts with: a message the copilot was asked, for the person to send. */
+  draft?: string;
   inputRef: Ref<HTMLTextAreaElement>;
   /** With what the page shows as the message is sent: the copilot reads it for that turn. */
   onSend: (message: string, context: JsonObject) => void;
   status: ComposerStatus;
 }
 
-export const CopilotComposer = ({ inputRef, onSend, status }: CopilotComposerProps) => {
+export const CopilotComposer = ({ draft = "", inputRef, onSend, status }: CopilotComposerProps) => {
   const context = usePageContext();
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(draft);
   const off = status.kind === "off";
   const canSend = acceptsSend(status) && value.trim().length > 0;
 

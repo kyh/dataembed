@@ -22,6 +22,7 @@ export const sourceEndpoint = () => endpointOf(sourceDatabaseUrl());
 
 export const sourceConnection = (schema: string, via?: { host: string; port: number }) => ({
   accessMode: "read_write" as const,
+  bridge: null,
   connection: {
     ...sourceEndpoint(),
     ...via,

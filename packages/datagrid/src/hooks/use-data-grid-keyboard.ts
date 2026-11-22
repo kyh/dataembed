@@ -269,7 +269,7 @@ const handleContextMenuKeyDown = <TData extends RowData>(
 
   if (cellElement) {
     const rect = cellElement.getBoundingClientRect();
-    table.openContextMenu({ x: rect.left, y: rect.bottom });
+    table.openContextMenu({ cell: focusedCell, x: rect.left, y: rect.bottom });
   }
 
   return true;

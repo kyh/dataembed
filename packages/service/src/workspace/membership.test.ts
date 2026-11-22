@@ -74,7 +74,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
         .update(members)
         .set({ role: sql`'member,admin'` })
         .where(seat),
-      violatesCheck(checkNameOf(members, "role")),
+      violatesCheck(checkNameOf(members, "roles")),
     );
     await db.update(members).set({ role: "admin" }).where(seat);
 
