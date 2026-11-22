@@ -8,7 +8,7 @@ import react from "ultracite/oxlint/react";
 
 const nextPackages = ["apps/web/**", "packages/service/**"];
 
-const pluginBoundary = {
+const pluginApiBoundary = {
   files: ["plugins/**", "packages/field-types/**"],
   rules: {
     "no-restricted-imports": [
@@ -25,7 +25,8 @@ const pluginBoundary = {
         patterns: [
           {
             group: ["@repo/service", "@repo/service/**", "@repo/db", "@repo/db/**"],
-            message: "Plugins reach the app only through PluginContext (@repo/plugin-sdk/server).",
+            message:
+              "Plugin API code reaches the app only through PluginContext (@repo/plugin-sdk/server).",
           },
           {
             group: [
@@ -39,12 +40,12 @@ const pluginBoundary = {
               "!@repo/plugin-sdk/**",
             ],
             message:
-              "A plugin imports no other plugin, not core's field types and not the composition root.",
+              "Plugin API code imports no plugin, not core's field types and not the composition root.",
           },
           {
             group: ["@/**"],
             message:
-              "Plugin UI uses the host API (useHost, FieldValue, RecordLink…) from @repo/plugin-sdk/app.",
+              "Plugin API UI takes the host's hooks and components (useHost, FieldValue, RecordLink…) from @repo/plugin-sdk/app.",
           },
           { group: ["@orpc/client/**"], message: "Use useHost().orpc." },
           {
@@ -68,7 +69,7 @@ export default defineConfig({
   jsPlugins: [...landmines.jsPlugins, "./packages/lint/src/index.ts"],
   options: { denyWarnings: true, reportUnusedDisableDirectives: "error" },
   overrides: [
-    pluginBoundary,
+    pluginApiBoundary,
     eveToolSlots,
     { files: nextPackages, plugins: next.plugins, rules: next.rules },
   ],
