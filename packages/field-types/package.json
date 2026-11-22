@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./field-types": "./src/field-types.ts",
+    ".": "./src/index.ts",
     "./values": "./src/values.ts",
     "./bindings": "./src/app/bindings.tsx"
   },
