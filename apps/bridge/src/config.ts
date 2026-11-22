@@ -5,8 +5,7 @@ import path from "node:path";
 import { bridgeTargetSchema } from "@repo/contract/bridge/bridge-schema";
 import { z } from "zod";
 
-export const pairingSchema = z.object({
-  /** Vercel's protection bypass for a protected preview deployment, sent with every request. */
+const pairingSchema = z.object({
   bypass: z.string().nullable().default(null),
   bridge: z.object({ id: z.string(), name: z.string(), target: bridgeTargetSchema }),
   token: z.string(),

@@ -18,8 +18,7 @@ export const bridgeTargetSchema = z.object({
 
 export type BridgeTarget = z.infer<typeof bridgeTargetSchema>;
 
-/** A bridge's credential and pairing, as one state. */
-export const bridgeStatusSchema = z.discriminatedUnion("state", [
+const bridgeStatusSchema = z.discriminatedUnion("state", [
   z.object({ expiresAt: z.string(), state: z.literal("pairing") }),
   z.object({ state: z.literal("expired") }),
   z.object({ lastSeenAt: z.string(), state: z.literal("online") }),
@@ -52,8 +51,7 @@ export const sourceBridgeSchema = z.object({
 
 export type SourceBridge = z.infer<typeof sourceBridgeSchema>;
 
-export const pairingSchema = z.object({
-  /** One use, until `expiresAt`: `pnpm bridge pair <code> --url <app>` on the bridge's computer. */
+const pairingSchema = z.object({
   code: z.string(),
   expiresAt: z.string(),
 });

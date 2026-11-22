@@ -138,26 +138,65 @@ const ChoiceGroup = <T extends string>({
   </FieldSet>
 );
 
-const NO_BRIDGES: Bridge[] = [];
+const BridgeChoice = ({
+  disabled,
+  error,
+  onChoose,
+  value,
+}: {
+  disabled: boolean;
+  error: string | null;
+  onChoose: (bridge: Bridge) => void;
+  value: string;
+}) => {
+  const { orpc, slug } = useHost();
+  const listed = useQuery(orpc.bridges.list.queryOptions({ input: { workspace: slug } }));
+  const bridges = listed.data?.bridges ?? [];
+
+  return (
+    <Field>
+      <FieldLabel htmlFor="connection-bridge">Bridge</FieldLabel>
+      <ItemSelect
+        id="connection-bridge"
+        className="w-full"
+        disabled={disabled || bridges.length === 0}
+        items={bridges.map((bridge) => ({
+          label: `${bridge.name} — ${bridge.target.host}:${bridge.target.port} (${BRIDGE_LABELS[bridge.status.state]})`,
+          value: bridge.id,
+        }))}
+        placeholder={bridges.length === 0 ? "No bridge yet" : "Choose a bridge…"}
+        value={value === "" ? null : value}
+        onValueChange={(id) => {
+          const chosen = bridges.find((bridge) => bridge.id === id);
+
+          if (chosen) {
+            onChoose(chosen);
+          }
+        }}
+      />
+      <FieldDescription>
+        {bridges.length === 0
+          ? "Pair one first, under Bridges in Settings → Data sources: its host and port are fixed when it's made."
+          : "Its host and port are the ones its computer reaches: the bridge connects there and nowhere else."}
+      </FieldDescription>
+      {error === null ? null : <FieldError>{error}</FieldError>}
+    </Field>
+  );
+};
 
 const ConnectionFields = withForm({
   defaultValues: EMPTY_CONNECTION,
   props: {
-    bridges: NO_BRIDGES,
     disabled: false,
     secretsSet: false,
   },
-  render: ({ bridges, disabled, form, secretsSet }) => {
+  render: ({ disabled, form, secretsSet }) => {
     const textProps = { autoComplete: "off", disabled, spellCheck: false };
 
-    const choose = (id: string) => {
-      const chosen = bridges.find((bridge) => bridge.id === id);
-      form.setFieldValue("bridge", id);
-
-      if (chosen) {
-        form.setFieldValue("host", chosen.target.host);
-        form.setFieldValue("port", String(chosen.target.port));
-      }
+    const choose = (chosen: Bridge) => {
+      form.setFieldValue("bridge", chosen.id);
+      form.setFieldValue("host", chosen.target.host);
+      form.setFieldValue("port", String(chosen.target.port));
     };
 
     return (
@@ -181,29 +220,14 @@ const ConnectionFields = withForm({
             bridged ? (
               <form.Field name="bridge">
                 {(field) => (
-                  <Field>
-                    <FieldLabel htmlFor="connection-bridge">Bridge</FieldLabel>
-                    <ItemSelect
-                      id="connection-bridge"
-                      className="w-full"
-                      disabled={disabled || bridges.length === 0}
-                      items={bridges.map((bridge) => ({
-                        label: `${bridge.name} — ${bridge.target.host}:${bridge.target.port} (${BRIDGE_LABELS[bridge.status.state]})`,
-                        value: bridge.id,
-                      }))}
-                      placeholder={bridges.length === 0 ? "No bridge yet" : "Choose a bridge…"}
-                      value={field.state.value === "" ? null : field.state.value}
-                      onValueChange={choose}
-                    />
-                    <FieldDescription>
-                      {bridges.length === 0
-                        ? "Pair one first, under Bridges in Settings → Data sources: its host and port are fixed when it's made."
-                        : "Its host and port are the ones its computer reaches: the bridge connects there and nowhere else."}
-                    </FieldDescription>
-                    {field.state.meta.errors.length > 0 ? (
-                      <FieldError>{String(field.state.meta.errors[0])}</FieldError>
-                    ) : null}
-                  </Field>
+                  <BridgeChoice
+                    disabled={disabled}
+                    error={
+                      field.state.meta.errors.length > 0 ? String(field.state.meta.errors[0]) : null
+                    }
+                    value={field.state.value}
+                    onChoose={choose}
+                  />
                 )}
               </form.Field>
             ) : null
@@ -335,7 +359,6 @@ const NO_OUTCOME: Outcome = { kind: "none" };
 export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
   const { orpc, slug } = useHost();
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
-  const bridges = useQuery(orpc.bridges.list.queryOptions({ input: { workspace: slug } }));
 
   const inForm = {
     meta: { errorToast: false },
@@ -471,7 +494,6 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
       <div className="-mx-6 min-h-0 overflow-y-auto px-6">
         <ConnectionFields
           form={form}
-          bridges={bridges.data?.bridges ?? NO_BRIDGES}
           disabled={busy}
           secretsSet={
             source?.secretsSet === true && source.health.state !== "credentials_unreadable"

@@ -6,7 +6,7 @@
  */
 export const FRAME_KINDS = ["data", "open", "close"] as const;
 
-export type FrameKind = (typeof FRAME_KINDS)[number];
+type FrameKind = (typeof FRAME_KINDS)[number];
 
 export interface Frame {
   kind: FrameKind;

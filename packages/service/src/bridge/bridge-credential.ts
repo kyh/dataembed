@@ -15,8 +15,7 @@ import type { BridgeRow } from "./bridge-status";
 
 const PAIRING_TTL_MS = 15 * 60_000;
 
-/** Its seed is never stored: only this hash, as an API key's. */
-export const secretHash = (secret: string) => createHash("sha256").update(secret).digest("hex");
+const secretHash = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
 export const mintPairing = (now = new Date()) => {
   const code = Array.from(

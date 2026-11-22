@@ -122,8 +122,8 @@ export const bridge = pgTable.withRLS(
 );
 
 /**
- * Bytes on their way through a bridge: deleted by the read that takes them, and pruned within
- * minutes otherwise, so never a store of what they carry. Not UNLOGGED: drizzle-kit can't declare it.
+ * Bytes on their way through a bridge: deleted by the read that takes them, an untaken one pruned
+ * (`relay.ts`), so never a store of what they carry. Not UNLOGGED: drizzle-kit can't declare it.
  */
 export const bridgeFrame = pgTable.withRLS(
   "bridge_frame",

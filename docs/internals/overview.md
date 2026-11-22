@@ -63,6 +63,9 @@ fails when a second push would change anything.
 - `object`, `attribute`: a table and its columns, with keys, capabilities, `drift`, `is_hidden`,
   a field `type` and `config`.
 - `view` (a name and a place) and `layer` (everything layered).
+- `bridge` (a computer that relays sources: its target, the hash of its pairing code or of its
+  credential, one state at a time, and its last poll) and `bridge_frame` (bytes in transit, deleted
+  as read; not UNLOGGED, which drizzle-kit can't declare); `data_source.bridge_id` names a source's.
 - `activity`; `agent_session`, `thread_event` (a thread's history), `pending_approval` and
   `approval_allowance`; `plugin_installation` (on or off, and settings); `ai_settings` (the
   workspace's model, null for the deployment's default); `api_key_issuer` (a key's scope, creator
@@ -110,6 +113,7 @@ procedure is missing or mistyped. Each feature is a `<feature>-schema.ts` and a
 | `/api/mcp`    | MCP, stateless            | API key, OAuth `deo_…`              |
 | `/eve/v1`     | eve, for the app alone    | a token minted per call             |
 | `/api/cron/*` | Vercel Cron               | the `CRON_SECRET` bearer            |
+| `/api/bridge` | a bridge's poll and posts | a bridge credential `deb_…`         |
 
 Those a browser can call refuse another origin (`apps/web/src/orpc/http.ts`). `createORPCContext`
 (`orpc-context.ts`) resolves the credential once into a `RequestPrincipal`: anonymous, session,
@@ -160,6 +164,16 @@ a `writer`, `sql` and `applySchema`:
   rolled back (the source's role is the real limit); `ddl.ts` compiles schema changes from closed
   type lists; `introspect.ts` reads the catalogs; `errors.ts` and `driver-error.ts` keep every
   message safe.
+
+**Bridges** (`packages/service/src/bridge`) reach a database only one computer reaches. A bridged
+source's pool connects through `bridge-socket.ts`: a Duplex whose writes become `bridge_frame` rows
+(with NOTIFY) and whose reads are frames taken as they're notified (`relay-listener.ts`, LISTEN
+on the direct URL, since a transaction pooler can't hold one). The bridge's computer streams its
+frames from `/api/bridge/poll` and posts answers to `/api/bridge/frames` (`bridge-endpoints.ts`),
+one sequence per tunnel and direction (`@repo/contract/bridge/bridge-frames.ts`). The host is
+never resolved here; the pool refuses at once while `bridge-status.ts` doesn't read the bridge as
+online, as a precondition (`bridge-offline`), and keeps bridged connections a minute idle. Its
+clients are `apps/bridge` (`pnpm bridge`) and the Mac app (`src/bridge.rs`).
 
 `data-source/data-sources.ts` connects (test, seal the credentials, sync) and changes a connection, access
 mode included, only through the irreversible `dataSources.updateConnection`.
@@ -410,11 +424,15 @@ release. Paths here are in `apps/desktop/src-tauri`.
 - **The session.** The app signs in like a browser: the better-auth cookie and the site's storage
   sit in its own WebKit store, apart from any browser's. To the server it is a session like any tab,
   on `/api/orpc` with the cookie.
-- **The bridge.** The web app reaches the shell only through `apps/web/src/lib/desktop-bridge.ts`,
-  inert outside it: the commands `update_state`, `check_for_updates`, `download_update` and
-  `install_update`, and the events `update-state` and `menu-action` (Settings…, ⌘, sends
-  `open-settings`, which opens the workspace's settings from inside one). The bridge parses every
-  frame with zod against `UpdateState` (`src/updater.rs`). `capabilities/web-app.json` grants
+- **The desktop bridge.** The web app reaches the shell only through
+  `apps/web/src/lib/desktop-bridge.ts`, inert outside it: the commands `update_state`,
+  `check_for_updates`, `download_update`, `install_update`, `bridge_state`, `pair_bridge` and
+  `unpair_bridge`, and the events `update-state`, `bridge-state` and `menu-action` (Settings…, ⌘,
+  sends `open-settings`, which opens the workspace's settings from inside one; Bridge… sends
+  `open-bridges`). It parses every frame with zod against `UpdateState` (`src/updater.rs`) and
+  `BridgeState` (`src/bridge.rs`, which runs a data-source bridge while the app is open, its
+  credential in a 0600 file in the app's data folder). A page asking an older shell for the
+  bridge finds the command missing and says so. `capabilities/web-app.json` grants
   exactly those, and only to the app URL, so a sign-in provider's page gets no IPC; every command is
   named in `build.rs`, and `removeUnusedCommands` drops the rest from the binary. Neither compiler
   sees the other side's strings, so `desktop-bridge.test.ts` reads the Rust and the capability as

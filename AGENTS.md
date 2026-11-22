@@ -79,7 +79,7 @@ calling work done, walk this list and say which entries applied.
   is refused in place, and reaches the browser (or Mail) only as a new-window request, so an
   off-site link opens in a new tab. The web app reaches the shell only through
   `apps/web/src/lib/desktop-bridge.ts`, whose zod schema mirrors `UpdateState` in `updater.rs`,
-  with the `menu-action` and `update-state` events and four commands. Change both sides together,
+  with the `menu-action`, `update-state` and `bridge-state` events and seven commands. Change both sides together,
   and never drop a shape a copy still installed speaks.
 - **Docs.** User docs in `apps/web/content/docs` (bump `modified`), and whatever here or in
   `docs/` the change makes untrue.
@@ -176,7 +176,8 @@ apps/web/agent/          the eve agent: model, instructions, channel, hooks, too
 apps/web/src/components/ what more than one route uses; a route's own pieces sit in its _components
 apps/web/src/plugins/    the plugin host, the in-app views, workspace plugins (ui-spec, frame)
 apps/web/scripts/        runtime-checks · mcp-e2e · agent-smoke
-apps/desktop/            the Mac app: a Tauri 2 shell in Rust (window, navigation, menu, updater)
+apps/desktop/            the Mac app: a Tauri 2 shell in Rust (window, navigation, menu, updater, bridge)
+apps/bridge/             the command-line bridge (`pnpm bridge`): relays a database only its computer reaches
 packages/contract/       the oRPC contract: schemas, access meta, the agent catalog, layers, layouts
 packages/service/        implements it: a folder per contract domain, its router beside its code; crm/ shared, postgres/ the customer database
 packages/db/             Drizzle schema and client, local Supabase config

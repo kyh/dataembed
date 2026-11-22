@@ -23,9 +23,8 @@ import { parseSdmStatus } from "./sdm";
 const run = promisify(execFile);
 const COMMAND_TIMEOUT_MS = 10_000;
 
-export interface Looked {
+interface Looked {
   found: Found[];
-  /** Where it looked, and what it found there or why nothing. */
   places: { place: string; result: string }[];
 }
 
