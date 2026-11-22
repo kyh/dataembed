@@ -56,9 +56,13 @@ export const newOptionColor = (index: number) =>
   (NEW_OPTION_COLORS[index % NEW_OPTION_COLORS.length] ?? "gray") satisfies SelectOptionColor;
 
 const selectOptionSchema = z.object({
-  color: selectOptionColorSchema.default("gray"),
-  label: z.string().trim().min(1).max(80),
-  value: z.string().min(1).max(200),
+  color: selectOptionColorSchema.default("gray").describe("The option's badge color"),
+  label: z.string().trim().min(1).max(80).describe("The option's name as people see it"),
+  value: z
+    .string()
+    .min(1)
+    .max(200)
+    .describe("What a record stores for it, and what filters and writes name, e.g. won"),
 });
 
 export type SelectOption = z.infer<typeof selectOptionSchema>;
@@ -102,10 +106,26 @@ export const aiFillConfigSchema = z.object({
 export const SELECT_OPTIONS_MAX = 200;
 
 const attributeConfigParts = {
-  ai: aiFillConfigSchema.optional(),
-  currency: currencyCodeSchema.optional(),
-  max: z.number(RATING_MAX).int(RATING_MAX).min(1, RATING_MAX).max(10, RATING_MAX).optional(),
-  options: z.array(selectOptionSchema).max(SELECT_OPTIONS_MAX).optional(),
+  ai: aiFillConfigSchema
+    .optional()
+    .describe("AI fill: the prompt kept on the field for its next fill to reuse"),
+  currency: currencyCodeSchema
+    .optional()
+    .describe("A currency field's three-letter ISO 4217 code, e.g. EUR (default USD)"),
+  max: z
+    .number(RATING_MAX)
+    .int(RATING_MAX)
+    .min(1, RATING_MAX)
+    .max(10, RATING_MAX)
+    .optional()
+    .describe("A rating field's highest rating, 1 to 10 (default 5)"),
+  options: z
+    .array(selectOptionSchema)
+    .max(SELECT_OPTIONS_MAX)
+    .optional()
+    .describe(
+      "A select or multi_select field's options in order, values unique; a list replaces the whole list",
+    ),
 };
 
 /** One flat object of optional parts keeps it a closed type at the boundary. */
@@ -121,7 +141,8 @@ export const attributeConfigInputSchema = z.object({
   ...attributeConfigParts,
   reference: z
     .object({ targetObject: objectRefSchema.describe("The object the reference points at") })
-    .optional(),
+    .optional()
+    .describe("A record_reference field's target"),
 });
 
 export type AttributeConfigInput = z.infer<typeof attributeConfigInputSchema>;

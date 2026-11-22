@@ -225,7 +225,11 @@ export const workspacePluginManifestInput = z.object({
   ),
 });
 
-export const workspacePluginRefInput = z.object({ pluginId: workspacePluginIdSchema });
+export const workspacePluginRefInput = z.object({
+  pluginId: workspacePluginIdSchema.describe(
+    "A workspace plugin's id (ws-…), as plugins_list or plugins_create gives it",
+  ),
+});
 
 interface CheckedPanel {
   body:

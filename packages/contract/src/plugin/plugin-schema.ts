@@ -18,29 +18,46 @@ const actionTargetSchema = z
   .object({
     attributeId: attributeRefSchema.optional(),
     object: objectRefSchema.optional(),
-    recordIds: z.array(recordIdSchema).max(MAX_RECORDS_PER_WRITE).optional(),
+    recordIds: z
+      .array(recordIdSchema)
+      .max(MAX_RECORDS_PER_WRITE)
+      .optional()
+      .describe("A records action's records, in target.object"),
   })
   .describe("Fields by the action's target kind; leave out those it doesn't take");
 
 export type ActionTarget = z.infer<typeof actionTargetSchema>;
 
+const bundledPluginId = pluginIdSchema.describe(
+  "A bundled plugin's id, as plugins_list gives it, e.g. ai-enrich",
+);
+
 export const runActionInput = z.object({
-  actionId: z.string().min(1).max(80),
+  actionId: z.string().min(1).max(80).describe("The action's id, as plugins_list_actions gives it"),
   input: jsonObjectSchema.default({}).describe("The action's input, matching its JSON Schema"),
-  pluginId: pluginIdSchema,
+  pluginId: pluginIdSchema.describe(
+    "The id of the plugin offering the action, as plugins_list_actions gives it",
+  ),
   target: actionTargetSchema.default({}),
 });
 
 export type RunActionInput = z.infer<typeof runActionInput>;
 
 export const pluginRefInput = z.object({
-  pluginId: z.union([pluginIdSchema, workspacePluginIdSchema]),
+  pluginId: z
+    .union([pluginIdSchema, workspacePluginIdSchema])
+    .describe(
+      "A plugin's id, as plugins_list gives it: a bundled one's, or a workspace one's (ws-…)",
+    ),
 });
 
-export const setPluginEnabledInput = z.object({ enabled: z.boolean(), pluginId: pluginIdSchema });
+export const setPluginEnabledInput = z.object({
+  enabled: z.boolean().describe("true turns the plugin on for the workspace, false off"),
+  pluginId: bundledPluginId,
+});
 
 export const updatePluginSettingsInput = z.object({
-  pluginId: pluginIdSchema,
+  pluginId: bundledPluginId,
   settings: jsonObjectSchema.describe("Setting key → value; null resets a setting to its default"),
 });
 

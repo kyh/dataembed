@@ -75,14 +75,25 @@ export const testConnectionInput = z.object({
 export type TestConnectionInput = z.infer<typeof testConnectionInput>;
 
 export const createDataSourceInput = testConnectionInput.extend({
-  name: z.string().trim().min(1, "Name is required").max(80),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Name is required")
+    .max(80)
+    .describe("What the workspace calls the data source, e.g. Production"),
 });
 
 export type CreateDataSourceInput = z.infer<typeof createDataSourceInput>;
 
 export const updateDataSourceInput = z.object({
   dataSource: dataSourceRefSchema,
-  name: z.string().trim().min(1).max(80).optional(),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .optional()
+    .describe("A new name for the data source; omit to keep it"),
   schemas: schemasSchema.optional(),
 });
 
@@ -99,7 +110,9 @@ export const updateConnectionInput = updateDataSourceInput.extend({
     .describe(
       "read_write lets dataembed create, edit and delete rows in this database; schema_write also lets it change the schema",
     ),
-  connection: connectionInput,
+  connection: connectionInput.describe(
+    "The connection to use from now on, password included even when it is unchanged",
+  ),
 });
 
 export type UpdateConnectionInput = z.infer<typeof updateConnectionInput>;

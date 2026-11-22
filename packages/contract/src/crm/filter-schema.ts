@@ -193,7 +193,9 @@ const conditionProblem = ({ attributeId, operator, value }: ParsedCondition) => 
 export const filterConditionSchema = z
   .object({
     attributeId: attributeRefSchema,
-    operator: filterOperatorSchema,
+    operator: filterOperatorSchema.describe(
+      "How the field compares with value; iLike is contains, ignoring case. workspace_describe lists the ones each field takes",
+    ),
     value: filterValueSchema
       .default("")
       .describe(
@@ -210,7 +212,9 @@ export const filterConditionSchema = z
 
 export type FilterCondition = z.infer<typeof filterConditionSchema>;
 
-export const filterJoinSchema = z.enum(["and", "or"]);
+export const filterJoinSchema = z
+  .enum(["and", "or"])
+  .describe("and: a record matches every condition; or: any one of them");
 
 export type FilterJoin = z.infer<typeof filterJoinSchema>;
 
@@ -221,7 +225,8 @@ export const filterGroupOf = (attributeId: z.ZodString) =>
   z.object({
     conditions: z
       .array(filterConditionSchema.safeExtend({ attributeId }))
-      .max(MAX_FILTER_CONDITIONS),
+      .max(MAX_FILTER_CONDITIONS)
+      .describe("Conditions on the object's fields; none matches every record"),
     join: filterJoinSchema.default("and"),
   });
 
@@ -235,7 +240,9 @@ export const activeFilterGroup = (group: FilterGroup) => ({
   join: group.join,
 });
 
-export const sortDirectionSchema = z.enum(["asc", "desc"]);
+export const sortDirectionSchema = z
+  .enum(["asc", "desc"])
+  .describe("asc: smallest, earliest or A first; desc: the reverse");
 
 export type SortDirection = z.infer<typeof sortDirectionSchema>;
 

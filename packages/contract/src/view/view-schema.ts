@@ -25,16 +25,29 @@ export const MAX_VIEW_COLUMN_WIDTH = 1200;
 
 const viewColumnSchema = z.object({
   attributeId: attributeRefSchema,
-  hidden: z.boolean().default(false),
-  pinned: z.enum(["left", "right"]).optional(),
-  width: z.number().int().min(MIN_VIEW_COLUMN_WIDTH).max(MAX_VIEW_COLUMN_WIDTH).optional(),
+  hidden: z.boolean().default(false).describe("true hides the column"),
+  pinned: z
+    .enum(["left", "right"])
+    .optional()
+    .describe("Keeps the column at the left or right edge while scrolling; omit for none"),
+  width: z
+    .number()
+    .int()
+    .min(MIN_VIEW_COLUMN_WIDTH)
+    .max(MAX_VIEW_COLUMN_WIDTH)
+    .optional()
+    .describe("Width in pixels; omit for the default"),
 });
 
 export type ViewColumn = z.infer<typeof viewColumnSchema>;
 
-export const rowHeightSchema = z.enum(["short", "medium", "tall", "extra-tall"]);
+export const rowHeightSchema = z
+  .enum(["short", "medium", "tall", "extra-tall"])
+  .describe("How tall each row is (a new view's: short)");
 
 export type RowHeight = z.infer<typeof rowHeightSchema>;
+
+const COLUMNS_HELP = "Columns in order, each field once; a field not listed shows after them";
 
 const viewColumnsOf = (attributeId: z.ZodString) =>
   z
@@ -43,7 +56,12 @@ const viewColumnsOf = (attributeId: z.ZodString) =>
     .refine(
       (columns) => new Set(columns.map((column) => column.attributeId)).size === columns.length,
       "Each field can appear in a view once",
-    );
+    )
+    .describe(COLUMNS_HELP);
+
+const FILTER_HELP = "Which records the view shows";
+
+const SORTS_HELP = "How the view orders its records, the first sort deciding first";
 
 export const TABLE_VIEW_TYPE = "table";
 
@@ -54,15 +72,17 @@ const viewTypeIdSchema = typeIdSchema.describe(
 const viewSharedConfigOf = (attributeId: z.ZodString) =>
   z.object({
     columns: viewColumnsOf(attributeId).default([]),
-    filter: filterGroupOf(attributeId).default(
-      () =>
-        ({
-          conditions: [],
-          join: "and",
-        }) satisfies FilterGroup,
-    ),
+    filter: filterGroupOf(attributeId)
+      .default(
+        () =>
+          ({
+            conditions: [],
+            join: "and",
+          }) satisfies FilterGroup,
+      )
+      .describe(FILTER_HELP),
     rowHeight: rowHeightSchema.default("short"),
-    sorts: sortListOf(attributeId).default([]),
+    sorts: sortListOf(attributeId).default([]).describe(SORTS_HELP),
   });
 
 /** Stored with field ids; fields `columns` doesn't list render after it, visible. */
@@ -84,15 +104,18 @@ export type ViewConfig = z.infer<typeof viewConfigSchema>;
  * the conditions.
  */
 export const viewConfigPatchSchema = z.object({
-  columns: viewColumnsOf(attributeRefSchema).optional(),
+  columns: viewColumnsOf(attributeRefSchema)
+    .optional()
+    .describe(`${COLUMNS_HELP}. Replaces the whole list`),
   filter: z
     .object({
       conditions: filterGroupSchema.shape.conditions.optional(),
       join: filterJoinSchema.optional(),
     })
-    .optional(),
+    .optional()
+    .describe(`${FILTER_HELP}: conditions given replace the current ones; join alone keeps them`),
   rowHeight: rowHeightSchema.optional(),
-  sorts: sortListSchema.optional(),
+  sorts: sortListSchema.optional().describe(`${SORTS_HELP}. Replaces the current sorts`),
 });
 
 export const emptyViewConfig = () => viewConfigSchema.parse({});
@@ -203,7 +226,7 @@ export const createViewInput = z.object({
   config: viewSharedConfigOf(attributeRefSchema)
     .optional()
     .describe("Columns, filter, sorts and row height, fields by slug; missing parts start empty"),
-  name: z.string().trim().min(1).max(80),
+  name: z.string().trim().min(1).max(80).describe("The view's name"),
   object: objectRefSchema,
   options: jsonObjectSchema
     .optional()

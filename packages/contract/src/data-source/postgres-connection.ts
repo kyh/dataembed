@@ -36,22 +36,29 @@ export const postgresConnection = z.object({
     .describe(
       "PEM CA certificate(s) the server's chain must lead to; when set, only these are trusted",
     ),
-  database: identifierSchema,
-  host: hostSchema,
-  port: z.number().int().min(1).max(65_535).default(5432),
+  database: identifierSchema.describe("The database's name on the server, e.g. postgres"),
+  host: hostSchema.describe(
+    "The server's host name or IP address, without scheme or port, e.g. db.example.com",
+  ),
+  port: z.number().int().min(1).max(65_535).default(5432).describe("The server's TCP port"),
   sslMode: z
     .enum(POSTGRES_SSL_MODES, {
       error: "sslMode is verify-full (add ca for a private CA) or disable (development only)",
     })
-    .default("verify-full"),
-  username: identifierSchema,
+    .default("verify-full")
+    .describe(
+      "verify-full: TLS, checking the server's certificate and host name; disable: no TLS, refused in production",
+    ),
+  username: identifierSchema.describe("The database user to connect as"),
 });
 
 export type PostgresConnection = z.output<typeof postgresConnection>;
 
 export const postgresCredentials = z.object({ password: passwordSchema });
 
-export const connectionInput = postgresConnection.extend(postgresCredentials.shape);
+export const connectionInput = postgresConnection
+  .extend(postgresCredentials.shape)
+  .describe("Where the Postgres server is and the user to connect as, password included");
 
 export type ConnectionInput = z.output<typeof connectionInput>;
 
