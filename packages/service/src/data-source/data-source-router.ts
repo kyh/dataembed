@@ -4,6 +4,7 @@ import {
   deleteDataSource,
   getDataSource,
   listDataSources,
+  routeOfDetails,
   syncDataSourceRef,
   testDataSource,
   updateConnection,
@@ -46,7 +47,7 @@ export const dataSourcesRouter = {
   testConnection: dataSources.testConnection.handler(async ({ context, input }) => {
     await takeConnectionAttempt(context.workspace);
 
-    return await testConnectionDetails(input);
+    return await testConnectionDetails(input, await routeOfDetails(context.workspace, input));
   }),
   update: dataSources.update.handler(({ context, input }) =>
     updateDataSource(context.workspace, input),

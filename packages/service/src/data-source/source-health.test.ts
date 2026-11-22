@@ -29,6 +29,7 @@ const minutesBefore = (minutes: number) => new Date(NOW.getTime() - minutes * 60
 const rowOf = (overrides: Partial<DataSourceRow> = {}) =>
   ({
     accessMode: "read_write",
+    bridgeId: null,
     checkedAt: BORN,
     connection: {},
     connectionError: null,

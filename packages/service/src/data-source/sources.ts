@@ -7,6 +7,7 @@ import {
 import { ORPCError } from "@orpc/server";
 
 import { scheduleBackground } from "../background";
+import { bridgeFor, bridgeRoute } from "../bridge/bridges";
 import { openSecret, sealSecret, SecretBoxError } from "../crypto/secret-box";
 import {
   createExternalSource,
@@ -52,10 +53,16 @@ export const openSource = async (row: DataSourceRow) => {
 
   const { password = "" } = postgresCredentials.partial().parse(credentials);
 
+  const bridge =
+    row.bridgeId === null
+      ? null
+      : bridgeRoute(await bridgeFor(row.organizationId, row.bridgeId), `${row.name}'s bridge`);
+
   return createExternalSource(
     externalConnectionOf(connectionOfStored(row.connection), password, {
       ...poolOf(row),
       accessMode: row.accessMode,
+      bridge,
       cacheKey: cacheKeyOf(row),
     }),
   );

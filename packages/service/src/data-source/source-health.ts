@@ -1,3 +1,4 @@
+import type { SourceBridge } from "@repo/contract/bridge/bridge-schema";
 import type {
   SourceHealth,
   TestConnectionResult,
@@ -7,6 +8,7 @@ import { db } from "@repo/db/drizzle-client";
 import { dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
+import { bridgeRefusalOf } from "../bridge/bridge-status";
 import type { DbExecutor } from "../crm/db-executor";
 import type { DataSourceRow } from "../crm/dto";
 import { toClientError } from "../crm/errors";
@@ -226,4 +228,18 @@ export const healthOf = async (row: DataSourceRow, now = new Date()) => {
   }
 
   return { state: "ok" } satisfies SourceHealth;
+};
+
+/** A bridged source's health: its bridge's refusal comes before what was last recorded of it. */
+export const sourceHealthOf = async (
+  row: DataSourceRow,
+  bridge: SourceBridge | null,
+  now = new Date(),
+) => {
+  const recorded = await healthOf(row, now);
+  const refusal = bridge === null ? null : bridgeRefusalOf(`${row.name}'s bridge`, bridge.status);
+
+  return recorded.state === "credentials_unreadable" || refusal === null
+    ? recorded
+    : ({ message: refusal, state: "bridge_offline" } satisfies SourceHealth);
 };

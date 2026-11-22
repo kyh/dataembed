@@ -3,13 +3,20 @@ import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connec
 import { LRUCache } from "lru-cache";
 import postgres from "postgres";
 
+import type { BridgeRoute } from "../bridge/bridge-socket";
+import { assertBridgeOnline, openBridgeSocket } from "../bridge/bridge-socket";
 import { assertBetween, connectionKindOf, validationError } from "./errors";
 import type { HostTrust, ResolvedHost } from "./connect";
-import { resolveHost, tlsOptionsFor } from "./connect";
+import { bridgedHost, resolveHost, tlsOptionsFor } from "./connect";
 import { DEADLINE_GRACE_MS } from "./limits";
 
 export interface ExternalConnection {
   accessMode: AccessMode;
+  /**
+   * The bridge that reaches the host from its own computer, which resolves it there: then `trust`
+   * isn't consulted, and the host is never resolved or checked here.
+   */
+  bridge: BridgeRoute | null;
   ca: string | null;
   cacheKey: string;
   database: string;
@@ -30,6 +37,7 @@ const MAX_POOL_CONNECTIONS = 10;
 const CONNECT_TIMEOUT_S = 8;
 const SIDE_CONNECT_TIMEOUT_S = 2;
 const IDLE_TIMEOUT_S = 10;
+const BRIDGED_IDLE_TIMEOUT_S = 60;
 const MAX_LIFETIME_S = 300;
 const KEEP_ALIVE_S = 60;
 const CLOSE_TIMEOUT_S = 2;
@@ -58,6 +66,7 @@ const createExternalSql = (
 ) => {
   assertBetween(connection.port, 1, 65_535, "Port");
   const side = sizing === "side";
+  const { bridge } = connection;
 
   const options: postgres.Options<Record<string, never>> = {
     backoff: reconnectBackoff,
@@ -66,7 +75,7 @@ const createExternalSql = (
     database: requireText(connection.database, "Database"),
     debug: false,
     fetch_types: false,
-    idle_timeout: IDLE_TIMEOUT_S,
+    idle_timeout: bridge === null ? IDLE_TIMEOUT_S : BRIDGED_IDLE_TIMEOUT_S,
     keep_alive: KEEP_ALIVE_S,
     max: side
       ? 1
@@ -77,7 +86,12 @@ const createExternalSql = (
     pass: connection.password,
     prepare: false,
     publications: "alltables",
-    ssl: tlsOptionsFor(connection.sslMode, target, connection.ca, connection.trust),
+    ssl: tlsOptionsFor(
+      connection.sslMode,
+      target,
+      connection.ca,
+      bridge === null ? connection.trust : "bridge",
+    ),
     user: requireText(connection.username, "User"),
   };
 
@@ -87,6 +101,7 @@ const createExternalSql = (
       max_pipeline: 100,
       port: [connection.port],
       sslnegotiation: null,
+      socket: bridge === null ? undefined : () => openBridgeSocket(bridge),
     }),
   );
 };
@@ -122,8 +137,10 @@ const removeEntry = (cacheKey: string, entry: PoolEntry, timeout = entry.drainS)
   return endEntry(entry, timeout);
 };
 
-const resolveTarget = (connection: ExternalConnection) =>
-  resolveHost(connection, { trust: connection.trust });
+const resolveTarget = async (connection: ExternalConnection) =>
+  connection.bridge === null
+    ? await resolveHost(connection, { trust: connection.trust })
+    : bridgedHost(connection.host);
 
 const openPool = async (connection: ExternalConnection) => {
   const target = await resolveTarget(connection);
@@ -175,9 +192,10 @@ const revalidate = async (connection: ExternalConnection, entry: PoolEntry) => {
 };
 
 export const getExternalPool = async (connection: ExternalConnection) => {
+  await assertBridgeOnline(connection.bridge);
   const cached = pools.get(connection.cacheKey);
 
-  if (cached && Date.now() - cached.checkedAt > RESOLVE_TTL_MS) {
+  if (cached && connection.bridge === null && Date.now() - cached.checkedAt > RESOLVE_TTL_MS) {
     void revalidate(connection, cached);
   }
 
@@ -219,6 +237,7 @@ export const withSideConnection = async <T>(
   connection: ExternalConnection,
   work: (sql: DataSourceSql) => Promise<T>,
 ) => {
+  await assertBridgeOnline(connection.bridge);
   const sql = createExternalSql(connection, await sideAddressOf(connection), "side");
 
   try {

@@ -69,6 +69,7 @@ export const CONNECTION_ERROR_MESSAGES: Record<ConnectionErrorKind, string> = {
   auth: "Authentication failed. Check the user name and password.",
   blocked_host:
     "This host resolves to a private or reserved network address, which data sources may not use.",
+  bridge_offline: "Its bridge is offline. Start it on its computer.",
   database_not_found: "The database does not exist on this server.",
   permission:
     "This user isn't allowed to connect to this database: grant it CONNECT on the database.",

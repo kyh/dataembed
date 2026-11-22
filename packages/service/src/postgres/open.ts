@@ -6,6 +6,7 @@ import type {
   PostgresConnection,
 } from "@repo/contract/data-source/postgres-connection";
 
+import type { BridgeRoute } from "../bridge/bridge-socket";
 import { env } from "../env";
 import { validationError } from "./errors";
 import type { HostTrust } from "./connect";
@@ -79,7 +80,7 @@ const assertReadableCa = (ca: string | null) => {
 export const externalConnectionOf = (
   settings: PostgresConnection,
   password: string,
-  rest: Pick<ExternalConnection, "accessMode" | "cacheKey" | "maxConnections" | "trust">,
+  rest: Pick<ExternalConnection, "accessMode" | "bridge" | "cacheKey" | "maxConnections" | "trust">,
 ) => ({
   ...settings,
   ...rest,
@@ -87,17 +88,22 @@ export const externalConnectionOf = (
   statementTimeoutMs: STATEMENT_TIMEOUT_MS,
 });
 
-export const testConnectionDetails = async (input: {
-  accessMode: AccessMode;
-  connection: ConnectionInput;
-  schemas: readonly string[];
-}) => {
+/** `bridge`: the route through the bridge the details name, resolved in their workspace. */
+export const testConnectionDetails = async (
+  input: {
+    accessMode: AccessMode;
+    connection: ConnectionInput;
+    schemas: readonly string[];
+  },
+  bridge: BridgeRoute | null,
+) => {
   assertReadableCa(input.connection.ca);
   const cacheKey = `unsaved:${randomUUID()}`;
 
   const source = createExternalSource(
     externalConnectionOf(input.connection, input.connection.password, {
       accessMode: input.accessMode,
+      bridge,
       cacheKey,
       maxConnections: 1,
       trust: enteredHostTrust(),

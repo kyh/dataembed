@@ -99,6 +99,7 @@ const sourceWith = (accessMode: AccessMode) => {
     sslMode: "disable",
     statementTimeoutMs: 5000,
     trust: "private",
+    bridge: null,
   });
 };
 
