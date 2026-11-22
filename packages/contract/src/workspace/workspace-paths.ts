@@ -48,6 +48,9 @@ export const viewHref = (workspace: string, objectSlug: string, viewId: string) 
 
 export const sqlHref = (workspace: string) => workspacePath(workspace, "/sql");
 
+/** The schema diagram: every object, its fields and keys, and the references between them. */
+export const schemaHref = (workspace: string) => workspacePath(workspace, "/schema");
+
 export const SETTINGS_SECTIONS = [
   { icon: "settings", label: "General", section: "workspace" },
   { icon: "users", label: "Members", section: "members" },
@@ -79,6 +82,9 @@ export const dataSourceSettingsHref = (workspace: string, dataSourceId: string) 
 
 export const objectSettingsHref = (workspace: string, objectSlug: string) =>
   settingsPageHref(workspace, "objects", objectSlug);
+
+/** An object's settings page shows the tab its URL names (structure, code), else its settings. */
+export const OBJECT_TAB_PARAM = "tab";
 
 export const pluginSettingsHref = (workspace: string, pluginId: string) =>
   settingsPageHref(workspace, "plugins", pluginId);

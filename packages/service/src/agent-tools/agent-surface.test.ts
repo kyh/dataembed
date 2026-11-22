@@ -189,8 +189,8 @@ describe("the agent surface", () => {
       assert.ok(excluded.has(path), path);
     }
 
-    assert.equal(excluded.size, 24);
-    assert.equal(AGENT_TOOLS.length, 86);
+    assert.equal(excluded.size, 25);
+    assert.equal(AGENT_TOOLS.length, 87);
 
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
@@ -359,7 +359,7 @@ describe("the agent surface", () => {
     const everything = agentToolsFor(caller("owner", "admin"));
     assert.ok(tokensOf(everything) <= 29_500, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
-    assert.equal(defaults.length, 55);
+    assert.equal(defaults.length, 56);
     assert.ok(tokensOf(defaults) <= 18_500, `default key: ${tokensOf(defaults)} tokens`);
 
     for (const tool of everything) {
@@ -394,7 +394,7 @@ describe("the agent surface", () => {
     assert.ok(owner.has("workspace_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 55);
+    assert.equal(member.size, 56);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     assert.deepEqual(member, toolNames("member", "write"));
     const read = toolNames("owner", "read");

@@ -13,6 +13,7 @@ import type {
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
 import type { KeyColumns } from "@repo/contract/object/object-schema";
+import type { TableConstraint, TableStructure } from "@repo/contract/object/structure-schema";
 import type { RecordTotal } from "@repo/contract/record/record-schema";
 
 export type ColumnKind =
@@ -137,6 +138,19 @@ export interface IntrospectedTableDetail extends Omit<IntrospectedTable, "column
   columns: IntrospectedColumnDetail[];
 }
 
+type ForeignKeyConstraint = Extract<TableConstraint, { type: "foreign_key" }>;
+
+/** A foreign key as the catalogs name its target: which object that is, the source can't know. */
+export type SourceConstraint =
+  | Exclude<TableConstraint, { type: "foreign_key" }>
+  | (Omit<ForeignKeyConstraint, "references"> & {
+      references: Omit<ForeignKeyConstraint["references"], "object">;
+    });
+
+export interface SourceTableStructure extends Omit<TableStructure, "constraints"> {
+  constraints: SourceConstraint[];
+}
+
 export interface SourceReader {
   aggregate: (query: AggregateQuery) => Promise<AggregateResult>;
   checkKey: (object: ObjectBinding, columns: string[]) => Promise<KeyCheck>;
@@ -160,6 +174,8 @@ export interface SourceReader {
     values: readonly JsonValue[],
     select: string[],
   ) => Promise<MatchedValue[]>;
+  /** Null when the table is gone, or its schema is out of the role's reach. */
+  structure: (schema: string, table: string) => Promise<SourceTableStructure | null>;
   /** A failure is a result, never thrown. A schema_write source also checks it may create in `schemas`. */
   test: (schemas?: readonly string[]) => Promise<TestConnectionResult>;
 }

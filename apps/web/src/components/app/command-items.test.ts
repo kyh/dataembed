@@ -71,6 +71,7 @@ test("the groups come in order: Records, Go to, Actions, Help", () => {
     "Companies",
     "Deals",
     "SQL console",
+    "Schema diagram",
     ...SETTINGS_SECTIONS.map((section) => section.label),
   ]);
   assert.deepEqual(labels(blank, "Actions"), ["Web search"]);
@@ -138,6 +139,17 @@ test("the SQL console shows only when the viewer may query", () => {
   assert.deepEqual(labels(buildCommandGroups(sources({ query: "sql" })), "Go to"), ["SQL console"]);
 });
 
+test("the schema diagram is found by what it draws, for any member", () => {
+  for (const query of ["schema", "foreign keys", "erd"]) {
+    const [found] = buildCommandGroups(sources({ mayQuery: false, query }));
+    assert.deepEqual(
+      found?.items.map((item) => [item.label, item.run]),
+      [["Schema diagram", { href: `/${SLUG}/schema`, kind: "navigate" }]],
+      query,
+    );
+  }
+});
+
 test("the query narrows every group but Records, by every word it has", () => {
   const results = [{ object: companies, records: [{ id: "c1", label: "Initech" }] }];
   const settings = buildCommandGroups(sources({ query: "SETTINGS", results }));
@@ -187,6 +199,7 @@ test("every href carries the workspace's slug", () => {
       `/${SLUG}/objects/companies`,
       `/${SLUG}/objects/deals`,
       `/${SLUG}/sql`,
+      `/${SLUG}/schema`,
       ...SETTINGS_SECTIONS.map((section) => `/${SLUG}/settings/${section.section}`),
     ],
   );

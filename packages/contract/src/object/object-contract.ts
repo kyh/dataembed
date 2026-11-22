@@ -20,6 +20,7 @@ import {
   updateAttributeInput,
   updateObjectInput,
 } from "./object-schema";
+import { objectDiagramSchema, tableStructureSchema } from "./structure-schema";
 
 /** Record pages' layouts follow an object's fields too: `when`, and the fields options name. */
 export const SCHEMA_READS = [
@@ -28,7 +29,25 @@ export const SCHEMA_READS = [
   "layouts",
 ] as const satisfies readonly ReadTarget[];
 
+const DRAWN_FOR_PEOPLE =
+  "For the SQL console and the schema diagram: workspace_describe has every table and field.";
+
 export const objectContract = {
+  diagram: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "Every object with its fields, keys and references, as the schema diagram draws them.",
+        summary: "Get the schema diagram",
+      }),
+      access({
+        callers: "people",
+        kind: "read",
+        reason: DRAWN_FOR_PEOPLE,
+      }),
+    )
+    .output(objectDiagramSchema),
+
   get: workspaceBase
     .meta(
       openapi({
@@ -89,6 +108,18 @@ export const objectContract = {
     .input(setObjectKeyInput)
     .output(z.object({ object: crmObjectSchema })),
 
+  structure: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "An object's table as its database defines it now: indexes, constraints (foreign keys with their targets, checks), triggers, row-level security and its policies, enum columns.",
+        summary: "Get an object's table structure",
+      }),
+      access(AGENT_READ),
+    )
+    .input(objectRefInput)
+    .output(tableStructureSchema),
+
   tables: workspaceBase
     .meta(
       openapi({
@@ -99,8 +130,7 @@ export const objectContract = {
       access({
         callers: "people",
         kind: "read",
-        reason:
-          "Only the SQL console's completion reads it: workspace_describe names every table and column.",
+        reason: DRAWN_FOR_PEOPLE,
       }),
     )
     .input(dataSourceRefInput)

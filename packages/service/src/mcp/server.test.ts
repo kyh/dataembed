@@ -315,7 +315,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     for (const era of ERAS) {
       const defaults = await clientWith(`Cursor (${era})`, DEFAULT_KEY_SCOPE, { era });
       const { tools } = await defaults.listTools();
-      assert.equal(tools.length, 55, era);
+      assert.equal(tools.length, 56, era);
       assert.deepEqual(
         tools.map((tool) => tool.name),
         expected.map((tool) => tool.name),

@@ -348,7 +348,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       names.length,
       agentToolsFor({ actor: APP, role: "owner", scope: grant.scope }).length,
     );
-    assert.equal(names.length, 55);
+    assert.equal(names.length, 56);
     assert.equal(names.includes("workspace_rename"), false);
     const app = await asApp(tokens.access_token);
     const { workspace } = await app.workspace.get({ workspace: ada.slug });

@@ -99,14 +99,14 @@ const rowEstimateSchema = z.object({ relid: z.number(), rows: z.number() });
 
 type TypeRow = z.infer<typeof typeSchema>;
 
-const jsonArray = (inner: string) =>
+export const jsonArray = (inner: string) =>
   `(SELECT coalesce(json_agg(r), '[]')::text FROM (${inner}) AS r)`;
 
 const jsonRows = (inner: string) => `SELECT ${jsonArray(inner)} AS "rows"`;
 
 const oidList = (oids: readonly number[]) => arrayLiteral(oids.map(String));
 
-const parseRows = <T>(text: string | null | undefined, schema: z.ZodType<T>) => {
+export const parseRows = <T>(text: string | null | undefined, schema: z.ZodType<T>) => {
   if (text === undefined || text === null) {
     throw queryError("Introspection returned no result.");
   }
