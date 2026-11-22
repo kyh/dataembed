@@ -128,6 +128,11 @@ export const servePoll = async (request: Request) => {
   const deadline = Date.now() + BRIDGE_POLL_HOLD_MS;
   const cancelled = new AbortController();
 
+  request.signal.addEventListener("abort", () => {
+    cancelled.abort();
+    void wakeup.close();
+  });
+
   const body = new ReadableStream<Uint8Array>({
     cancel: async () => {
       cancelled.abort();

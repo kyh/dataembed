@@ -134,7 +134,7 @@ export const bridgeFrame = pgTable.withRLS(
     kind: bridgeFrameKindEnum("kind").notNull(),
     organizationId: organizationId(),
     payload: bytea("payload").notNull(),
-    seq: integer("seq").notNull(),
+    seq: bigint("seq", { mode: "number" }).notNull(),
     tunnelId: uuid("tunnel_id").notNull(),
   },
   (table) => [

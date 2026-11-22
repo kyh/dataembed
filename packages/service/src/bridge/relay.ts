@@ -25,7 +25,7 @@ export const tunnelChannel = (tunnelId: string) => `de_tunnel_${hex(tunnelId)}`;
 const takenRow = z.object({
   kind: z.enum(FRAME_KINDS),
   payload: z.instanceof(Uint8Array),
-  seq: z.number(),
+  seq: z.coerce.number(),
   tunnel_id: z.string(),
 });
 

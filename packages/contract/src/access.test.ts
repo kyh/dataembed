@@ -36,7 +36,7 @@ const declared: Declared[] = Object.entries(contract).flatMap(([namespace, route
   }),
 );
 
-const IRREVERSIBLE_NAMESPACES = new Set(["apiKeys", "connectedApps", "workspace"]);
+const IRREVERSIBLE_NAMESPACES = new Set(["apiKeys", "bridges", "connectedApps", "workspace"]);
 
 const UNDONE_DELETES = new Set(["views.delete"]);
 
