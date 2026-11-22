@@ -40,6 +40,10 @@ const targetName = (entry: LayerEntry) => {
       return name === null ? "a plugin" : `the ${name} plugin`;
     }
 
+    case "sql": {
+      return "the saved queries";
+    }
+
     default: {
       return target satisfies never;
     }

@@ -38,7 +38,7 @@ const declared: Declared[] = Object.entries(contract).flatMap(([namespace, route
 
 const IRREVERSIBLE_NAMESPACES = new Set(["apiKeys", "connectedApps", "workspace"]);
 
-const UNDONE_DELETES = new Set(["views.delete"]);
+const UNDONE_DELETES = new Set(["views.delete", "savedQueries.delete"]);
 
 const SCHEMA_CHANGES = new Set(["schema.change", "objects.setKey"]);
 

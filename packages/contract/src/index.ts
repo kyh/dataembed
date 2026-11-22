@@ -16,6 +16,7 @@ import { attributeContract, objectContract } from "./object/object-contract";
 import { pluginContract } from "./plugin/plugin-contract";
 import { recordContract } from "./record/record-contract";
 import { schemaContract } from "./schema/schema-contract";
+import { savedQueryContract } from "./sql/saved-query-contract";
 import { sqlContract } from "./sql/sql-contract";
 import { viewContract } from "./view/view-contract";
 import { waitlistContract } from "./waitlist/waitlist-contract";
@@ -35,6 +36,7 @@ export const contract = {
   objects: objectContract,
   plugins: pluginContract,
   records: recordContract,
+  savedQueries: savedQueryContract,
   schema: schemaContract,
   sql: sqlContract,
   views: viewContract,

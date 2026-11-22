@@ -256,6 +256,63 @@ const sqlResultOf = z.object({
   rows: z.array(z.array(z.string().nullable())),
 });
 
+const savedQueryOf = z.object({
+  activityIds: z.array(z.string()),
+  query: z.object({ id: z.string(), overridesEveryone: z.boolean(), source: z.string() }),
+});
+
+const savedQueriesOf = z.object({
+  queries: z.array(z.object({ id: z.string(), name: z.string(), source: z.string() })),
+});
+
+const deletedQueryOf = z.object({ activityIds: z.array(z.string()).min(1) });
+
+const saveQueries = async (owner: Agent) => {
+  const draft = {
+    dataSource: SOURCE,
+    name: "Accounts",
+    sql: `select count(*) as accounts from ${SCRATCH_SCHEMA}.accounts`,
+  };
+
+  const mine = savedQueryOf.parse(await callOk(owner, "saved_queries_save", draft));
+  assert.equal(mine.query.source, "me", "a save is the person's own");
+  const { id } = mine.query;
+  const ran = sqlResultOf.parse(await callOk(owner, "saved_queries_run", { id }));
+
+  assert.deepEqual(
+    ran.columns.map((column) => column.name),
+    ["accounts"],
+  );
+
+  const shared = savedQueryOf.parse(
+    await callOk(owner, "saved_queries_save_for_everyone", { ...draft, id }),
+  );
+
+  assert.equal(shared.query.source, "everyone", "saved for everyone, it moves there");
+
+  const own = savedQueryOf.parse(
+    await callOk(owner, "saved_queries_save", { ...draft, id, name: "My accounts" }),
+  );
+
+  assert.equal(own.query.overridesEveryone, true, "a version of one's own over everyone's");
+  deletedQueryOf.parse(await callOk(owner, "saved_queries_delete", { id }));
+
+  const listed = savedQueriesOf.parse(await callOk(owner, "saved_queries_list"));
+  assert.deepEqual(
+    listed.queries.map((query) => [query.name, query.source]),
+    [["Accounts", "everyone"]],
+    "deleting one's own version shows everyone's again",
+  );
+
+  const deleted = deletedQueryOf.parse(
+    await callOk(owner, "saved_queries_delete_for_everyone", { id }),
+  );
+
+  undoneOf.parse(await callOk(owner, "activity_undo", { activityIds: deleted.activityIds }));
+  assert.equal(savedQueriesOf.parse(await callOk(owner, "saved_queries_list")).queries.length, 1);
+  await callOk(owner, "saved_queries_delete_for_everyone", { id });
+};
+
 const schemaPreviewOf = z.object({
   refusal: z.string().nullable(),
   statements: z.array(z.string()),
@@ -341,6 +398,7 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
     { dataSource: SOURCE, sql: `delete from ${SCRATCH_SCHEMA}.accounts` },
     /Only queries that read run here/u,
   );
+  await saveQueries(owner);
   const refused = schemaPreviewOf.parse(await callOk(owner, "schema_preview", PRIORITY_COLUMN));
   assert.match(refused.statements.join("\n"), /ADD COLUMN "priority" numeric/u);
   assert.match(
