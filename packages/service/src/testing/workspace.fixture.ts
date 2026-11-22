@@ -20,11 +20,7 @@ import { dropSample } from "../sample/sample-database";
 import type { CredentialPrincipal } from "../orpc-context";
 import { membershipIdOf } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import {
-  credentialWorkspace,
-  sessionWorkspace,
-  strongestRole,
-} from "../workspace/workspace-context";
+import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
 import { closeCustomerAdmin, customerAdmin, customerConnection } from "./customer-database";
 
 export interface TestWorkspace {
@@ -91,7 +87,7 @@ const ownerSession = async (workspaceId: string) => {
     .where(eq(members.workspaceId, workspaceId))
     .orderBy(asc(members.createdAt), asc(members.id));
 
-  const owner = roster.find((row) => strongestRole(row.role) === "owner");
+  const owner = roster.find((row) => row.role === "owner");
 
   if (!owner) {
     throw new Error(`${workspaceId} has no owner to connect the Sales sample as.`);
@@ -262,8 +258,8 @@ export const insertTestKey = async (
 
   await db.insert(apiKeyIssuances).values({
     apiKeyId: created.id,
-    createdBy: creator.userId,
-    creatorMemberId: creator.memberId,
+    createdByUserId: creator.userId,
+    createdByMemberId: creator.memberId,
     scope,
     workspaceId: creator.workspaceId,
   });

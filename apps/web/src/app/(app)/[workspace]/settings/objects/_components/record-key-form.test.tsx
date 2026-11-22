@@ -14,7 +14,7 @@ const WORKSPACE = "workspace";
 
 describe("RecordKeyForm", () => {
   test("Save key asks first, saying the key can't be changed, and only then sets it", async (t) => {
-    const object = makeObject({ labelSingular: "Person", primaryKey: null });
+    const object = makeObject({ labelSingular: "Person", keyColumns: null });
     const sent: { body: string; url: string }[] = [];
     t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
       sent.push({ body: String(init.body), url });
@@ -68,7 +68,7 @@ describe("RecordKeyForm", () => {
     assert.match(sent[0]?.url ?? "", /\/api\/orpc\/objects\/setKey$/u);
     assert.deepEqual(JSON.parse(sent[0]?.body ?? "null").json, {
       object: object.id,
-      primaryKey: ["email"],
+      keyColumns: ["email"],
       workspace: WORKSPACE,
     });
   });

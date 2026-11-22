@@ -50,7 +50,7 @@ type Era = "legacy" | "modern";
 
 const ERAS: readonly Era[] = ["modern", "legacy"];
 
-const KEY = { id: "key", name: "Key", type: "api_key" } as const;
+const KEY = { id: "key", name: "Key", kind: "api_key" } as const;
 
 const inProcessFetch = async (input: string | URL, init?: RequestInit) => {
   const request = new Request(input, init);

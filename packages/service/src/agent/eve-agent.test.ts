@@ -112,7 +112,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     await archiveThreadEvents({ id: thread, workspaceId: fixture.workspaceId }, [
       {
         at: { index: 1, line: 1, session: 1 },
-        event: { id: "1:dlv_1", kind: "message", role: "person", text: "Which are in Berlin?" },
+        event: { id: "1:dlv_1", kind: "message", role: "user", text: "Which are in Berlin?" },
       },
       {
         at: { index: 0, line: 2, session: 1 },
@@ -339,7 +339,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     await recorded(job, stoppedAtBudget);
     const ended = await agentSessionRow(job);
     assert.deepEqual(
-      [ended?.status, ended?.stopReason, ended?.eveSessionId],
+      [ended?.status, ended?.endReason, ended?.eveSessionId],
       ["ended", "budgetReached", `sess_${job}`],
     );
     assert.deepEqual(await threadHistory(job, null), [], "a job keeps no history");

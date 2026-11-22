@@ -290,7 +290,7 @@ const withTypeOptions = (options: ViewConfig["options"], type: string, typeOptio
 
 interface InsertViewOptions {
   attributes: readonly AttributeRow[];
-  createdBy: string | null;
+  createdByUserId: string | null;
   object: Pick<ObjectRow, "id" | "labelPlural">;
   workspaceId: string;
 }
@@ -316,7 +316,7 @@ export const insertViewFromInput = async (
   const [row] = await executor
     .insert(views)
     .values({
-      createdBy: options.createdBy,
+      createdByUserId: options.createdByUserId,
       name: input.name,
       objectId: object.id,
       position: await nextPosition(executor, workspaceId, object.id),
@@ -410,8 +410,8 @@ const logViewActivity = (
   workspace: WorkspaceContext,
   objectId: string,
   body: NewActivity<ConfigActivityBody>["body"],
-  revertsId?: string,
-) => insertActivity(tx, workspace, [{ body, objectId, recordId: null, revertsId }]);
+  revertsActivityId?: string,
+) => insertActivity(tx, workspace, [{ body, objectId, recordId: null, revertsActivityId }]);
 
 export const createView = async (workspace: WorkspaceContext, input: CreateViewInput) => {
   const { attributes, object } = await loadObjectSchema(db, workspace.workspaceId, input.object);
@@ -422,7 +422,7 @@ export const createView = async (workspace: WorkspaceContext, input: CreateViewI
       tx,
       {
         attributes,
-        createdBy: workspace.userId,
+        createdByUserId: workspace.userId,
         object,
         workspaceId: workspace.workspaceId,
       },
@@ -766,7 +766,12 @@ export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput)
     return await logViewActivity(tx, workspace, object.id, {
       kind: "view_deleted",
       layers,
-      view: { createdBy: row.createdBy, id: row.id, name: row.name, position: row.position },
+      view: {
+        createdByUserId: row.createdByUserId,
+        id: row.id,
+        name: row.name,
+        position: row.position,
+      },
     });
   });
 
@@ -861,12 +866,12 @@ export const undoViewDelete = async (
   }
 
   const [creator] =
-    deleted.createdBy === null
+    deleted.createdByUserId === null
       ? []
-      : await tx.select({ id: users.id }).from(users).where(eq(users.id, deleted.createdBy));
+      : await tx.select({ id: users.id }).from(users).where(eq(users.id, deleted.createdByUserId));
 
   await tx.insert(views).values({
-    createdBy: creator?.id ?? null,
+    createdByUserId: creator?.id ?? null,
     id: deleted.id,
     name: deleted.name,
     objectId,

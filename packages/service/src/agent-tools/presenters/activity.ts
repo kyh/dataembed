@@ -14,7 +14,7 @@ const presentProvenance = ({ actor, evidence, model, reasoning, sources }: Prove
   const told: JsonObject = {};
 
   if (actor) {
-    told.by = `${actor.name} (${actor.type})`;
+    told.by = `${actor.name} (${actor.kind})`;
   }
 
   if (model) {
@@ -217,7 +217,7 @@ const presentEntry = (
   entry: ActivityEntry,
 ) => {
   const presented: JsonObject = {
-    actor: `${entry.actor.name} (${entry.actor.type})`,
+    actor: `${entry.actor.name} (${entry.actor.kind})`,
     at: entry.createdAt,
     id: entry.id,
     kind: entry.kind,
@@ -237,8 +237,8 @@ const presentEntry = (
     presented.view = entry.viewName;
   }
 
-  if (entry.revertsId) {
-    presented.reverts = entry.revertsId;
+  if (entry.revertsActivityId) {
+    presented.reverts = entry.revertsActivityId;
   }
 
   if (entry.agentSessionId) {

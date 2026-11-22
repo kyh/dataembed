@@ -1,9 +1,6 @@
+import type { CredentialKind } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { members, users } from "@repo/db/drizzle-schema-auth";
-
-import { strongestRole } from "./workspace-context";
-
-export type Delegation = "agent" | "api_key" | "oauth";
 
 export type Standing =
   | { kind: "member"; name: string; role: MemberRole; userId: string }
@@ -21,26 +18,21 @@ export const standingColumns = {
 
 interface StandingRow {
   name: string | null;
-  role: string | null;
+  role: MemberRole | null;
   userId: string | null;
 }
 
-const LEFT: Record<Delegation, string> = {
-  agent: "The person this agent session acts for is no longer a member of this workspace.",
+const LEFT: Record<CredentialKind, string> = {
+  agent_session: "The person this agent session acts for is no longer a member of this workspace.",
   api_key: "This API key's creator left the workspace. Create a new key.",
-  oauth:
+  connected_app:
     "The person who connected this app is no longer a member of the workspace. A member can connect it again.",
 };
 
-export const grantorStanding = (delegation: Delegation, row: StandingRow | undefined) => {
+export const grantorStanding = (credential: CredentialKind, row: StandingRow | undefined) => {
   if (row === undefined || row.role === null || row.userId === null || row.name === null) {
-    return { kind: "left", message: LEFT[delegation] } satisfies Standing;
+    return { kind: "left", message: LEFT[credential] } satisfies Standing;
   }
 
-  return {
-    kind: "member",
-    name: row.name,
-    role: strongestRole(row.role),
-    userId: row.userId,
-  } satisfies Standing;
+  return { kind: "member", name: row.name, role: row.role, userId: row.userId } satisfies Standing;
 };

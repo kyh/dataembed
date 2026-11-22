@@ -7,7 +7,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { AgentPlatform } from "./platform";
 import { isSessionEnded } from "./platform";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
-import { requireCaller, requireRuntime } from "./runtime";
+import { callerOf, requireRuntime } from "./runtime";
 import { ownThread } from "./sessions";
 import { threadHistory } from "./thread-archive";
 import type { ThreadPosition } from "./thread-events";
@@ -25,7 +25,7 @@ const RECONNECT_MS = 1000;
 
 type LiveRow = Pick<
   AgentSessionRow,
-  "deletedAt" | "eveSessionId" | "eveSessionNumber" | "id" | "workspaceId" | "principal"
+  "deletedAt" | "eveSessionId" | "eveSessionNumber" | "id" | "userId" | "workspaceId"
 >;
 
 const readThread = (agentSessionId: string) =>
@@ -35,7 +35,7 @@ const readThread = (agentSessionId: string) =>
       eveSessionId: true,
       eveSessionNumber: true,
       id: true,
-      principal: true,
+      userId: true,
       workspaceId: true,
     },
     where: { id: agentSessionId },
@@ -56,7 +56,7 @@ const sessionEvents = async function* sessionEvents(
   const streamText = textStreamer(session);
 
   try {
-    for await (const recorded of platform.stream(requireCaller(row), row.eveSessionId, {
+    for await (const recorded of platform.stream(callerOf(row), row.eveSessionId, {
       signal: stop,
       startIndex,
     })) {

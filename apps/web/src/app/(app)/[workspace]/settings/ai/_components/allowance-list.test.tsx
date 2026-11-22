@@ -20,7 +20,7 @@ import { AllowanceList } from "./allowance-list";
 const WORKSPACE = "acme-k3x9q0";
 
 const ALLOWANCE: Allowance = {
-  agent: { keyId: "key-1", kind: "api_key" },
+  agent: { apiKeyId: "key-1", kind: "api_key" },
   createdAt: "2026-11-09T10:00:00.000Z",
   createdByName: "Ada",
   id: "11111111-1111-4111-8111-111111111111",

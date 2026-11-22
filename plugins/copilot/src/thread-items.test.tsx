@@ -16,6 +16,7 @@ const APPROVE_KEY = ["approvals", "approve"];
 
 const pendingWith = (decide: Extract<Approval, { status: "pending" }>["decide"]) =>
   ({
+    affectedRecords: null,
     agentSessionId: "s1",
     createdAt: "2026-11-09T10:00:00Z",
     decide,
@@ -23,10 +24,9 @@ const pendingWith = (decide: Extract<Approval, { status: "pending" }>["decide"])
     id: "a1",
     input: { name: "Renamed" },
     procedure: "workspace.rename",
-    requester: { kind: "agent", label: "Copilot via Rae" },
+    requester: { kind: "agent_session", label: "Copilot via Rae" },
     status: "pending",
     summary: "Rename the workspace",
-    targets: null,
   }) satisfies Approval;
 
 const mutation = (options: MutationOptions = {}) => ({

@@ -47,7 +47,7 @@ const deals: ObjectBinding = {
     { column: "ip", isArray: false, kind: "other", sourceType: "inet" },
     { column: 'we"ird', isArray: false, kind: "text", sourceType: "text" },
   ],
-  primaryKey: ["id"],
+  keyColumns: ["id"],
   schema: "crm",
   table: "deals",
 };
@@ -58,7 +58,7 @@ const notes: ObjectBinding = {
     { column: "day", isArray: false, kind: "date", sourceType: "date" },
     { column: "body", isArray: false, kind: "text", sourceType: "text" },
   ],
-  primaryKey: ["deal_id", "day"],
+  keyColumns: ["deal_id", "day"],
   schema: "crm",
   table: "notes",
 };
@@ -504,7 +504,7 @@ describe("record membership", () => {
     assert.throws(() => membership(['["1"]'], notes), VALIDATION_ERROR);
     const tooMany = Array.from({ length: MAX_RECORD_IDS + 1 }, (_, index) => String(index));
     assert.throws(() => membership(tooMany), VALIDATION_ERROR);
-    assert.throws(() => membership(["1"], { ...deals, primaryKey: null }), VALIDATION_ERROR);
+    assert.throws(() => membership(["1"], { ...deals, keyColumns: null }), VALIDATION_ERROR);
   });
 });
 
@@ -668,7 +668,7 @@ describe("keyset paging", () => {
   });
 
   test("keyless objects page by offset", () => {
-    const keyless = { ...deals, primaryKey: null };
+    const keyless = { ...deals, keyColumns: null };
     const first = compileList(listQuery({ limit: 1, object: keyless }));
     const cursor = nextCursorOf(first, [{ v0: "a" }, { v0: "b" }]);
     const next = compileList(listQuery({ cursor, limit: 1, object: keyless }));
@@ -678,7 +678,7 @@ describe("keyset paging", () => {
   });
 
   test("keyless objects break sort ties by each selected text, in byte order", () => {
-    const keyless = { ...deals, primaryKey: null };
+    const keyless = { ...deals, keyColumns: null };
 
     const sortedByScore = listQuery({
       object: keyless,

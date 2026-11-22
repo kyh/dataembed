@@ -8,7 +8,7 @@ import { fieldsOption, fieldsToShow } from "./fields";
 const name = makeAttribute({ slug: "name" });
 const stage = makeAttribute({ slug: "stage", type: "select" });
 const notes = makeAttribute({ slug: "notes", type: "long_text" });
-const secret = makeAttribute({ isHidden: true, slug: "secret" });
+const secret = makeAttribute({ hidden: true, slug: "secret" });
 const ATTRIBUTES = [name, stage, notes, secret];
 
 const ids = (attributes: readonly { id: string }[]) => attributes.map((attribute) => attribute.id);

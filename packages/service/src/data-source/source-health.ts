@@ -169,7 +169,7 @@ const syncColumnsOf = (event: Exclude<HealthEvent, { kind: "checked" }>) =>
  * one that fails leaves an earlier sync still reading to commit unannounced.
  */
 export const recordHealth = async (
-  source: Pick<DataSourceRow, "id" | "workspaceId" | "secretVersion">,
+  source: Pick<DataSourceRow, "id" | "workspaceId" | "connectionVersion">,
   event: HealthEvent,
   executor: DbExecutor = db,
 ) => {
@@ -182,7 +182,7 @@ export const recordHealth = async (
       and(
         eq(dataSources.workspaceId, source.workspaceId),
         eq(dataSources.id, source.id),
-        eq(dataSources.secretVersion, source.secretVersion),
+        eq(dataSources.connectionVersion, source.connectionVersion),
         event.kind === "checked" ? undefined : notSuperseded(event.startedAt),
         event.kind === "syncFailed" ? notOutlived(event.startedAt) : undefined,
       ),

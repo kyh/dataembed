@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { activityBodySchema, activityEntrySchema } from "./activity-schema";
 
 const VIEW = {
-  createdBy: null,
+  createdByUserId: null,
   id: "4b6f7a1e-2c3d-4e5f-8a9b-0c1d2e3f4a5b",
   name: "Acme only",
   position: 0,
@@ -79,14 +79,14 @@ describe("a stored activity body", () => {
 
   test("an entry carries one undo state", () => {
     const entry = {
-      actor: { id: "u1", name: "Owen", type: "user" },
+      actor: { id: "u1", name: "Owen", kind: "user" },
       agentSessionId: null,
       createdAt: "2026-11-08T09:00:00.000Z",
       id: "e1",
       objectId: null,
       objectLabel: null,
       recordId: null,
-      revertsId: null,
+      revertsActivityId: null,
       viewName: null,
       ...PRUNED[3],
     };

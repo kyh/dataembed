@@ -1,19 +1,15 @@
-import { SCOPES } from "@repo/contract/access";
+import { CREDENTIAL_KINDS, SCOPES } from "@repo/contract/access";
 import type { ActivityPayload } from "@repo/contract/activity/activity-schema";
 import { ACTIVITY_KINDS, CLEARED_ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
 import {
-  AGENT_SESSION_ENDINGS,
+  AGENT_SESSION_END_REASONS,
   AGENT_SESSION_KINDS,
   AGENT_SESSION_STATUSES,
 } from "@repo/contract/agent/agent-schema";
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
-import {
-  APPROVAL_REQUESTER_KINDS,
-  STORED_APPROVAL_STATUSES,
-} from "@repo/contract/approval/approval-schema";
+import { STORED_APPROVAL_STATUSES } from "@repo/contract/approval/approval-schema";
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
-import { ATTRIBUTE_DRIFTS } from "@repo/contract/crm/attribute-schema";
-import type { Actor, JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import type { Actor, JsonObject } from "@repo/contract/crm/value-schema";
 import {
   ACCESS_MODES,
   CONNECTION_ERROR_KINDS,
@@ -43,6 +39,8 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { baseColumns } from "./base-columns";
+import { oneOf } from "./one-of";
+import type { Sealed } from "./sealed";
 import { apiKeys, connectedApps, members, users, workspaces } from "./drizzle-schema-auth";
 
 /** The unique indexes on a name: a write that breaks one is answered as the name being taken. */
@@ -63,14 +61,13 @@ const workspaceId = () =>
 export const accessMode = pgEnum("access_mode", ACCESS_MODES);
 export const connectionErrorKind = pgEnum("connection_error_kind", CONNECTION_ERROR_KINDS);
 export const relationKind = pgEnum("relation_kind", RELATION_KINDS);
-export const attributeDrift = pgEnum("attribute_drift", ATTRIBUTE_DRIFTS);
 export const activityKind = pgEnum("activity_kind", ACTIVITY_KINDS);
-export const layerTarget = pgEnum("layer_target", LAYER_TARGET_KINDS);
+export const layerTargetKind = pgEnum("layer_target_kind", LAYER_TARGET_KINDS);
 export const agentSessionKind = pgEnum("agent_session_kind", AGENT_SESSION_KINDS);
 export const agentSessionStatus = pgEnum("agent_session_status", AGENT_SESSION_STATUSES);
-export const agentSessionEnding = pgEnum("agent_session_ending", AGENT_SESSION_ENDINGS);
+export const agentSessionEndReason = pgEnum("agent_session_end_reason", AGENT_SESSION_END_REASONS);
 export const approvalStatus = pgEnum("approval_status", STORED_APPROVAL_STATUSES);
-export const approvalRequesterKind = pgEnum("approval_requester_kind", APPROVAL_REQUESTER_KINDS);
+export const credentialKind = pgEnum("credential_kind", CREDENTIAL_KINDS);
 export const scope = pgEnum("scope", SCOPES);
 
 export const dataSources = snakeCase.table.withRLS(
@@ -84,6 +81,8 @@ export const dataSources = snakeCase.table.withRLS(
     /** Why the last connection check failed, client-safe; a committed sync clears it. */
     connectionError: text(),
     connectionErrorKind: connectionErrorKind(),
+    /** Bumped on every connection change and part of the pool cache key, so no edit reuses a pool. */
+    connectionVersion: integer().default(1).notNull(),
     /** When the last sync that committed started. */
     introspectedAt: timestamp({ withTimezone: true }),
     name: text().notNull(),
@@ -94,10 +93,8 @@ export const dataSources = snakeCase.table.withRLS(
       .array()
       .default(sql`'{public}'::text[]`)
       .notNull(),
-    /** Bumped on every connection change and part of the pool cache key, so no edit reuses a pool. */
-    secretVersion: integer().default(1).notNull(),
     /** Its credentials, sealed by `crypto/secret-box.ts` and bound to the row (`dataSourceSecretAad`). */
-    secrets: text(),
+    secrets: text().$type<Sealed>(),
     /** The sync under way: the background-sync lease, cleared by its outcome. */
     syncClaimedAt: timestamp({ withTimezone: true }),
     /** Why the last sync failed, client-safe. */
@@ -129,37 +126,39 @@ export const objects = snakeCase.table.withRLS(
   {
     ...baseColumns,
     approxRows: bigint({ mode: "number" }),
-    canDelete: boolean().default(false).notNull(),
-    canInsert: boolean().default(false).notNull(),
-    canUpdate: boolean().default(false).notNull(),
     dataSourceId: uuid().notNull(),
+    /** The last-synced Postgres grants: a write's verdict is `capabilities.ts`'s. */
+    deleteGranted: boolean().default(false).notNull(),
     description: text(),
-    drift: attributeDrift().default("ok").notNull(),
-    icon: text().default("box").notNull(),
     /** Left out of the sidebar and lists to declutter them; still readable by anyone. */
-    isHidden: boolean().default(false).notNull(),
+    hidden: boolean().default(false).notNull(),
+    icon: text().default("box").notNull(),
+    insertGranted: boolean().default(false).notNull(),
+    /**
+     * Key columns in order, never empty (`objects_key_columns_check`): null while keyless. Written
+     * at insert, then only by `designateKey`, keyless to keyed (`objects.setKey`, or a sync that
+     * finds the table keyed); read as `KeyColumns` through `toKeyColumns`.
+     */
+    keyColumns: text().array(),
     labelAttributeId: uuid().references(labelAttributeColumn, {
       onDelete: "set null",
     }),
     labelPlural: text().notNull(),
+    labelPluralKey: text().notNull(),
     labelSingular: text().notNull(),
-    nameKey: text().notNull(),
+    /** Its table is gone from its database: a sync that finds it again clears this. */
+    missing: boolean().default(false).notNull(),
     position: integer().default(0).notNull(),
-    /**
-     * Key columns in order, never empty (`objects_primary_key_check`): null while keyless. Written
-     * at insert, then only by `designateKey`, keyless to keyed (`objects.setKey`, or a sync that
-     * finds the table keyed); read as `KeyColumns` through `toKeyColumns`.
-     */
-    primaryKey: text().array(),
     relationKind: relationKind().notNull(),
     slug: text().notNull(),
     sourceSchema: text().notNull(),
     sourceTable: text().notNull(),
+    updateGranted: boolean().default(false).notNull(),
     workspaceId: workspaceId(),
   },
   (table) => [
     uniqueIndex().on(table.workspaceId, table.slug),
-    uniqueIndex(NAME_INDEXES.object).on(table.workspaceId, table.nameKey),
+    uniqueIndex(NAME_INDEXES.object).on(table.workspaceId, table.labelPluralKey),
     uniqueIndex().on(table.workspaceId, table.id),
     index().on(table.labelAttributeId),
     foreignKey({
@@ -168,8 +167,8 @@ export const objects = snakeCase.table.withRLS(
     }).onDelete("cascade"),
     uniqueIndex().on(table.dataSourceId, table.sourceSchema, table.sourceTable),
     check(
-      "objects_primary_key_check",
-      sql`${table.primaryKey} is null or cardinality(${table.primaryKey}) > 0`,
+      "objects_key_columns_check",
+      sql`${table.keyColumns} is null or cardinality(${table.keyColumns}) > 0`,
     ),
   ],
 );
@@ -181,16 +180,17 @@ export const attribute = snakeCase.table.withRLS(
     columnName: text().notNull(),
     config: jsonb().$type<AttributeConfig>().default({}).notNull(),
     description: text(),
-    drift: attributeDrift().default("ok").notNull(),
     hasDefault: boolean().default(false).notNull(),
+    hidden: boolean().default(false).notNull(),
     isArray: boolean().default(false).notNull(),
-    isHidden: boolean().default(false).notNull(),
-    isNullable: boolean().default(true).notNull(),
-    isReadOnly: boolean().default(false).notNull(),
     label: text().notNull(),
     labelKey: text().notNull(),
+    /** Its column is gone from its table: a sync that finds it again clears this. */
+    missing: boolean().default(false).notNull(),
+    nullable: boolean().default(true).notNull(),
     objectId: uuid().notNull(),
     position: integer().default(0).notNull(),
+    readOnly: boolean().default(false).notNull(),
     slug: text().notNull(),
     sourceType: text().notNull(),
     /** A core field type (`text`, `select`, …): field types are core's. */
@@ -228,6 +228,7 @@ export const agentSessions = snakeCase.table.withRLS(
     costCents: integer().default(0).notNull(),
     deletedAt: timestamp({ withTimezone: true }),
     endedAt: timestamp({ withTimezone: true }),
+    endReason: agentSessionEndReason(),
     /** What the eve session it runs now has cost so far, counted in `costCents`. */
     eveSessionCostCents: integer().default(0).notNull(),
     /** The eve session it runs on: a thread's next message starts another once this one ended. */
@@ -238,14 +239,20 @@ export const agentSessions = snakeCase.table.withRLS(
     eveSessionStartedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
     kind: agentSessionKind().notNull(),
     objectId: uuid().references(() => objects.id, { onDelete: "set null" }),
-    /** Parsed on every read: a job an external client started acts as that client. */
-    principal: jsonb().$type<JsonObject>().notNull(),
     progressTotal: integer(),
+    /**
+     * A job keeps the scope of the call that started it, so one an API key with write started
+     * never acts with its person's admin; null for a thread, which holds its person's role's ceiling.
+     */
+    scope: scope(),
     /** Written only by `agent/session-state.ts`, read through its `phaseOf`. */
     status: agentSessionStatus().default("starting").notNull(),
-    stopReason: agentSessionEnding(),
     title: text().notNull(),
-    userId: uuid().references(() => users.id, { onDelete: "set null" }),
+    /**
+     * The person it acts for, and its eve session's caller. No FK on purpose: a session retired as
+     * its person left is still ended as them by the agent cron once their row is gone.
+     */
+    userId: uuid().notNull(),
     workspaceId: workspaceId(),
   },
   (table) => [
@@ -272,7 +279,7 @@ export const agentSessions = snakeCase.table.withRLS(
     // WARNING: push never alters an existing check: a changed check needs a new name.
     check(
       "agent_sessions_ended_check",
-      sql`(${table.status} in ('ended', 'failed')) = (${table.endedAt} is not null) and (${table.endedAt} is null) = (${table.stopReason} is null)`,
+      sql`(${table.status} in ('ended', 'failed')) = (${table.endedAt} is not null) and (${table.endedAt} is null) = (${table.endReason} is null)`,
     ),
     check(
       "agent_sessions_eve_check",
@@ -282,6 +289,7 @@ export const agentSessions = snakeCase.table.withRLS(
       "agent_sessions_kind_check",
       sql`(${table.kind} = 'thread' or ${table.status} <> 'idle') and (${table.kind} <> 'thread' or ${table.cancelRequestedAt} is null)`,
     ),
+    check("agent_sessions_scope_check", sql`(${table.kind} = 'thread') = (${table.scope} is null)`),
   ],
 );
 
@@ -312,52 +320,61 @@ export const threadEvents = snakeCase.table.withRLS(
   ],
 );
 
-/** An `irreversible` call by a key, app or agent, held for a person's approval, replayed as the asker. */
+/**
+ * An `irreversible` call by a key, app or agent, held for a person's approval, replayed as the
+ * asker. Its requester's id columns go null with the credential: `requester_label` keeps who asked.
+ */
 export const approvals = snakeCase.table.withRLS(
   "approvals",
   {
     ...baseColumns,
+    /** Sealed, like the input: the records the call hits, by label, which are customer data. */
+    affectedRecords: text().$type<Sealed>(),
     agentSessionId: uuid().references(() => agentSessions.id, {
       onDelete: "set null",
     }),
-    /** It ran at once under an allowance, never waiting: `decided_by` gave the allowance. */
-    byAllowance: boolean().default(false).notNull(),
+    apiKeyId: uuid().references(() => apiKeys.id, { onDelete: "set null" }),
+    connectedAppId: uuid().references(() => connectedApps.id, { onDelete: "set null" }),
     decidedAt: timestamp({ withTimezone: true }),
-    decidedBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    /** For an `allowed` run, whoever gave the allowance. */
+    decidedByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
     error: text(),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     /** Sealed like `data_sources.secrets`, bound to the row: it may carry customer data. */
-    input: text().notNull(),
+    input: text().$type<Sealed>().notNull(),
     /** sha256 of the input, hex: an approved replay must carry the same input. */
     inputHash: text().notNull(),
     /** What a run answered that anyone deciding may read (a count), never the answer itself. */
     outcome: text(),
     procedure: text().notNull(),
-    requesterId: text().notNull(),
-    requesterKind: approvalRequesterKind().notNull(),
+    requesterKind: credentialKind().notNull(),
     requesterLabel: text().notNull(),
     /** A connected app's scope as it asked, which its token can hold below its consent's. */
     requesterScope: scope(),
-    result: jsonb().$type<JsonValue>(),
+    /** What a run answered, sealed for the one that asked: it may carry a secret (a minted key). */
+    result: text().$type<Sealed>(),
     status: approvalStatus().default("pending").notNull(),
     /** What people are shown, secrets masked. */
     summary: text().notNull(),
-    /** Sealed, like the input: the records the call hits, by label, which are customer data. */
-    targets: text(),
+    /** The person our agent's session acted for. */
+    userId: uuid().references(() => users.id, { onDelete: "set null" }),
     workspaceId: workspaceId(),
   },
   (table) => [
     index().on(table.workspaceId, table.status, table.createdAt),
     index().on(table.agentSessionId),
-    index().on(table.decidedBy),
+    index().on(table.apiKeyId),
+    index().on(table.connectedAppId),
+    index().on(table.decidedByUserId),
+    index().on(table.userId),
     // WARNING: push never alters a check's body (rename it), and fails retyping an enum a check names when the enum loses a value.
     check(
       "approvals_decision_check",
-      sql`(${table.status} = 'approved' or ${table.status} = 'rejected') = (${table.decidedAt} is not null)`,
+      sql`(${table.status} in ('approved', 'allowed', 'rejected')) = (${table.decidedAt} is not null)`,
     ),
     check(
       "approvals_result_check",
-      sql`(${table.result} is null or ${table.error} is null) and (${table.status} = 'approved' or (${table.result} is null and ${table.error} is null))`,
+      sql`(${table.result} is null or ${table.error} is null) and (${table.status} in ('approved', 'allowed') or (${table.result} is null and ${table.error} is null))`,
     ),
     check(
       "approvals_run_outcome_check",
@@ -365,11 +382,7 @@ export const approvals = snakeCase.table.withRLS(
     ),
     check(
       "approvals_requester_check",
-      sql`(${table.requesterKind} = 'oauth') = (${table.requesterScope} is not null) and (${table.requesterKind} = 'agent' or ${table.agentSessionId} is null)`,
-    ),
-    check(
-      "approvals_by_allowance_check",
-      sql`not ${table.byAllowance} or ${table.status} = 'approved'`,
+      sql`(${table.requesterKind} = 'connected_app') = (${table.requesterScope} is not null) and (${table.requesterKind} = 'agent_session' or (${table.agentSessionId} is null and ${table.userId} is null)) and (${table.requesterKind} = 'api_key' or ${table.apiKeyId} is null) and (${table.requesterKind} = 'connected_app' or ${table.connectedAppId} is null)`,
     ),
   ],
 );
@@ -385,7 +398,7 @@ export const allowances = snakeCase.table.withRLS(
     agentSessionId: uuid(),
     apiKeyId: uuid(),
     connectedAppId: uuid(),
-    createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    createdByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
     procedure: text().notNull(),
     workspaceId: workspaceId(),
   },
@@ -401,7 +414,7 @@ export const allowances = snakeCase.table.withRLS(
       .nullsNotDistinct(),
     index().on(table.workspaceId, table.apiKeyId),
     index().on(table.workspaceId, table.connectedAppId),
-    index().on(table.createdBy),
+    index().on(table.createdByUserId),
     foreignKey({
       columns: [table.workspaceId, table.agentSessionId],
       foreignColumns: [agentSessions.workspaceId, agentSessions.id],
@@ -426,7 +439,7 @@ export const allowances = snakeCase.table.withRLS(
  * the index. Kinds inlined, since drizzle-kit writes a predicate unbound.
  */
 export const unclearedActivity = (columns: { kind: AnyPgColumn; payload: AnyPgColumn }) =>
-  sql`${columns.kind} in (${sql.raw(CLEARED_ACTIVITY_KINDS.map((kind) => `'${kind}'`).join(", "))}) and not (${columns.payload} ? 'cleared')`;
+  sql`${oneOf(columns.kind, CLEARED_ACTIVITY_KINDS)} and not (${columns.payload} ? 'cleared')`;
 
 /** Written best effort after the source committed: an entry may be missing, never a change. */
 export const activity = snakeCase.table.withRLS(
@@ -443,7 +456,7 @@ export const activity = snakeCase.table.withRLS(
     objectId: uuid(),
     payload: jsonb().$type<ActivityPayload>().notNull(),
     recordId: text(),
-    revertsId: uuid(),
+    revertsActivityId: uuid(),
     /** The person the change was made for; the actor may be their agent. */
     userId: uuid().references(() => users.id, { onDelete: "set null" }),
     workspaceId: workspaceId(),
@@ -455,8 +468,8 @@ export const activity = snakeCase.table.withRLS(
     index().on(table.agentSessionId),
     index("activity_uncleared_index").on(table.createdAt).where(unclearedActivity(table)),
     uniqueIndex("activity_reverts_index")
-      .on(table.revertsId)
-      .where(sql`${table.revertsId} is not null`),
+      .on(table.revertsActivityId)
+      .where(sql`${table.revertsActivityId} is not null`),
     foreignKey({
       columns: [table.workspaceId, table.objectId],
       foreignColumns: [objects.workspaceId, objects.id],
@@ -469,7 +482,7 @@ export const views = snakeCase.table.withRLS(
   "views",
   {
     ...baseColumns,
-    createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    createdByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
     name: text().notNull(),
     objectId: uuid().notNull(),
     position: integer().default(0).notNull(),
@@ -477,7 +490,7 @@ export const views = snakeCase.table.withRLS(
   },
   (table) => [
     index().on(table.objectId),
-    index().on(table.createdBy),
+    index().on(table.createdByUserId),
     uniqueIndex().on(table.workspaceId, table.id),
     foreignKey({
       columns: [table.workspaceId, table.objectId],
@@ -506,18 +519,18 @@ export const apiKeyIssuances = snakeCase.table.withRLS(
   {
     apiKeyId: uuid().primaryKey(),
     createdAt: baseColumns.createdAt,
-    createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
     /** No FK on purpose: a creator who left and is re-invited gets a new `members.id`; the key stays dead. */
-    creatorMemberId: uuid().notNull(),
-    /** The OAuth grant an agent made this key with: revoking the grant revokes this key. */
-    issuedByConsentId: uuid().references(() => connectedApps.id, {
-      onDelete: "set null",
-    }),
+    createdByMemberId: uuid().notNull(),
+    createdByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
     /**
      * The key an agent made this one with: revoking it revokes this one, which expires no later and
      * goes with it.
      */
-    issuedByKeyId: uuid(),
+    issuedByApiKeyId: uuid(),
+    /** The connected app an agent made this key with: disconnecting the app revokes this key. */
+    issuedByConnectedAppId: uuid().references(() => connectedApps.id, {
+      onDelete: "set null",
+    }),
     issuedByName: text(),
     revokedAt: timestamp({ withTimezone: true }),
     scope: scope().notNull(),
@@ -525,19 +538,19 @@ export const apiKeyIssuances = snakeCase.table.withRLS(
     workspaceId: workspaceId(),
   },
   (table) => [
-    index().on(table.createdBy),
-    index().on(table.workspaceId, table.issuedByKeyId),
-    index().on(table.issuedByConsentId),
+    index().on(table.createdByUserId),
+    index().on(table.workspaceId, table.issuedByApiKeyId),
+    index().on(table.issuedByConnectedAppId),
     check(
       "api_key_issuances_one_issuer_check",
-      sql`${table.issuedByConsentId} is null or ${table.issuedByKeyId} is null`,
+      sql`${table.issuedByConnectedAppId} is null or ${table.issuedByApiKeyId} is null`,
     ),
     foreignKey({
       columns: [table.workspaceId, table.apiKeyId],
       foreignColumns: [apiKeys.workspaceId, apiKeys.id],
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.workspaceId, table.issuedByKeyId],
+      columns: [table.workspaceId, table.issuedByApiKeyId],
       foreignColumns: [apiKeys.workspaceId, apiKeys.id],
     }).onDelete("cascade"),
   ],
@@ -552,7 +565,7 @@ export const layers = snakeCase.table.withRLS(
     objectId: uuid(),
     pluginId: text(),
     /** Picks which of `view_id`, `object_id`, `plugin_id` is set, and only that one. */
-    target: layerTarget().notNull(),
+    targetKind: layerTargetKind().notNull(),
     /** The member whose own (Just me) layer it is; null for everyone's. */
     userId: uuid(),
     viewId: uuid(),
@@ -562,7 +575,7 @@ export const layers = snakeCase.table.withRLS(
     unique("layers_target_key")
       .on(
         table.workspaceId,
-        table.target,
+        table.targetKind,
         table.viewId,
         table.objectId,
         table.pluginId,
@@ -574,7 +587,7 @@ export const layers = snakeCase.table.withRLS(
     index().on(table.workspaceId, table.userId),
     check(
       "layers_target_check",
-      sql`(${table.target} = 'view') = (${table.viewId} is not null) and (${table.target} = 'record') = (${table.objectId} is not null) and (${table.target} = 'plugin') = (${table.pluginId} is not null)`,
+      sql`(${table.targetKind} = 'view') = (${table.viewId} is not null) and (${table.targetKind} = 'record') = (${table.objectId} is not null) and (${table.targetKind} = 'plugin') = (${table.pluginId} is not null)`,
     ),
     foreignKey({
       columns: [table.workspaceId, table.viewId],
@@ -597,15 +610,15 @@ export const waitlist = snakeCase.table.withRLS(
     ...baseColumns,
     /** When an operator let it in; null while it waits. */
     approvedAt: timestamp({ withTimezone: true }),
-    approvedBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    approvedByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
     email: text().notNull(),
   },
   (table) => [
     uniqueIndex("waitlist_email_index").on(sql`lower(${table.email})`),
-    index().on(table.approvedBy),
+    index().on(table.approvedByUserId),
     check(
       "waitlist_approved_check",
-      sql`${table.approvedBy} is null or ${table.approvedAt} is not null`,
+      sql`${table.approvedByUserId} is null or ${table.approvedAt} is not null`,
     ),
   ],
 );

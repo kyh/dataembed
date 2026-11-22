@@ -43,7 +43,7 @@ const OpenRecordLink = ({ object, recordId }: { object: CrmObject; recordId: str
 const openColumn = (object: CrmObject) =>
   ({
     cell: ({ row }) =>
-      object.primaryKey === null ? null : <OpenRecordLink object={object} recordId={row.id} />,
+      object.keyColumns === null ? null : <OpenRecordLink object={object} recordId={row.id} />,
     enableCellSelection: false,
     enableHiding: false,
     enableOrdering: false,

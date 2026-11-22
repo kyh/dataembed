@@ -36,7 +36,7 @@ export interface ColumnBinding {
 export interface ObjectBinding {
   columns: ColumnBinding[];
   /** Key columns in order; null ⇒ rows have no stable id (read-only object). */
-  primaryKey: KeyColumns | null;
+  keyColumns: KeyColumns | null;
   schema: string;
   table: string;
 }

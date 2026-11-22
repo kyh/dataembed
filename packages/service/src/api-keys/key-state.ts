@@ -67,10 +67,10 @@ const selectKeys = (lookup: KeyLookup) =>
       members,
       and(
         eq(members.workspaceId, apiKeyIssuances.workspaceId),
-        eq(members.id, apiKeyIssuances.creatorMemberId),
+        eq(members.id, apiKeyIssuances.createdByMemberId),
       ),
     )
-    .leftJoin(users, eq(users.id, apiKeyIssuances.createdBy))
+    .leftJoin(users, eq(users.id, apiKeyIssuances.createdByUserId))
     .where(whereOf(lookup))
     .orderBy(desc(apiKeys.createdAt), desc(apiKeys.id));
 

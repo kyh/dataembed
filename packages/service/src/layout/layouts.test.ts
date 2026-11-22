@@ -464,7 +464,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     const { object: notes } = await getObject(fixture.workspace, "notes");
     await db
       .update(objects)
-      .set({ primaryKey: null })
+      .set({ keyColumns: null })
       .where(and(eq(objects.workspaceId, fixture.workspaceId), eq(objects.id, notes.id)));
     await assert.rejects(
       read(fixture.workspace, "notes"),

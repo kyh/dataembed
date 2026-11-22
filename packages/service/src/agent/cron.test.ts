@@ -10,6 +10,7 @@ import { db } from "@repo/db/drizzle-client";
 import { agentSessions, approvals, threadEvents } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
+import { sealSecret } from "../crypto/secret-box";
 import { agentSessionRow, createAgentSession, fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
@@ -131,7 +132,7 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     );
 
     assert.deepEqual(
-      rows.map((row) => [row?.status, row?.stopReason]),
+      rows.map((row) => [row?.status, row?.endReason]),
       [
         ["ended", "endTurn"],
         ["failed", "gone"],
@@ -185,18 +186,19 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
 
   test("deletes approvals older than values are kept, all but one still waiting", async () => {
     const old = new Date(Date.now() - (ACTIVITY_VALUES_KEPT_DAYS + 1) * DAY_MS);
+    const sealed = await sealSecret("{}", "cron test");
 
     const approval = (createdAt: Date, expiresAt: Date) => ({
       createdAt,
       expiresAt,
       id: randomUUID(),
-      input: "sealed",
+      input: sealed,
       inputHash: "hash",
       procedure: "objects.delete",
-      requesterId: fixture.userId,
-      requesterKind: "agent" as const,
+      requesterKind: "agent_session" as const,
       requesterLabel: "Copilot",
       summary: "Delete an object",
+      userId: fixture.userId,
       workspaceId: fixture.workspaceId,
     });
 
@@ -210,7 +212,7 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
       status,
     });
 
-    const approvedLongAgo = { ...decided(old, "approved"), result: "sealed answer" };
+    const approvedLongAgo = { ...decided(old, "approved"), result: sealed };
     const rejectedLongAgo = decided(old, "rejected");
     const approvedLately = decided(new Date(), "approved");
     await db

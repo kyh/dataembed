@@ -24,7 +24,7 @@ const LISTED_FIELDS = 40;
 
 const noSuchField = (object: CrmObject, attributes: readonly Attribute[], ref: string) => {
   const fillable = attributes.flatMap((attribute) =>
-    !attribute.isHidden && attribute.writable.update ? [attribute.slug] : [],
+    !attribute.hidden && attribute.writable.update ? [attribute.slug] : [],
   );
 
   const which =

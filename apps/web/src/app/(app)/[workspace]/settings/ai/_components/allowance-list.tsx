@@ -13,20 +13,20 @@ import { orpc } from "@/orpc/client";
 
 const toolTitle = (procedure: string) => agentToolAt(procedure)?.summary ?? procedure;
 
-type ListedKind = "api_key" | "oauth";
+type ListedKind = "api_key" | "connected_app";
 
 const listedIdOf = (agent: AllowanceAgent, kind: ListedKind) => {
   switch (agent.kind) {
-    case "agent": {
+    case "agent_session": {
       return null;
     }
 
     case "api_key": {
-      return kind === agent.kind ? agent.keyId : null;
+      return kind === agent.kind ? agent.apiKeyId : null;
     }
 
-    case "oauth": {
-      return kind === agent.kind ? agent.appId : null;
+    case "connected_app": {
+      return kind === agent.kind ? agent.connectedAppId : null;
     }
 
     default: {

@@ -36,6 +36,7 @@ import { allowAnyone, requireSession, requireWorkspace } from "../orpc";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
 import { appRouter } from "../root-router";
 import { createAgentSession } from "../testing/agent-sessions";
+import { connectTestApp } from "../testing/connected-apps";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { createRecord } from "../testing/records";
 import { routerClientFor } from "../testing/router-client";
@@ -46,6 +47,8 @@ import {
   connectSalesSample,
   closeTestPools,
   createTestWorkspace,
+  insertTestKey,
+  membershipOf,
   setMemberRole,
 } from "../testing/workspace.fixture";
 import { NOT_A_MEMBER_MESSAGE } from "./resolve-workspace";
@@ -200,6 +203,9 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   const people: Record<MemberRole, string> = { admin: "", member: "", owner: "" };
   const sessions: Record<MemberRole, string> = { admin: "", member: "", owner: "" };
+  const keys: Record<MemberRole, string> = { admin: "", member: "", owner: "" };
+  const apps: Record<MemberRole, string> = { admin: "", member: "", owner: "" };
+  const connections = new Map<MemberRole, Awaited<ReturnType<typeof connectTestApp>>>();
   const extraUsers: string[] = [];
   const extraWorkspaces: string[] = [];
 
@@ -210,7 +216,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     return userId;
   };
 
-  const keepMember = async (userId: string, role: MemberRole) => {
+  const keepStanding = async (userId: string, role: MemberRole) => {
     const membership = await db.query.members.findFirst({
       where: { userId, workspaceId: fixture.workspaceId },
     });
@@ -224,6 +230,8 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
         workspaceId: fixture.workspaceId,
       });
     }
+
+    await connections.get(role)?.reconnect();
   };
 
   const keyOf = (role: MemberRole, scope: Scope) =>
@@ -236,7 +244,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
         key: {
           creatorId: people[role],
           creatorRole: role,
-          id: randomUUID(),
+          id: keys[role],
           name: "Script",
           scope,
           workspaceId: fixture.workspaceId,
@@ -254,14 +262,14 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       person: false,
       principal: {
         grant: {
-          consentId: randomUUID(),
+          connectedAppId: apps[role],
           name: "Claude via Someone",
           role,
           scope,
           userId: people[role],
           workspaceId: fixture.workspaceId,
         },
-        kind: "oauth",
+        kind: "connected_app",
       },
       role,
     }) satisfies Principal;
@@ -273,7 +281,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       label: `${role} signed in`,
       person: true,
       principal: {
-        kind: "session",
+        kind: "user",
         session: fakeSession({ userId: people[role] }),
       },
       role,
@@ -287,8 +295,9 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       person: false,
       principal: {
         agentSessionId: sessions[role],
-        kind: "agent",
+        kind: "agent_session",
         role,
+        scope: null,
         sessionKind: "thread",
         userId: people[role],
         workspaceId: fixture.workspaceId,
@@ -299,8 +308,9 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   const adminsCopilotSync = (role: MemberRole) =>
     routerClientFor({
       agentSessionId: sessions.admin,
-      kind: "agent",
+      kind: "agent_session",
       role,
+      scope: null,
       sessionKind: "thread",
       userId: people.admin,
       workspaceId: fixture.workspaceId,
@@ -315,11 +325,21 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     const roles: readonly MemberRole[] = ["admin", "member", "owner"];
 
     for (const role of roles) {
-      sessions[role] = await createAgentSession(fixture.workspaceId, people[role]);
+      const userId = people[role];
+      const { workspaceId } = fixture;
+      sessions[role] = await createAgentSession(workspaceId, userId);
+      const memberId = await membershipOf(workspaceId, userId);
+      const key = await insertTestKey({ memberId, userId, workspaceId }, "read");
+      keys[role] = key.id;
+      const app = await connectTestApp({ userId, workspaceId }, "Claude via Someone");
+      apps[role] = app.connectedAppId;
+      connections.set(role, app);
     }
   });
 
   after(async () => {
+    await Promise.all([...connections.values()].map((app) => app.remove()));
+
     if (extraWorkspaces.length > 0) {
       await db.delete(workspaces).where(inArray(workspaces.id, extraWorkspaces));
     }
@@ -363,7 +383,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
         const access = declared(testCase.path);
         const expected = refusal(principal, access);
         const result = await outcome(testCase.call(client, fixture.slug));
-        await keepMember(people[principal.role], principal.role);
+        await keepStanding(people[principal.role], principal.role);
 
         if (expected === null) {
           const runs = principal.person || !isIrreversible(access) ? "ok" : PENDING_APPROVAL;
@@ -381,7 +401,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     extraUsers.push(userId);
 
     const nomad: RequestPrincipal = {
-      kind: "session",
+      kind: "user",
       session: fakeSession({ name: "Nomad", userId }),
     };
 
@@ -550,11 +570,12 @@ describe("callers without a credential", () => {
 
     const callers: RequestPrincipal[] = [
       { kind: "anonymous" },
-      { kind: "session", session: fakeSession({ userId: randomUUID() }) },
+      { kind: "user", session: fakeSession({ userId: randomUUID() }) },
       {
         agentSessionId: randomUUID(),
-        kind: "agent",
+        kind: "agent_session",
         role: "member",
+        scope: null,
         sessionKind: "thread",
         userId: randomUUID(),
         workspaceId: randomUUID(),

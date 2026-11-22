@@ -277,7 +277,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
       approve.mutate({ always, approval: approval.id, workspace: slug });
 
     const description = [
-      approval.targets === null ? null : `${approval.targets}.`,
+      approval.affectedRecords === null ? null : `${approval.affectedRecords}.`,
       IRREVERSIBLE_NOTE,
       alwaysAllowNote(call.name),
     ]

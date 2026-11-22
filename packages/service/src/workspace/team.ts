@@ -38,7 +38,6 @@ import { deliverEmail } from "../auth/send-email";
 import { revokeMemberGrants } from "../oauth/connected-apps";
 import { membershipIdOf } from "./membership";
 import type { WorkspaceContext } from "./workspace-context";
-import { strongestRole } from "./workspace-context";
 import { ADMINS_ONLY } from "./procedure-access";
 import { releaseSource } from "../data-source/data-sources";
 import type { DbTransaction } from "../crm/db-executor";
@@ -57,8 +56,7 @@ import type { Team } from "./team-rules";
 import { actionsOn, assertTeamChange, credentialRefusals, leavePermission } from "./team-rules";
 import { randomSlugSuffix, workspaceSlug } from "./workspace-slug";
 
-const invitedRole = (role: string | null) =>
-  (strongestRole(role) === "admin" ? "admin" : "member") satisfies InvitedRole;
+const invitedRole = (role: InvitedRole | null) => role ?? "member";
 
 export interface SignedInPerson {
   email: string;
@@ -84,7 +82,7 @@ export const listWorkspaces = async (userId: string) => {
     .where(eq(members.userId, userId))
     .orderBy(asc(workspaces.name), asc(workspaces.id));
 
-  return { workspaces: rows.map((row) => workspaceDtoOf(row, strongestRole(row.role))) };
+  return { workspaces: rows.map((row) => workspaceDtoOf(row, row.role)) };
 };
 
 const byRoleThenName = (a: WorkspaceMember, b: WorkspaceMember) =>
@@ -94,7 +92,7 @@ const byRoleThenName = (a: WorkspaceMember, b: WorkspaceMember) =>
 export const listMembers = async (workspace: WorkspaceContext) => {
   const viewerId = workspace.userId;
 
-  const rows = await db
+  const seats = await db
     .select({
       email: users.email,
       id: members.id,
@@ -107,7 +105,6 @@ export const listMembers = async (workspace: WorkspaceContext) => {
     .innerJoin(users, eq(users.id, members.userId))
     .where(eq(members.workspaceId, workspace.workspaceId));
 
-  const seats = rows.map((row) => ({ ...row, role: strongestRole(row.role) }));
   const viewer = seats.find((seat) => seat.userId === viewerId);
   const viewerRole = viewer?.role ?? workspace.role;
 
@@ -321,7 +318,7 @@ const findTeamMember = async (tx: DbTransaction, workspaceId: string, which: SQL
     .where(and(eq(members.workspaceId, workspaceId), which))
     .limit(1);
 
-  return row ? { ...row, role: strongestRole(row.role) } : null;
+  return row ?? null;
 };
 
 const byEmail = (email: string) => eq(sql`lower(${users.email})`, email.toLowerCase());
@@ -366,7 +363,7 @@ const ownerCount = async (tx: DbTransaction, workspaceId: string) => {
     .from(members)
     .where(eq(members.workspaceId, workspaceId));
 
-  return rows.filter((row) => strongestRole(row.role) === "owner").length;
+  return rows.filter((row) => row.role === "owner").length;
 };
 
 const lockedTeam = async (tx: DbTransaction, workspace: WorkspaceContext) => {

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import { and, eq } from "@repo/db";
+import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { members } from "@repo/db/drizzle-schema-auth";
 
@@ -12,6 +12,7 @@ import { listRecords } from "../record/records";
 import { deleteWorkspace } from "./team";
 import { customerAdmin } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { checkNameOf, violatesCheck } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace.fixture";
@@ -60,17 +61,22 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("members read records; a role stored as a list reads as its strongest", async () => {
+  test("members read records; a role changed acts at once; the table refuses one it doesn't know", async () => {
     const bobsTab = () =>
-      routerClientFor({ kind: "session", session: fakeSession({ userId: bob.userId }) });
+      routerClientFor({ kind: "user", session: fakeSession({ userId: bob.userId }) });
 
     const workspace = alice.slug;
     const page = await bobsTab().records.list({ object: "companies", workspace });
     assert.ok(page.rows.length > 0);
-    await db
-      .update(members)
-      .set({ role: "member,admin" })
-      .where(eq(members.id, await membershipOf(alice.workspaceId, bob.userId)));
+    const seat = eq(members.id, await membershipOf(alice.workspaceId, bob.userId));
+    await assert.rejects(
+      db
+        .update(members)
+        .set({ role: sql`'member,admin'` })
+        .where(seat),
+      violatesCheck(checkNameOf(members, "role")),
+    );
+    await db.update(members).set({ role: "admin" }).where(seat);
 
     try {
       const { apiKey: created } = await bobsTab().apiKeys.create({
@@ -86,10 +92,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
         tables: 0,
       });
     } finally {
-      await db
-        .update(members)
-        .set({ role: "member" })
-        .where(eq(members.id, await membershipOf(alice.workspaceId, bob.userId)));
+      await db.update(members).set({ role: "member" }).where(seat);
     }
   });
 
@@ -99,7 +102,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
       .where(and(eq(members.workspaceId, alice.workspaceId), eq(members.userId, bob.userId)));
     await connectSalesSample(bob.workspaceId);
     const session = fakeSession({ lastWorkspaceId: alice.workspaceId, userId: bob.userId });
-    const tab = routerClientFor({ kind: "session", session });
+    const tab = routerClientFor({ kind: "user", session });
     const [bobs, alices] = [await companiesOf(bob.workspace), await companiesOf(alice.workspace)];
 
     const workspace = alice.slug;

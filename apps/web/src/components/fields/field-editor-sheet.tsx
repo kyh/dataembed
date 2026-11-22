@@ -148,7 +148,7 @@ const FieldSettingsForm = ({
   const form = useAppForm({
     defaultValues: {
       description: attribute.description ?? "",
-      isHidden: attribute.isHidden,
+      hidden: attribute.hidden,
       label: attribute.label,
     },
     listeners: { onChange: () => save.reset() },
@@ -165,7 +165,7 @@ const FieldSettingsForm = ({
           attribute: attribute.id,
           config: changed ? patch : undefined,
           description: trimmed === "" ? null : trimmed,
-          isHidden: value.isHidden,
+          hidden: value.hidden,
           label: value.label.trim(),
           object: object.id,
           workspace,
@@ -242,7 +242,7 @@ const FieldSettingsForm = ({
             value={config}
             onChange={changeConfig}
           />
-          <form.Field name="isHidden">
+          <form.Field name="hidden">
             {(field) => (
               <FormField orientation="horizontal">
                 <Switch

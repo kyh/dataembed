@@ -557,7 +557,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
 
     assert.deepEqual(await ids("people"), ["add-records"]);
     const people = await getObject(fixture.workspace, "people");
-    await db.update(objects).set({ canInsert: false }).where(eq(objects.id, people.object.id));
+    await db.update(objects).set({ insertGranted: false }).where(eq(objects.id, people.object.id));
 
     try {
       assert.deepEqual(await ids("people"), []);
@@ -567,7 +567,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       );
       assert.deepEqual(insertedInto, [], "execute never ran");
     } finally {
-      await db.update(objects).set({ canInsert: true }).where(eq(objects.id, people.object.id));
+      await db.update(objects).set({ insertGranted: true }).where(eq(objects.id, people.object.id));
     }
 
     await addTo("people");

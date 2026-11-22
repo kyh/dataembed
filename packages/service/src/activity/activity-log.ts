@@ -19,7 +19,7 @@ export interface NewActivity<TBody extends LoggedActivityBody = LoggedActivityBo
   body: TBody;
   objectId: string | null;
   recordId: string | null;
-  revertsId?: string;
+  revertsActivityId?: string;
 }
 
 export type NewRecordActivity = Omit<NewActivity<RecordActivityBody>, "objectId"> & {
@@ -37,7 +37,7 @@ const rowOf: (
   arg1: NewActivity,
 ) => typeof activity.$inferInsert & { id: string } = (
   workspace: ActingContext,
-  { body, objectId, recordId, revertsId }: NewActivity,
+  { body, objectId, recordId, revertsActivityId }: NewActivity,
 ) => {
   const { kind, ...payload } = body;
 
@@ -49,7 +49,7 @@ const rowOf: (
     objectId,
     payload,
     recordId,
-    revertsId: revertsId ?? null,
+    revertsActivityId: revertsActivityId ?? null,
     userId: workspace.userId,
     workspaceId: workspace.workspaceId,
   };
@@ -57,7 +57,7 @@ const rowOf: (
 
 /**
  * The entries' ids, in order. Nothing is read back: a plugin's entries hold whole manifests, an
- * import's hundreds of rows. A second undo of one entry fails the unique `reverts_id`.
+ * import's hundreds of rows. A second undo of one entry fails the unique `reverts_activity_id`.
  */
 export const insertActivity: (
   executor: DbExecutor,

@@ -415,7 +415,7 @@ export const relatedInViewersZone: Check = {
       if (["email", "job_title", "linkedin", "phone", "title"].includes(attribute.slug)) {
         await client.attributes.update({
           attribute: attribute.id,
-          isHidden: true,
+          hidden: true,
           object: people.object.id,
           workspace: slug,
         });

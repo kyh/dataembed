@@ -82,7 +82,7 @@ A write that can be undone returns the `activityIds` it logged; `activity.undo` 
 
 ## Approvals
 
-An `irreversible` operation called with a key isn't run. It answers `PENDING_APPROVAL` (HTTP 403) with `data.approval`: its `id`, `summary` and `expiresAt` (24 hours). An owner or admin allows it in the app; then it runs as the key. Allowed always, the key's later calls to that operation run at once, until the allowance is revoked. `approvals.get` says whether it ran and what it answered; don't call it again meanwhile.
+An `irreversible` operation called with a key isn't run. It answers `PENDING_APPROVAL` (HTTP 403) with `data.approval`: its `id`, `summary` and `expiresAt` (24 hours). An owner or admin allows it in the app; then it runs as the key. Allowed always, the key's later calls to that operation run at once, until the allowance is revoked, each recorded as an approval with status `allowed`. `approvals.get` says whether it ran and what it answered; don't call it again meanwhile.
 
 ## Errors
 

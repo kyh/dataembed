@@ -49,26 +49,26 @@ export const toKeyColumns = (columns: readonly string[]) => {
   return (first === undefined ? null : [first, ...rest]) satisfies KeyColumns | null;
 };
 
-export const isKeyColumn = (object: { primaryKey: readonly string[] | null }, columnName: string) =>
-  object.primaryKey?.includes(columnName) ?? false;
+export const isKeyColumn = (object: { keyColumns: readonly string[] | null }, columnName: string) =>
+  object.keyColumns?.includes(columnName) ?? false;
 
 export const crmObjectSchema = z.object({
   approxRows: z.number().nullable(),
   dataSourceId: z.string(),
   description: z.string().nullable(),
   icon: z.string(),
+  hidden: z.boolean(),
   id: z.string(),
-  isHidden: z.boolean(),
+  /**
+   * Null while keyless: its rows are listed with display-only ids, with no record pages and no
+   * writes. Set once, by a person or by a sync finding the table's own key, and never changed.
+   */
+  keyColumns: keyColumnsSchema.nullable(),
   labelAttributeId: z.string().nullable(),
   labelPlural: z.string(),
   labelSingular: z.string(),
   missing: z.boolean(),
   position: z.number(),
-  /**
-   * Null while keyless: its rows are listed with display-only ids, with no record pages and no
-   * writes. Set once, by a person or by a sync finding the table's own key, and never changed.
-   */
-  primaryKey: keyColumnsSchema.nullable(),
   slug: z.string(),
   sourceSchema: z.string(),
   sourceTable: z.string(),
@@ -116,8 +116,8 @@ export const refusedWriteMessage = (
 export const keylessMessage = (object: Pick<CrmObject, "labelPlural">) =>
   `${object.labelPlural} has no key, so its records can be listed but not opened or changed until an owner or admin sets one.`;
 
-export const isListed = (object: Pick<CrmObject, "isHidden" | "missing">) =>
-  !object.isHidden && !object.missing;
+export const isListed = (object: Pick<CrmObject, "hidden" | "missing">) =>
+  !object.hidden && !object.missing;
 
 export type RecordNouns = Pick<CrmObject, "labelPlural" | "labelSingular">;
 
@@ -175,13 +175,13 @@ export const MAX_LABEL_LENGTH = 80;
 
 export const updateObjectInput = z.object({
   description: z.string().max(500).nullable().optional(),
-  icon: objectIconSchema.optional(),
-  isHidden: z
+  hidden: z
     .boolean()
     .optional()
     .describe(
       "Hides the table from the sidebar, home page and command menu (it stays readable and writable)",
     ),
+  icon: objectIconSchema.optional(),
   labelAttribute: attributeRefSchema
     .nullable()
     .optional()
@@ -196,7 +196,7 @@ export type UpdateObjectInput = z.infer<typeof updateObjectInput>;
 export const setObjectKeyInput = z.object({
   object: objectRefSchema,
   /** Accepted only when the columns are unique together and never NULL in the live table. */
-  primaryKey: z.array(z.string().min(1)).min(1).max(8).describe("Key column names, in order"),
+  keyColumns: z.array(z.string().min(1)).min(1).max(8).describe("Key column names, in order"),
 });
 
 export type SetObjectKeyInput = z.infer<typeof setObjectKeyInput>;
@@ -213,7 +213,7 @@ export const updateAttributeInput = attributeRefInput.extend({
     .optional()
     .describe("Only the parts to change; they are merged into the stored config"),
   description: z.string().max(500).nullable().optional(),
-  isHidden: z.boolean().optional().describe("Hidden fields are left out everywhere in the app"),
+  hidden: z.boolean().optional().describe("Hidden fields are left out everywhere in the app"),
   label: z.string().trim().min(1).max(MAX_LABEL_LENGTH).optional(),
 });
 

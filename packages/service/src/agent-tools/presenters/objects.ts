@@ -29,12 +29,12 @@ const presentObject = async (
       canDelete: object.writeAccess.delete.allowed,
       canUpdate: object.writeAccess.update.allowed,
       description: object.description,
-      hidden: object.isHidden,
+      hidden: object.hidden,
       icon: object.icon,
       labelAttribute: label?.slug ?? null,
       missing: object.missing,
       name: object.labelPlural,
-      primaryKey: object.primaryKey,
+      keyColumns: object.keyColumns,
       singular: object.labelSingular,
       slug: object.slug,
       table: `${object.sourceSchema}.${object.sourceTable}`,
@@ -68,7 +68,7 @@ export const objectPresenters = {
           slug: object.slug,
         };
 
-        if (object.isHidden) {
+        if (object.hidden) {
           listed.hidden = true;
         }
 
@@ -76,7 +76,7 @@ export const objectPresenters = {
           listed.missing = true;
         }
 
-        if (object.primaryKey === null) {
+        if (object.keyColumns === null) {
           listed.keyless = true;
         }
 

@@ -90,7 +90,7 @@ export const asPerson = (person: { headers: Headers }) =>
   createRouterClient(appRouter, {
     context: async () => ({
       headers: new Headers(),
-      principal: { kind: "session" as const, session: await sessionOf(person) },
+      principal: { kind: "user" as const, session: await sessionOf(person) },
     }),
   });
 

@@ -1,4 +1,9 @@
-import { sql } from "drizzle-orm";
+import type { InvitedRole, MemberRole } from "@repo/contract/workspace/workspace-schema";
+import {
+  invitedRoleSchema,
+  MEMBER_ROLES,
+  STORED_INVITATION_STATUSES,
+} from "@repo/contract/workspace/workspace-schema";
 import {
   bigint,
   boolean,
@@ -14,6 +19,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { baseColumns } from "./base-columns";
+import { oneOf } from "./one-of";
 
 export const users = snakeCase.table.withRLS("users", {
   ...baseColumns,
@@ -93,7 +99,7 @@ export const members = snakeCase.table.withRLS(
   "members",
   {
     ...baseColumns,
-    role: text().default("member").notNull(),
+    role: text().$type<MemberRole>().default("member").notNull(),
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -101,11 +107,12 @@ export const members = snakeCase.table.withRLS(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
-  (table) => [index().on(table.userId), uniqueIndex().on(table.workspaceId, table.userId)],
+  (table) => [
+    index().on(table.userId),
+    uniqueIndex().on(table.workspaceId, table.userId),
+    check("members_role_check", oneOf(table.role, MEMBER_ROLES)),
+  ],
 );
-
-/** better-auth's words; `expired` is never stored, only read from `expires_at`. */
-export const STORED_INVITATION_STATUSES = ["pending", "accepted", "rejected", "canceled"] as const;
 
 export const invitations = snakeCase.table.withRLS(
   "invitations",
@@ -116,7 +123,7 @@ export const invitations = snakeCase.table.withRLS(
     inviterId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    role: text(),
+    role: text().$type<InvitedRole>(),
     status: text({ enum: STORED_INVITATION_STATUSES }).default("pending").notNull(),
     workspaceId: uuid()
       .notNull()
@@ -127,10 +134,8 @@ export const invitations = snakeCase.table.withRLS(
     index().on(table.email),
     index().on(table.inviterId),
     // WARNING: push never alters an existing check: a changed check needs a new name.
-    check(
-      "invitations_status_check",
-      sql`${table.status} in ('pending', 'accepted', 'rejected', 'canceled')`,
-    ),
+    check("invitations_role_check", oneOf(table.role, invitedRoleSchema.options)),
+    check("invitations_status_check", oneOf(table.status, STORED_INVITATION_STATUSES)),
   ],
 );
 

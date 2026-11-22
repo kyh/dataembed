@@ -91,7 +91,7 @@ export const ConnectedAppsPanel = () => {
   const workspace = useWorkspaceSlug();
   const { data } = useSuspenseQuery(orpc.connectedApps.list.queryOptions({ input: { workspace } }));
   const { apps } = data;
-  const allowances = useAllowancesOf("oauth");
+  const allowances = useAllowancesOf("connected_app");
 
   const revoke = useMutation(
     orpc.connectedApps.revoke.mutationOptions({

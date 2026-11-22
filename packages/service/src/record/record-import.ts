@@ -51,7 +51,7 @@ type RowOutcome =
 
 interface OutcomeRules {
   match: Match;
-  object: Pick<ObjectRow, "labelPlural" | "labelSingular" | "primaryKey">;
+  object: Pick<ObjectRow, "labelPlural" | "labelSingular" | "keyColumns">;
   onConflict: ImportConflictPolicy;
   required: readonly AttributeRow[];
 }

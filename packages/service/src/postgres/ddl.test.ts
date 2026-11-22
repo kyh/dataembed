@@ -155,7 +155,7 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
     await source.applySchema(addColumn(deals, { kind: "plain", name: "amount", type: "numeric" }));
     const amount = await columnOf("deals", "amount");
     assert.equal(amount.sourceType, "numeric");
-    assert.equal(amount.isNullable, true);
+    assert.equal(amount.nullable, true);
     assert.equal(amount.hasDefault, false);
   });
 
@@ -214,7 +214,7 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
       ]),
     );
     const tickets = await tableNamed("tickets");
-    assert.deepEqual(tickets.primaryKey, ["id"]);
+    assert.deepEqual(tickets.keyColumns, ["id"]);
     assert.deepEqual(
       tickets.columns.map((column) => [column.name, column.sourceType]),
       [

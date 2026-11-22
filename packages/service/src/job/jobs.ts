@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 import type { ActivityKind } from "@repo/contract/activity/activity-schema";
-import type { AgentSessionEnding } from "@repo/contract/agent/agent-schema";
+import type { AgentSessionEndReason } from "@repo/contract/agent/agent-schema";
 import type { EndedJobStatus, Job } from "@repo/contract/job/job-schema";
 import { jobKindSchema } from "@repo/contract/job/job-schema";
 import { displayName } from "@repo/contract/workspace/display-name";
@@ -29,7 +29,7 @@ const WAIT_POLL_MS = 1000;
 
 const NO_SUCH_JOB = "There's no such job in this workspace.";
 
-const ENDED_AS: Record<AgentSessionEnding, EndedJobStatus> = {
+const ENDED_AS: Record<AgentSessionEndReason, EndedJobStatus> = {
   budgetReached: "outOfBudget",
   cancelled: "cancelled",
   endTurn: "done",
@@ -79,7 +79,7 @@ const toJob = (workspace: WorkspaceContext, row: AgentSessionRow, facts: JobFact
     }
 
     case "finished": {
-      return { ...fields, endedAt: phase.endedAt.toISOString(), status: ENDED_AS[phase.ending] };
+      return { ...fields, endedAt: phase.endedAt.toISOString(), status: ENDED_AS[phase.endReason] };
     }
 
     case "retired": {
@@ -235,12 +235,12 @@ export const startJob = async (
 
   const { row } = await launchSession(live, initiator, {
     message: request.task,
-    principal: { kind: "person", scope: initiator.scope, userId },
     values: {
       budgetCents: jobBudgetCents(request.kind, total),
       kind: request.kind,
       objectId: object?.id ?? null,
       progressTotal: total,
+      scope: initiator.scope,
       title: displayName(request.title, MAX_TITLE_CHARS),
     },
   });

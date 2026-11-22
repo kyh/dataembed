@@ -110,7 +110,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     const approval = await held(principal, name, args);
 
     const owner = routerClientFor({
-      kind: "session",
+      kind: "user",
       session: fakeSession({ userId: fixture.userId }),
     });
 
@@ -228,7 +228,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   test("workspace_describe of one object, by any spelling, flags hidden attributes", async () => {
     await ok(copilot, "attributes_update", {
       attribute: "job_title",
-      isHidden: true,
+      hidden: true,
       object: "people",
     });
 
@@ -255,7 +255,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     } finally {
       await ok(copilot, "attributes_update", {
         attribute: "job_title",
-        isHidden: false,
+        hidden: false,
         object: "people",
       });
     }
@@ -525,13 +525,13 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       })
       .parse(await ok(copilot, "activity_list", { object: "people", recordId: samId }));
 
-    const session = copilot.kind === "agent" ? copilot.agentSessionId : null;
+    const session = copilot.kind === "agent_session" ? copilot.agentSessionId : null;
 
     assert.deepEqual(
       events.entries.map((event) => [event.kind, event.actor, event.agentSession]),
       [
-        ["record_updated", "Copilot (agent)", session],
-        ["record_created", "Copilot (agent)", session],
+        ["record_updated", "Copilot (agent_session)", session],
+        ["record_created", "Copilot (agent_session)", session],
       ],
     );
     assert.deepEqual(events.entries[0]?.changes?.job_title, { after: "CEO", before: "CFO" });
@@ -1365,10 +1365,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const domain = attributes.find((row) => row.slug === "domain");
     assert.ok(domain);
-    await db
-      .update(attributeTable)
-      .set({ drift: "missing" })
-      .where(eq(attributeTable.id, domain.id));
+    await db.update(attributeTable).set({ missing: true }).where(eq(attributeTable.id, domain.id));
 
     try {
       const described = z
@@ -1378,7 +1375,10 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       assert.equal(domainMissing(described.objects[0] ?? null), true);
       assert.equal(domainMissing(await ok(copilot, "objects_get", { object: "companies" })), true);
     } finally {
-      await db.update(attributeTable).set({ drift: "ok" }).where(eq(attributeTable.id, domain.id));
+      await db
+        .update(attributeTable)
+        .set({ missing: false })
+        .where(eq(attributeTable.id, domain.id));
     }
   });
 

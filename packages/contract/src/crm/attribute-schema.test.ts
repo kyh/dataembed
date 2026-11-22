@@ -44,19 +44,19 @@ describe("attributeSchema", () => {
 describe("attributeDeleteProblem", () => {
   test("a field is deleted only once its column is gone, a key field never", () => {
     const cases = [
-      { drift: "ok", expected: /still in its table.*isHidden/u, isPrimaryKey: false },
-      { drift: "missing", expected: null, isPrimaryKey: false },
-      { drift: "ok", expected: /key column/u, isPrimaryKey: true },
-      { drift: "missing", expected: /key column/u, isPrimaryKey: true },
+      { expected: /still in its table.*hidden/u, isPrimaryKey: false, missing: false },
+      { expected: null, isPrimaryKey: false, missing: true },
+      { expected: /key column/u, isPrimaryKey: true, missing: false },
+      { expected: /key column/u, isPrimaryKey: true, missing: true },
     ] as const;
 
-    for (const { drift, expected, isPrimaryKey } of cases) {
-      const problem = attributeDeleteProblem({ drift, isPrimaryKey, label: "Nickname" });
+    for (const { expected, isPrimaryKey, missing } of cases) {
+      const problem = attributeDeleteProblem({ isPrimaryKey, label: "Nickname", missing });
 
       if (expected === null) {
         assert.equal(problem, null);
       } else {
-        assert.match(problem ?? "", expected, `${drift}, key: ${isPrimaryKey}`);
+        assert.match(problem ?? "", expected, `missing: ${missing}, key: ${isPrimaryKey}`);
       }
     }
   });

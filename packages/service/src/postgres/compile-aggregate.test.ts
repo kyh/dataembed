@@ -19,7 +19,7 @@ const deals: ObjectBinding = {
     { column: "tags", isArray: true, kind: "text", sourceType: "text" },
     { column: "meta", isArray: false, kind: "json", sourceType: "jsonb" },
   ],
-  primaryKey: ["id"],
+  keyColumns: ["id"],
   schema: "crm",
   table: "deals",
 };

@@ -37,7 +37,7 @@ const ReferenceChip = ({
   recordId: string;
   target: CrmObject | null;
 }) => {
-  if (!target || target.primaryKey === null) {
+  if (!target || target.keyColumns === null) {
     return (
       <span className={CHIP_CLASS}>
         <span className="truncate">{label}</span>

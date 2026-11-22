@@ -11,10 +11,10 @@ const LABEL_MAX = 60;
 
 interface Describer {
   outcome: (result: JsonValue) => string | null;
-  targets: (workspace: WorkspaceContext, input: JsonObject) => Promise<string | null>;
+  affectedRecords: (workspace: WorkspaceContext, input: JsonObject) => Promise<string | null>;
 }
 
-const recordTargets = ({ labels, missing }: { labels: string[]; missing: string[] }) =>
+const recordsLabelled = ({ labels, missing }: { labels: string[]; missing: string[] }) =>
   [
     labels.length > 0
       ? listSome(
@@ -33,6 +33,11 @@ const DESCRIBERS = new Map<string, Describer>([
   [
     "records.delete",
     {
+      affectedRecords: async (workspace, input) => {
+        const parsed = deleteRecordsInput.safeParse(input);
+
+        return parsed.success ? recordsLabelled(await recordsNamed(workspace, parsed.data)) : null;
+      },
       outcome: (result) => {
         const deleted = deletedSchema.safeParse(result).data?.deleted;
 
@@ -44,17 +49,12 @@ const DESCRIBERS = new Map<string, Describer>([
           ? "Deleted nothing: none of the records was there anymore."
           : `Deleted ${pluralize(deleted, "record")}.`;
       },
-      targets: async (workspace, input) => {
-        const parsed = deleteRecordsInput.safeParse(input);
-
-        return parsed.success ? recordTargets(await recordsNamed(workspace, parsed.data)) : null;
-      },
     },
   ],
 ]);
 
 /** Best effort: a source that can't be read now leaves the approval with its summary alone. */
-export const targetsOf = async (
+export const affectedRecordsOf = async (
   workspace: WorkspaceContext,
   procedure: string,
   input: JsonObject,
@@ -66,7 +66,7 @@ export const targetsOf = async (
   }
 
   try {
-    return await describer.targets(workspace, input);
+    return await describer.affectedRecords(workspace, input);
   } catch {
     return null;
   }

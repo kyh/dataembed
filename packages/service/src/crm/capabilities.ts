@@ -25,7 +25,7 @@ type ObjectTable = Pick<ObjectRow, "labelPlural" | "sourceSchema" | "sourceTable
 type ObjectFacts = ObjectTable &
   Pick<
     ObjectRow,
-    "canDelete" | "canInsert" | "canUpdate" | "drift" | "primaryKey" | "relationKind"
+    "deleteGranted" | "insertGranted" | "keyColumns" | "missing" | "relationKind" | "updateGranted"
   >;
 
 export const tableName = (object: ObjectTable) => `${object.sourceSchema}.${object.sourceTable}`;
@@ -75,7 +75,7 @@ const refuseAll = (refusal: WriteRefusal) => {
 
 /** Whether the object's rows take each write, and why not; recomputed on every projection. */
 export const writeAccessOf = (object: ObjectFacts, source: Pick<DataSourceRow, "accessMode">) => {
-  if (object.drift === "missing") {
+  if (object.missing) {
     return refuseAll({ message: tableGoneMessage(object), reason: "table_missing" });
   }
 
@@ -97,9 +97,9 @@ export const writeAccessOf = (object: ObjectFacts, source: Pick<DataSourceRow, "
   }
 
   const granted: Record<ObjectCapability, boolean> = {
-    delete: object.canDelete,
-    insert: object.canInsert,
-    update: object.canUpdate,
+    delete: object.deleteGranted,
+    insert: object.insertGranted,
+    update: object.updateGranted,
   };
 
   const refused = objectCapabilitySchema.options.filter((write) => !granted[write]);
@@ -114,7 +114,7 @@ export const writeAccessOf = (object: ObjectFacts, source: Pick<DataSourceRow, "
     return refuseAll(notPermitted);
   }
 
-  if (object.primaryKey === null) {
+  if (object.keyColumns === null) {
     return refuseAll({ message: keylessMessage(object), reason: "no_key" });
   }
 
@@ -136,10 +136,10 @@ type ColumnsRefusal = "not_a_table" | "schema_access" | "table_missing";
  * alone: an object's `takesColumns` is this answer, and the change is refused by it.
  */
 export const columnsRefusalOf = (
-  object: Pick<ObjectRow, "drift" | "relationKind">,
+  object: Pick<ObjectRow, "missing" | "relationKind">,
   source: Pick<DataSourceRow, "accessMode">,
 ) => {
-  if (object.drift === "missing") {
+  if (object.missing) {
     return "table_missing" satisfies ColumnsRefusal | null;
   }
 
@@ -153,7 +153,7 @@ export const columnsRefusalOf = (
 };
 
 export const takesColumnsOf = (
-  object: Pick<ObjectRow, "drift" | "relationKind">,
+  object: Pick<ObjectRow, "missing" | "relationKind">,
   source: Pick<DataSourceRow, "accessMode">,
 ) => columnsRefusalOf(object, source) === null;
 
@@ -195,10 +195,10 @@ export const isSortable = (row: AttributeRow) =>
 
 export const valueWriteRefusal = (
   row: AttributeRow,
-  object: Pick<ObjectRow, "primaryKey">,
+  object: Pick<ObjectRow, "keyColumns">,
   mode: WriteMode,
 ) => {
-  if (row.isReadOnly) {
+  if (row.readOnly) {
     return `${row.label} is read-only.`;
   }
 
@@ -214,7 +214,7 @@ const OBJECT_WRITE = {
   update: "update",
 } as const satisfies Record<WriteMode, ObjectCapability>;
 
-type ObjectWrites = Pick<CrmObject, "primaryKey" | "writeAccess">;
+type ObjectWrites = Pick<CrmObject, "keyColumns" | "writeAccess">;
 
 const isWritable = (row: AttributeRow, object: ObjectWrites, mode: WriteMode) =>
   hasLiveColumn(row) &&

@@ -84,7 +84,7 @@ export type ViewSnapshot = z.infer<typeof viewSnapshotSchema>;
 const attributeSnapshotSchema = z.object({
   config: storedAttributeConfigSchema.optional(),
   description: z.string().nullable().optional(),
-  isHidden: z.boolean().optional(),
+  hidden: z.boolean().optional(),
   label: z.string().optional(),
   position: z.number().int().optional(),
 });
@@ -93,8 +93,8 @@ export type AttributeSnapshot = z.infer<typeof attributeSnapshotSchema>;
 
 const objectSnapshotSchema = z.object({
   description: z.string().nullable().optional(),
+  hidden: z.boolean().optional(),
   icon: z.string().optional(),
-  isHidden: z.boolean().optional(),
   labelAttributeId: z.uuid().nullable().optional(),
   labelPlural: z.string().optional(),
   labelSingular: z.string().optional(),
@@ -104,7 +104,7 @@ const objectSnapshotSchema = z.object({
 export type ObjectSnapshot = z.infer<typeof objectSnapshotSchema>;
 
 const deletedViewSchema = z.object({
-  createdBy: z.string().nullable(),
+  createdByUserId: z.string().nullable(),
   id: z.uuid(),
   name: z.string(),
   position: z.number().int(),
@@ -246,7 +246,7 @@ export const activityEntrySchema = z.intersection(
     objectId: z.string().nullable(),
     objectLabel: z.string().nullable(),
     recordId: z.string().nullable(),
-    revertsId: z.string().nullable(),
+    revertsActivityId: z.string().nullable(),
     undo: undoStateSchema,
     viewName: z.string().nullable(),
   }),

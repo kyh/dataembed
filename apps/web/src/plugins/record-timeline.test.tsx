@@ -19,14 +19,14 @@ const RECORD_ID = "7";
 
 const entry = (id: string, body: JsonObject) =>
   ({
-    actor: { id: "user-1", name: "Ada", type: "user" },
+    actor: { id: "user-1", name: "Ada", kind: "user" },
     agentSessionId: null,
     createdAt: "2026-03-01T10:00:00.000Z",
     id,
     objectId: COMPANIES.id,
     objectLabel: COMPANIES.labelPlural,
     recordId: RECORD_ID,
-    revertsId: null,
+    revertsActivityId: null,
     undo: { code: "final", reason: "A note stays", state: "refused" },
     viewName: null,
     ...body,

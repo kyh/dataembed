@@ -57,7 +57,7 @@ const personMessageIds = async (threadId: string) => {
   const history = await threadHistory(threadId, null);
 
   return history.flatMap(({ event }) =>
-    event.kind === "message" && event.role === "person" ? [event.id] : [],
+    event.kind === "message" && event.role === "user" ? [event.id] : [],
   );
 };
 
@@ -123,7 +123,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(session.sent, [{ pageContext: PAGE, text: "Which companies are in Berlin?" }]);
     assert.equal(row.status, "idle", "its turn settled");
     assert.deepEqual(await historyText(row.id), [
-      "person: Which companies are in Berlin?",
+      "user: Which companies are in Berlin?",
       "agent: You said: Which companies are in Berlin?",
     ]);
     assert.deepEqual(
@@ -199,10 +199,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       text: "And in Paris?",
     });
     const history = await historyText(row.id);
-    assert.deepEqual(history.slice(-2), [
-      "person: And in Paris?",
-      "agent: You said: And in Paris?",
-    ]);
+    assert.deepEqual(history.slice(-2), ["user: And in Paris?", "agent: You said: And in Paris?"]);
   });
 
   test("once its eve session ended, a message starts the next, and the history runs on", async () => {
@@ -225,9 +222,9 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     assert.equal(next.caller.eveSessionNumber, 2);
     assert.deepEqual(next.sent, [{ pageContext: undefined, text: "Second" }]);
     assert.deepEqual(await historyText(row.id), [
-      "person: First",
+      "user: First",
       "agent: You said: First",
-      "person: Second",
+      "user: Second",
       "agent: You said: Second",
     ]);
   });
@@ -291,7 +288,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     await afterResponse();
     assert.equal(fake.session(row.eveSessionId).ended, true);
     const history = await historyText(row.id);
-    assert.deepEqual(history.slice(-2), ["person: Third", "agent: You said: Third"]);
+    assert.deepEqual(history.slice(-2), ["user: Third", "agent: You said: Third"]);
   });
 
   test("two messages racing to an ended eve session both reach the one next session", async () => {
@@ -446,7 +443,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     );
 
     const asOwner = routerClientFor({
-      kind: "session",
+      kind: "user",
       session: fakeSession({ userId: fixture.userId }),
     });
 

@@ -107,8 +107,8 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
       tableChanged(/is gone from its database/u),
     );
     assert.deepEqual(
-      missing.attributes.map((attribute) => attribute.drift),
-      ["missing", "missing"],
+      missing.attributes.map((attribute) => attribute.missing),
+      [true, true],
     );
     assert.equal(await missingNow("old_invoices"), false);
     const completed = await listSourceTables(fixture.owner.workspace, fixture.dataSourceId);
@@ -123,8 +123,8 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
     const back = await getObject(fixture.owner.workspace, "invoices");
     assert.equal(back.object.missing, false);
     assert.deepEqual(
-      back.attributes.map((attribute) => attribute.drift),
-      ["ok", "ok"],
+      back.attributes.map((attribute) => attribute.missing),
+      [false, false],
     );
     assert.equal(await missingNow("old_invoices"), true);
   });
@@ -198,19 +198,19 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
     assert.ok(attempt);
     await fixture.customer.unsafe(`CREATE TABLE ${fixture.S}.levers (id int PRIMARY KEY)`);
 
-    const connectedAs = (secretVersion: number) =>
+    const connectedAs = (connectionVersion: number) =>
       db
         .update(dataSources)
-        .set({ secretVersion, syncClaimedAt: null })
+        .set({ connectionVersion, syncClaimedAt: null })
         .where(eq(dataSources.id, fixture.dataSourceId));
 
-    await connectedAs(row.secretVersion + 1);
+    await connectedAs(row.connectionVersion + 1);
     await assert.rejects(
       syncUnderClaim(attempt),
       hasCode("CONFLICT", /was changed while it synced/u),
     );
     assert.equal(await objectNamed("levers"), undefined);
-    await connectedAs(row.secretVersion);
+    await connectedAs(row.connectionVersion);
     await fixture.customer.unsafe(`DROP TABLE ${fixture.S}.levers`);
   });
 
@@ -342,7 +342,7 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     await syncDataSourceRef(workspace, fixture.dataSourceId);
     const { attributes } = await getObject(workspace, object);
     const score = attributes.find((attribute) => attribute.columnName === "score");
-    assert.equal(score?.drift, "missing");
+    assert.equal(score?.missing, true);
     const attributeId = score.id;
     const completed = await listSourceTables(workspace, fixture.dataSourceId);
     assert.deepEqual(
@@ -454,8 +454,8 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
       const kept = await getObject(capped.owner.workspace, "zz_kept");
       assert.equal(kept.object.missing, false);
       assert.deepEqual(
-        kept.attributes.map((attribute) => attribute.drift),
-        ["ok", "ok"],
+        kept.attributes.map((attribute) => attribute.missing),
+        [false, false],
       );
     } finally {
       await capped.remove();
@@ -484,7 +484,7 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     const connectTo = (connection: typeof original.connection, versionsAhead: number) =>
       db
         .update(dataSources)
-        .set({ connection, secretVersion: original.secretVersion + versionsAhead })
+        .set({ connection, connectionVersion: original.connectionVersion + versionsAhead })
         .where(eq(dataSources.id, fixture.dataSourceId));
 
     await connectTo({ ...original.connection, port: 1 }, 1);
@@ -534,7 +534,7 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.contacts DROP COLUMN nickname`);
     await sync();
     const gone = await nicknameOf();
-    assert.equal(gone?.drift, "missing");
+    assert.equal(gone?.missing, true);
     assert.deepEqual(
       await deleteAttribute(workspace, { attribute: first.id, object: "contacts" }),
       { deleted: true },
@@ -547,6 +547,10 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     const back = await nicknameOf();
     assert.ok(back);
     assert.notEqual(back.id, first.id);
-    assert.deepEqual([back.label, back.drift], [first.label, "ok"], "its settings were forgotten");
+    assert.deepEqual(
+      [back.label, back.missing],
+      [first.label, false],
+      "its settings were forgotten",
+    );
   });
 });

@@ -56,27 +56,27 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
   });
 
   test("refuses a column with duplicate values", async () => {
-    assert.equal(tickets.object.primaryKey, null);
+    assert.equal(tickets.object.keyColumns, null);
     await assert.rejects(
-      setObjectKey(fixture.owner.workspace, { object: tickets.object.id, primaryKey: ["code"] }),
+      setObjectKey(fixture.owner.workspace, { object: tickets.object.id, keyColumns: ["code"] }),
       hasCode("BAD_REQUEST", /"code" has 2 duplicate values — choose columns that are unique/u),
     );
   });
 
   test("refuses a nullable column holding NULL", async () => {
     await assert.rejects(
-      setObjectKey(fixture.owner.workspace, { object: tickets.object.id, primaryKey: ["nick"] }),
+      setObjectKey(fixture.owner.workspace, { object: tickets.object.id, keyColumns: ["nick"] }),
       hasCode("BAD_REQUEST", /"nick" has 1 empty value/u),
     );
     await assert.rejects(
       setObjectKey(fixture.owner.workspace, {
         object: tickets.object.id,
-        primaryKey: ["code", "note"],
+        keyColumns: ["code", "note"],
       }),
       hasCode("BAD_REQUEST", /"code" \+ "note" have 1 empty value/u),
     );
     const unchanged = await getObject(fixture.owner.workspace, "tickets");
-    assert.equal(unchanged.object.primaryKey, null);
+    assert.equal(unchanged.object.keyColumns, null);
   });
 
   test("a key can't be changed, so an API key's call waits for approval", async () => {
@@ -91,30 +91,30 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
     const held = await heldAs(
       routerClientFor({ key: found.key, kind: "api_key" }).objects.setKey({
         object: "tickets",
-        primaryKey: ["handle"],
+        keyColumns: ["handle"],
         workspace: fixture.owner.slug,
       }),
     );
 
     assert.match(held.summary, /^Set an object's key/u);
     const waiting = await getObject(fixture.owner.workspace, "tickets");
-    assert.equal(waiting.object.primaryKey, null);
+    assert.equal(waiting.object.keyColumns, null);
   });
 
   test("accepts a unique NOT NULL column on a keyless table, and columns together on a view", async () => {
     const { object } = await setObjectKey(fixture.owner.workspace, {
       object: tickets.object.id,
-      primaryKey: ["handle"],
+      keyColumns: ["handle"],
     });
 
-    assert.deepEqual(object.primaryKey, ["handle"]);
+    assert.deepEqual(object.keyColumns, ["handle"]);
 
     const composite = await setObjectKey(fixture.owner.workspace, {
       object: ticketView.object.id,
-      primaryKey: ["id", "handle"],
+      keyColumns: ["id", "handle"],
     });
 
-    assert.deepEqual(composite.object.primaryKey, ["id", "handle"]);
+    assert.deepEqual(composite.object.keyColumns, ["id", "handle"]);
     const page = await listRecords(fixture.owner.workspace, { object: "tickets" });
     assert.deepEqual(page.rows.map((row) => row.id).toSorted(), ["h-1", "h-2", "h-3", "h-4"]);
   });
@@ -138,22 +138,22 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
 
     const same = await setObjectKey(fixture.owner.workspace, {
       object: tickets.object.id,
-      primaryKey: ["handle"],
+      keyColumns: ["handle"],
     });
 
-    assert.deepEqual(same.object.primaryKey, ["handle"]);
+    assert.deepEqual(same.object.keyColumns, ["handle"]);
     await assert.rejects(
-      setObjectKey(fixture.owner.workspace, { object: tickets.object.id, primaryKey: ["id"] }),
+      setObjectKey(fixture.owner.workspace, { object: tickets.object.id, keyColumns: ["id"] }),
       hasCode("CONFLICT", `Tickets already has a key, "handle", and a key can't be changed.`),
     );
     await assert.rejects(
-      setObjectKey(fixture.owner.workspace, { object: tickets.object.id, primaryKey: ["code"] }),
+      setObjectKey(fixture.owner.workspace, { object: tickets.object.id, keyColumns: ["code"] }),
       hasCode("CONFLICT", /already has a key/u),
     );
     await assert.rejects(
       setObjectKey(fixture.owner.workspace, {
         object: ticketView.object.id,
-        primaryKey: ["handle", "id"],
+        keyColumns: ["handle", "id"],
       }),
       hasCode("CONFLICT", /already has a key, "id" \+ "handle"/u),
     );
@@ -162,26 +162,26 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
 
   test("of two keys designated at once, one wins and the other is refused", async () => {
     const pairs = await getObject(fixture.owner.workspace, "pairs");
-    assert.equal(pairs.object.primaryKey, null);
+    assert.equal(pairs.object.keyColumns, null);
 
-    const designate = (primaryKey: string[]) =>
-      setObjectKey(fixture.owner.workspace, { object: pairs.object.id, primaryKey });
+    const designate = (keyColumns: string[]) =>
+      setObjectKey(fixture.owner.workspace, { object: pairs.object.id, keyColumns });
 
     const attempts = [designate(["id"]), designate(["handle"])];
     const settled = await Promise.allSettled(attempts);
     const won = settled.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
     const [winner] = won;
     assert.equal(won.length, 1);
-    assert.ok(winner?.object.primaryKey);
+    assert.ok(winner?.object.keyColumns);
     const lost = attempts[settled.findIndex((result) => result.status === "rejected")];
     assert.ok(lost);
     await assert.rejects(lost, hasCode("CONFLICT", /already has a key/u));
     const keyed = await getObject(fixture.owner.workspace, "pairs");
-    assert.deepEqual(keyed.object.primaryKey, winner.object.primaryKey);
+    assert.deepEqual(keyed.object.keyColumns, winner.object.keyColumns);
     assert.deepEqual(
       keyed.attributes.filter((row) => row.isPrimaryKey).map((row) => row.columnName),
-      winner.object.primaryKey,
+      winner.object.keyColumns,
     );
-    await designate(winner.object.primaryKey);
+    await designate(winner.object.keyColumns);
   });
 });

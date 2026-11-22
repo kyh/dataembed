@@ -1,7 +1,6 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
@@ -9,7 +8,7 @@ import type { AllowanceAgent } from "@repo/contract/approval/approval-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions, allowances, approvals } from "@repo/db/drizzle-schema";
-import { connectedApps, oauthClients, users } from "@repo/db/drizzle-schema-auth";
+import { users } from "@repo/db/drizzle-schema-auth";
 
 import { authenticateApiKey } from "../api-keys/api-key-auth";
 import { createApiKey } from "../api-keys/api-keys";
@@ -17,6 +16,7 @@ import { revokeConnectedApp } from "../oauth/connected-apps";
 import type { RequestPrincipal } from "../orpc-context";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { heldAs } from "../testing/approvals";
+import { connectTestApp } from "../testing/connected-apps";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { checkNameOf, violatesCheck } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
@@ -26,7 +26,7 @@ import { addMember, closeTestPools, createTestWorkspace } from "../testing/works
 import { allow } from "./approval-allowances";
 
 const as = (userId: string, name?: string) =>
-  routerClientFor({ kind: "session", session: fakeSession({ name, userId }) });
+  routerClientFor({ kind: "user", session: fakeSession({ name, userId }) });
 
 const sameAgent = (one: AllowanceAgent, other: AllowanceAgent) =>
   JSON.stringify(one) === JSON.stringify(other);
@@ -44,7 +44,7 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
     const found = await authenticateApiKey(token);
     assert.ok(found.ok, name);
     const principal: RequestPrincipal = { key: found.key, kind: "api_key" };
-    const agent: AllowanceAgent = { keyId: apiKey.id, kind: "api_key" };
+    const agent: AllowanceAgent = { apiKeyId: apiKey.id, kind: "api_key" };
 
     return { agent, principal };
   };
@@ -72,14 +72,14 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
     return listed.filter((allowance) => sameAgent(allowance.agent, agent));
   };
 
-  const newestApproved = async () => {
-    const { approvals: approved } = await as(fixture.userId).approvals.list({
-      status: "approved",
+  const newestAllowed = async () => {
+    const { approvals: allowed } = await as(fixture.userId).approvals.list({
+      status: "allowed",
       workspace: fixture.slug,
     });
 
-    const [newest] = approved;
-    assert.ok(newest, "an approved one");
+    const [newest] = allowed;
+    assert.ok(newest, "an allowed one");
 
     return newest;
   };
@@ -101,8 +101,8 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
     const key = await keyWith("Renamer");
     const approved = await alwaysAllowed(rename(key.principal, "First"));
     assert.deepEqual(
-      [approved.byAllowance, approved.decidedByName, approved.run.state],
-      [false, "Ada", "succeeded"],
+      [approved.status, approved.decidedByName, approved.run.state],
+      ["approved", "Ada", "succeeded"],
       "the click itself is a person's approval",
     );
     const [allowance, ...more] = await allowancesOf(key.agent);
@@ -112,11 +112,11 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
 
     const renamed = await rename(key.principal, "Second");
     assert.equal(renamed.workspace.name, "Second", "it ran without waiting");
-    const recorded = await newestApproved();
-    assert.ok(recorded.status === "approved", recorded.status);
+    const recorded = await newestAllowed();
+    assert.ok(recorded.status === "allowed", recorded.status);
     assert.deepEqual(
-      [recorded.byAllowance, recorded.decidedByName, recorded.summary, recorded.run],
-      [true, "Ada", "Rename the workspace: Second", { outcome: null, state: "succeeded" }],
+      [recorded.decidedByName, recorded.summary, recorded.run],
+      ["Ada", "Rename the workspace: Second", { outcome: null, state: "succeeded" }],
     );
 
     const { approval: asked } = await routerClientFor(key.principal).approvals.get({
@@ -124,7 +124,7 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
       workspace: fixture.slug,
     });
 
-    assert.ok(asked.status === "approved" && asked.run.state === "succeeded");
+    assert.ok(asked.status === "allowed" && asked.run.state === "succeeded");
     assert.deepEqual(asked.run.result, renamed, "only the asker reads its answer");
   });
 
@@ -152,12 +152,9 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
     await alwaysAllowed(revoking("No such key"));
     const message = 'No API key named "Still no such key" in this workspace.';
     await assert.rejects(revoking("Still no such key"), { code: "NOT_FOUND", message });
-    const recorded = await newestApproved();
-    assert.ok(recorded.status === "approved", recorded.status);
-    assert.deepEqual(
-      [recorded.byAllowance, recorded.run],
-      [true, { error: message, state: "failed" }],
-    );
+    const recorded = await newestAllowed();
+    assert.ok(recorded.status === "allowed", recorded.status);
+    assert.deepEqual(recorded.run, { error: message, state: "failed" });
   });
 
   test("an allowance never widens what its agent may do", async () => {
@@ -168,9 +165,9 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
       procedure: "workspace.rename",
       workspaceId: fixture.workspaceId,
     });
-    const newest = await newestApproved();
+    const newest = await newestAllowed();
     await assert.rejects(rename(key.principal, "Beyond its scope"), { code: "FORBIDDEN" });
-    const stillNewest = await newestApproved();
+    const stillNewest = await newestAllowed();
     assert.equal(stillNewest.id, newest.id, "nothing ran, nothing recorded");
   });
 
@@ -193,7 +190,12 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
 
   test("a thread's allowance ends with it, and a connected app's with its grant", async () => {
     const copilot = await agentPrincipal(fixture.workspaceId, fixture.userId, "owner");
-    const thread: AllowanceAgent = { agentSessionId: copilot.agentSessionId, kind: "agent" };
+
+    const thread: AllowanceAgent = {
+      agentSessionId: copilot.agentSessionId,
+      kind: "agent_session",
+    };
+
     await alwaysAllowed(rename(copilot, "By the copilot"));
     const again = await rename(copilot, "Again");
     assert.equal(again.workspace.name, "Again", "it ran without waiting");
@@ -202,41 +204,19 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
     await db.delete(agentSessions).where(eq(agentSessions.id, copilot.agentSessionId));
     assert.deepEqual(await allowancesOf(thread), []);
 
-    const clientId = `client-${randomUUID()}`;
-    const consentId = randomUUID();
-    await db.insert(oauthClients).values({
-      clientId,
-      id: randomUUID(),
-      name: "Claude",
-      redirectUris: ["http://127.0.0.1/callback"],
-    });
-    await db.insert(connectedApps).values({
-      clientId,
-      id: consentId,
-      scopes: ["read", "write", "admin"],
-      userId: fixture.userId,
-      workspaceId: fixture.workspaceId,
-    });
+    const {
+      connectedAppId,
+      principal: app,
+      remove,
+    } = await connectTestApp(fixture, "Claude via Rae");
 
-    const app: RequestPrincipal = {
-      grant: {
-        consentId,
-        name: "Claude via Rae",
-        role: "owner",
-        scope: "admin",
-        userId: fixture.userId,
-        workspaceId: fixture.workspaceId,
-      },
-      kind: "oauth",
-    };
-
-    const appAgent: AllowanceAgent = { appId: consentId, kind: "oauth" };
+    const appAgent: AllowanceAgent = { connectedAppId, kind: "connected_app" };
     await alwaysAllowed(rename(app, "By the app"));
     const byApp = await rename(app, "By the app again");
     assert.equal(byApp.workspace.name, "By the app again", "it ran without waiting");
-    await revokeConnectedApp(fixture.workspace, consentId);
+    await revokeConnectedApp(fixture.workspace, connectedAppId);
     assert.deepEqual(await allowancesOf(appAgent), []);
-    await db.delete(oauthClients).where(eq(oauthClients.clientId, clientId));
+    await remove();
   });
 
   test("an approval whose thread has ended can't be always allowed", async () => {
@@ -252,7 +232,7 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("the store refuses an allowance naming no agent or two, and an allowed run still pending", async () => {
+  test("the store refuses an allowance naming no agent or two, and an allowed run nobody decided", async () => {
     const key = await keyWith("Checked");
     const copilot = await agentPrincipal(fixture.workspaceId, fixture.userId, "owner");
     const named = { procedure: "workspace.rename", workspaceId: fixture.workspaceId };
@@ -264,13 +244,13 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
       await db.insert(allowances).values({
         ...named,
         agentSessionId: copilot.agentSessionId,
-        apiKeyId: key.agent.kind === "api_key" ? key.agent.keyId : null,
+        apiKeyId: key.agent.kind === "api_key" ? key.agent.apiKeyId : null,
       });
     }, agentCheck);
     const held = await heldAs(rename(key.principal, "Still waiting"));
-    const allowanceCheck = checkNameOf(approvals, "by_allowance");
+    const decisionCheck = checkNameOf(approvals, "decision");
     await refusedBy(async () => {
-      await db.update(approvals).set({ byAllowance: true }).where(eq(approvals.id, held.id));
-    }, allowanceCheck);
+      await db.update(approvals).set({ status: "allowed" }).where(eq(approvals.id, held.id));
+    }, decisionCheck);
   });
 });

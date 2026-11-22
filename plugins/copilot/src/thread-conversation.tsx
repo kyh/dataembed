@@ -56,7 +56,7 @@ const toBlocks = (items: readonly ThreadItem[]) => {
 };
 
 const ThreadMessage = ({ item }: { item: MessageItem }) =>
-  item.role === "person" ? (
+  item.role === "user" ? (
     <PersonMessage>{item.text}</PersonMessage>
   ) : (
     <Message>

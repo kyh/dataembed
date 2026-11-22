@@ -12,27 +12,21 @@ import { callerOf } from "./runtime";
 /** Nothing records an eve session on a tombstoned row, so the row as it was retired names it. */
 export type RetiredRow = Pick<
   AgentSessionRow,
-  "eveSessionId" | "eveSessionNumber" | "id" | "workspaceId" | "principal"
+  "eveSessionId" | "eveSessionNumber" | "id" | "userId" | "workspaceId"
 >;
 
 export const retiredColumns = {
   eveSessionId: agentSessions.eveSessionId,
   eveSessionNumber: agentSessions.eveSessionNumber,
   id: agentSessions.id,
-  principal: agentSessions.principal,
+  userId: agentSessions.userId,
   workspaceId: agentSessions.workspaceId,
 };
 
 /** An eve session already gone counts as ended, so a failed purge is retried whole. */
 export const purgeAgentSession = async (platform: AgentPlatform, row: RetiredRow) => {
   if (row.eveSessionId !== null) {
-    const caller = callerOf(row);
-
-    if (caller === null) {
-      console.error(`[agent] session ${row.id} has no caller to end its eve session as`);
-    } else {
-      await platform.end(caller, row.eveSessionId);
-    }
+    await platform.end(callerOf(row), row.eveSessionId);
   }
 
   await db

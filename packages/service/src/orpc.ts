@@ -130,7 +130,7 @@ export const requireSession = base.middleware(({ context, next, procedure }) => 
 
   const { principal } = context;
 
-  if (principal.kind === "session") {
+  if (principal.kind === "user") {
     return next({ context: { session: principal.session } });
   }
 

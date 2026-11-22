@@ -27,10 +27,10 @@ const rowOf = ({
     issuance: {
       apiKeyId: "key",
       createdAt: YESTERDAY,
-      createdBy: "ada",
-      creatorMemberId: "ada-member",
-      issuedByConsentId: null,
-      issuedByKeyId: null,
+      createdByUserId: "ada",
+      createdByMemberId: "ada-member",
+      issuedByConnectedAppId: null,
+      issuedByApiKeyId: null,
       issuedByName: null,
       revokedAt: null,
       scope: "write",
@@ -77,8 +77,8 @@ describe("keyStateOf", () => {
     assert.equal(statusOf(rowOf({ creator: GONE })), "dead/creator_left");
   });
 
-  test("an active key acts for its creator with their strongest role and its scope", () => {
-    const state = keyStateOf(rowOf({ creator: { role: "member,admin" } }), NOW);
+  test("an active key acts for its creator with their role and its scope", () => {
+    const state = keyStateOf(rowOf({ creator: { role: "admin" } }), NOW);
     assert.deepEqual(state, {
       acting: { creatorId: "ada", creatorRole: "admin", scope: "write" },
       status: "active",

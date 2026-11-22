@@ -9,6 +9,7 @@ import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
+import { sealSecret } from "../crypto/secret-box";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { violatesCheck } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace.fixture";
@@ -40,7 +41,7 @@ const rowOf = (overrides: Partial<DataSourceRow> = {}) =>
     nameKey: "warehouse",
     sampleBuiltAt: null,
     schemas: ["public"],
-    secretVersion: 1,
+    connectionVersion: 1,
     secrets: null,
     syncClaimedAt: null,
     syncError: null,
@@ -92,7 +93,7 @@ describe("a source's health verdict", () => {
 
   test("the worst cause shows first", async () => {
     const causes: Partial<DataSourceRow>[] = [
-      { secrets: "no longer opens" },
+      { secrets: await sealSecret("{}", "another source") },
       { connectionError: "Refused.", connectionErrorKind: "unreachable" },
       { syncClaimedAt: minutesBefore(1) },
       { syncError: "Its tables couldn't be read.", syncFailedAt: minutesBefore(2) },
@@ -214,7 +215,7 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
   test("evidence gathered under a replaced connection is dropped", async () => {
     await reset(60_000);
     const { source: earlier, startedAt } = await claim();
-    const replaced = { ...earlier, secretVersion: earlier.secretVersion - 1 };
+    const replaced = { ...earlier, connectionVersion: earlier.connectionVersion - 1 };
     await recordHealth(replaced, { kind: "checked", result: refused });
     assert.equal(await recordHealth(replaced, { kind: "synced", startedAt }), false);
     await recordHealth(replaced, { cause: new Error("x"), kind: "syncFailed", startedAt });

@@ -82,7 +82,7 @@ describe("layers", { skip: dbSuiteSkip }, () => {
   test("a layer that no longer parses reads as empty", async () => {
     await db.insert(layerTable).values({
       entries: sql`'{"section:a/b": {"hidden": true}}'::jsonb`,
-      target: "home",
+      targetKind: "home",
       workspaceId: fixture.workspaceId,
     });
     const read = await readLayers(db, fixture.workspace, { kind: "home" });
@@ -188,9 +188,9 @@ describe("layers", { skip: dbSuiteSkip }, () => {
     const stray = { entries: {}, workspaceId: fixture.workspaceId };
 
     const refused = [
-      { ...stray, pluginId: "ws-x", target: "shell" as const },
-      { ...stray, target: "plugin" as const },
-      { ...stray, target: "view" as const },
+      { ...stray, pluginId: "ws-x", targetKind: "shell" as const },
+      { ...stray, targetKind: "plugin" as const },
+      { ...stray, targetKind: "view" as const },
     ];
 
     const refusedByTarget = violatesCheck(checkNameOf(layerTable, "target"));

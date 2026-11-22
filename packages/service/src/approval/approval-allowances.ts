@@ -11,16 +11,16 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 
 const agentColumns = (agent: AllowanceAgent) => {
   switch (agent.kind) {
-    case "agent": {
+    case "agent_session": {
       return { agentSessionId: agent.agentSessionId, apiKeyId: null, connectedAppId: null };
     }
 
     case "api_key": {
-      return { agentSessionId: null, apiKeyId: agent.keyId, connectedAppId: null };
+      return { agentSessionId: null, apiKeyId: agent.apiKeyId, connectedAppId: null };
     }
 
-    case "oauth": {
-      return { agentSessionId: null, apiKeyId: null, connectedAppId: agent.appId };
+    case "connected_app": {
+      return { agentSessionId: null, apiKeyId: null, connectedAppId: agent.connectedAppId };
     }
 
     default: {
@@ -31,16 +31,16 @@ const agentColumns = (agent: AllowanceAgent) => {
 
 const isAgent = (agent: AllowanceAgent) => {
   switch (agent.kind) {
-    case "agent": {
+    case "agent_session": {
       return eq(allowances.agentSessionId, agent.agentSessionId);
     }
 
     case "api_key": {
-      return eq(allowances.apiKeyId, agent.keyId);
+      return eq(allowances.apiKeyId, agent.apiKeyId);
     }
 
-    case "oauth": {
-      return eq(allowances.connectedAppId, agent.appId);
+    case "connected_app": {
+      return eq(allowances.connectedAppId, agent.connectedAppId);
     }
 
     default: {
@@ -56,15 +56,15 @@ type AllowanceRow = Pick<
 
 const agentOf = (row: AllowanceRow) => {
   if (row.agentSessionId !== null) {
-    return { agentSessionId: row.agentSessionId, kind: "agent" } satisfies AllowanceAgent;
+    return { agentSessionId: row.agentSessionId, kind: "agent_session" } satisfies AllowanceAgent;
   }
 
   if (row.apiKeyId !== null) {
-    return { keyId: row.apiKeyId, kind: "api_key" } satisfies AllowanceAgent;
+    return { apiKeyId: row.apiKeyId, kind: "api_key" } satisfies AllowanceAgent;
   }
 
   if (row.connectedAppId !== null) {
-    return { appId: row.connectedAppId, kind: "oauth" } satisfies AllowanceAgent;
+    return { connectedAppId: row.connectedAppId, kind: "connected_app" } satisfies AllowanceAgent;
   }
 
   throw new Error(`Allowance ${row.id} names no agent.`);
@@ -90,7 +90,7 @@ const selectAllowances = () =>
       procedure: allowances.procedure,
     })
     .from(allowances)
-    .leftJoin(users, eq(users.id, allowances.createdBy));
+    .leftJoin(users, eq(users.id, allowances.createdByUserId));
 
 /** Who allowed `agent` `procedure` here, or undefined while nobody has. */
 export const allowanceFor = async (
@@ -99,7 +99,7 @@ export const allowanceFor = async (
   procedure: string,
 ) => {
   const [found] = await db
-    .select({ createdBy: allowances.createdBy })
+    .select({ createdByUserId: allowances.createdByUserId })
     .from(allowances)
     .where(
       and(
@@ -130,7 +130,7 @@ export const allow = async (
 ) => {
   await executor
     .insert(allowances)
-    .values({ ...agentColumns(agent), createdBy: by, procedure, workspaceId })
+    .values({ ...agentColumns(agent), createdByUserId: by, procedure, workspaceId })
     .onConflictDoNothing();
 };
 

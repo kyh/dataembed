@@ -112,7 +112,7 @@ const idName = (table: string) =>
       bindColumn({ isArray: false, name: "id", sourceType: "int4" }),
       bindColumn({ isArray: false, name: "name", sourceType: "text" }),
     ],
-    primaryKey: ["id"],
+    keyColumns: ["id"],
     schema,
     table,
   }) satisfies ObjectBinding;
@@ -246,7 +246,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       columns: table.columns.map((column) =>
         bindColumn({ isArray: column.isArray, name: column.name, sourceType: column.sourceType }),
       ),
-      primaryKey: table.primaryKey,
+      keyColumns: table.keyColumns,
       schema,
       table: name,
     };
@@ -552,18 +552,18 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       const summary = Object.fromEntries(
         tables
           .filter((table) => table.name !== "handles")
-          .map((table) => [table.name, { kind: table.kind, primaryKey: table.primaryKey }]),
+          .map((table) => [table.name, { kind: table.kind, keyColumns: table.keyColumns }]),
       );
 
       assert.deepEqual(summary, {
-        big_deals: { kind: "view", primaryKey: null },
-        companies: { kind: "table", primaryKey: ["id"] },
-        deal_notes: { kind: "table", primaryKey: ["deal_id", "line"] },
-        deals: { kind: "table", primaryKey: ["id"] },
-        events: { kind: "table", primaryKey: null },
-        flags: { kind: "table", primaryKey: ["id"] },
-        regions: { kind: "table", primaryKey: ["code", "region"] },
-        slow: { kind: "view", primaryKey: null },
+        big_deals: { kind: "view", keyColumns: null },
+        companies: { kind: "table", keyColumns: ["id"] },
+        deal_notes: { kind: "table", keyColumns: ["deal_id", "line"] },
+        deals: { kind: "table", keyColumns: ["id"] },
+        events: { kind: "table", keyColumns: null },
+        flags: { kind: "table", keyColumns: ["id"] },
+        regions: { kind: "table", keyColumns: ["code", "region"] },
+        slow: { kind: "view", keyColumns: null },
       });
       assert.deepEqual(tableNamed("big_deals").privileges, {
         delete: true,
@@ -618,7 +618,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       });
       assert.equal(columns.total?.isGenerated, true);
       assert.equal(columns.title?.comment, "What the deal is called");
-      assert.equal(columns.title?.isNullable, false);
+      assert.equal(columns.title?.nullable, false);
       assert.deepEqual(
         ["id", "stage", "total", "title"].map((name) => columns[name]?.hasDefault),
         [true, true, true, false],
@@ -713,7 +713,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
     test("a page ending on a NULL key goes on past it", async () => {
       const { ids } = await listAll(
         {
-          object: { ...bindingOf("flags"), primaryKey: ["done"] },
+          object: { ...bindingOf("flags"), keyColumns: ["done"] },
           sorts: [{ column: "id", direction: "desc" }],
         },
         1,
@@ -1003,7 +1003,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
           bindColumn({ isArray: false, name: "id", sourceType: "int4" }),
           bindColumn({ isArray: false, name: "name", sourceType: "text" }),
         ],
-        primaryKey: ["id"],
+        keyColumns: ["id"],
         schema,
         table: "active",
       };
@@ -1106,7 +1106,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         columns: table.columns.map((column) =>
           bindColumn({ isArray: column.isArray, name: column.name, sourceType: column.sourceType }),
         ),
-        primaryKey: table.primaryKey,
+        keyColumns: table.keyColumns,
         schema,
         table: "guarded",
       };
@@ -1186,7 +1186,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
           bindColumn({ isArray: false, name: "id", sourceType: "int4" }),
           bindColumn({ isArray: false, name: "n", sourceType: "int4" }),
         ],
-        primaryKey: ["id"],
+        keyColumns: ["id"],
         schema,
         table: "reversed",
       };
@@ -1235,7 +1235,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
           bindColumn({ isArray: false, name: "id", sourceType: "int4" }),
           bindColumn({ isArray: false, name: "name", sourceType: "text" }),
         ],
-        primaryKey: ["id"],
+        keyColumns: ["id"],
         schema,
         table: "tags_distinct",
       };
@@ -1267,7 +1267,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
           bindColumn({ isArray: false, name: "id", sourceType: "int4" }),
           bindColumn({ isArray: false, name: "name", sourceType: "text" }),
         ],
-        primaryKey: ["id"],
+        keyColumns: ["id"],
         schema,
         table: "heap",
       };
@@ -1312,7 +1312,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
           bindColumn({ isArray: false, name: "code", sourceType: "text" }),
           bindColumn({ isArray: false, name: "region", sourceType: "text" }),
         ],
-        primaryKey: ["code"],
+        keyColumns: ["code"],
         schema,
         table: "dupes",
       };
@@ -1342,7 +1342,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
           bindColumn({ isArray: false, name: "id", sourceType: "text" }),
           bindColumn({ isArray: false, name: "name", sourceType: "text" }),
         ],
-        primaryKey: ["id"],
+        keyColumns: ["id"],
         schema,
         table: "keyed",
       };
@@ -1427,7 +1427,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
             bindColumn({ isArray: true, name: "tags", sourceType: "text" }),
             bindColumn({ isArray: false, name: "n", sourceType: "int4" }),
           ],
-          primaryKey: ["deal", "line"],
+          keyColumns: ["deal", "line"],
           schema,
           table: "lines",
         };
@@ -1550,7 +1550,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
             bindColumn({ isArray: false, name: "label", sourceType: "text" }),
             bindColumn({ isArray: false, name: "is_default", sourceType: "bool" }),
           ],
-          primaryKey: ["id"],
+          keyColumns: ["id"],
           schema,
           table: "addresses",
         };
@@ -1593,7 +1593,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
             bindColumn({ isArray: false, name: "name", sourceType: "text" }),
             bindColumn({ isArray: false, name: "rank", sourceType: "int4" }),
           ],
-          primaryKey: ["id"],
+          keyColumns: ["id"],
           schema,
           table: "named",
         };
@@ -1659,7 +1659,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
             bindColumn({ isArray: false, name: "id", sourceType: "text" }),
             bindColumn({ isArray: false, name: "name", sourceType: "text" }),
           ],
-          primaryKey: ["id"],
+          keyColumns: ["id"],
           schema,
           table: "labels",
         };
@@ -1702,7 +1702,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
             bindColumn({ isArray: false, name: "name", sourceType: "text" }),
             bindColumn({ isArray: false, name: "manager", sourceType: "int4" }),
           ],
-          primaryKey: ["id"],
+          keyColumns: ["id"],
           schema,
           table: "staff",
         };

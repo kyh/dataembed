@@ -66,8 +66,8 @@ export interface TranscriptEntry {
   text: string;
 }
 
-const transcriptRole = (role: "agent" | "person") =>
-  (role === "person" ? "user" : "assistant") satisfies TranscriptEntry["role"];
+const transcriptRole = (role: "agent" | "user") =>
+  (role === "user" ? "user" : "assistant") satisfies TranscriptEntry["role"];
 
 /** What a thread's new eve session reads first: its messages so far, as user and assistant turns. */
 export const threadTranscript = async (agentSessionId: string) => {

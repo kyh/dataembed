@@ -12,7 +12,7 @@ import type { AgentMessage } from "./platform";
 import { AgentPlatformError, agentPlatformClientError, isSessionEnded } from "./platform";
 import { retireSessions } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
-import { requireCaller, requireRuntime } from "./runtime";
+import { callerOf, requireRuntime } from "./runtime";
 import { sessionPluginOff } from "./session-principal";
 import { endUnrecorded, markRotated } from "./session-state";
 import { threadEntityId } from "./thread-events";
@@ -81,7 +81,6 @@ export const startThread = async (
   const started = await launchSession(live, workspace, {
     message: input.message,
     pageContext: input.context,
-    principal: { kind: "person", userId: workspace.userId },
     values: {
       budgetCents: THREAD_BUDGET_CENTS,
       kind: "thread",
@@ -103,13 +102,13 @@ const rotate = (runtime: AgentRuntime, superseded: AgentSessionRow, message: Age
     }
 
     if (row.eveSessionNumber !== superseded.eveSessionNumber && row.eveSessionId !== null) {
-      const deliveryId = await platform.send(requireCaller(row), row.eveSessionId, message);
+      const deliveryId = await platform.send(callerOf(row), row.eveSessionId, message);
 
       return { deliveryId, row };
     }
 
     const next = { ...row, eveSessionNumber: row.eveSessionNumber + 1 };
-    const { deliveryId, sessionId } = await platform.createSession(requireCaller(next), message);
+    const { deliveryId, sessionId } = await platform.createSession(callerOf(next), message);
     const rotated = await markRotated(row, sessionId);
 
     if (rotated === null) {
@@ -121,7 +120,7 @@ const rotate = (runtime: AgentRuntime, superseded: AgentSessionRow, message: Age
 
     if (eveSessionId !== null) {
       runtime.background(async () => {
-        await platform.end(requireCaller(row), eveSessionId);
+        await platform.end(callerOf(row), eveSessionId);
       }, `end the superseded eve session of thread ${row.id}`);
     }
 
@@ -131,7 +130,7 @@ const rotate = (runtime: AgentRuntime, superseded: AgentSessionRow, message: Age
 const deliver = async (runtime: AgentRuntime, row: AgentSessionRow, message: AgentMessage) => {
   if (row.eveSessionId !== null && !outlived(row)) {
     try {
-      const deliveryId = await runtime.platform.send(requireCaller(row), row.eveSessionId, message);
+      const deliveryId = await runtime.platform.send(callerOf(row), row.eveSessionId, message);
 
       return { deliveryId, row };
     } catch (error) {
@@ -181,7 +180,7 @@ export const interruptThread = async (
   if (eveSessionId !== null) {
     await throwingPlatformFailures(async () => {
       try {
-        await platform.cancel(requireCaller(row), eveSessionId);
+        await platform.cancel(callerOf(row), eveSessionId);
       } catch (error) {
         if (!isSessionEnded(error)) {
           throw error;

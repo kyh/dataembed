@@ -1,6 +1,5 @@
 import type { BundledId } from "@repo/bundled-plugins/manifests";
 import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
-import { agentSessionPrincipalSchema } from "@repo/contract/agent/agent-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { members, users } from "@repo/db/drizzle-schema-auth";
@@ -26,6 +25,8 @@ type SessionAuth = { ok: true; principal: AgentRequestPrincipal } | { message: s
 
 const refuse = (message: string) => ({ message, ok: false }) satisfies SessionAuth;
 
+export const SESSION_ENDED = "This agent session has ended.";
+
 const grantorOf = async (workspaceId: string, userId: string) => {
   const [row] = await db
     .select(standingColumns)
@@ -44,7 +45,7 @@ export const agentSessionPrincipal = async (
 ) => {
   const [session, grantor, availability] = await Promise.all([
     db.query.agentSessions.findFirst({
-      columns: { cancelRequestedAt: true, deletedAt: true, kind: true, principal: true },
+      columns: { cancelRequestedAt: true, deletedAt: true, kind: true, scope: true, userId: true },
       where: { id: agentSessionId, workspaceId },
     }),
     grantorOf(workspaceId, userId),
@@ -52,26 +53,18 @@ export const agentSessionPrincipal = async (
   ]);
 
   if (!session || session.deletedAt !== null) {
-    return refuse("This agent session has ended.");
+    return refuse(SESSION_ENDED);
   }
 
   if (session.cancelRequestedAt !== null) {
     return refuse("This agent session was stopped.");
   }
 
-  const acting = agentSessionPrincipalSchema.safeParse(session.principal);
-
-  if (!acting.success) {
-    console.error(`[agent] session ${agentSessionId} stores no principal it can act as`);
-
-    return refuse("This agent session can't act.");
+  if (session.userId !== userId) {
+    return refuse(SESSION_ENDED);
   }
 
-  if (acting.data.userId !== userId) {
-    return refuse("This agent session has ended.");
-  }
-
-  const person = grantorStanding("agent", grantor);
+  const person = grantorStanding("agent_session", grantor);
 
   if (person.kind !== "member") {
     return refuse(person.message);
@@ -87,9 +80,9 @@ export const agentSessionPrincipal = async (
     ok: true,
     principal: {
       agentSessionId,
-      kind: "agent",
+      kind: "agent_session",
       role: person.role,
-      scope: acting.data.scope,
+      scope: session.scope,
       sessionKind: session.kind,
       userId,
       workspaceId,

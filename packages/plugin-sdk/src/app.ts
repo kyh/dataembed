@@ -163,7 +163,7 @@ export interface FieldInputProps extends FieldValueProps {
 export interface RecordLinkProps {
   children: ReactNode;
   className?: string;
-  object: Pick<CrmObject, "primaryKey" | "slug">;
+  object: Pick<CrmObject, "keyColumns" | "slug">;
   recordId: string;
 }
 

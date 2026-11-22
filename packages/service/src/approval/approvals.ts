@@ -28,7 +28,6 @@ import {
   rejectedView,
   requesterOf,
   requesterRefusal,
-  SESSION_ENDED,
   STATUS_FILTERS,
   waitingFirst,
 } from "./approval-state";
@@ -37,8 +36,10 @@ import { agentSessionPrincipal } from "../agent/session-principal";
 const LIST_LIMIT = 100;
 
 const approvalColumns = {
+  affectedRecords: approvals.affectedRecords,
   agentSessionId: approvals.agentSessionId,
-  byAllowance: approvals.byAllowance,
+  apiKeyId: approvals.apiKeyId,
+  connectedAppId: approvals.connectedAppId,
   createdAt: approvals.createdAt,
   decidedAt: approvals.decidedAt,
   decidedByName: users.name,
@@ -49,19 +50,21 @@ const approvalColumns = {
   inputHash: approvals.inputHash,
   outcome: approvals.outcome,
   procedure: approvals.procedure,
-  requesterId: approvals.requesterId,
   requesterKind: approvals.requesterKind,
   requesterLabel: approvals.requesterLabel,
   requesterScope: approvals.requesterScope,
   result: approvals.result,
   status: approvals.status,
   summary: approvals.summary,
-  targets: approvals.targets,
+  userId: approvals.userId,
   workspaceId: approvals.workspaceId,
 };
 
 const selectApprovals = () =>
-  db.select(approvalColumns).from(approvals).leftJoin(users, eq(users.id, approvals.decidedBy));
+  db
+    .select(approvalColumns)
+    .from(approvals)
+    .leftJoin(users, eq(users.id, approvals.decidedByUserId));
 
 const inWorkspace = (workspaceId: string, approvalId: string) =>
   and(eq(approvals.workspaceId, workspaceId), eq(approvals.id, approvalId));
@@ -81,33 +84,33 @@ const requesterNow = async (row: StoredApproval) => {
 
   switch (requester.kind) {
     case "api_key": {
-      const found = await apiKeyPrincipalById(requester.keyId, row.workspaceId);
+      const found = await apiKeyPrincipalById(requester.apiKeyId, row.workspaceId);
 
       return (
         found.ok ? { ok: true, principal: { key: found.key, kind: "api_key" } } : found
       ) satisfies { ok: true; principal: CredentialPrincipal } | { message: string; ok: false };
     }
 
-    case "agent": {
-      if (requester.agentSessionId === null) {
-        return { message: SESSION_ENDED, ok: false } satisfies
-          | { ok: true; principal: CredentialPrincipal }
-          | { message: string; ok: false };
-      }
-
+    case "agent_session": {
       return agentSessionPrincipal(requester.agentSessionId, row.workspaceId, requester.userId);
     }
 
-    case "oauth": {
+    case "connected_app": {
       const found = await oauthPrincipalByConsent(
-        requester.consentId,
+        requester.connectedAppId,
         row.workspaceId,
         requester.scope,
       );
 
       return (
-        found.ok ? { ok: true, principal: { grant: found.grant, kind: "oauth" } } : found
+        found.ok ? { ok: true, principal: { grant: found.grant, kind: "connected_app" } } : found
       ) satisfies { ok: true; principal: CredentialPrincipal } | { message: string; ok: false };
+    }
+
+    case "gone": {
+      return { message: requester.reason, ok: false } satisfies
+        | { ok: true; principal: CredentialPrincipal }
+        | { message: string; ok: false };
     }
 
     default: {
@@ -132,7 +135,14 @@ const askersGone = (reader: WorkspaceContext, rows: readonly StoredApproval[], n
         return null;
       }
 
-      const asker = `${row.requesterKind}:${row.requesterId}:${row.agentSessionId ?? ""}`;
+      const asker = [
+        row.requesterKind,
+        row.agentSessionId,
+        row.apiKeyId,
+        row.connectedAppId,
+        row.userId,
+      ].join(":");
+
       const read = reads.get(asker) ?? whyGone(row);
       reads.set(asker, read);
 
@@ -197,12 +207,12 @@ const claimOrRefuse = async (
   executor: DbExecutor,
   row: StoredApproval,
   status: "approved" | "rejected",
-  decidedBy: string,
+  decidedByUserId: string,
   now: Date,
 ) => {
   const claimed = await executor
     .update(approvals)
-    .set({ decidedAt: now, decidedBy, status })
+    .set({ decidedAt: now, decidedByUserId, status })
     .where(and(inWorkspace(row.workspaceId, row.id), STATUS_FILTERS.pending(now)))
     .returning({ id: approvals.id });
 
@@ -244,13 +254,13 @@ const allowanceAsked = (row: StoredApproval, always: boolean) => {
     return null;
   }
 
-  const agent = allowanceAgentOf(requesterOf(row));
+  const requester = requesterOf(row);
 
-  if (agent === null) {
-    throw refusalError(requesterRefusal(row, SESSION_ENDED));
+  if (requester.kind === "gone") {
+    throw refusalError(requesterRefusal(row, requester.reason));
   }
 
-  return agent;
+  return allowanceAgentOf(requester);
 };
 
 /**

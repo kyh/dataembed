@@ -70,7 +70,7 @@ export const parseAttributeConfig = (definition: RegisteredFieldType, config: Co
 interface ValueTarget {
   config: AttributeConfig;
   id: string;
-  isNullable: boolean;
+  nullable: boolean;
   label: string;
 }
 
@@ -83,7 +83,7 @@ export const parseFieldValue = (
   const cleared = value === null || (value === "" && !definition.blankIsValue);
 
   if (cleared) {
-    if (!target.isNullable) {
+    if (!target.nullable) {
       throw badValue(target, `${target.label} is required.`);
     }
 

@@ -155,7 +155,7 @@ describe("who gets past an invite-only gate", { skip: dbSuiteSkip }, () => {
     assert.equal(await signUpAllowed(pending.toUpperCase()), true);
     const expired = await invited({ expiresAt: new Date(Date.now() - 1000), status: "pending" });
     assert.equal(await signUpAllowed(expired), false);
-    const declined = await invited({ expiresAt: tomorrow, status: "rejected" });
+    const declined = await invited({ expiresAt: tomorrow, status: "declined" });
     assert.equal(await signUpAllowed(declined), false);
   });
 

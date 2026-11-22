@@ -4,10 +4,10 @@ import { describe, test } from "node:test";
 import type { NamedAttribute } from "./metadata";
 import { resolveAttribute, resolveAttributes, resolveKeyedAttributes } from "./metadata";
 
-const attribute = (id: string, slug: string, label: string, isHidden = false) =>
+const attribute = (id: string, slug: string, label: string, hidden = false) =>
   ({
     id,
-    isHidden,
+    hidden,
     label,
     slug,
     type: "text",

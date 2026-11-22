@@ -26,7 +26,7 @@ export type ThreadItem =
   | {
       id: string;
       kind: "message";
-      role: "agent" | "person";
+      role: "agent" | "user";
       /** The agent's message is still being written; the message replaces it. */
       streaming: boolean;
       text: string;
@@ -389,7 +389,7 @@ const personMessageOf = (event: ThreadEvent) => {
     return event.messageId;
   }
 
-  return event.kind === "message" && event.role === "person" ? event.id : null;
+  return event.kind === "message" && event.role === "user" ? event.id : null;
 };
 
 const mayBeOnItsWay = ({ items, outbox }: ThreadState, event: ThreadEvent) => {

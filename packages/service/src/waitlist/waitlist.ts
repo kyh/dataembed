@@ -29,11 +29,11 @@ export const joinWaitlist = async (email: string) => {
   await db.insert(waitlist).values({ email: email.toLowerCase() }).onConflictDoNothing();
 };
 
-/** Whether this let it in, or found it let in already. `approvedBy` null: the dev seed. */
-export const approveAddress = async (email: string, approvedBy: string | null) => {
+/** Whether this let it in, or found it let in already. `approvedByUserId` null: the dev seed. */
+export const approveAddress = async (email: string, approvedByUserId: string | null) => {
   const approval = {
     approvedAt: new Date(),
-    approvedBy,
+    approvedByUserId,
   } satisfies Partial<typeof waitlist.$inferInsert>;
 
   const added = await db

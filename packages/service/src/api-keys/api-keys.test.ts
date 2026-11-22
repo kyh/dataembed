@@ -269,9 +269,9 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     const { revoking } = await db.transaction(async (tx) => {
       await tx.insert(apiKeyIssuances).values({
         apiKeyId: child.id,
-        createdBy: fixture.userId,
-        creatorMemberId: fixture.memberId,
-        issuedByKeyId: parent.apiKey.id,
+        createdByUserId: fixture.userId,
+        createdByMemberId: fixture.memberId,
+        issuedByApiKeyId: parent.apiKey.id,
         scope: "read",
         workspaceId: fixture.workspaceId,
       });
@@ -289,10 +289,10 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     await assert.rejects(
       db.insert(apiKeyIssuances).values({
         apiKeyId: randomUUID(),
-        createdBy: fixture.userId,
-        creatorMemberId: fixture.memberId,
-        issuedByConsentId: randomUUID(),
-        issuedByKeyId: randomUUID(),
+        createdByUserId: fixture.userId,
+        createdByMemberId: fixture.memberId,
+        issuedByConnectedAppId: randomUUID(),
+        issuedByApiKeyId: randomUUID(),
         scope: "read",
         workspaceId: fixture.workspaceId,
       }),

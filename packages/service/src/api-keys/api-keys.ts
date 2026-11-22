@@ -37,7 +37,7 @@ const assertGrantable = (workspace: WorkspaceContext, scope: Scope) => {
   }
 
   if (!hasScope(workspace, scope)) {
-    const credential = workspace.actor.type === "oauth" ? "connection" : "key";
+    const credential = workspace.actor.kind === "connected_app" ? "connection" : "key";
     throw forbidden(
       `This ${credential} doesn't have ${scopeName(scope)}, so a key it makes can't have it either.`,
     );
@@ -51,9 +51,9 @@ const issuerExpiry = async (
   now: Date,
 ) => {
   const { actor, workspaceId } = workspace;
-  const { type } = actor;
+  const { kind } = actor;
 
-  switch (type) {
+  switch (kind) {
     case "api_key": {
       const [parent] = await executor
         .select({ expiresAt: apiKeys.expiresAt, revokedAt: apiKeyIssuances.revokedAt })
@@ -85,7 +85,7 @@ const issuerExpiry = async (
       return parent.expiresAt;
     }
 
-    case "oauth": {
+    case "connected_app": {
       const [grant] = await executor
         .select({ scopes: connectedApps.scopes })
         .from(connectedApps)
@@ -107,13 +107,13 @@ const issuerExpiry = async (
       return null;
     }
 
-    case "agent":
+    case "agent_session":
     case "user": {
       return null;
     }
 
     default: {
-      throw type satisfies never;
+      throw kind satisfies never;
     }
   }
 };
@@ -124,7 +124,7 @@ export const createApiKey = async (workspace: WorkspaceContext, input: CreateApi
   assertGrantable(workspace, scope);
   const now = new Date();
 
-  const [keys, creatorMemberId] = await Promise.all([
+  const [keys, createdByMemberId] = await Promise.all([
     readKeys({ by: "workspace", workspaceId }, now),
     membershipIdOf(workspaceId, userId),
   ]);
@@ -135,7 +135,7 @@ export const createApiKey = async (workspace: WorkspaceContext, input: CreateApi
     );
   }
 
-  if (creatorMemberId === null) {
+  if (createdByMemberId === null) {
     throw forbidden("Only members of this workspace can create its API keys.");
   }
 
@@ -151,11 +151,11 @@ export const createApiKey = async (workspace: WorkspaceContext, input: CreateApi
       const cap = await issuerExpiry(tx, workspace, scope, now);
       await tx.insert(apiKeyIssuances).values({
         apiKeyId: created.id,
-        createdBy: userId,
-        creatorMemberId,
-        issuedByConsentId: actor.type === "oauth" ? actor.id : null,
-        issuedByKeyId: actor.type === "api_key" ? actor.id : null,
-        issuedByName: actor.type === "user" ? null : actor.name,
+        createdByUserId: userId,
+        createdByMemberId,
+        issuedByConnectedAppId: actor.kind === "connected_app" ? actor.id : null,
+        issuedByApiKeyId: actor.kind === "api_key" ? actor.id : null,
+        issuedByName: actor.kind === "user" ? null : actor.name,
         scope,
         workspaceId,
       });
@@ -185,7 +185,7 @@ const lineageOf = (seed: SQL) => sql`
     WHERE ${seed}
     UNION
     SELECT ${apiKeyIssuances.apiKeyId}, ${apiKeyIssuances.workspaceId} FROM ${apiKeyIssuances}
-    JOIN lineage ON ${apiKeyIssuances.issuedByKeyId} = lineage.id
+    JOIN lineage ON ${apiKeyIssuances.issuedByApiKeyId} = lineage.id
       AND ${apiKeyIssuances.workspaceId} = lineage.workspace_id
   )`;
 
@@ -215,13 +215,13 @@ const revokeLineage = (executor: DbExecutor, seed: SQL) =>
 export const revokeKeysMadeBy = (executor: DbExecutor, workspaceId: string, userId: string) =>
   revokeLineage(
     executor,
-    sql`${apiKeyIssuances.workspaceId} = ${workspaceId} AND ${apiKeyIssuances.createdBy} = ${userId}`,
+    sql`${apiKeyIssuances.workspaceId} = ${workspaceId} AND ${apiKeyIssuances.createdByUserId} = ${userId}`,
   );
 
 export const revokeKeysIssuedThroughGrants = (
   executor: DbExecutor,
   consentIds: readonly string[],
-) => revokeLineage(executor, inArray(apiKeyIssuances.issuedByConsentId, consentIds));
+) => revokeLineage(executor, inArray(apiKeyIssuances.issuedByConnectedAppId, consentIds));
 
 export const revokeKeysBeyondGrants = async (executor: DbExecutor, userId: string) => {
   const issued = await executor
@@ -231,7 +231,7 @@ export const revokeKeysBeyondGrants = async (executor: DbExecutor, userId: strin
       scope: apiKeyIssuances.scope,
     })
     .from(apiKeyIssuances)
-    .innerJoin(connectedApps, eq(connectedApps.id, apiKeyIssuances.issuedByConsentId))
+    .innerJoin(connectedApps, eq(connectedApps.id, apiKeyIssuances.issuedByConnectedAppId))
     .where(and(isNull(apiKeyIssuances.revokedAt), eq(connectedApps.userId, userId)));
 
   const beyond = issued.flatMap(({ granted, id, scope }) => {

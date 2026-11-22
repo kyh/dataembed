@@ -6,14 +6,14 @@ import type { DbExecutor } from "./db-executor";
 
 type NewAttributeRow = Omit<typeof attribute.$inferInsert, "labelKey">;
 
-type NewObjectRow = Omit<typeof objects.$inferInsert, "nameKey">;
+type NewObjectRow = Omit<typeof objects.$inferInsert, "labelPluralKey">;
 
 /** A name is written with the key its unique index compares (`names.ts`). */
 export const attributeLabelColumns = (label: string) => ({ label, labelKey: nameKey(label) });
 
 export const objectNameColumns = (labelPlural: string) => ({
   labelPlural,
-  nameKey: nameKey(labelPlural),
+  labelPluralKey: nameKey(labelPlural),
 });
 
 export const insertAttributeRows = async (
@@ -55,12 +55,16 @@ export const nextPositionOf = (rows: readonly { position: number }[]) => {
 
 export const objectNamesOf = async (executor: DbExecutor, workspaceId: string) => {
   const rows = await executor
-    .select({ nameKey: objects.nameKey, position: objects.position, slug: objects.slug })
+    .select({
+      labelPluralKey: objects.labelPluralKey,
+      position: objects.position,
+      slug: objects.slug,
+    })
     .from(objects)
     .where(eq(objects.workspaceId, workspaceId));
 
   return {
-    nameKeys: new Set(rows.map((row) => row.nameKey)),
+    labelPluralKeys: new Set(rows.map((row) => row.labelPluralKey)),
     nextPosition: nextPositionOf(rows),
     slugs: new Set(rows.map((row) => row.slug)),
   };

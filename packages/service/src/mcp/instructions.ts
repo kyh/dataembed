@@ -44,13 +44,13 @@ const described = (scope: ScopeInfo) => `${scope.label} (${scope.id}): ${scope.d
 /** Whom the guide is written for: a key, a connected app or an agent session. */
 type GuideReader = Pick<CredentialWorkspace, "actor" | "role" | "scope">;
 
-const CREDENTIALS: Record<GuideReader["actor"]["type"], { credential: string; person: string }> = {
-  agent: { credential: "agent session", person: "the person it acts for" },
+const CREDENTIALS: Record<GuideReader["actor"]["kind"], { credential: string; person: string }> = {
+  agent_session: { credential: "agent session", person: "the person it acts for" },
   api_key: { credential: "API key", person: "its creator" },
-  oauth: { credential: "connection", person: "the person who connected it" },
+  connected_app: { credential: "connection", person: "the person who connected it" },
 };
 
-const credentialOf = ({ actor }: GuideReader) => CREDENTIALS[actor.type];
+const credentialOf = ({ actor }: GuideReader) => CREDENTIALS[actor.kind];
 
 const lackedScope = (reader: GuideReader, scope: ScopeInfo) =>
   [`- ${described(scope)}`, missingScopeHint(reader, scope.id)]

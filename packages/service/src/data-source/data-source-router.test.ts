@@ -155,8 +155,8 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     });
 
     assert.deepEqual(
-      [unchanged?.connection, unchanged?.secrets, unchanged?.secretVersion],
-      [stored?.connection, stored?.secrets, stored?.secretVersion],
+      [unchanged?.connection, unchanged?.secrets, unchanged?.connectionVersion],
+      [stored?.connection, stored?.secrets, stored?.connectionVersion],
     );
 
     const { dataSource } = await client.dataSources.updateConnection({
@@ -171,7 +171,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
       where: { id: fixture.dataSourceId },
     });
 
-    assert.equal(updated?.secretVersion, (stored?.secretVersion ?? 0) + 1);
+    assert.equal(updated?.connectionVersion, (stored?.connectionVersion ?? 0) + 1);
     assert.notEqual(updated?.secrets, stored?.secrets, "sealed afresh");
     const page = await client.records.list({ object: "customers", workspace: fixture.owner.slug });
     assert.deepEqual(page.rows, []);

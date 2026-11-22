@@ -33,7 +33,7 @@ const poolOf = (row: DataSourceRow) =>
 export const dataSourceSecretAad = (workspaceId: string, dataSourceId: string) =>
   `${workspaceId}:data_source:${dataSourceId}`;
 
-const cacheKeyOf = (row: DataSourceRow) => `${row.id}:${row.secretVersion}`;
+const cacheKeyOf = (row: DataSourceRow) => `${row.id}:${row.connectionVersion}`;
 
 const credentialsOf = async (row: DataSourceRow) =>
   row.secrets === null

@@ -115,7 +115,7 @@ describe("select options", { skip: dbSuiteSkip }, () => {
     const { prompting } = await db.transaction(async (tx) => {
       await tx
         .update(attributeTable)
-        .set({ config: { options: [VIP] }, isHidden: true })
+        .set({ config: { options: [VIP] }, hidden: true })
         .where(eq(attributeTable.id, tags.id));
 
       const prompt = updateAttribute(fixture.owner.workspace, {
@@ -132,7 +132,7 @@ describe("select options", { skip: dbSuiteSkip }, () => {
     const { activityIds, attribute: saved } = await prompting;
     assert.deepEqual(saved.config.options, [VIP]);
     assert.equal(saved.config.ai?.prompt, "Tags for {{name}}");
-    assert.equal(saved.isHidden, true);
+    assert.equal(saved.hidden, true);
     const logged = await db.query.activity.findMany({ where: { id: { in: activityIds } } });
     assert.deepEqual(
       logged.map((entry) => ("after" in entry.payload ? Object.keys(entry.payload.after) : [])),

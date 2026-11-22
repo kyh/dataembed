@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { scopeSchema } from "../access";
 import { jsonObjectSchema } from "../crm/value-schema";
 
 export const AGENT_SESSION_KINDS = ["thread", "fill", "import"] as const;
@@ -13,8 +12,8 @@ const agentSessionStatusSchema = z.enum(AGENT_SESSION_STATUSES);
 
 export type AgentSessionStatus = z.infer<typeof agentSessionStatusSchema>;
 
-/** Why a finished session ended; an outcome eve added later is stored as `other`. */
-export const AGENT_SESSION_ENDINGS = [
+/** Why a finished session ended, in eve's words; an outcome eve added later is stored as `other`. */
+export const AGENT_SESSION_END_REASONS = [
   "endTurn",
   "cancelled",
   "budgetReached",
@@ -23,19 +22,7 @@ export const AGENT_SESSION_ENDINGS = [
   "other",
 ] as const;
 
-export type AgentSessionEnding = (typeof AGENT_SESSION_ENDINGS)[number];
-
-/**
- * A job keeps the scope of the call that started it, so one an API key with write started never
- * acts with its person's admin; a thread holds its person's role's ceiling.
- */
-export const agentSessionPrincipalSchema = z.object({
-  kind: z.literal("person"),
-  scope: scopeSchema.optional(),
-  userId: z.uuid(),
-});
-
-export type AgentSessionPrincipal = z.infer<typeof agentSessionPrincipalSchema>;
+export type AgentSessionEndReason = (typeof AGENT_SESSION_END_REASONS)[number];
 
 export const agentThreadSchema = z.object({
   createdAt: z.string(),

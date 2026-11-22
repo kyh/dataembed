@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { CREDENTIAL_KINDS } from "../access";
 import { attributeRefSchema } from "./ref-schema";
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
@@ -24,12 +25,12 @@ const calendarDateSchema = z.iso.date();
 export const isCalendarDate = (text: string) =>
   calendarDateSchema.safeParse(text).success && !text.startsWith("0000");
 
-const actorTypeSchema = z.enum(["user", "agent", "plugin", "api_key", "oauth", "system"]);
+const actorKindSchema = z.enum(["user", ...CREDENTIAL_KINDS, "plugin", "system"]);
 
 export const actorSchema = z.object({
   id: z.string(),
+  kind: actorKindSchema,
   name: z.string(),
-  type: actorTypeSchema,
 });
 
 export type Actor = z.infer<typeof actorSchema>;

@@ -84,7 +84,7 @@ const referenceColumn = async (
     );
   }
 
-  const [keyColumn, ...more] = target.primaryKey ?? [];
+  const [keyColumn, ...more] = target.keyColumns ?? [];
 
   if (keyColumn === undefined || more.length > 0) {
     throw badRequest(
@@ -307,7 +307,7 @@ const planCreateTable = async (
   const table = { schema: target.schema, table: target.table };
   const existing = await syncedObject(workspace, { source, table });
 
-  if (existing && existing.drift !== "missing") {
+  if (existing && !existing.missing) {
     throw conflict(`${table.schema}.${table.table} is already ${existing.labelPlural}.`);
   }
 
@@ -315,7 +315,7 @@ const planCreateTable = async (
 
   if (label !== null) {
     const named = await db.query.objects.findFirst({
-      where: { nameKey: nameKey(label), workspaceId: workspace.workspaceId },
+      where: { labelPluralKey: nameKey(label), workspaceId: workspace.workspaceId },
     });
 
     if (named && named.id !== existing?.id) {

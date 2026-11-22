@@ -190,7 +190,11 @@ const signIn = async (
 };
 
 const toolSet = (scope: Scope) =>
-  agentToolsFor({ actor: { id: "app", name: "OAuth app", type: "oauth" }, role: "owner", scope })
+  agentToolsFor({
+    actor: { id: "app", kind: "connected_app", name: "OAuth app" },
+    role: "owner",
+    scope,
+  })
     .map((tool) => tool.name)
     .toSorted();
 

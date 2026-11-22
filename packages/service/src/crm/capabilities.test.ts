@@ -33,13 +33,13 @@ const row = (patch: Partial<AttributeRow> = {}) =>
     config: {},
     createdAt: new Date(0),
     description: null,
-    drift: "ok",
+    missing: false,
     hasDefault: false,
     id: "00000000-0000-4000-8000-000000000001",
     isArray: false,
-    isHidden: false,
-    isNullable: true,
-    isReadOnly: false,
+    hidden: false,
+    nullable: true,
+    readOnly: false,
     label: "Name",
     labelKey: "name",
     objectId: "00000000-0000-4000-8000-000000000002",
@@ -56,12 +56,12 @@ type ObjectFacts = Parameters<typeof writeAccessOf>[0];
 
 const facts = (patch: Partial<ObjectFacts> = {}) =>
   ({
-    canDelete: true,
-    canInsert: true,
-    canUpdate: true,
-    drift: "ok",
+    deleteGranted: true,
+    insertGranted: true,
+    updateGranted: true,
+    missing: false,
     labelPlural: "Deals",
-    primaryKey: ["id"],
+    keyColumns: ["id"],
     relationKind: "table",
     sourceSchema: "public",
     sourceTable: "deals",
@@ -71,22 +71,22 @@ const facts = (patch: Partial<ObjectFacts> = {}) =>
 const accessOf = (patch: Partial<ObjectFacts> = {}, accessMode: AccessMode = "read_write") =>
   writeAccessOf(facts(patch), { accessMode });
 
-type ObjectAccess = Pick<CrmObject, "primaryKey" | "writeAccess">;
+type ObjectAccess = Pick<CrmObject, "keyColumns" | "writeAccess">;
 
-const writable: ObjectAccess = { primaryKey: ["id"], writeAccess: accessOf() };
+const writable: ObjectAccess = { keyColumns: ["id"], writeAccess: accessOf() };
 
 const readOnlySource: ObjectAccess = {
-  primaryKey: ["id"],
+  keyColumns: ["id"],
   writeAccess: accessOf({}, "read_only"),
 };
 
-const keyless: ObjectAccess = { primaryKey: null, writeAccess: accessOf({ primaryKey: null }) };
+const keyless: ObjectAccess = { keyColumns: null, writeAccess: accessOf({ keyColumns: null }) };
 
 const writes = (attribute: AttributeRow, object: ObjectAccess) =>
   capabilitiesOf(attribute, object).writable;
 
 const WRITES: readonly ObjectCapability[] = ["insert", "update", "delete"];
-const NO_GRANTS = { canDelete: false, canInsert: false, canUpdate: false };
+const NO_GRANTS = { deleteGranted: false, insertGranted: false, updateGranted: false };
 
 const reasonsOf = (access: CrmObject["writeAccess"]) =>
   WRITES.map((write) => {
@@ -95,16 +95,16 @@ const reasonsOf = (access: CrmObject["writeAccess"]) =>
     return answer.allowed ? "allowed" : answer.reason;
   });
 
-const GRANT_SETS = [false, true].flatMap((canDelete) =>
-  [false, true].flatMap((canInsert) =>
-    [false, true].map((canUpdate) => ({ canDelete, canInsert, canUpdate })),
+const GRANT_SETS = [false, true].flatMap((deleteGranted) =>
+  [false, true].flatMap((insertGranted) =>
+    [false, true].map((updateGranted) => ({ deleteGranted, insertGranted, updateGranted })),
   ),
 );
 
 const GRANTED = {
-  delete: "canDelete",
-  insert: "canInsert",
-  update: "canUpdate",
+  delete: "deleteGranted",
+  insert: "insertGranted",
+  update: "updateGranted",
 } as const satisfies Record<ObjectCapability, keyof ObjectFacts>;
 
 const assertCoherent = (object: ObjectFacts, accessMode: AccessMode) => {
@@ -123,8 +123,8 @@ const assertCoherent = (object: ObjectFacts, accessMode: AccessMode) => {
   for (const write of WRITES) {
     if (access[write].allowed) {
       assert.ok(
-        object.drift === "ok" &&
-          object.primaryKey !== null &&
+        !object.missing &&
+          object.keyColumns !== null &&
           object.relationKind !== "foreign_table" &&
           object.relationKind !== "materialized_view" &&
           accessMode !== "read_only" &&
@@ -144,7 +144,7 @@ describe("writeAccessOf", () => {
   });
 
   test("a missing table reports no writes, whatever was granted", () => {
-    const access = accessOf({ drift: "missing" });
+    const access = accessOf({ missing: true });
     assert.deepEqual(reasonsOf(access), ["table_missing", "table_missing", "table_missing"]);
     assert.deepEqual(writeRefusalOf(access), {
       message:
@@ -168,16 +168,16 @@ describe("writeAccessOf", () => {
       "source_read_only",
       "source_read_only",
     ]);
-    assert.deepEqual(reasonsOf(accessOf({ primaryKey: null })), ["no_key", "no_key", "no_key"]);
+    assert.deepEqual(reasonsOf(accessOf({ keyColumns: null })), ["no_key", "no_key", "no_key"]);
     assert.deepEqual(
-      reasonsOf(accessOf({ canDelete: false, canUpdate: false, primaryKey: null })),
+      reasonsOf(accessOf({ deleteGranted: false, updateGranted: false, keyColumns: null })),
       ["no_key", "no_key", "no_key"],
     );
   });
 
   test("a keyless view granted nothing is told to grant, not to set a key", () => {
     const refusal = writeRefusalOf(
-      accessOf({ ...NO_GRANTS, primaryKey: null, relationKind: "view" }),
+      accessOf({ ...NO_GRANTS, keyColumns: null, relationKind: "view" }),
     );
 
     assert.equal(refusal?.reason, "not_permitted");
@@ -188,7 +188,7 @@ describe("writeAccessOf", () => {
   });
 
   test("a write the database doesn't grant is refused alone, and named", () => {
-    const access = accessOf({ canDelete: false });
+    const access = accessOf({ deleteGranted: false });
     assert.deepEqual(reasonsOf(access), ["allowed", "allowed", "not_permitted"]);
     const message = writeRefusalOf(access)?.message ?? "";
     assert.match(message, /let dataembed's user delete rows in public\.deals:/u);
@@ -197,11 +197,11 @@ describe("writeAccessOf", () => {
 
   test("the first fact in order wins", () => {
     const pairs: [Partial<ObjectFacts>, AccessMode, string][] = [
-      [{ drift: "missing", relationKind: "foreign_table" }, "read_write", "table_missing"],
+      [{ missing: true, relationKind: "foreign_table" }, "read_write", "table_missing"],
       [{ relationKind: "foreign_table" }, "read_only", "relation_read_only"],
       [NO_GRANTS, "read_only", "source_read_only"],
-      [{ primaryKey: null }, "read_only", "source_read_only"],
-      [{ ...NO_GRANTS, primaryKey: null }, "read_write", "not_permitted"],
+      [{ keyColumns: null }, "read_only", "source_read_only"],
+      [{ ...NO_GRANTS, keyColumns: null }, "read_write", "not_permitted"],
     ];
 
     for (const [patch, mode, reason] of pairs) {
@@ -210,10 +210,10 @@ describe("writeAccessOf", () => {
   });
 
   test("every combination of facts gives a coherent answer", () => {
-    const combinations = (["ok", "missing"] as const).flatMap((drift) =>
+    const combinations = [false, true].flatMap((missing) =>
       RELATION_KINDS.flatMap((relationKind) =>
-        [["id"], null].flatMap((primaryKey) =>
-          GRANT_SETS.map((grants) => facts({ ...grants, drift, primaryKey, relationKind })),
+        [["id"], null].flatMap((keyColumns) =>
+          GRANT_SETS.map((grants) => facts({ ...grants, keyColumns, missing, relationKind })),
         ),
       ),
     );
@@ -237,7 +237,7 @@ describe("columnsRefusalOf", () => {
       [{ relationKind: "partitioned_table" }, "schema_write", null],
       [{}, "read_write", "schema_access"],
       [{ relationKind: "view" }, "schema_write", "not_a_table"],
-      [{ drift: "missing" }, "schema_write", "table_missing"],
+      [{ missing: true }, "schema_write", "table_missing"],
     ];
 
     for (const [patch, accessMode, refusal] of cases) {
@@ -247,7 +247,7 @@ describe("columnsRefusalOf", () => {
   });
 
   test("a table that is gone says so first, then a relation that is no table", () => {
-    const goneView = facts({ drift: "missing", relationKind: "view" });
+    const goneView = facts({ missing: true, relationKind: "view" });
     assert.equal(columnsRefusalOf(goneView, { accessMode: "read_only" }), "table_missing");
     const view = facts({ relationKind: "view" });
     assert.equal(columnsRefusalOf(view, { accessMode: "read_only" }), "not_a_table");
@@ -265,19 +265,19 @@ describe("assertCan", () => {
   });
 
   test("a gone table is table-changed, so the client reads its objects again", () => {
-    assert.throws(() => assertCan(objectWith({ drift: "missing" }), "insert"), tableChanged());
+    assert.throws(() => assertCan(objectWith({ missing: true }), "insert"), tableChanged());
   });
 
   test("a keyless object is a bad request; the other refusals are forbidden", () => {
     assert.throws(
-      () => assertCan(objectWith({ primaryKey: null }), "update"),
+      () => assertCan(objectWith({ keyColumns: null }), "update"),
       hasCode("BAD_REQUEST"),
     );
 
     const forbidden: [Partial<ObjectFacts>, AccessMode][] = [
       [{ relationKind: "foreign_table" }, "read_write"],
       [{}, "read_only"],
-      [{ canDelete: false }, "read_write"],
+      [{ deleteGranted: false }, "read_write"],
     ];
 
     for (const [patch, mode] of forbidden) {
@@ -312,7 +312,7 @@ describe("writable", () => {
   });
 
   test("read-only and missing columns take no writes", () => {
-    for (const patch of [{ isReadOnly: true }, { drift: "missing" as const }]) {
+    for (const patch of [{ readOnly: true }, { missing: true }]) {
       assert.deepEqual(writes(row(patch), writable), { create: false, update: false });
     }
   });
@@ -333,7 +333,7 @@ describe("sortable and filterVariant", () => {
       assert.equal(capabilitiesOf(row({ type }), writable).sortable, false, type);
     }
 
-    assert.equal(capabilitiesOf(row({ drift: "missing" }), writable).sortable, false);
+    assert.equal(capabilitiesOf(row({ missing: true }), writable).sortable, false);
   });
 
   test("filters run with the field type's variant, on a keyless object too", () => {
@@ -346,7 +346,7 @@ describe("sortable and filterVariant", () => {
   });
 
   test("a gone column and an unknown type can't be filtered", () => {
-    assert.equal(capabilitiesOf(row({ drift: "missing" }), writable).filterVariant, null);
+    assert.equal(capabilitiesOf(row({ missing: true }), writable).filterVariant, null);
     assert.equal(capabilitiesOf(row({ type: "gone/type" }), writable).filterVariant, null);
   });
 });
@@ -358,13 +358,13 @@ describe("what agents are told", () => {
     description: null,
     icon: "box",
     id: "00000000-0000-4000-8000-000000000002",
-    isHidden: false,
+    hidden: false,
     labelAttributeId: null,
     labelPlural: "Things",
     labelSingular: "Thing",
     missing: false,
     position: 0,
-    primaryKey: ["id"],
+    keyColumns: ["id"],
     slug: "things",
     sourceSchema: "public",
     sourceTable: "things",
@@ -376,21 +376,21 @@ describe("what agents are told", () => {
     describeAttribute(toAttribute(attribute, object), new Map(), "full");
 
   test("a key column is created with its record, then fixed, and needed unless it has a default", () => {
-    const key = described(row({ columnName: "id", isNullable: false }));
+    const key = described(row({ columnName: "id", nullable: false }));
     assert.equal(key.createOnly, true);
     assert.equal(key.readOnly, undefined);
     assert.equal(key.required, true);
-    const generated = described(row({ columnName: "id", hasDefault: true, isNullable: false }));
+    const generated = described(row({ columnName: "id", hasDefault: true, nullable: false }));
     assert.equal(generated.required, undefined);
   });
 
   test("a column a create can't write isn't required, though it takes no null", () => {
-    assert.equal(described(row({ isNullable: false, isReadOnly: true })).required, undefined);
-    assert.equal(described(row({ drift: "missing", isNullable: false })).required, undefined);
+    assert.equal(described(row({ nullable: false, readOnly: true })).required, undefined);
+    assert.equal(described(row({ missing: true, nullable: false })).required, undefined);
   });
 
   test("a missing column is read-only, unsortable and unfiltered", () => {
-    const gone = described(row({ drift: "missing" }));
+    const gone = described(row({ missing: true }));
     assert.equal(gone.missing, true);
     assert.equal(gone.readOnly, true);
     assert.equal(gone.sortable, false);

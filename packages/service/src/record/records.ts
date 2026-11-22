@@ -169,7 +169,7 @@ const requestedAttributes = (scope: RecordScope, refs: readonly string[] | undef
 
 const selectColumns = (scope: RecordScope, rows: readonly AttributeRow[]) => [
   ...new Set([
-    ...(scope.binding.primaryKey ?? []),
+    ...(scope.binding.keyColumns ?? []),
     ...liveAttributes(rows).map((row) => row.columnName),
   ]),
 ];
@@ -227,7 +227,7 @@ const toRecordRows = (
   offset = 0,
 ) => {
   const ids =
-    scope.binding.primaryKey === null ? keylessIds(rows, offset) : rows.map((row) => row.id ?? "");
+    scope.binding.keyColumns === null ? keylessIds(rows, offset) : rows.map((row) => row.id ?? "");
 
   const live = liveAttributes(requested);
 
@@ -242,7 +242,7 @@ const toRecordRows = (
 const labelText = (value: JsonValue | undefined) => valueText(value) || null;
 
 const isKeyOf = (scope: RecordScope, columns: readonly string[] | undefined) =>
-  columns !== undefined && sameColumns(scope.binding.primaryKey, columns);
+  columns !== undefined && sameColumns(scope.binding.keyColumns, columns);
 
 type Labels = ReferenceLabels[string];
 
@@ -250,7 +250,7 @@ const labelsOf = async (target: RecordScope, recordIds: readonly string[]) => {
   const labels: Labels = {};
   const { label } = target;
 
-  if (!label || !hasLiveColumn(label) || target.binding.primaryKey === null) {
+  if (!label || !hasLiveColumn(label) || target.binding.keyColumns === null) {
     return labels;
   }
 
@@ -952,9 +952,9 @@ export const revertRecordUpdates = (
       scope.workspace,
       scope.object,
       updatedEntries(updates, written).map((entry) => {
-        const revertsId = reverted.get(entry.recordId);
+        const revertsActivityId = reverted.get(entry.recordId);
 
-        return revertsId === undefined ? entry : { ...entry, revertsId };
+        return revertsActivityId === undefined ? entry : { ...entry, revertsActivityId };
       }),
     );
 
@@ -1040,7 +1040,7 @@ export const searchRecords = async (
     db,
     workspace.workspaceId,
     listed
-      .filter((object) => isListed(object) && object.primaryKey !== null)
+      .filter((object) => isListed(object) && object.keyColumns !== null)
       .slice(0, SEARCHED_OBJECTS)
       .map((object) => object.id),
   );
@@ -1075,8 +1075,8 @@ const inverseReferences = async (workspaceId: string, objectId: string) => {
       and(
         eq(attribute.workspaceId, workspaceId),
         eq(attribute.type, "record_reference"),
-        eq(attribute.drift, "ok"),
-        eq(objects.drift, "ok"),
+        eq(attribute.missing, false),
+        eq(objects.missing, false),
         sql`${attribute.config} -> 'reference' ->> 'targetObjectId' = ${objectId}`,
       ),
     )

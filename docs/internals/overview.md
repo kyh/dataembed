@@ -54,31 +54,36 @@ Postgres mints, and timestamptz `created_at` and `updated_at`. Append-only `acti
 tables have the same ids (`generateId: "uuid"`), and it sends none, so each needs the column's
 default. Ours, but `waitlist`, are keyed
 by `workspace_id`, and reference each other by composite `(workspace_id, id)` keys, so a
-row never points into another workspace. The five `on delete set null` links between workspace
+row never points into another workspace. The `on delete set null` links between workspace
 tables are single-column (`objects.label_attribute_id`, `agent_sessions.object_id`,
-`api_key_issuances.issued_by_consent_id`, and `agent_session_id` on `approvals` and
-`activity`): their ids come from rows already resolved in the workspace, never from input. PostgreSQL 15+ (`layers`' key is `NULLS NOT DISTINCT`).
+`api_key_issuances.issued_by_connected_app_id`, `agent_session_id` on `approvals` and
+`activity`, and `approvals`' `api_key_id` and `connected_app_id`): their ids come from rows
+already resolved in the workspace, never from input. A column naming a row by its role says the
+table it points at (`created_by_user_id`, `reverts_activity_id`). PostgreSQL 15+ (`layers`' key is `NULLS NOT DISTINCT`).
 No migrations: `drizzle-kit push` brings a database to the schema, and `pnpm -F db push:check`
 fails when a second push would change anything.
 
-- `data_sources`: `connection` (never a secret), sealed `secrets`, `secret_version`,
+- `data_sources`: `connection` (never a secret), sealed `secrets`, `connection_version`,
   `access_mode` (`read_only`, `read_write`, `schema_write`), `schemas[]`, health evidence (the
   last check, sync, claim and failure, written only by `data-source/source-health.ts`), and
   `sample_built_at`, set only on the workspace's sample.
-- `objects`, `attribute`: a table and its columns, with keys, capabilities, `drift`, `is_hidden`,
-  a field `type` and `config`.
+- `objects`, `attribute`: a table and its columns, with the key (`key_columns`), the writes the
+  database grants (`insert_granted`…), `missing`, `hidden`, a field `type` and `config`.
 - `views` (a name and a place) and `layers` (everything layered).
 - `activity`; `agent_sessions`, `thread_events` (a thread's history), `approvals` and
   `allowances`; `plugin_installations` (on or off, and settings); `api_key_issuances` (a key's
   scope, creator and issuer); `waitlist`.
 - better-auth's (`packages/db/src/drizzle-schema-auth.ts`): `users`, `sessions`, `workspaces`
   (its organizations, with `ai_model`: the agents' model, null for the deployment's default),
-  `members`, `invitations`, `rate_limits`, `api_keys` (the api-key plugin's, sha256 only),
+  `members` (`role` checked against `MEMBER_ROLES`), `invitations` (`status` in our words:
+  every organization endpoint is disabled, so no better-auth path reads it), `rate_limits`,
+  `api_keys` (the api-key plugin's, sha256 only),
   `connected_apps` (the OAuth provider's consents) and the other `oauth_*` tables.
   `auth/auth-schema.ts` maps its models and fields onto these names for both instances.
 
-Credentials we must read back, and an approval's input, targets and answer, are sealed with
-better-auth's `symmetricEncrypt` (`crypto/secret-box.ts`): XChaCha20-Poly1305 in its versioned
+Credentials we must read back, and an approval's input, affected records and answer, are sealed
+with better-auth's `symmetricEncrypt` (`crypto/secret-box.ts`), typed `Sealed` so plaintext in a
+sealed column fails to compile: XChaCha20-Poly1305 in its versioned
 `$ba$<version>$` envelope. The sealed payload names its row, and opening refuses any other. The
 key is `DATA_ENCRYPTION_KEY`, else derived from the auth secret; listing versions
 (`2:<new>,1:<old>`) rotates it, the first sealing and every one opening. A secret under a version
@@ -152,7 +157,7 @@ a `writer`, `sql` and `applySchema`:
 
 - **Connecting.** `connect.ts` resolves the host once, checks it against the SSRF blocklist
   (`ip-address.ts`) and pins it, TLS verifying the name; `pool-cache.ts` keys pools by
-  `<id>:<secret_version>`; `open.ts` opens a stored source or tests unsaved details.
+  `<id>:<connection_version>`; `open.ts` opens a stored source or tests unsaved details.
 - **Running.** Each operation is one `READ COMMITTED` transaction that first pins its timeouts
   (`limits.ts`) and formatting (`transaction.ts`, `operation.ts`); a `read_only` source's writes
   are refused up front (`assertCan`, `crm/capabilities.ts`) and its transactions run `READ ONLY`.
@@ -215,7 +220,7 @@ config change puts back only what still holds its `after`, a CONFLICT when nothi
 (`crm/config-changes.ts`, `undoLayerChange`). It covers record updates (an import's too), layer
 changes (a workspace plugin's while it isn't deleted), field and object settings, and a view's
 update or delete. Creates, deletes of records and plugins, schema changes and notes are final.
-Each entry is undone once (`reverts_id`, unique). People undo their own record, field and object
+Each entry is undone once (`reverts_activity_id`, unique). People undo their own record, field and object
 changes, owners and admins any shared one. Pages offer it with `useUndo()`'s
 toast (`apps/web/src/components/activity/use-undo.ts`). A daily cron
 (`apps/web/src/app/api/cron/activity-prune/route.ts`) clears values after 90 days.
@@ -342,15 +347,17 @@ In `packages/service/src/agent`:
   sealed, hashed `approvals` row and a `PENDING_APPROVAL` error (`approval-requests.ts`). An
   owner or admin approves it in the app (`approvals.ts`), which replays exactly that input as the
   asker through the feature routers; only the asker reads the result. `approval-state.ts` reads a
-  row as one status: pending, expired (by its date, never stored), rejected, or approved with its run (running, succeeded,
-  failed or unknown). A card names what a call hits when it's asked (a record delete's records by
+  row as one status: pending, expired (by its date, never stored), rejected, or approved or
+  allowed with its run (running, succeeded, failed or unknown). Who asked is a column per
+  credential (`agent_session_id` with its `user_id`, `api_key_id`, `connected_app_id`), set null
+  when that row goes, so a deleted asker reads as gone; `requester_label` keeps its name. A card names what a call hits when it's asked (a record delete's records by
   label, sealed like the input) and what its run came to (`approval-describers.ts`), and offers
   approve only while the asker can still act. Approving with `always` also writes an
   `allowances` row for that asker and procedure (`approval-allowances.ts`), keyed by exactly
   one of its agent session, API key or connected app, so it goes when they do (composite
   foreign keys, cascading). While it stands, the asker's call to that procedure runs at once, as
-  its own call past every other check, and is recorded as an approved row with `by_allowance`,
-  `decided_by` naming who allowed it. Settings lists a key's or app's allowances on its row, where
+  its own call past every other check, and is recorded as an `allowed` row,
+  `decided_by_user_id` naming who allowed it. Settings lists a key's or app's allowances on its row, where
   an admin revokes one (`approvals.revokeAllowance`); a thread's end with it.
 
 **MCP** (`mcp/server.ts`) lists the tools the credential's role and scope allow

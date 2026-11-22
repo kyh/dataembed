@@ -29,7 +29,7 @@ type Reader = Pick<ActingContext, "workspaceId" | "userId">;
 const keyOf = (target: LayerTarget) => ({
   objectId: target.kind === "record" ? target.objectId : null,
   pluginId: target.kind === "plugin" ? target.pluginId : null,
-  target: target.kind,
+  targetKind: target.kind,
   viewId: target.kind === "view" ? target.viewId : null,
 });
 
@@ -38,7 +38,7 @@ const isTarget = (workspaceId: string, target: LayerTarget) => {
 
   return and(
     eq(layers.workspaceId, workspaceId),
-    eq(layers.target, target.kind),
+    eq(layers.targetKind, target.kind),
     viewId === null ? isNull(layers.viewId) : eq(layers.viewId, viewId),
     objectId === null ? isNull(layers.objectId) : eq(layers.objectId, objectId),
     pluginId === null ? isNull(layers.pluginId) : eq(layers.pluginId, pluginId),
@@ -91,7 +91,7 @@ export const readViewLayers = async (
           .where(
             and(
               eq(layers.workspaceId, reader.workspaceId),
-              eq(layers.target, "view"),
+              eq(layers.targetKind, "view"),
               inArray(layers.viewId, [...viewIds]),
               isReadBy(reader.userId),
             ),
@@ -115,7 +115,7 @@ export const readPluginLayers = async (executor: DbExecutor, reader: Reader, plu
     .where(
       and(
         eq(layers.workspaceId, reader.workspaceId),
-        eq(layers.target, "plugin"),
+        eq(layers.targetKind, "plugin"),
         pluginId === undefined ? undefined : eq(layers.pluginId, pluginId),
         isReadBy(reader.userId),
       ),
@@ -157,7 +157,7 @@ export const deletePluginLayers = async (
     .where(
       and(
         eq(layers.workspaceId, workspaceId),
-        eq(layers.target, "plugin"),
+        eq(layers.targetKind, "plugin"),
         eq(layers.pluginId, pluginId),
         whose === "all" ? undefined : eq(layers.userId, whose.userId),
       ),
@@ -277,7 +277,7 @@ export const writeLayersIn = async (
   target: LayerTarget,
   writes: readonly Audience[],
   edit: (layers: Layers) => Layers,
-  revertsId?: string,
+  revertsActivityId?: string,
 ) => {
   const { workspaceId, userId } = workspace;
   const objectId = await lockParents(tx, workspaceId, target);
@@ -318,7 +318,7 @@ export const writeLayersIn = async (
         body: { ...delta, audience, kind: "layer_updated", target },
         objectId,
         recordId: null,
-        revertsId,
+        revertsActivityId,
       });
       await storeLayer(
         tx,
@@ -372,7 +372,7 @@ export const viewLayersOf = async (tx: DbExecutor, workspaceId: string, viewId: 
     .where(
       and(
         eq(layers.workspaceId, workspaceId),
-        eq(layers.target, "view"),
+        eq(layers.targetKind, "view"),
         eq(layers.viewId, viewId),
       ),
     );

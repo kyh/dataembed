@@ -214,7 +214,7 @@ interface HeldOutcome {
 const byName = ({ decidedByName }: { decidedByName: string | null }) =>
   decidedByName ? ` by ${decidedByName}` : "";
 
-const approvedOutcome = (approval: Extract<Approval, { status: "approved" }>) => {
+const ranOutcome = (approval: Extract<Approval, { status: "allowed" | "approved" }>) => {
   const { run } = approval;
 
   switch (run.state) {
@@ -265,7 +265,8 @@ export const heldRefetchMs = (approval: Approval | undefined) => {
     return WAITING_POLL_MS;
   }
 
-  return approval?.status === "approved" && approval.run.state === "running"
+  return (approval?.status === "approved" || approval?.status === "allowed") &&
+    approval.run.state === "running"
     ? RUNNING_POLL_MS
     : false;
 };
@@ -285,8 +286,9 @@ export const heldOutcome = (approval: Approval) => {
       } satisfies HeldOutcome;
     }
 
-    case "approved": {
-      return approvedOutcome(approval);
+    case "approved":
+    case "allowed": {
+      return ranOutcome(approval);
     }
 
     case "rejected": {

@@ -236,7 +236,7 @@ export const recordedThreadEvent = (fact: Fact | Progress, at: ThreadPosition) =
           : {
               id: own(fact.data.deliveryId),
               kind: "message",
-              role: "person",
+              role: "user",
               text: text.join("\n"),
             }
       ) satisfies ThreadEvent | null;

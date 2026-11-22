@@ -344,12 +344,12 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.deals DROP COLUMN nickname`);
     await fixture.sync();
     const gone = await fieldOf("deals", "nickname");
-    assert.equal(gone.drift, "missing");
+    assert.equal(gone.missing, true);
 
     const { field } = await added(toDeals({ name: "nickname", type: "text" }));
 
     assert.equal(field.id, synced.id);
-    assert.equal(field.drift, "ok");
+    assert.equal(field.missing, false);
     assert.equal(await hasColumn("deals", "nickname"), true);
   });
 

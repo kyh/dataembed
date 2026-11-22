@@ -122,7 +122,7 @@ const onStage = boardOptions.parse({ groupBy: "stage" });
 
 describe("a board's group-by field", () => {
   test("that is hidden still groups the board, and the toolbar still names it", () => {
-    const html = render(new QueryClient(), [NAME, makeSelect({ isHidden: true })], onStage);
+    const html = render(new QueryClient(), [NAME, makeSelect({ hidden: true })], onStage);
     assert.doesNotMatch(html, new RegExp(GONE, "u"));
     assert.doesNotMatch(html, /data-table/u);
     assert.match(html, /aria-label="Lead, loading"/u);
@@ -151,7 +151,7 @@ describe("a board's group-by field", () => {
   test("the picker never offers a hidden select", () => {
     const html = render(
       new QueryClient(),
-      [NAME, makeSelect({ id: "phase", isHidden: true, label: "Phase", slug: "phase" })],
+      [NAME, makeSelect({ id: "phase", hidden: true, label: "Phase", slug: "phase" })],
       onStage,
     );
 
@@ -230,7 +230,7 @@ describe("a column hidden for being empty", () => {
 
 describe("a new card", () => {
   test("isn't offered while the table asks for a field a card can't give, which the board names", () => {
-    const amount = makeAttribute({ isNullable: false, label: "Amount", slug: "amount" });
+    const amount = makeAttribute({ nullable: false, label: "Amount", slug: "amount" });
     const asking = render(new QueryClient(), [makeSelect(), NAME, amount], onStage);
     assert.match(asking, /No new cards/u);
     assert.match(asking, /Amount/u);

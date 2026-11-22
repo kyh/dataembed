@@ -160,7 +160,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         .where(eq(attribute.id, accountCode.id));
       await db
         .update(attribute)
-        .set({ drift: "missing" })
+        .set({ missing: true })
         .where(eq(attribute.id, attributeOf(accounts, "code").id));
       const { related } = await relatedRecords(workspace(), { object: "accounts", recordId: "1" });
       assert.deepEqual(
@@ -169,7 +169,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       );
       await db
         .update(attribute)
-        .set({ drift: "ok" })
+        .set({ missing: false })
         .where(eq(attribute.id, attributeOf(accounts, "code").id));
       await syncDataSourceRef(workspace(), fixture.dataSourceId);
     });

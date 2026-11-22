@@ -14,7 +14,7 @@ import { RecordsGridProvider } from "./records-context";
 
 const COMPANIES = makeObject({ labelSingular: "Company" });
 
-const NAME = makeAttribute({ isNullable: false, label: "Name", slug: "name" });
+const NAME = makeAttribute({ nullable: false, label: "Name", slug: "name" });
 
 const mountDialog = async (
   t: TestContext,
@@ -55,11 +55,11 @@ describe("a new record", () => {
   test("asks for every field its table takes no row without, hidden ones too", () => {
     const asked = fieldsToAskOnCreate([
       NAME,
-      makeAttribute({ isHidden: true, isNullable: false, slug: "region" }),
-      makeAttribute({ hasDefault: true, isNullable: false, isPrimaryKey: true, slug: "id" }),
+      makeAttribute({ hidden: true, nullable: false, slug: "region" }),
+      makeAttribute({ hasDefault: true, nullable: false, isPrimaryKey: true, slug: "id" }),
       makeAttribute({ slug: "notes" }),
       makeAttribute({
-        isNullable: false,
+        nullable: false,
         slug: "created_by",
         writable: { create: false, update: false },
       }),

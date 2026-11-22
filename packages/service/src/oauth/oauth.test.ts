@@ -72,7 +72,7 @@ const joinAs = async (person: SignedUpPerson, workspaceId: string, role: MemberR
     .values({ createdAt: new Date(), id: randomUUID(), role, userId: person.id, workspaceId });
 };
 
-const APP = { id: "app", name: "Test MCP client via someone", type: "oauth" } as const;
+const APP = { id: "app", name: "Test MCP client via someone", kind: "connected_app" } as const;
 
 const createdKey = z.object({
   apiKey: z.object({ id: z.string(), issuedByName: z.string().nullable() }),
@@ -96,7 +96,7 @@ const works = async (token: string) => {
 };
 
 const asApp = async (token: string) =>
-  routerClientFor({ grant: await grantOf(token), kind: "oauth" });
+  routerClientFor({ grant: await grantOf(token), kind: "connected_app" });
 
 const mcpCall = (authorization: string, proof?: string, method = "ping") => {
   const headers = new Headers({
@@ -593,7 +593,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     });
 
     const text = await agentInstructions(
-      credentialWorkspace({ grant: await grantOf(tokens.access_token), kind: "oauth" }),
+      credentialWorkspace({ grant: await grantOf(tokens.access_token), kind: "connected_app" }),
     );
 
     assert.match(
@@ -660,7 +660,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       where: { apiKeyId: child.apiKey.id },
     });
 
-    assert.equal(stored?.issuedByConsentId, mine.id);
+    assert.equal(stored?.issuedByConnectedAppId, mine.id);
     const childKey = asKey(child.token);
 
     const grandchild = createdKey.parse(
@@ -875,7 +875,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
         procedure: "apiKeys.create",
       },
       headers: new Headers(),
-      principal: { grant: grantBefore, kind: "oauth" },
+      principal: { grant: grantBefore, kind: "connected_app" },
     };
 
     await assert.rejects(call(create, { ...late, workspace: owner.slug }, { context: racing }), {
@@ -1004,16 +1004,16 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       workspaceId: owner.workspaceId,
     });
 
-    const { consentId } = await grantOf(tokens.access_token);
+    const { connectedAppId } = await grantOf(tokens.access_token);
     await db.insert(rateLimits).values({
       count: RATE_LIMITS.credential.max,
       id: randomUUID(),
-      key: credentialLimitKey(consentId),
+      key: credentialLimitKey(connectedAppId),
       lastRequest: Date.now(),
     });
     const response = await mcpCall(`Bearer ${tokens.access_token}`);
     assert.equal(response.status, 429);
-    await db.delete(rateLimits).where(eq(rateLimits.key, credentialLimitKey(consentId)));
+    await db.delete(rateLimits).where(eq(rateLimits.key, credentialLimitKey(connectedAppId)));
   });
 
   test("/api/v1 and /api/orpc refuse an app's token, cookie or not: it is for /api/mcp only", async () => {

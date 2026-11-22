@@ -36,8 +36,8 @@ held there (`approval/approval-requests.ts`): a sealed `approvals` row and a
 `PENDING_APPROVAL` error; `approvals.approve` (any admin) replays it as the asker through
 `feature-routers.ts`, and only the asker (the key, the grant, or the very agent session) reads
 what it answered. With `always` it also writes an `allowances` row (that asker, that
-procedure): the asker's later calls to it run at once, as its own call, recorded as approved rows
-(`by_allowance`).
+procedure): the asker's later calls to it run at once, as its own call, recorded as `allowed`
+rows.
 
 Every page of a workspace sits below its slug (`apps/web/src/app/(app)/[workspace]`): links are
 built with the slug (`@repo/contract/workspace/workspace-paths`), and every call passes it

@@ -172,7 +172,7 @@ const summaryOf = (entry: ActivityEntry, object: CrmObject) => {
     }
 
     case "record_updated": {
-      if (entry.revertsId !== null) {
+      if (entry.revertsActivityId !== null) {
         return "undid an edit";
       }
 

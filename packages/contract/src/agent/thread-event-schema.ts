@@ -14,7 +14,7 @@ export const threadEventSchema = z.discriminatedUnion("kind", [
   z.object({
     id: z.string(),
     kind: z.literal("message"),
-    role: z.enum(["person", "agent"]),
+    role: z.enum(["user", "agent"]),
     text: z.string(),
   }),
   z.object({ id: z.string(), kind: z.literal("messageUnread"), messageId: z.string() }),

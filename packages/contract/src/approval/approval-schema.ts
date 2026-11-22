@@ -1,9 +1,13 @@
 import { z } from "zod";
 
+import { credentialKindSchema } from "../access";
 import { jsonValueSchema } from "../crm/value-schema";
 
-/** What a row stores. `expired` is read from its `expires_at`, never stored. */
-export const STORED_APPROVAL_STATUSES = ["pending", "approved", "rejected"] as const;
+/**
+ * What a row stores. `allowed` ran at once under an allowance, never waiting; `expired` is read
+ * from its `expires_at`, never stored.
+ */
+export const STORED_APPROVAL_STATUSES = ["pending", "approved", "allowed", "rejected"] as const;
 
 export type StoredApprovalStatus = (typeof STORED_APPROVAL_STATUSES)[number];
 
@@ -11,11 +15,6 @@ export const APPROVAL_STATUSES = [...STORED_APPROVAL_STATUSES, "expired"] as con
 const approvalStatusSchema = z.enum(APPROVAL_STATUSES);
 
 export type ApprovalStatus = z.infer<typeof approvalStatusSchema>;
-
-export const APPROVAL_REQUESTER_KINDS = ["agent", "api_key", "oauth"] as const;
-const approvalRequesterKindSchema = z.enum(APPROVAL_REQUESTER_KINDS);
-
-export type ApprovalRequesterKind = z.infer<typeof approvalRequesterKindSchema>;
 
 export const APPROVAL_TTL_MS = 24 * 60 * 60_000;
 
@@ -50,17 +49,17 @@ const approvalRunSchema = z.discriminatedUnion("state", [
 export type ApprovalRun = z.infer<typeof approvalRunSchema>;
 
 const asked = {
+  affectedRecords: z.string().nullable(),
   agentSessionId: z.string().nullable(),
   createdAt: z.string(),
   id: z.string(),
   input: jsonValueSchema.nullable(),
   procedure: z.string(),
   requester: z.object({
-    kind: approvalRequesterKindSchema,
+    kind: credentialKindSchema,
     label: z.string(),
   }),
   summary: z.string(),
-  targets: z.string().nullable(),
 };
 
 const decided = {
@@ -68,16 +67,11 @@ const decided = {
   decidedByName: z.string().nullable(),
 };
 
-const approved = {
+export const ranApprovalSchema = z.object({
   ...asked,
   ...decided,
-  byAllowance: z.boolean(),
-  status: z.literal("approved"),
-};
-
-export const ranApprovalSchema = z.object({
-  ...approved,
   run: z.discriminatedUnion("state", [succeededRunSchema, failedRunSchema]),
+  status: z.literal("approved"),
 });
 
 export type RanApproval = z.infer<typeof ranApprovalSchema>;
@@ -90,7 +84,10 @@ export const rejectedApprovalSchema = z.object({
 
 export type RejectedApproval = z.infer<typeof rejectedApprovalSchema>;
 
-/** `expired` once a pending one is past `expiresAt`, whatever is stored. */
+/**
+ * `expired` once a pending one is past `expiresAt`, whatever is stored. An `allowed` one was
+ * decided by whoever gave the allowance.
+ */
 export const approvalSchema = z.discriminatedUnion("status", [
   z.object({
     ...asked,
@@ -99,7 +96,8 @@ export const approvalSchema = z.discriminatedUnion("status", [
     expiresAt: z.string(),
     status: z.literal("pending"),
   }),
-  z.object({ ...approved, run: approvalRunSchema }),
+  z.object({ ...asked, ...decided, run: approvalRunSchema, status: z.literal("approved") }),
+  z.object({ ...asked, ...decided, run: approvalRunSchema, status: z.literal("allowed") }),
   rejectedApprovalSchema,
   z.object({ ...asked, expiresAt: z.string(), status: z.literal("expired") }),
 ]);
@@ -128,9 +126,9 @@ export const approveInput = approvalRefInput.extend({
 export type ApproveInput = z.infer<typeof approveInput>;
 
 const allowanceAgentSchema = z.discriminatedUnion("kind", [
-  z.object({ agentSessionId: z.string(), kind: z.literal("agent") }),
-  z.object({ keyId: z.string(), kind: z.literal("api_key") }),
-  z.object({ appId: z.string(), kind: z.literal("oauth") }),
+  z.object({ agentSessionId: z.string(), kind: z.literal("agent_session") }),
+  z.object({ apiKeyId: z.string(), kind: z.literal("api_key") }),
+  z.object({ connectedAppId: z.string(), kind: z.literal("connected_app") }),
 ]);
 
 export type AllowanceAgent = z.infer<typeof allowanceAgentSchema>;

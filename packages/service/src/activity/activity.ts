@@ -125,24 +125,24 @@ const revertsOf = async (workspace: WorkspaceContext, ids: readonly string[]) =>
             actor: activity.actor,
             createdAt: activity.createdAt,
             id: activity.id,
-            revertsId: activity.revertsId,
+            revertsActivityId: activity.revertsActivityId,
           })
           .from(activity)
           .where(
             and(
               eq(activity.workspaceId, workspace.workspaceId),
-              inArray(activity.revertsId, [...ids]),
+              inArray(activity.revertsActivityId, [...ids]),
               visibleTo(workspace),
             ),
           );
 
   return new Map(
     rows.flatMap((row) =>
-      row.revertsId === null
+      row.revertsActivityId === null
         ? []
         : [
             [
-              row.revertsId,
+              row.revertsActivityId,
               { actorName: row.actor.name, createdAt: row.createdAt.toISOString(), id: row.id },
             ],
           ],
@@ -201,7 +201,7 @@ const pluginDeletedSince = async (
     .where(
       and(
         eq(layers.workspaceId, activity.workspaceId),
-        eq(layers.target, "plugin"),
+        eq(layers.targetKind, "plugin"),
         sql`${layers.pluginId} = ${activity.payload}->'target'->>'pluginId'`,
         sql`${layers.userId} is not distinct from (case when ${activity.payload}->>'audience' = 'me' then ${activity.userId} end)`,
         lte(layers.createdAt, activity.createdAt),
@@ -489,7 +489,7 @@ const toEntries = async (workspace: WorkspaceContext, rows: readonly ParsedRow[]
       objectId: row.objectId,
       objectLabel,
       recordId: row.recordId,
-      revertsId: row.revertsId,
+      revertsActivityId: row.revertsActivityId,
       undo: undoStateOf(verdict),
       viewName: viewId === null ? null : (viewNames.get(viewId) ?? null),
     };

@@ -1,4 +1,4 @@
-import type { AgentSessionEnding, AgentSessionStatus } from "@repo/contract/agent/agent-schema";
+import type { AgentSessionEndReason, AgentSessionStatus } from "@repo/contract/agent/agent-schema";
 import { and, eq, inArray, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
@@ -15,12 +15,12 @@ import { cancelledForBudget } from "./thread-events";
 type SessionPhase =
   | { cancelling: boolean; phase: "starting" }
   | { cancelling: boolean; phase: "working" }
-  | { endedAt: Date; ending: AgentSessionEnding; phase: "finished" }
+  | { endReason: AgentSessionEndReason; endedAt: Date; phase: "finished" }
   | { phase: "retired" };
 
 type PhasedRow = Pick<
   AgentSessionRow,
-  "cancelRequestedAt" | "deletedAt" | "endedAt" | "id" | "status" | "stopReason"
+  "cancelRequestedAt" | "deletedAt" | "endReason" | "endedAt" | "id" | "status"
 >;
 
 /** Throws only on a row the table's checks refuse. */
@@ -43,13 +43,13 @@ export const phaseOf = (row: PhasedRow) => {
 
     case "ended":
     case "failed": {
-      if (row.endedAt === null || row.stopReason === null) {
+      if (row.endedAt === null || row.endReason === null) {
         throw new Error(`Agent session ${row.id} finished without saying how`);
       }
 
       return {
         endedAt: row.endedAt,
-        ending: row.stopReason,
+        endReason: row.endReason,
         phase: "finished",
       } satisfies SessionPhase;
     }
@@ -66,7 +66,7 @@ export const isAtWork = (row: PhasedRow) => {
   return phase === "starting" || phase === "working";
 };
 
-const ENDING_STATUS: Record<AgentSessionEnding, "ended" | "failed"> = {
+const END_REASON_STATUS: Record<AgentSessionEndReason, "ended" | "failed"> = {
   budgetReached: "ended",
   cancelled: "ended",
   endTurn: "ended",
@@ -115,15 +115,7 @@ export const releaseJobSession = async (platform: AgentPlatform, row: AgentSessi
     return;
   }
 
-  const caller = callerOf(row);
-
-  if (caller === null) {
-    console.error(`[agent] job ${row.id} has no caller to end its eve session as`);
-
-    return;
-  }
-
-  await platform.end(caller, eveSessionId);
+  await platform.end(callerOf(row), eveSessionId);
   await db
     .update(agentSessions)
     .set({ eveSessionId: null })
@@ -150,14 +142,14 @@ const scheduleRelease = (runtime: AgentRuntime | null, row: AgentSessionRow) => 
 const finish = async (
   runtime: AgentRuntime | null,
   row: AgentSessionRow,
-  ending: AgentSessionEnding,
+  endReason: AgentSessionEndReason,
   values: PgUpdateSetSource<typeof agentSessions> = {},
 ) => {
   const finished = await write(row, AT_WORK, {
     ...values,
     endedAt: new Date(),
-    status: ENDING_STATUS[ending],
-    stopReason: ending,
+    endReason,
+    status: END_REASON_STATUS[endReason],
   });
 
   if (finished.written) {
@@ -172,12 +164,8 @@ export const endUnrecorded = async (
   row: AgentSessionRow,
   eveSessionId: string,
 ) => {
-  const caller = callerOf(row);
-
   try {
-    if (caller !== null) {
-      await runtime.platform.end(caller, eveSessionId);
-    }
+    await runtime.platform.end(callerOf(row), eveSessionId);
   } catch (error) {
     console.error(`[agent] couldn't end eve session ${eveSessionId} of a stopped start`, error);
   }
@@ -250,27 +238,27 @@ export const requestCancel = async (runtime: AgentRuntime | null, row: AgentSess
 /** What eve recorded that moves a row: a turn starting or settling, or its eve session ending. */
 export type EveTransition =
   | { kind: "turnStarted" }
-  | { ending: AgentSessionEnding; kind: "turnSettled" }
+  | { endReason: AgentSessionEndReason; kind: "turnSettled" }
   | { kind: "sessionEnded" };
 
-const jobEndingOf = (settled: TurnSettled) => {
+const jobEndReasonOf = (settled: TurnSettled) => {
   switch (settled.data.outcome) {
     case "completed": {
-      return "endTurn" satisfies AgentSessionEnding;
+      return "endTurn" satisfies AgentSessionEndReason;
     }
 
     case "cancelled": {
       return (
         cancelledForBudget(settled) ? "budgetReached" : "cancelled"
-      ) satisfies AgentSessionEnding;
+      ) satisfies AgentSessionEndReason;
     }
 
     case "failed": {
-      return "retriesExhausted" satisfies AgentSessionEnding;
+      return "retriesExhausted" satisfies AgentSessionEndReason;
     }
 
     default: {
-      return "other" satisfies AgentSessionEnding;
+      return "other" satisfies AgentSessionEndReason;
     }
   }
 };
@@ -283,7 +271,10 @@ export const eveTransitionOf = (event: Fact | Progress) => {
     }
 
     case "turn.settled": {
-      return { ending: jobEndingOf(event), kind: "turnSettled" } satisfies EveTransition | null;
+      return {
+        endReason: jobEndReasonOf(event),
+        kind: "turnSettled",
+      } satisfies EveTransition | null;
     }
 
     case "session.ended": {
@@ -322,8 +313,8 @@ export const applyEveTransition = async (
         return;
       }
 
-      const ending = row.cancelRequestedAt === null ? transition.ending : "cancelled";
-      await finish(runtime, row, ending, known);
+      const endReason = row.cancelRequestedAt === null ? transition.endReason : "cancelled";
+      await finish(runtime, row, endReason, known);
 
       return;
     }
@@ -353,14 +344,8 @@ const lastRecorded = async (
   row: AgentSessionRow,
   eveSessionId: string,
 ) => {
-  const caller = callerOf(row);
-
-  if (caller === null) {
-    return null;
-  }
-
   try {
-    const events = await platform.snapshot(caller, eveSessionId);
+    const events = await platform.snapshot(callerOf(row), eveSessionId);
 
     return events.map(eveTransitionOf).findLast((transition) => transition !== null) ?? null;
   } catch (error) {
@@ -373,7 +358,7 @@ const lastRecorded = async (
 };
 
 /**
- * eve runs a hook once, so a job whose ending its hook failed to write stays at work. What its eve
+ * eve runs a hook once, so a job whose end its hook failed to write stays at work. What its eve
  * session recorded last moves it instead, as that hook would have: a settled turn or an ended
  * session finishes it, and a turn still running leaves it.
  */

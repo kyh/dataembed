@@ -8,4 +8,4 @@ export const routerClientFor = (principal: RequestPrincipal, headers = new Heade
   createRouterClient(appRouter, { context: { headers, principal } });
 
 export const sessionClientFor = (userId: string) =>
-  routerClientFor({ kind: "session", session: fakeSession({ name: "Someone", userId }) });
+  routerClientFor({ kind: "user", session: fakeSession({ name: "Someone", userId }) });

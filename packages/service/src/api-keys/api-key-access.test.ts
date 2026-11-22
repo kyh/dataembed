@@ -90,7 +90,7 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
       workspace: fixture.slug,
     });
 
-    assert.deepEqual(entries[0]?.actor, { id: key.id, name: "Claude Code", type: "api_key" });
+    assert.deepEqual(entries[0]?.actor, { id: key.id, name: "Claude Code", kind: "api_key" });
   });
 
   test("a bearer credential wins over a session, and one that isn't a valid key is refused", async () => {

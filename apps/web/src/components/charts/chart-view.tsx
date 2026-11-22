@@ -39,10 +39,10 @@ const BUCKET_LABELS: Record<TimeBucket, string> = {
 const takes = (types: readonly string[], attribute: Attribute) => types.includes(attribute.type);
 
 const canGroupBy = (attribute: Attribute) =>
-  takes(CHART_GROUP_TYPES, attribute) && isGroupable(attribute) && !attribute.isHidden;
+  takes(CHART_GROUP_TYPES, attribute) && isGroupable(attribute) && !attribute.hidden;
 
 const canMeasure = (attribute: Attribute) =>
-  takes(CHART_MEASURE_TYPES, attribute) && isMeasurable("sum", attribute) && !attribute.isHidden;
+  takes(CHART_MEASURE_TYPES, attribute) && isMeasurable("sum", attribute) && !attribute.hidden;
 
 const measureOf = (options: ChartOptions, attributes: readonly Attribute[]) => {
   const { measure, measureFn } = options;

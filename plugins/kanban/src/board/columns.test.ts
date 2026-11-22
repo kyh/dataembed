@@ -149,7 +149,7 @@ describe("card fields", () => {
   const name = attribute("name");
   const amount = attribute("amount", { type: "currency" });
   const owner = attribute("owner");
-  const secret = attribute("secret", { isHidden: true });
+  const secret = attribute("secret", { hidden: true });
   const key = attribute("id", { isPrimaryKey: true });
   const attributes = [name, stage, amount, owner, secret, key];
 

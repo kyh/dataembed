@@ -30,7 +30,7 @@ const signedInAs = (userId: string, email: string, emailVerified: boolean) => {
   const session = fakeSession({ userId });
 
   return routerClientFor({
-    kind: "session",
+    kind: "user",
     session: { ...session, user: { ...session.user, email, emailVerified } },
   });
 };
@@ -151,7 +151,7 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
 
   test("an address is let in by someone only once it says when", async () => {
     await assert.rejects(
-      db.insert(waitlist).values({ approvedBy: operatorId, email: newAddress() }),
+      db.insert(waitlist).values({ approvedByUserId: operatorId, email: newAddress() }),
       violatesCheck(checkNameOf(waitlist, "approved")),
     );
   });
@@ -164,7 +164,7 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
     assert.equal(first.entry.email, waiting);
     assert.deepEqual(first.outcome, { emailDelivery: "logged", kind: "approved" });
     const row = await rowOf(waiting);
-    assert.equal(row?.approvedBy, operatorId);
+    assert.equal(row?.approvedByUserId, operatorId);
 
     assert.deepEqual(await operator().waitlist.approve({ email: waiting }), {
       entry: first.entry,

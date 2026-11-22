@@ -4,7 +4,11 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import type { MemberRole, WorkspaceMembers } from "@repo/contract/workspace/workspace-schema";
+import type {
+  InvitedRole,
+  MemberRole,
+  WorkspaceMembers,
+} from "@repo/contract/workspace/workspace-schema";
 import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { invitations, members, users, workspaces } from "@repo/db/drizzle-schema-auth";
@@ -70,7 +74,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
   const extraUsers: string[] = [];
   const extraWorkspaces: string[] = [];
 
-  const join = async (name: string, role: string, email?: string) => {
+  const join = async (name: string, role: MemberRole, email?: string) => {
     const userId = randomUUID();
     const address = email ?? `${userId}@example.com`;
     await db.insert(users).values({ email: address, id: userId, name });
@@ -97,7 +101,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
   const invite = async (values: {
     email: string;
     expiresInMs: number;
-    role: string;
+    role: InvitedRole;
     status: (typeof invitations.$inferSelect)["status"];
   }) => {
     const id = randomUUID();
@@ -135,8 +139,8 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     await other.remove();
   });
 
-  test("members are listed strongest role first, a role list read as its strongest, each with what the rules allow the viewer", async () => {
-    const coOwner = await join("Bea Both", "member,owner");
+  test("members are listed strongest role first, each with what the rules allow the viewer", async () => {
+    const coOwner = await join("Bea Both", "owner");
 
     try {
       const view = await listMembers(contextOf(admin, "admin"));
@@ -217,7 +221,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     await db.insert(members).values({
       createdAt: new Date(),
       id: randomUUID(),
-      role: "admin,member",
+      role: "admin",
       userId: plain.userId,
       workspaceId: extra,
     });
@@ -247,14 +251,14 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     });
 
     await invite({ email: "done@x.io", expiresInMs: DAY, role: "member", status: "accepted" });
-    await invite({ email: "gone@x.io", expiresInMs: DAY, role: "member", status: "canceled" });
+    await invite({ email: "gone@x.io", expiresInMs: DAY, role: "member", status: "revoked" });
 
     const { invitations: pending } = await listPendingInvitations(contextOf(admin, "admin"));
     const byId = new Map(pending.map((row) => [row.id, row]));
     assert.deepEqual(
       [...byId.keys()].toSorted(),
       [live, stale].toSorted(),
-      "accepted and canceled ones aren't pending",
+      "accepted and revoked ones aren't pending",
     );
     assert.deepEqual(
       [byId.get(live)?.status, byId.get(live)?.role, byId.get(live)?.inviterName],
@@ -344,7 +348,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     });
 
     const session = fakeSession({ name: "Ozzie Outsider", userId: other.userId });
-    const client = routerClientFor({ kind: "session", session });
+    const client = routerClientFor({ kind: "user", session });
     const details = await client.workspace.invitation({ id });
     assert.deepEqual([details.forYou, details.workspaceName], [true, "Olive Owner's workspace"]);
     const anonymous = routerClientFor({ kind: "anonymous" });

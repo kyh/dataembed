@@ -7,7 +7,7 @@ import { ORPCError } from "@orpc/server";
 import type { Session } from "../auth/auth";
 import { lastWorkspaceIdOf } from "../auth/auth-schema";
 import type { CredentialPrincipal, RequestPrincipal } from "../orpc-context";
-import { credentialWorkspace, sessionWorkspace, strongestRole } from "./workspace-context";
+import { credentialWorkspace, sessionWorkspace } from "./workspace-context";
 
 /** The answer doesn't tell "removed" from "doesn't exist". */
 export const NOT_A_MEMBER_MESSAGE = "You're not a member of this workspace.";
@@ -44,7 +44,7 @@ const fromSession = async (session: Session, requested: string) => {
 
   await rememberLastUsed(session, membership.workspaceId);
 
-  return sessionWorkspace(session.user, membership.workspaceId, strongestRole(membership.role));
+  return sessionWorkspace(session.user, membership.workspaceId, membership.role);
 };
 
 export const landingWorkspace = async (session: Session) => {
@@ -120,7 +120,7 @@ export const resolveWorkspace = async (principal: RequestPrincipal, requested: s
     });
   }
 
-  if (principal.kind === "session") {
+  if (principal.kind === "user") {
     return await fromSession(principal.session, requested);
   }
 

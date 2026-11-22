@@ -83,7 +83,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     });
 
     assert.deepEqual(
-      events.map((event) => [event.kind, event.actor.type]),
+      events.map((event) => [event.kind, event.actor.kind]),
       [["record_created", "user"]],
     );
     assert.ok(

@@ -9,6 +9,16 @@ export const scopeSchema = z.enum(SCOPES);
 
 export type Scope = z.infer<typeof scopeSchema>;
 
+/**
+ * What acts for a person without being them: our agent's session, an API key, an app they
+ * connected. Every principal, requester, allowance and actor kind beyond the person derives from it.
+ */
+export const CREDENTIAL_KINDS = ["agent_session", "api_key", "connected_app"] as const;
+
+export const credentialKindSchema = z.enum(CREDENTIAL_KINDS);
+
+export type CredentialKind = z.infer<typeof credentialKindSchema>;
+
 const SCOPE_RANK: Record<Scope, number> = { admin: 2, read: 0, write: 1 };
 
 export const scopeReaches = (held: Scope, needed: Scope) => SCOPE_RANK[held] >= SCOPE_RANK[needed];

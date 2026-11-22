@@ -209,7 +209,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     assert.ok(original.undo.state === "undone");
     assert.equal(original.undo.by.id, undone);
     const undoEntry = await entryOf(record.id, undone);
-    assert.equal(undoEntry.revertsId, edited);
+    assert.equal(undoEntry.revertsActivityId, edited);
 
     await undoActivity(fixture.workspace, { activityIds: [undone] });
     assert.equal(await nameOf(record.id), "After");
@@ -636,10 +636,10 @@ describe("activity", { skip: dbSuiteSkip }, () => {
   });
 
   test("a member undoes their own hiding of a table, as their own field changes", async () => {
-    const hidden = await updateObject(member(), { isHidden: true, object: "companies" });
+    const hidden = await updateObject(member(), { hidden: true, object: "companies" });
     await undoActivity(member(), { activityIds: hidden.activityIds });
     const shown = await getObject(fixture.workspace, "companies");
-    assert.equal(shown.object.isHidden, false);
+    assert.equal(shown.object.hidden, false);
 
     const members = await updateAttribute(member(), {
       attribute: domainId,

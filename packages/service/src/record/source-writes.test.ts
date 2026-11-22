@@ -127,7 +127,7 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
       const { object } = await getObject(source, slug);
 
       if (DESIGNATED.has(slug)) {
-        await setObjectKey(source, { object: object.id, primaryKey: ["id"] });
+        await setObjectKey(source, { object: object.id, keyColumns: ["id"] });
       }
 
       const loaded = await getObject(source, slug);

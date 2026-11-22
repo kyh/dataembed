@@ -34,7 +34,7 @@ const META = "00000000-0000-4000-8000-000000000008";
 const column = (id: string, type: string, extra: Partial<ViewAttribute> = {}) =>
   ({
     config: {},
-    drift: "ok",
+    missing: false,
     id,
     label: id,
     slug: id,
@@ -54,7 +54,7 @@ const attributes: ViewAttribute[] = [
   }),
   column(SCORE, "number"),
   column(NOTE, "acme/note"),
-  column(DRIFTED, "text", { drift: "missing" }),
+  column(DRIFTED, "text", { missing: true }),
   column(PRIORITY, "select"),
   column(META, "json"),
 ];

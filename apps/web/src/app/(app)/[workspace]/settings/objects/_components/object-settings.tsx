@@ -54,7 +54,7 @@ import { RecordKeyForm } from "./record-key-form";
 const LABEL_TYPES = new Set(["text", "email", "url", "phone", "number"]);
 
 const candidateLabel = (attribute: Attribute) =>
-  attribute.isHidden ? `${attribute.label} (hidden)` : attribute.label;
+  attribute.hidden ? `${attribute.label} (hidden)` : attribute.label;
 
 const pluralName = contractRule(updateObjectInput.shape.labelPlural, "Enter a name.");
 const singularName = contractRule(updateObjectInput.shape.labelSingular, "Enter a name.");
@@ -136,7 +136,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
     .filter(
       (attribute) =>
         LABEL_TYPES.has(attribute.type) &&
-        (!attribute.isHidden || attribute.id === object.labelAttributeId),
+        (!attribute.hidden || attribute.id === object.labelAttributeId),
     )
     .map((attribute) => ({ label: candidateLabel(attribute), value: attribute.id }));
 
@@ -300,7 +300,7 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
           </thead>
           <tbody className="divide-y">
             {ordered.map((attribute, index) => (
-              <tr key={attribute.id} className={cn(attribute.isHidden && "text-muted-foreground")}>
+              <tr key={attribute.id} className={cn(attribute.hidden && "text-muted-foreground")}>
                 <td className="px-3 py-1.5">
                   <ReorderArrows
                     ids={ids}
@@ -323,11 +323,9 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
                     <span className="font-medium">{attribute.label}</span>
                     {attribute.id === object.labelAttributeId ? <Flag>Name</Flag> : null}
                     {attribute.isPrimaryKey ? <Flag>Key</Flag> : null}
-                    {attribute.isReadOnly ? <Flag>Read-only</Flag> : null}
-                    {attribute.isHidden ? <Flag>Hidden</Flag> : null}
-                    {attribute.drift === "missing" ? (
-                      <Flag tone="warn">Missing in source</Flag>
-                    ) : null}
+                    {attribute.readOnly ? <Flag>Read-only</Flag> : null}
+                    {attribute.hidden ? <Flag>Hidden</Flag> : null}
+                    {attribute.missing ? <Flag tone="warn">Missing in source</Flag> : null}
                   </div>
                   {attribute.description ? (
                     <p className="max-w-md truncate text-xs text-muted-foreground">
@@ -406,10 +404,10 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
         </Link>
       }
     >
-      {maySetKey && object.primaryKey === null ? (
+      {maySetKey && object.keyColumns === null ? (
         <RecordKeyForm object={object} attributes={attributes} />
       ) : null}
-      {!maySetKey && object.primaryKey === null ? (
+      {!maySetKey && object.keyColumns === null ? (
         <AdminOnlyNote>{keylessMessage(object)}</AdminOnlyNote>
       ) : null}
       <GeneralForm key={draftKeyOf(object)} object={object} attributes={attributes} />

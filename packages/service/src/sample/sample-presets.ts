@@ -102,7 +102,7 @@ export const applySamplePresets = async (
         executor,
         {
           attributes: presented.get(object.id) ?? [],
-          createdBy: null,
+          createdByUserId: null,
           object,
           workspaceId: source.workspaceId,
         },

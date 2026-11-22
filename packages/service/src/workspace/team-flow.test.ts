@@ -204,7 +204,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await asPerson(invitee).workspace.declineInvitation({ id: sent.id }), {
       declined: true,
     });
-    assert.equal(await statusOf(sent.id), "rejected");
+    assert.equal(await statusOf(sent.id), "declined");
     await assert.rejects(
       asPerson(invitee).workspace.acceptInvitation({ id: sent.id }),
       refused("CONFLICT", /declined/u),
@@ -274,7 +274,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     });
 
     assert.notEqual(fresh.id, first.id);
-    assert.equal(await statusOf(first.id), "canceled");
+    assert.equal(await statusOf(first.id), "revoked");
     const listed = await asOwner.workspace.invitations({ workspace: owner.slug });
     assert.deepEqual(
       listed.invitations.filter((row) => row.email === email).map((row) => row.id),
@@ -289,7 +289,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
         revoked: true,
       },
     );
-    assert.equal(await statusOf(fresh.id), "canceled");
+    assert.equal(await statusOf(fresh.id), "revoked");
     await assert.rejects(
       asOwner.workspace.revokeInvitation({ email, workspace: owner.slug }),
       refused("NOT_FOUND"),
@@ -304,7 +304,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     const elsewhere = await insertInvitation(other.workspaceId, other.id, joiner.email);
     await asPerson(joiner).workspace.acceptInvitation({ id: first });
     assert.equal(await statusOf(first), "accepted");
-    assert.equal(await statusOf(second), "canceled", "the workspace's others to them are closed");
+    assert.equal(await statusOf(second), "revoked", "the workspace's others to them are closed");
     assert.equal(await statusOf(elsewhere), "pending", "another workspace's stay");
     await db.update(invitations).set({ status: "pending" }).where(eq(invitations.id, second));
     await assert.rejects(
@@ -431,7 +431,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     assert.equal(await isRevoked(parent.apiKey.id), true, "removal revokes their keys");
     assert.equal(await isRevoked(child.id), true, "and the keys issued through them");
     assert.equal(await isRevoked(ownersKey.apiKey.id), false, "nobody else's");
-    assert.equal(await statusOf(leftover), "canceled");
+    assert.equal(await statusOf(leftover), "revoked");
     await assert.rejects(
       asKey(parent.token).workspace.get({ workspace: owner.slug }),
       refused("UNAUTHORIZED", /revoked/u),
@@ -453,7 +453,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(left.run, { outcome: null, state: "succeeded" });
     assert.equal(await isMemberOf(owner.workspaceId, leaver.id), false);
     assert.equal(await isRevoked(created.id), true);
-    assert.equal(await statusOf(leftover), "canceled");
+    assert.equal(await statusOf(leftover), "revoked");
     await assert.rejects(
       asKey(token).workspace.get({ workspace: owner.slug }),
       refused("UNAUTHORIZED"),
@@ -612,7 +612,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     const live = await db
       .select({ id: apiKeyIssuances.apiKeyId })
       .from(apiKeyIssuances)
-      .where(and(eq(apiKeyIssuances.createdBy, loner.id), isNull(apiKeyIssuances.revokedAt)));
+      .where(and(eq(apiKeyIssuances.createdByUserId, loner.id), isNull(apiKeyIssuances.revokedAt)));
 
     assert.deepEqual(live, []);
   });
@@ -787,7 +787,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
         expiresAt: new Date(Date.now() + DAY_MS),
         id: randomUUID(),
         inviterId: host.id,
-        role: "member",
+        role: "member" as const,
         workspaceId: host.workspaceId,
       })),
     );
@@ -811,7 +811,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       crowd.map((userId) => ({
         createdAt: new Date(),
         id: randomUUID(),
-        role: "member",
+        role: "member" as const,
         userId,
         workspaceId: host.workspaceId,
       })),

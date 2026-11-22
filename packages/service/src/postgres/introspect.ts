@@ -452,7 +452,7 @@ const columnDetail = (column: z.infer<typeof columnSchema>, context: ColumnConte
       column.default_expression !== null || column.identity !== "" || column.generated !== "",
     isArray: resolved.isArray,
     isGenerated,
-    isNullable: !column.not_null,
+    nullable: !column.not_null,
     isUpdatable:
       context.relationUpdatable &&
       column.can_update &&
@@ -569,7 +569,7 @@ export const introspectSchemas = async (scope: TransactionScope, schemas: readon
       comment: relation.comment,
       kind: RELATION_KINDS[relation.relkind],
       name: relation.name,
-      primaryKey: key,
+      keyColumns: key,
       privileges: {
         delete: relation.can_delete && hasBit(relation.updatable, UPDATABLE_DELETE),
         insert: relation.can_insert && hasBit(relation.updatable, UPDATABLE_INSERT),

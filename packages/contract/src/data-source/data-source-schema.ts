@@ -177,8 +177,8 @@ export interface IntrospectedColumn {
   attributeType: AttributeType;
   isArray: boolean;
   isGenerated: boolean;
-  isNullable: boolean;
   name: string;
+  nullable: boolean;
   references: { schema: string; table: string; column: string } | null;
   sourceType: string;
 }
@@ -196,9 +196,9 @@ export interface IntrospectedTable {
   approxRows: number | null;
   columns: IntrospectedColumn[];
   comment: string | null;
+  keyColumns: KeyColumns | null;
   kind: (typeof RELATION_KINDS)[number];
   name: string;
-  primaryKey: KeyColumns | null;
   privileges: { delete: boolean; insert: boolean; select: boolean; update: boolean };
   schema: string;
 }

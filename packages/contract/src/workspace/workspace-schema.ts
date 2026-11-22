@@ -8,13 +8,12 @@ import {
   workspaceNameProblem,
 } from "./display-name";
 
-/** A stored role that lists several reads as its strongest. */
 export const MEMBER_ROLES = ["owner", "admin", "member"] as const;
-export const memberRoleSchema = z.enum(MEMBER_ROLES);
+const memberRoleSchema = z.enum(MEMBER_ROLES);
 
 export type MemberRole = z.infer<typeof memberRoleSchema>;
 
-const invitedRoleSchema = memberRoleSchema.exclude(["owner"]);
+export const invitedRoleSchema = memberRoleSchema.exclude(["owner"]);
 
 export type InvitedRole = z.infer<typeof invitedRoleSchema>;
 
@@ -98,6 +97,9 @@ export const INVITATION_STATUSES = ["open", "expired", "accepted", "declined", "
 const invitationStatusSchema = z.enum(INVITATION_STATUSES);
 
 export type InvitationStatus = z.infer<typeof invitationStatusSchema>;
+
+/** What a row stores: `pending` reads as open or expired by its `expires_at`. */
+export const STORED_INVITATION_STATUSES = ["pending", "accepted", "declined", "revoked"] as const;
 
 const invitationSchema = z.object({
   createdAt: z.string(),

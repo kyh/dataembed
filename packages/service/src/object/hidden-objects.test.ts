@@ -37,7 +37,7 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
   const hiddenNow = async (slug: string) => {
     const { objects: listed } = await listObjects(fixture.owner.workspace);
 
-    return listed.find((object) => object.slug === slug)?.isHidden;
+    return listed.find((object) => object.slug === slug)?.hidden;
   };
 
   before(async () => {
@@ -50,24 +50,24 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
   });
 
   test("a member hides and shows a table, as they do a field", async () => {
-    await updateObject(asMember(), { isHidden: true, object: "payroll" });
+    await updateObject(asMember(), { hidden: true, object: "payroll" });
     assert.equal(await hiddenNow("payroll"), true);
-    await updateObject(asMember(), { isHidden: false, object: "payroll" });
+    await updateObject(asMember(), { hidden: false, object: "payroll" });
     assert.equal(await hiddenNow("payroll"), false);
   });
 
   test("a hidden table is listed, flagged, and read as before", async () => {
     const { object } = await updateObject(fixture.owner.workspace, {
-      isHidden: true,
+      hidden: true,
       object: "payroll",
     });
 
-    assert.equal(object.isHidden, true);
+    assert.equal(object.hidden, true);
     assert.equal(await hiddenNow("payroll"), true);
     const page = await listRecords(fixture.owner.workspace, { object: "payroll" });
     assert.equal(page.rows.length, 0);
     const { object: payroll } = await getObject(fixture.owner.workspace, "payroll");
-    assert.equal(payroll.isHidden, true);
+    assert.equal(payroll.hidden, true);
   });
 
   test("agents are told which tables are hidden, and every table's and column's name", async () => {
@@ -103,7 +103,7 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
   });
 
   test("an admin shows it again", async () => {
-    await updateObject(fixture.owner.workspace, { isHidden: false, object: "payroll" });
+    await updateObject(fixture.owner.workspace, { hidden: false, object: "payroll" });
     assert.equal(await hiddenNow("payroll"), false);
   });
 
@@ -111,7 +111,7 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
     const { object } = await getObject(fixture.owner.workspace, "customers");
 
     const { renaming } = await db.transaction(async (tx) => {
-      await tx.update(objects).set({ isHidden: true }).where(eq(objects.id, object.id));
+      await tx.update(objects).set({ hidden: true }).where(eq(objects.id, object.id));
       const rename = updateObject(asMember(), { labelSingular: "Client", object: "customers" });
       await waiterOn(await backendOf(tx));
 

@@ -236,7 +236,7 @@ const authenticate = async (request: Request, authorization: AccessTokenAuthoriz
     return (
       refusal
         ? { ok: false, ...refusal }
-        : { ok: true, principal: { grant: result.grant, kind: "oauth" } }
+        : { ok: true, principal: { grant: result.grant, kind: "connected_app" } }
     ) satisfies Authenticated;
   }
 

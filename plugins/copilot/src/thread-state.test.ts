@@ -95,7 +95,7 @@ const said = (id: string, text: string) =>
   ({
     id,
     kind: "message",
-    role: "person",
+    role: "user",
     text,
   }) satisfies ThreadEvent;
 
@@ -147,7 +147,7 @@ describe("a thread as the panel shows it", () => {
     const events: ThreadAction[] = [
       caughtUp,
       running,
-      { id: "m0", kind: "message", role: "person", text: "List files" },
+      { id: "m0", kind: "message", role: "user", text: "List files" },
       ask,
       listed,
       failure("Overloaded", true),

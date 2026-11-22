@@ -70,10 +70,12 @@ export const authenticateApiKey = async (token: string) => {
 };
 
 /** For a key's deferred call (an approved change), held to the rules a presented token is. */
+export const API_KEY_GONE = "This API key no longer exists.";
+
 export const apiKeyPrincipalById = async (keyId: string, workspaceId: string) => {
   const [found] = await readKeys({ by: "id", id: keyId, workspaceId }, new Date());
 
   return (
-    found ? authResult(found) : { message: "This API key no longer exists.", ok: false }
+    found ? authResult(found) : { message: API_KEY_GONE, ok: false }
   ) satisfies ApiKeyAuthResult;
 };

@@ -104,7 +104,7 @@ const referenceOf = (column: ImportColumn, byTable: ObjectsByTable) => {
 
   const target = byTable.get(tableKey(references.schema, references.table));
 
-  if (!target || !sameColumns(target.primaryKey, [references.column])) {
+  if (!target || !sameColumns(target.keyColumns, [references.column])) {
     return null;
   }
 
@@ -157,11 +157,11 @@ const insertColumnAttributes = (
         description: column.comment,
         hasDefault: column.hasDefault,
         isArray: column.isArray,
-        isNullable: column.isNullable,
-        isReadOnly: !column.isUpdatable,
         label,
+        nullable: column.nullable,
         objectId: object.id,
         position: startPosition + index,
+        readOnly: !column.isUpdatable,
         slug,
         sourceType: column.sourceType,
         workspaceId: object.workspaceId,
@@ -175,11 +175,11 @@ const insertColumnAttributes = (
 
 const TABLE_FACTS = [
   "approxRows",
-  "canDelete",
-  "canInsert",
-  "canUpdate",
-  "drift",
+  "deleteGranted",
+  "insertGranted",
+  "missing",
   "relationKind",
+  "updateGranted",
 ] as const satisfies readonly (keyof ObjectRow)[];
 
 type TableFacts = Pick<ObjectRow, (typeof TABLE_FACTS)[number]>;
@@ -187,11 +187,11 @@ type TableFacts = Pick<ObjectRow, (typeof TABLE_FACTS)[number]>;
 const tableFactsOf = (table: ImportTable) =>
   ({
     approxRows: table.approxRows,
-    canDelete: table.privileges.delete,
-    canInsert: table.privileges.insert,
-    canUpdate: table.privileges.update,
-    drift: "ok",
+    deleteGranted: table.privileges.delete,
+    insertGranted: table.privileges.insert,
+    missing: false,
     relationKind: table.kind,
+    updateGranted: table.privileges.update,
   }) satisfies TableFacts;
 
 const matchesTable = (object: ObjectRow, facts: TableFacts) =>
@@ -216,7 +216,7 @@ const insertTableObject = async (
     labelPlural,
     labelSingular: withSuffix(singularNoun(base), suffix),
     position: taken.position,
-    primaryKey: table.primaryKey,
+    keyColumns: table.keyColumns,
     slug,
     sourceSchema: table.schema,
     sourceTable: table.name,
@@ -256,7 +256,7 @@ const insertTableFields = async (
   }
 
   await tx.insert(views).values({
-    createdBy: null,
+    createdByUserId: null,
     name: `All ${object.labelPlural.toLowerCase()}`,
     objectId: object.id,
     workspaceId: object.workspaceId,
@@ -363,11 +363,11 @@ const typeChangeOf = (row: AttributeRow, column: ImportColumn, byTable: ObjectsB
 };
 
 const matchesColumn = (row: AttributeRow, column: ImportColumn) =>
-  row.drift === "ok" &&
+  !row.missing &&
   row.hasDefault === column.hasDefault &&
   row.isArray === column.isArray &&
-  row.isNullable === column.isNullable &&
-  row.isReadOnly === !column.isUpdatable &&
+  row.nullable === column.nullable &&
+  row.readOnly === !column.isUpdatable &&
   row.sourceType === column.sourceType;
 
 const syncObjectRow = async (
@@ -376,8 +376,8 @@ const syncObjectRow = async (
   table: ImportTable | undefined,
 ) => {
   if (!table) {
-    if (object.drift !== "missing") {
-      await tx.update(objects).set({ drift: "missing" }).where(eq(objects.id, object.id));
+    if (!object.missing) {
+      await tx.update(objects).set({ missing: true }).where(eq(objects.id, object.id));
     }
 
     return object;
@@ -389,8 +389,8 @@ const syncObjectRow = async (
     await tx.update(objects).set(facts).where(eq(objects.id, object.id));
   }
 
-  return object.primaryKey === null && table.primaryKey !== null
-    ? await designateKey(tx, object, table.primaryKey)
+  return object.keyColumns === null && table.keyColumns !== null
+    ? await designateKey(tx, object, table.keyColumns)
     : object;
 };
 
@@ -408,9 +408,9 @@ const syncFields = async (
     const column = columns.get(row.columnName);
 
     if (!column) {
-      if (row.drift !== "missing") {
+      if (!row.missing) {
         missing += 1;
-        await tx.update(attribute).set({ drift: "missing" }).where(eq(attribute.id, row.id));
+        await tx.update(attribute).set({ missing: true }).where(eq(attribute.id, row.id));
       }
 
       continue;
@@ -427,11 +427,11 @@ const syncFields = async (
         .update(attribute)
         .set({
           ...change,
-          drift: "ok",
           hasDefault: column.hasDefault,
           isArray: column.isArray,
-          isNullable: column.isNullable,
-          isReadOnly: !column.isUpdatable,
+          missing: false,
+          nullable: column.nullable,
+          readOnly: !column.isUpdatable,
           sourceType: column.sourceType,
         })
         .where(eq(attribute.id, row.id));
@@ -490,8 +490,8 @@ const syncDataSource = async (
     }
 
     const byTable = new Map(synced.map((object) => [objectTableKey(object), object]));
-    const { nameKeys, nextPosition, slugs } = await objectNamesOf(tx, source.workspaceId);
-    const taken = { names: nameKeys, position: nextPosition, slugs };
+    const { labelPluralKeys, nextPosition, slugs } = await objectNamesOf(tx, source.workspaceId);
+    const taken = { names: labelPluralKeys, position: nextPosition, slugs };
     const created: { object: ObjectRow; table: ImportTable }[] = [];
 
     for (const [key, table] of tables) {
@@ -538,7 +538,7 @@ const syncDataSource = async (
 
 const assertSameSource = async (tx: DbTransaction, source: DataSourceRow) => {
   const [stored] = await tx
-    .select({ secretVersion: dataSources.secretVersion })
+    .select({ connectionVersion: dataSources.connectionVersion })
     .from(dataSources)
     .where(and(eq(dataSources.workspaceId, source.workspaceId), eq(dataSources.id, source.id)));
 
@@ -546,7 +546,7 @@ const assertSameSource = async (tx: DbTransaction, source: DataSourceRow) => {
     throw notFound("That data source was disconnected.");
   }
 
-  if (stored.secretVersion !== source.secretVersion) {
+  if (stored.connectionVersion !== source.connectionVersion) {
     throw conflict(
       `The connection of "${source.name}" was changed while it synced: nothing was read from the old one.`,
     );

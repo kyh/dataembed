@@ -27,20 +27,20 @@ const keyOf = (scope: Scope, creatorRole: MemberRole) =>
 const grantOf = (scope: Scope, role: MemberRole) =>
   ({
     grant: {
-      consentId: "consent-1",
+      connectedAppId: "consent-1",
       name: "Claude via Max",
       role,
       scope,
       userId: "user-1",
       workspaceId: WORKSPACE_ID,
     },
-    kind: "oauth",
+    kind: "connected_app",
   }) satisfies CredentialPrincipal;
 
 const fillJob = (scope: Scope) =>
   ({
     agentSessionId: "session-1",
-    kind: "agent",
+    kind: "agent_session",
     role: "owner",
     scope,
     sessionKind: "fill",
@@ -53,7 +53,7 @@ describe("workspace context", () => {
     const person = { email: "ada@example.com", id: "user-1", name: "Ada" };
     const asMember = sessionWorkspace(person, WORKSPACE_ID, "member");
     assert.equal(asMember.scope, "write");
-    assert.deepEqual(asMember.actor, { id: "user-1", name: "Ada", type: "user" });
+    assert.deepEqual(asMember.actor, { id: "user-1", name: "Ada", kind: "user" });
     assert.equal(sessionWorkspace(person, WORKSPACE_ID, "admin").scope, "admin");
   });
 
@@ -63,7 +63,7 @@ describe("workspace context", () => {
         "a member's admin key",
         keyOf("admin", "member"),
         {
-          actor: { id: "key-1", name: "Script", type: "api_key" },
+          actor: { id: "key-1", name: "Script", kind: "api_key" },
           agentSession: null,
           role: "member",
           scope: "write",
@@ -75,7 +75,7 @@ describe("workspace context", () => {
         "an owner's read grant",
         grantOf("read", "owner"),
         {
-          actor: { id: "consent-1", name: "Claude via Max", type: "oauth" },
+          actor: { id: "consent-1", name: "Claude via Max", kind: "connected_app" },
           agentSession: null,
           role: "owner",
           scope: "read",
@@ -87,14 +87,15 @@ describe("workspace context", () => {
         "an admin's thread",
         {
           agentSessionId: "session-2",
-          kind: "agent",
+          kind: "agent_session",
           role: "admin",
+          scope: null,
           sessionKind: "thread",
           userId: "user-1",
           workspaceId: WORKSPACE_ID,
         },
         {
-          actor: { id: "user-1", name: "Copilot", type: "agent" },
+          actor: { id: "user-1", name: "Copilot", kind: "agent_session" },
           agentSession: { id: "session-2", kind: "thread" },
           role: "admin",
           scope: "admin",
@@ -106,7 +107,7 @@ describe("workspace context", () => {
         "an owner's fill job started with write",
         fillJob("write"),
         {
-          actor: { id: "user-1", name: "AI fill", type: "agent" },
+          actor: { id: "user-1", name: "AI fill", kind: "agent_session" },
           agentSession: { id: "session-1", kind: "fill" },
           role: "owner",
           scope: "write",
@@ -126,7 +127,7 @@ describe("workspace context", () => {
     assert.deepEqual(
       pluginWorkspace(plugin, sessionWorkspace({ id: "u", name: "Oz" }, WORKSPACE_ID, "owner")),
       {
-        actor: { id: "enrich", name: "Enrich", type: "plugin" },
+        actor: { id: "enrich", name: "Enrich", kind: "plugin" },
         agentSession: null,
         role: null,
         scope: "write",

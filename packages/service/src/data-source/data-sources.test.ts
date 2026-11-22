@@ -122,7 +122,7 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
       await change(direct);
       await assert.rejects(slower, hasCode("CONFLICT"));
       const stored = await db.query.dataSources.findFirst({ where: { id: other.dataSourceId } });
-      assert.equal(stored?.secretVersion, 2);
+      assert.equal(stored?.connectionVersion, 2);
       assert.equal(stored?.connection.port, direct.port);
     } finally {
       await proxy.close();

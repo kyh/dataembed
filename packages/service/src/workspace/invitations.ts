@@ -10,12 +10,6 @@ type StoredInvitation = Pick<typeof invitations.$inferSelect, "expiresAt" | "sta
 /** Expired is only ever read from the term, never written. */
 export type ClosingStatus = Exclude<InvitationStatus, "open" | "expired">;
 
-const STORED_CLOSING = {
-  accepted: "accepted",
-  declined: "rejected",
-  revoked: "canceled",
-} as const satisfies Record<ClosingStatus, StoredInvitation["status"]>;
-
 /** Open while its term runs; expired from the moment it ends. */
 export const awaitingStatusAt = (expiresAt: Date, now: Date) =>
   (expiresAt > now ? "open" : "expired") satisfies "open" | "expired";
@@ -26,16 +20,10 @@ export const invitationStatusAt = (row: StoredInvitation, now: Date) => {
       return awaitingStatusAt(row.expiresAt, now);
     }
 
-    case "accepted": {
-      return "accepted" satisfies InvitationStatus;
-    }
-
-    case "rejected": {
-      return "declined" satisfies InvitationStatus;
-    }
-
-    case "canceled": {
-      return "revoked" satisfies InvitationStatus;
+    case "accepted":
+    case "declined":
+    case "revoked": {
+      return row.status satisfies InvitationStatus;
     }
 
     default: {
@@ -71,7 +59,7 @@ export const closeInvitations = async (tx: DbTransaction, which: Closing, as: Cl
 
   const closed = await tx
     .update(invitations)
-    .set({ status: STORED_CLOSING[as] })
+    .set({ status: as })
     .where(and(selected, AWAITING_ANSWER))
     .returning({ id: invitations.id });
 

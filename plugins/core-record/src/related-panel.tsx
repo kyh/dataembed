@@ -25,7 +25,7 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
   const details = attributes
     .filter(
       (attribute) =>
-        !attribute.isHidden &&
+        !attribute.hidden &&
         !attribute.isPrimaryKey &&
         attribute.id !== object.labelAttributeId &&
         attribute.id !== group.attribute.id &&

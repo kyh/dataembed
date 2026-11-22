@@ -6,7 +6,8 @@ import { after, before, describe, test } from "node:test";
 
 import { getAccess, isIrreversible } from "@repo/contract/access";
 import { agentCatalog, WRITE_ONLY_MASK } from "@repo/contract/agent-catalog";
-import type { Approval, ApprovalRequesterKind } from "@repo/contract/approval/approval-schema";
+import type { CredentialKind } from "@repo/contract/access";
+import type { Approval } from "@repo/contract/approval/approval-schema";
 import { APPROVAL_STATUSES } from "@repo/contract/approval/approval-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -20,8 +21,10 @@ import { featureRouters } from "../feature-routers";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
 import { getObject } from "../object/objects";
 import { appRouter } from "../root-router";
+import { sealSecret } from "../crypto/secret-box";
 import { checkNameOf, violatesCheck } from "../testing/errors";
 import { agentPrincipal } from "../testing/agent-sessions";
+import { connectTestApp } from "../testing/connected-apps";
 import { approvedRun, failureOf, heldAs } from "../testing/approvals";
 import { customerConnection } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -83,7 +86,7 @@ describe("the approvals gate's lookups", () => {
 
 const sessionOf = (userId: string, name?: string) =>
   ({
-    kind: "session",
+    kind: "user",
     session: fakeSession({ name, userId }),
   }) satisfies RequestPrincipal;
 
@@ -93,7 +96,9 @@ const decideOf = (approval: Approval) =>
   approval.status === "pending" ? approval.decide : assert.fail(`${approval.status}, not pending`);
 
 const runOf = (approval: Approval) =>
-  approval.status === "approved" ? approval.run : assert.fail(`${approval.status}, not approved`);
+  approval.status === "approved" || approval.status === "allowed"
+    ? approval.run
+    : assert.fail(`${approval.status}, not run`);
 
 const refusedWith = (verdict: { ok: true } | { ok: false; reason: string }) =>
   verdict.ok ? assert.fail("offered, not refused") : verdict.reason;
@@ -162,27 +167,14 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     });
 
     assert.equal(renamed.workspace.name, "Rae's renamed");
-    const { principal: key } = await ownersKey("Rename script");
+    const { id: keyId, principal: key } = await ownersKey("Rename script");
     const copilot = await agentPrincipal(fixture.workspaceId, fixture.userId, "owner");
+    const app = await connectTestApp(fixture, "Claude via Rae");
 
-    const askers: { kind: ApprovalRequesterKind; label: string; principal: RequestPrincipal }[] = [
+    const askers: { kind: CredentialKind; label: string; principal: RequestPrincipal }[] = [
       { kind: "api_key", label: "Rename script", principal: key },
-      {
-        kind: "oauth",
-        label: "Claude via Rae",
-        principal: {
-          grant: {
-            consentId: randomUUID(),
-            name: "Claude via Rae",
-            role: "owner",
-            scope: "admin",
-            userId: fixture.userId,
-            workspaceId: fixture.workspaceId,
-          },
-          kind: "oauth",
-        },
-      },
-      { kind: "agent", label: "Copilot via Rae", principal: copilot },
+      { kind: "connected_app", label: "Claude via Rae", principal: app.principal },
+      { kind: "agent_session", label: "Copilot via Rae", principal: copilot },
     ];
 
     for (const { kind, label, principal } of askers) {
@@ -200,15 +192,25 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       );
       assert.equal(row.inputHash, hashApprovalInput({ name }), kind);
       assert.doesNotMatch(row.input, /Renamed by/u, "the input is sealed");
-      assert.equal(row.agentSessionId, kind === "agent" ? copilot.agentSessionId : null);
+      assert.deepEqual(
+        [row.agentSessionId, row.apiKeyId, row.connectedAppId, row.userId],
+        [
+          kind === "agent_session" ? copilot.agentSessionId : null,
+          kind === "api_key" ? keyId : null,
+          kind === "connected_app" ? app.connectedAppId : null,
+          kind === "agent_session" ? fixture.userId : null,
+        ],
+        "who asked, by their own row",
+      );
       assert.equal(
         row.requesterScope,
-        kind === "oauth" ? "admin" : null,
+        kind === "connected_app" ? "admin" : null,
         "an app's scope as it asked",
       );
     }
 
     assert.equal(await workspaceName(), "Rae's renamed", "nothing an agent asked for ran");
+    await app.remove();
     await assert.rejects(
       routerClientFor(key).workspace.rename({ name: "a".repeat(61), workspace: fixture.slug }),
       { code: "BAD_REQUEST" },
@@ -468,11 +470,11 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     const held = await heldAs(deleting([record.id, nobody]));
     const { approvals: listed } = await as(memberId).approvals.list({ workspace: fixture.slug });
     assert.equal(
-      listed.find((approval) => approval.id === held.id)?.targets,
+      listed.find((approval) => approval.id === held.id)?.affectedRecords,
       `Acme; not found: ${nobody}`,
     );
     const stored = await storedRow(held.id);
-    assert.doesNotMatch(stored.targets ?? "", /Acme/u, "stored sealed");
+    assert.doesNotMatch(stored.affectedRecords ?? "", /Acme/u, "stored sealed");
 
     const { approval: ran } = await as(fixture.userId).approvals.approve({
       approval: held.id,
@@ -481,7 +483,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
 
     assert.deepEqual(runOf(ran), { outcome: "Deleted 1 record.", state: "succeeded" });
     const onNothing = await approvedRun(as(fixture.userId), fixture.slug, deleting([record.id]));
-    assert.equal(onNothing.targets, `not found: ${record.id}`);
+    assert.equal(onNothing.affectedRecords, `not found: ${record.id}`);
     assert.deepEqual(onNothing.run, {
       outcome: "Deleted nothing: none of the records was there anymore.",
       state: "succeeded",
@@ -492,11 +494,13 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     const now = Date.now();
     const decided = new Date(now);
     const fresh = await heldRename("Fresh script", "Fresh");
+    const sealed = await sealSecret("{}", "elsewhere");
 
     const ids = {
+      allowed: await heldAndStored("Allowed", { decidedAt: decided, status: "allowed" }),
       answered: await heldAndStored("Answered", {
         decidedAt: decided,
-        result: "x",
+        result: sealed,
         status: "approved",
       }),
       failed: await heldAndStored("Failed", {
@@ -521,12 +525,15 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       const found = listed.find((one) => one.id === id);
       assert.ok(found, id);
 
-      return found.status === "approved" ? `approved:${found.run.state}` : found.status;
+      return found.status === "approved" || found.status === "allowed"
+        ? `${found.status}:${found.run.state}`
+        : found.status;
     };
 
     assert.deepEqual(
       Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, readAs(id)])),
       {
+        allowed: "allowed:running",
         answered: "approved:succeeded",
         failed: "approved:failed",
         fresh: "pending",
@@ -571,14 +578,19 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
   });
 
   test("the store refuses rows no transition writes", async () => {
+    const sealed = await sealSecret("{}", "elsewhere");
+
     const refused: [string, Partial<typeof approvals.$inferInsert>][] = [
       ["decision", { status: "approved" }],
+      ["decision", { status: "allowed" }],
       ["result", { decidedAt: new Date(), error: "Boom", status: "rejected" }],
-      ["result", { decidedAt: new Date(), error: "Boom", result: "x", status: "approved" }],
+      ["result", { decidedAt: new Date(), error: "Boom", result: sealed, status: "approved" }],
       ["run_outcome", { decidedAt: new Date(), outcome: "Renamed.", status: "approved" }],
-      ["requester", { requesterKind: "oauth" }],
+      ["requester", { requesterKind: "connected_app" }],
       ["requester", { requesterScope: "admin" }],
       ["requester", { agentSessionId: randomUUID() }],
+      ["requester", { connectedAppId: randomUUID() }],
+      ["requester", { userId: fixture.userId }],
     ];
 
     for (const [purpose, fields] of refused) {

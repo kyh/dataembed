@@ -33,7 +33,7 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
     fakeSession({ lastWorkspaceId: lastUsed, name: "Carol", userId: carol.userId });
 
   const resolve = (requested: string | null, lastUsed?: string | null) =>
-    resolveWorkspace({ kind: "session", session: carolsSession(lastUsed) }, requested);
+    resolveWorkspace({ kind: "user", session: carolsSession(lastUsed) }, requested);
 
   before(async () => {
     carol = await createTestWorkspace("Carol");
@@ -91,7 +91,7 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
           method: "POST",
         }),
         {
-          context: { headers, principal: { kind: "session", session: carolsSession() } },
+          context: { headers, principal: { kind: "user", session: carolsSession() } },
           prefix: "/api/orpc",
         },
       );
@@ -136,7 +136,7 @@ describe("the workspace a session used last", { skip: dbSuiteSkip }, () => {
     };
 
     const resolveAs = async () =>
-      resolveWorkspace({ kind: "session", session: await sessionOf(person) }, person.slug);
+      resolveWorkspace({ kind: "user", session: await sessionOf(person) }, person.slug);
 
     const fresh = await versionOf();
     await resolveAs();

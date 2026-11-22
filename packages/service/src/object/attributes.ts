@@ -84,12 +84,12 @@ const nextConfig = (row: AttributeRow, patch: UpdateAttributeInput["config"] = {
   return { ...parsed, options };
 };
 
-const ATTRIBUTE_SNAPSHOT_KEYS = ["config", "description", "isHidden", "label", "position"] as const;
+const ATTRIBUTE_SNAPSHOT_KEYS = ["config", "description", "hidden", "label", "position"] as const;
 
 const attributeSnapshotOf = (row: AttributeRow) => ({
   config: row.config,
   description: row.description,
-  isHidden: row.isHidden,
+  hidden: row.hidden,
   label: row.label,
   position: row.position,
 });
@@ -108,7 +108,7 @@ const logAttributeChanges = (
   executor: DbExecutor,
   workspace: WorkspaceContext,
   changed: readonly { changes: ConfigChanges<AttributeSnapshot>; row: AttributeRow }[],
-  revertsId?: string,
+  revertsActivityId?: string,
 ) =>
   insertActivity(
     executor,
@@ -117,7 +117,7 @@ const logAttributeChanges = (
       body: { ...changes, attributeId: row.id, kind: "attribute_updated", name: row.label },
       objectId: row.objectId,
       recordId: null,
-      revertsId,
+      revertsActivityId,
     })),
   );
 
@@ -139,7 +139,7 @@ export const updateAttribute = async (workspace: WorkspaceContext, input: Update
           .set({
             config: locked && input.config && nextConfig(locked, input.config),
             description: input.description,
-            isHidden: input.isHidden,
+            hidden: input.hidden,
             updatedAt: sql`now()`,
             ...(label !== undefined && attributeLabelColumns(label)),
           })
@@ -208,7 +208,7 @@ export const deleteAttribute = async (workspace: WorkspaceContext, input: Attrib
   const { object, row } = await requireAttributeOf(workspace.workspaceId, input);
   await db.transaction(async (tx) => {
     const [lockedObject] = await tx
-      .select({ primaryKey: objects.primaryKey })
+      .select({ keyColumns: objects.keyColumns })
       .from(objects)
       .where(and(eq(objects.workspaceId, workspace.workspaceId), eq(objects.id, object.id)))
       .for("no key update");
@@ -220,7 +220,7 @@ export const deleteAttribute = async (workspace: WorkspaceContext, input: Attrib
     }
 
     const problem = attributeDeleteProblem({
-      drift: locked.drift,
+      missing: locked.missing,
       isPrimaryKey: isKeyColumn(lockedObject, locked.columnName),
       label: locked.label,
     });

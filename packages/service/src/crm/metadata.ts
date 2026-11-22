@@ -114,7 +114,7 @@ export const requireDataSourceRef = async (
 
 /** Matched as the contract's `findRef` matches: by id, then slug. */
 export interface NamedAttribute extends RefAttribute {
-  isHidden: boolean;
+  hidden: boolean;
 }
 
 export const slugList = (attributes: readonly Pick<NamedAttribute, "slug">[]) =>
@@ -126,7 +126,7 @@ export const noSuchAttribute = (
   ref: string,
 ) =>
   `${objectLabel} has no field "${ref.trim()}". Its fields: ${slugList(
-    attributes.filter((row) => !row.isHidden),
+    attributes.filter((row) => !row.hidden),
   )}.`;
 
 export const resolveAttribute = <TAttribute extends NamedAttribute>(
@@ -265,7 +265,7 @@ export const sameColumns = (key: readonly string[] | null, columns: readonly str
   key.every((column, index) => column === columns[index]);
 
 export const bindingOf = (
-  object: Pick<ObjectRow, "primaryKey" | "sourceSchema" | "sourceTable">,
+  object: Pick<ObjectRow, "keyColumns" | "sourceSchema" | "sourceTable">,
   attributes: readonly AttributeRow[],
 ) => ({
   columns: attributes.flatMap((row) =>
@@ -273,7 +273,7 @@ export const bindingOf = (
       ? [bindColumn({ isArray: row.isArray, name: row.columnName, sourceType: row.sourceType })]
       : [],
   ),
-  primaryKey: toKeyColumns(object.primaryKey ?? []),
+  keyColumns: toKeyColumns(object.keyColumns ?? []),
   schema: object.sourceSchema,
   table: object.sourceTable,
 });

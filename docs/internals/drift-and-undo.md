@@ -3,7 +3,7 @@
 Rules for the record path: what happens when a table changes under us, what is logged, what
 undoes, and where counts come from.
 
-An object is its table: hiding one (`isHidden`, write scope, as for a field) only declutters the
+An object is its table: hiding one (`hidden`, write scope, as for a field) only declutters the
 sidebar, home and command menu (`isListed`); it stays readable, writable and in `describe`. A source
 re-reads its tables after the response (`syncSoon`) when listed over 5 minutes stale, or when a
 call finds a table or column vanished (it is refused, or a search skips the object); a vanished

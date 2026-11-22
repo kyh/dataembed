@@ -49,16 +49,16 @@ export const RecordKeyForm = ({
   const noKey: string[] = [];
 
   const form = useAppForm({
-    defaultValues: { primaryKey: noKey },
-    onSubmit: ({ value: { primaryKey } }) => {
+    defaultValues: { keyColumns: noKey },
+    onSubmit: ({ value: { keyColumns } }) => {
       alertDialog.open("Save this record key?", {
         action: {
           label: "Save key",
           onClick: async () => {
-            await designate.mutateAsync({ object: object.id, primaryKey, workspace });
+            await designate.mutateAsync({ object: object.id, keyColumns, workspace });
           },
         },
-        description: `${primaryKey.map(labelOf).join(", ")} will identify each ${object.labelSingular.toLowerCase()}. A key can't be changed once it's saved.`,
+        description: `${keyColumns.map(labelOf).join(", ")} will identify each ${object.labelSingular.toLowerCase()}. A key can't be changed once it's saved.`,
       });
     },
   });
@@ -85,7 +85,7 @@ export const RecordKeyForm = ({
           saved.
         </p>
       </div>
-      <form.Field name="primaryKey">
+      <form.Field name="keyColumns">
         {(field) => {
           const picked = field.state.value;
 
@@ -126,7 +126,7 @@ export const RecordKeyForm = ({
         }}
       </form.Field>
       <div className="flex justify-end">
-        <form.Subscribe selector={(state) => state.values.primaryKey.length > 0}>
+        <form.Subscribe selector={(state) => state.values.keyColumns.length > 0}>
           {(picked) => (
             <Button type="submit" size="sm" disabled={!picked} loading={designate.isPending}>
               Save key

@@ -97,7 +97,10 @@ export const viewConfigPatchSchema = z.object({
 
 export const emptyViewConfig = () => viewConfigSchema.parse({});
 
-export type ViewAttribute = Pick<Attribute, "config" | "drift" | "id" | "label" | "slug" | "type">;
+export type ViewAttribute = Pick<
+  Attribute,
+  "config" | "id" | "label" | "missing" | "slug" | "type"
+>;
 
 export interface ViewTypeSpec {
   attributeRefs: ReadonlyMap<string, AttributeRefOption>;

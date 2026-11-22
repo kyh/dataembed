@@ -51,7 +51,7 @@ const approverOf = (leg: McpLeg) => ({
   workspace: leg.workspace.slug,
 });
 
-const KEY_ACTOR = { id: "key", name: "Key", type: "api_key" } as const;
+const KEY_ACTOR = { id: "key", name: "Key", kind: "api_key" } as const;
 
 const expectedTools = (role: MemberRole, scope: Scope) =>
   agentToolsFor({ actor: KEY_ACTOR, role, scope })
@@ -264,7 +264,7 @@ const schemaPreviewOf = z.object({
 const schemaAppliedOf = z.object({ attributes: z.array(z.object({ label: z.string() }).loose()) });
 
 const keyedObjectOf = z.object({
-  object: z.object({ primaryKey: z.array(z.string()).nullable() }),
+  object: z.object({ keyColumns: z.array(z.string()).nullable() }),
 });
 
 const PRIORITY_COLUMN = {
@@ -303,11 +303,11 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
   const keyed = keyedObjectOf.parse(
     await callApproved(approver, owner, "objects_set_key", {
       object: "visits",
-      primaryKey: ["code"],
+      keyColumns: ["code"],
     }),
   );
 
-  assert.deepEqual(keyed.object.primaryKey, ["code"], "a key, which can't be changed, waited too");
+  assert.deepEqual(keyed.object.keyColumns, ["code"], "a key, which can't be changed, waited too");
   assert.equal(await refusalOf("visits"), undefined, "keyed, its rows can be written");
   await callApproved(approver, owner, "data_sources_update_connection", {
     connection,
@@ -450,7 +450,7 @@ const buildSchema = async (owner: Agent, other: Agent) => {
   });
   await callOk(owner, "attributes_update", {
     attribute: "budget",
-    isHidden: true,
+    hidden: true,
     object,
   });
   const described = presentedObjectOf.parse(await callOk(owner, "objects_get", { object }));
@@ -1051,6 +1051,12 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
 
   assert.equal(await approve(byAnAdmin, again, { always: true }), null, "always allowed, it ran");
   await callOk(owner, "workspace_rename", { name: leg.workspace.name });
+
+  const [allowed] = approvalsOf.parse(
+    await callOk(owner, "approvals_list", { status: "allowed" }),
+  ).approvals;
+
+  assert.equal(allowed?.procedure, "workspace.rename", "the allowed call is recorded as allowed");
   assert.deepEqual(await revokeAllowances(byAnAdmin), ["workspace.rename"]);
   console.log("  delete what was made");
   await deleteWhatWasMade(owner, made, records, approver);

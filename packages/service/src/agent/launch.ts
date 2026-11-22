@@ -1,4 +1,3 @@
-import type { AgentSessionPrincipal } from "@repo/contract/agent/agent-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
@@ -8,17 +7,16 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { AgentPlatformError, agentPlatformClientError } from "./platform";
 import { retireSessions } from "./retire";
 import type { AgentRuntime } from "./runtime";
-import { requireCaller } from "./runtime";
+import { callerOf } from "./runtime";
 import { sessionPluginOff } from "./session-principal";
 import { markStarted } from "./session-state";
 
 export interface SessionLaunch {
   message: string;
   pageContext?: JsonObject;
-  principal: AgentSessionPrincipal;
   values: Pick<
     typeof agentSessions.$inferInsert,
-    "budgetCents" | "kind" | "objectId" | "progressTotal" | "title"
+    "budgetCents" | "kind" | "objectId" | "progressTotal" | "scope" | "title"
   >;
 }
 
@@ -29,7 +27,7 @@ const createEveSession = async (
   pageContext: JsonObject | undefined,
 ) => {
   try {
-    return await runtime.platform.createSession(requireCaller(row), { pageContext, text });
+    return await runtime.platform.createSession(callerOf(row), { pageContext, text });
   } catch (error) {
     await retireSessions(runtime, { agentSessionId: row.id });
     throw error instanceof AgentPlatformError ? agentPlatformClientError(error) : error;
@@ -43,9 +41,9 @@ const createEveSession = async (
 export const launchSession = async (
   runtime: AgentRuntime,
   workspace: WorkspaceContext,
-  { message, pageContext, principal, values }: SessionLaunch,
+  { message, pageContext, values }: SessionLaunch,
 ) => {
-  const { workspaceId } = workspace;
+  const { userId, workspaceId } = workspace;
   const pluginOff = await sessionPluginOff(workspaceId, values.kind);
 
   if (pluginOff !== null) {
@@ -54,7 +52,7 @@ export const launchSession = async (
 
   const [row] = await db
     .insert(agentSessions)
-    .values({ ...values, principal, userId: principal.userId, workspaceId })
+    .values({ ...values, userId, workspaceId })
     .returning();
 
   if (!row) {

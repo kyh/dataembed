@@ -65,7 +65,7 @@ export const grantActorName = (app: AppIdentity, personName: string) =>
   `${app.name}${app.verifiedDomain === null ? " (unverified)" : ""} via ${personName}`;
 
 export interface OAuthPrincipal {
-  consentId: string;
+  connectedAppId: string;
   name: string;
   workspaceId: string;
   role: MemberRole;
@@ -138,18 +138,20 @@ type GrantStanding =
 
 const refuse = (message: string) => ({ message, ok: false }) satisfies GrantStanding;
 
+export const CONNECTION_REVOKED = "This app's connection was revoked. Connect it again.";
+
 const standingOf = (row: GrantRow | undefined) => {
   const consent = row?.consent;
 
   if (!row || !consent?.workspaceId || !consent.userId) {
-    return refuse("This app's connection was revoked. Connect it again.");
+    return refuse(CONNECTION_REVOKED);
   }
 
   if (row.clientDisabled === true) {
     return refuse("This app has been disabled.");
   }
 
-  const grantor = grantorStanding("oauth", row.grantor);
+  const grantor = grantorStanding("connected_app", row.grantor);
 
   if (grantor.kind !== "member") {
     return refuse(grantor.message);
@@ -163,7 +165,7 @@ const standingOf = (row: GrantRow | undefined) => {
 
   return {
     grant: {
-      consentId: consent.id,
+      connectedAppId: consent.id,
       name: grantActorName(app, grantor.name),
       role: grantor.role,
       userId: grantor.userId,
@@ -221,14 +223,14 @@ export const authenticateOAuthToken = async (token: string) => {
   } satisfies OAuthAuthResult;
 };
 
-const findGrant = async (consentId: string) => {
+const findGrant = async (connectedAppId: string) => {
   const [row] = await db
     .select(grantColumns)
     .from(connectedApps)
     .innerJoin(oauthClients, eq(oauthClients.clientId, connectedApps.clientId))
     .leftJoin(members, grantorMembership)
     .leftJoin(users, eq(users.id, connectedApps.userId))
-    .where(eq(connectedApps.id, consentId))
+    .where(eq(connectedApps.id, connectedAppId))
     .limit(1);
 
   return row;
@@ -239,11 +241,11 @@ const findGrant = async (consentId: string) => {
  * than `asked`, the scope it called with, though its consent may hold more.
  */
 export const oauthPrincipalByConsent = async (
-  consentId: string,
+  connectedAppId: string,
   workspaceId: string,
   asked: Scope,
 ) => {
-  const standing = standingOf(await findGrant(consentId));
+  const standing = standingOf(await findGrant(connectedAppId));
 
   if (!standing.ok) {
     return standing;
@@ -252,7 +254,7 @@ export const oauthPrincipalByConsent = async (
   const scope = highestScope(standing.scopes);
 
   if (standing.grant.workspaceId !== workspaceId || scope === null) {
-    return { message: "This app's connection was revoked. Connect it again.", ok: false } satisfies
+    return { message: CONNECTION_REVOKED, ok: false } satisfies
       | { grant: OAuthPrincipal; ok: true }
       | { message: string; ok: false };
   }

@@ -76,7 +76,7 @@ const DOT_CLASS_NAMES: Record<SelectOptionColor, string> = {
 
 const isSelect = (attribute: Attribute) => attribute.filterVariant === "select";
 
-const canGroupBy = (attribute: Attribute) => isSelect(attribute) && !attribute.isHidden;
+const canGroupBy = (attribute: Attribute) => isSelect(attribute) && !attribute.hidden;
 
 const cardId = (card: RecordRow) => card.id;
 

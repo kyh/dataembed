@@ -1,7 +1,7 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { describe, test } from "node:test";
 
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
@@ -10,13 +10,13 @@ import { APPROVAL_TTL_MS } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 
-import { sealSecret } from "../crypto/secret-box";
+import { createSecretBox, sealSecret } from "../crypto/secret-box";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
 import {
+  approvalAffectedRecordsAad,
   approvalInputAad,
   approvalResultAad,
-  approvalTargetsAad,
   hashApprovalInput,
 } from "./approval-requests";
 import type { ApprovalState, StoredApproval } from "./approval-state";
@@ -55,8 +55,9 @@ const ownersKey = raesKey("key-1", "Rename script");
 const copilot = (session: string) =>
   credentialWorkspace({
     agentSessionId: session,
-    kind: "agent",
+    kind: "agent_session",
     role: "owner",
+    scope: null,
     sessionKind: "thread",
     userId: "user-Rae",
     workspaceId: WORKSPACE_ID,
@@ -68,8 +69,10 @@ const heldRow = async (own: JsonObject = RENAME, procedure = "workspace.rename")
   const id = randomUUID();
 
   return {
+    affectedRecords: null,
     agentSessionId: null,
-    byAllowance: false,
+    apiKeyId: "key-1",
+    connectedAppId: null,
     createdAt: new Date(NOW.getTime() - 60_000),
     decidedAt: null,
     decidedByName: null,
@@ -80,14 +83,13 @@ const heldRow = async (own: JsonObject = RENAME, procedure = "workspace.rename")
     inputHash: hashApprovalInput(own),
     outcome: null,
     procedure,
-    requesterId: "key-1",
     requesterKind: "api_key",
     requesterLabel: "Rename script",
     requesterScope: null,
     result: null,
     status: "pending",
     summary: "Rename the workspace",
-    targets: null,
+    userId: null,
     workspaceId: WORKSPACE_ID,
   } satisfies StoredApproval;
 };
@@ -111,7 +113,9 @@ const decideOf = (approval: Approval) =>
   approval.status === "pending" ? approval.decide : assert.fail(`${approval.status}, not pending`);
 
 const runOf = (approval: Approval) =>
-  approval.status === "approved" ? approval.run : assert.fail(`${approval.status}, not approved`);
+  approval.status === "approved" || approval.status === "allowed"
+    ? approval.run
+    : assert.fail(`${approval.status}, not run`);
 
 describe("an approval's state", () => {
   test("every stored shape reads as exactly one state", async () => {
@@ -119,12 +123,13 @@ describe("an approval's state", () => {
     const decidedAt = new Date(NOW.getTime() - 1000);
     const after = (ms: number) => new Date(decidedAt.getTime() + ms);
     const approved: StoredApproval = { ...held, decidedAt, status: "approved" };
-    const answered: StoredApproval = { ...approved, result: "sealed" };
+    const sealed = await sealSecret("{}", approvalResultAad(WORKSPACE_ID, held.id));
+    const answered: StoredApproval = { ...approved, result: sealed };
     const running: ApprovalState = { decidedAt, run: { state: "running" }, status: "approved" };
 
     const succeeded: ApprovalState = {
       decidedAt,
-      run: { outcome: null, sealed: "sealed", state: "succeeded" },
+      run: { outcome: null, sealed, state: "succeeded" },
       status: "approved",
     };
 
@@ -153,6 +158,12 @@ describe("an approval's state", () => {
         { decidedAt, run: { state: "unknown" }, status: "approved" },
       ],
       ["answered after the deadline", answered, after(RUN_DEADLINE_MS + 1), succeeded],
+      [
+        "run under an allowance",
+        { ...answered, status: "allowed" },
+        NOW,
+        { ...succeeded, status: "allowed" },
+      ],
     ];
 
     for (const [name, row, now, expected] of stored) {
@@ -160,7 +171,7 @@ describe("an approval's state", () => {
       const view = await approvalView(owner, row, now, null);
       assert.equal(view.status, expected.status, name);
       assert.equal("decide" in view, expected.status === "pending", `${name}: decide`);
-      assert.equal("run" in view, expected.status === "approved", `${name}: run`);
+      assert.equal("run" in view, "run" in expected, `${name}: run`);
       assert.equal("decidedAt" in view, "decidedAt" in expected, `${name}: decidedAt`);
     }
   });
@@ -173,7 +184,7 @@ describe("an approval's state", () => {
   test("an app's row without the scope it asked with is a broken row, not a requester", async () => {
     const row: StoredApproval = {
       ...(await heldRow()),
-      requesterKind: "oauth",
+      requesterKind: "connected_app",
       requesterScope: null,
     };
 
@@ -191,16 +202,21 @@ describe("an approval's state", () => {
   test("everyone reading an approval reads what it hits; a seal that won't open reads as none", async () => {
     const row = await heldRow();
 
-    const targets = await sealSecret(
+    const affectedRecords = await sealSecret(
       "Acme; not found: 9",
-      approvalTargetsAad(WORKSPACE_ID, row.id),
+      approvalAffectedRecordsAad(WORKSPACE_ID, row.id),
     );
 
-    const sealed = await approvalView(member, { ...row, targets }, NOW, null);
-    assert.equal(sealed.targets, "Acme; not found: 9");
-    const elsewhere = await sealSecret("Acme", approvalTargetsAad(WORKSPACE_ID, randomUUID()));
-    const misplaced = await approvalView(member, { ...row, targets: elsewhere }, NOW, null);
-    assert.equal(misplaced.targets, null);
+    const sealed = await approvalView(member, { ...row, affectedRecords }, NOW, null);
+    assert.equal(sealed.affectedRecords, "Acme; not found: 9");
+
+    const elsewhere = await sealSecret(
+      "Acme",
+      approvalAffectedRecordsAad(WORKSPACE_ID, randomUUID()),
+    );
+
+    const misplaced = await approvalView(member, { ...row, affectedRecords: elsewhere }, NOW, null);
+    assert.equal(misplaced.affectedRecords, null);
   });
 });
 
@@ -250,7 +266,19 @@ describe("deciding an approval", () => {
         { code: "CONFLICT", reason: "Agents can no longer make this change, so it can't run." },
         ok,
       ],
-      ["an input that won't open", owner, { ...renamed, input: "not an envelope" }, readBack, ok],
+      [
+        "an input sealed under a key no longer held",
+        owner,
+        {
+          ...renamed,
+          input: await createSecretBox({
+            authSecret: undefined,
+            dataEncryptionKey: randomBytes(32).toString("base64"),
+          }).seal(JSON.stringify(RENAME), approvalInputAad(WORKSPACE_ID, renamed.id)),
+        },
+        readBack,
+        ok,
+      ],
       [
         "another hash",
         owner,
@@ -284,13 +312,41 @@ describe("deciding an approval", () => {
         {
           ...renamed,
           agentSessionId: null,
-          requesterId: "user-Rae",
-          requesterKind: "agent",
+          apiKeyId: null,
+          requesterKind: "agent_session",
           requesterLabel: "Copilot via Rae",
+          userId: "user-Rae",
         },
         {
           code: "CONFLICT",
           reason: "Copilot via Rae can't make this change: This agent session has ended.",
+        },
+        ok,
+      ],
+      [
+        "a key that was deleted",
+        owner,
+        { ...renamed, apiKeyId: null },
+        {
+          code: "CONFLICT",
+          reason: "Rename script can't make this change: This API key no longer exists.",
+        },
+        ok,
+      ],
+      [
+        "an app whose connection was revoked",
+        owner,
+        {
+          ...renamed,
+          apiKeyId: null,
+          requesterKind: "connected_app",
+          requesterLabel: "Claude",
+          requesterScope: "admin",
+        },
+        {
+          code: "CONFLICT",
+          reason:
+            "Claude can't make this change: This app's connection was revoked. Connect it again.",
         },
         ok,
       ],
@@ -315,15 +371,17 @@ describe("deciding an approval", () => {
     const byKey = await answeredRow({});
 
     const byApp = await answeredRow({
-      requesterId: "consent-1",
-      requesterKind: "oauth",
+      apiKeyId: null,
+      connectedAppId: "app-1",
+      requesterKind: "connected_app",
       requesterScope: "admin",
     });
 
     const byAgent = await answeredRow({
       agentSessionId: "session-1",
-      requesterId: "user-Rae",
-      requesterKind: "agent",
+      apiKeyId: null,
+      requesterKind: "agent_session",
+      userId: "user-Rae",
     });
 
     const asker = { outcome: "Renamed.", result: { done: true }, state: "succeeded" };
@@ -335,14 +393,14 @@ describe("deciding an approval", () => {
         "the app that asked",
         credentialWorkspace({
           grant: {
-            consentId: "consent-1",
+            connectedAppId: "app-1",
             name: "Claude",
             role: "owner",
             scope: "admin",
             userId: "user-Rae",
             workspaceId: WORKSPACE_ID,
           },
-          kind: "oauth",
+          kind: "connected_app",
         }),
         byApp,
         asker,

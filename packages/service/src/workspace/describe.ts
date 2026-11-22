@@ -48,11 +48,11 @@ type AttributeDetail = "full" | "overview";
 const flagsOf = (attribute: Attribute) => {
   const flags: Partial<DescribedAttribute> = {};
 
-  if (attribute.drift === "missing") {
+  if (attribute.missing) {
     flags.missing = true;
   }
 
-  if (attribute.isHidden) {
+  if (attribute.hidden) {
     flags.hidden = true;
   }
 
@@ -211,7 +211,7 @@ const describeObject = (
     described.description = object.description;
   }
 
-  if (object.isHidden) {
+  if (object.hidden) {
     described.hidden = true;
   }
 
@@ -229,7 +229,7 @@ const describeObject = (
     described.writeRefusal = refusal.reason;
   }
 
-  if (object.primaryKey === null) {
+  if (object.keyColumns === null) {
     described.keyless = true;
   }
 

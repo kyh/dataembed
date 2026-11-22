@@ -132,8 +132,6 @@ export type AttributeConfigInput = z.infer<typeof attributeConfigInputSchema>;
  */
 export const attributeConfigPatchSchema = z.object(attributeConfigParts);
 
-export const ATTRIBUTE_DRIFTS = ["ok", "missing"] as const;
-
 export const storedAttributeConfigSchema = attributeConfigSchema.extend({
   options: z
     .array(z.object({ color: selectOptionColorSchema, label: z.string(), value: z.string() }))
@@ -164,18 +162,19 @@ export const attributeSchema = attributeCapabilitiesSchema.extend({
   columnName: z.string(),
   config: storedAttributeConfigSchema,
   description: z.string().nullable(),
-  drift: z.enum(ATTRIBUTE_DRIFTS),
   hasDefault: z.boolean(),
+  hidden: z.boolean(),
   id: z.string(),
   isArray: z.boolean(),
-  isHidden: z.boolean(),
-  isNullable: z.boolean(),
-  /** Part of its object's key (derived from the object's primaryKey). */
+  /** Part of its object's key (derived from the object's keyColumns). */
   isPrimaryKey: z.boolean(),
-  isReadOnly: z.boolean(),
   label: z.string(),
+  /** Its column is gone from its table. */
+  missing: z.boolean(),
+  nullable: z.boolean(),
   objectId: z.string(),
   position: z.number(),
+  readOnly: z.boolean(),
   slug: z.string(),
   /** As Postgres spells it: `int4`, `text`. */
   sourceType: z.string(),
@@ -184,38 +183,28 @@ export const attributeSchema = attributeCapabilitiesSchema.extend({
 
 export type Attribute = z.infer<typeof attributeSchema>;
 
-export const hasLiveColumn = (attribute: Pick<Attribute, "drift">) => attribute.drift === "ok";
+export const hasLiveColumn = (attribute: Pick<Attribute, "missing">) => !attribute.missing;
 
 /** A create must give it a value: a create may write it, and its column takes no null and has no default. */
 export const isRequiredOnCreate = (
-  column: Pick<Attribute, "hasDefault" | "isNullable">,
+  column: Pick<Attribute, "hasDefault" | "nullable">,
   writable: AttributeCapabilities["writable"],
-) => writable.create && !column.isNullable && !column.hasDefault;
+) => writable.create && !column.nullable && !column.hasDefault;
 
 /**
  * A sync adds a field for every column without one, so a field is deleted only once its column is
  * gone, a key field never. Null when it may be.
  */
 export const attributeDeleteProblem = (
-  attribute: Pick<Attribute, "drift" | "isPrimaryKey" | "label">,
+  attribute: Pick<Attribute, "isPrimaryKey" | "label" | "missing">,
 ) => {
   if (attribute.isPrimaryKey) {
     return `${attribute.label} is a key column, which is never deleted.`;
   }
 
-  switch (attribute.drift) {
-    case "ok": {
-      return `${attribute.label}'s column is still in its table, so the next sync would add the field back: hide it instead (isHidden).`;
-    }
-
-    case "missing": {
-      return null;
-    }
-
-    default: {
-      return attribute.drift satisfies never;
-    }
-  }
+  return attribute.missing
+    ? null
+    : `${attribute.label}'s column is still in its table, so the next sync would add the field back: hide it instead (hidden).`;
 };
 
-export const isVisibleAttribute = (attribute: Pick<Attribute, "isHidden">) => !attribute.isHidden;
+export const isVisibleAttribute = (attribute: Pick<Attribute, "hidden">) => !attribute.hidden;

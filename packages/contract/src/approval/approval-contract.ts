@@ -60,7 +60,7 @@ export const approvalContract = {
     .meta(
       openapi({
         description:
-          "One approval: the change it holds and who asked. status: pending (until expiresAt), approved, rejected or expired. Approved, run.state: running (don't ask again), succeeded (with its answer, for the agent that asked), failed (with why) or unknown (check the change before asking again).",
+          "One approval: the change it holds and who asked. status: pending (until expiresAt), approved, allowed (ran under an allowance), rejected or expired. Approved or allowed, run.state: running (don't ask again), succeeded (with its answer, for the agent that asked), failed (with why) or unknown (check the change before asking again).",
         summary: "Get an approval",
       }),
       access(AGENT_READ),
@@ -72,7 +72,7 @@ export const approvalContract = {
     .meta(
       openapi({
         description:
-          "The workspace's approvals, those still waiting first, then the newest (at most 100): irreversible changes agents asked for (deletes, schema changes, credentials, the team, the workspace), each waiting for an owner or admin, approved (with how it went: run.state), rejected or expired. A pending one expires after 24 hours. Long inputs and results are shortened (named in truncated): approvals_get reads one whole.",
+          "The workspace's approvals, those still waiting first, then the newest (at most 100): irreversible changes agents asked for (deletes, schema changes, credentials, the team, the workspace), each waiting for an owner or admin, approved or allowed (with how it went: run.state), rejected or expired. A pending one expires after 24 hours. Long inputs and results are shortened (named in truncated): approvals_get reads one whole.",
         summary: "List approvals",
       }),
       access(AGENT_READ),

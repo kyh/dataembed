@@ -89,7 +89,7 @@ const SetKeyLink = ({ object }: { object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
   const maySetKey = useMayCall(["objects", "setKey"]);
 
-  return object.primaryKey === null && maySetKey ? (
+  return object.keyColumns === null && maySetKey ? (
     <Link
       href={objectSettingsHref(workspace, object.slug)}
       className={buttonVariants({ size: "sm", variant: "outline" })}

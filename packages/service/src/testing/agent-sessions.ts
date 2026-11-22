@@ -1,4 +1,4 @@
-import type { AgentSessionKind, AgentSessionPrincipal } from "@repo/contract/agent/agent-schema";
+import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
@@ -9,20 +9,21 @@ import type { AgentRuntime } from "../agent/runtime";
 import type { AgentRequestPrincipal } from "../orpc-context";
 import { createFakeAgentPlatform } from "./fake-agent-platform";
 
-/** Starts an agent session of `kind` acting for `userId`, as its row; returns its id. */
+/**
+ * Starts an agent session of `kind` acting for `userId`, as its row; returns its id. A job keeps
+ * admin, so it acts with its person's role's ceiling, as a thread does.
+ */
 export const createAgentSession = async (
   workspaceId: string,
   userId: string,
   kind: AgentSessionKind = "thread",
 ) => {
-  const principal: AgentSessionPrincipal = { kind: "person", userId };
-
   const [row] = await db
     .insert(agentSessions)
     .values({
       budgetCents: 100,
       kind,
-      principal,
+      scope: kind === "thread" ? null : "admin",
       title: "Test session",
       userId,
       workspaceId,
@@ -72,8 +73,9 @@ export const fakeEveRuntime = () => {
 export const agentPrincipal = async (workspaceId: string, userId: string, role: MemberRole) =>
   ({
     agentSessionId: await createAgentSession(workspaceId, userId),
-    kind: "agent",
+    kind: "agent_session",
     role,
+    scope: null,
     sessionKind: "thread",
     userId,
     workspaceId,

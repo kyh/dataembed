@@ -266,7 +266,7 @@ const saveSource = async (
         and(
           eq(dataSources.workspaceId, workspace.workspaceId),
           eq(dataSources.id, row.id),
-          eq(dataSources.secretVersion, row.secretVersion),
+          eq(dataSources.connectionVersion, row.connectionVersion),
         ),
       )
       .returning(),
@@ -316,7 +316,7 @@ export const updateConnection = async (
   const updated = await saveSource(workspace, row, {
     ...settings,
     connection,
-    secretVersion: row.secretVersion + 1,
+    connectionVersion: row.connectionVersion + 1,
     secrets: await sealSecrets(credentials, workspace.workspaceId, row.id),
   });
 

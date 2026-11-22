@@ -94,7 +94,7 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
       { isArray: false, name: "local_at", sourceType: "timestamp" },
       { isArray: true, name: "tags", sourceType: "text" },
     ].map((column) => bindColumn(column)),
-    primaryKey: ["id"],
+    keyColumns: ["id"],
     schema,
     table: "deals",
   };

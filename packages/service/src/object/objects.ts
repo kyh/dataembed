@@ -65,7 +65,7 @@ export const listObjects = async (workspace: WorkspaceContext) => {
     db
       .select({ count: count(), objectId: attribute.objectId })
       .from(attribute)
-      .where(and(eq(attribute.workspaceId, workspace.workspaceId), eq(attribute.isHidden, false)))
+      .where(and(eq(attribute.workspaceId, workspace.workspaceId), eq(attribute.hidden, false)))
       .groupBy(attribute.objectId),
   ]);
 
@@ -105,7 +105,7 @@ export const listSourceTables = async (workspace: WorkspaceContext, ref: string)
       and(
         eq(objects.workspaceId, workspace.workspaceId),
         eq(objects.dataSourceId, source.id),
-        eq(objects.drift, "ok"),
+        eq(objects.missing, false),
       ),
     )
     .orderBy(asc(objects.sourceSchema), asc(objects.sourceTable));
@@ -138,14 +138,14 @@ export const getObject = async (workspace: WorkspaceContext, ref: string) => {
   return { ...toObjectSchema(schema), views: views.get(schema.object.id) ?? [] };
 };
 
-const keyAttributes = (attributes: readonly AttributeRow[], primaryKey: KeyColumns) => {
-  if (new Set(primaryKey).size !== primaryKey.length) {
+const keyAttributes = (attributes: readonly AttributeRow[], keyColumns: KeyColumns) => {
+  if (new Set(keyColumns).size !== keyColumns.length) {
     throw badRequest("Each key column can appear once.");
   }
 
   const columns = attributes.filter(hasLiveColumn);
 
-  return primaryKey.map((column) => {
+  return keyColumns.map((column) => {
     const row = columns.find((candidate) => candidate.columnName === column);
 
     if (!row) {
@@ -207,7 +207,7 @@ const verifyKey = async (
 const OBJECT_SNAPSHOT_KEYS = [
   "description",
   "icon",
-  "isHidden",
+  "hidden",
   "labelAttributeId",
   "labelPlural",
   "labelSingular",
@@ -217,7 +217,7 @@ const OBJECT_SNAPSHOT_KEYS = [
 const objectSnapshotOf = (row: ObjectRow) => ({
   description: row.description,
   icon: row.icon,
-  isHidden: row.isHidden,
+  hidden: row.hidden,
   labelAttributeId: row.labelAttributeId,
   labelPlural: row.labelPlural,
   labelSingular: row.labelSingular,
@@ -241,7 +241,7 @@ const logObjectChanges = (
     changes: ConfigChanges<ObjectSnapshot>;
     row: Pick<ObjectRow, "id" | "labelPlural">;
   }[],
-  revertsId?: string,
+  revertsActivityId?: string,
 ) =>
   insertActivity(
     executor,
@@ -250,7 +250,7 @@ const logObjectChanges = (
       body: { ...changes, kind: "object_updated", name: row.labelPlural },
       objectId: row.id,
       recordId: null,
-      revertsId,
+      revertsActivityId,
     })),
   );
 
@@ -285,7 +285,7 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
       .set({
         description: input.description,
         icon: input.icon,
-        isHidden: input.isHidden,
+        hidden: input.hidden,
         labelAttributeId,
         labelSingular,
         updatedAt: sql`now()`,
@@ -330,13 +330,13 @@ export const setObjectKey = async (workspace: WorkspaceContext, input: SetObject
     object,
   } = await loadObjectSchema(db, workspace.workspaceId, input.object);
 
-  const columns = toKeyColumns(input.primaryKey);
+  const columns = toKeyColumns(input.keyColumns);
 
   if (columns === null) {
     throw badRequest("Name at least one key column.");
   }
 
-  if (object.primaryKey === null) {
+  if (object.keyColumns === null) {
     await verifyKey(source, object, attributes, keyAttributes(attributes, columns));
   }
 

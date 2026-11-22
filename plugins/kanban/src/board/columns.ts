@@ -71,7 +71,7 @@ export const withGroupHidden = (options: BoardOptions, value: string | null, hid
 };
 
 const isCardField = (attribute: Attribute, groupById: string, labelId: string | null) =>
-  !attribute.isHidden &&
+  !attribute.hidden &&
   !attribute.isPrimaryKey &&
   attribute.id !== groupById &&
   attribute.id !== labelId;

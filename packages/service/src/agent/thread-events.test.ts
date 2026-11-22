@@ -103,7 +103,7 @@ describe("a thread's events as the panel sees them", () => {
         },
         type: "delivery.consumed",
       }),
-      { id: "2:dlv_1", kind: "message", role: "person", text: "Which are\nin Berlin?" },
+      { id: "2:dlv_1", kind: "message", role: "user", text: "Which are\nin Berlin?" },
     );
     assert.deepEqual(
       shown({

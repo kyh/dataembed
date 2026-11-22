@@ -56,7 +56,7 @@ type SettingsEntry = Extract<ActivityEntry, { kind: "attribute_updated" | "objec
 const settingsPhrase = (entry: SettingsEntry) =>
   ({
     subject: `the ${entry.name} ${entry.kind === "attribute_updated" ? "field" : "object"}`,
-    verb: entry.revertsId === null ? "changed" : "undid a change to",
+    verb: entry.revertsActivityId === null ? "changed" : "undid a change to",
   }) satisfies EntryPhrase;
 
 const describe = (entry: ActivityEntry) => {
@@ -70,7 +70,7 @@ const describe = (entry: ActivityEntry) => {
     case "record_updated": {
       return {
         subject: record,
-        verb: entry.revertsId === null ? "updated" : "undid an edit to",
+        verb: entry.revertsActivityId === null ? "updated" : "undid an edit to",
       } satisfies EntryPhrase;
     }
 

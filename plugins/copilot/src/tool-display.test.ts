@@ -501,18 +501,17 @@ describe("approvalGroups", () => {
 
 describe("heldOutcome", () => {
   const asked: Omit<Extract<Approval, { status: "expired" }>, "expiresAt" | "status"> = {
+    affectedRecords: null,
     agentSessionId: "s1",
     createdAt: "2026-11-09T10:00:00Z",
     id: "a1",
     input: { name: "Renamed" },
     procedure: "workspace.rename",
-    requester: { kind: "agent", label: "Copilot via Rae" },
+    requester: { kind: "agent_session", label: "Copilot via Rae" },
     summary: "Rename the workspace",
-    targets: null,
   };
 
   const decided = { decidedAt: "2026-11-09T10:05:00Z", decidedByName: "Ada" };
-  const allowed = { ...decided, byAllowance: false };
   const waiting = `It can't be undone, so it waits for an owner or admin to allow it in ${AI_SETTINGS_LOCATION}.`;
   const blocked = "You can't approve this change. Only a workspace owner can do this.";
 
@@ -549,22 +548,26 @@ describe("heldOutcome", () => {
         { note: waiting, status: "pending" },
       ],
       [
-        { ...asked, ...allowed, run: { outcome: null, state: "succeeded" }, status: "approved" },
+        { ...asked, ...decided, run: { outcome: null, state: "succeeded" }, status: "approved" },
         { note: "Allowed by Ada: it ran.", status: "done" },
       ],
       [
         {
           ...asked,
-          ...allowed,
+          ...decided,
           run: { outcome: "Deleted 2 records.", state: "succeeded" },
           status: "approved",
         },
         { note: "Allowed by Ada: Deleted 2 records.", status: "done" },
       ],
       [
+        { ...asked, ...decided, run: { outcome: null, state: "succeeded" }, status: "allowed" },
+        { note: "Allowed by Ada: it ran.", status: "done" },
+      ],
+      [
         {
           ...asked,
-          ...allowed,
+          ...decided,
           decidedByName: null,
           run: { outcome: null, state: "succeeded" },
           status: "approved",
@@ -572,15 +575,15 @@ describe("heldOutcome", () => {
         { note: "Allowed: it ran.", status: "done" },
       ],
       [
-        { ...asked, ...allowed, run: { state: "running" }, status: "approved" },
+        { ...asked, ...decided, run: { state: "running" }, status: "approved" },
         { note: "Allowed by Ada: it's running.", status: "running" },
       ],
       [
-        { ...asked, ...allowed, run: { error: "Gone.", state: "failed" }, status: "approved" },
+        { ...asked, ...decided, run: { error: "Gone.", state: "failed" }, status: "approved" },
         { note: "Allowed, but the change failed: Gone.", status: "error" },
       ],
       [
-        { ...asked, ...allowed, run: { state: "unknown" }, status: "approved" },
+        { ...asked, ...decided, run: { state: "unknown" }, status: "approved" },
         {
           note: "Allowed by Ada, but it stopped before saying whether it ran.",
           status: "pending",
@@ -617,12 +620,12 @@ describe("heldOutcome", () => {
         },
         30_000,
       ],
-      [{ ...asked, ...allowed, run: { state: "running" }, status: "approved" }, 5000],
+      [{ ...asked, ...decided, run: { state: "running" }, status: "approved" }, 5000],
       [
-        { ...asked, ...allowed, run: { outcome: null, state: "succeeded" }, status: "approved" },
+        { ...asked, ...decided, run: { outcome: null, state: "succeeded" }, status: "approved" },
         false,
       ],
-      [{ ...asked, ...allowed, run: { state: "unknown" }, status: "approved" }, false],
+      [{ ...asked, ...decided, run: { state: "unknown" }, status: "approved" }, false],
       [{ ...asked, ...decided, status: "rejected" }, false],
       [{ ...asked, expiresAt: "2026-11-10T10:00:00Z", status: "expired" }, false],
     ];

@@ -16,7 +16,7 @@ interface DriftScope {
 
 /** Every record operation passes here, through `openScope`, before its source is opened. */
 export const assertTablePresent = (scope: DriftScope) => {
-  if (scope.object.drift === "missing") {
+  if (scope.object.missing) {
     throw tableChanged(tableGoneMessage(scope.object));
   }
 };

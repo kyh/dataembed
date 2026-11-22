@@ -180,7 +180,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       },
     );
     const row = await rowOf(job.id);
-    assert.deepEqual(row.principal, { kind: "person", scope: "admin", userId: fixture.userId });
+    assert.deepEqual([row.scope, row.userId], ["admin", fixture.userId]);
     const session = fake.session(await eveSessionOf(job.id));
     assert.match(
       await sessionContext(eveAuthOf(session.caller)),
@@ -205,7 +205,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     });
 
     const row = await rowOf(job.id);
-    assert.deepEqual(row.principal, { kind: "person", scope: "write", userId: fixture.userId });
+    assert.deepEqual([row.scope, row.userId], ["write", fixture.userId]);
     assert.equal(job.budgetCents, IMPORT_BUDGET_CENTS);
   });
 
@@ -238,8 +238,9 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
   test("a job can't start from another job, or with AI off", async () => {
     const inJob = credentialWorkspace({
       agentSessionId: randomUUID(),
-      kind: "agent",
+      kind: "agent_session",
       role: "owner",
+      scope: "admin",
       sessionKind: "fill",
       userId: fixture.userId,
       workspaceId: fixture.workspaceId,
@@ -311,7 +312,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
     const entry = (recordId: string, kind: "comment" | "record_updated") =>
       ({
-        actor: { id: fixture.userId, name: "AI fill", type: "agent" },
+        actor: { id: fixture.userId, name: "AI fill", kind: "agent_session" },
         agentSessionId: job.id,
         kind,
         objectId: companies,
@@ -346,8 +347,9 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
     const asJob = routerClientFor({
       agentSessionId: job.id,
-      kind: "agent",
+      kind: "agent_session",
       role: "owner",
+      scope: "admin",
       sessionKind: "fill",
       userId: fixture.userId,
       workspaceId: fixture.workspaceId,
@@ -385,7 +387,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     assert.equal(fake.session(eveSessionId).ended, true);
     const released = await rowOf(job.id);
     assert.deepEqual(
-      [released.status, released.stopReason, released.eveSessionId],
+      [released.status, released.endReason, released.eveSessionId],
       ["ended", "endTurn", null],
     );
   });
@@ -418,7 +420,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       ["outOfBudget", "failed", "failed"],
     );
     const goneRow = await rowOf(gone.id);
-    assert.equal(goneRow.stopReason, "gone");
+    assert.equal(goneRow.endReason, "gone");
   });
 
   test("a wait answers as soon as the job ends", async () => {
@@ -449,7 +451,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     await afterResponse();
     assert.equal(fake.session(eveSessionId).ended, true);
     const row = await rowOf(job.id);
-    assert.deepEqual([row.status, row.stopReason, row.eveSessionId], ["ended", "cancelled", null]);
+    assert.deepEqual([row.status, row.endReason, row.eveSessionId], ["ended", "cancelled", null]);
   });
 
   test("a cancel as it starts ends it once it has started, and releases it", async () => {
@@ -476,7 +478,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
     await afterResponse();
     const row = await rowOf(job.id);
-    assert.deepEqual([row.status, row.stopReason, row.eveSessionId], ["ended", "cancelled", null]);
+    assert.deepEqual([row.status, row.endReason, row.eveSessionId], ["ended", "cancelled", null]);
     assert.equal(fake.session(eveSessionId).ended, true);
     const listed = await listJobs(fixture.workspace, {});
     assert.equal(listed.find((listedJob) => listedJob.id === job.id)?.status, "cancelled");
@@ -489,11 +491,11 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     await cancelJob(runtime, fixture.workspace, job.id);
     await applyEveTransition(runtime, stale, eveSessionId, { kind: "turnStarted" });
     await applyEveTransition(runtime, stale, eveSessionId, {
-      ending: "endTurn",
+      endReason: "endTurn",
       kind: "turnSettled",
     });
     const row = await rowOf(job.id);
-    assert.deepEqual([row.status, row.stopReason], ["ended", "cancelled"]);
+    assert.deepEqual([row.status, row.endReason], ["ended", "cancelled"]);
   });
 
   test("another workspace's job is not found", async () => {

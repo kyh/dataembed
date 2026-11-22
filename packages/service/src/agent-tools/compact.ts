@@ -90,10 +90,10 @@ export interface RecordLinks {
 /** Null for rows that can't be opened (keyless tables). */
 export const recordUrl = (
   links: RecordLinks,
-  object: Pick<CrmObject, "primaryKey" | "slug">,
+  object: Pick<CrmObject, "keyColumns" | "slug">,
   recordId: string,
 ) =>
-  object.primaryKey === null
+  object.keyColumns === null
     ? null
     : `${links.origin}${recordHref(links.workspace, object.slug, recordId)}`;
 
@@ -123,7 +123,7 @@ export const compactRecord = (
   record: RecordRow,
   options: CompactRecordOptions,
 ) => {
-  const visible = options.attributes ?? index.attributes.filter((attribute) => !attribute.isHidden);
+  const visible = options.attributes ?? index.attributes.filter((attribute) => !attribute.hidden);
   const values: JsonObject = {};
   const truncated: JsonObject = {};
 

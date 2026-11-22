@@ -7,7 +7,8 @@ import { after, before, describe, test } from "node:test";
 import type { SQL } from "@repo/db";
 import { and, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { invitations, STORED_INVITATION_STATUSES } from "@repo/db/drizzle-schema-auth";
+import { STORED_INVITATION_STATUSES } from "@repo/contract/workspace/workspace-schema";
+import { invitations } from "@repo/db/drizzle-schema-auth";
 
 import { dbSuiteSkip } from "../testing/db-suite";
 import { checkNameOf, hasCode, violatesCheck } from "../testing/errors";
@@ -43,11 +44,7 @@ const matching = async (ids: readonly string[], which: SQL | undefined) => {
   return found.map(({ id }) => id).toSorted();
 };
 
-const ANSWERED = [
-  ["accepted", "accepted"],
-  ["rejected", "declined"],
-  ["canceled", "revoked"],
-] as const;
+const ANSWERED = ["accepted", "declined", "revoked"] as const;
 
 describe("invitationStatusAt", () => {
   test("a pending invitation is open until its term ends, and expired from that moment", () => {
@@ -56,10 +53,10 @@ describe("invitationStatusAt", () => {
     assert.equal(invitationStatusAt({ expiresAt: PAST, status: "pending" }, NOW), "expired");
   });
 
-  test("an answered one reads in the contract's words, whatever its term", () => {
-    for (const [stored, shown] of ANSWERED) {
+  test("an answered one reads as it was stored, whatever its term", () => {
+    for (const status of ANSWERED) {
       for (const expiresAt of [PAST, FUTURE]) {
-        assert.equal(invitationStatusAt({ expiresAt, status: stored }, NOW), shown, stored);
+        assert.equal(invitationStatusAt({ expiresAt, status }, NOW), status, status);
       }
     }
   });
@@ -71,7 +68,7 @@ describe("invitationStatusAt", () => {
       hasCode("CONFLICT", /expired/u),
     );
     assert.throws(
-      () => assertOpen({ expiresAt: FUTURE, status: "rejected" }, NOW),
+      () => assertOpen({ expiresAt: FUTURE, status: "declined" }, NOW),
       hasCode("CONFLICT", /declined/u),
     );
   });
@@ -134,7 +131,7 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
 
   test("closing touches only rows awaiting an answer, expired ones included", async () => {
     const answered = await Promise.all(
-      ANSWERED.map(([status]) => insert({ expiresAt: FUTURE, status })),
+      ANSWERED.map((status) => insert({ expiresAt: FUTURE, status })),
     );
 
     const lapsed = await insert({ expiresAt: PAST, status: "pending" });
@@ -146,10 +143,10 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(closed, [lapsed]);
     assert.deepEqual(
       await Promise.all(answered.map(storedOf)),
-      ANSWERED.map(([status]) => status),
+      ANSWERED,
       "an answered one stays as it ended",
     );
-    assert.equal(await storedOf(lapsed), "canceled");
+    assert.equal(await storedOf(lapsed), "revoked");
     assert.deepEqual(
       await db.transaction((tx) => closeInvitations(tx, { ids: [] }, "revoked")),
       [],
@@ -166,11 +163,11 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
     );
 
     assert.deepEqual(closed, [mine]);
-    assert.equal(await storedOf(mine), "rejected");
+    assert.equal(await storedOf(mine), "declined");
     assert.equal(await storedOf(theirs), "pending");
   });
 
-  test("the table refuses a word better-auth doesn't write", async () => {
+  test("the table refuses a status it never stores, and an invitation to own the workspace", async () => {
     const id = await insert({ expiresAt: FUTURE, status: "pending" });
     await assert.rejects(
       db
@@ -178,6 +175,13 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
         .set({ status: sql`'expired'` })
         .where(eq(invitations.id, id)),
       violatesCheck(checkNameOf(invitations, "status")),
+    );
+    await assert.rejects(
+      db
+        .update(invitations)
+        .set({ role: sql`'owner'` })
+        .where(eq(invitations.id, id)),
+      violatesCheck(checkNameOf(invitations, "role")),
     );
     assert.equal(await storedOf(id), "pending");
   });

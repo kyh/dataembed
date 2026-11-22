@@ -47,7 +47,7 @@ const NavLink = ({ children, href, matchPrefix }: NavLinkProps) => (
 const RecordLink = ({ children, className, object, recordId }: RecordLinkProps) => {
   const workspace = useWorkspaceSlug();
 
-  return object.primaryKey === null ? (
+  return object.keyColumns === null ? (
     <span className={cn(className, "hover:no-underline")}>{children}</span>
   ) : (
     <Link href={recordHref(workspace, object.slug, recordId)} className={className}>

@@ -15,7 +15,7 @@ import { Field as FormField, FieldLabel } from "@repo/ui/components/field";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { useAppForm } from "@repo/ui/lib/form";
 
-const fillable = (attribute: Attribute) => attribute.writable.update && !attribute.isHidden;
+const fillable = (attribute: Attribute) => attribute.writable.update && !attribute.hidden;
 
 const useFillField = (object: CrmObject | null, target: ActionTarget) => {
   const { orpc, slug } = useHost();

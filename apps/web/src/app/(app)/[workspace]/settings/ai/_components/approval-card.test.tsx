@@ -10,6 +10,7 @@ import type { Responding } from "./approval-card";
 import { ApprovalCard } from "./approval-card";
 
 const asked = {
+  affectedRecords: null,
   agentSessionId: null,
   createdAt: "2026-11-09T10:00:00.000Z",
   id: "a1",
@@ -17,7 +18,6 @@ const asked = {
   procedure: "workspace.rename",
   requester: { kind: "api_key", label: "Zapier" },
   summary: "Rename the workspace: Renamed",
-  targets: null,
 } as const satisfies Omit<
   Extract<Approval, { status: "pending" }>,
   "decide" | "expiresAt" | "status"
@@ -67,7 +67,7 @@ describe("an approval's card in Settings", () => {
     const { container } = await show(t, {
       ...PENDING,
       agentSessionId: "s1",
-      requester: { kind: "agent", label: "Copilot via Rae" },
+      requester: { kind: "agent_session", label: "Copilot via Rae" },
     });
 
     assert.match(container.textContent ?? "", /until its thread or job ends/u);
@@ -90,9 +90,8 @@ describe("an approval's card in Settings", () => {
     const ran = await show(t, {
       ...asked,
       ...decided,
-      byAllowance: true,
       run: { outcome: null, state: "succeeded" },
-      status: "approved",
+      status: "allowed",
     });
 
     assert.match(ran.container.textContent ?? "", /Ran at once, always allowed by Ada/u);

@@ -63,7 +63,7 @@ test("offers the filters and sorts the server takes, as each attribute says", ()
       sortable: false,
       type: "acme/score",
     }),
-    attribute("gone", { drift: "missing", filterVariant: null, sortable: false }),
+    attribute("gone", { missing: true, filterVariant: null, sortable: false }),
   ]);
 
   assert.deepEqual(
