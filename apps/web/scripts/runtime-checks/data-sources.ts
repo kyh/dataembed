@@ -30,11 +30,21 @@ import { homeObjects, sidebarObjects } from "./layouts";
 const SOURCE = "Scratch";
 const TLS_REFUSED = "TLS cannot be disabled for data sources in production.";
 
-const inTheCloud = (dialog: Locator) =>
-  dialog
-    .getByRole("group", { name: "Where is the database?" })
-    .getByRole("radio", { name: /^In the cloud/u })
-    .check();
+const inTheCloud = async (dialog: Locator) => {
+  const where = dialog.getByRole("group", { name: "Where is the database?" });
+  const computer = where.getByRole("radio", { name: /^On a computer/u });
+  const cloud = where.getByRole("radio", { name: /^In the cloud/u });
+
+  await eventually(async () => {
+    assert.ok(await computer.isChecked(), "a local host is taken for a computer's");
+  });
+
+  await cloud.check();
+
+  await eventually(async () => {
+    assert.ok(await cloud.isChecked(), "the cloud stays chosen");
+  });
+};
 
 const fillConnection = async (dialog: Locator) => {
   const connection = scratchConnection();
