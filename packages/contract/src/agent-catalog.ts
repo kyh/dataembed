@@ -228,6 +228,7 @@ export const SUBJECT_FIELDS = [
   "job",
   "automation",
   "link",
+  "bridge",
 ] as const;
 
 const COUNTED_FIELDS = {
