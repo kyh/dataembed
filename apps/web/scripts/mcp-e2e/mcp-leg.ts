@@ -820,7 +820,7 @@ const refuseUnworkablePlugins = async (owner: Agent) => {
     owner,
     "plugins_create",
     { manifest: framed },
-    /panels\[0\]\.body\.calls\[1\]: workspace\.delete can't be undone/u,
+    /panels\[0\]\.body\.calls\[1\]: workspaces\.delete can't be undone/u,
   );
 
   const writesBound = workspacePluginShowing("Bound", {

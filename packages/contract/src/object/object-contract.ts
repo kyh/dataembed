@@ -5,7 +5,6 @@ import type { ReadTarget } from "../access";
 import { access, AGENT_READ } from "../access";
 import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
-
 import {
   crmObjectSchema,
   listedObjectSchema,
