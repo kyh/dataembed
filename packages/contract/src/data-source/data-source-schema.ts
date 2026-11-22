@@ -72,7 +72,7 @@ const bridgeChoice = z
   .max(100)
   .nullable()
   .describe(
-    "The bridge to connect through (bridges_list), whose host and port these must be; null: directly",
+    "A local database's computer: its bridge (bridges_list), whose host and port these must be, and password empty (it's saved there); null: in the cloud",
   );
 
 export const testConnectionInput = z.object({

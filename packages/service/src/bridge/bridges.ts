@@ -2,7 +2,7 @@ import type { Bridge, BridgeTarget, CreateBridgeInput } from "@repo/contract/bri
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { bridge, bridgeFrame, dataSource } from "@repo/db/drizzle-schema";
+import { bridge, bridgeFrame, crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { member, user } from "@repo/db/drizzle-schema-auth";
 
 import { normalizeHost } from "../postgres/connect";
@@ -269,3 +269,27 @@ export const bridgeRoute = (
     source,
     target: { host: row.targetHost, port: row.targetPort },
   }) satisfies BridgeRoute;
+
+/**
+ * Why an object's records can't be reached now: its data source is local and its computer is
+ * away. Null for a cloud source, or one whose computer is online.
+ */
+export const objectSourceRefusal = async (organizationId: string, objectId: string) => {
+  const [row] = await db
+    .select({ bridgeId: dataSource.bridgeId, name: dataSource.name })
+    .from(crmObject)
+    .innerJoin(
+      dataSource,
+      and(
+        eq(dataSource.organizationId, crmObject.organizationId),
+        eq(dataSource.id, crmObject.dataSourceId),
+      ),
+    )
+    .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.id, objectId)));
+
+  if (row?.bridgeId === null || row === undefined) {
+    return null;
+  }
+
+  return await bridgeRoute(await bridgeFor(organizationId, row.bridgeId), row.name).refusal();
+};

@@ -14,7 +14,10 @@ import { bridge, bridgeFrame, dataSource } from "@repo/db/drizzle-schema";
 import { member, rateLimit } from "@repo/db/drizzle-schema-auth";
 import postgres from "postgres";
 
+import { getAutomation, createAutomation } from "../automation/automations";
+import { queueRecordChanges } from "../automation/automation-runs";
 import { getTableCopy } from "../data-source/table-copies";
+import { fakeEveRuntime } from "../testing/agent-sessions";
 import { getObject } from "../object/objects";
 import { customerDatabaseUrl, customerEndpoint } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -220,7 +223,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       assert.ok(deals);
 
       await owner().records.list({ limit: 50, object: deals.slug, workspace: fixture.slug });
-      const before = { lines: pump.lines.length, posts: pump.counts.posts };
+      const mark = { lines: pump.lines.length, posts: pump.counts.posts };
       const started = performance.now();
 
       const page = await owner().records.list({
@@ -230,11 +233,11 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       });
 
       const ms = performance.now() - started;
-      const reads = pump.lines.slice(before.lines).filter((line) => line.startsWith("opened"));
+      const reads = pump.lines.slice(mark.lines).filter((line) => line.startsWith("opened"));
 
       assert.equal(page.rows.length, 50);
       assert.equal(reads.length, 2, "the page and its count, side by side");
-      assert.equal(pump.counts.posts - before.posts, 2, "each in one round trip");
+      assert.equal(pump.counts.posts - mark.posts, 2, "each in one round trip");
       console.log(`[bridge] a 50-row page and its count through the bridge: ${ms.toFixed(0)} ms`);
 
       const [first] = page.rows;
@@ -317,6 +320,36 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       );
 
       assert.ok(performance.now() - refusedAt < 2000, "refused at once, never a timeout");
+
+      const { platform, runtime } = fakeEveRuntime();
+      platform.respond(() => []);
+
+      const { automation: watching } = await createAutomation(fixture.workspace, {
+        connections: [],
+        name: "Watch local deals",
+        prompt: "Look at each deal.",
+        trigger: {
+          fields: [titleAttribute.id],
+          kind: "records",
+          object: deals.slug,
+          on: ["updated"],
+        },
+      });
+
+      await queueRecordChanges(runtime, fixture.organizationId, deals.id, [
+        {
+          body: {
+            changes: [{ after: "B", attributeId: titleAttribute.id, before: "A" }],
+            kind: "record_updated",
+          },
+          recordId: first.id,
+        },
+      ]);
+
+      const runs = await db.query.agentSession.findMany({ where: { automationId: watching.id } });
+      const { automation: waiting } = await getAutomation(fixture.workspace, watching.id);
+      assert.equal(runs.length, 0, "no run starts while its computer is away");
+      assert.equal(waiting.queued, 1, "its change stays queued for when it's back");
     } finally {
       await pump.stop().catch(() => null);
     }

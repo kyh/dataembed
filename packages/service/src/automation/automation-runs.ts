@@ -25,6 +25,7 @@ import { scheduleBackground } from "../background";
 import type { DbTransaction } from "../crm/db-executor";
 import type { ActingContext } from "../workspace/workspace-context";
 import { jobBudgetCents } from "../agent/budgets";
+import { objectSourceRefusal } from "../bridge/bridges";
 import { startInsertedSession } from "../agent/launch";
 import type { AgentRuntime } from "../agent/runtime";
 import { deploymentAgentRuntime } from "../agent/runtime";
@@ -387,6 +388,15 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
             where: { id: trigger.objectId, organizationId: row.organizationId },
           })
         : undefined;
+
+    const away =
+      object === undefined ? null : await objectSourceRefusal(row.organizationId, object.id);
+
+    if (away !== null) {
+      console.info(`[automations] "${row.name}" waits, its changes queued: ${away}`);
+
+      return null;
+    }
 
     const [session] = await tx
       .insert(agentSession)
