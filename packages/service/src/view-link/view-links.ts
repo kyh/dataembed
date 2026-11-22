@@ -420,8 +420,8 @@ export const unlockViewLink = async (input: { password: string; token: string })
   return (await verifyPassword({ hash, password: input.password })) ? proofOf(live.link) : null;
 };
 
-const shownColumns = (config: ViewConfig, attributes: readonly FieldRow[]) => {
-  const visible = attributes.filter((row) => isVisibleField(row) && hasLiveColumn(row));
+const shownColumns = (config: ViewConfig, fieldRows: readonly FieldRow[]) => {
+  const visible = fieldRows.filter((row) => isVisibleField(row) && hasLiveColumn(row));
   const byId = new Map(visible.map((row) => [row.id, row]));
   const listed = new Set(config.columns.map((column) => column.field));
 
@@ -522,13 +522,13 @@ export const readViewLink = async (visit: {
     return { kind: "gone" } satisfies SharedView;
   }
 
-  const attributes = await db
+  const fieldRows = await db
     .select()
     .from(fields)
     .where(and(eq(fields.workspaceId, link.workspaceId), eq(fields.objectId, object.id)));
 
-  const config = await everyonesViewConfig(link.workspaceId, link.viewId, attributes);
-  const columns = shownColumns(config, attributes);
+  const config = await everyonesViewConfig(link.workspaceId, link.viewId, fieldRows);
+  const columns = shownColumns(config, fieldRows);
 
   const reader = {
     ...sessionWorkspace(

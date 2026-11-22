@@ -107,7 +107,7 @@ const mcpServerIdsOf = async (workspace: WorkspaceContext, refs: readonly string
 const newHookSecret = () => `${HOOK_SECRET_PREFIX}${randomBytes(24).toString("base64url")}`;
 
 interface Lookups {
-  attributes: Map<string, string>;
+  fieldLabels: Map<string, string>;
   objects: Map<string, { id: string; label: string; slug: string }>;
   owners: Map<string, string>;
   servers: Map<string, string>;
@@ -157,7 +157,7 @@ const lookupsFor = async (rows: readonly AutomationRow[]) => {
   ]);
 
   return {
-    attributes: new Map(fieldRows.map((row) => [row.id, row.label])),
+    fieldLabels: new Map(fieldRows.map((row) => [row.id, row.label])),
     objects: new Map(objectRows.map((row) => [row.id, row])),
     owners: new Map(owners.map((row) => [row.id, row.name])),
     servers: new Map(servers.map((row) => [row.id, row.name])),
@@ -172,7 +172,7 @@ const triggerDto = (row: AutomationRow, lookups: Lookups) => {
       return {
         fields: trigger.fieldIds.map((id) => ({
           id,
-          label: lookups.attributes.get(id) ?? "(deleted field)",
+          label: lookups.fieldLabels.get(id) ?? "(deleted field)",
         })),
         kind: "records",
         object: lookups.objects.get(trigger.objectId) ?? null,
