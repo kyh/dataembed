@@ -44,6 +44,7 @@ interface ObjectRecords {
 
 export interface CommandSources {
   actions: readonly PluginActionInfo[];
+  mayCopyTables: boolean;
   mayQuery: boolean;
   mayRunActions: boolean;
   objects: readonly CommandObject[];
@@ -67,6 +68,7 @@ const matches = (query: string, texts: readonly string[]) => {
 /** Records aren't filtered here: the server already searched them. */
 export const buildCommandGroups = ({
   actions,
+  mayCopyTables,
   mayQuery,
   mayRunActions,
   objects,
@@ -162,6 +164,19 @@ export const buildCommandGroups = ({
       })
     : [];
 
+  const copyTables: CommandMenuItem = {
+    hint: "Data sources",
+    icon: "database",
+    id: "copy-tables",
+    label: "Copy tables to another data source",
+    run: { href: `${settingsHref(slug, "data-sources")}?copy`, kind: "navigate" },
+  };
+
+  const copying =
+    mayCopyTables && shown(copyTables, ["duplicate", "migrate", "move", "schema"])
+      ? [copyTables]
+      : [];
+
   const shortcuts: CommandMenuItem = {
     hint: formatForDisplay(SHORTCUTS.shortcuts.defaultHotkey),
     icon: "list",
@@ -173,7 +188,7 @@ export const buildCommandGroups = ({
   const groups: CommandMenuGroup[] = [
     { heading: "Records", items: records },
     { heading: "Go to", items: goTo },
-    { heading: "Actions", items: runnable },
+    { heading: "Actions", items: [...copying, ...runnable] },
     { heading: "Help", items: shown(shortcuts, ["hotkeys", "keys"]) ? [shortcuts] : [] },
   ];
 

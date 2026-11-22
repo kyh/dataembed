@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ChevronRightIcon, PlusIcon } from "lucide-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
@@ -17,8 +18,11 @@ import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugins/registry";
 
 import { ConnectChoice, UseSampleButton } from "./connect-choice";
+import { CopyTablesButton } from "./copy-tables-dialog";
 import { ConnectSourceDialog } from "./connect-source-dialog";
 import { AccessPill, SourcePill, StatusPill } from "./data-source-badges";
+
+const COPY_PARAM = "copy";
 
 const SourceSummary = ({ source }: { source: DataSource }) => {
   const summary =
@@ -40,6 +44,7 @@ export const DataSourceList = () => {
   const form = appRegistry.connectionForm;
   const empty = sources.data.dataSources.length === 0;
   const connectsMore = mayConnect && form && !empty;
+  const copyAsked = useSearchParams().has(COPY_PARAM);
 
   const offersSample =
     !empty &&
@@ -52,8 +57,9 @@ export const DataSourceList = () => {
       title="Data sources"
       description="Where your records live: connect your own database to work on its tables in place — rows are read live, never copied."
       actions={
-        offersSample || connectsMore ? (
+        offersSample || connectsMore || !empty ? (
           <>
+            {empty ? null : <CopyTablesButton from={null} openAtFirst={copyAsked} />}
             {offersSample ? <UseSampleButton size="sm" /> : null}
             {connectsMore ? (
               <Button size="sm" onClick={() => setConnecting(true)}>
