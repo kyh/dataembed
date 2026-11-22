@@ -23,7 +23,7 @@ const DOCK =
   "hidden w-[22rem] shrink-0 flex-col border-l border-sidebar-border md:flex lg:w-[26rem]";
 
 const AsideOccupant = ({
-  aside: { isDesktop, open, openMobile, setOpen, setOpenMobile, toggle },
+  aside: { asked, isDesktop, open, openMobile, setOpen, setOpenMobile, toggle },
 }: {
   aside: Aside;
 }) => {
@@ -47,7 +47,11 @@ const AsideOccupant = ({
 
   const content = panel ? (
     <ContributionBoundary id={occupant.id} title={occupant.title}>
-      <panel.Component context={{ close }} options={occupant.options} />
+      <panel.Component
+        key={asked.asks}
+        context={{ asked: asked.message, close }}
+        options={occupant.options}
+      />
     </ContributionBoundary>
   ) : (
     <UnknownContribution title={occupant.title} />

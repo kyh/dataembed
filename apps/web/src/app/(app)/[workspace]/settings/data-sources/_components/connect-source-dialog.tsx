@@ -81,7 +81,7 @@ export const ConnectSourceDialog = ({
         {open ? (
           <ContributionBoundary id={form?.id ?? "connection-form"} title={title}>
             {Form ? (
-              <Form onSaved={onSaved} source={source ?? null} />
+              <Form onClose={() => onOpenChange(false)} onSaved={onSaved} source={source ?? null} />
             ) : (
               <UnknownContribution title={title} />
             )}

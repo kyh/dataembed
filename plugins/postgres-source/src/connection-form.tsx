@@ -32,6 +32,7 @@ import {
   testPlan,
 } from "./connection-draft";
 import type { ConnectionFill } from "./connection-string";
+import { failureQuestion } from "./failure-question";
 import { PasteConnection } from "./paste-connection";
 import { TestResultPanel, Warning } from "./test-result";
 
@@ -244,8 +245,8 @@ type Outcome =
 
 const NO_OUTCOME: Outcome = { kind: "none" };
 
-export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
-  const { orpc, slug } = useHost();
+export const ConnectionForm = ({ onClose, onSaved, source }: ConnectionFormProps) => {
+  const { askCopilot, orpc, slug } = useHost();
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
 
   const inForm = {
@@ -348,6 +349,11 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
     },
   });
 
+  const askAbout = (failure: Extract<TestConnectionResult, { ok: false }>) => {
+    askCopilot(failureQuestion(form.state.values, failure));
+    onClose();
+  };
+
   const runTest = () => {
     const plan = testPlan(form.state.values, source);
 
@@ -388,7 +394,9 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
           }
         />
       </div>
-      {outcome.kind === "tested" ? <TestResultPanel result={outcome.result} /> : null}
+      {outcome.kind === "tested" ? (
+        <TestResultPanel result={outcome.result} onAsk={askAbout} />
+      ) : null}
       {outcome.kind === "problem" ? <FieldError>{outcome.message}</FieldError> : null}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={runTest} loading={testing} disabled={busy}>

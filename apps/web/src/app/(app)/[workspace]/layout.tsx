@@ -47,9 +47,9 @@ const WorkspaceFrame = async ({ children, params, peek }: LayoutProps<"/[workspa
   return (
     <WorkspaceProvider slug={workspace}>
       <PageContextProvider>
-        <PluginHostProvider>
-          <HydrateClient queries={snapshot}>
-            <AsideProvider defaultOpen={asideOpen}>
+        <AsideProvider defaultOpen={asideOpen}>
+          <PluginHostProvider>
+            <HydrateClient queries={snapshot}>
               <AppShell
                 aside={<ShellAside />}
                 sidebar={{
@@ -61,9 +61,9 @@ const WorkspaceFrame = async ({ children, params, peek }: LayoutProps<"/[workspa
                 {children}
               </AppShell>
               {peek}
-            </AsideProvider>
-          </HydrateClient>
-        </PluginHostProvider>
+            </HydrateClient>
+          </PluginHostProvider>
+        </AsideProvider>
       </PageContextProvider>
     </WorkspaceProvider>
   );
