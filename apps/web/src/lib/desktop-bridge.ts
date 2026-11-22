@@ -53,7 +53,7 @@ const notifyOutcomeSchema = z.discriminatedUnion("status", [
   z.object({ message: z.string(), status: z.literal("refused") }),
 ]);
 
-export type DesktopNotifyOutcome = z.infer<typeof notifyOutcomeSchema>;
+type DesktopNotifyOutcome = z.infer<typeof notifyOutcomeSchema>;
 
 /** The shell's names for what the web app invokes and hears: Rust declares the same strings. */
 export const DESKTOP_COMMANDS = {
