@@ -236,6 +236,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       await assert.rejects(
         updateConnection(owner.workspace, {
           accessMode: "read_only",
+          bridge: null,
           connection: {
             ca: null,
             database: server.connection.database,

@@ -164,12 +164,18 @@ const refusal = (principal: Principal, access: Access) => {
     return principal.person ? null : access.reason;
   }
 
+  if (principal.person && access.forOneself === true) {
+    return null;
+  }
+
   if (access.ownerOnly === true && principal.role !== "owner") {
     return "Only a workspace owner can do this.";
   }
 
   if (!scopeReaches(roleCeiling(principal.role), access.scope)) {
-    return "Only workspace owners and admins can do this. Ask an owner or admin.";
+    return access.scope === "admin"
+      ? "Only workspace owners and admins can do this. Ask an owner or admin."
+      : VIEWERS_ONLY_READ;
   }
 
   if (principal.keyScope !== null && !scopeReaches(principal.keyScope, access.scope)) {
@@ -183,6 +189,9 @@ const refusal = (principal: Principal, access: Access) => {
 
   return null;
 };
+
+const VIEWERS_ONLY_READ =
+  "Viewers read the workspace and change nothing in it. Ask an owner or admin to make you a member.";
 
 const outcome = async (pending: Promise<object>) => {
   try {
@@ -200,10 +209,10 @@ const outcome = async (pending: Promise<object>) => {
 
 describe("access middleware", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
-  const people: Record<MemberRole, string> = { admin: "", member: "", owner: "" };
-  const sessions: Record<MemberRole, string> = { admin: "", member: "", owner: "" };
-  const keys: Record<MemberRole, string> = { admin: "", member: "", owner: "" };
-  const apps: Record<MemberRole, string> = { admin: "", member: "", owner: "" };
+  const people: Record<MemberRole, string> = { admin: "", member: "", owner: "", viewer: "" };
+  const sessions: Record<MemberRole, string> = { admin: "", member: "", owner: "", viewer: "" };
+  const keys: Record<MemberRole, string> = { admin: "", member: "", owner: "", viewer: "" };
+  const apps: Record<MemberRole, string> = { admin: "", member: "", owner: "", viewer: "" };
   const connectedAppsByRole = new Map<MemberRole, Awaited<ReturnType<typeof connectTestApp>>>();
   const extraUsers: string[] = [];
   const extraWorkspaces: string[] = [];
@@ -321,7 +330,8 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     people.owner = fixture.userId;
     people.admin = await join("admin");
     people.member = await join("member");
-    const roles: readonly MemberRole[] = ["admin", "member", "owner"];
+    people.viewer = await join("viewer");
+    const roles: readonly MemberRole[] = ["admin", "member", "owner", "viewer"];
 
     for (const role of roles) {
       const userId = people[role];
@@ -361,7 +371,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   });
 
   test("each principal is allowed or refused, by callers, then role, then scope", async () => {
-    const roles: MemberRole[] = ["member", "admin", "owner"];
+    const roles: MemberRole[] = ["viewer", "member", "admin", "owner"];
 
     const principals = roles.flatMap((role) => [
       signedIn(role),
@@ -447,6 +457,84 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       code: "FORBIDDEN",
       message: "Only workspace owners and admins can do this. Ask an owner or admin.",
     });
+  });
+
+  test("a viewer's key or app holding write hears that viewers only read, and reads", async () => {
+    for (const principal of [keyOf("viewer", "write"), connectedAppOf("viewer", "admin")]) {
+      const client = routerClientFor(principal.principal);
+      await assert.rejects(
+        client.records.delete({ object: "companies", recordIds: ["x"], workspace: fixture.slug }),
+        { code: "FORBIDDEN", message: VIEWERS_ONLY_READ },
+        principal.label,
+      );
+      const { objects } = await client.objects.list({ workspace: fixture.slug });
+      assert.ok(objects.length > 0, principal.label);
+
+      for (const object of objects) {
+        assert.equal(object.writeAccess.update.allowed, false, object.slug);
+      }
+    }
+  });
+
+  test("a viewer keeps their own view changes and undoes them in person; their copilot and keys can't", async () => {
+    const viewer = routerClientFor(signedIn("viewer").principal);
+    const workspace = fixture.slug;
+    const { views } = await viewer.objects.get({ object: "companies", workspace });
+    const [first] = views;
+    assert.ok(first);
+
+    const tweak = {
+      config: { rowHeight: "tall" as const },
+      object: "companies",
+      view: first.id,
+      workspace,
+    };
+
+    const { activityIds, view } = await viewer.views.update(tweak);
+    assert.equal(view.config.rowHeight, "tall");
+    assert.ok(activityIds.length > 0);
+    await viewer.activity.undo({ activityIds, workspace });
+    const { views: undone } = await viewer.objects.get({ object: "companies", workspace });
+    assert.notEqual(undone.find((one) => one.id === first.id)?.config.rowHeight, "tall");
+
+    for (const principal of [copilotOf("viewer"), keyOf("viewer", "write")]) {
+      assert.deepEqual(
+        await outcome(routerClientFor(principal.principal).views.update(tweak)),
+        { code: "FORBIDDEN", message: VIEWERS_ONLY_READ },
+        principal.label,
+      );
+    }
+
+    assert.deepEqual(await outcome(viewer.views.saveForEveryone({ ...tweak })), {
+      code: "FORBIDDEN",
+      message: "Only workspace owners and admins can do this. Ask an owner or admin.",
+    });
+  });
+
+  test("a member's read key is told no record takes its writes; their write key is not", async () => {
+    const read = routerClientFor(keyOf("member", "read").principal);
+    const write = routerClientFor(keyOf("member", "write").principal);
+    const readList = await read.objects.list({ workspace: fixture.slug });
+    const writeList = await write.objects.list({ workspace: fixture.slug });
+    const [readable] = readList.objects;
+    const [writable] = writeList.objects;
+    assert.ok(readable && writable);
+
+    assert.deepEqual(readable.writeAccess.update, {
+      allowed: false,
+      message:
+        "Read-only for you: viewers, and keys or apps with the Read scope, change no records.",
+      reason: "read_scope",
+    });
+
+    assert.equal(writable.writeAccess.update.allowed, true);
+
+    const { fields } = await read.objects.get({
+      object: readable.slug,
+      workspace: fixture.slug,
+    });
+
+    assert.ok(fields.every((field) => !field.writable.update));
   });
 
   test("a procedure that declares no access is refused to everyone", async () => {

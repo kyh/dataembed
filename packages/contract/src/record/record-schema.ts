@@ -135,6 +135,21 @@ export const updateRecordsInput = z.object({
     ),
 });
 
+export const MAX_SEED_RECORDS = 10_000;
+
+export const seedRecordsInput = z.object({
+  count: z.number().int().min(1).max(MAX_SEED_RECORDS).describe("How many"),
+  object: objectRefSchema,
+});
+
+export const seededRecordsSchema = z.object({
+  activityIds: z.array(z.string()),
+  created: z.number().int(),
+  stoppedBy: z.string().nullable().describe("Why it stopped short: the records before stand"),
+});
+
+export type SeededRecords = z.infer<typeof seededRecordsSchema>;
+
 export const deleteRecordsInput = z.object({
   object: objectRefSchema,
   recordIds: z

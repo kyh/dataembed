@@ -36,6 +36,7 @@ export const isRefusal = (error: Error) => {
 
     case "invalid":
     case "blocked":
+    case "needs_password":
     case "unconfirmed":
     case "transient": {
       return false;

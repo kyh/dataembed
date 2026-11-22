@@ -7,18 +7,25 @@ import { useMayCall } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { useSelector } from "@tanstack/react-store";
 import { ChevronRightIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { pastedConnection } from "@/components/app/desktop-connection-link";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { SettingsPage } from "@/components/settings/settings-page";
 import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugin-host/registry";
 
+import { BridgeList } from "./bridge-list";
 import { ConnectChoice, UseSampleButton } from "./connect-choice";
 import { ConnectSourceDialog } from "./connect-source-dialog";
+import { CopyTablesButton } from "./copy-tables-dialog";
 import { AccessPill, SourcePill, StatusPill } from "./data-source-badges";
+
+const COPY_PARAM = "copy";
 
 const SourceSummary = ({ source }: { source: DataSource }) => {
   const summary =
@@ -31,15 +38,34 @@ const SourceSummary = ({ source }: { source: DataSource }) => {
   );
 };
 
-export const DataSourceList = () => {
+const PastedConnectionDialog = () => {
+  const pasted = useSelector(pastedConnection);
+
+  return (
+    <ConnectSourceDialog
+      open={pasted !== null}
+      pasted={pasted ?? undefined}
+      onOpenChange={(open) => {
+        if (!open) {
+          pastedConnection.set(null);
+        }
+      }}
+    />
+  );
+};
+
+/** `origin`: the app's, for the command that pairs a bridge. */
+export const DataSourceList = ({ origin }: { origin: string }) => {
   const workspace = useWorkspaceSlug();
   const [connecting, setConnecting] = useState(false);
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const mayConnect = useMayCall(["dataSources", "connect"]);
   const mayUseSample = useMayCall(["dataSources", "connectSample"]);
+  const maySeeBridges = useMayCall(["bridges", "list"]);
   const form = appRegistry.dataSourceType;
   const empty = sources.data.dataSources.length === 0;
   const connectsMore = mayConnect && form && !empty;
+  const copyAsked = useSearchParams().has(COPY_PARAM);
 
   const offersSample =
     !empty &&
@@ -52,8 +78,9 @@ export const DataSourceList = () => {
       title="Data sources"
       description="Where your records live: connect your own database to work on its tables in place — rows are read live, never copied."
       actions={
-        offersSample || connectsMore ? (
+        offersSample || connectsMore || !empty ? (
           <>
+            {empty ? null : <CopyTablesButton from={null} openAtFirst={copyAsked} />}
             {offersSample ? <UseSampleButton size="sm" /> : null}
             {connectsMore ? (
               <Button size="sm" onClick={() => setConnecting(true)}>
@@ -99,6 +126,8 @@ export const DataSourceList = () => {
         </ul>
       )}
       {connectsMore ? <ConnectSourceDialog open={connecting} onOpenChange={setConnecting} /> : null}
+      {mayConnect && form ? <PastedConnectionDialog /> : null}
+      {maySeeBridges ? <BridgeList origin={origin} /> : null}
     </SettingsPage>
   );
 };

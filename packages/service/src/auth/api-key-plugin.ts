@@ -42,6 +42,7 @@ const createApiKeyAuth = () =>
           admin: access.newRole({ ...adminAc.statements, apiKey: API_KEY_ACTIONS }),
           member: access.newRole({ ...memberAc.statements, apiKey: API_KEY_ACTIONS }),
           owner: access.newRole({ ...ownerAc.statements, apiKey: API_KEY_ACTIONS }),
+          viewer: access.newRole({ ...memberAc.statements, apiKey: API_KEY_ACTIONS }),
         },
         schema: workspaceSchema,
       }),

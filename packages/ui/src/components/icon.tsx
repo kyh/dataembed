@@ -67,6 +67,7 @@ import {
   UserIcon,
   UsersIcon,
   WandSparklesIcon,
+  WorkflowIcon,
   WrenchIcon,
   ZapIcon,
 } from "lucide-react";
@@ -139,6 +140,7 @@ const ICONS = {
   user: UserIcon,
   users: UsersIcon,
   "wand-sparkles": WandSparklesIcon,
+  workflow: WorkflowIcon,
   wrench: WrenchIcon,
   zap: ZapIcon,
 } satisfies Record<IconName, LucideIcon>;

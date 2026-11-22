@@ -84,19 +84,25 @@ interface MenuField {
 interface FieldPickerProps<TField extends MenuField> {
   className: string;
   fields: TField[];
+  /** What tells the fields apart; default: their ids. */
+  getKey?: (field: TField) => string;
   onSelect: (field: TField) => void;
+  /** The selected field's key. */
   selectedId: string;
 }
+
+const getFieldId = (field: MenuField) => field.id;
 
 /** A searchable field list behind a button showing the selected field. */
 export const FieldPicker = <TField extends MenuField>({
   className,
   fields,
+  getKey = getFieldId,
   onSelect,
   selectedId,
 }: FieldPickerProps<TField>) => {
   const [open, setOpen] = React.useState(false);
-  const selected = fields.find((field) => field.id === selectedId);
+  const selected = fields.find((field) => getKey(field) === selectedId);
 
   return (
     <Faceted open={open} onOpenChange={setOpen}>
@@ -122,10 +128,10 @@ export const FieldPicker = <TField extends MenuField>({
           <FacetedGroup>
             {fields.map((field) => (
               <FacetedItem
-                key={field.id}
-                value={field.id}
+                key={getKey(field)}
+                value={getKey(field)}
                 keywords={[field.label]}
-                checked={field.id === selectedId}
+                checked={getKey(field) === selectedId}
                 onSelect={() => {
                   onSelect(field);
                   setOpen(false);

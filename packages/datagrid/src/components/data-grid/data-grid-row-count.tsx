@@ -12,6 +12,8 @@ import type { GridRowsStatus } from "../../lib/data-grid-rows-status";
 const ROW_NOUN = { one: "row", other: "rows" };
 
 interface DataGridRowCountProps<TData extends RowData> extends React.ComponentProps<"p"> {
+  /** Offered while the total is an estimate or a floor: a click asks for the exact count. */
+  exactCount?: { counting: boolean; failed: boolean; onCount: () => void };
   noun?: { one: string; other: string };
   /** The grid's `status`: its total, and whether pages past the loaded rows remain. */
   status: GridRowsStatus;
@@ -48,6 +50,7 @@ const getCountText = (
  */
 export const DataGridRowCount = <TData extends RowData>({
   className,
+  exactCount,
   noun = ROW_NOUN,
   status,
   table,
@@ -55,6 +58,8 @@ export const DataGridRowCount = <TData extends RowData>({
 }: DataGridRowCountProps<TData>) => {
   const selectedRowCount = useSelectedRowIds(table).length;
   const countText = getCountText(status, table.getRowModel().rows.length, noun);
+  const total = status.kind === "ready" || status.kind === "replacing" ? status.total : null;
+  const countable = exactCount !== undefined && total !== null && total.kind !== "exact";
 
   return (
     <p
@@ -65,7 +70,21 @@ export const DataGridRowCount = <TData extends RowData>({
     >
       {countText === null ? null : (
         <>
-          {countText}
+          {countable ? (
+            <button
+              type="button"
+              title="Count exactly"
+              disabled={exactCount.counting}
+              className="cursor-pointer underline decoration-dotted underline-offset-2 hover:text-foreground disabled:cursor-default disabled:no-underline"
+              onClick={() => exactCount.onCount()}
+            >
+              {countText}
+            </button>
+          ) : (
+            countText
+          )}
+          {countable && exactCount.counting ? " · counting…" : null}
+          {countable && exactCount.failed ? " · couldn't count, try again" : null}
           {selectedRowCount > 0 ? ` · ${formatCount(selectedRowCount)} selected` : null}
         </>
       )}

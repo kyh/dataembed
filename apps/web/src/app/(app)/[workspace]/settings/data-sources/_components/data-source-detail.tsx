@@ -21,6 +21,7 @@ import type { ReactNode } from "react";
 import { ObjectFlags } from "@/app/(app)/[workspace]/settings/_components/object-flags";
 import { ObjectVisibilitySwitch } from "@/app/(app)/[workspace]/settings/_components/object-visibility-switch";
 import { ErrorState } from "@/components/app/error-state";
+import { GivePasswordButton } from "@/components/app/give-password";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
@@ -29,7 +30,9 @@ import { orpc } from "@/orpc/client";
 import { ContributionBoundary, UnknownContribution } from "@/plugin-host/contribution-boundary";
 import { appRegistry } from "@/plugin-host/registry";
 
+import { BridgeState } from "./bridge-state";
 import { ConnectSourceDialog } from "./connect-source-dialog";
+import { CopyTablesButton } from "./copy-tables-dialog";
 import { AccessPill, healthProblem, SourcePill, StatusPill } from "./data-source-badges";
 
 const Detail = ({ label, children }: { children: ReactNode; label: string }) => (
@@ -89,6 +92,11 @@ const LastSynced = ({ source }: { source: DataSource }) => {
 
 const SourceFacts = ({ source }: { source: DataSource }) => (
   <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-3">
+    {source.bridge === null ? null : (
+      <Detail label="Bridge">
+        <BridgeState bridge={source.bridge} />
+      </Detail>
+    )}
     <Detail label="Schemas">
       <span className="font-mono">{source.schemas.join(", ")}</span>
     </Detail>
@@ -183,9 +191,10 @@ interface HealthFixesProps {
   actions: SourceActionsState;
   health: SourceHealth;
   offered: OfferedActions;
+  sourceId: string;
 }
 
-const HealthFixes = ({ actions, health, offered }: HealthFixesProps) => {
+const HealthFixes = ({ actions, health, offered, sourceId }: HealthFixesProps) => {
   switch (health.state) {
     case "ok":
     case "syncing": {
@@ -199,10 +208,15 @@ const HealthFixes = ({ actions, health, offered }: HealthFixesProps) => {
     case "connection_failed": {
       return (
         <>
+          {health.kind === "needs_password" ? <GivePasswordButton dataSource={sourceId} /> : null}
           {offered.test ? <TestButton actions={actions} /> : null}
           {offered.edit ? <EditButton actions={actions} /> : null}
         </>
       );
+    }
+
+    case "bridge_offline": {
+      return offered.test ? <TestButton actions={actions} /> : null;
     }
 
     case "credentials_unreadable": {
@@ -219,7 +233,7 @@ const SourceHealthBanner = ({
   actions,
   offered,
   source,
-}: Omit<HealthFixesProps, "health"> & { source: DataSource }) => {
+}: Omit<HealthFixesProps, "health" | "sourceId"> & { source: DataSource }) => {
   const { health } = source;
   const problem = healthProblem(health);
 
@@ -234,7 +248,7 @@ const SourceHealthBanner = ({
       role="alert"
       className={cn(
         "flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm",
-        health.state === "sync_failed"
+        health.state === "sync_failed" || health.state === "bridge_offline"
           ? "border-amber-500/40 bg-amber-500/10"
           : "border-destructive/40 bg-destructive/10",
       )}
@@ -243,7 +257,7 @@ const SourceHealthBanner = ({
         {problem}
         {sampleUnreadable ? " Disconnect the sample and use it again." : null}
       </p>
-      <HealthFixes actions={actions} health={health} offered={offered} />
+      <HealthFixes actions={actions} health={health} offered={offered} sourceId={source.id} />
     </div>
   );
 };
@@ -352,14 +366,17 @@ const SourceDetail = ({
           : "A Postgres database: each of its tables is an object, its rows read live, never copied."
       }
       actions={
-        offered.edit || offered.sync || offered.disconnect ? (
-          <SourceActions
-            actions={actions}
-            offered={offered}
-            onDisconnected={onDisconnected}
-            source={dataSource}
-          />
-        ) : null
+        <>
+          <CopyTablesButton from={dataSource} />
+          {offered.edit || offered.sync || offered.disconnect ? (
+            <SourceActions
+              actions={actions}
+              offered={offered}
+              onDisconnected={onDisconnected}
+              source={dataSource}
+            />
+          ) : null}
+        </>
       }
     >
       <SourceHealthBanner actions={actions} offered={offered} source={dataSource} />

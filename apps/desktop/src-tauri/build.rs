@@ -7,6 +7,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "update_state",
             "download_update",
             "install_update",
+            "bridge_state",
+            "pair_bridge",
+            "unpair_bridge",
+            "discover_databases",
+            "notify",
+            "take_connection",
         ]),
     ))?;
     Ok(())

@@ -129,7 +129,7 @@ export interface DataGridNotice {
 export type RowsDeleteOutcome = "deleted" | "kept";
 
 /** Where the open context menu sits, in viewport pixels; null while it is closed. */
-export type ContextMenuState = { x: number; y: number } | null;
+export type ContextMenuState = { cell: CellPosition; x: number; y: number } | null;
 
 /** A cut cell and the value it held when cut. */
 export interface CutCell extends CellPosition {

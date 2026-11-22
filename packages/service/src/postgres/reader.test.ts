@@ -12,7 +12,7 @@ import type { Transaction } from "./transaction";
 
 const target: Operations["target"] = {
   forget: () => null,
-  pool: () => Promise.reject(new Error("These operations have no pool.")),
+  driver: () => Promise.reject(new Error("These operations have no driver.")),
 };
 
 const replica = (accessMode: AccessMode) => {

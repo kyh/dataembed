@@ -1,4 +1,9 @@
 import type { DdlColumnType } from "@repo/contract/schema/ddl-column-type";
+import type {
+  AlterColumnType,
+  IndexMethod,
+  ReferentialAction,
+} from "@repo/contract/schema/schema-alter-schema";
 
 import { validationError } from "./errors";
 import { DDL_STATEMENT_TIMEOUT_MS } from "./limits";
@@ -106,3 +111,216 @@ export const runSchemaStatements = async (
     { accessMode: "schema_write", statementTimeoutMs: DDL_STATEMENT_TIMEOUT_MS },
   );
 };
+
+const ACTION_SQL = {
+  cascade: "CASCADE",
+  no_action: "NO ACTION",
+  restrict: "RESTRICT",
+  set_default: "SET DEFAULT",
+  set_null: "SET NULL",
+} as const satisfies Record<ReferentialAction, string>;
+
+const INDEX_METHOD_SQL = {
+  brin: "brin",
+  btree: "btree",
+  gin: "gin",
+  gist: "gist",
+  hash: "hash",
+  spgist: "spgist",
+} as const satisfies Record<IndexMethod, string>;
+
+const COLUMN_TYPE_SQL = {
+  bigint: "bigint",
+  boolean: "boolean",
+  bytea: "bytea",
+  date: "date",
+  "double precision": "double precision",
+  inet: "inet",
+  integer: "integer",
+  interval: "interval",
+  json: "json",
+  jsonb: "jsonb",
+  numeric: "numeric",
+  real: "real",
+  smallint: "smallint",
+  text: "text",
+  time: "time",
+  timestamp: "timestamp",
+  timestamptz: "timestamptz",
+  uuid: "uuid",
+  varchar: "varchar",
+} as const satisfies Record<AlterColumnType, string>;
+
+interface EnumType {
+  name: string;
+  schema: string;
+}
+
+/** Every name resolved against the table as it stands, every expression checked. */
+export type DdlAlter =
+  | { column: string; kind: "dropColumn" }
+  | { column: string; kind: "renameColumn"; to: string }
+  | { array: boolean; column: string; kind: "setColumnType"; type: AlterColumnType }
+  | { column: string; kind: "setNullable"; nullable: boolean }
+  | { column: string; default: string | null; kind: "setDefault" }
+  | { cascade: boolean; kind: "dropTable" }
+  | { kind: "renameTable"; to: string }
+  | {
+      columns: readonly string[];
+      kind: "createIndex";
+      method: IndexMethod;
+      name: string;
+      unique: boolean;
+      where: string | null;
+    }
+  | { kind: "dropIndex"; name: string }
+  | {
+      columns: readonly string[];
+      kind: "addForeignKey";
+      name: string;
+      onDelete: ReferentialAction;
+      onUpdate: ReferentialAction;
+      target: DdlTable & { columns: readonly string[] };
+    }
+  | { columns: readonly string[]; kind: "addUnique"; name: string }
+  | { expression: string; kind: "addCheck"; name: string }
+  | { kind: "dropConstraint"; name: string }
+  | { after: string | null; kind: "addEnumValue"; type: EnumType; value: string }
+  | { from: string; kind: "renameEnumValue"; to: string; type: EnumType }
+  | { enabled: boolean; kind: "setTrigger"; name: string }
+  | { enabled: boolean; kind: "setRowLevelSecurity" };
+
+type TableAlter = Exclude<
+  DdlAlter,
+  { kind: "addEnumValue" | "createIndex" | "dropIndex" | "dropTable" | "renameEnumValue" }
+>;
+
+const identList = (names: readonly string[]) => names.map(quoteIdent).join(", ");
+
+const alterColumn = (column: string, change: string) =>
+  `ALTER COLUMN ${quoteIdent(column)} ${change}`;
+
+const columnTypeChange = (alter: Extract<DdlAlter, { kind: "setColumnType" }>) => {
+  const type = `${COLUMN_TYPE_SQL[alter.type]}${alter.array ? "[]" : ""}`;
+
+  return alterColumn(alter.column, `TYPE ${type} USING ${quoteIdent(alter.column)}::${type}`);
+};
+
+const constraintClause = (
+  alter: Extract<TableAlter, { kind: "addCheck" | "addForeignKey" | "addUnique" }>,
+) => {
+  const name = `ADD CONSTRAINT ${quoteIdent(alter.name)}`;
+
+  switch (alter.kind) {
+    case "addForeignKey": {
+      const { target } = alter;
+
+      return `${name} FOREIGN KEY (${identList(alter.columns)}) REFERENCES ${qualifiedName(target.schema, target.table)} (${identList(target.columns)}) ON UPDATE ${ACTION_SQL[alter.onUpdate]} ON DELETE ${ACTION_SQL[alter.onDelete]}`;
+    }
+
+    case "addUnique": {
+      return `${name} UNIQUE (${identList(alter.columns)})`;
+    }
+
+    case "addCheck": {
+      return `${name} CHECK (${alter.expression})`;
+    }
+
+    default: {
+      throw alter satisfies never;
+    }
+  }
+};
+
+const tableClause = (alter: TableAlter) => {
+  switch (alter.kind) {
+    case "dropColumn": {
+      return `DROP COLUMN ${quoteIdent(alter.column)}`;
+    }
+
+    case "renameColumn": {
+      return `RENAME COLUMN ${quoteIdent(alter.column)} TO ${quoteIdent(alter.to)}`;
+    }
+
+    case "setColumnType": {
+      return columnTypeChange(alter);
+    }
+
+    case "setNullable": {
+      return alterColumn(alter.column, alter.nullable ? "DROP NOT NULL" : "SET NOT NULL");
+    }
+
+    case "setDefault": {
+      return alterColumn(
+        alter.column,
+        alter.default === null ? "DROP DEFAULT" : `SET DEFAULT ${alter.default}`,
+      );
+    }
+
+    case "renameTable": {
+      return `RENAME TO ${quoteIdent(alter.to)}`;
+    }
+
+    case "addForeignKey":
+    case "addUnique":
+    case "addCheck": {
+      return constraintClause(alter);
+    }
+
+    case "dropConstraint": {
+      return `DROP CONSTRAINT ${quoteIdent(alter.name)}`;
+    }
+
+    case "setTrigger": {
+      return `${alter.enabled ? "ENABLE" : "DISABLE"} TRIGGER ${quoteIdent(alter.name)}`;
+    }
+
+    case "setRowLevelSecurity": {
+      return `${alter.enabled ? "ENABLE" : "DISABLE"} ROW LEVEL SECURITY`;
+    }
+
+    default: {
+      throw alter satisfies never;
+    }
+  }
+};
+
+const enumName = (type: EnumType) => qualifiedName(type.schema, type.name);
+
+const alterText = (table: DdlTable, alter: DdlAlter) => {
+  const name = qualifiedName(table.schema, table.table);
+
+  switch (alter.kind) {
+    case "dropTable": {
+      return `DROP TABLE ${name}${alter.cascade ? " CASCADE" : ""}`;
+    }
+
+    case "createIndex": {
+      const where = alter.where === null ? "" : ` WHERE ${alter.where}`;
+
+      return `CREATE ${alter.unique ? "UNIQUE " : ""}INDEX ${quoteIdent(alter.name)} ON ${name} USING ${INDEX_METHOD_SQL[alter.method]} (${identList(alter.columns)})${where}`;
+    }
+
+    case "dropIndex": {
+      return `DROP INDEX ${qualifiedName(table.schema, alter.name)}`;
+    }
+
+    case "addEnumValue": {
+      const after = alter.after === null ? "" : ` AFTER ${quoteLiteral(alter.after)}`;
+
+      return `ALTER TYPE ${enumName(alter.type)} ADD VALUE ${quoteLiteral(alter.value)}${after}`;
+    }
+
+    case "renameEnumValue": {
+      return `ALTER TYPE ${enumName(alter.type)} RENAME VALUE ${quoteLiteral(alter.from)} TO ${quoteLiteral(alter.to)}`;
+    }
+
+    default: {
+      return `ALTER TABLE ${name} ${tableClause(alter)}`;
+    }
+  }
+};
+
+/** One statement per op, in order: the caller runs them in one transaction. */
+export const alterStatements = (table: DdlTable, alters: readonly DdlAlter[]) =>
+  alters.map((alter) => statement(alterText(table, alter)));

@@ -5,7 +5,8 @@ import { actionOfferProblem } from "@repo/contract/action/action-offer";
 import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { Field } from "@repo/contract/field/field-schema";
 import { isVisibleField } from "@repo/contract/field/field-schema";
-import { activeFilterGroup } from "@repo/contract/filter/filter-schema";
+import type { FilterCondition } from "@repo/contract/filter/filter-schema";
+import { activeFilterGroup, MAX_FILTER_CONDITIONS } from "@repo/contract/filter/filter-schema";
 import type { CrmObject, ObjectDetail } from "@repo/contract/object/object-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
@@ -32,11 +33,14 @@ import type { ClientViewType } from "@/plugin-host/registry";
 import { appRegistry } from "@/plugin-host/registry";
 import { useObjectActions, usePluginCatalog } from "@/plugin-host/use-plugins";
 
+import { AskFilter } from "./ask-filter";
 import { groupCellUpdates, useGridFields } from "./grid-fields";
 import { ImportDialog } from "./import/import-dialog";
 import { buildRecordColumns } from "./record-columns";
+import { SeedDialog } from "./seed-dialog";
 import { TableView } from "./table-view";
 import { useColumnMenu } from "./use-column-menu";
+import { useRelatedSchemas } from "./use-related-schemas";
 import { useViewCustomization } from "./use-view-customization";
 import { useViewLayer } from "./use-view-layer";
 import { ViewHeader } from "./view-header";
@@ -184,7 +188,8 @@ export const ViewHost = ({
   const { dialog: actionDialog, run: runAction } = useActionRunner(object);
   const [editing, setEditing] = useState<Field | null>(null);
   const [selected, setSelected] = useState<readonly string[]>([]);
-  const { filterFields, sortFields } = useGridFields(visible);
+  const relatedSchemas = useRelatedSchemas(visible);
+  const { filterFields, sortFields } = useGridFields(visible, object.dataSourceId, relatedSchemas);
 
   useSetPageContext({
     objectSlug: object.slug,
@@ -208,6 +213,8 @@ export const ViewHost = ({
   const onEditField = useCallback((field: Field) => setEditing(field), []);
   const [addingField, setAddingField] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [seeding, setSeeding] = useState(false);
+  const maySeed = useMayCall(["records", "seed"]) && object.writeAccess.create.allowed;
   const mayAddField = useMayCall(["schema", "change"]) && object.takesColumns;
 
   const onAddField = useMemo(
@@ -269,13 +276,32 @@ export const ViewHost = ({
     [object.id, runAction],
   );
 
+  const onFilterAdd = useCallback(
+    (condition: FilterCondition) =>
+      update((previous) =>
+        previous.filter.conditions.length >= MAX_FILTER_CONDITIONS
+          ? previous
+          : {
+              ...previous,
+              filter: {
+                ...previous.filter,
+                conditions: [...previous.filter.conditions, condition],
+              },
+            },
+      ),
+    [update],
+  );
+
   const renderColumnMenuItems = useColumnMenu({
     actions,
     fieldsById,
     customization,
+    filterFields,
     object,
     onEditField,
+    onFilterAdd,
     onRunAction: runColumnAction,
+    query,
   });
 
   const grid = useMemo<TableGrid>(
@@ -283,12 +309,13 @@ export const ViewHost = ({
       fieldsById,
       columns,
       groupCellUpdates,
+      onFilterAdd,
       recordActions: actions.filter(
         (action) => action.target === "records" && actionOfferProblem(action, { object }) === null,
       ),
       renderColumnMenuItems,
     }),
-    [actions, fieldsById, columns, object, renderColumnMenuItems],
+    [actions, fieldsById, columns, object, onFilterAdd, renderColumnMenuItems],
   );
 
   const host = useMemo<ViewHostValue>(
@@ -300,6 +327,7 @@ export const ViewHost = ({
         objectActions: actions.filter((action) => action.target === "object"),
         onImport: object.writeAccess.create.allowed ? () => setImporting(true) : null,
         onRunAction: (action) => runAction(action, { object: object.id }),
+        onSeed: maySeed && object.keyColumns !== null ? () => setSeeding(true) : null,
         switcher: (
           <ViewSwitcher
             active={view}
@@ -318,6 +346,7 @@ export const ViewHost = ({
       props,
       runAction,
       toolbar: {
+        assist: <AskFilter flush={flush} objectId={object.id} viewId={view.id} />,
         customization,
         filter: config.filter,
         filterFields,
@@ -345,6 +374,7 @@ export const ViewHost = ({
       filterFields,
       flush,
       grid,
+      maySeed,
       object,
       onRenamingViewChange,
       onSelectView,
@@ -383,6 +413,7 @@ export const ViewHost = ({
         fields={detail.fields}
         object={object}
       />
+      {seeding ? <SeedDialog open onOpenChange={setSeeding} object={object} /> : null}
       {actionDialog}
     </ViewHostContext>
   );

@@ -5,7 +5,7 @@ import { fieldIdSchema, fieldRefSchema, sanitizeFieldRefs } from "../field/field
 import type { Field, FilterVariant } from "../field/field-schema";
 import { hasLiveColumn } from "../field/field-schema";
 import { keptCondition } from "../filter/filter-conditions";
-import type { FilterCondition, FilterGroup } from "../filter/filter-schema";
+import type { FilterEntry, FilterGroup } from "../filter/filter-schema";
 import {
   filterGroupOf,
   filterGroupSchema,
@@ -13,6 +13,7 @@ import {
   sortListOf,
   sortListSchema,
 } from "../filter/filter-schema";
+import { isSqlCondition } from "../filter/sql-condition";
 import { layerPathSchema, MAX_LAYER_PATHS } from "../layer/layer-schema";
 import { objectRefSchema } from "../object/object-ref";
 import { typeIdSchema } from "../plugin/type-id";
@@ -165,7 +166,11 @@ export const sanitizeViewConfig = <T extends ViewField>(
     return field !== undefined && hasLiveColumn(field) && isSortable(field);
   };
 
-  const kept = (condition: FilterCondition) => {
+  const kept = (condition: FilterEntry) => {
+    if (isSqlCondition(condition)) {
+      return [condition];
+    }
+
     const field = byId.get(condition.field);
     const variant = field ? filterVariantOf(field) : undefined;
 
@@ -184,7 +189,10 @@ export const sanitizeViewConfig = <T extends ViewField>(
     return spec ? sanitizeFieldRefs(stored, spec.fieldRefs, fields) : stored;
   };
 
-  const conditions = keptList(config.filter.conditions, config.filter.conditions.flatMap(kept));
+  const conditions = keptList(
+    config.filter.conditions,
+    config.filter.conditions.flatMap<FilterEntry>(kept),
+  );
 
   const typeOptions = Object.entries(config.options).map(([type, stored]) => [
     type,
@@ -299,6 +307,19 @@ export const updateViewInput = viewChangeInput.extend({
 });
 
 export type UpdateViewInput = z.infer<typeof updateViewInput>;
+
+export const MAX_FILTER_REQUEST_LENGTH = 500;
+
+export const askFilterInput = viewRefInput.extend({
+  request: z
+    .string()
+    .trim()
+    .min(1, "Describe the records you want.")
+    .max(MAX_FILTER_REQUEST_LENGTH)
+    .describe("The records wanted, in words"),
+});
+
+export type AskFilterInput = z.infer<typeof askFilterInput>;
 
 export const saveViewForEveryoneInput = viewChangeInput.extend({
   name: z.string().trim().min(1).max(80).optional().describe("A new name for the view"),

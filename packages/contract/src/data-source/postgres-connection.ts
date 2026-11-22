@@ -43,7 +43,8 @@ export const postgresConnection = z.object({
   port: z.number().int().min(1).max(65_535).default(5432).describe("The server's TCP port"),
   sslMode: z
     .enum(POSTGRES_SSL_MODES, {
-      error: "sslMode is verify-full (add ca for a private CA) or disable (development only)",
+      error:
+        "sslMode is verify-full (add ca for a private CA) or disable (development, or through a bridge)",
     })
     .default("verify-full")
     .describe(
@@ -71,3 +72,22 @@ export const storedPartsOf = (input: ConnectionInput) => {
 };
 
 export const connectionOfStored = (stored: JsonObject) => postgresConnection.parse(stored);
+
+/**
+ * A database as the `postgres://` URL a person pastes, never with a password: an IPv6 address in
+ * brackets (`postgres://[::1]:5432/crm`), the user and database encoded, each left out when unknown.
+ */
+export const postgresUrlOf = (parts: {
+  database: string | null;
+  host: string;
+  port: number;
+  user: string | null;
+}) => {
+  const host =
+    parts.host.includes(":") && !parts.host.startsWith("[") ? `[${parts.host}]` : parts.host;
+
+  const user = parts.user === null ? "" : `${encodeURIComponent(parts.user)}@`;
+  const database = parts.database === null ? "" : `/${encodeURIComponent(parts.database)}`;
+
+  return `postgres://${user}${host}:${parts.port}${database}`;
+};

@@ -26,6 +26,7 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { FieldInput } from "@/components/fields/field-input";
 import { formatFieldValue } from "@/components/fields/format-field-value";
 import { HostFieldValue } from "@/components/fields/host-field-value";
+import { useSidePanel } from "@/components/side-panel/side-panel-provider";
 import { showError } from "@/lib/show-error";
 import { applyAgentCalls } from "@/orpc/agent-calls";
 import { orpc } from "@/orpc/client";
@@ -79,6 +80,8 @@ const fieldTypeOf = (type: string) => {
     : null;
 };
 
+const ignoreAsk = () => null;
+
 /**
  * What plugin UI reaches the app through (`useHost()`): built once per workspace, so it never
  * changes while the workspace's pages are open. What changes (the viewer's role, the page
@@ -89,11 +92,13 @@ export const PluginHostProvider = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const offerUndo = useUndo();
+  const askCopilot = useSidePanel()?.ask ?? ignoreAsk;
 
   const host = useMemo<PluginHost>(
     () => ({
       applyAgentCalls: (calls) =>
         applyAgentCalls(queryClient, calls, () => router.replace(APP_ENTRY_PATH)),
+      askCopilot,
       components: COMPONENTS,
       fields: { format: formatFieldValue, type: fieldTypeOf },
       navigate: (href, options) => {
@@ -108,7 +113,7 @@ export const PluginHostProvider = ({ children }: { children: ReactNode }) => {
       showError,
       slug,
     }),
-    [offerUndo, queryClient, router, slug],
+    [askCopilot, offerUndo, queryClient, router, slug],
   );
 
   return <PluginHostContext value={host}>{children}</PluginHostContext>;

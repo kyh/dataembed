@@ -51,6 +51,7 @@ export const layoutContract = {
       }),
       access({
         callers: "agents",
+        forOneself: true,
         idempotent: true,
         invalidates: ["layouts", "activity"],
         kind: "write",

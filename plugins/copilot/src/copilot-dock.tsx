@@ -74,10 +74,12 @@ const startStatus = (unavailable: string | null, pending: boolean) => {
 
 const NewThread = ({
   composerRef,
+  draft,
   onStarted,
   unavailable,
 }: {
   composerRef: Ref<HTMLTextAreaElement>;
+  draft: string;
   onStarted: (thread: Thread, first: SentMessage) => void;
   unavailable: string | null;
 }) => {
@@ -121,6 +123,7 @@ const NewThread = ({
       </div>
       <div className="shrink-0 p-3 pt-0">
         <CopilotComposer
+          draft={draft}
           inputRef={composerRef}
           onSend={start}
           status={startStatus(unavailable, starting.isPending)}
@@ -133,7 +136,11 @@ const NewThread = ({
 export const CopilotDock = ({ context }: PanelProps<"shell.sidePanel">) => {
   const { orpc, slug } = useHost();
   const [view, setView] = useState<"chat" | "history">("chat");
-  const [activeId, setActiveId] = useState<string | null>(() => readStored(threadKeyOf(slug)));
+  const [draft, setDraft] = useState(context.asked);
+
+  const [activeId, setActiveId] = useState<string | null>(() =>
+    context.asked === null ? readStored(threadKeyOf(slug)) : null,
+  );
 
   const [started, setStarted] = useState<{
     first: SentMessage | null;
@@ -156,6 +163,7 @@ export const CopilotDock = ({ context }: PanelProps<"shell.sidePanel">) => {
   const active = listed.find((thread) => thread.id === activeId) ?? startedActive?.thread ?? null;
 
   const openThread = (threadId: string | null) => {
+    setDraft(null);
     setActiveId(threadId);
     writeStored(threadKeyOf(slug), threadId);
     setView("chat");
@@ -189,6 +197,7 @@ export const CopilotDock = ({ context }: PanelProps<"shell.sidePanel">) => {
       <NewThread
         key={activeId}
         composerRef={composer}
+        draft={draft ?? ""}
         unavailable={threads.data.unavailable}
         onStarted={(thread, first) => {
           setStarted({ first, thread });

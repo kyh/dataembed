@@ -174,6 +174,10 @@ describe("the agent surface", () => {
       "approvals.pendingCount",
       "allowances.list",
       "allowances.revoke",
+      "mcpServers.check",
+      "mcpServers.create",
+      "mcpServers.delete",
+      "mcpServers.update",
       "threads.delete",
       "threads.events",
       "threads.get",
@@ -185,8 +189,8 @@ describe("the agent surface", () => {
       assert.ok(excluded.has(path), path);
     }
 
-    assert.equal(excluded.size, 20);
-    assert.equal(AGENT_TOOLS.length, 76);
+    assert.equal(excluded.size, 27);
+    assert.equal(AGENT_TOOLS.length, 108);
 
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
@@ -338,7 +342,7 @@ describe("the agent surface", () => {
 
   test("the guide and the copilot's own instructions stay within their token budgets", () => {
     const everything = textTokens(toolGuide(caller("owner", "admin")));
-    assert.ok(everything <= 1900, `an owner's guide: ${everything} tokens`);
+    assert.ok(everything <= 2100, `an owner's guide: ${everything} tokens`);
 
     const longest = Math.max(
       ...MEMBER_ROLES.flatMap((role) =>
@@ -346,17 +350,17 @@ describe("the agent surface", () => {
       ),
     );
 
-    assert.ok(longest <= 2200, `the longest guide: ${longest} tokens`);
+    assert.ok(longest <= 2450, `the longest guide: ${longest} tokens`);
     const own = textTokens(COPILOT_INSTRUCTIONS);
     assert.ok(own <= 1150, `the copilot's own instructions: ${own} tokens`);
   });
 
   test("tool lists stay within their token budgets", () => {
     const everything = agentToolsFor(caller("owner", "admin"));
-    assert.ok(tokensOf(everything) <= 30_000, `every tool: ${tokensOf(everything)} tokens`);
+    assert.ok(tokensOf(everything) <= 42_000, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
-    assert.equal(defaults.length, 45);
-    assert.ok(tokensOf(defaults) <= 17_500, `default key: ${tokensOf(defaults)} tokens`);
+    assert.equal(defaults.length, 65);
+    assert.ok(tokensOf(defaults) <= 24_000, `default key: ${tokensOf(defaults)} tokens`);
 
     for (const tool of everything) {
       assert.doesNotMatch(
@@ -390,12 +394,16 @@ describe("the agent surface", () => {
     assert.ok(owner.has("workspaces_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 45);
+    assert.equal(member.size, 65);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     assert.deepEqual(member, toolNames("member", "write"));
     const read = toolNames("owner", "read");
     assert.ok(read.has("records_list") && !read.has("records_update"));
     assert.ok(read.has("records_aggregate") && !read.has("records_import"));
     assert.ok(member.has("records_import"));
+    const viewer = toolNames("viewer", "admin");
+    assert.deepEqual(viewer, toolNames("owner", "read"));
+    assert.ok(viewer.has("schema_preview_alter") && !viewer.has("schema_alter"));
+    assert.equal(viewer.has("views_update"), false);
   });
 });

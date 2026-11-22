@@ -105,7 +105,11 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
     const direct = sourceConnection(other.schema).connection;
 
     const change = (connection: typeof direct) =>
-      updateConnection(other.owner.workspace, { connection, dataSource: other.dataSourceId });
+      updateConnection(other.owner.workspace, {
+        bridge: null,
+        connection,
+        dataSource: other.dataSourceId,
+      });
 
     try {
       let held = false;

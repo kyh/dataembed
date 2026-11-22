@@ -54,6 +54,7 @@ export const FormDialog = ({ busy = false, onClose, onOpenChange, ...props }: Fo
             className={cn("grid min-w-0 gap-6 *:min-w-0", props.formClassName)}
             onSubmit={(event) => {
               event.preventDefault();
+              event.stopPropagation();
               void props.onSubmit();
             }}
           >

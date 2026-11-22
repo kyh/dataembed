@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { exportFileName, toCsv, toJson } from "./export-rows";
+import { exportFileName, tableText, toCsv, toJson, toMarkdown } from "./export-rows";
 
 test("CSV quotes what needs it and ends every line with CRLF", () => {
   const csv = toCsv({
@@ -58,4 +58,34 @@ test("an export's file name is the name's slug and the day", () => {
   assert.equal(exportFileName("Deals · All deals", "csv", day), "deals-all-deals-2026-11-08.csv");
   assert.equal(exportFileName("Société", "json", day), "societe-2026-11-08.json");
   assert.equal(exportFileName("★", "csv", day), "export-2026-11-08.csv");
+  assert.equal(exportFileName("Deals", "md", day), "deals-2026-11-08.md");
+});
+
+test("Markdown is a table with its pipes escaped and a cell's lines kept as <br>", () => {
+  const markdown = toMarkdown({
+    columns: ["name", "a|b"],
+    rows: [
+      ["Acme | Co", "two\nlines"],
+      [["x", "y"], null],
+      [{ k: 1 }, "back\\slash"],
+    ],
+  });
+
+  assert.equal(
+    markdown,
+    [
+      "| name | a\\|b |",
+      "| --- | --- |",
+      "| Acme \\| Co | two<br>lines |",
+      "| x, y |  |",
+      '| {"k":1} | back\\\\slash |',
+      "",
+    ].join("\n"),
+  );
+});
+
+test("rows copy as CSV or Markdown", () => {
+  const table = { columns: ["n"], rows: [["=1"]] };
+  assert.equal(tableText(table, "csv"), "n\r\n'=1\r\n");
+  assert.equal(tableText(table, "md"), "| n |\n| --- |\n| =1 |\n");
 });

@@ -31,14 +31,28 @@ export const highestScope = (granted: readonly string[]) =>
 
 export const scopesUpTo = (scope: Scope) => SCOPES.filter((known) => scopeReaches(scope, known));
 
-export const ROLE_RANK: Record<MemberRole, number> = { admin: 1, member: 0, owner: 2 };
+export const ROLE_RANK: Record<MemberRole, number> = { admin: 2, member: 1, owner: 3, viewer: 0 };
 
 export const roleReaches = (role: MemberRole, needed: MemberRole) =>
   ROLE_RANK[role] >= ROLE_RANK[needed];
 
-/** `null` is plugin and system work, which acts for nobody: it gets what any member gets. */
+const ROLE_CEILINGS: Record<MemberRole, Scope> = {
+  admin: "admin",
+  member: "write",
+  owner: "admin",
+  viewer: "read",
+};
+
+/** `null` is plugin and system work, which acts for nobody: it gets what a member gets. */
 export const roleCeiling = (role: MemberRole | null) =>
-  (role !== null && roleReaches(role, "admin") ? "admin" : "write") satisfies Scope;
+  role === null ? "write" : ROLE_CEILINGS[role];
+
+/** The roles whose ceiling reaches `scope`, as a sentence names them. */
+export const ROLES_HOLDING: Record<Scope, string> = {
+  admin: "owners and admins",
+  read: "everyone in the workspace",
+  write: "owners, admins and members",
+};
 
 export interface ScopeInfo {
   description: string;
@@ -49,17 +63,17 @@ export interface ScopeInfo {
 const SCOPE_INFO: Record<Scope, Omit<ScopeInfo, "id">> = {
   admin: {
     description:
-      "Everything Write allows, plus what owners and admins do: connect and disconnect databases and change their connections and access, add tables and columns to a database that allows schema changes, delete fields whose column is gone and set an object's record key, make, reorder and delete views and save views and page layouts for everyone, manage plugins, API keys, everyone's connected apps and the team, choose the model agents run on, and rename the workspace (an owner's key or app may also delete it). Owners and admins only.",
+      "Everything Write allows, plus what owners and admins do: connect and disconnect databases and change their connections and access, add tables and columns to a database that allows schema changes, or change it with SQL, delete fields whose column is gone and set an object's record key, make, reorder and delete views and save views, page layouts and queries for everyone, manage plugins, API keys, everyone's connected apps and the team, choose the model agents run on, and rename the workspace (an owner's key or app may also delete it). Owners and admins only.",
     label: "Admin",
   },
   read: {
     description:
-      "Read records, their activity and related records, and the schema: objects, fields, views, page layouts, data sources and plugins; the team (names, emails and roles), jobs, approvals and the models agents can run on; run read-only SQL against the workspace's databases, on any table their connections can read.",
+      "Read records, their activity and related records, and the schema: objects, fields, views, page layouts, data sources and plugins; the team (names, emails and roles), jobs, approvals and the models agents can run on; run read-only SQL against the workspace's databases, on any table their connections can read. A viewer's keys and apps hold no more.",
     label: "Read",
   },
   write: {
     description:
-      "Everything Read allows, plus create, import, change and delete records and add notes to them; undo your own changes; change objects and fields and their order; change views and page layouts, and make and change workspace plugins, for yourself; run plugin actions and cancel the jobs you started; see and disconnect your own connected apps; leave the workspace.",
+      "Everything Read allows, plus create, import, change and delete records and add notes to them; run SQL that changes rows; undo your own changes; change objects and fields and their order; change views and page layouts, save queries, and make and change workspace plugins, for yourself; run plugin actions and cancel the jobs you started; see and disconnect your own connected apps; leave the workspace.",
     label: "Write",
   },
 };
@@ -86,19 +100,25 @@ export type Namespace =
   | "allowances"
   | "apiKeys"
   | "approvals"
+  | "automations"
+  | "bridges"
   | "connectedApps"
   | "dataSources"
   | "fields"
   | "invitations"
   | "jobs"
   | "layouts"
+  | "mcpServers"
   | "members"
   | "objects"
   | "plugins"
   | "records"
+  | "savedQueries"
   | "schema"
   | "sql"
+  | "tableCopies"
   | "threads"
+  | "viewLinks"
   | "views"
   | "waitlist"
   | "workspaces";
@@ -119,10 +139,15 @@ type AccessKind =
       leavesWorkspace?: true;
     };
 
-/** `ownerOnly` holds it to the workspace's owners whatever the scope. */
+/**
+ * `ownerOnly` holds it to the workspace's owners whatever the scope. `forOneself` is what a person
+ * does for themselves alone (their own layer, apps or seat): in their own session they may, a
+ * viewer too; any other caller needs the scope.
+ */
 export type AgentAccess = AccessHints &
   AccessKind & {
     callers: "agents";
+    forOneself?: true;
     ownerOnly?: true;
     scope: Scope;
   };
@@ -149,7 +174,7 @@ export const isIrreversible = (access: Access) =>
   access.kind === "write" && access.irreversible === true;
 
 /** Who alone may make a call the caller's role falls short of. Only agent tools ask for a role. */
-export type RoleRefusal = "admins" | "owners";
+export type RoleRefusal = "admins" | "members" | "owners";
 
 /**
  * The role half of the server's access check, shared so a page offers a control only to those
@@ -164,10 +189,16 @@ export const roleRefusal = (access: Access, role: MemberRole | null) => {
     return "owners" satisfies RoleRefusal | null;
   }
 
-  return (
-    scopeReaches(roleCeiling(role), access.scope) ? null : "admins"
-  ) satisfies RoleRefusal | null;
+  if (scopeReaches(roleCeiling(role), access.scope)) {
+    return null;
+  }
+
+  return (access.scope === "admin" ? "admins" : "members") satisfies RoleRefusal;
 };
+
+/** A person's own session passes `forOneself` procedures whatever their role. */
+export const sessionMayCall = (access: Access, role: MemberRole) =>
+  (access.callers === "agents" && access.forOneself === true) || roleRefusal(access, role) === null;
 
 /** `getAccess` is undefined for a procedure that declares none, which the middleware refuses. */
 export const [access, getAccess] = defineMeta("access", (incoming: Access) => incoming);

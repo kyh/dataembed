@@ -235,6 +235,44 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
     assert.ok(Date.now() - started < 5000);
   });
 
+  test("stopping a run cancels its statement on the server", async () => {
+    const marker = `stopped_${randomBytes(4).toString("hex")}`;
+    const started = Date.now();
+
+    const error = await failure(`SELECT pg_sleep(20) AS ${marker}`, {
+      rowCap: 1,
+      signal: AbortSignal.timeout(300),
+      timeoutMs: 30_000,
+    });
+
+    assert.ok(error instanceof SqlError, String(error));
+    assert.deepEqual(
+      { code: error.code, message: error.message },
+      {
+        code: "57014",
+        message: "Stopped.",
+      },
+    );
+    assert.ok(Date.now() - started < 5000);
+
+    const [still] = await customer.unsafe(
+      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE state = 'active' AND query LIKE $1 AND pid <> pg_backend_pid()",
+      [`%${marker}%`],
+    );
+
+    assert.equal(still?.n, 0);
+  });
+
+  test("a run stopped before it starts sends nothing", async () => {
+    const error = await failure("SELECT 1", {
+      rowCap: 1,
+      signal: AbortSignal.abort(),
+      timeoutMs: 5000,
+    });
+
+    assert.ok(error instanceof SqlError && error.code === "57014", String(error));
+  });
+
   test("an error carries the server's message and its position", async () => {
     const error = await failure(`SELECT nope FROM ${S}.t`);
     assert.ok(error instanceof SqlError, String(error));
@@ -273,5 +311,65 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
       source.sql("SELECT 1", OPTIONS),
       (error: Error) => connectionKindOf(error) === "database_not_found",
     );
+  });
+
+  test("a script past its reach, by Postgres's own command tag, rolls back before the commit", async () => {
+    const source = createSourceHandle(connection());
+
+    await assert.rejects(
+      source.sqlScript(
+        [
+          { from: 0, sql: `UPDATE ${S}.t SET name = 'gone' WHERE id = 1` },
+          { from: 50, sql: `CREATE TABLE ${S}.sneaked (id int)` },
+        ],
+        { ...OPTIONS, reach: "write" },
+      ),
+      (error: Error) =>
+        error instanceof SqlError && error.code === "42501" && error.statement === 1,
+    );
+
+    const [left] = await customer.unsafe(
+      `SELECT count(*)::int AS n FROM ${S}.t WHERE name = 'gone'`,
+    );
+
+    assert.equal(left?.n, 0);
+    const [made] = await customer.unsafe(`SELECT to_regclass('${schema}.sneaked') AS made`);
+    assert.equal(made?.made, null);
+  });
+
+  test("a script stopped part way commits nothing", async () => {
+    const source = createSourceHandle(connection());
+
+    await assert.rejects(
+      source.sqlScript(
+        [
+          { from: 0, sql: `UPDATE ${S}.t SET name = 'stopped' WHERE id = 2` },
+          { from: 50, sql: "SELECT pg_sleep(20)" },
+        ],
+        { ...OPTIONS, reach: "write", signal: AbortSignal.timeout(300), timeoutMs: 30_000 },
+      ),
+      (error: Error) => error instanceof SqlError && error.code === "57014",
+    );
+
+    const [left] = await customer.unsafe(
+      `SELECT count(*)::int AS n FROM ${S}.t WHERE name = 'stopped'`,
+    );
+
+    assert.equal(left?.n, 0);
+  });
+
+  test("a script's parameters are refused before anything runs", async () => {
+    const source = createSourceHandle(connection());
+
+    await assert.rejects(
+      source.sqlScript([{ from: 0, sql: `DELETE FROM ${S}.t WHERE id = $1` }], {
+        ...OPTIONS,
+        reach: "write",
+      }),
+      (error: Error) =>
+        error instanceof SqlError && error.code === "42P02" && error.statement === 0,
+    );
+
+    assert.equal(await countOf("t"), 120);
   });
 });

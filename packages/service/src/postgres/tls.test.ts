@@ -35,11 +35,14 @@ describe("TLS to a connected database", { skip: dbSuiteSkip }, () => {
   };
 
   const tested = (settings: Partial<ConnectionInput>) =>
-    testConnectionDetails({
-      accessMode: "read_only",
-      connection: connectionTo(settings),
-      schemas: ["public"],
-    });
+    testConnectionDetails(
+      {
+        accessMode: "read_only",
+        connection: connectionTo(settings),
+        schemas: ["public"],
+      },
+      null,
+    );
 
   test("verify-full with the server's CA connects, by host name and by IP", async () => {
     const byName = await tested({});

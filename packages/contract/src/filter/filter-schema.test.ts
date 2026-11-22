@@ -119,6 +119,51 @@ describe("filterConditionSchema", () => {
     }
   });
 
+  it("takes a path into a json field and a reference's related field, beside what it took", () => {
+    const stored = [
+      { field: "f1", operator: "eq", value: "x" },
+      { field: "f1", operator: "inArray", value: ["a", "b"] },
+      { field: "f1", operator: "isEmpty", value: "" },
+    ];
+
+    for (const condition of stored) {
+      assert.deepEqual(filterConditionSchema.parse(condition), condition);
+    }
+
+    assert.deepEqual(
+      filterConditionSchema.parse({
+        field: "address",
+        operator: "eq",
+        path: ["city"],
+        value: "Berlin",
+      }),
+      { field: "address", operator: "eq", path: ["city"], value: "Berlin" },
+    );
+    assert.deepEqual(
+      filterConditionSchema.parse({
+        field: "company",
+        operator: "isNotEmpty",
+        related: "industry",
+      }),
+      { field: "company", operator: "isNotEmpty", related: "industry", value: "" },
+    );
+  });
+
+  it("refuses a path with no key, as a condition missing its value", () => {
+    for (const path of [[], [""]]) {
+      const parsed = filterConditionSchema.safeParse({
+        field: "address",
+        operator: "isNotEmpty",
+        path,
+      });
+
+      assert.equal(
+        parsed.error?.issues[0]?.message,
+        "address isNotEmpty needs a path such as address.city",
+      );
+    }
+  });
+
   it("names the valueless and list operators", () => {
     assert.ok(isValuelessOperator("isEmpty") && isValuelessOperator("isNotEmpty"));
     assert.ok(!isValuelessOperator("eq"));

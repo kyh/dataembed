@@ -9,7 +9,16 @@ export const MAX_EXPORT_ROWS = 50_000;
 export const EXPORT_FORMATS = [
   { format: "csv", label: "CSV" },
   { format: "json", label: "JSON" },
+  { format: "md", label: "Markdown" },
 ] as const;
+
+/** What selected rows copy as. */
+export const COPY_FORMATS = [
+  { format: "csv", label: "CSV" },
+  { format: "md", label: "Markdown" },
+] as const;
+
+export type CopyFormat = (typeof COPY_FORMATS)[number]["format"];
 
 export type ExportFormat = (typeof EXPORT_FORMATS)[number]["format"];
 
@@ -61,6 +70,25 @@ export const toJson = ({ columns, rows }: ExportTable) => {
   return `${JSON.stringify(objects, null, 2)}\n`;
 };
 
+const markdownCell = (value: JsonValue) =>
+  valueText(value)
+    .replaceAll("\\", "\\\\")
+    .replaceAll("|", "\\|")
+    .replaceAll(/\r\n|\r|\n/gu, "<br>");
+
+const markdownRow = (cells: readonly string[]) => `| ${cells.join(" | ")} |`;
+
+/** A GitHub-flavored table: pipes escaped, a cell's line breaks as `<br>`, as the grid shows it. */
+export const toMarkdown = ({ columns, rows }: ExportTable) =>
+  `${[
+    markdownRow(columns.map(markdownCell)),
+    markdownRow(columns.map(() => "---")),
+    ...rows.map((row) => markdownRow(columns.map((_, index) => markdownCell(row[index] ?? null)))),
+  ].join("\n")}\n`;
+
+export const tableText = (table: ExportTable, format: CopyFormat) =>
+  format === "csv" ? toCsv(table) : toMarkdown(table);
+
 /** `deals-2026-11-08.csv`, from a name of any characters. */
 export const exportFileName = (name: string, format: ExportFormat, date: Date) => {
   const base = asciiSlug(name, "-") || "export";
@@ -70,11 +98,28 @@ export const exportFileName = (name: string, format: ExportFormat, date: Date) =
 
 const BOM = "﻿";
 
+const blobOf = (table: ExportTable, format: ExportFormat) => {
+  switch (format) {
+    case "csv": {
+      return new Blob([BOM, toCsv(table)], { type: "text/csv;charset=utf-8" });
+    }
+
+    case "json": {
+      return new Blob([toJson(table)], { type: "application/json" });
+    }
+
+    case "md": {
+      return new Blob([toMarkdown(table)], { type: "text/markdown;charset=utf-8" });
+    }
+
+    default: {
+      return format satisfies never;
+    }
+  }
+};
+
 export const downloadTable = (table: ExportTable, format: ExportFormat, name: string) => {
-  const blob =
-    format === "csv"
-      ? new Blob([BOM, toCsv(table)], { type: "text/csv;charset=utf-8" })
-      : new Blob([toJson(table)], { type: "application/json" });
+  const blob = blobOf(table, format);
 
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");

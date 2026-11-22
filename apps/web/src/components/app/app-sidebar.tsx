@@ -140,7 +140,7 @@ export const SidebarSections = () => (
 
 const SearchButton = ({ onNavigate }: { onNavigate?: () => void }) => {
   const openCommandMenu = useOpenCommandMenu();
-  const hint = useHotkeyLabel(SHORTCUTS.commandMenu);
+  const hint = useHotkeyLabel(SHORTCUTS.commandMenu.defaultHotkey);
 
   return (
     <button

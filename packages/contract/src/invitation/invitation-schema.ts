@@ -79,7 +79,9 @@ export const invitationRefInput = z.object({ invitationId: z.uuid() });
 
 export const createInvitationInput = z.object({
   email: emailSchema.describe("The address to invite"),
-  role: invitedRoleSchema.describe("The role they join with: admin or member (never owner)"),
+  role: invitedRoleSchema.describe(
+    "The role they join with: admin, member, or viewer (reads everything, changes nothing); never owner",
+  ),
 });
 
 export type CreateInvitationInput = z.infer<typeof createInvitationInput>;

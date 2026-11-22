@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
 import { agentModelsSchema } from "@repo/contract/ai/ai-schema";
+import { BRIDGE_PROTOCOL, BRIDGE_PROTOCOL_HEADER } from "@repo/contract/bridge/bridge-protocol";
+import {
+  bridgeClaimSchema,
+  bridgeSchema,
+  pairedBridgeSchema,
+  pairingCodeOfKey,
+} from "@repo/contract/bridge/bridge-schema";
 import { emailDeliverySchema } from "@repo/contract/email-delivery";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 import { writeRefusalSchema } from "@repo/contract/object/object-schema";
@@ -14,6 +22,7 @@ import type { Agent } from "./agents";
 import { callFails, callOk, connectAgent, mcpStatus, v1 } from "./agents";
 import type { Approver } from "./approvals";
 import { approve, callApproved, callApprovedFails, callHeld, revokeAllowances } from "./approvals";
+import { e2eFetch } from "./client-address";
 import type { Person } from "./people";
 import { SCRATCH_SCHEMA, scratchConnection } from "./scratch-database";
 import { keyTokenOf, listedViewsOf, membersOf, workspaceOf } from "./shapes";
@@ -74,6 +83,12 @@ const recordListOf = z.object({
 });
 
 const searchOf = z.object({ results: z.array(recordRef) });
+
+const seededOf = z.object({ activityIds: z.array(z.string()).length(1), created: z.number() });
+
+const linkOf = z.object({ id: z.string(), status: z.string(), url: z.string() });
+const publishedLinkOf = z.object({ activityIds: z.array(z.string()), link: linkOf });
+const linksOf = z.object({ links: z.array(linkOf) });
 
 const aggregateOf = z.object({
   groups: z.array(z.record(z.string(), z.unknown())),
@@ -256,12 +271,85 @@ const sqlResultOf = z.object({
   rows: z.array(z.array(z.string().nullable())),
 });
 
+const savedQueryOf = z.object({
+  activityIds: z.array(z.string()),
+  query: z.object({ id: z.string(), overridesEveryone: z.boolean(), source: z.string() }),
+});
+
+const savedQueriesOf = z.object({
+  queries: z.array(z.object({ id: z.string(), name: z.string(), source: z.string() })),
+});
+
+const deletedQueryOf = z.object({ activityIds: z.array(z.string()).min(1) });
+
+const saveQueries = async (owner: Agent) => {
+  const draft = {
+    dataSource: SOURCE,
+    name: "Accounts",
+    sql: `select count(*) as accounts from ${SCRATCH_SCHEMA}.accounts`,
+  };
+
+  const mine = savedQueryOf.parse(await callOk(owner, "saved_queries_save", draft));
+  assert.equal(mine.query.source, "me", "a save is the person's own");
+  const { id } = mine.query;
+  const ran = sqlResultOf.parse(await callOk(owner, "saved_queries_run", { query: "Accounts" }));
+
+  assert.deepEqual(
+    ran.columns.map((column) => column.name),
+    ["accounts"],
+  );
+
+  const shared = savedQueryOf.parse(
+    await callOk(owner, "saved_queries_save_for_everyone", { ...draft, id }),
+  );
+
+  assert.equal(shared.query.source, "everyone", "saved for everyone, it moves there");
+
+  const own = savedQueryOf.parse(
+    await callOk(owner, "saved_queries_save", { ...draft, id, name: "My accounts" }),
+  );
+
+  assert.equal(own.query.overridesEveryone, true, "a version of one's own over everyone's");
+  deletedQueryOf.parse(await callOk(owner, "saved_queries_delete", { query: id }));
+
+  const listed = savedQueriesOf.parse(await callOk(owner, "saved_queries_list"));
+  assert.deepEqual(
+    listed.queries.map((query) => [query.name, query.source]),
+    [["Accounts", "everyone"]],
+    "deleting one's own version shows everyone's again",
+  );
+
+  const deleted = deletedQueryOf.parse(
+    await callOk(owner, "saved_queries_delete_for_everyone", { query: id }),
+  );
+
+  undoneOf.parse(await callOk(owner, "activity_undo", { activityIds: deleted.activityIds }));
+  assert.equal(savedQueriesOf.parse(await callOk(owner, "saved_queries_list")).queries.length, 1);
+  await callOk(owner, "saved_queries_delete_for_everyone", { query: id });
+};
+
 const schemaPreviewOf = z.object({
   refusal: z.string().nullable(),
   statements: z.array(z.string()),
 });
 
+const structureOf = z.object({
+  constraints: z.array(
+    z.object({
+      references: z.object({ object: z.string().nullable() }).optional(),
+      type: z.string(),
+    }),
+  ),
+  indexes: z.array(z.object({ name: z.string() }).loose()),
+});
+
 const schemaAppliedOf = z.object({ fields: z.array(z.object({ label: z.string() }).loose()) });
+
+const sqlExecutedOf = z.object({
+  statements: z.array(z.object({ command: z.string(), rowCount: z.number().nullable() }).loose()),
+});
+
+const sqlPlanOf = z.object({ nodes: z.array(z.object({ nodeType: z.string() }).loose()).min(1) });
 
 const keyedObjectOf = z.object({
   object: z.object({ keyColumns: z.array(z.string()).nullable() }),
@@ -270,6 +358,23 @@ const keyedObjectOf = z.object({
 const PRIORITY_COLUMN = {
   columns: [{ name: "priority", type: "number" }],
   target: { kind: "object", object: "projects" },
+};
+
+const sampleSchemasOf = z.object({ dataSource: z.object({ schemas: z.array(z.string()) }) });
+
+const plannedCopyOf = z.object({
+  refusal: z.string().nullable(),
+  tables: z.array(z.object({ to: z.string() }).loose()),
+});
+
+const tableCopyOf = z.object({ copy: z.object({ id: z.string(), state: z.string() }).loose() });
+
+const PRIORITY_INDEX: JsonObject = {
+  object: "projects",
+  ops: [
+    { columns: ["priority"], op: "createIndex", where: "priority IS NOT NULL" },
+    { expression: "priority >= 0", op: "addCheck" },
+  ],
 };
 
 const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approver) => {
@@ -324,6 +429,23 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
   });
   assert.equal(await refusalOf("accounts"), "source_read_only");
 
+  const contacts = structureOf.parse(
+    await callOk(owner, "objects_structure", { object: "contacts" }),
+  );
+
+  assert.deepEqual(
+    contacts.constraints.map((constraint) => [constraint.type, constraint.references?.object]),
+    [
+      ["primary_key", undefined],
+      ["foreign_key", "accounts"],
+    ],
+    "a read-only source's structure reads too, each foreign key naming its target's object",
+  );
+  assert.deepEqual(
+    contacts.indexes.map((index) => index.name),
+    ["contacts_pkey"],
+  );
+
   const counted = sqlResultOf.parse(
     await callOk(owner, "sql_query", {
       dataSource: SOURCE,
@@ -341,6 +463,23 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
     { dataSource: SOURCE, sql: `delete from ${SCRATCH_SCHEMA}.accounts` },
     /Only queries that read run here/u,
   );
+
+  const plan = sqlPlanOf.parse(
+    await callOk(owner, "sql_explain", {
+      dataSource: SOURCE,
+      sql: `delete from ${SCRATCH_SCHEMA}.accounts`,
+    }),
+  );
+
+  assert.ok(plan.nodes.length > 0, "a plain plan of a write runs nothing, at read scope");
+  await callApprovedFails(
+    approver,
+    owner,
+    "sql_execute",
+    { dataSource: SOURCE, sql: `delete from ${SCRATCH_SCHEMA}.accounts` },
+    /is read-only/u,
+  );
+  await saveQueries(owner);
   const refused = schemaPreviewOf.parse(await callOk(owner, "schema_preview", PRIORITY_COLUMN));
   assert.match(refused.statements.join("\n"), /ADD COLUMN "priority" numeric/u);
   assert.match(
@@ -361,6 +500,79 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
   assert.deepEqual(
     added.fields.map((field) => field.label),
     ["Priority"],
+  );
+
+  const indexed = schemaPreviewOf.parse(
+    await callOk(owner, "schema_preview_alter", PRIORITY_INDEX),
+  );
+
+  assert.deepEqual(
+    [indexed.refusal, indexed.statements.length],
+    [null, 2],
+    "a table change previews each op's statement",
+  );
+  assert.match(indexed.statements.join("\n"), /CREATE INDEX "projects_priority_idx"/u);
+  await callApproved(approver, owner, "schema_alter", PRIORITY_INDEX);
+
+  const projects = structureOf.parse(
+    await callOk(owner, "objects_structure", { object: "projects" }),
+  );
+
+  assert.ok(
+    projects.indexes.some((index) => index.name === "projects_priority_idx"),
+    "the approved alter made its index",
+  );
+  assert.ok(
+    projects.constraints.some((constraint) => constraint.type === "check"),
+    "and its check",
+  );
+
+  const sampleSource = sampleSchemasOf.parse(
+    await callOk(owner, "data_sources_get", { dataSource: sample.dataSource.id }),
+  );
+
+  const [sampleSchema] = sampleSource.dataSource.schemas;
+  assert.ok(sampleSchema, "the sample shows its schema");
+
+  const copyInput = {
+    dataSource: SOURCE,
+    mode: "into_empty",
+    select: { kind: "tables", objects: ["projects"] },
+    target: sample.dataSource.id,
+    targetSchema: sampleSchema,
+  };
+
+  const planned = plannedCopyOf.parse(await callOk(owner, "table_copies_plan", copyInput));
+  assert.deepEqual(
+    [planned.refusal, planned.tables.map((table) => table.to)],
+    [null, [`${sampleSchema}.projects`]],
+    "a copy plans its table into the sample's schema",
+  );
+
+  const started = tableCopyOf.parse(
+    await callApproved(approver, owner, "table_copies_create", copyInput),
+  );
+
+  const followed = tableCopyOf.parse(
+    await callOk(owner, "table_copies_get", { tableCopyId: started.copy.id }),
+  );
+
+  assert.ok(
+    ["running", "succeeded"].includes(followed.copy.state),
+    `the approved copy runs: ${followed.copy.state}`,
+  );
+
+  const executed = sqlExecutedOf.parse(
+    await callApproved(approver, owner, "sql_execute", {
+      dataSource: SOURCE,
+      sql: `update ${SCRATCH_SCHEMA}.projects set priority = 1; select count(*) from ${SCRATCH_SCHEMA}.projects where priority = 1`,
+    }),
+  );
+
+  assert.deepEqual(
+    executed.statements.map(({ command }) => command),
+    ["UPDATE", "SELECT"],
+    "an approved script ran in one transaction, statement by statement",
   );
   await callOk(owner, "data_sources_list");
   const read = dataSourceOf.parse(await callOk(owner, "data_sources_get", { dataSource: SOURCE }));
@@ -697,6 +909,23 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
     "a filter by slug finds the won project",
   );
 
+  const atCompany = recordListOf.parse(
+    await callOk(owner, "records_list", {
+      filter: {
+        conditions: [
+          { field: "company", operator: "eq", related: "name", value: company.label ?? "" },
+        ],
+      },
+      object,
+    }),
+  );
+
+  assert.deepEqual(
+    atCompany.records.map((record) => record.label),
+    ["Alpha"],
+    "a related field filters the projects by the account each points to",
+  );
+
   const byStage = aggregateOf.parse(
     await callOk(owner, "records_aggregate", {
       groupBy: [{ field: "stage" }],
@@ -785,6 +1014,31 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
   );
 
   assert.equal(unimported.record.values.budget ?? null, null, "the undo takes the budget back");
+
+  const seeded = seededOf.parse(await callOk(owner, "records_seed", { count: 3, object }));
+  assert.equal(seeded.created, 3, "a seed writes its count");
+
+  const sqlListed = recordListOf.parse(
+    await callOk(owner, "records_list", {
+      filter: { conditions: [{ sql: "name = 'Alpha' OR name = 'Beta'" }], join: "and" },
+      object,
+    }),
+  );
+
+  assert.deepEqual(
+    sqlListed.records.map((record) => record.id).toSorted(),
+    [alpha.id, beta.id].toSorted(),
+    "a SQL condition reads the records it holds for",
+  );
+
+  await callFails(
+    owner,
+    "records_list",
+    { filter: { conditions: [{ sql: "true; DELETE FROM projects" }], join: "and" }, object },
+    /one expression/u,
+  );
+
+  undoneOf.parse(await callOk(owner, "activity_undo", { activityIds: seeded.activityIds }));
 
   return [alpha.id, beta.id];
 };
@@ -875,6 +1129,43 @@ const runWorkspacePlugins = async (owner: Agent, approver: Approver) => {
   await callFails(owner, "plugins_reset", { pluginId }, /none of your own to reset/u);
   z.object({ deleted: z.literal(true) }).parse(
     await callApproved(approver, owner, "plugins_delete", { pluginId }),
+  );
+};
+
+const automationOf = z.object({
+  automation: z.object({ id: z.string(), status: z.enum(["active", "paused"]) }),
+});
+
+const runAutomations = async (owner: Agent, object: string, approver: Approver) => {
+  await callOk(owner, "mcp_servers_list");
+  await callOk(owner, "ai_usage");
+
+  const made = automationOf.parse(
+    await callApproved(approver, owner, "automations_create", {
+      name: "E2E watch",
+      prompt: "Say which records were created.",
+      trigger: { kind: "records", object, on: ["created"] },
+    }),
+  );
+
+  const automationId = made.automation.id;
+  await callOk(owner, "automations_list");
+  await callOk(owner, "automations_get", { automationId });
+
+  const paused = automationOf.parse(await callOk(owner, "automations_pause", { automationId }));
+  assert.equal(paused.automation.status, "paused", "a pause is the agent's to make at once");
+
+  const resumed = automationOf.parse(
+    await callApproved(approver, owner, "automations_resume", { automationId }),
+  );
+
+  assert.equal(resumed.automation.status, "active");
+  await callApproved(approver, owner, "automations_update", {
+    automationId,
+    trigger: { every: "week", kind: "schedule" },
+  });
+  z.object({ deleted: z.literal(true) }).parse(
+    await callApproved(approver, owner, "automations_delete", { automationId }),
   );
 };
 
@@ -995,6 +1286,88 @@ const manageKeys = async (leg: McpLeg) => {
   assert.deepEqual(await listed(), ["K_issuer", "revoked"], "as the list says");
 };
 
+const SPEAKS_TODAY = { [BRIDGE_PROTOCOL_HEADER]: String(BRIDGE_PROTOCOL) };
+
+const bridgeStatus = async (
+  origin: string,
+  token: string,
+  headers: Record<string, string> = SPEAKS_TODAY,
+) => {
+  const response = await e2eFetch(`${origin}/api/bridge/status`, {
+    headers: { ...headers, authorization: `Bearer ${token}` },
+  });
+
+  return response.status;
+};
+
+const pairingSecret = () => {
+  const secret = randomBytes(32).toString("base64url");
+
+  return { key: createHash("sha256").update(secret).digest("hex"), secret };
+};
+
+const claimWith = async (origin: string, secret: string) => {
+  const claimed = await e2eFetch(`${origin}/api/bridge/pair`, {
+    body: JSON.stringify({ code: secret }),
+    headers: { ...SPEAKS_TODAY, "content-type": "application/json" },
+    method: "POST",
+  });
+
+  assert.equal(claimed.status, 200, "the computer claims its pairing with the secret it kept");
+  const { token } = bridgeClaimSchema.parse(await claimed.json());
+
+  return token;
+};
+
+const manageBridges = async (leg: McpLeg) => {
+  const owner = leg.ownerKey.agent;
+  const approver = approverOf(leg);
+
+  const computer = pairingSecret();
+
+  const made = pairedBridgeSchema.parse(
+    await callApproved(approver, owner, "bridges_create", {
+      key: computer.key,
+      name: "E2E laptop",
+    }),
+  );
+
+  assert.equal(made.pairing.code, pairingCodeOfKey(computer.key), "the code its terminal shows");
+  const token = await claimWith(leg.origin, computer.secret);
+  assert.equal(await bridgeStatus(leg.origin, token), 200, "its credential works");
+
+  const { bridges } = z
+    .object({ bridges: z.array(bridgeSchema) })
+    .parse(await callOk(owner, "bridges_list"));
+
+  assert.deepEqual(
+    bridges.find(({ id }) => id === made.bridge.id)?.status,
+    { lastSeenAt: null, state: "offline" },
+    "paired, never polled",
+  );
+
+  assert.equal(await bridgeStatus(leg.origin, token, {}), 426, "an older bridge is told to update");
+
+  const again = pairingSecret();
+  await callApproved(approver, owner, "bridges_pair", { bridge: "E2E laptop", key: again.key });
+  assert.equal(await bridgeStatus(leg.origin, token), 401, "a new pairing ends the old credential");
+  await claimWith(leg.origin, again.secret);
+
+  await callApprovedFails(
+    approver,
+    owner,
+    "data_sources_set_password",
+    { dataSource: SOURCE, password: "never kept" },
+    /is in the cloud: its password is changed with its connection/u,
+  );
+
+  const revoked = z
+    .object({ bridge: bridgeSchema.nullable() })
+    .parse(await callApproved(approver, owner, "bridges_revoke", { bridge: made.bridge.id }));
+
+  assert.equal(revoked.bridge, null, "a bridge no data source uses is deleted");
+};
+
 const deleteWhatWasMade = async (
   owner: Agent,
   made: MadeSchema,
@@ -1005,6 +1378,27 @@ const deleteWhatWasMade = async (
     object: made.object,
     recordIds: records,
   });
+
+  const published = publishedLinkOf.parse(
+    await callApproved(approver, owner, "view_links_publish", {
+      name: "E2E link",
+      object: made.object,
+      password: "a long password",
+      view: made.view,
+    }),
+  );
+
+  assert.match(published.link.url, /\/share\/[\w-]+$/u, "publishing answers the public url");
+  const { links } = linksOf.parse(await callOk(owner, "view_links_list", { object: made.object }));
+  assert.ok(links.some((link) => link.id === published.link.id && link.status === "active"));
+
+  const revoked = publishedLinkOf.parse(
+    await callOk(owner, "view_links_revoke", { viewLinkId: published.link.id }),
+  );
+
+  assert.equal(revoked.link.status, "revoked");
+  undoneOf.parse(await callOk(owner, "activity_undo", { activityIds: revoked.activityIds }));
+  await callOk(owner, "view_links_revoke", { viewLinkId: published.link.id });
   await callOk(owner, "views_delete", { object: made.object, view: made.view });
   await callOk(owner, "views_delete", { object: made.object, view: made.board });
   await callApprovedFails(
@@ -1033,10 +1427,14 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   const records = await workWithRecords(owner, made.object, leg.workspace.slug);
   console.log("  use plugins");
   await runPlugins(owner, made.object, approver);
+  console.log("  automate");
+  await runAutomations(owner, made.object, approver);
   console.log("  manage members");
   await manageMembers(owner, leg, invitee);
   console.log("  manage keys");
   await manageKeys(leg);
+  console.log("  pair and revoke a bridge");
+  await manageBridges(leg);
   console.log("  rename the workspace");
   await callApproved(approver, owner, "workspaces_set_name", {
     name: `${leg.workspace.name} (renamed)`,

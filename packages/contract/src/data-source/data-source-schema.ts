@@ -1,8 +1,14 @@
 import { z } from "zod";
 
+import { sourceBridgeSchema } from "../bridge/bridge-schema";
 import type { FieldType } from "../field/field-schema";
 import type { KeyColumns } from "../object/object-schema";
-import { connectionInput, identifierSchema, postgresConnection } from "./postgres-connection";
+import {
+  connectionInput,
+  identifierSchema,
+  postgresConnection,
+  postgresCredentials,
+} from "./postgres-connection";
 
 /** Each level includes the ones before it. */
 export const ACCESS_MODES = ["read_only", "read_write", "schema_write"] as const;
@@ -32,6 +38,8 @@ export const CONNECTION_ERROR_KINDS = [
   "database_not_found",
   "permission",
   "unknown",
+  "bridge_offline",
+  "needs_password",
 ] as const;
 
 const connectionErrorKindSchema = z.enum(CONNECTION_ERROR_KINDS);
@@ -50,6 +58,7 @@ export const sourceHealthSchema = z.discriminatedUnion("state", [
     state: z.literal("connection_failed"),
   }),
   z.object({ state: z.literal("credentials_unreadable") }),
+  z.object({ message: z.string(), state: z.literal("bridge_offline") }),
 ]);
 
 export type SourceHealth = z.infer<typeof sourceHealthSchema>;
@@ -62,12 +71,23 @@ const schemasSchema = z
 
 const dataSourceRefSchema = z.string().trim().min(1).max(100).describe("Data source id or name");
 
+const bridgeChoice = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .nullable()
+  .describe(
+    "A local database's computer, its bridge (bridges_list): host and port as that computer reaches them; a password given is sent to that computer and kept there alone, empty uses the one kept there (or none); null: in the cloud",
+  );
+
 export const testConnectionInput = z.object({
   accessMode: accessModeSchema
     .default(DEFAULT_ACCESS_MODE)
     .describe(
       "The access it would have: read_write (the default) also checks what record writes need, schema_write also whether the user may change the schema",
     ),
+  bridge: bridgeChoice.default(null),
   connection: connectionInput,
   schemas: schemasSchema.default(["public"]),
 });
@@ -110,6 +130,7 @@ export const updateConnectionInput = updateDataSourceInput.extend({
     .describe(
       "read_write lets dataembed create, edit and delete rows in this database; schema_write also lets it change the schema",
     ),
+  bridge: bridgeChoice.default(null),
   connection: connectionInput.describe(
     "The connection to use from now on, password included even when it is unchanged",
   ),
@@ -119,9 +140,15 @@ export type UpdateConnectionInput = z.infer<typeof updateConnectionInput>;
 
 export const dataSourceRefInput = z.object({ dataSource: dataSourceRefSchema });
 
+export const setPasswordInput = dataSourceRefInput.extend({
+  password: postgresCredentials.shape.password.min(1, "Enter the password"),
+});
+
 /** Never its credentials or their ciphertext. */
 export const dataSourceSchema = z.object({
   accessMode: accessModeSchema,
+  /** The bridge it connects through, or null for a direct connection. */
+  bridge: sourceBridgeSchema.nullable(),
   checkedAt: z.string(),
   /**
    * For callers whose call may manage credentials, on a source people connected; else null, and

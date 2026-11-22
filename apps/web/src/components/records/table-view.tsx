@@ -12,7 +12,11 @@ import { DataGridViewMenu } from "@repo/datagrid/components/data-grid/data-grid-
 import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
 import { useSelectedRowIds } from "@repo/datagrid/hooks/use-data-grid-selection";
 import { getDisplayColumns } from "@repo/datagrid/lib/data-grid-columns";
-import type { RowAddResult, RowsDeleteOutcome } from "@repo/datagrid/lib/data-grid-types";
+import type {
+  CellPosition,
+  RowAddResult,
+  RowsDeleteOutcome,
+} from "@repo/datagrid/lib/data-grid-types";
 import { useReferenceLabels } from "@repo/plugin-sdk/app";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 import { ActionBarItem } from "@repo/ui/components/action-bar";
@@ -25,13 +29,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { ExportMenu } from "@/components/app/export-menu";
+import { passwordAction } from "@/components/app/give-password";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useElementHeight } from "@/hooks/use-element-height";
 
+import { CellPeek } from "./cell-peek-dialog";
 import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog";
+import { recordMenuItems } from "./record-context-menu";
 import { RecordsEmptyState } from "./records-empty-state";
 import { RecordsGridContext } from "./records-grid-context";
 import type { RecordsGridContextValue } from "./records-grid-context";
+import { useExactCount } from "./use-exact-count";
 import { useExportRecords } from "./use-export-records";
 import { useRecordList } from "./use-record-list";
 import { useViewHost } from "./view-host-context";
@@ -71,6 +79,9 @@ export const TableView = ({
   const filtered = query.filter.conditions.length > 0 || query.search !== "";
   const listQuery = { ...query, object: object.id };
   const list = useRecordList(listQuery, object);
+  const [peek, setPeek] = useState<CellPosition | null>(null);
+  const exact = useExactCount(listQuery, list.status);
+  const total = exact.total ?? list.total;
   const references = useReferenceLabels(list.referenceLabels);
 
   const {
@@ -157,6 +168,7 @@ export const TableView = ({
         list.update(updates);
       }
     },
+    onCellPeek: setPeek,
     onRedo: list.redo,
     onRowAdd: canAdd ? addOne : undefined,
     onRowsAdd:
@@ -176,6 +188,27 @@ export const TableView = ({
       onConfigChange((previous) => ({ ...previous, ...functionalUpdate(updater, previous) })),
     readOnly: !object.writeAccess.update.allowed,
     view: config,
+  });
+
+  const shownFields = () =>
+    getDisplayColumns(grid.table).flatMap((column) => {
+      const field = fieldsById.get(column.id);
+
+      return field ? [field] : [];
+    });
+
+  const renderContextMenuItems = recordMenuItems({
+    fields,
+    copyColumns: shownFields,
+    create: (values) =>
+      createRecord({
+        at: "top",
+        records: values.map((recordValues) => ({ values: recordValues })),
+      }),
+    filterFields: toolbar.filterFields,
+    object,
+    onFilterAdd: hostGrid.onFilterAdd,
+    rows: list.rows,
   });
 
   const rowAdd = grid.table.getRowAddStatus();
@@ -205,7 +238,7 @@ export const TableView = ({
                 pending: rowAdd.kind === "adding",
               }
         }
-        count={list.total ? countLabel(list.total) : null}
+        count={total ? countLabel(total) : null}
       />
       <Toolbar>
         <DataGridRowHeightMenu table={grid.table} />
@@ -218,7 +251,8 @@ export const TableView = ({
         <DataGridViewMenu table={grid.table} />
         <DataGridRowCount
           table={grid.table}
-          status={list.status}
+          status={exact.status}
+          exactCount={exact.offer}
           noun={{
             one: object.labelSingular.toLowerCase(),
             other: object.labelPlural.toLowerCase(),
@@ -229,16 +263,7 @@ export const TableView = ({
           disabled={list.total?.count === 0}
           progress={exportProgress}
           onCancel={handleCancelExport}
-          onExport={(format) =>
-            startExport(
-              format,
-              getDisplayColumns(grid.table).flatMap((column) => {
-                const field = fieldsById.get(column.id);
-
-                return field ? [field] : [];
-              }),
-            )
-          }
+          onExport={(format) => startExport(format, shownFields())}
         />
       </Toolbar>
       {notice ? (
@@ -253,6 +278,8 @@ export const TableView = ({
           height={height}
           status={list.status}
           renderColumnMenuItems={hostGrid.renderColumnMenuItems}
+          renderContextMenuItems={renderContextMenuItems}
+          failureAction={passwordAction}
           emptyState={
             <RecordsEmptyState
               filtered={filtered}
@@ -294,6 +321,16 @@ export const TableView = ({
           )}
         </DataGridActionBar>
       </div>
+      {peek ? (
+        <CellPeek
+          fieldsById={fieldsById}
+          object={object}
+          onClose={() => setPeek(null)}
+          peek={peek}
+          referenceLabels={list.referenceLabels}
+          rows={list.rows}
+        />
+      ) : null}
       {asking ? (
         <NewRecordDialog
           fields={toAsk}

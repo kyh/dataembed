@@ -4,5 +4,6 @@ export {
   CHART_GROUP_TYPES,
   CHART_MEASURE_TYPES,
   chartOptions,
+  documentsOptions,
   manifest,
 } from "@repo/plugin-core-views/manifest";

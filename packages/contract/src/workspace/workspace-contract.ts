@@ -66,7 +66,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Call this first. Every object with its fields (slug, type, filter, select options, the object a reference points at; hidden ones and ones whose column went missing flagged), whether it's keyless, its saved views and data source, and which record writes it takes (writes: create, update, delete; writeRefusal says why not: no_key → objects_set_key; source_read_only, not_permitted → an admin or the database's grants; table_missing, relation_read_only → none); the data sources; the plugin actions you can run; each filter's operators and what relative dates match; the view types views_create takes. Name objects and fields by these slugs. Long descriptions, AI prompts and option lists are shortened (named in truncated): pass object for one object in full. Not its name, members or activity (workspaces_get, members_list, activity_list).",
+          "Call this first. Every object with its fields (slug, type, filter, select options, the object a reference points at; hidden ones and ones whose column went missing flagged), whether it's keyless, its saved views and data source, and which record writes it takes (writes: create, update, delete; writeRefusal says why not: no_key → objects_set_key; source_read_only, not_permitted → an admin or the database's grants; table_missing, relation_read_only → none; read_scope → you act with read scope, as a viewer or a read key); the data sources; the plugin actions you can run; each filter's operators and what relative dates match; the view types views_create takes. Name objects and fields by these slugs. Long descriptions, AI prompts and option lists are shortened (named in truncated): pass object for one object in full. Not its name, members or activity (workspaces_get, members_list, activity_list).",
         summary: "Describe the workspace",
       }),
       access(AGENT_READ),
@@ -95,6 +95,7 @@ export const workspaceContract = {
       access({
         callers: "agents",
         destructive: true,
+        forOneself: true,
         invalidates: MEMBERSHIP_READS,
         irreversible: true,
         kind: "write",

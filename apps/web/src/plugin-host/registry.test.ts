@@ -11,6 +11,7 @@ import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
 import { ChartView } from "@/components/charts/chart-view";
+import { DocumentsView } from "@/components/records/documents-view";
 import { TableView } from "@/components/records/table-view";
 
 import { appRegistry, createAppRegistry, PLUGIN_APPS } from "./registry";
@@ -92,13 +93,14 @@ describe("plugin app registry", () => {
     assert.equal(chart.Component, ChartView);
     assert.deepEqual(chart.spec.fieldRefs.get("groupBy")?.types, CHART_GROUP_TYPES);
     assert.deepEqual(chart.spec.fieldRefs.get("measure")?.types, CHART_MEASURE_TYPES);
+    assert.equal(appRegistry.viewType("documents")?.Component, DocumentsView);
     const board = appRegistry.viewType("kanban/board");
     assert.ok(board);
     assert.notEqual(board.Component, TableView);
     assert.equal(board.Component, apps.get("kanban")?.bindings.viewTypes?.board?.Component);
     assert.deepEqual(
       appRegistry.viewTypes.map((viewType) => viewType.type),
-      ["table", "chart", "kanban/board"],
+      ["table", "chart", "documents", "kanban/board"],
     );
     assert.deepEqual([...(board.spec.fieldRefs.get("groupBy")?.types ?? [])], ["select"]);
   });

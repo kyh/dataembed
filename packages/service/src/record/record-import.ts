@@ -417,7 +417,13 @@ export const importRecords = (workspace: WorkspaceContext, input: ImportRecordsI
         ? [{ body: { kind: "records_imported", ...counts }, recordId: null }]
         : [];
 
-    const logged = await logActivity(workspace, opened.object, [...edits, ...batch]);
+    const inserted = written.inserted.flatMap((row) =>
+      row.id === null
+        ? []
+        : [{ body: { changes: [], kind: "record_created" as const }, recordId: row.id }],
+    );
+
+    const logged = await logActivity(workspace, opened.object, [...edits, ...batch], inserted);
     const activityIds = logged.slice(0, edits.length);
 
     return { ...counts, activityIds, dryRun: false } satisfies ImportResult;

@@ -29,7 +29,7 @@ import type {
   SourceCondition,
 } from "./source";
 import type { Transaction } from "./transaction";
-import { runTransaction } from "./transaction";
+import { postgresDriver, runTransaction } from "./transaction";
 import { bindColumn } from "./type-map";
 
 const schema = `ds_it_${randomBytes(4).toString("hex")}`;
@@ -405,7 +405,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
           forget: () => {
             void evictSourcePool(settings.cacheKey);
           },
-          pool: () => getSourcePool(settings),
+          driver: async () => postgresDriver(await getSourcePool(settings)),
         },
         { accessMode: settings.accessMode, statementTimeoutMs: settings.statementTimeoutMs },
       );
@@ -1784,8 +1784,10 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       await assert.rejects(readOnly.writer.delete(deals, ["1"]), hasCode("read_only"));
       const sql = await getSourcePool(connection());
       await assert.rejects(
-        runTransaction(sql, { accessMode: "read_only", statementTimeoutMs: 5000 }, (tx) =>
-          tx.execute({ params: [], text: `DELETE FROM ${S}.deals WHERE id = 1` }),
+        runTransaction(
+          postgresDriver(sql),
+          { accessMode: "read_only", statementTimeoutMs: 5000 },
+          (tx) => tx.execute({ params: [], text: `DELETE FROM ${S}.deals WHERE id = 1` }),
         ),
         hasCode("read_only"),
       );

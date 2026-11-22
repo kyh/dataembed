@@ -1,5 +1,6 @@
 import { call } from "@orpc/server";
 import { presentFieldRefs } from "@repo/contract/field/field-ref";
+import { isSqlCondition } from "@repo/contract/filter/sql-condition";
 import { keyOf } from "@repo/contract/layer/layers";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
@@ -31,11 +32,15 @@ const presentViewConfig = (config: ViewConfig, slugs: ReadonlyMap<string, string
   return toJson({
     columns: config.columns.map((column) => ({ ...column, field: slug(column.field) })),
     filter: {
-      conditions: config.filter.conditions.map((condition) => ({
-        field: slug(condition.field),
-        operator: condition.operator,
-        value: condition.value,
-      })),
+      conditions: config.filter.conditions.map((condition) =>
+        isSqlCondition(condition)
+          ? condition
+          : {
+              field: slug(condition.field),
+              operator: condition.operator,
+              value: condition.value,
+            },
+      ),
       join: config.filter.join,
     },
     rowHeight: config.rowHeight,

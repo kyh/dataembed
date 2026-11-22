@@ -5,6 +5,8 @@ import {
 import type { JsonObject } from "@repo/contract/value/value-schema";
 
 import { scheduleBackground } from "../background";
+import { createBridgedSource } from "../bridge/bridged-source";
+import { bridgeFor, bridgeRoute } from "../bridge/bridges";
 import { toClientError } from "../errors";
 import {
   createSourceHandle,
@@ -29,7 +31,21 @@ const poolOf = (row: DataSourceRow) =>
 
 const cacheKeyOf = (row: DataSourceRow) => `${row.id}:${row.connectionVersion}`;
 
+/** A local source signs in on its bridge's computer, so the server holds no password for it. */
 export const openSource = async (row: DataSourceRow) => {
+  const settings = connectionOfStored(row.connection);
+
+  if (row.bridgeId !== null) {
+    const bridge = bridgeRoute(await bridgeFor(row.workspaceId, row.bridgeId), {
+      host: settings.host,
+      id: row.id,
+      name: row.name,
+      port: settings.port,
+    });
+
+    return createBridgedSource(bridge, settings, row.accessMode);
+  }
+
   let credentials: JsonObject;
 
   try {
@@ -41,7 +57,7 @@ export const openSource = async (row: DataSourceRow) => {
   const { password = "" } = postgresCredentials.partial().parse(credentials);
 
   return createSourceHandle(
-    sourceConnectionOf(connectionOfStored(row.connection), password, {
+    sourceConnectionOf(settings, password, {
       ...poolOf(row),
       accessMode: row.accessMode,
       cacheKey: cacheKeyOf(row),

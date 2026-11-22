@@ -1,9 +1,9 @@
 "use client";
 
-import { createContext, use, useMemo, useState } from "react";
+import { createContext, use, useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
-import { useIsDesktop } from "@/hooks/use-is-desktop";
+import { isDesktopNow, useIsDesktop } from "@/hooks/use-is-desktop";
 
 import { SIDE_PANEL_COOKIE } from "./side-panel-cookie";
 
@@ -26,6 +26,10 @@ const saveDocked = async (docked: boolean) => {
 };
 
 export interface SidePanelState {
+  /** Opens whichever the screen shows with `message` for the copilot; stable across renders. */
+  ask: (message: string) => void;
+  /** The last ask's message, until the panel closes; `asks` counts them, to mount the dock afresh. */
+  asked: { asks: number; message: string | null };
   isDesktop: boolean;
   /** Docked beside the page, from `md`. Kept across loads. */
   open: boolean;
@@ -56,23 +60,56 @@ export const SidePanelProvider = ({
   const isDesktop = useIsDesktop();
   const [docked, setDocked] = useState(defaultOpen);
   const [openMobile, setOpenMobile] = useState(false);
+  const [asked, setAsked] = useState<SidePanelState["asked"]>({ asks: 0, message: null });
+
+  const ask = useCallback((message: string) => {
+    setAsked((before) => ({ asks: before.asks + 1, message }));
+
+    if (isDesktopNow()) {
+      setDocked(true);
+      void saveDocked(true);
+    } else {
+      setOpenMobile(true);
+    }
+  }, []);
 
   const sidePanel = useMemo(() => {
+    const dropAsked = (open: boolean) => {
+      if (!open) {
+        setAsked((before) => ({ ...before, message: null }));
+      }
+    };
+
     const setOpen = (next: boolean) => {
       setDocked(next);
+      dropAsked(next);
       void saveDocked(next);
+    };
+
+    const setSheetOpen = (next: boolean) => {
+      setOpenMobile(next);
+      dropAsked(next);
     };
 
     const toggle = () => {
       if (isDesktop) {
         setOpen(!docked);
       } else {
-        setOpenMobile(!openMobile);
+        setSheetOpen(!openMobile);
       }
     };
 
-    return { isDesktop, open: docked, openMobile, setOpen, setOpenMobile, toggle };
-  }, [isDesktop, docked, openMobile]);
+    return {
+      ask,
+      asked,
+      isDesktop,
+      open: docked,
+      openMobile,
+      setOpen,
+      setOpenMobile: setSheetOpen,
+      toggle,
+    } satisfies SidePanelState;
+  }, [ask, asked, isDesktop, docked, openMobile]);
 
   return <SidePanelContext value={sidePanel}>{children}</SidePanelContext>;
 };

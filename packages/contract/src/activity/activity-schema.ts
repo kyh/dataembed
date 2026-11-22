@@ -23,11 +23,16 @@ export const ACTIVITY_KINDS = [
   "view_created",
   "view_updated",
   "view_deleted",
+  "view_published",
+  "view_unpublished",
   "schema_changed",
   "records_imported",
+  "records_seeded",
+  "records_unseeded",
   "plugin_deleted",
   "field_updated",
   "object_updated",
+  "sql_executed",
 ] as const;
 
 const activityKindSchema = z.enum(ACTIVITY_KINDS);
@@ -113,7 +118,8 @@ const deletedViewSchema = z.object({
 
 /**
  * A view delete keeps the view and its layers, so its undo brings both back. An import batch
- * keeps no values, so it is never undone. A Just-me entry (`audience: "me"`) shows only to its owner.
+ * keeps no values, so it is never undone; a seed keeps its records' ids, so its undo deletes them. A
+ * Just-me entry (`audience: "me"`) shows only to its owner.
  */
 export const activityBodySchema = z.discriminatedUnion("kind", [
   ...recordActivityBodySchema.options,
@@ -154,6 +160,24 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     updated: z.number().int(),
   }),
   z.object({
+    kind: z.literal("view_published"),
+    linkId: z.uuid(),
+    name: z.string(),
+    viewId: z.uuid(),
+  }),
+  z.object({
+    kind: z.literal("view_unpublished"),
+    linkId: z.uuid(),
+    name: z.string(),
+    viewId: z.uuid(),
+  }),
+  z.object({
+    count: z.number().int(),
+    kind: z.literal("records_seeded"),
+    recordIds: z.array(z.string()),
+  }),
+  z.object({ count: z.number().int(), kind: z.literal("records_unseeded") }),
+  z.object({
     audience: audienceSchema,
     kind: z.literal("plugin_deleted"),
     name: z.string(),
@@ -171,6 +195,14 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     before: objectSnapshotSchema,
     kind: z.literal("object_updated"),
     name: z.string(),
+  }),
+  z.object({
+    dataSource: z.object({ id: z.string(), name: z.string() }),
+    kind: z.literal("sql_executed"),
+    sql: z.string(),
+    statements: z
+      .array(z.object({ command: z.string(), rowCount: z.number().int().nullable() }))
+      .min(1),
   }),
 ]);
 
@@ -212,6 +244,8 @@ export type ConfigActivityBody = Extract<
       | "object_updated"
       | "view_created"
       | "view_deleted"
+      | "view_published"
+      | "view_unpublished"
       | "view_updated";
   }
 >;

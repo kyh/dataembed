@@ -12,7 +12,7 @@ import type { ViewHeaderProps as ViewTypeHeaderProps } from "@repo/plugin-sdk/co
 import { Button, buttonVariants } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
-import { KeyRoundIcon, LockIcon, PlusIcon, UploadIcon } from "lucide-react";
+import { DicesIcon, KeyRoundIcon, LockIcon, PlusIcon, UploadIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -55,6 +55,7 @@ const ReadOnlyBadge = ({ object }: { object: CrmObject }) => {
       }
 
       case "no_key":
+      case "read_scope":
       case "relation_read_only": {
         return null;
       }
@@ -106,6 +107,8 @@ export interface ViewHeaderProps extends ViewTypeHeaderProps {
   /** Opens the CSV import; null when records can't be added to the object's table. */
   onImport: (() => void) | null;
   onRunAction: (action: PluginActionSummary) => void;
+  /** Opens Seed test records; null when the viewer may not, or records can't be added. */
+  onSeed: (() => void) | null;
   /** The row of the object's views under the header. */
   switcher: ReactNode;
 }
@@ -121,6 +124,7 @@ export const ViewHeader = ({
   objectActions,
   onImport,
   onRunAction,
+  onSeed,
   switcher,
 }: ViewHeaderProps) => (
   <>
@@ -155,6 +159,12 @@ export const ViewHeader = ({
             <Button variant="outline" size="sm" onClick={onImport}>
               <UploadIcon />
               <span className="max-sm:sr-only">Import</span>
+            </Button>
+          ) : null}
+          {onSeed ? (
+            <Button variant="outline" size="sm" onClick={onSeed}>
+              <DicesIcon />
+              <span className="max-sm:sr-only">Seed</span>
             </Button>
           ) : null}
           {add ? (

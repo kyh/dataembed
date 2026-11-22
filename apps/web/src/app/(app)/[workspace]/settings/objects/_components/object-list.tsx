@@ -2,12 +2,16 @@
 
 import { canChangeSchema } from "@repo/contract/data-source/data-source-schema";
 import { formatCount } from "@repo/contract/text";
-import { objectSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
+import {
+  objectSettingsHref,
+  schemaHref,
+  settingsHref,
+} from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
-import { Button } from "@repo/ui/components/button";
+import { Button, buttonVariants } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
-import { ChevronRightIcon, DatabaseIcon, PlusIcon } from "lucide-react";
+import { ChevronRightIcon, DatabaseIcon, PlusIcon, WorkflowIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -48,12 +52,23 @@ export const ObjectList = () => {
       title="Objects"
       description="Every table of your connected databases, in the order the sidebar and home show them. A sync of a data source adds the tables made since."
       actions={
-        mayCreateTable && schemaSources.length > 0 ? (
-          <Button size="sm" onClick={() => setCreatingTable(true)}>
-            <PlusIcon />
-            New table
-          </Button>
-        ) : null
+        <>
+          {list.length > 0 ? (
+            <Link
+              href={schemaHref(workspace)}
+              className={buttonVariants({ size: "sm", variant: "outline" })}
+            >
+              <WorkflowIcon />
+              Schema diagram
+            </Link>
+          ) : null}
+          {mayCreateTable && schemaSources.length > 0 ? (
+            <Button size="sm" onClick={() => setCreatingTable(true)}>
+              <PlusIcon />
+              New table
+            </Button>
+          ) : null}
+        </>
       }
     >
       {list.length > 0 ? (

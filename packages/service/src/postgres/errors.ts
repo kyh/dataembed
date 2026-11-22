@@ -33,6 +33,8 @@ interface IdConflict {
 }
 
 interface DataSourceErrorDetails {
+  /** The local source whose computer asked for its password; null for details not saved yet. */
+  askingSourceId?: string | null;
   cause?: Error;
   column?: string | null;
   conflict?: IdConflict | null;
@@ -44,6 +46,7 @@ export class DataSourceError extends Error {
   readonly column: string | null;
   readonly conflict: IdConflict | null;
   readonly missingRecordId: string | null;
+  readonly askingSourceId: string | null;
 
   constructor(failure: DataSourceFailure, message: string, details: DataSourceErrorDetails = {}) {
     super(message, details.cause ? { cause: details.cause } : undefined);
@@ -52,6 +55,7 @@ export class DataSourceError extends Error {
     this.column = details.column ?? null;
     this.conflict = details.conflict ?? null;
     this.missingRecordId = details.missingRecordId ?? null;
+    this.askingSourceId = details.askingSourceId ?? null;
   }
 
   get code() {
@@ -69,6 +73,9 @@ export const CONNECTION_ERROR_MESSAGES: Record<ConnectionErrorKind, string> = {
   auth: "Authentication failed. Check the user name and password.",
   blocked_host:
     "This host resolves to a private or reserved network address, which data sources may not use.",
+  bridge_offline: "Its bridge is offline. Start it on its computer.",
+  needs_password:
+    "Its computer has no password for this database: enter it, and it's kept on that computer alone.",
   database_not_found: "The database does not exist on this server.",
   permission:
     "This user isn't allowed to connect to this database: grant it CONNECT on the database.",
@@ -84,6 +91,12 @@ export const connectionError = (
   message = CONNECTION_ERROR_MESSAGES[kind],
   cause?: Error,
 ) => new DataSourceError({ code: "connection", connectionKind: kind }, message, { cause });
+
+/** A local source's computer asked for its password, which a person gives it (`setPassword`). */
+export const passwordAsked = (message: string, sourceId: string | null) =>
+  new DataSourceError({ code: "connection", connectionKind: "needs_password" }, message, {
+    askingSourceId: sourceId,
+  });
 
 export const lostCommitError = (kind: ConnectionErrorKind, cause?: Error) =>
   new DataSourceError(

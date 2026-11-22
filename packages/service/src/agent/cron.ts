@@ -3,6 +3,7 @@ import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
 
 import { pruneApprovals } from "../approval/approval-state";
+import { releaseClaims, sweepAutomations } from "../automation/automation-runs";
 import { serveCron } from "../cron";
 import { env } from "../env";
 import { pruneThreadEvents } from "../thread/thread-archive";
@@ -22,6 +23,7 @@ export const STRANDED_START_MS = 10 * 60_000;
 export const JOB_SILENT_MS = 30 * 60_000;
 
 interface AgentCronSummary {
+  automationRuns: number;
   failed: number;
   pruned: number;
   prunedApprovals: number;
@@ -72,6 +74,8 @@ const retireStrandedStarts = async (sweep: Sweep) => {
       ),
     )
     .returning({ id: agentSessions.id });
+
+  await releaseClaims(sessionsOf(sweep));
 
   return rows.length;
 };
@@ -144,10 +148,11 @@ export const runAgentCron = async (
   const sweep = { now, workspaceId };
   const retiring = retireStrandedStarts(sweep);
 
-  const [retired, prunedApprovals, pruned, swept] = await Promise.all([
+  const [retired, prunedApprovals, pruned, automationRuns, swept] = await Promise.all([
     retiring,
     pruneApprovals(now, workspaceId),
     pruneThreadEvents(now, workspaceId),
+    retiring.then(() => sweepAutomations(runtime, now, workspaceId)),
     runtime === null
       ? null
       : Promise.all([
@@ -159,6 +164,7 @@ export const runAgentCron = async (
 
   if (swept === null) {
     return {
+      automationRuns,
       failed: 0,
       pruned,
       prunedApprovals,
@@ -172,6 +178,7 @@ export const runAgentCron = async (
   const [purged, released, reconciled] = swept;
 
   return {
+    automationRuns,
     failed: purged.failed + released.failed + reconciled.failed,
     pruned,
     prunedApprovals,

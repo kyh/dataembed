@@ -215,6 +215,7 @@ export const SUBJECT_KEYS = [
   "object",
   "field",
   "view",
+  "query",
   "label",
   "labelPlural",
   "dataSource",
@@ -228,6 +229,10 @@ export const SUBJECT_KEYS = [
   "enabled",
   "recordId",
   "jobId",
+  "automationId",
+  "viewLinkId",
+  "mcpServer",
+  "bridge",
 ] as const;
 
 const COUNTED_KEYS = {
