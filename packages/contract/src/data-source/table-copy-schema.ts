@@ -16,9 +16,7 @@ export const STORED_TABLE_COPY_STATES = ["running", "succeeded", "failed"] as co
 
 const tableCopyStateSchema = z.enum([...STORED_TABLE_COPY_STATES, "interrupted"]);
 
-export type TableCopyState = z.infer<typeof tableCopyStateSchema>;
-
-export const MAX_COPIED_TABLES = 100;
+const MAX_COPIED_TABLES = 100;
 
 const copySelectionSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -62,8 +60,6 @@ export const plannedCopySchema = z.object({
     }),
   ),
 });
-
-export type PlannedCopy = z.infer<typeof plannedCopySchema>;
 
 export const tableCopySchema = z.object({
   error: z.string().nullable(),

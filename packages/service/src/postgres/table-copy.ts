@@ -324,10 +324,8 @@ const foreignKey = (constraint: SourceConstraintRow, target: CopyTable) => {
   return `FOREIGN KEY (${constraint.columns.map(quoteIdent).join(", ")}) REFERENCES ${qualifiedName(target.schema, target.table)} (${constraint.ref_columns.map(quoteIdent).join(", ")})${match} ON UPDATE ${actionOf(constraint.on_update)} ON DELETE ${actionOf(constraint.on_delete)}${deferrable}`;
 };
 
-export interface CopyStatements {
-  /** Enums, drops and tables, in order, before any row. */
+interface CopyStatements {
   before: string[];
-  /** Keys, checks, indexes, then the foreign keys among the copied tables, then identities caught up. */
   after: string[];
   skippedForeignKeys: string[][];
 }

@@ -27,13 +27,13 @@ export const ALTER_COLUMN_TYPES = [
   "inet",
 ] as const;
 
-export const alterColumnTypeSchema = z.enum(ALTER_COLUMN_TYPES);
+const alterColumnTypeSchema = z.enum(ALTER_COLUMN_TYPES);
 
 export type AlterColumnType = z.infer<typeof alterColumnTypeSchema>;
 
 export const INDEX_METHODS = ["btree", "hash", "gin", "gist", "brin", "spgist"] as const;
 
-export const indexMethodSchema = z.enum(INDEX_METHODS);
+const indexMethodSchema = z.enum(INDEX_METHODS);
 
 export type IndexMethod = z.infer<typeof indexMethodSchema>;
 
@@ -49,7 +49,7 @@ const referentialActionSchema = z.enum(REFERENTIAL_ACTIONS);
 
 export type ReferentialAction = z.infer<typeof referentialActionSchema>;
 
-export const MAX_EXPRESSION_LENGTH = 2000;
+const MAX_EXPRESSION_LENGTH = 2000;
 
 const MAX_INDEX_COLUMNS = 32;
 
@@ -59,12 +59,11 @@ const columnRef = existingNameSchema.describe("A column of the table, by its nam
 
 const columnsSchema = z.array(columnRef).min(1).max(MAX_INDEX_COLUMNS);
 
-/** Raw SQL, checked for one expression: no `;`, no comment, its parentheses balanced. */
-export const sqlExpressionSchema = z.string().trim().min(1).max(MAX_EXPRESSION_LENGTH);
+const sqlExpressionSchema = z.string().trim().min(1).max(MAX_EXPRESSION_LENGTH);
 
 const newName = sqlNameSchema.optional().describe("Default: from the table and columns");
 
-export const schemaAlterOpSchema = z.discriminatedUnion("op", [
+const schemaAlterOpSchema = z.discriminatedUnion("op", [
   z.object({ column: columnRef, op: z.literal("dropColumn") }),
   z.object({ column: columnRef, op: z.literal("renameColumn"), to: columnNameSchema }),
   z.object({
@@ -125,7 +124,7 @@ export const schemaAlterOpSchema = z.discriminatedUnion("op", [
 
 export type SchemaAlterOp = z.infer<typeof schemaAlterOpSchema>;
 
-export const MAX_ALTER_OPS = 20;
+const MAX_ALTER_OPS = 20;
 
 export const schemaAlterInput = z.object({
   object: objectRefSchema.describe("The object whose table changes"),
@@ -142,8 +141,6 @@ export const schemaAlterResultSchema = z.object({
   object: crmObjectSchema,
   statements: z.array(z.string()),
 });
-
-export type SchemaAlterResult = z.infer<typeof schemaAlterResultSchema>;
 
 const NO_SEMICOLON = /;/u;
 const COMMENT = /--|\/\*/u;
