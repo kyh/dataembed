@@ -42,7 +42,9 @@ export const createApiKeyInput = z.object({
     .min(1)
     .max(365)
     .optional()
-    .describe("Days until the key stops working; omit for a key that never expires"),
+    .describe(
+      "Days until the key expires; omit for none (an issuing API key may impose an earlier expiry)",
+    ),
   name: z.string().trim().min(1).max(80).describe("Shown on every change the key makes"),
   scope: scopeSchema
     .default(DEFAULT_KEY_SCOPE)

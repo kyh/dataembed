@@ -156,7 +156,7 @@ export const searchRecordsInput = z.object({
     .max(200)
     .default("")
     .describe(
-      "Text to find in records' labels (in the text fields of an object without a label field); empty gives the first records",
+      "Text to find in records' labels (in text and select fields of an object without a label field); empty gives the first records",
     ),
 });
 

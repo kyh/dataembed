@@ -36,7 +36,7 @@ export const importRecordsInput = z.object({
     .min(1)
     .max(MAX_IMPORT_ROWS)
     .describe(
-      "The records to import, each its values; match decides which update an existing record",
+      "The records to import, each with its values; match finds existing records, onConflict decides what to do",
     ),
 });
 
