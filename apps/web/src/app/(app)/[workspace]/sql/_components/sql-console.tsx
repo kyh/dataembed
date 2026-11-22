@@ -107,7 +107,12 @@ const SqlErrorNotice = ({
 
 const statementCount = (count: number) => (count > 1 ? ` · ${pluralize(count, "statement")}` : "");
 
-const AnswerSummary = ({ answer, run }: { answer: SqlAnswer; run: SqlRun & { phase: "done" } }) => (
+type SettledRun = Extract<SqlRun, { phase: "done" | "failed" | "stopped" }>;
+
+const settledOf = (run: SqlRun) =>
+  run.phase === "done" || run.phase === "failed" || run.phase === "stopped" ? run : null;
+
+const AnswerSummary = ({ answer, run }: { answer: SqlAnswer; run: SettledRun }) => (
   <p className="text-xs text-muted-foreground">
     {pluralize(answer.result.rows.length, "row")} in {formatCount(answer.result.durationMs)} ms ·{" "}
     {run.target.source.name}
@@ -170,9 +175,13 @@ const RunStatus = ({
 const answerLabel = (answer: SqlAnswer, index: number) =>
   `${formatCount(index + 1)}: ${answer.statement.sql.split("\n", 1)[0] ?? ""}`;
 
-const DoneResults = ({ run }: { run: SqlRun & { phase: "done" } }) => {
-  const [picked, setPicked] = useState(run.answers.length - 1);
-  const answer = run.answers.at(picked) ?? run.answers.at(-1);
+interface PickedTab {
+  onPick: (index: number) => void;
+  picked: number;
+}
+
+const SettledResults = ({ onPick, picked, run }: PickedTab & { run: SettledRun }) => {
+  const answer = run.answers.at(picked);
 
   if (!answer) {
     return null;
@@ -182,7 +191,7 @@ const DoneResults = ({ run }: { run: SqlRun & { phase: "done" } }) => {
     <>
       <div className="flex shrink-0 flex-col gap-2 px-4 pb-2">
         {run.answers.length > 1 ? (
-          <Tabs value={picked} onValueChange={(value: number) => setPicked(value)}>
+          <Tabs value={picked} onValueChange={(value: number) => onPick(value)}>
             <TabsList variant="line" className="max-w-full justify-start overflow-x-auto">
               {run.answers.map((each, index) => (
                 <TabsTrigger
@@ -198,33 +207,23 @@ const DoneResults = ({ run }: { run: SqlRun & { phase: "done" } }) => {
         ) : null}
         <AnswerSummary answer={answer} run={run} />
       </div>
-      <SqlResultGrid key={picked} busy={false} result={answer.result} />
+      <SqlResultGrid key={`${run.id}:${picked}`} busy={false} result={answer.result} />
     </>
   );
 };
 
-const RunResult = ({ run }: { run: SqlRun }) => {
-  switch (run.phase) {
-    case "idle":
-    case "failed":
-    case "stopped": {
-      return null;
-    }
-
-    case "running": {
-      const shown = run.answers.at(-1) ?? run.previous?.answers.at(-1);
-
-      return shown ? <SqlResultGrid busy result={shown.result} /> : null;
-    }
-
-    case "done": {
-      return <DoneResults key={run.id} run={run} />;
-    }
-
-    default: {
-      return run satisfies never;
-    }
+const RunResult = ({ onPick, picked, run }: PickedTab & { run: SqlRun }) => {
+  if (run.phase === "idle") {
+    return null;
   }
+
+  if (run.phase === "running") {
+    const shown = run.answers.at(-1) ?? run.previous?.answers.at(-1);
+
+    return shown ? <SqlResultGrid busy result={shown.result} /> : null;
+  }
+
+  return <SettledResults run={run} picked={picked} onPick={onPick} />;
 };
 
 const NoSources = ({ workspace }: { workspace: string }) => (
@@ -261,6 +260,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
   const workspace = useWorkspaceSlug();
   const editor = useRef<SqlEditorHandle>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  const [tab, setTab] = useState<{ index: number; runId: number } | null>(null);
   const [openedId, setOpenedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const source = sources.find((candidate) => candidate.id === picked) ?? sources[0];
@@ -336,7 +336,18 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
     openText(query.sql, query.dataSource);
   };
 
-  const shown = run.phase === "done" ? run.answers.at(-1) : undefined;
+  const settled = settledOf(run);
+
+  const shownIndex =
+    tab !== null && tab.runId === settled?.id ? tab.index : (settled?.answers.length ?? 0) - 1;
+
+  const shown = settled?.answers.at(shownIndex);
+
+  const pick = (index: number) => {
+    if (settled) {
+      setTab({ index, runId: settled.id });
+    }
+  };
 
   return (
     <>
@@ -374,14 +385,14 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
               disabled={shown === undefined || shown.result.rows.length === 0}
               progress={null}
               onExport={(exportFormat) => {
-                if (shown && run.phase === "done") {
+                if (shown && settled) {
                   downloadTable(
                     {
                       columns: shown.result.columns.map((column) => column.name),
                       rows: shown.result.rows,
                     },
                     exportFormat,
-                    `${run.target.source.name} query`,
+                    `${settled.target.source.name} query`,
                   );
                 }
               }}
@@ -429,7 +440,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
           onAsk={askCopilot ? (failed) => askCopilot(copilotPromptOf(failed)) : null}
         />
       </div>
-      <RunResult run={run} />
+      <RunResult run={run} picked={shownIndex} onPick={pick} />
       {saving ? (
         <SaveQueryDialog
           key={opened?.id ?? "new"}
