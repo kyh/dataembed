@@ -7,6 +7,8 @@ import type { ContributionBase } from "./base";
 export type ConnectionFormContribution = ContributionBase;
 
 export interface ConnectionFormProps {
+  /** Closes the form unsaved, as when it hands off to the copilot, which the dialog would cover. */
+  onClose: () => void;
   /** Once the save has refreshed the reads it changed (its mutation's `onSettled`). */
   onSaved: (saved: { created: boolean; dataSource: DataSource }) => void;
   /** The stored source to edit; null to connect a new one. */

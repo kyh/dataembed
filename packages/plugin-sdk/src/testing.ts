@@ -40,6 +40,7 @@ const noOrpc = new Proxy(
 export const fakeHost = (overrides: Partial<PluginHost> = {}) =>
   ({
     applyAgentCalls: () => Promise.resolve(),
+    askCopilot: () => null,
     components: FAKE_COMPONENTS,
     fields: {
       format: (_attribute, value) => plainText(value),

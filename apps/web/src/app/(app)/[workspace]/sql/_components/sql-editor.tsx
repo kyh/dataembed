@@ -9,6 +9,7 @@ import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { useTheme } from "next-themes";
 
 import type { SourceTables } from "@repo/contract/object/object-schema";
+import { SHORTCUTS } from "@/lib/shortcuts";
 
 export interface SqlEditorHandle {
   /** Focuses the editor on the character at `offset` (UTF-16 units), or the end if it's past it. */
@@ -103,7 +104,7 @@ export const SqlEditor = ({
       Prec.highest(
         keymap.of([
           {
-            key: "Mod-Enter",
+            key: SHORTCUTS.runQuery.defaultHotkey.replaceAll("+", "-"),
             run: () => {
               run();
 

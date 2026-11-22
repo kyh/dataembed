@@ -1,3 +1,5 @@
+import { formatForDisplay } from "@tanstack/react-hotkeys";
+
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type { RecordSearchResult } from "@repo/contract/record/record-schema";
@@ -9,10 +11,12 @@ import {
   sqlHref,
   workspacePath,
 } from "@repo/contract/workspace/workspace-paths";
+import { SHORTCUTS } from "@/lib/shortcuts";
 
 export type CommandRun =
   | { href: `/${string}`; kind: "navigate" }
-  | { action: PluginActionInfo; kind: "runAction" };
+  | { action: PluginActionInfo; kind: "runAction" }
+  | { kind: "showShortcuts" };
 
 interface CommandMenuItem {
   /** Muted text after the label: a record's object, "Settings". */
@@ -26,7 +30,7 @@ interface CommandMenuItem {
 }
 
 export interface CommandMenuGroup {
-  heading: "Records" | "Go to" | "Actions";
+  heading: "Records" | "Go to" | "Actions" | "Help";
   items: CommandMenuItem[];
 }
 
@@ -148,10 +152,19 @@ export const buildCommandGroups = ({
       })
     : [];
 
+  const shortcuts: CommandMenuItem = {
+    hint: formatForDisplay(SHORTCUTS.shortcuts.defaultHotkey),
+    icon: "list",
+    id: "shortcuts",
+    label: "Keyboard shortcuts",
+    run: { kind: "showShortcuts" },
+  };
+
   const groups: CommandMenuGroup[] = [
     { heading: "Records", items: records },
     { heading: "Go to", items: goTo },
     { heading: "Actions", items: runnable },
+    { heading: "Help", items: shown(shortcuts, ["hotkeys", "keys"]) ? [shortcuts] : [] },
   ];
 
   return groups.filter((group) => group.items.length > 0);
