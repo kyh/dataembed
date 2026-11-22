@@ -279,8 +279,11 @@ const fieldsOf = (value: AutomationDraft, workspace: string) => ({
   workspace,
 });
 
+const triggerFields = ({ every, fields, kind, object, on }: AutomationDraft) =>
+  JSON.stringify({ every, fields, kind, object, on });
+
 const sameTrigger = (before: AutomationDraft, after: AutomationDraft) =>
-  JSON.stringify(triggerOf(before)) === JSON.stringify(triggerOf(after));
+  triggerFields(before) === triggerFields(after);
 
 const initialDraft = (editing: Automation | undefined, presetObject: string | undefined) =>
   editing === undefined ? { ...NO_AUTOMATION, object: presetObject ?? null } : draftOf(editing);
