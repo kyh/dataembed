@@ -40,7 +40,12 @@ const IRREVERSIBLE_NAMESPACES = new Set(["apiKeys", "connectedApps", "workspace"
 
 const UNDONE_DELETES = new Set(["views.delete", "savedQueries.delete"]);
 
-const SCHEMA_CHANGES = new Set(["schema.change", "schema.alter", "objects.setKey"]);
+const SCHEMA_CHANGES = new Set([
+  "schema.change",
+  "schema.alter",
+  "dataSources.copyTables",
+  "objects.setKey",
+]);
 
 const FOR_ONESELF = [
   "activity.undo",
