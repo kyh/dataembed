@@ -6,6 +6,7 @@ import type { FilterVariant } from "../field/field-schema";
 import { hasLiveColumn } from "../field/field-schema";
 import type { viewCommonConfigSchema, ViewConfig, ViewField, ViewTypeSpec } from "./view-schema";
 import {
+  commonConfigOf,
   createViewInput,
   emptyViewConfig,
   reorderViewsInput,
@@ -262,6 +263,16 @@ describe("view config schemas", () => {
       "sorts",
     ]);
     assert.deepEqual(viewConfigPatchSchema.parse({ options: { table: {} } }), {});
+  });
+
+  it("the common config is every part a view type shares: its options stay behind", () => {
+    const board = { ...emptyViewConfig(), options: { "kanban/board": { groupBy: STAGE } } };
+    assert.deepEqual(commonConfigOf(board), {
+      columns: [],
+      filter: { conditions: [], join: "and" },
+      rowHeight: "short",
+      sorts: [],
+    });
   });
 
   it("a view's output names fields by the id it stores; a new view's config by any ref", () => {

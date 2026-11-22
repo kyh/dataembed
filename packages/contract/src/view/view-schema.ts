@@ -70,6 +70,14 @@ export const viewCommonConfigSchema = viewCommonConfigOf(fieldIdSchema);
 
 export type ViewCommonConfig = z.infer<typeof viewCommonConfigSchema>;
 
+/** A view's config without its view types' options. */
+export const commonConfigOf = ({ columns, filter, rowHeight, sorts }: ViewCommonConfig) => ({
+  columns,
+  filter,
+  rowHeight,
+  sorts,
+});
+
 export const viewConfigSchema = viewCommonConfigSchema.extend({
   options: z
     .record(viewTypeIdSchema, jsonObjectSchema)

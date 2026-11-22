@@ -7,6 +7,7 @@ import { createStore, useSelector } from "@tanstack/react-store";
 import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { View, ViewCommonConfig, ViewConfig } from "@repo/contract/view/view-schema";
+import { commonConfigOf } from "@repo/contract/view/view-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugin-host/registry";
@@ -14,7 +15,6 @@ import { appRegistry } from "@/plugin-host/registry";
 import {
   changesOptions,
   commonConfigChanges,
-  commonConfigOf,
   optionChanges,
   sanitizeDraft,
   savableConfig,

@@ -4,7 +4,11 @@ import type {
   ViewCommonConfig,
   ViewConfig,
 } from "@repo/contract/view/view-schema";
-import { sanitizeViewConfig, viewCommonConfigSchema } from "@repo/contract/view/view-schema";
+import {
+  commonConfigOf,
+  sanitizeViewConfig,
+  viewCommonConfigSchema,
+} from "@repo/contract/view/view-schema";
 import { activeFilterGroup } from "@repo/contract/filter/filter-schema";
 import { sameJson } from "@repo/contract/value/value-text";
 import { changedEntries } from "@repo/contract/layer/layers";
@@ -30,13 +34,6 @@ export const sanitizeDraft = (
 export const savableConfig = (config: ViewConfig) => ({
   ...config,
   filter: activeFilterGroup(config.filter),
-});
-
-export const commonConfigOf = ({ columns, filter, rowHeight, sorts }: ViewCommonConfig) => ({
-  columns,
-  filter,
-  rowHeight,
-  sorts,
 });
 
 /** What Duplicate starts from: the common parts a view would store. */

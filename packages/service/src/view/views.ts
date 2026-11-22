@@ -24,6 +24,7 @@ import type {
   ViewTypeState,
 } from "@repo/contract/view/view-schema";
 import {
+  commonConfigOf,
   emptyViewConfig,
   sanitizeViewConfig,
   viewCommonConfigSchema,
@@ -108,13 +109,6 @@ const sanitized = (config: ViewConfig, fields: readonly FieldRow[]) => {
 
   return { ...kept, filter: activeFilterGroup(kept.filter) };
 };
-
-const commonConfigOf = ({ columns, filter, rowHeight, sorts }: ViewConfig) => ({
-  columns,
-  filter,
-  rowHeight,
-  sorts,
-});
 
 const withFieldIds = (
   object: Pick<ObjectRow, "labelPlural">,
