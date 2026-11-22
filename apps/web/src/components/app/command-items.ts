@@ -5,6 +5,7 @@ import type { SettingsSectionLink } from "@repo/contract/workspace/workspace-pat
 import {
   objectHref,
   recordHref,
+  schemaHref,
   settingsHref,
   sqlHref,
   workspacePath,
@@ -107,6 +108,14 @@ export const buildCommandGroups = ({
     run: { href: sqlHref(slug), kind: "navigate" },
   };
 
+  const schema: CommandMenuItem = {
+    hint: null,
+    icon: "workflow",
+    id: "schema",
+    label: "Schema diagram",
+    run: { href: schemaHref(slug), kind: "navigate" },
+  };
+
   const goTo: CommandMenuItem[] = [
     ...(shown(home) ? [home] : []),
     ...objects.flatMap((object) => {
@@ -121,6 +130,7 @@ export const buildCommandGroups = ({
       return shown(item, [object.labelSingular, object.slug]) ? [item] : [];
     }),
     ...(mayQuery && shown(sqlConsole, ["query"]) ? [sqlConsole] : []),
+    ...(shown(schema, ["erd", "relations", "tables", "foreign keys"]) ? [schema] : []),
     ...settings.flatMap((section) => {
       const item: CommandMenuItem = {
         hint: "Settings",

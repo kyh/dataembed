@@ -74,6 +74,7 @@ export const ICON_NAMES = [
   "square-terminal",
   "type",
   "wand-sparkles",
+  "workflow",
 ] as const satisfies readonly LucideIconName[];
 
 export const iconNameSchema = z.enum(ICON_NAMES);
