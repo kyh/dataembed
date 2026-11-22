@@ -198,10 +198,10 @@ starts).
 An entry is a kind and its payload (`@repo/contract/activity/activity-schema.ts`): record
 created, updated, deleted, comment; `layer_updated`; view created, updated, deleted;
 `schema_changed`; `records_imported`; `plugin_deleted`; `attribute_updated`, `object_updated`
-(the settings fields that changed, `crm/config-changes.ts`). Config writes log in their own
-transaction, record writes after commit. A Just-me change is shown only to its person. Admin
-settings (a plugin's enablement and settings, a data source's name and schemas) and an object's
-key aren't logged.
+(each setting that changed, before and after, `crm/config-changes.ts`). Config writes log in
+their own transaction, record writes after commit. A Just-me change is shown only to its person.
+Admin settings (a plugin's enablement and settings, a data source's name and schemas) and an
+object's key aren't logged.
 
 In `activity/activity.ts`, `verdictOf` alone gives an entry its undo state, for the list and the undo
 alike: `undoable`, `undone` (by whom) or `refused` (with a code). `activity.undo` writes an
