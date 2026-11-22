@@ -57,6 +57,24 @@ describe("AI usage", { skip: dbSuiteSkip }, () => {
     assert.equal(nextMonth.totalCents, 0);
   });
 
+  test("the total is the sum of the features as shown", async () => {
+    const own = await createTestWorkspace("Ana");
+
+    try {
+      await db.insert(aiSpend).values([
+        { cents: 0.6, feature: "sql_complete", organizationId: own.organizationId },
+        { cents: 0.6, feature: "sql_fix", organizationId: own.organizationId },
+      ]);
+
+      const usage = await aiUsage(own.workspace);
+      const shown = usage.byFeature.reduce((total, { costCents }) => total + costCents, 0);
+
+      assert.deepEqual([usage.totalCents, shown], [2, 2]);
+    } finally {
+      await own.remove();
+    }
+  });
+
   test("a one-shot call is a use of its own, in fractions of a cent, and only it goes without a session", async () => {
     const { organizationId } = fixture;
     await db.insert(aiSpend).values([

@@ -35,7 +35,7 @@ export const aiUsage = async (workspace: WorkspaceContext, now = new Date()) => 
     };
   });
 
-  const totalCents = Math.round(rows.reduce((total, row) => total + Number(row.costCents ?? 0), 0));
+  const totalCents = byFeature.reduce((total, { costCents }) => total + costCents, 0);
 
   return { byFeature, from: from.toISOString(), totalCents } satisfies AiUsage;
 };
