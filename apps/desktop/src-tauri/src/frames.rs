@@ -66,6 +66,7 @@ impl fmt::Display for FrameError {
 impl std::error::Error for FrameError {}
 
 impl Frame {
+    #[cfg(test)]
     pub fn open(tunnel: TunnelId, seq: u32) -> Self {
         Self {
             tunnel,

@@ -7,6 +7,7 @@ import {
   bridgeSchema,
   pairedBridgeSchema,
 } from "@repo/contract/bridge/bridge-schema";
+import { BRIDGE_PROTOCOL, BRIDGE_PROTOCOL_HEADER } from "@repo/contract/bridge/bridge-protocol";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { emailDeliverySchema } from "@repo/contract/email-delivery";
 import { writeRefusalSchema } from "@repo/contract/object/object-schema";
@@ -1287,9 +1288,15 @@ const manageKeys = async (leg: McpLeg) => {
   assert.deepEqual(await listed(), ["K_issuer", "revoked"], "as the list says");
 };
 
-const bridgeStatus = async (origin: string, token: string) => {
+const SPEAKS_TODAY = { [BRIDGE_PROTOCOL_HEADER]: String(BRIDGE_PROTOCOL) };
+
+const bridgeStatus = async (
+  origin: string,
+  token: string,
+  headers: Record<string, string> = SPEAKS_TODAY,
+) => {
   const response = await e2eFetch(`${origin}/api/bridge/status`, {
-    headers: { authorization: `Bearer ${token}` },
+    headers: { ...headers, authorization: `Bearer ${token}` },
   });
 
   return response.status;
@@ -1309,7 +1316,7 @@ const manageBridges = async (leg: McpLeg) => {
 
   const claimed = await e2eFetch(`${leg.origin}/api/bridge/pair`, {
     body: JSON.stringify({ code: made.pairing.code }),
-    headers: { "content-type": "application/json" },
+    headers: { ...SPEAKS_TODAY, "content-type": "application/json" },
     method: "POST",
   });
 
@@ -1326,6 +1333,8 @@ const manageBridges = async (leg: McpLeg) => {
     { lastSeenAt: null, state: "offline" },
     "paired, never polled",
   );
+
+  assert.equal(await bridgeStatus(leg.origin, token, {}), 426, "an older bridge is told to update");
 
   await callApproved(approver, owner, "bridges_pair", { bridge: "E2E laptop" });
   assert.equal(await bridgeStatus(leg.origin, token), 401, "a new code ends the old credential");

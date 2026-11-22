@@ -16,6 +16,7 @@ const rowOf = (overrides: Partial<BridgeRow> = {}) =>
     nameKey: "kim's laptop",
     onlineUntil: null,
     organizationId: "00000000-0000-4000-8000-0000000000a1",
+    outdatedAt: null,
     ownerMemberId: "member-1",
     pairedAt: at(-600),
     pairingCodeHash: null,
@@ -45,6 +46,21 @@ describe("a bridge's status", () => {
     assert.deepEqual(bridgeStatusOf(rowOf(), true, NOW), { lastSeenAt: null, state: "offline" });
   });
 
+  test("out of date once an old bridge polls, until one that speaks today's protocol does", () => {
+    assert.deepEqual(bridgeStatusOf(rowOf({ lastSeenAt: at(-5), outdatedAt: at(-5) }), true, NOW), {
+      lastSeenAt: at(-5).toISOString(),
+      state: "outdated",
+    });
+    assert.equal(
+      bridgeStatusOf(
+        rowOf({ lastSeenAt: at(-5), onlineUntil: at(30), outdatedAt: null }),
+        true,
+        NOW,
+      ).state,
+      "online",
+    );
+  });
+
   test("a code waits until it expires; revoked and a departed owner come first", () => {
     const pairing = rowOf({ pairingCodeHash: "code", pairingExpiresAt: at(60), tokenHash: null });
     assert.deepEqual(bridgeStatusOf(pairing, true, NOW), {
@@ -63,15 +79,17 @@ describe("a bridge's status", () => {
     });
   });
 
-  test("refuses with a plain sentence naming the source, or not at all while online", () => {
-    assert.equal(bridgeRefusalOf("Warehouse's bridge", { lastSeenAt: "x", state: "online" }), null);
+  test("refuses with a plain sentence naming the source and its computer, or not at all while online", () => {
+    const place = { computer: "Kim's MacBook", source: "Warehouse" };
+    assert.equal(bridgeRefusalOf(place, { lastSeenAt: "x", state: "online" }), null);
     assert.match(
-      bridgeRefusalOf("Warehouse's bridge", { lastSeenAt: null, state: "offline" }) ?? "",
-      /^Warehouse's bridge is offline\./u,
+      bridgeRefusalOf(place, { lastSeenAt: null, state: "offline" }) ?? "",
+      /^Warehouse is on Kim's MacBook, which is offline\./u,
     );
+    assert.match(bridgeRefusalOf(place, { at: "x", state: "revoked" }) ?? "", /was revoked/u);
     assert.match(
-      bridgeRefusalOf("Warehouse's bridge", { at: "x", state: "revoked" }) ?? "",
-      /was revoked/u,
+      bridgeRefusalOf(place, { lastSeenAt: "x", state: "outdated" }) ?? "",
+      /bridge is out of date: update it/u,
     );
   });
 });

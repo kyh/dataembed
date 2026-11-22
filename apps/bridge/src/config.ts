@@ -15,7 +15,24 @@ const pairingSchema = z.object({
 
 export type Pairing = z.infer<typeof pairingSchema>;
 
-const storeSchema = z.object({ pairings: z.array(pairingSchema) });
+const savedPasswordSchema = z.object({
+  database: z.string(),
+  host: z.string(),
+  password: z.string(),
+  port: z.number().int(),
+  user: z.string(),
+});
+
+/** A database's password, typed on this computer: the server never holds it. */
+export type SavedPassword = z.infer<typeof savedPasswordSchema>;
+
+const storeSchema = z.object({
+  pairings: z.array(pairingSchema),
+  passwords: z.array(savedPasswordSchema).default([]),
+});
+
+/** Every pairing on this computer, and the passwords its databases sign in with. */
+export type Store = z.infer<typeof storeSchema>;
 
 interface Places {
   env: NodeJS.ProcessEnv;
@@ -52,33 +69,48 @@ export const configPath = ({ env, home, platform }: Places = here) => {
 
 const missingFile = z.object({ code: z.literal("ENOENT") });
 
-export const readPairings = async (file = configPath()) => {
+export const readStore = async (file = configPath()) => {
   let text: string;
 
   try {
     text = await readFile(file, "utf-8");
   } catch (error) {
     if (missingFile.safeParse(error).success) {
-      return [];
+      return { pairings: [], passwords: [] } satisfies Store;
     }
 
     throw error;
   }
 
-  return storeSchema.parse(JSON.parse(text)).pairings;
+  return storeSchema.parse(JSON.parse(text));
 };
 
-export const writePairings = async (pairings: readonly Pairing[], file = configPath()) => {
-  if (pairings.length === 0) {
+/** Gone once it holds nothing. */
+export const writeStore = async (store: Store, file = configPath()) => {
+  if (store.pairings.length === 0 && store.passwords.length === 0) {
     await rm(file, { force: true });
 
     return;
   }
 
   await mkdir(path.dirname(file), { mode: 0o700, recursive: true });
-  await writeFile(file, `${JSON.stringify({ pairings }, null, 2)}\n`, { mode: 0o600 });
+  await writeFile(file, `${JSON.stringify(store, null, 2)}\n`, { mode: 0o600 });
   await chmod(file, 0o600);
 };
+
+const sameLogin = (a: Omit<SavedPassword, "password">, b: Omit<SavedPassword, "password">) =>
+  a.host === b.host && a.port === b.port && a.database === b.database && a.user === b.user;
+
+/** A password saved again replaces the one saved for that login. */
+export const withPassword = (passwords: readonly SavedPassword[], added: SavedPassword) => [
+  ...passwords.filter((saved) => !sameLogin(saved, added)),
+  added,
+];
+
+export const savedPasswordFor = (
+  passwords: readonly SavedPassword[],
+  login: Omit<SavedPassword, "password">,
+) => passwords.find((saved) => sameLogin(saved, login))?.password ?? null;
 
 /** A bridge paired again replaces its earlier pairing. */
 export const withPairing = (pairings: readonly Pairing[], added: Pairing) => [

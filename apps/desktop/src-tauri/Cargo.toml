@@ -13,8 +13,12 @@ name = "dataembed_desktop"
 tauri-build = { version = "2.7", features = [] }
 
 [dependencies]
+bytes = "1"
+fallible-iterator = "0.2"
+postgres-protocol = "0.6"
 reqwest = { version = "0.13", default-features = false, features = ["json"] }
-rustls = { version = "0.23", default-features = false, features = ["ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2.12", features = [] }
@@ -25,7 +29,11 @@ tauri-plugin-opener = "2.7"
 tauri-plugin-single-instance = { version = "2.5", features = ["deep-link"] }
 tauri-plugin-updater = "2.13"
 tauri-plugin-window-state = "2.5"
-tokio = { version = "1", features = ["io-util", "macros", "net", "sync", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"
 
 
 [profile.release]

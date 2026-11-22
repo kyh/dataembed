@@ -36,6 +36,7 @@ import { orpc } from "@/orpc/client";
 
 import { BridgeStatusLine } from "./bridge-state";
 import { DesktopPairButton } from "./desktop-pair-button";
+import { ThisMacSection } from "./this-mac-section";
 
 const WAITING_MS = 2000;
 const WATCHING_MS = 15_000;
@@ -309,8 +310,8 @@ export const BridgesSection = ({ origin }: { origin: string }) => {
         <div>
           <h3 className="text-sm font-semibold">Bridges</h3>
           <p className="text-xs text-muted-foreground">
-            For a database only one computer reaches. It relays the connection byte for byte while
-            its bridge runs.
+            The computers that serve databases only they reach: while a bridge runs, the statements
+            of its databases run there, signed in with the passwords saved on it.
           </p>
         </div>
         <Button type="button" size="sm" variant="outline" onClick={() => setPairingNew(true)}>
@@ -318,10 +319,11 @@ export const BridgesSection = ({ origin }: { origin: string }) => {
           Pair a bridge
         </Button>
       </div>
+      <ThisMacSection bridges={list} />
       {list.length === 0 ? (
         <EmptyNote icon={CableIcon}>
-          No bridges. Pair one on a computer that reaches the database, then connect a data source
-          through it.
+          No computers yet. In the Mac app, Use this Mac; on another computer or a server, pair a
+          bridge and run pnpm bridge there. Then connect a data source on it.
         </EmptyNote>
       ) : (
         <ul className="divide-y rounded-lg border">

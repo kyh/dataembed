@@ -6,7 +6,8 @@ import type {
   PostgresConnection,
 } from "@repo/contract/data-source/postgres-connection";
 
-import type { BridgeRoute } from "../bridge/bridge-socket";
+import type { BridgeRoute } from "../bridge/bridge-session";
+import { createBridgedSource } from "../bridge/bridged-source";
 import { env } from "../env";
 import { validationError } from "./errors";
 import type { HostTrust } from "./connect";
@@ -18,6 +19,7 @@ import type { ExternalConnection } from "./pool-cache";
 import { evictExternalPool, getExternalPool, withSideConnection } from "./pool-cache";
 import { createPostgresReader } from "./reader";
 import { explainSql, runReadOnlySql, runSqlScript } from "./sql-console";
+import { postgresDriver } from "./transaction";
 import { createPostgresWriter } from "./writer";
 
 /** Connections per pool. Small: serverless instances each hold their own pools. */
@@ -34,7 +36,7 @@ export const createExternalSource = (connection: ExternalConnection) => {
       forget: () => {
         void evictExternalPool(connection.cacheKey);
       },
-      pool: () => getExternalPool(connection),
+      driver: async () => postgresDriver(await getExternalPool(connection)),
     },
     {
       accessMode: connection.accessMode,
@@ -44,6 +46,8 @@ export const createExternalSource = (connection: ExternalConnection) => {
 
   return {
     applySchema: (statements) => runSchemaStatements(operations, statements),
+    kind: "direct",
+    read: (work) => operations.read(work),
     reader: createPostgresReader(operations),
     session: (work) => withSideConnection(connection, work),
     sql: (text, sqlOptions) =>
@@ -85,7 +89,7 @@ const assertReadableCa = (ca: string | null) => {
 export const externalConnectionOf = (
   settings: PostgresConnection,
   password: string,
-  rest: Pick<ExternalConnection, "accessMode" | "bridge" | "cacheKey" | "maxConnections" | "trust">,
+  rest: Pick<ExternalConnection, "accessMode" | "cacheKey" | "maxConnections" | "trust">,
 ) => ({
   ...settings,
   ...rest,
@@ -93,7 +97,10 @@ export const externalConnectionOf = (
   statementTimeoutMs: STATEMENT_TIMEOUT_MS,
 });
 
-/** `bridge`: the route through the bridge the details name, resolved in their workspace. */
+/**
+ * `bridge`: the route through the bridge the details name, resolved in their workspace; through
+ * it, the password is the one saved on its computer, never one typed here.
+ */
 export const testConnectionDetails = async (
   input: {
     accessMode: AccessMode;
@@ -103,12 +110,18 @@ export const testConnectionDetails = async (
   bridge: BridgeRoute | null,
 ) => {
   assertReadableCa(input.connection.ca);
+
+  if (bridge !== null) {
+    return await createBridgedSource(bridge, input.connection, input.accessMode).reader.test(
+      input.schemas,
+    );
+  }
+
   const cacheKey = `unsaved:${randomUUID()}`;
 
   const source = createExternalSource(
     externalConnectionOf(input.connection, input.connection.password, {
       accessMode: input.accessMode,
-      bridge,
       cacheKey,
       maxConnections: 1,
       trust: enteredHostTrust(),

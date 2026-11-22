@@ -1,4 +1,10 @@
 import type { Frame } from "@repo/contract/bridge/bridge-frames";
+import type { CopyReport } from "@repo/contract/bridge/bridge-protocol";
+import {
+  BRIDGE_PROTOCOL,
+  BRIDGE_PROTOCOL_HEADER,
+  remoteLoginSchema,
+} from "@repo/contract/bridge/bridge-protocol";
 import { encodeFrames, FRAME_CONTENT_TYPE, frameReader } from "@repo/contract/bridge/bridge-frames";
 import {
   BRIDGE_POLL_HOLD_MS,
@@ -45,8 +51,10 @@ export const appOrigin = (url: string) => {
   return parsed.origin;
 };
 
-const bypassHeader = (bypass: string | null) =>
-  bypass === null ? {} : { "x-vercel-protection-bypass": bypass };
+const headersOf = (bypass: string | null) =>
+  bypass === null
+    ? { [BRIDGE_PROTOCOL_HEADER]: String(BRIDGE_PROTOCOL) }
+    : { [BRIDGE_PROTOCOL_HEADER]: String(BRIDGE_PROTOCOL), "x-vercel-protection-bypass": bypass };
 
 const call = async (
   pairing: Pick<Pairing, "bypass" | "token" | "url">,
@@ -57,7 +65,7 @@ const call = async (
     ...init,
     headers: {
       ...init.headers,
-      ...bypassHeader(pairing.bypass),
+      ...headersOf(pairing.bypass),
       authorization: `Bearer ${pairing.token}`,
     },
   });
@@ -72,7 +80,7 @@ const call = async (
 export const claim = async (url: string, code: string, bypass: string | null) => {
   const response = await fetch(`${url}/api/bridge/pair`, {
     body: JSON.stringify({ code }),
-    headers: { "content-type": "application/json", ...bypassHeader(bypass) },
+    headers: { "content-type": "application/json", ...headersOf(bypass) },
     method: "POST",
     signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
   });
@@ -137,4 +145,16 @@ export const stop = async (pairing: Pairing) => {
 
 export const unpair = async (pairing: Pairing) => {
   await call(pairing, "unpair", { method: "POST", signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
+};
+
+/** A copy's report; a login report answers the copy's other side, held for that copy alone. */
+export const report = async (pairing: Pairing, sent: CopyReport) => {
+  const response = await call(pairing, "copy", {
+    body: JSON.stringify(sent),
+    headers: { "content-type": "application/json" },
+    method: "POST",
+    signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+  });
+
+  return sent.kind === "login" ? remoteLoginSchema.parse(await response.json()) : null;
 };

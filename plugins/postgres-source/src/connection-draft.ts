@@ -20,7 +20,10 @@ import type {
 
 import type { ConnectionFill } from "./connection-string";
 
-/** How the server reaches the database: itself, or through a bridge on a computer that can. */
+/**
+ * Where the database is: in the cloud, which the server reaches itself, or on a computer, whose
+ * bridge runs its statements there and signs in with the password saved on it.
+ */
 export type ConnectionRoute = "bridge" | "direct";
 
 export interface ConnectionDraft {
@@ -86,7 +89,7 @@ const isDraftField = (key: PropertyKey | undefined): key is keyof ConnectionDraf
 export const DRAFT_FIELDS = Object.keys(EMPTY_CONNECTION).filter(isDraftField);
 
 const FIELD_RULES: Partial<Record<keyof ConnectionDraft, string>> = {
-  bridge: "Pick the bridge that reaches this database, or connect directly.",
+  bridge: "Pick the computer's bridge, or choose In the cloud.",
   ca: "Paste the CA as PEM: one or more -----BEGIN CERTIFICATE----- blocks.",
   database: "Enter the database name, at most 63 characters.",
   name: "Give the data source a name, at most 80 characters.",
@@ -103,7 +106,7 @@ const inputOf = (draft: ConnectionDraft) => ({
     ca: draft.sslMode === "verify-full" && draft.ca.trim() !== "" ? draft.ca : null,
     database: draft.database,
     host: draft.host,
-    password: draft.password,
+    password: draft.route === "bridge" ? "" : draft.password,
     port: Number(draft.port),
     sslMode: draft.sslMode,
     username: draft.username,
@@ -204,7 +207,7 @@ export const testPlan = (draft: ConnectionDraft, source: DataSource | null) => {
     return invalid(parsed.error);
   }
 
-  if (source === null || draft.password !== "") {
+  if (source === null || draft.route === "bridge" || draft.password !== "") {
     return { input: parsed.data, kind: "testConnection" } satisfies TestPlan;
   }
 
@@ -238,8 +241,9 @@ export const savePlan = (draft: ConnectionDraft, source: DataSource | null) => {
   }
 
   const { accessMode, bridge, connection, name, schemas } = parsed.data;
+  const local = draft.route === "bridge" && storedPasswordFor(parsed.data, source) !== "reusable";
 
-  if (draft.password !== "") {
+  if (draft.password !== "" || local) {
     return {
       input: { accessMode, bridge, connection, dataSource: source.id, name, schemas },
       kind: "updateConnection",

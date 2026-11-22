@@ -5,7 +5,15 @@ import path from "node:path";
 import { after, describe, test } from "node:test";
 
 import type { Pairing } from "./config";
-import { configPath, pickPairing, readPairings, withPairing, writePairings } from "./config";
+import {
+  configPath,
+  pickPairing,
+  readStore,
+  savedPasswordFor,
+  withPairing,
+  withPassword,
+  writeStore,
+} from "./config";
 
 const pairing = (id: string, name: string) =>
   ({
@@ -47,17 +55,41 @@ describe("the bridge's credential file", () => {
     );
   });
 
-  test("is written readable by its user alone, and goes with the last pairing", async () => {
+  test("is written readable by its user alone, and goes once it holds nothing", async () => {
     const file = path.join(folder, "nested", "bridge.json");
-    assert.deepEqual(await readPairings(file), []);
+    assert.deepEqual(await readStore(file), { pairings: [], passwords: [] });
 
-    await writePairings([pairing("a", "Laptop")], file);
+    const password = {
+      database: "crm",
+      host: "localhost",
+      password: "s3cret",
+      port: 5432,
+      user: "kim",
+    };
+
+    await writeStore({ pairings: [pairing("a", "Laptop")], passwords: [password] }, file);
     const { mode } = await stat(file);
     assert.equal((mode % 0o1000).toString(8), "600");
-    assert.deepEqual(await readPairings(file), [pairing("a", "Laptop")]);
+    assert.deepEqual(await readStore(file), {
+      pairings: [pairing("a", "Laptop")],
+      passwords: [password],
+    });
 
-    await writePairings([], file);
-    assert.deepEqual(await readPairings(file), []);
+    await writeStore({ pairings: [], passwords: [] }, file);
+    assert.deepEqual(await readStore(file), { pairings: [], passwords: [] });
+  });
+
+  test("a password is saved per host, port, database and user, a new one replacing the old", () => {
+    const login = { database: "crm", host: "localhost", port: 5432, user: "kim" };
+
+    const saved = withPassword(withPassword([], { ...login, password: "old" }), {
+      ...login,
+      password: "new",
+    });
+
+    assert.equal(saved.length, 1);
+    assert.equal(savedPasswordFor(saved, login), "new");
+    assert.equal(savedPasswordFor(saved, { ...login, database: "other" }), null);
   });
 
   test("a bridge paired again replaces its pairing; one is picked by name, id, or alone", () => {

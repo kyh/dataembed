@@ -1,10 +1,18 @@
+import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 
 import { formatPairingCode, normalizePairingCode } from "@repo/contract/bridge/bridge-schema";
 
 import { appOrigin, BridgeRefusedError, claim, standing, unpair } from "./client";
 import type { Pairing } from "./config";
-import { configPath, pickPairing, readPairings, withPairing, writePairings } from "./config";
+import {
+  configPath,
+  pickPairing,
+  readStore,
+  withPairing,
+  withPassword,
+  writeStore,
+} from "./config";
 import { discover } from "./discover/discover";
 import type { Found } from "./discover/found";
 import { runRelay } from "./relay";
@@ -13,12 +21,15 @@ const USAGE = `dataembed bridge: relays a database only this computer reaches to
 
   pnpm bridge pair <code> --url <app url>   pair with the code Settings → Data sources shows
       [--bypass <secret>]                    a protected Vercel preview's automation bypass
-  pnpm bridge run                           relay every pairing on this computer, until Ctrl-C
+  pnpm bridge password [name]               save a database's password here (asked, never shown)
+      [--user <user>] [--database <db>]      the login it is for; asked when left out
+  pnpm bridge run                           run every pairing on this computer, until Ctrl-C
   pnpm bridge status                        what is paired here, and what the server says of it
   pnpm bridge unpair [name]                 give up a pairing (the server revokes it)
   pnpm bridge discover [--reveal <n>]       Postgres databases this computer seems to reach
 
-The credential is kept in ${configPath()} (readable by you alone).`;
+The credential and passwords are kept in ${configPath()} (readable by you alone); a
+password not saved there is read from ~/.pgpass. The server never holds one.`;
 
 const say = (line: string) => {
   process.stdout.write(`${line}\n`);
@@ -36,16 +47,17 @@ const pair = async (code: string | undefined, url: string | undefined, bypass: s
   }
 
   const pairing = await claim(appOrigin(url), normalized, bypass);
-  await writePairings(withPairing(await readPairings(), pairing));
+  const store = await readStore();
+  await writeStore({ ...store, pairings: withPairing(store.pairings, pairing) });
   say(
     `Paired "${pairing.bridge.name}" in ${pairing.workspace.name} (${formatPairingCode(normalized)}).`,
   );
   say(`It connects only to ${describeTarget(pairing)} from this computer.`);
-  say("Run `pnpm bridge run` to start relaying.");
+  say("Save each database's password with `pnpm bridge password`, then `pnpm bridge run`.");
 };
 
 const status = async () => {
-  const pairings = await readPairings();
+  const { pairings } = await readStore();
 
   if (pairings.length === 0) {
     say("Nothing is paired on this computer. Pair with `pnpm bridge pair <code> --url <app url>`.");
@@ -73,7 +85,8 @@ const status = async () => {
 };
 
 const unpairOne = async (ref: string | undefined) => {
-  const pairings = await readPairings();
+  const store = await readStore();
+  const { pairings } = store;
   const pairing = pickPairing(pairings, ref);
 
   if (pairing === null) {
@@ -90,12 +103,15 @@ const unpairOne = async (ref: string | undefined) => {
     say(`The server didn't answer (${String(error)}): forgetting the pairing here anyway.`);
   }
 
-  await writePairings(pairings.filter((kept) => kept.bridge.id !== pairing.bridge.id));
+  await writeStore({
+    ...store,
+    pairings: pairings.filter((kept) => kept.bridge.id !== pairing.bridge.id),
+  });
   say(`Unpaired "${pairing.bridge.name}".`);
 };
 
 const relayAll = async () => {
-  const pairings = await readPairings();
+  const { pairings } = await readStore();
 
   if (pairings.length === 0) {
     throw new Error(
@@ -119,11 +135,102 @@ const relayAll = async () => {
       log(`relaying to ${describeTarget(pairing)} for ${pairing.url}`);
 
       try {
-        await runRelay(pairing, log, stopping.signal);
+        await runRelay(pairing, log, stopping.signal, {
+          allowPrivateRemote: process.env.DATAEMBED_BRIDGE_ALLOW_PRIVATE_HOSTS === "true",
+        });
       } catch (error) {
         log(error instanceof Error ? error.message : String(error));
       }
     }),
+  );
+};
+
+const readHidden = async (question: string) => {
+  const { stdin, stdout } = process;
+
+  if (!stdin.isTTY) {
+    let piped = "";
+
+    for await (const chunk of stdin) {
+      piped += String(chunk);
+    }
+
+    return piped.split(/\r?\n/u)[0] ?? "";
+  }
+
+  stdout.write(question);
+  stdin.setRawMode(true);
+  stdin.resume();
+  let typed = "";
+
+  for await (const chunk of stdin) {
+    const text = String(chunk);
+
+    if (text === "\u0003") {
+      stdin.setRawMode(false);
+      throw new Error("Cancelled.");
+    }
+
+    if (text === "\r" || text === "\n") {
+      break;
+    }
+
+    typed = text === "\u007F" ? typed.slice(0, -1) : typed + text;
+  }
+
+  stdin.setRawMode(false);
+  stdin.pause();
+  stdout.write("\n");
+
+  return typed;
+};
+
+const askOnce = async (question: string, given: string | undefined) => {
+  if (given !== undefined && given.trim() !== "") {
+    return given.trim();
+  }
+
+  const lines = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await lines.question(question);
+  lines.close();
+
+  if (answer.trim() === "") {
+    throw new Error(`${question.replace(/: $/u, "")} is required.`);
+  }
+
+  return answer.trim();
+};
+
+const savePassword = async (
+  ref: string | undefined,
+  login: { database: string | undefined; user: string | undefined },
+) => {
+  const store = await readStore();
+  const pairing = pickPairing(store.pairings, ref);
+
+  if (pairing === null) {
+    throw new Error(
+      store.pairings.length === 0
+        ? "Nothing is paired on this computer. Pair with `pnpm bridge pair <code> --url <app url>`."
+        : `Name the pairing: ${store.pairings.map(({ bridge }) => bridge.name).join(", ")}.`,
+    );
+  }
+
+  const user = await askOnce("User: ", login.user);
+  const database = await askOnce("Database: ", login.database);
+  const password = await readHidden(`Password for ${user} on ${database}: `);
+
+  await writeStore({
+    ...store,
+    passwords: withPassword(store.passwords, {
+      database,
+      ...pairing.bridge.target,
+      password,
+      user,
+    }),
+  });
+  say(
+    `Saved on this computer for ${user} on ${database} at ${describeTarget(pairing)}. The server never sees it.`,
   );
 };
 
@@ -179,8 +286,10 @@ const main = async () => {
     options: {
       help: { short: "h", type: "boolean" },
       bypass: { type: "string" },
+      database: { type: "string" },
       reveal: { type: "string" },
       url: { type: "string" },
+      user: { type: "string" },
     },
   });
 
@@ -189,6 +298,11 @@ const main = async () => {
   switch (command) {
     case "pair": {
       await pair(argument, values.url, values.bypass ?? null);
+      break;
+    }
+
+    case "password": {
+      await savePassword(argument, { database: values.database, user: values.user });
       break;
     }
 

@@ -237,7 +237,11 @@ export const sourceHealthOf = async (
   now = new Date(),
 ) => {
   const recorded = await healthOf(row, now);
-  const refusal = bridge === null ? null : bridgeRefusalOf(`${row.name}'s bridge`, bridge.status);
+
+  const refusal =
+    bridge === null
+      ? null
+      : bridgeRefusalOf({ computer: bridge.name, source: row.name }, bridge.status);
 
   return recorded.state === "credentials_unreadable" || refusal === null
     ? recorded

@@ -5,6 +5,7 @@ import type {
   LoggedActivityBody,
   RecordActivityBody,
 } from "@repo/contract/activity/activity-schema";
+import type { Actor } from "@repo/contract/crm/value-schema";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 import pTimeout from "p-timeout";
@@ -34,26 +35,39 @@ export type NewObjectActivity =
 
 export type ActivityRow = typeof activity.$inferSelect;
 
+/** Who an entry is by: what a write's context says of it, kept for one that lands later. */
+export interface ActivityStamp {
+  actor: Actor;
+  agentSessionId: string | null;
+  organizationId: string;
+  userId: string | null;
+}
+
+export const stampOf = (workspace: ActingContext) =>
+  ({
+    actor: workspace.actor,
+    agentSessionId: workspace.agentSession?.id ?? null,
+    organizationId: workspace.organizationId,
+    userId: workspace.userId,
+  }) satisfies ActivityStamp;
+
 const rowOf: (
-  workspace: ActingContext,
+  stamp: ActivityStamp,
   arg1: NewActivity,
 ) => typeof activity.$inferInsert & { id: string } = (
-  workspace: ActingContext,
+  stamp: ActivityStamp,
   { body, objectId, recordId, revertsId }: NewActivity,
 ) => {
   const { kind, ...payload } = body;
 
   return {
-    actor: workspace.actor,
-    agentSessionId: workspace.agentSession?.id ?? null,
+    ...stamp,
     id: randomUUID(),
     kind,
     objectId,
-    organizationId: workspace.organizationId,
     payload,
     recordId,
     revertsId: revertsId ?? null,
-    userId: workspace.userId,
   };
 };
 
@@ -74,7 +88,7 @@ export const insertActivity: (
     return [];
   }
 
-  const rows = entries.map((entry) => rowOf(workspace, entry));
+  const rows = entries.map((entry) => rowOf(stampOf(workspace), entry));
   await executor.insert(activity).values(rows);
 
   return rows.map((row) => row.id);
@@ -90,7 +104,10 @@ export const insertActivityRow: (
   workspace: WorkspaceContext,
   entry: NewActivity,
 ) => {
-  const [row] = await executor.insert(activity).values(rowOf(workspace, entry)).returning();
+  const [row] = await executor
+    .insert(activity)
+    .values(rowOf(stampOf(workspace), entry))
+    .returning();
 
   if (!row) {
     throw new Error("The activity insert returned no row.");
@@ -118,6 +135,22 @@ export const logBestEffort: (
     console.warn(`[activity] couldn't log ${entries.length} entries of ${what}`, causeOf(error));
 
     return [];
+  }
+};
+
+/** `logBestEffort` for a change that lands after its call returned: a bridge's table copy. */
+export const logStampedBestEffort = async (
+  stamp: ActivityStamp,
+  entries: readonly NewActivity[],
+  what: string,
+) => {
+  try {
+    await pTimeout(db.insert(activity).values(entries.map((entry) => rowOf(stamp, entry))), {
+      message: "Logging the activity took too long.",
+      milliseconds: BEST_EFFORT_DEADLINE_MS,
+    });
+  } catch (error) {
+    console.warn(`[activity] couldn't log ${entries.length} entries of ${what}`, causeOf(error));
   }
 };
 

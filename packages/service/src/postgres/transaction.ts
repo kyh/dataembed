@@ -31,6 +31,43 @@ interface Cancellable {
   cancel: () => void;
 }
 
+/** A statement sent in a transaction: its rows once it answers, and a way to stop it before. */
+export interface SentStatement extends Cancellable {
+  result: Promise<{ count: number; rows: readonly postgres.Row[] }>;
+}
+
+/** What a transaction's statements go through: postgres.js's own, or a bridge's. */
+interface TransactionChannel {
+  send: (query: SqlQuery) => SentStatement;
+}
+
+/**
+ * Runs `work` in one transaction, which commits once it resolves and rolls back if it throws. A
+ * direct source's is postgres.js's `begin` (`postgresDriver`); a local source's, its bridge's.
+ */
+export interface TransactionDriver {
+  begin: (readOnly: boolean, work: (tx: TransactionChannel) => Promise<void>) => Promise<void>;
+}
+
+export const postgresDriver = (sql: Pick<DataSourceSql, "begin">) =>
+  ({
+    begin: (readOnly, work) =>
+      sql.begin(`${readOnly ? "read only" : "read write"} isolation level read committed`, (tx) =>
+        work({
+          send: (query) => {
+            const pending = tx.unsafe(query.text, query.params);
+
+            return {
+              cancel: () => {
+                pending.cancel();
+              },
+              result: pending.then((rows) => ({ count: rows.count, rows })),
+            };
+          },
+        }),
+      ),
+  }) satisfies TransactionDriver;
+
 interface TransactionState<T> {
   abandoned: boolean;
   began: boolean;
@@ -105,7 +142,7 @@ const afterFailure = <T>(state: TransactionState<T>, readOnly: boolean, cause: u
 };
 
 export const runTransaction = async <T>(
-  sql: Pick<DataSourceSql, "begin">,
+  driver: TransactionDriver,
   options: TransactionOptions,
   work: (scope: TransactionScope) => Promise<T>,
 ) => {
@@ -114,49 +151,46 @@ export const runTransaction = async <T>(
   const inflight = new Set<Cancellable>();
   const state: TransactionState<T> = { abandoned: false, began: false, committing: false };
 
-  const transaction = sql.begin(
-    `${readOnly ? "read only" : "read write"} isolation level read committed`,
-    async (tx) => {
-      state.began = true;
+  const transaction = driver.begin(readOnly, async (tx) => {
+    state.began = true;
 
-      const send = async (query: SqlQuery) => {
-        if (state.abandoned) {
-          throw timeoutError();
-        }
-
-        const pending = tx.unsafe(query.text, query.params);
-        inflight.add(pending);
-
-        try {
-          return await pending;
-        } finally {
-          inflight.delete(pending);
-        }
-      };
-
-      const scope: TransactionScope = {
-        execute: async (query) => {
-          const result = await send(query);
-
-          return result.count;
-        },
-        query: async (query) => {
-          const rows = await send(query);
-
-          return rows.map(toTextRow);
-        },
-      };
-
-      const [, value] = await Promise.all([scope.query(openingStatement(options)), work(scope)]);
-
+    const send = async (query: SqlQuery) => {
       if (state.abandoned) {
         throw timeoutError();
       }
 
-      state.result = { value };
-      state.committing = true;
-    },
-  );
+      const pending = tx.send(query);
+      inflight.add(pending);
+
+      try {
+        return await pending.result;
+      } finally {
+        inflight.delete(pending);
+      }
+    };
+
+    const scope: TransactionScope = {
+      execute: async (query) => {
+        const result = await send(query);
+
+        return result.count;
+      },
+      query: async (query) => {
+        const { rows } = await send(query);
+
+        return rows.map(toTextRow);
+      },
+    };
+
+    const [, value] = await Promise.all([scope.query(openingStatement(options)), work(scope)]);
+
+    if (state.abandoned) {
+      throw timeoutError();
+    }
+
+    state.result = { value };
+    state.committing = true;
+  });
 
   try {
     await pTimeout(transaction, {

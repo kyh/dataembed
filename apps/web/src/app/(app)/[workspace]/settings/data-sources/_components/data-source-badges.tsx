@@ -54,10 +54,16 @@ const sourceKind = (source: DataSource) => {
     return "Sample";
   }
 
-  return source.bridge === null ? "PostgreSQL" : "PostgreSQL, through a bridge";
+  if (source.bridge === null) {
+    return "PostgreSQL, in the cloud";
+  }
+
+  const { name, status } = source.bridge;
+
+  return `Local, on ${name} (${status.state === "online" ? "online" : "away"})`;
 };
 
-/** "Sample" for dataembed's sample database, else "PostgreSQL", and whether through a bridge. */
+/** "Sample" for dataembed's sample database; else in the cloud, or local on the computer it names. */
 export const SourcePill = ({ source }: { source: DataSource }) => <Flag>{sourceKind(source)}</Flag>;
 
 export const AccessPill = ({ source }: { source: DataSource }) => (

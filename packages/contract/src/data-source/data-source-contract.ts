@@ -66,7 +66,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Connects a Postgres database: connection is tested first, then saved, the password encrypted and never returned. sslMode verify-full (the default) checks the certificate chain and host name, against ca (a PEM CA certificate) when given; disable is for development, or through a bridge (bridge: a database only one computer reaches; bridges_create). Every table of its schemas becomes an object. accessMode is read_write by default (read_only: no row changes; schema_write: schema changes too). A password typed in a conversation passes through it: offer Settings → Data sources too.",
+          "Connects a Postgres database: connection is tested first, then saved, the password encrypted and never returned. sslMode verify-full (the default) checks the certificate chain and host name, against ca (a PEM CA certificate) when given; disable is for development, or a local source (bridge: a database only one computer reaches, its statements run there; its password is saved on it, never sent here). Every table of its schemas becomes an object. accessMode is read_write by default (read_only: no row changes; schema_write: schema changes too). A password typed in a conversation passes through it: offer Settings → Data sources too.",
         summary: "Connect a data source",
       }),
       access({

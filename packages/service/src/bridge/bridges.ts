@@ -2,14 +2,14 @@ import type { Bridge, BridgeTarget, CreateBridgeInput } from "@repo/contract/bri
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { bridge, bridgeFrame, dataSource } from "@repo/db/drizzle-schema";
+import { bridge, bridgeFrame, crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { member, user } from "@repo/db/drizzle-schema-auth";
 
 import { normalizeHost } from "../postgres/connect";
 import { forbidden, nameTaken, notFound, uniqueViolationOf } from "../crm/errors";
 import { membershipIdOf } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import type { BridgeRoute } from "./bridge-socket";
+import type { BridgeRoute } from "./bridge-session";
 import type { BridgeRow } from "./bridge-status";
 import { bridgeRefusalOf, bridgeStatusOf } from "./bridge-status";
 import { mintPairing } from "./bridge-credential";
@@ -248,20 +248,48 @@ export const bridgeFor = async (organizationId: string, ref: string) => {
   return row;
 };
 
-/** How a source reaches its database through `bridgeId`, refusing whenever it isn't online. */
+/**
+ * How `source` reaches its database through the bridge `row`, on the computer it names, refusing
+ * whenever that computer isn't online.
+ */
 export const bridgeRoute = (
-  row: Pick<BridgeRow, "id" | "organizationId" | "targetHost" | "targetPort">,
-  subject: string,
+  row: Pick<BridgeRow, "id" | "name" | "organizationId" | "targetHost" | "targetPort">,
+  source: string,
 ) =>
   ({
     bridge: { id: row.id, organizationId: row.organizationId },
+    computer: row.name,
     refusal: async () => {
       const [read] = await readBridges(row.organizationId, row.id);
 
       return read
-        ? bridgeRefusalOf(subject, statusOf(read))
-        : `${subject} no longer exists: connect through another.`;
+        ? bridgeRefusalOf({ computer: row.name, source }, statusOf(read))
+        : `${source} is on ${row.name}, whose bridge no longer exists: connect through another.`;
     },
-    subject,
+    source,
     target: { host: row.targetHost, port: row.targetPort },
   }) satisfies BridgeRoute;
+
+/**
+ * Why an object's records can't be reached now: its data source is local and its computer is
+ * away. Null for a cloud source, or one whose computer is online.
+ */
+export const objectSourceRefusal = async (organizationId: string, objectId: string) => {
+  const [row] = await db
+    .select({ bridgeId: dataSource.bridgeId, name: dataSource.name })
+    .from(crmObject)
+    .innerJoin(
+      dataSource,
+      and(
+        eq(dataSource.organizationId, crmObject.organizationId),
+        eq(dataSource.id, crmObject.dataSourceId),
+      ),
+    )
+    .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.id, objectId)));
+
+  if (row?.bridgeId === null || row === undefined) {
+    return null;
+  }
+
+  return await bridgeRoute(await bridgeFor(organizationId, row.bridgeId), row.name).refusal();
+};

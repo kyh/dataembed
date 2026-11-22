@@ -5,7 +5,8 @@
   "description": "Relays a database only this computer reaches to a hosted dataembed",
   "type": "module",
   "exports": {
-    ".": "./src/cli.ts"
+    ".": "./src/cli.ts",
+    "./relay": "./src/relay.ts"
   },
   "scripts": {
     "bundle": "esbuild src/cli.ts --bundle --platform=node --format=esm --target=node24 --minify --outfile=dist/dataembed-bridge.mjs",
@@ -16,6 +17,7 @@
   "dependencies": {
     "@repo/contract": "workspace:^",
     "ipaddr.js": "catalog:",
+    "postgres": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

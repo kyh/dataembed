@@ -1,30 +1,29 @@
-//! The bridge in the Mac app: the same relay as `pnpm bridge run`, while the app is open. The page
-//! pairs it with a code (`pair_bridge`), the shell claims the code from the origin its window shows,
-//! keeps the credential in a file only this user reads, and relays every connection the server
-//! opens to the host and port the pairing names, and nowhere else. The page reads what it is doing
-//! through `bridge_state` and the `bridge-state` event (`apps/web/src/lib/desktop-bridge.ts`). As
-//! the CLI does, it closes a connection idle for ten minutes, and tells the server as the app quits.
+//! The bridge in the Mac app: what `pnpm bridge run` does, while the app is open. The page pairs it
+//! (`pair_bridge`), the shell claims the code from the origin its window shows and keeps the
+//! credential in a file only this user reads, and runs every transaction the server sends on
+//! connections to the host and port the pairing names, and nowhere else (`sessions.rs`), signing
+//! in with the passwords saved in the Keychain (`save_bridge_password`, `secrets.rs`), never on the
+//! server. The page reads what it is doing through `bridge_state` and the `bridge-state` event
+//! (`apps/web/src/lib/desktop-bridge.ts`). As the CLI does, it closes a tunnel idle for ten
+//! minutes, a pooled connection unused for one, and tells the server as the app quits.
 
 use std::collections::HashMap;
-use std::fmt::Write as _;
 use std::fs;
-use std::io::Write as _;
-use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, Webview};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
-use tokio::net::tcp::OwnedWriteHalf;
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
-use crate::frames::{self, Frame, FrameKind, FrameOrder, FrameReader, TunnelId};
+use crate::discover::{self, Found};
+use crate::frames::{Frame, FrameKind, FrameReader, TunnelId};
+use crate::protocol::{PROTOCOL, PROTOCOL_HEADER, ServerMessage};
+use crate::secrets::{self, LoginKey};
+use crate::sessions::{self, Context, Incoming, Link, Pool, Session};
 
 /// The event the web app listens for (`apps/web/src/lib/desktop-bridge.ts`).
 const BRIDGE_STATE_EVENT: &str = "bridge-state";
@@ -32,7 +31,6 @@ const BRIDGE_STATE_EVENT: &str = "bridge-state";
 const POLL_TIMEOUT: Duration = Duration::from_secs(45);
 const CALL_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_BACKOFF_SECS: u64 = 30;
-const READ_BUFFER: usize = 64 * 1024;
 /// The CLI's `IDLE_TUNNEL_MS` and `SWEEP_MS`: a connection nothing crossed for this long is closed,
 /// so a client that left one open doesn't hold the database's slot for good.
 const IDLE_TUNNEL: Duration = Duration::from_secs(10 * 60);
@@ -101,50 +99,24 @@ impl Pairing {
         format!("{}:{}", self.bridge.target.host, self.bridge.target.port)
     }
 
-    fn endpoint(&self, path: &str) -> String {
-        format!("{}/api/bridge/{path}", self.url)
-    }
-}
-
-enum Incoming {
-    Data(Vec<u8>),
-    Close,
-}
-
-struct Tunnel {
-    order: FrameOrder,
-    sender: mpsc::UnboundedSender<Incoming>,
-    last_active: Instant,
-    /// Told by the sweep: the tunnel stops reading and closes.
-    idle: Arc<Notify>,
-}
-
-impl Tunnel {
-    fn new(sender: mpsc::UnboundedSender<Incoming>, now: Instant) -> Self {
-        Self {
-            order: FrameOrder::default(),
-            sender,
-            last_active: now,
-            idle: Arc::new(Notify::new()),
+    fn link(&self, client: &reqwest::Client) -> Link {
+        Link {
+            client: client.clone(),
+            token: self.token.clone(),
+            url: self.url.clone(),
         }
     }
 }
 
-type Tunnels = Arc<Mutex<HashMap<TunnelId, Tunnel>>>;
+type Tunnels = Arc<Mutex<HashMap<TunnelId, Session>>>;
 
 /// The tunnels nothing crossed for `IDLE_TUNNEL` by `now`.
-fn idle_tunnels(tunnels: &HashMap<TunnelId, Tunnel>, now: Instant) -> Vec<TunnelId> {
+fn idle_tunnels(tunnels: &HashMap<TunnelId, Session>, now: Instant) -> Vec<TunnelId> {
     tunnels
         .iter()
         .filter(|(_, tunnel)| now.saturating_duration_since(tunnel.last_active) >= IDLE_TUNNEL)
         .map(|(id, _)| *id)
         .collect()
-}
-
-fn touch(tunnels: &Tunnels, tunnel: &TunnelId) {
-    if let Some(entry) = locked(tunnels).get_mut(tunnel) {
-        entry.last_active = Instant::now();
-    }
 }
 
 /// Every tunnel's task, each holding its connection to the database, so stopping ends them all:
@@ -155,15 +127,7 @@ type Tasks = Arc<Mutex<JoinSet<()>>>;
 struct Relay {
     tunnels: Tunnels,
     tasks: Tasks,
-}
-
-/// Aborts a task when its owner ends, aborted or not.
-struct AbortOnDrop(tokio::task::JoinHandle<()>);
-
-impl Drop for AbortOnDrop {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
+    pool: Pool,
 }
 
 /// A pairing relaying: its poll loop, the sweep of its idle tunnels, and the tunnels themselves.
@@ -205,6 +169,7 @@ impl Bridges {
         running.pump.abort();
         running.sweep.abort();
         locked(&running.relay.tasks).abort_all();
+        drop(running.relay.pool.drain());
         let open = locked(&running.relay.tunnels)
             .drain()
             .map(|(id, _)| id)
@@ -221,11 +186,12 @@ fn publish<R: Runtime>(app: &AppHandle<R>, state: BridgeState) -> BridgeState {
     state
 }
 
+fn app_folder<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    app.path().app_data_dir().ok()
+}
+
 fn pairing_file<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
-    app.path()
-        .app_data_dir()
-        .ok()
-        .map(|dir| dir.join("bridge.json"))
+    app_folder(app).map(|dir| dir.join("bridge.json"))
 }
 
 fn read_pairing<R: Runtime>(app: &AppHandle<R>) -> Option<Pairing> {
@@ -237,226 +203,105 @@ fn read_pairing<R: Runtime>(app: &AppHandle<R>) -> Option<Pairing> {
 fn write_pairing<R: Runtime>(app: &AppHandle<R>, pairing: &Pairing) -> Result<(), String> {
     let file =
         pairing_file(app).ok_or("The app has no folder of its own to keep the pairing in.")?;
-    if let Some(dir) = file.parent() {
-        fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-    }
     let text = serde_json::to_string_pretty(pairing).map_err(|error| error.to_string())?;
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut opened = options.open(&file).map_err(|error| error.to_string())?;
-    opened
-        .write_all(text.as_bytes())
-        .map_err(|error| error.to_string())
+    secrets::write_private(&file, &text)
 }
 
-fn hex(tunnel: &TunnelId) -> String {
-    tunnel.iter().fold(String::new(), |mut text, byte| {
-        let _ = write!(text, "{byte:02x}");
-        text
-    })
-}
-
-async fn post(client: &reqwest::Client, pairing: &Pairing, frames: &[Frame]) -> Result<(), String> {
-    client
-        .post(pairing.endpoint("frames"))
-        .bearer_auth(&pairing.token)
-        .header("content-type", "application/octet-stream")
-        .body(frames::encode(frames))
-        .timeout(CALL_TIMEOUT)
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status)
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-/// The first address `target` resolves to here, once every one passes `address_problem`.
-async fn connect(target: &Target) -> Result<TcpStream, (String, String)> {
-    let addresses: Vec<SocketAddr> = tokio::net::lookup_host((target.host.as_str(), target.port))
-        .await
-        .map_err(|error| ("ENOTFOUND".to_owned(), error.to_string()))?
-        .collect();
-    if let Some(problem) = addresses
-        .iter()
-        .find_map(|address| frames::address_problem(address.ip()))
-    {
-        return Err(("BLOCKED".to_owned(), problem));
-    }
-    let first = addresses.first().ok_or_else(|| {
-        (
-            "ENOTFOUND".to_owned(),
-            format!("{} resolves to no address.", target.host),
-        )
-    })?;
-    TcpStream::connect(first).await.map_err(|error| {
-        let code = match error.kind() {
-            std::io::ErrorKind::ConnectionRefused => "ECONNREFUSED",
-            std::io::ErrorKind::TimedOut => "ETIMEDOUT",
-            _ => "EHOSTUNREACH",
-        };
-        (code.to_owned(), error.to_string())
-    })
-}
-
-async fn write_incoming(
-    mut write: OwnedWriteHalf,
-    mut receiver: mpsc::UnboundedReceiver<Incoming>,
-    closed_by_server: Arc<AtomicBool>,
-) {
-    while let Some(incoming) = receiver.recv().await {
-        match incoming {
-            Incoming::Data(bytes) => {
-                if write.write_all(&bytes).await.is_err() {
-                    break;
-                }
-            }
-            Incoming::Close => {
-                closed_by_server.store(true, Ordering::SeqCst);
-                // the database closes its side in turn; there is no more to write
-                if write.shutdown().await.is_err() {
-                    break;
-                }
-                break;
-            }
-        }
+fn context_of<R: Runtime>(app: &AppHandle<R>, pairing: &Pairing, relay: &Relay) -> Context {
+    Context {
+        folder: app_folder(app).unwrap_or_default(),
+        link: pairing.link(&app.state::<Bridges>().client),
+        pool: relay.pool.clone(),
+        target_host: pairing.bridge.target.host.clone(),
+        target_port: pairing.bridge.target.port,
     }
 }
 
-async fn run_tunnel<R: Runtime>(
-    app: AppHandle<R>,
-    pairing: Pairing,
-    tunnels: Tunnels,
+fn open_session<R: Runtime>(
+    app: &AppHandle<R>,
+    pairing: &Pairing,
+    relay: &Relay,
     tunnel: TunnelId,
-    receiver: mpsc::UnboundedReceiver<Incoming>,
-    idle: Arc<Notify>,
-) {
-    let client = app.state::<Bridges>().client.clone();
-    let stream = match connect(&pairing.bridge.target).await {
-        Ok(stream) => stream,
-        Err((code, message)) => {
-            eprintln!("[desktop] bridge refused {}: {message}", hex(&tunnel));
-            let _ = post(
-                &client,
-                &pairing,
-                &[Frame::close(tunnel, 0, Some((&code, &message)))],
-            )
-            .await;
-            locked(&tunnels).remove(&tunnel);
-            return;
-        }
+) -> Session {
+    let (sender, receiver) = mpsc::unbounded_channel();
+    let session = Session::new(sender, Instant::now());
+    let idle = Arc::clone(&session.idle);
+    let canceller = Arc::clone(&session.canceller);
+    let context = context_of(app, pairing, relay);
+    let tunnels = Arc::clone(&relay.tunnels);
+    let mut tasks = locked(&relay.tasks);
+    while tasks.try_join_next().is_some() {}
+    tasks.spawn(async move {
+        sessions::run_session(context, tunnel, receiver, idle, canceller).await;
+        locked(&tunnels).remove(&tunnel);
+    });
+    session
+}
+
+fn deliver(session: &mut Session, frame: Frame) -> bool {
+    let Ok(ready) = session.order.accept(frame) else {
+        let _ = session.sender.send(Incoming::Close);
+        return false;
     };
-    let closed_by_server = Arc::new(AtomicBool::new(false));
-    let (mut read, write) = stream.into_split();
-    let writer = AbortOnDrop(tokio::spawn(write_incoming(
-        write,
-        receiver,
-        Arc::clone(&closed_by_server),
-    )));
-    let mut seq: u32 = 1;
-    let mut buffer = vec![0; READ_BUFFER];
-    if post(&client, &pairing, &[Frame::open(tunnel, 0)])
-        .await
-        .is_ok()
-    {
-        loop {
-            let outcome = tokio::select! {
-                outcome = read.read(&mut buffer) => outcome,
-                () = idle.notified() => {
-                    eprintln!("[desktop] bridge closed {}: idle for 10 minutes", hex(&tunnel));
-                    break;
-                }
-            };
-            touch(&tunnels, &tunnel);
-            match outcome {
-                Ok(0) => break,
-                Ok(read_bytes) => {
-                    let data = frames::data_frames(tunnel, seq, &buffer[..read_bytes]);
-                    seq = seq.wrapping_add(u32::try_from(data.len()).unwrap_or(1));
-                    if post(&client, &pairing, &data).await.is_err() {
-                        break;
+    for each in ready {
+        match each.kind {
+            FrameKind::Open => {}
+            FrameKind::Close => {
+                let _ = session.sender.send(Incoming::Close);
+                return false;
+            }
+            FrameKind::Data => {
+                let Ok(messages) = session.reader.push(&each.payload) else {
+                    let _ = session.sender.send(Incoming::Close);
+                    return false;
+                };
+                for message in messages {
+                    if message == ServerMessage::Cancel {
+                        if let Some(canceller) = locked(&session.canceller).clone() {
+                            tauri::async_runtime::spawn(async move { canceller.cancel().await });
+                        }
+                    } else if session
+                        .sender
+                        .send(Incoming::Message(Box::new(message)))
+                        .is_err()
+                    {
+                        return false;
                     }
                 }
-                Err(error) => {
-                    let _ = post(
-                        &client,
-                        &pairing,
-                        &[Frame::close(
-                            tunnel,
-                            seq,
-                            Some(("ECONNRESET", &error.to_string())),
-                        )],
-                    )
-                    .await;
-                    seq = seq.wrapping_add(1);
-                    break;
-                }
             }
         }
     }
-    if !closed_by_server.load(Ordering::SeqCst) {
-        let _ = post(&client, &pairing, &[Frame::close(tunnel, seq, None)]).await;
-    }
-    drop(writer);
-    locked(&tunnels).remove(&tunnel);
+    true
 }
 
-/// Each frame to its tunnel, in order; a tunnel the server opens starts relaying to the target.
+/// Each frame to its tunnel, in order; a tunnel the server opens gets a task of its own.
 fn route<R: Runtime>(app: &AppHandle<R>, pairing: &Pairing, relay: &Relay, frame: Frame) {
     let mut open = locked(&relay.tunnels);
     let tunnel = frame.tunnel;
     if !open.contains_key(&tunnel) {
         if frame.kind != FrameKind::Open || frame.seq != 0 {
             if frame.kind != FrameKind::Close {
-                let client = app.state::<Bridges>().client.clone();
-                let pairing = pairing.clone();
+                let link = pairing.link(&app.state::<Bridges>().client);
                 tauri::async_runtime::spawn(async move {
                     let lost = Frame::abort(tunnel, "LOST", "The bridge restarted.");
-                    let _ = post(&client, &pairing, &[lost]).await;
+                    let _ = link.post(&[lost]).await;
                 });
             }
             return;
         }
-        let (sender, receiver) = mpsc::unbounded_channel();
-        let entry = Tunnel::new(sender, Instant::now());
-        let idle = Arc::clone(&entry.idle);
-        open.insert(tunnel, entry);
-        let mut tasks = locked(&relay.tasks);
-        while tasks.try_join_next().is_some() {}
-        tasks.spawn(run_tunnel(
-            app.clone(),
-            pairing.clone(),
-            Arc::clone(&relay.tunnels),
-            tunnel,
-            receiver,
-            idle,
-        ));
+        open.insert(tunnel, open_session(app, pairing, relay, tunnel));
     }
     let Some(entry) = open.get_mut(&tunnel) else {
         return;
     };
     entry.last_active = Instant::now();
-    let Ok(ready) = entry.order.accept(frame) else {
-        let _ = entry.sender.send(Incoming::Close);
+    if !deliver(entry, frame) {
         open.remove(&tunnel);
-        return;
-    };
-    for each in ready {
-        let delivered = match each.kind {
-            FrameKind::Open => Ok(()),
-            FrameKind::Data => entry.sender.send(Incoming::Data(each.payload)),
-            FrameKind::Close => entry.sender.send(Incoming::Close),
-        };
-        if delivered.is_err() || each.kind == FrameKind::Close {
-            open.remove(&tunnel);
-            return;
-        }
     }
 }
 
 enum PollEnd {
-    /// The credential no longer works: pairing again is the way back.
+    /// The credential no longer works, or this app is older than the server: its message says.
     Refused(String),
     Failed(String),
 }
@@ -470,15 +315,20 @@ fn running(pairing: &Pairing, tunnels: usize) -> BridgeState {
     }
 }
 
+#[derive(Deserialize)]
+struct Refusal {
+    message: String,
+}
+
 async fn poll_once<R: Runtime>(
     app: &AppHandle<R>,
     pairing: &Pairing,
     relay: &Relay,
 ) -> Result<(), PollEnd> {
     let client = app.state::<Bridges>().client.clone();
-    let mut response = client
-        .post(pairing.endpoint("poll"))
-        .bearer_auth(&pairing.token)
+    let mut response = pairing
+        .link(&client)
+        .request("poll")
         .timeout(POLL_TIMEOUT)
         .send()
         .await
@@ -488,6 +338,15 @@ async fn poll_once<R: Runtime>(
         return Err(PollEnd::Refused(
             "This app's pairing was revoked: pair it again from Settings → Data sources.".into(),
         ));
+    }
+    if status == reqwest::StatusCode::UPGRADE_REQUIRED {
+        let refusal = response
+            .json::<Refusal>()
+            .await
+            .map(|refusal| refusal.message);
+        return Err(PollEnd::Refused(refusal.unwrap_or_else(|_| {
+            "This app's bridge is older than the server: update the app.".into()
+        })));
     }
     if !status.is_success() {
         return Err(PollEnd::Failed(format!("the server answered {status}")));
@@ -509,14 +368,19 @@ async fn poll_once<R: Runtime>(
     Ok(())
 }
 
-async fn sweep(tunnels: Tunnels) {
+async fn sweep(relay: Relay) {
     loop {
         tokio::time::sleep(SWEEP_EVERY).await;
-        let open = locked(&tunnels);
-        for tunnel in idle_tunnels(&open, Instant::now()) {
-            if let Some(entry) = open.get(&tunnel) {
-                entry.idle.notify_one();
+        {
+            let open = locked(&relay.tunnels);
+            for tunnel in idle_tunnels(&open, Instant::now()) {
+                if let Some(entry) = open.get(&tunnel) {
+                    entry.idle.notify_one();
+                }
             }
+        }
+        for connection in relay.pool.stale(Instant::now()) {
+            connection.terminate().await;
         }
     }
 }
@@ -553,7 +417,7 @@ fn start<R: Runtime>(app: &AppHandle<R>, pairing: Pairing) {
     publish(app, running(&pairing, 0));
     let relay = Relay::default();
     let pump = tauri::async_runtime::spawn(pump(app.clone(), pairing.clone(), relay.clone()));
-    let sweep = tauri::async_runtime::spawn(sweep(Arc::clone(&relay.tunnels)));
+    let sweep = tauri::async_runtime::spawn(sweep(relay.clone()));
     *locked(&bridges.running) = Some(Running {
         pairing,
         pump,
@@ -569,18 +433,16 @@ pub fn stop<R: Runtime>(app: &AppHandle<R>) {
     let Some((pairing, open)) = bridges.stop_running() else {
         return;
     };
-    let client = bridges.client.clone();
+    let link = pairing.link(&bridges.client);
     let told = tauri::async_runtime::block_on(tokio::time::timeout(STOP_TIMEOUT, async {
         if !open.is_empty() {
             let stopped: Vec<Frame> = open
                 .iter()
                 .map(|tunnel| Frame::abort(*tunnel, "STOPPED", "The bridge stopped."))
                 .collect();
-            let _ = post(&client, &pairing, &stopped).await;
+            let _ = link.post(&stopped).await;
         }
-        client
-            .post(pairing.endpoint("stop"))
-            .bearer_auth(&pairing.token)
+        link.request("stop")
             .timeout(STOP_TIMEOUT)
             .send()
             .await
@@ -614,11 +476,19 @@ async fn claim<R: Runtime>(
         .state::<Bridges>()
         .client
         .post(format!("{url}/api/bridge/pair"))
+        .header(PROTOCOL_HEADER, PROTOCOL.to_string())
         .json(&serde_json::json!({ "code": code }))
         .timeout(CALL_TIMEOUT)
         .send()
         .await
         .map_err(|error| error.to_string())?;
+    if response.status() == reqwest::StatusCode::UPGRADE_REQUIRED {
+        let refusal = response.json::<Refusal>().await;
+        return Err(refusal.map_or_else(
+            |_| "This app's bridge is older than the server: update the app.".into(),
+            |refusal| refusal.message,
+        ));
+    }
     if !response.status().is_success() {
         return Err("This code isn't valid or has expired: make a new one.".into());
     }
@@ -661,19 +531,91 @@ pub async fn pair_bridge(app: AppHandle, webview: Webview, code: String) -> Brid
 pub async fn unpair_bridge(app: AppHandle) -> BridgeState {
     app.state::<Bridges>().stop_running();
     if let Some(pairing) = read_pairing(&app) {
-        let _ = app
-            .state::<Bridges>()
-            .client
-            .post(pairing.endpoint("unpair"))
-            .bearer_auth(&pairing.token)
-            .timeout(CALL_TIMEOUT)
+        let _ = pairing
+            .link(&app.state::<Bridges>().client)
+            .request("unpair")
             .send()
             .await;
     }
     if let Some(file) = pairing_file(&app) {
         let _ = fs::remove_file(file);
     }
+    if let Some(folder) = app_folder(&app) {
+        secrets::forget(&folder);
+    }
     publish(&app, BridgeState::Unpaired)
+}
+
+/// Mirrored by `passwordOutcomeSchema` in `apps/web/src/lib/desktop-bridge.ts`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "status", rename_all = "kebab-case")]
+pub enum PasswordOutcome {
+    Saved,
+    Error { message: String },
+}
+
+/// Saves a database's password in the Keychain, for the login on this app's paired target: the
+/// page hands it here, and the server never sees it.
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "a command's arguments are owned: Tauri builds each one from the request"
+)]
+pub fn save_bridge_password(
+    app: AppHandle,
+    database: String,
+    user: String,
+    password: String,
+) -> PasswordOutcome {
+    let Some(pairing) = read_pairing(&app) else {
+        return PasswordOutcome::Error {
+            message: "This app isn't paired: use this Mac first.".into(),
+        };
+    };
+    let Some(folder) = app_folder(&app) else {
+        return PasswordOutcome::Error {
+            message: "The app has no folder of its own.".into(),
+        };
+    };
+    let key = LoginKey {
+        host: pairing.bridge.target.host,
+        port: pairing.bridge.target.port,
+        database,
+        user,
+    };
+    match secrets::save(&folder, &key, &password) {
+        Ok(()) => PasswordOutcome::Saved,
+        Err(message) => PasswordOutcome::Error { message },
+    }
+}
+
+/// Mirrored by `discoveredSchema` in `apps/web/src/lib/desktop-bridge.ts`.
+#[derive(Clone, Debug, Serialize)]
+pub struct Discovered {
+    computer: String,
+    found: Vec<Found>,
+}
+
+fn computer_name() -> String {
+    let named = std::process::Command::new("scutil")
+        .args(["--get", "ComputerName"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());
+    named
+        .filter(|name| !name.is_empty())
+        .or_else(|| std::env::var("HOSTNAME").ok())
+        .unwrap_or_else(|| "This Mac".into())
+}
+
+/// The Postgres this Mac seems to reach (`discover.rs`), and the name this computer goes by.
+#[tauri::command]
+pub async fn discover_databases() -> Discovered {
+    Discovered {
+        computer: computer_name(),
+        found: discover::discover().await,
+    }
 }
 
 #[cfg(test)]
@@ -732,7 +674,7 @@ mod tests {
         let bridges = Bridges::new();
         let relay = Relay::default();
         let (sender, _receiver) = mpsc::unbounded_channel();
-        locked(&relay.tunnels).insert([1; 16], Tunnel::new(sender, Instant::now()));
+        locked(&relay.tunnels).insert([1; 16], Session::new(sender, Instant::now()));
         let (held, ended) = tokio::sync::oneshot::channel::<()>();
         let (closed_one, closed_ended) = tokio::sync::oneshot::channel::<()>();
         tauri::async_runtime::block_on(async {
@@ -787,10 +729,10 @@ mod tests {
         let start = Instant::now();
         let (sender, _receiver) = mpsc::unbounded_channel();
         let mut tunnels = HashMap::new();
-        tunnels.insert([1; 16], Tunnel::new(sender.clone(), start));
+        tunnels.insert([1; 16], Session::new(sender.clone(), start));
         tunnels.insert(
             [2; 16],
-            Tunnel::new(sender, start + Duration::from_secs(300)),
+            Session::new(sender, start + Duration::from_secs(300)),
         );
         assert_eq!(
             idle_tunnels(&tunnels, start + Duration::from_secs(599)),
@@ -818,7 +760,7 @@ mod tests {
         };
         assert_eq!(pairing.target(), "localhost:10001");
         assert_eq!(
-            pairing.endpoint("poll"),
+            pairing.link(&reqwest::Client::new()).endpoint("poll"),
             "https://www.dataembed.com/api/bridge/poll"
         );
     }

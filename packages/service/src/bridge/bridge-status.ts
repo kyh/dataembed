@@ -25,37 +25,50 @@ export const bridgeStatusOf = (row: BridgeRow, ownerStands: boolean, now = new D
     return { lastSeenAt: row.lastSeenAt.toISOString(), state: "online" } satisfies BridgeStatus;
   }
 
+  if (row.outdatedAt !== null) {
+    return { lastSeenAt: row.outdatedAt.toISOString(), state: "outdated" } satisfies BridgeStatus;
+  }
+
   return {
     lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
     state: "offline",
   } satisfies BridgeStatus;
 };
 
-/**
- * Why reads and writes through a bridge are refused, or null while it is online. `subject` names it:
- * “Warehouse's bridge”.
- */
-export const bridgeRefusalOf = (subject: string, status: BridgeStatus) => {
+/** A local source, and the computer whose bridge serves it: “Warehouse”, “Kim's MacBook”. */
+export interface BridgedPlace {
+  computer: string;
+  source: string;
+}
+
+/** Why reads and writes of a local source are refused, or null while its computer is online. */
+export const bridgeRefusalOf = ({ computer, source }: BridgedPlace, status: BridgeStatus) => {
+  const on = `${source} is on ${computer}`;
+
   switch (status.state) {
     case "online": {
       return null;
     }
 
     case "offline": {
-      return `${subject} is offline. Start it on its computer (pnpm bridge run, or open the Mac app).`;
+      return `${on}, which is offline. Start its bridge there (open the Mac app, or pnpm bridge run).`;
+    }
+
+    case "outdated": {
+      return `${on}, whose bridge is out of date: update it there (update the Mac app, or git pull, then pnpm bridge run).`;
     }
 
     case "pairing":
     case "expired": {
-      return `${subject} isn't paired yet: pair it on its computer from Settings → Data sources.`;
+      return `${on}, whose bridge isn't paired yet: pair it there from Settings → Data sources.`;
     }
 
     case "revoked": {
-      return `${subject} was revoked: pair it again in Settings → Data sources.`;
+      return `${on}, whose bridge was revoked: pair it again in Settings → Data sources.`;
     }
 
     case "owner_left": {
-      return `${subject} stopped: the member who paired it left the workspace. Pair it again in Settings → Data sources.`;
+      return `${on}, whose bridge stopped: the member who paired it left the workspace. Pair it again in Settings → Data sources.`;
     }
 
     default: {

@@ -64,14 +64,14 @@ const SSL_MODES: { description: string; label: string; value: PostgresSslMode }[
 
 const ROUTES: { description: string; label: string; value: ConnectionRoute }[] = [
   {
-    description: "dataembed connects to the host over the internet.",
-    label: "Directly",
+    description: "dataembed connects to it over the internet.",
+    label: "In the cloud",
     value: "direct",
   },
   {
     description:
-      "A computer that reaches it (localhost, StrongDM, Tailscale) relays the connection.",
-    label: "Through a bridge",
+      "Only a computer reaches it (localhost, StrongDM, Tailscale): its bridge runs every statement there.",
+    label: "On a computer",
     value: "bridge",
   },
 ];
@@ -80,6 +80,7 @@ const BRIDGE_LABELS: Record<Bridge["status"]["state"], string> = {
   expired: "code expired",
   offline: "offline",
   online: "online",
+  outdated: "needs an update",
   owner_left: "owner left",
   pairing: "waiting to pair",
   revoked: "revoked",
@@ -162,7 +163,7 @@ const BridgeChoice = ({
 
   return (
     <Field>
-      <FieldLabel htmlFor="connection-bridge">Bridge</FieldLabel>
+      <FieldLabel htmlFor="connection-bridge">Computer</FieldLabel>
       <ItemSelect
         id="connection-bridge"
         className="w-full"
@@ -171,7 +172,7 @@ const BridgeChoice = ({
           label: `${bridge.name} — ${bridge.target.host}:${bridge.target.port} (${BRIDGE_LABELS[bridge.status.state]})`,
           value: bridge.id,
         }))}
-        placeholder={bridges.length === 0 ? "No bridge yet" : "Choose a bridge…"}
+        placeholder={bridges.length === 0 ? "No computer yet" : "Choose a computer…"}
         value={value === "" ? null : value}
         onValueChange={(id) => {
           const chosen = bridges.find((bridge) => bridge.id === id);
@@ -183,8 +184,8 @@ const BridgeChoice = ({
       />
       <FieldDescription>
         {bridges.length === 0
-          ? "Pair one first, under Bridges in Settings → Data sources: its host and port are fixed when it's made."
-          : "Its host and port are the ones its computer reaches: the bridge connects there and nowhere else."}
+          ? "No computer is paired yet. On a Mac, open the Mac app and choose Use this Mac in Settings → Data sources; on another computer or a server, pair one under Bridges there and run pnpm bridge."
+          : "Each is a computer, with the host and port it reaches: its bridge connects there and nowhere else."}
       </FieldDescription>
       {error === null ? null : <FieldError>{error}</FieldError>}
     </Field>
@@ -223,14 +224,10 @@ const ConnectionFields = withForm({
 
     return (
       <FieldGroup className="gap-4">
-        <PasteConnection disabled={disabled} onFill={fill} opened={opened} />
-        <form.AppField name="name">
-          {(field) => <field.TextField label="Name" placeholder="Production CRM" {...textProps} />}
-        </form.AppField>
         <form.Field name="route">
           {(field) => (
             <ChoiceGroup
-              legend="Connection"
+              legend="Where is the database?"
               choices={ROUTES}
               value={field.state.value}
               disabled={disabled}
@@ -256,6 +253,10 @@ const ConnectionFields = withForm({
             ) : null
           }
         </form.Subscribe>
+        <PasteConnection disabled={disabled} onFill={fill} opened={opened} />
+        <form.AppField name="name">
+          {(field) => <field.TextField label="Name" placeholder="Production CRM" {...textProps} />}
+        </form.AppField>
         <form.Subscribe selector={(state) => state.values.route === "bridge"}>
           {(bridged) => (
             <div className="grid grid-cols-[1fr_6rem] gap-3">
@@ -292,21 +293,33 @@ const ConnectionFields = withForm({
             )}
           </form.AppField>
         </div>
-        <form.AppField name="password">
-          {(field) => (
-            <field.TextField
-              label="Password"
-              type="password"
-              placeholder={secretsSet ? "••••••••" : ""}
-              description={
-                secretsSet
-                  ? "Leave blank to keep the saved password. A new host, port, database, user, encryption, CA or access needs it again."
-                  : undefined
-              }
-              {...textProps}
-            />
-          )}
-        </form.AppField>
+        <form.Subscribe selector={(state) => state.values.route === "bridge"}>
+          {(bridged) =>
+            bridged ? (
+              <p className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                The password stays on that computer, never here: save it there with{" "}
+                <code className="font-mono">pnpm bridge password</code>, or under This Mac in the
+                Mac app.
+              </p>
+            ) : (
+              <form.AppField name="password">
+                {(field) => (
+                  <field.TextField
+                    label="Password"
+                    type="password"
+                    placeholder={secretsSet ? "••••••••" : ""}
+                    description={
+                      secretsSet
+                        ? "Leave blank to keep the saved password. A new host, port, database, user, encryption, CA or access needs it again."
+                        : undefined
+                    }
+                    {...textProps}
+                  />
+                )}
+              </form.AppField>
+            )
+          }
+        </form.Subscribe>
         <form.AppField name="schemas">
           {(field) => (
             <field.TextField

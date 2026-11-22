@@ -12,19 +12,38 @@ the owner: say so before you do.
 - **Values live only in source columns.** Our database holds config and the activity log, never a
   copy of a row, and the Mac app keeps none on the device: the customer's Postgres is the one
   truth, with nothing to sync or drift, and a lost laptop holds no offline copy to wipe. The one
-  thing that passes through is a bridged source's wire protocol: its bytes wait in `bridge_frame`
-  until the other end takes them, each row deleted by the read that takes it (one left untaken,
+  thing that passes through is a local source's messages: statements going out, the rows they
+  read coming back, each `bridge_frame` row deleted by the read that takes it (one left untaken,
   its tunnel's other end gone, goes at its bridge's next poll after two minutes, or with the daily
-  prune), never kept or read for what it carries (and opaque under TLS).
-- **A bridge relays bytes, not queries.** A bridged source's postgres.js connects over a socket
-  whose bytes go through our database to a computer that reaches the database, so TLS, type
-  parsing and every compiled statement stay on the server and every caller works unchanged. The
-  bridge connects only to the host and port its pairing names, resolved and checked on its own
-  computer (where localhost, private ranges and Tailscale's are what it is for), never one a
-  frame asks for. Our database is the relay because a Vercel function can't hold a connection
-  to a desktop: polls stream frames woken by LISTEN/NOTIFY, posts answer them. A bridge acts
-  for the member who paired it while they stand; making, pairing and revoking one are owners'
-  and admins', and agents' asks wait for an approval, as for API keys.
+  prune), never kept or read for what it carries.
+- **The agent runs online; a local source's statements run on its computer.** As the Claude app
+  has cloud and local sessions, a source is in the cloud (the server connects to it) or local, on
+  a computer whose bridge serves it: the Mac app ("Use this Mac") or `pnpm bridge` on a server.
+  Everything else stays in the cloud: the copilot, MCP agents and jobs (eve), metadata,
+  permissions, layers, activity, Undo and approvals. What moves is only execution: the server
+  compiles each statement (every identifier ours, every value a bound parameter) and the bridge
+  runs it on its own connection and answers the rows; it never builds SQL. Whole tool calls never
+  move to the computer, because what they decide lives in our database. A local source whose
+  computer is away refuses every caller at once ("Warehouse is on Kim's MacBook, which is
+  offline"), and an automation on it waits with its changes queued.
+- **A bridge runs statements, not bytes.** A tunnel is one connection on the bridge's computer
+  holding one transaction: `begin` (login and mode, never a password), batches of statements, then
+  commit or close (`@repo/contract/bridge/bridge-protocol.ts`). What a transaction asks in one tick
+  goes as one batch with its `begin`, so a read is one round trip, against about eight when
+  postgres.js spoke the wire protocol through the relay; a read-only one ends by closing, with
+  nothing to wait for, and a write waits for its COMMIT, a lost one reported as lost. The
+  record service, the console, counts, structure and sync run unchanged above `runTransaction`'s
+  driver (`postgres/transaction.ts`). The password of a local source lives only on its computer
+  (the Keychain, the CLI's 0600 file or `.pgpass`): the server stores none for it, so it can't
+  sign in, which is why writes run there too. The bridge connects only to the host and port its
+  pairing names, resolved and checked there (where localhost, private ranges and Tailscale's are
+  what it is for), and a read-only source's connection there refuses writes whatever a
+  transaction says. Every call names its protocol (`x-dataembed-bridge-protocol`): an older
+  bridge gets a 426 saying to update it, and its sources say so, never a hang. Our database is
+  the relay because a Vercel function can't hold a connection to a desktop: polls stream frames
+  woken by LISTEN/NOTIFY, posts answer them. A bridge acts for the member who paired it while
+  they stand; making, pairing and revoking one are owners' and admins' (the Mac app's one click
+  is an admin's, in their own session), and agents' asks wait for an approval, as for API keys.
 - **Activity is best effort, after COMMIT.** Our database can't join the source's transaction, and
   a write the source committed must never report failure; config writes log in their own.
 - **Undo writes `before` back, guarded by `after`**, and never undoes record creates or deletes,
@@ -114,7 +133,8 @@ the owner: say so before you do.
 - **The Mac app acts as the person's session**: it signs in like a browser, the better-auth
   cookie in its own WebKit store. To the server it is a tab, so its pages need no credential kind,
   scope or approval rule of their own. Its bridge is the exception, and only a bridge: a bridge
-  credential, as `pnpm bridge` holds, which relays what its pairing names and nothing else.
+  credential, as `pnpm bridge` holds, which runs statements on what its pairing names and
+  nothing else.
 - **The URLs a shipped Mac app calls never change**: the origin `https://www.dataembed.com`, the
   page it opens on `/workspaces`, the feed `/desktop/latest.json` and the download `/download/mac`. A build calls them for as long as
   it is installed, and a copy that loses its feed never updates again.
@@ -134,14 +154,19 @@ the owner: say so before you do.
   where a `;` starts a second statement. One call is one transaction; nothing undoes it, so an
   agent's waits for an approval, and a drop leaves its field or object missing, not deleted.
 - **Copying tables streams rows between sources, never through our database**: `COPY … TO
-  STDOUT` into `COPY … FROM STDIN` on connections of their own (pg_dump isn't on Vercel), one
-  snapshot on the source and one transaction on the target, which must be `schema_write`. Only
-  Postgres's own types and enums travel; a foreign key to a table left out is skipped and named.
+  STDOUT` into `COPY … FROM STDIN` on connections of their own, one snapshot on the source and
+  one transaction on the target, which must be `schema_write`, with the statements the server
+  plans (not pg_dump, whose DDL can't be renamed into another schema and isn't on Vercel). A copy
+  with a local side runs on that computer, with no function time limit: the server hands over the
+  plan, a cloud side's login goes to that bridge alone on request, and the bridge reports rows and
+  how it ended to `/api/bridge/copy`, where the activity is logged once the target committed. Two
+  local sides on two computers are refused. Only Postgres's own types and enums travel; a foreign
+  key to a table left out is skipped and named.
 - **Data sources need verified TLS in production** (`disable` is for development): credentials and
-  rows cross the internet. A bridged source may turn it off: what crosses the internet then is the
-  bridge's HTTPS and our database's TLS, and the last hop is the bridge's computer to its database
-  on a network it reaches (StrongDM's and Tailscale's encrypt their own; sdm's local listeners
-  speak no TLS).
+  rows cross the internet. A local source may turn it off: the bridge's computer connects to its
+  database on a network it reaches (StrongDM's and Tailscale's encrypt their own; sdm's local
+  listeners speak no TLS), and what crosses the internet is the bridge's HTTPS and our database's
+  TLS. With `verify-full`, the bridge checks the certificate itself, against the source's CA.
 - **Customer SQL reads by default and writes on purpose.** `sql.query` runs one statement in a
   `READ ONLY` transaction that always rolls back, with no check of ours first (what Postgres
   refuses is its error), so any member with read scope may run it. `sql.execute` runs a script in

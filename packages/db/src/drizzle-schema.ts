@@ -111,6 +111,8 @@ export const bridge = pgTable.withRLS(
     /** Until when its last poll counts it online; a bridge that stops ends it then. */
     onlineUntil: timestamp("online_until", { withTimezone: true }),
     organizationId: organizationId(),
+    /** When it last polled in a protocol this server no longer speaks; a poll in today's clears it. */
+    outdatedAt: timestamp("outdated_at", { withTimezone: true }),
     /** No FK on purpose, as `api_key_issuer.creator_member_id`: a rejoined member gets a new id. */
     ownerMemberId: text("owner_member_id").notNull(),
     pairedAt: timestamp("paired_at", { withTimezone: true }),
@@ -483,6 +485,13 @@ export interface CopiedTable {
   to: { schema: string; table: string };
 }
 
+/** What a copy a bridge runs needs once it reports back: who started it, and what it ran. */
+export interface BridgedCopy {
+  actor: Actor;
+  agentSessionId: string | null;
+  statements: string[];
+}
+
 /** One copy of tables between data sources: its plan and progress, never a row. */
 export const tableCopy = pgTable.withRLS(
   "table_copy",
@@ -493,7 +502,11 @@ export const tableCopy = pgTable.withRLS(
     fromDataSourceId: uuid("from_data_source_id").notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
     mode: tableCopyModeEnum("mode").notNull(),
+    /** Set while a bridge's computer runs it (a side of it is bridged), else null. */
+    onBridge: jsonb("on_bridge").$type<BridgedCopy>(),
     organizationId: organizationId(),
+    /** Its last progress: a running copy silent for long is interrupted. */
+    progressAt: timestamp("progress_at", { withTimezone: true }),
     startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
     state: tableCopyStateEnum("state").default("running").notNull(),
     tables: jsonb("tables").$type<CopiedTable[]>().notNull(),

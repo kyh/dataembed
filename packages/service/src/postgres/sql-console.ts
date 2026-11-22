@@ -69,7 +69,7 @@ const messageOf = (error: postgres.PostgresError) => {
   return error.message;
 };
 
-const toSqlFailure = (cause: unknown) => {
+export const toSqlFailure = (cause: unknown) => {
   if (cause instanceof SqlError) {
     return cause;
   }
@@ -83,12 +83,12 @@ const toSqlFailure = (cause: unknown) => {
   return toDataSourceError(cause);
 };
 
-const openingStatement = (timeoutMs: number) =>
+export const consoleOpening = (timeoutMs: number) =>
   `SELECT ${sessionSettings({ lockTimeoutMs: SQL_LOCK_TIMEOUT_MS, statementTimeoutMs: timeoutMs })
     .map(([name, value]) => localSetting(name, value))
     .join(", ")}`;
 
-type RawRow = readonly (Buffer | null)[];
+export type RawRow = readonly (Buffer | null)[];
 
 const cellText = (value: Buffer | null) => {
   if (value === null) {
@@ -102,7 +102,7 @@ const cellText = (value: Buffer | null) => {
     : { cut: false, text };
 };
 
-const textRows = (rowCap: number, charCap = MAX_SQL_RESULT_CHARS) => {
+export const textRows = (rowCap: number, charCap = MAX_SQL_RESULT_CHARS) => {
   const rows: (string | null)[][] = [];
   let full = false;
   let truncated = false;
@@ -131,14 +131,20 @@ const textRows = (rowCap: number, charCap = MAX_SQL_RESULT_CHARS) => {
   return { add, result: () => ({ rows, truncated }) };
 };
 
+/** Each column type's name, as format_type writes it: `oid` and `name`, for `typeNameParams`. */
+export const TYPE_NAMES_SQL =
+  "SELECT t::text AS oid, format_type(t, NULL) AS name FROM unnest($1::text::oid[]) AS t";
+
+export const typeNameParams = (oids: readonly number[]) => [`{${[...new Set(oids)].join(",")}}`];
+
 const typeNames = async (sql: DataSourceSql, oids: number[]) => {
   if (oids.length === 0) {
     return new Map<number, string>();
   }
 
   const rows = await sql.unsafe<{ name: string | null; oid: string }[]>(
-    "SELECT t::text AS oid, format_type(t, NULL) AS name FROM unnest($1::text::oid[]) AS t",
-    [`{${[...new Set(oids)].join(",")}}`],
+    TYPE_NAMES_SQL,
+    typeNameParams(oids),
   );
 
   return new Map(rows.map((row) => [Number(row.oid), row.name ?? "unknown"]));
@@ -166,11 +172,11 @@ export interface SqlRunOptions {
   timeoutMs: number;
 }
 
-const stopped = (signal: AbortSignal | undefined) => signal?.aborted === true;
+export const stopped = (signal: AbortSignal | undefined) => signal?.aborted === true;
 
-const stoppedError = () => new SqlError("Stopped.", QUERY_CANCELED);
+export const stoppedError = () => new SqlError("Stopped.", QUERY_CANCELED);
 
-const parametersRefused = () =>
+export const parametersRefused = () =>
   new SqlError(
     "Parameters ($1, …) aren't supported: write the values into the query.",
     UNDEFINED_PARAMETER,
@@ -211,10 +217,11 @@ const cancelling = (signal: AbortSignal | undefined) => {
 
 type Statements = ReturnType<typeof cancelling>;
 
-const clampedTimeout = (timeoutMs: number) =>
+export const clampedTimeout = (timeoutMs: number) =>
   Math.min(Math.max(MIN_STATEMENT_TIMEOUT_MS, Math.trunc(timeoutMs)), SQL_STATEMENT_TIMEOUT_MS);
 
-const clampedCap = (rowCap: number) => Math.min(Math.max(1, Math.trunc(rowCap)), MAX_SQL_ROWS);
+export const clampedCap = (rowCap: number) =>
+  Math.min(Math.max(1, Math.trunc(rowCap)), MAX_SQL_ROWS);
 
 type TransactionMode = "READ ONLY" | "READ WRITE";
 
@@ -235,7 +242,7 @@ const inTransaction = async <T>(
   // WARNING: not `sql.begin` (commits work that returns) nor `sql.reserve` (never resolves without `fetch_types`).
   const run = async () => {
     try {
-      await statements.track(sql.unsafe(`BEGIN ${mode}; ${openingStatement(timeout)}`));
+      await statements.track(sql.unsafe(`BEGIN ${mode}; ${consoleOpening(timeout)}`));
 
       return await work(statements, timeout);
     } finally {
@@ -297,7 +304,7 @@ export interface SqlScriptOptions extends SqlRunOptions {
   reach: StatementClass;
 }
 
-const beyondReach = (command: string) =>
+export const beyondReach = (command: string) =>
   new SqlError(
     `Postgres ran ${command === "" ? "a command" : command}, which this call may not run, so nothing ran.`,
     INSUFFICIENT_PRIVILEGE,
@@ -336,7 +343,7 @@ const runScriptStatement = async (
   };
 };
 
-const statementFailure = (index: number | null) => (cause: unknown) => {
+export const statementFailure = (index: number | null) => (cause: unknown) => {
   const failure = toSqlFailure(cause);
 
   return failure instanceof SqlError && failure.statement === null
@@ -344,7 +351,7 @@ const statementFailure = (index: number | null) => (cause: unknown) => {
     : failure;
 };
 
-const commitFailure = (cause: unknown) => {
+export const commitFailure = (cause: unknown) => {
   const lost = cause instanceof Error ? connectionFailureOf(cause) : null;
 
   if (lost !== null) {
@@ -399,10 +406,13 @@ export interface SqlExplainOptions extends Pick<SqlRunOptions, "signal" | "timeo
   writes: boolean;
 }
 
-const shiftedBack = (cause: Error, by: number) =>
+export const shiftedBack = (cause: Error, by: number) =>
   cause instanceof SqlError && cause.position !== null
     ? new SqlError(cause.message, cause.code, Math.max(1, cause.position - by), cause)
     : cause;
+
+export const explainPrefix = (analyze: boolean) =>
+  `EXPLAIN (FORMAT JSON${analyze ? ", ANALYZE" : ""}) `;
 
 /** Postgres's JSON plan as it wrote it; the transaction always rolls back. */
 export const explainSql = (
@@ -410,7 +420,7 @@ export const explainSql = (
   text: string,
   { analyze, writes, ...options }: SqlExplainOptions,
 ) => {
-  const prefix = `EXPLAIN (FORMAT JSON${analyze ? ", ANALYZE" : ""}) `;
+  const prefix = explainPrefix(analyze);
   const explained = `${prefix}${text}`;
 
   return inTransaction(

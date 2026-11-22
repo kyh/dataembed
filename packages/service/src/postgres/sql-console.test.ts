@@ -35,7 +35,6 @@ const connection = () => {
     sslMode: "disable",
     statementTimeoutMs: 5000,
     trust: "private",
-    bridge: null,
   } satisfies ExternalConnection;
 };
 

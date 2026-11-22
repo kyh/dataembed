@@ -3,14 +3,13 @@ import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import { connectionKindOf } from "./errors";
 import type { ObjectBinding } from "./source";
 import { compileMatchIds, readRow, REQUESTED_ALIAS } from "./compile";
-import type { DataSourceSql } from "./pool-cache";
 import type { SqlQuery } from "./sql";
-import type { TransactionOptions, TransactionScope } from "./transaction";
+import type { TransactionDriver, TransactionOptions, TransactionScope } from "./transaction";
 import { runTransaction } from "./transaction";
 
 export interface SourceTarget {
+  driver: () => Promise<TransactionDriver>;
   forget: () => void;
-  pool: () => Promise<DataSourceSql>;
 }
 
 export interface OperationOptions {
@@ -36,7 +35,7 @@ export interface Operations {
 export const operationsOf = (target: SourceTarget, options: OperationOptions) => {
   const run: Operations["run"] = async (work, transactionOptions = options) => {
     try {
-      return await runTransaction(await target.pool(), transactionOptions, work);
+      return await runTransaction(await target.driver(), transactionOptions, work);
     } catch (error) {
       if (connectionKindOf(error) !== null) {
         target.forget();
