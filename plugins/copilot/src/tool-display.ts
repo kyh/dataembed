@@ -3,7 +3,7 @@ import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { isJsonObject, isText, jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import { fieldLabel, humanize } from "@repo/contract/text";
+import { keyLabel, humanize } from "@repo/contract/text";
 import { z } from "zod";
 
 interface ToolDisplay {
@@ -108,10 +108,10 @@ const labelled = (
   fields: readonly (readonly [key: string, value: JsonValue])[],
   read: (key: string, value: JsonValue) => ApprovalValue,
 ) => {
-  const labels = fields.map(([key]) => fieldLabel(key));
+  const labels = fields.map(([key]) => keyLabel(key));
 
   return fields.map(([key, value]) => {
-    const label = fieldLabel(key);
+    const label = keyLabel(key);
 
     return {
       key,

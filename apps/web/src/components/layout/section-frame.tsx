@@ -90,7 +90,7 @@ export const optionsEditorOf = (contribution: LayoutContributionInfo | undefined
   const schema = contribution.optionsSchema;
 
   return (
-    schema !== null && parseObjectSchema(schema).fields.length > 0
+    schema !== null && parseObjectSchema(schema).items.length > 0
       ? { kind: "schema", schema }
       : null
   ) satisfies OptionsEditor | null;

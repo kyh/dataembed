@@ -1,4 +1,4 @@
-import { attributeRefFields } from "@repo/contract/crm/attribute-ref";
+import { attributeRefOptions } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { ViewTypeSpec } from "@repo/contract/view/view-schema";
 import type { ViewTypeContribution } from "@repo/plugin-sdk/contributions/view-types";
@@ -16,7 +16,7 @@ export const toRegisteredViewType = (
   declaration: ViewTypeContribution,
 ) => ({
   ...base,
-  attributeRefs: attributeRefFields(declaration.options),
+  attributeRefs: attributeRefOptions(declaration.options),
   declaration,
 });
 

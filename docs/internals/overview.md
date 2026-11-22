@@ -217,7 +217,7 @@ toast (`apps/web/src/components/activity/use-undo.ts`). A daily cron
 
 ## Layers
 
-A layer (`@repo/contract/layer`) is a sparse map from field path to value for one target: a view,
+A layer (`@repo/contract/layer`) is a sparse map of entries, path to value, for one target: a view,
 the shell, home, an object's record page or a workspace plugin. `user_id` null is Everyone, a
 member's id their Just-me layer. Resolving (defaults, Everyone, Just-me) is pure code the server,
 browser and agents share (`@repo/contract/layer/layers.ts`). Writes lock the rows they change and

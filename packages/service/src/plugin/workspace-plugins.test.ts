@@ -282,7 +282,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
 
     await db
       .update(layer)
-      .set({ fields: { manifest: { value: stale } } })
+      .set({ entries: { manifest: { value: stale } } })
       .where(
         and(
           eq(layer.organizationId, fixture.organizationId),

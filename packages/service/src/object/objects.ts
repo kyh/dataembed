@@ -1,4 +1,4 @@
-import type { ConfigActivityBody, ObjectFields } from "@repo/contract/activity/activity-schema";
+import type { ConfigActivityBody, ObjectSnapshot } from "@repo/contract/activity/activity-schema";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type {
   KeyColumns,
@@ -18,8 +18,8 @@ import { DataSourceError } from "../postgres/errors";
 import type { ObjectBinding } from "../postgres/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { insertActivity } from "../activity/activity-log";
-import type { FieldChanges } from "../crm/config-changes";
-import { changedFields, undoneFields } from "../crm/config-changes";
+import type { ConfigChanges } from "../crm/config-changes";
+import { changedKeys, undoneKeys } from "../crm/config-changes";
 import type { DbExecutor, DbTransaction } from "../crm/db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "../crm/dto";
 import { toCrmObject, toObjectSchema } from "../crm/dto";
@@ -206,7 +206,7 @@ const verifyKey = async (
   }
 };
 
-const OBJECT_FIELDS = [
+const OBJECT_SNAPSHOT_KEYS = [
   "description",
   "icon",
   "isHidden",
@@ -216,7 +216,7 @@ const OBJECT_FIELDS = [
   "position",
 ] as const;
 
-const objectFieldsOf = (row: ObjectRow) => ({
+const objectSnapshotOf = (row: ObjectRow) => ({
   description: row.description,
   icon: row.icon,
   isHidden: row.isHidden,
@@ -240,7 +240,7 @@ const logObjectChanges = (
   executor: DbExecutor,
   workspace: WorkspaceContext,
   changed: readonly {
-    changes: FieldChanges<ObjectFields>;
+    changes: ConfigChanges<ObjectSnapshot>;
     row: Pick<ObjectRow, "id" | "labelPlural">;
   }[],
   revertsId?: string,
@@ -302,7 +302,11 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
       return null;
     }
 
-    const changes = changedFields(objectFieldsOf(locked), objectFieldsOf(row), OBJECT_FIELDS);
+    const changes = changedKeys(
+      objectSnapshotOf(locked),
+      objectSnapshotOf(row),
+      OBJECT_SNAPSHOT_KEYS,
+    );
 
     const activityIds =
       changes === null ? [] : await logObjectChanges(tx, workspace, [{ changes, row }]);
@@ -356,7 +360,7 @@ export const undoObjectChange = async (
     throw notFound("That object is gone.");
   }
 
-  const undone = undoneFields(objectFieldsOf(row), change, OBJECT_FIELDS, "The object");
+  const undone = undoneKeys(objectSnapshotOf(row), change, OBJECT_SNAPSHOT_KEYS, "The object");
   const { labelAttributeId, labelPlural } = undone.after;
 
   if (labelAttributeId !== undefined && labelAttributeId !== null) {

@@ -76,15 +76,15 @@ const gridColumns = (schema: ObjectWithSchema, shown: View, change: ViewColumn) 
 const hidden = (shown: View) =>
   shown.config.columns.filter((column) => column.hidden).map((column) => column.attributeId);
 
-const everyonesFields = async (viewId: string) => {
+const everyonesEntries = async (viewId: string) => {
   const [row] = await db
-    .select({ fields: layer.fields })
+    .select({ entries: layer.entries })
     .from(layer)
     .where(and(eq(layer.viewId, viewId), isNull(layer.userId)));
 
   assert.ok(row, "the view has everyone's layer");
 
-  return row.fields;
+  return row.entries;
 };
 
 const keepsReading = async (viewer: Parameters<typeof getObject>[0], count: number) => {
@@ -516,7 +516,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
     });
 
     assert.deepEqual(hidden(everyones.view), []);
-    assert.ok(!Object.hasOwn(await everyonesFields(view.id), columnPath(amount)));
+    assert.ok(!Object.hasOwn(await everyonesEntries(view.id), columnPath(amount)));
     const members = viewNamed(await getObject(member(), "deals"), "Narrow");
     assert.deepEqual(hidden(members), []);
     assert.deepEqual(members.mine, [], "theirs went stale with everyone's change");
@@ -547,7 +547,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       object: "tickets",
       view: view.id,
     });
-    assert.ok(!Object.hasOwn(await everyonesFields(view.id), columnPath(priority.attributeId)));
+    assert.ok(!Object.hasOwn(await everyonesEntries(view.id), columnPath(priority.attributeId)));
   });
 
   test("two changes at once each keep what they set", async () => {

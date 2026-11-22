@@ -1,24 +1,24 @@
-import type { AttributeRefField, RefAttribute } from "@repo/contract/crm/attribute-ref";
-import { attributeRefFields, sanitizeAttributeRefs } from "@repo/contract/crm/attribute-ref";
+import type { AttributeRefOption, RefAttribute } from "@repo/contract/crm/attribute-ref";
+import { attributeRefOptions, sanitizeAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import type { z } from "zod";
 
 import { appRegistry } from "@/plugins/registry";
 
-const refFields = new WeakMap<z.ZodObject, ReadonlyMap<string, AttributeRefField>>();
+const refOptions = new WeakMap<z.ZodObject, ReadonlyMap<string, AttributeRefOption>>();
 
-const refFieldsOf = (schema: z.ZodObject) => {
-  const known = refFields.get(schema);
+const refOptionsOf = (schema: z.ZodObject) => {
+  const known = refOptions.get(schema);
 
   if (known) {
     return known;
   }
 
-  const fields = attributeRefFields(schema);
-  refFields.set(schema, fields);
+  const refs = attributeRefOptions(schema);
+  refOptions.set(schema, refs);
 
-  return fields;
+  return refs;
 };
 
 /** A section this build doesn't ship keeps its options as stored (deploy skew). */
@@ -37,7 +37,7 @@ export const panelOptionsParser = (attributes: readonly RefAttribute[]) =>
     }
 
     const parsed = schema.safeParse(
-      sanitizeAttributeRefs(options ?? {}, refFieldsOf(schema), attributes),
+      sanitizeAttributeRefs(options ?? {}, refOptionsOf(schema), attributes),
     );
 
     if (!parsed.success) {

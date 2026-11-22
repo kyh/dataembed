@@ -1,10 +1,10 @@
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
-import type { AttributeRefField } from "@repo/contract/crm/attribute-ref";
+import type { AttributeRefOption } from "@repo/contract/crm/attribute-ref";
 import {
   ATTRIBUTE_REF_KEY,
-  attributeRefFields,
-  attributeRefFieldsOfJsonSchema,
+  attributeRefOptions,
+  attributeRefOptionsOfJsonSchema,
 } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { isJsonObject, jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
@@ -45,7 +45,7 @@ export interface RegisteredContributionBase {
 }
 
 export interface RegisteredPanel extends RegisteredContributionBase {
-  attributeRefs: ReadonlyMap<string, AttributeRefField>;
+  attributeRefs: ReadonlyMap<string, AttributeRefOption>;
   declaration: PanelContribution;
   optionsSchema: JsonObject | null;
 }
@@ -115,18 +115,18 @@ const refMarks: (value: JsonValue) => number = (value: JsonValue) => {
 const propertiesSchema = z.object({ properties: z.record(z.string(), jsonValueSchema) });
 
 const attributeRefProblem = (json: JsonObject) => {
-  const fields = attributeRefFieldsOfJsonSchema(json);
+  const refs = attributeRefOptionsOfJsonSchema(json);
 
-  if (refMarks(json) !== fields.size) {
+  if (refMarks(json) !== refs.size) {
     return "an attributeRef is nested; references go at the top level only";
   }
 
   const properties = propertiesSchema.safeParse(json);
 
-  for (const [key, field] of fields) {
+  for (const [key, ref] of refs) {
     const property = properties.success ? properties.data.properties[key] : undefined;
 
-    if (!field.many && property !== undefined && isJsonObject(property) && "default" in property) {
+    if (!ref.many && property !== undefined && isJsonObject(property) && "default" in property) {
       return `the single reference "${key}" has a default`;
     }
   }
@@ -329,7 +329,7 @@ class RegistryBuilder {
 
       this.panels.set(base.id, {
         ...base,
-        attributeRefs: options ? attributeRefFields(options) : new Map(),
+        attributeRefs: options ? attributeRefOptions(options) : new Map(),
         declaration,
         optionsSchema: options ? optionsJsonSchema(manifest.id, what, options) : null,
       });

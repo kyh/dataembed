@@ -18,7 +18,7 @@ export const attributeRef = ({ types = [] }: Partial<AttributeRefSpec> = {}) =>
     .max(200)
     .meta({ [ATTRIBUTE_REF_KEY]: { types: [...types] } });
 
-export interface AttributeRefField extends AttributeRefSpec {
+export interface AttributeRefOption extends AttributeRefSpec {
   many: boolean;
 }
 
@@ -30,16 +30,16 @@ const refSpecOf = (schema: z.core.$ZodType) => {
   return parsed.success ? parsed.data : null;
 };
 
-export const attributeRefFields = (options: z.ZodObject) =>
+export const attributeRefOptions = (options: z.ZodObject) =>
   new Map(
-    Object.entries(options.shape).flatMap<[string, AttributeRefField]>(([key, field]) => {
-      const schema = unwrapped(field);
+    Object.entries(options.shape).flatMap<[string, AttributeRefOption]>(([key, option]) => {
+      const schema = unwrapped(option);
       const single = refSpecOf(schema);
 
       if (single) {
         return [[key, { many: false, types: single.types }]] satisfies [
           string,
-          AttributeRefField,
+          AttributeRefOption,
         ][];
       }
 
@@ -47,10 +47,10 @@ export const attributeRefFields = (options: z.ZodObject) =>
 
       return (element ? [[key, { many: true, types: element.types }]] : []) satisfies [
         string,
-        AttributeRefField,
+        AttributeRefOption,
       ][];
     }),
-  ) satisfies ReadonlyMap<string, AttributeRefField>;
+  ) satisfies ReadonlyMap<string, AttributeRefOption>;
 
 const plainRefPropertySchema = z.union([
   z.object({ [ATTRIBUTE_REF_KEY]: refSpecSchema }).transform(
@@ -58,14 +58,14 @@ const plainRefPropertySchema = z.union([
       ({
         many: false,
         types: property[ATTRIBUTE_REF_KEY].types,
-      }) satisfies AttributeRefField,
+      }) satisfies AttributeRefOption,
   ),
   z.object({ items: z.object({ [ATTRIBUTE_REF_KEY]: refSpecSchema }) }).transform(
     (property) =>
       ({
         many: true,
         types: property.items[ATTRIBUTE_REF_KEY].types,
-      }) satisfies AttributeRefField,
+      }) satisfies AttributeRefOption,
   ),
 ]);
 
@@ -78,20 +78,20 @@ const refPropertySchema = z.union([
 
 const propertiesSchema = z.object({ properties: z.record(z.string(), z.unknown()) });
 
-export const attributeRefFieldsOfJsonSchema = (schema: JsonObject) => {
+export const attributeRefOptionsOfJsonSchema = (schema: JsonObject) => {
   const parsed = propertiesSchema.safeParse(schema);
 
   if (!parsed.success) {
-    return new Map() satisfies ReadonlyMap<string, AttributeRefField>;
+    return new Map() satisfies ReadonlyMap<string, AttributeRefOption>;
   }
 
   return new Map(
     Object.entries(parsed.data.properties).flatMap(([key, property]) => {
-      const field = refPropertySchema.safeParse(property);
+      const ref = refPropertySchema.safeParse(property);
 
-      return field.success ? [[key, field.data] as const] : [];
+      return ref.success ? [[key, ref.data] as const] : [];
     }),
-  ) satisfies ReadonlyMap<string, AttributeRefField>;
+  ) satisfies ReadonlyMap<string, AttributeRefOption>;
 };
 
 export interface RefAttribute {
@@ -136,8 +136,8 @@ export const eligibleAttributes = <T extends { type: string }>(
 
 const namesSchema = z.array(z.string());
 
-const namesIn = (field: AttributeRefField, value: JsonValue) => {
-  const parsed = field.many ? namesSchema.safeParse(value) : z.string().safeParse(value);
+const namesIn = (ref: AttributeRefOption, value: JsonValue) => {
+  const parsed = ref.many ? namesSchema.safeParse(value) : z.string().safeParse(value);
 
   if (!parsed.success) {
     return null;
@@ -148,14 +148,14 @@ const namesIn = (field: AttributeRefField, value: JsonValue) => {
 
 export const resolveAttributeRefs = <T extends RefAttribute>(
   options: JsonObject,
-  fields: ReadonlyMap<string, AttributeRefField>,
+  refs: ReadonlyMap<string, AttributeRefOption>,
   attributes: readonly T[],
 ) => {
   const resolved: JsonObject = { ...options };
 
-  for (const [key, field] of fields) {
+  for (const [key, ref] of refs) {
     const value = options[key];
-    const names = value === undefined ? null : namesIn(field, value);
+    const names = value === undefined ? null : namesIn(ref, value);
 
     if (names === null) {
       continue;
@@ -166,8 +166,8 @@ export const resolveAttributeRefs = <T extends RefAttribute>(
     for (const name of names) {
       const found = findRef(attributes, name);
 
-      if (!found || !acceptsType(field.types, found.type)) {
-        const eligible = eligibleAttributes(field.types, attributes);
+      if (!found || !acceptsType(ref.types, found.type)) {
+        const eligible = eligibleAttributes(ref.types, attributes);
 
         return {
           eligible,
@@ -182,7 +182,7 @@ export const resolveAttributeRefs = <T extends RefAttribute>(
       ids.push(found.id);
     }
 
-    resolved[key] = field.many ? ids : (ids[0] ?? null);
+    resolved[key] = ref.many ? ids : (ids[0] ?? null);
   }
 
   return { ok: true, options: resolved } satisfies RefResolution<T>;
@@ -190,28 +190,28 @@ export const resolveAttributeRefs = <T extends RefAttribute>(
 
 export const sanitizeAttributeRefs = (
   options: JsonObject,
-  fields: ReadonlyMap<string, AttributeRefField>,
+  refs: ReadonlyMap<string, AttributeRefOption>,
   attributes: readonly RefAttribute[],
 ) => {
   const byId = new Map(attributes.map((attribute) => [attribute.id, attribute]));
 
-  const keeps = (field: AttributeRefField, id: string) => {
+  const keeps = (ref: AttributeRefOption, id: string) => {
     const attribute = byId.get(id);
 
-    return attribute !== undefined && acceptsType(field.types, attribute.type);
+    return attribute !== undefined && acceptsType(ref.types, attribute.type);
   };
 
   let dropped = false;
 
   const entries = Object.entries(options).flatMap(([key, value]) => {
-    const field = fields.get(key);
-    const ids = field ? namesIn(field, value) : null;
+    const ref = refs.get(key);
+    const ids = ref ? namesIn(ref, value) : null;
 
-    if (!field || ids === null) {
+    if (!ref || ids === null) {
       return [[key, value]];
     }
 
-    const kept = ids.filter((id) => keeps(field, id));
+    const kept = ids.filter((id) => keeps(ref, id));
 
     if (kept.length === ids.length) {
       return [[key, value]];
@@ -219,7 +219,7 @@ export const sanitizeAttributeRefs = (
 
     dropped = true;
 
-    return field.many ? [[key, kept]] : [];
+    return ref.many ? [[key, kept]] : [];
   });
 
   return dropped ? Object.fromEntries(entries) : options;
@@ -227,18 +227,18 @@ export const sanitizeAttributeRefs = (
 
 export const presentAttributeRefs = (
   options: JsonObject,
-  fields: ReadonlyMap<string, AttributeRefField>,
+  refs: ReadonlyMap<string, AttributeRefOption>,
   slugOf: (id: string) => string | undefined,
 ) => {
   const presented: JsonObject = { ...options };
 
-  for (const [key, field] of fields) {
+  for (const [key, ref] of refs) {
     const value = options[key];
-    const ids = value === undefined ? null : namesIn(field, value);
+    const ids = value === undefined ? null : namesIn(ref, value);
 
     if (ids !== null) {
       const slugs = ids.map((id) => slugOf(id) ?? id);
-      presented[key] = field.many ? slugs : (slugs[0] ?? null);
+      presented[key] = ref.many ? slugs : (slugs[0] ?? null);
     }
   }
 

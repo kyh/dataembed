@@ -5,7 +5,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import {
-  Field,
+  Field as FormField,
   FieldDescription,
   FieldError,
   FieldGroup,
@@ -244,7 +244,7 @@ const FieldSettingsForm = ({
           />
           <form.Field name="isHidden">
             {(field) => (
-              <Field orientation="horizontal">
+              <FormField orientation="horizontal">
                 <Switch
                   id={`${id}-hidden`}
                   checked={field.state.value}
@@ -262,7 +262,7 @@ const FieldSettingsForm = ({
                     </FieldDescription>
                   ) : null}
                 </div>
-              </Field>
+              </FormField>
             )}
           </form.Field>
         </FieldGroup>

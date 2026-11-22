@@ -1,4 +1,7 @@
-import type { AttributeFields, ConfigActivityBody } from "@repo/contract/activity/activity-schema";
+import type {
+  AttributeSnapshot,
+  ConfigActivityBody,
+} from "@repo/contract/activity/activity-schema";
 import { findRef } from "@repo/contract/crm/attribute-ref";
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import { attributeDeleteProblem } from "@repo/contract/crm/attribute-schema";
@@ -15,8 +18,8 @@ import { attribute, crmObject, NAME_INDEXES } from "@repo/db/drizzle-schema";
 import { bindColumn } from "../postgres/type-map";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { insertActivity } from "../activity/activity-log";
-import type { FieldChanges } from "../crm/config-changes";
-import { changedFields, undoneFields } from "../crm/config-changes";
+import type { ConfigChanges } from "../crm/config-changes";
+import { changedKeys, undoneKeys } from "../crm/config-changes";
 import { mergeConfigPatch } from "../crm/config-patch";
 import type { DbExecutor } from "../crm/db-executor";
 import type { AttributeRow } from "../crm/dto";
@@ -85,9 +88,9 @@ const nextConfig = (row: AttributeRow, patch: UpdateAttributeInput["config"] = {
   return { ...parsed, options };
 };
 
-const ATTRIBUTE_FIELDS = ["config", "description", "isHidden", "label", "position"] as const;
+const ATTRIBUTE_SNAPSHOT_KEYS = ["config", "description", "isHidden", "label", "position"] as const;
 
-const attributeFieldsOf = (row: AttributeRow) => ({
+const attributeSnapshotOf = (row: AttributeRow) => ({
   config: row.config,
   description: row.description,
   isHidden: row.isHidden,
@@ -108,7 +111,7 @@ const lockAttribute = async (executor: DbExecutor, organizationId: string, id: s
 const logAttributeChanges = (
   executor: DbExecutor,
   workspace: WorkspaceContext,
-  changed: readonly { changes: FieldChanges<AttributeFields>; row: AttributeRow }[],
+  changed: readonly { changes: ConfigChanges<AttributeSnapshot>; row: AttributeRow }[],
   revertsId?: string,
 ) =>
   insertActivity(
@@ -153,10 +156,10 @@ export const updateAttribute = async (workspace: WorkspaceContext, input: Update
           return null;
         }
 
-        const changes = changedFields(
-          attributeFieldsOf(locked),
-          attributeFieldsOf(updated),
-          ATTRIBUTE_FIELDS,
+        const changes = changedKeys(
+          attributeSnapshotOf(locked),
+          attributeSnapshotOf(updated),
+          ATTRIBUTE_SNAPSHOT_KEYS,
         );
 
         const activityIds =
@@ -190,7 +193,7 @@ export const undoAttributeChange = async (
     throw notFound("That field was deleted since.");
   }
 
-  const undone = undoneFields(attributeFieldsOf(row), change, ATTRIBUTE_FIELDS, "The field");
+  const undone = undoneKeys(attributeSnapshotOf(row), change, ATTRIBUTE_SNAPSHOT_KEYS, "The field");
   const { label } = undone.after;
 
   const [updated] = await withNameIndex(

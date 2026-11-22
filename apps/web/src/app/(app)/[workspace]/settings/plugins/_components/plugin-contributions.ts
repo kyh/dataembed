@@ -62,7 +62,7 @@ export const addsLine = (plugin: PluginInfo) => {
 
 /** One without settings has an empty object schema. */
 export const hasSettings = (plugin: BundledPluginInfo) => {
-  const { fields, unsupported } = parseObjectSchema(plugin.settings.schema);
+  const { items, unsupported } = parseObjectSchema(plugin.settings.schema);
 
-  return fields.length > 0 || unsupported.length > 0;
+  return items.length > 0 || unsupported.length > 0;
 };

@@ -2,20 +2,16 @@ import { isDeepStrictEqual } from "node:util";
 
 import { conflict } from "./errors";
 
-/** A settings row's fields that a write changed, as an activity entry logs them. */
-export interface FieldChanges<T> {
+/** A settings row's changed keys, before and after, as an activity entry logs them. */
+export interface ConfigChanges<T> {
   after: Partial<T>;
   before: Partial<T>;
 }
 
-const isEmpty = <T>({ after }: FieldChanges<T>) => Object.keys(after).length === 0;
+const isEmpty = <T>({ after }: ConfigChanges<T>) => Object.keys(after).length === 0;
 
-export const changedFields = <T extends object>(
-  before: T,
-  after: T,
-  keys: readonly (keyof T)[],
-) => {
-  const changes: FieldChanges<T> = { after: {}, before: {} };
+export const changedKeys = <T extends object>(before: T, after: T, keys: readonly (keyof T)[]) => {
+  const changes: ConfigChanges<T> = { after: {}, before: {} };
 
   for (const key of keys) {
     if (!isDeepStrictEqual(before[key], after[key])) {
@@ -32,17 +28,17 @@ export const changedAgainSince = (subject: string) =>
   conflict(`${subject} changed again since, so there is nothing left to undo.`);
 
 /**
- * Each field's `before` again, where it still holds the change's `after`: a field changed since is
+ * Each key's `before` again, where it still holds the change's `after`: a key changed since is
  * left alone, and when every one is, `changedAgainSince(subject)` is thrown. Itself a change, so
  * undoing an undo redoes it.
  */
-export const undoneFields = <T extends object>(
+export const undoneKeys = <T extends object>(
   now: T,
-  changes: FieldChanges<T>,
+  changes: ConfigChanges<T>,
   keys: readonly (keyof T)[],
   subject: string,
 ) => {
-  const undone: FieldChanges<T> = { after: {}, before: {} };
+  const undone: ConfigChanges<T> = { after: {}, before: {} };
 
   for (const key of keys) {
     const before = changes.before[key];

@@ -1,4 +1,4 @@
-import type { AttributeRefField, RefResolution } from "@repo/contract/crm/attribute-ref";
+import type { AttributeRefOption, RefResolution } from "@repo/contract/crm/attribute-ref";
 
 import type { AttributeRow } from "./dto";
 import { registeredFieldType } from "./field-types";
@@ -12,10 +12,10 @@ export const fieldKind = (types: readonly string[]) => {
 
 export const attributeRefRefusal = (
   failure: Extract<RefResolution<AttributeRow>, { ok: false }>,
-  field: Pick<AttributeRefField, "types"> | undefined,
+  ref: Pick<AttributeRefOption, "types"> | undefined,
   owner: string,
 ) => {
-  const kind = fieldKind(field?.types ?? []);
+  const kind = fieldKind(ref?.types ?? []);
 
   if (failure.eligible.length === 0) {
     return `${owner} has no ${kind} for ${failure.key}: add one first.`;

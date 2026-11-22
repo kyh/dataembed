@@ -1,4 +1,4 @@
-import type { ConfigActivityBody, ViewFields } from "@repo/contract/activity/activity-schema";
+import type { ConfigActivityBody, ViewSnapshot } from "@repo/contract/activity/activity-schema";
 import { eligibleAttributes, resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
 import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
@@ -8,7 +8,7 @@ import {
   columnPath,
   columnValueOf,
   optionsPath,
-  viewFieldsOf,
+  viewValuesOf,
   viewOf,
 } from "@repo/contract/view/view-layer";
 import type {
@@ -32,7 +32,7 @@ import type {
   Audience,
   LayerChange,
   LayerDelta,
-  LayerFields,
+  LayerEntries,
   Layers,
   LayerTarget,
   LayerValues,
@@ -41,7 +41,7 @@ import {
   keyOf,
   liveMine,
   promote,
-  resolveFields,
+  resolveEntries,
   withEveryone,
   withMine,
 } from "@repo/contract/layer/layers";
@@ -58,7 +58,7 @@ import type { NewActivity } from "../activity/activity-log";
 import { insertActivity } from "../activity/activity-log";
 import { attributeRefRefusal, fieldKind } from "../crm/attribute-refs";
 import { isSortable } from "../crm/capabilities";
-import { undoneFields } from "../crm/config-changes";
+import { undoneKeys } from "../crm/config-changes";
 import { mergeConfigPatch } from "../crm/config-patch";
 import { registeredFieldType } from "../crm/field-types";
 import type { DbExecutor } from "../crm/db-executor";
@@ -147,15 +147,15 @@ const withAttributeIds = (
 };
 
 const resolvedView = (layers: Layers, attributes: readonly AttributeRow[]) => {
-  const { fields, mine } = resolveFields(layers);
-  const { config, type } = viewOf(fields);
+  const { mine, values } = resolveEntries(layers);
+  const { config, type } = viewOf(values);
 
   return { config: sanitized(config, attributes), mine, type };
 };
 
 type ResolvedView = ReturnType<typeof resolvedView>;
 
-const everyonesView = (everyone: LayerFields, attributes: readonly AttributeRow[]) =>
+const everyonesView = (everyone: LayerEntries, attributes: readonly AttributeRow[]) =>
   resolvedView({ everyone, me: {} }, attributes);
 
 const viewTypeStateOf = (availability: PluginAvailability, type: string) => {
@@ -256,19 +256,19 @@ const resolveViewOptions = (
   const resolved = resolveAttributeRefs(options, viewType.attributeRefs, attributes);
 
   if (!resolved.ok) {
-    const field = viewType.attributeRefs.get(resolved.key);
-    throw badRequest(attributeRefRefusal(resolved, field, object.labelPlural));
+    const ref = viewType.attributeRefs.get(resolved.key);
+    throw badRequest(attributeRefRefusal(resolved, ref, object.labelPlural));
   }
 
-  for (const [key, field] of viewType.attributeRefs) {
+  for (const [key, ref] of viewType.attributeRefs) {
     const required = !declaration.options.shape[key]?.safeParse().success;
 
     if (required && resolved.options[key] === undefined) {
-      const eligible = eligibleAttributes(field.types, attributes);
+      const eligible = eligibleAttributes(ref.types, attributes);
       throw badRequest(
         eligible.length === 0
-          ? `${object.labelPlural} has no ${fieldKind(field.types)} for ${key}: add one first.`
-          : `A ${declaration.title} needs ${key}: one of ${object.labelPlural}' ${fieldKind(field.types)}s (${slugList(eligible)}).`,
+          ? `${object.labelPlural} has no ${fieldKind(ref.types)} for ${key}: add one first.`
+          : `A ${declaration.title} needs ${key}: one of ${object.labelPlural}' ${fieldKind(ref.types)}s (${slugList(eligible)}).`,
       );
     }
   }
@@ -332,7 +332,7 @@ export const insertViewFromInput = async (
     executor,
     organizationId,
     viewTarget(row.id),
-    viewFieldsOf({ config, type: viewType.id }),
+    viewValuesOf({ config, type: viewType.id }),
   );
 
   return { config, row, type: viewType.id };
@@ -447,12 +447,12 @@ export const createView = async (workspace: WorkspaceContext, input: CreateViewI
 
 const pathsOf = (
   paths: true | readonly string[],
-  fields: LayerFields,
+  entries: LayerEntries,
   object: Pick<ObjectRow, "labelPlural">,
   attributes: readonly AttributeRow[],
 ) =>
   paths === true
-    ? Object.keys(fields)
+    ? Object.keys(entries)
     : paths.map((path) => {
         const column = keyOf(path, "column");
 
@@ -579,7 +579,7 @@ const viewChange = (
   const { columns, filter, rowHeight, sorts } = change.config;
   Object.assign(
     set,
-    viewFieldsOf({
+    viewValuesOf({
       config: {
         ...(filter !== undefined && { filter: next.filter }),
         ...(rowHeight !== undefined && { rowHeight: next.rowHeight }),
@@ -597,11 +597,11 @@ const viewChange = (
   return { reset: written.reset, set: { ...set, ...written.set } };
 };
 
-const withoutGoneColumns = (fields: LayerFields, attributes: readonly AttributeRow[]) => {
+const withoutGoneColumns = (entries: LayerEntries, attributes: readonly AttributeRow[]) => {
   const ids = new Set(attributes.map((row) => row.id));
 
   return Object.fromEntries(
-    Object.entries(fields).filter(([path]) => {
+    Object.entries(entries).filter(([path]) => {
       const attributeId = keyOf(path, "column");
 
       return attributeId === null || ids.has(attributeId);
@@ -814,9 +814,9 @@ export const reorderViews = async (workspace: WorkspaceContext, input: ReorderVi
   return { activityIds, ok: true };
 };
 
-const VIEW_FIELDS = ["name", "position"] as const satisfies readonly (keyof ViewFields)[];
+const VIEW_SNAPSHOT_KEYS = ["name", "position"] as const satisfies readonly (keyof ViewSnapshot)[];
 
-const viewFieldsOfRow = (row: ViewRow) => ({
+const viewSnapshotOf = (row: ViewRow) => ({
   name: row.name,
   position: row.position,
 });
@@ -835,7 +835,7 @@ export const undoViewUpdate = async (
     throw notFound("That view was deleted since.");
   }
 
-  const undone = undoneFields(viewFieldsOfRow(row), { after, before }, VIEW_FIELDS, "The view");
+  const undone = undoneKeys(viewSnapshotOf(row), { after, before }, VIEW_SNAPSHOT_KEYS, "The view");
   await tx
     .update(view)
     .set(undone.after)

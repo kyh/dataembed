@@ -24,10 +24,10 @@ import { createViewInput } from "@repo/contract/view/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { contractRule } from "@/components/forms/contract-rule";
-import { SchemaFieldInput } from "@/components/forms/json-schema-form";
+import { SchemaFormItemControl } from "@/components/forms/json-schema-form";
 import {
-  fieldProblems,
-  fieldsOfZodSchema,
+  itemProblems,
+  itemsOfZodSchema,
   initialValuesOf,
   submittableValues,
 } from "@/components/forms/json-schema";
@@ -69,8 +69,8 @@ export const NewViewDialog = ({
   const { viewType } = target;
   const workspace = useWorkspaceSlug();
 
-  const fields = useMemo(
-    () => fieldsOfZodSchema(viewType.declaration.options).fields.filter((field) => field.required),
+  const items = useMemo(
+    () => itemsOfZodSchema(viewType.declaration.options).items.filter((item) => item.required),
     [viewType],
   );
 
@@ -106,9 +106,9 @@ export const NewViewDialog = ({
   };
 
   const form = useAppForm({
-    defaultValues: { name: viewType.declaration.title, options: initialValuesOf(fields) },
+    defaultValues: { name: viewType.declaration.title, options: initialValuesOf(items) },
     onSubmit: async ({ value }) => {
-      const saved = await save(value.name, submittableValues(fields, value.options)).catch(
+      const saved = await save(value.name, submittableValues(items, value.options)).catch(
         () => null,
       );
 
@@ -121,7 +121,7 @@ export const NewViewDialog = ({
     validators: {
       onDynamic: ({ value }) => {
         const problems = Object.entries(
-          fieldProblems(viewType.declaration.options, fields, value.options),
+          itemProblems(viewType.declaration.options, items, value.options),
         );
 
         return problems.length > 0
@@ -168,9 +168,11 @@ export const NewViewDialog = ({
                 )}
               </form.AppField>
             ) : null}
-            {fields.map((field) => (
-              <form.AppField key={field.key} name={`options.${field.key}`}>
-                {() => <SchemaFieldInput attributes={attributes} disabled={busy} field={field} />}
+            {items.map((item) => (
+              <form.AppField key={item.key} name={`options.${item.key}`}>
+                {() => (
+                  <SchemaFormItemControl attributes={attributes} disabled={busy} item={item} />
+                )}
               </form.AppField>
             ))}
           </FieldGroup>

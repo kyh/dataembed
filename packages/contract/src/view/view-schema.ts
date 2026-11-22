@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { layerPathSchema, MAX_LAYER_PATHS } from "../layer/layer-schema";
 import { typeIdSchema } from "../plugin/type-id";
-import type { AttributeRefField } from "../crm/attribute-ref";
+import type { AttributeRefOption } from "../crm/attribute-ref";
 import { sanitizeAttributeRefs } from "../crm/attribute-ref";
 import type { Attribute, FilterVariant } from "../crm/attribute-schema";
 import { hasLiveColumn } from "../crm/attribute-schema";
@@ -100,7 +100,7 @@ export const emptyViewConfig = () => viewConfigSchema.parse({});
 export type ViewAttribute = Pick<Attribute, "config" | "drift" | "id" | "label" | "slug" | "type">;
 
 export interface ViewTypeSpec {
-  attributeRefs: ReadonlyMap<string, AttributeRefField>;
+  attributeRefs: ReadonlyMap<string, AttributeRefOption>;
 }
 
 export interface SanitizeViewContext<T extends ViewAttribute> {

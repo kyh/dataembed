@@ -8,7 +8,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 import {
-  Field,
+  Field as FormField,
   FieldDescription,
   FieldError,
   FieldGroup,
@@ -161,7 +161,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
               const isInvalid = taken !== undefined || showsError(field.state.meta);
 
               return (
-                <Field data-invalid={isInvalid}>
+                <FormField data-invalid={isInvalid}>
                   <FieldLabel htmlFor={`${id}-plural`}>Name (plural)</FieldLabel>
                   <div className="flex gap-2">
                     <form.Field name="icon">
@@ -189,7 +189,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
                   ) : (
                     <FieldError errors={toFieldErrors(field.state.meta.errors)} />
                   )}
-                </Field>
+                </FormField>
               );
             }}
           </form.Field>
@@ -240,7 +240,7 @@ const VisibilityForm = ({ object }: { object: CrmObject }) => {
   const id = useId();
 
   return (
-    <Field orientation="horizontal" className="rounded-lg border p-4">
+    <FormField orientation="horizontal" className="rounded-lg border p-4">
       <ObjectVisibilitySwitch id={id} object={object} />
       <div className="flex flex-col gap-1">
         <FieldLabel htmlFor={id}>Show in the sidebar, home and search</FieldLabel>
@@ -248,7 +248,7 @@ const VisibilityForm = ({ object }: { object: CrmObject }) => {
           Hide a table nobody needs to browse: it stays readable and writable, here and for agents.
         </FieldDescription>
       </div>
-    </Field>
+    </FormField>
   );
 };
 

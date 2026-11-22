@@ -1,9 +1,14 @@
 import { resolveAttributeRefs, sanitizeAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import type { Audience, LayerFields, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
+import type {
+  Audience,
+  LayerEntries,
+  Layers,
+  LayerTarget,
+} from "@repo/contract/layer/layer-schema";
 import { liveMine, promote, valuesOf, withEveryone, withMine } from "@repo/contract/layer/layers";
 import { applyLayoutOps } from "@repo/contract/layout/apply-layout-ops";
-import { layoutDocOf, layoutFieldsOf, promotablePaths } from "@repo/contract/layout/layout-layer";
+import { layoutDocOf, layoutValuesOf, promotablePaths } from "@repo/contract/layout/layout-layer";
 import type {
   LayoutContributionInfo,
   LayoutOp,
@@ -270,9 +275,9 @@ const withAttributeIds = (ops: readonly LayoutOp[], target: Target, registry: Pl
     const resolved = resolveAttributeRefs(op.options, panel.attributeRefs, target.attributes);
 
     if (!resolved.ok) {
-      const field = panel.attributeRefs.get(resolved.key);
+      const ref = panel.attributeRefs.get(resolved.key);
       const owner = target.object?.labelPlural ?? "This page";
-      throw badRequest(`ops[${index}] (configure): ${attributeRefRefusal(resolved, field, owner)}`);
+      throw badRequest(`ops[${index}] (configure): ${attributeRefRefusal(resolved, ref, owner)}`);
     }
 
     return { ...op, options: resolved.options };
@@ -299,8 +304,8 @@ const opsChange = (
     throw badRequest(applied.message);
   }
 
-  const before = layoutFieldsOf(docs[audience]);
-  const after = layoutFieldsOf(applied.doc);
+  const before = layoutValuesOf(docs[audience]);
+  const after = layoutValuesOf(applied.doc);
 
   return {
     reset: Object.keys(before).filter((path) => !Object.hasOwn(after, path)),
@@ -355,7 +360,7 @@ export const saveLayoutForEveryone = async (
         return promoted;
       }
 
-      const everyone: LayerFields = withEveryone(
+      const everyone: LayerEntries = withEveryone(
         promoted.everyone,
         opsChange(opened, promoted, "everyone", ops),
       );

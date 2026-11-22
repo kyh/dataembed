@@ -59,33 +59,33 @@ const isFreeForm = (schema: z.core.$ZodType) => {
   return inner instanceof z.ZodRecord && inner.valueType === jsonValueSchema;
 };
 
-const fieldPaths: (
+const inputPaths: (
   schema: z.ZodType,
-  matches: (field: z.ZodType) => boolean,
+  matches: (property: z.ZodType) => boolean,
   prefix?: string,
-) => string[] = (schema: z.ZodType, matches: (field: z.ZodType) => boolean, prefix = "") => {
+) => string[] = (schema: z.ZodType, matches: (property: z.ZodType) => boolean, prefix = "") => {
   const inner = unwrapped(schema);
 
   if (inner instanceof z.ZodUnion) {
     return [
       ...new Set(
         inner.options.flatMap((option) =>
-          option instanceof z.ZodType ? fieldPaths(option, matches, prefix) : [],
+          option instanceof z.ZodType ? inputPaths(option, matches, prefix) : [],
         ),
       ),
     ];
   }
 
   if (inner instanceof z.ZodArray) {
-    return inner.element instanceof z.ZodType ? fieldPaths(inner.element, matches, prefix) : [];
+    return inner.element instanceof z.ZodType ? inputPaths(inner.element, matches, prefix) : [];
   }
 
   if (!(inner instanceof z.ZodObject)) {
     return [];
   }
 
-  return Object.entries(inner.shape).flatMap(([key, field]: [string, z.ZodType]) =>
-    matches(field) ? [`${prefix}${key}`] : fieldPaths(field, matches, `${prefix}${key}.`),
+  return Object.entries(inner.shape).flatMap(([key, property]: [string, z.ZodType]) =>
+    matches(property) ? [`${prefix}${key}`] : inputPaths(property, matches, `${prefix}${key}.`),
   ) satisfies string[];
 };
 
@@ -141,11 +141,11 @@ const buildCatalog = () => {
       tools.push({
         access,
         description: meta?.description ?? "",
-        freeForm: fieldPaths(input, isFreeForm),
+        freeForm: inputPaths(input, isFreeForm),
         name: toolNameOf(path),
         path,
         summary,
-        writeOnly: fieldPaths(input, isWriteOnly),
+        writeOnly: inputPaths(input, isWriteOnly),
       });
     }
   }
@@ -207,8 +207,8 @@ const accessNote = ({ ownerOnly, scope }: AgentAccess) =>
 export const toolDescription = (tool: AgentToolInfo) =>
   [tool.description, accessNote(tool.access)].filter(Boolean).join("\n\n");
 
-/** In the order a call tells them; never a `writeOnly` field (the catalog's tests check). */
-export const SUBJECT_FIELDS = [
+/** In the order a call tells them; never a `writeOnly` key (the catalog's tests check). */
+export const SUBJECT_KEYS = [
   "pluginId",
   "actionId",
   "surface",
@@ -231,7 +231,7 @@ export const SUBJECT_FIELDS = [
   "job",
 ] as const;
 
-const COUNTED_FIELDS = {
+const COUNTED_KEYS = {
   activityIds: "change",
   objects: "object",
   ops: "change",
@@ -251,7 +251,7 @@ const isFlag = (value: JsonValue): value is boolean => typeof value === "boolean
 const textPart = (value: JsonValue) =>
   isText(value) && value.trim() !== "" ? truncate(value.trim(), MAX_SUBJECT_PART) : null;
 
-const subjectPart = (field: (typeof SUBJECT_FIELDS)[number], value: JsonValue) => {
+const subjectPart = (key: (typeof SUBJECT_KEYS)[number], value: JsonValue) => {
   const text = textPart(value);
 
   if (text !== null) {
@@ -262,7 +262,7 @@ const subjectPart = (field: (typeof SUBJECT_FIELDS)[number], value: JsonValue) =
     return null;
   }
 
-  if (field === "enabled") {
+  if (key === "enabled") {
     return value ? "on" : "off";
   }
 
@@ -280,20 +280,20 @@ const countedPart = (items: readonly JsonValue[], noun: string) => {
   return named ?? pluralize(items.length, noun);
 };
 
-const subjectParts = (fields: Readonly<JsonObject>) => {
+const subjectParts = (input: Readonly<JsonObject>) => {
   const parts: string[] = [];
 
-  for (const field of SUBJECT_FIELDS) {
-    const value = fields[field];
-    const part = value === undefined ? null : subjectPart(field, value);
+  for (const key of SUBJECT_KEYS) {
+    const value = input[key];
+    const part = value === undefined ? null : subjectPart(key, value);
 
     if (part !== null) {
       parts.push(part);
     }
   }
 
-  for (const [field, noun] of Object.entries(COUNTED_FIELDS)) {
-    const value = fields[field];
+  for (const [key, noun] of Object.entries(COUNTED_KEYS)) {
+    const value = input[key];
 
     if (Array.isArray(value) && value.length > 0) {
       parts.push(countedPart(value, noun));
@@ -308,8 +308,8 @@ export const callSubject = (input: JsonValue | undefined) => {
     return "";
   }
 
-  const nested = NESTED_SUBJECTS.flatMap((field) => {
-    const inner = input[field];
+  const nested = NESTED_SUBJECTS.flatMap((key) => {
+    const inner = input[key];
 
     return inner !== undefined && isJsonObject(inner) ? subjectParts(inner) : [];
   });

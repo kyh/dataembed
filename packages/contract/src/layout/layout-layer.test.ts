@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { promote, valuesOf, withMine } from "../layer/layers";
 import {
   layoutDocOf,
-  layoutFieldsOf,
+  layoutValuesOf,
   orderPath,
   promotablePaths,
   sectionPath,
@@ -21,15 +21,15 @@ const ARRANGED = doc({
   order: { "record.aside": [RELATED, FIELDS], "record.tabs": [NOTES, ACTIVITY] },
 });
 
-describe("layout layer fields", () => {
-  test("a document round-trips through its fields", () => {
-    assert.deepEqual(layoutDocOf(layoutFieldsOf(ARRANGED)), ARRANGED);
-    assert.deepEqual(layoutDocOf(layoutFieldsOf(EMPTY_LAYOUT_DOC)), EMPTY_LAYOUT_DOC);
+describe("layout layer values", () => {
+  test("a document round-trips through its values", () => {
+    assert.deepEqual(layoutDocOf(layoutValuesOf(ARRANGED)), ARRANGED);
+    assert.deepEqual(layoutDocOf(layoutValuesOf(EMPTY_LAYOUT_DOC)), EMPTY_LAYOUT_DOC);
   });
 
   test("an item is a section path, a pinned order an order path", () => {
     assert.deepEqual(
-      layoutFieldsOf(
+      layoutValuesOf(
         doc({ items: { [RELATED]: { hidden: true } }, order: { "record.aside": [FIELDS] } }),
       ),
       {
@@ -39,7 +39,7 @@ describe("layout layer fields", () => {
     );
   });
 
-  test("fields whose key or value no longer parses are left out", () => {
+  test("paths whose key or value no longer parse are left out", () => {
     assert.deepEqual(
       layoutDocOf({
         [orderPath("record.aside")]: "fields",
@@ -55,7 +55,7 @@ describe("layout layer fields", () => {
 });
 
 describe("promotablePaths", () => {
-  const me = withMine({ everyone: {}, me: {} }, { set: layoutFieldsOf(ARRANGED) });
+  const me = withMine({ everyone: {}, me: {} }, { set: layoutValuesOf(ARRANGED) });
 
   test("a section's item, and every pinned order that names it", () => {
     assert.deepEqual(promotablePaths(me, [FIELDS]), [

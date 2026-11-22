@@ -6,7 +6,7 @@ import type { FieldTypeDeclaration } from "@repo/bundled-plugins/field-types";
 import { FIELD_TYPES } from "@repo/bundled-plugins/field-types";
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import type { BundledId, InAppPluginId } from "@repo/bundled-plugins/manifests";
-import { attributeRefFields } from "@repo/contract/crm/attribute-ref";
+import { attributeRefOptions } from "@repo/contract/crm/attribute-ref";
 import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
 import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 import type { ViewTypeSpec } from "@repo/contract/view/view-schema";
@@ -105,7 +105,7 @@ const viewTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf) =>
     Component: binding.Component,
     declaration,
     pluginId: manifest.id,
-    spec: { attributeRefs: attributeRefFields(declaration.options) },
+    spec: { attributeRefs: attributeRefOptions(declaration.options) },
     type: contributionId(manifest, "viewTypes", declaration.id),
   }));
 

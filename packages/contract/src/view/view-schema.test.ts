@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { attributeRef, attributeRefFields } from "../crm/attribute-ref";
+import { attributeRef, attributeRefOptions } from "../crm/attribute-ref";
 import type { FilterVariant } from "../crm/attribute-schema";
 import { hasLiveColumn } from "../crm/attribute-schema";
 import type {
@@ -71,7 +71,7 @@ const variantOf = (attribute: ViewAttribute) =>
 const isSortable = (attribute: ViewAttribute) => attribute.type !== "json";
 
 const BOARD: ViewTypeSpec = {
-  attributeRefs: attributeRefFields(
+  attributeRefs: attributeRefOptions(
     z.object({
       groupBy: attributeRef({ types: ["select"] }),
       shown: z.array(attributeRef()).default([]),

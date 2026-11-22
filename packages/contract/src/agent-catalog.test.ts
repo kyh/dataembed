@@ -11,7 +11,7 @@ import {
   maskWriteOnly,
   ownInputOf,
   procedureAt,
-  SUBJECT_FIELDS,
+  SUBJECT_KEYS,
   WRITE_ONLY_MASK,
 } from "./agent-catalog";
 import { procedureNameOf } from "./procedure-path";
@@ -43,8 +43,8 @@ describe("agent catalog", () => {
     assert.equal(agentToolAt("records_list"), undefined);
   });
 
-  test("no subject field is ever a secret", () => {
-    const subjects: ReadonlySet<string> = new Set(SUBJECT_FIELDS);
+  test("no subject key is ever a secret", () => {
+    const subjects: ReadonlySet<string> = new Set(SUBJECT_KEYS);
 
     for (const tool of agentCatalog()) {
       for (const path of tool.writeOnly) {

@@ -1,5 +1,5 @@
 import {
-  attributeRefFieldsOfJsonSchema,
+  attributeRefOptionsOfJsonSchema,
   presentAttributeRefs,
 } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
@@ -25,11 +25,11 @@ export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>
 
   const presentSection = (section: ResolvedSection) => {
     const schema = contributions.get(section.id)?.optionsSchema ?? null;
-    const fields = schema === null ? new Map() : attributeRefFieldsOfJsonSchema(schema);
+    const refs = schema === null ? new Map() : attributeRefOptionsOfJsonSchema(schema);
 
     const presented: JsonObject = {
       id: section.id,
-      options: presentAttributeRefs(section.options, fields, slugOf),
+      options: presentAttributeRefs(section.options, refs, slugOf),
       optionsFrom: section.optionsFrom,
       title: section.title,
     };

@@ -11,7 +11,7 @@ import type { ActionFormProps } from "@repo/plugin-sdk/app";
 import { useHost, useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
-import { Field, FieldLabel } from "@repo/ui/components/field";
+import { Field as FormField, FieldLabel } from "@repo/ui/components/field";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { useAppForm } from "@repo/ui/lib/form";
 
@@ -44,7 +44,7 @@ const FieldPicker = ({ attributes, chosen, disabled, onChoose }: FieldPickerProp
   const id = useId();
 
   return (
-    <Field>
+    <FormField>
       <FieldLabel htmlFor={id}>Field</FieldLabel>
       <ItemSelect
         id={id}
@@ -55,7 +55,7 @@ const FieldPicker = ({ attributes, chosen, disabled, onChoose }: FieldPickerProp
         value={chosen?.id ?? null}
         onValueChange={onChoose}
       />
-    </Field>
+    </FormField>
   );
 };
 
@@ -73,7 +73,7 @@ const OnlyEmptyField = ({ checked, disabled, onChange, plural }: OnlyEmptyFieldP
   const id = useId();
 
   return (
-    <Field orientation="horizontal">
+    <FormField orientation="horizontal">
       <Checkbox
         id={id}
         checked={checked}
@@ -81,7 +81,7 @@ const OnlyEmptyField = ({ checked, disabled, onChange, plural }: OnlyEmptyFieldP
         onCheckedChange={(next) => onChange(next)}
       />
       <FieldLabel htmlFor={id}>Only the {plural} where it is empty</FieldLabel>
-    </Field>
+    </FormField>
   );
 };
 

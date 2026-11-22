@@ -4,7 +4,7 @@ import { activityIdsSchema } from "../activity/activity-schema";
 import type { JsonValue } from "../crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
 import { iconNameSchema, storedIconSchema } from "../icon";
-import type { LayerFields, Layers } from "../layer/layer-schema";
+import type { LayerEntries, Layers } from "../layer/layer-schema";
 import { liveMine } from "../layer/layers";
 import type { PanelAccessAt } from "./frame-bridge";
 import { frameBodySchema, panelCallVerdict } from "./frame-bridge";
@@ -127,9 +127,9 @@ export const WORKSPACE_PLUGIN_LAYER_PATH = "manifest";
 const namedSchema = z.object({ name: z.string() });
 
 /** The name before the change when a reset dropped it; null once the log cleared both. */
-export const changedPluginName = (change: { after: LayerFields; before: LayerFields }) => {
-  const names = [change.after, change.before].flatMap((fields) => {
-    const entry = fields[WORKSPACE_PLUGIN_LAYER_PATH];
+export const changedPluginName = (change: { after: LayerEntries; before: LayerEntries }) => {
+  const names = [change.after, change.before].flatMap((entries) => {
+    const entry = entries[WORKSPACE_PLUGIN_LAYER_PATH];
 
     return [entry?.value, entry?.base].flatMap(
       (manifest) => namedSchema.safeParse(manifest).data?.name ?? [],

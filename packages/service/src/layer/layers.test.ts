@@ -81,7 +81,7 @@ describe("layers", { skip: dbSuiteSkip }, () => {
 
   test("a layer that no longer parses reads as empty", async () => {
     await db.insert(layer).values({
-      fields: sql`'{"section:a/b": {"hidden": true}}'::jsonb`,
+      entries: sql`'{"section:a/b": {"hidden": true}}'::jsonb`,
       organizationId: fixture.organizationId,
       target: "home",
     });
@@ -189,7 +189,7 @@ describe("layers", { skip: dbSuiteSkip }, () => {
   });
 
   test("the store refuses a layer whose ids don't fit its target", async () => {
-    const stray = { fields: {}, organizationId: fixture.organizationId };
+    const stray = { entries: {}, organizationId: fixture.organizationId };
 
     const refused = [
       { ...stray, pluginId: "ws-x", target: "shell" as const },

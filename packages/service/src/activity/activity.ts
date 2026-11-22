@@ -10,7 +10,7 @@ import {
   ACTIVITY_VALUES_KEPT_DAYS,
   activityBodySchema,
 } from "@repo/contract/activity/activity-schema";
-import type { LayerFields } from "@repo/contract/layer/layer-schema";
+import type { LayerEntries } from "@repo/contract/layer/layer-schema";
 import { sameJson } from "@repo/contract/crm/value-text";
 import {
   manifestSummaryOf,
@@ -432,9 +432,9 @@ const cantUndo = (
     : refusalError({ code: ERROR_CODES[verdict.code], reason: `${prefix}: ${verdict.reason}` });
 };
 
-const summarizedManifests = (fields: LayerFields) =>
+const summarizedManifests = (entries: LayerEntries) =>
   Object.fromEntries(
-    Object.entries(fields).map(([path, { base, value }]) => [
+    Object.entries(entries).map(([path, { base, value }]) => [
       path,
       base === undefined
         ? { value: manifestSummaryOf(value) }

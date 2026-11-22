@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import {
-  agentCatalog,
-  ownInputOf,
-  procedureAt,
-  SUBJECT_FIELDS,
-} from "@repo/contract/agent-catalog";
+import { agentCatalog, ownInputOf, procedureAt, SUBJECT_KEYS } from "@repo/contract/agent-catalog";
 
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
@@ -105,9 +100,9 @@ describe("describeToolCall", () => {
     assert.equal(describeToolCall("layouts_update", {}).icon, "add");
   });
 
-  test("every write can name its subject: its input has a field the title tells", () => {
+  test("every write can name its subject: its input has a key the title tells", () => {
     const told = new Set<string>([
-      ...SUBJECT_FIELDS,
+      ...SUBJECT_KEYS,
       "activityIds",
       "objects",
       "ops",

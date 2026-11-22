@@ -2,12 +2,12 @@ import type { ConfigActivityBody } from "@repo/contract/activity/activity-schema
 import type {
   Audience,
   LayerDelta,
-  LayerFields,
+  LayerEntries,
   Layers,
   LayerTarget,
   LayerValues,
 } from "@repo/contract/layer/layer-schema";
-import { layerFieldsSchema } from "@repo/contract/layer/layer-schema";
+import { layerEntriesSchema } from "@repo/contract/layer/layer-schema";
 import { layerDelta, undoPatch, withEveryone } from "@repo/contract/layer/layers";
 import { and, eq, inArray, isNull, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -48,12 +48,12 @@ const isTarget = (organizationId: string, target: LayerTarget) => {
 const isReadBy = (userId: string | null) =>
   userId === null ? isNull(layer.userId) : or(isNull(layer.userId), eq(layer.userId, userId));
 
-const fieldsOf = (row: LayerRow | undefined) => {
+const entriesOf = (row: LayerRow | undefined) => {
   if (!row) {
     return {};
   }
 
-  const parsed = layerFieldsSchema.safeParse(row.fields);
+  const parsed = layerEntriesSchema.safeParse(row.entries);
 
   if (parsed.success) {
     return parsed.data;
@@ -65,8 +65,8 @@ const fieldsOf = (row: LayerRow | undefined) => {
 };
 
 const layersOf = (rows: readonly LayerRow[]) => ({
-  everyone: fieldsOf(rows.find((row) => row.userId === null)),
-  me: fieldsOf(rows.find((row) => row.userId !== null)),
+  everyone: entriesOf(rows.find((row) => row.userId === null)),
+  me: entriesOf(rows.find((row) => row.userId !== null)),
 });
 
 export const readLayers = async (executor: DbExecutor, reader: Reader, target: LayerTarget) =>
@@ -175,7 +175,7 @@ export const insertEveryoneLayer = async (
 ) => {
   await executor.insert(layer).values({
     ...keyOf(target),
-    fields: withEveryone({}, { set: values }),
+    entries: withEveryone({}, { set: values }),
     organizationId,
     userId: null,
   });
@@ -230,7 +230,7 @@ const lockLayer = async (
 ) => {
   await tx
     .insert(layer)
-    .values({ ...keyOf(target), fields: {}, organizationId, userId })
+    .values({ ...keyOf(target), entries: {}, organizationId, userId })
     .onConflictDoNothing();
 
   const [row] = await tx
@@ -244,7 +244,7 @@ const lockLayer = async (
     )
     .for("update");
 
-  return fieldsOf(row);
+  return entriesOf(row);
 };
 
 const storeLayer = async (
@@ -252,11 +252,11 @@ const storeLayer = async (
   organizationId: string,
   target: LayerTarget,
   userId: string | null,
-  fields: LayerFields,
+  entries: LayerEntries,
 ) => {
   await tx
     .update(layer)
-    .set({ fields })
+    .set({ entries })
     .where(
       and(
         isTarget(organizationId, target),
@@ -304,7 +304,7 @@ export const writeLayersIn = async (
   const entries: NewActivity<ConfigActivityBody>[] = [];
 
   for (const audience of writes) {
-    const parsed = layerFieldsSchema.safeParse(after[audience]);
+    const parsed = layerEntriesSchema.safeParse(after[audience]);
 
     if (!parsed.success) {
       throw badRequest(`This change can't be kept: ${firstIssueText(parsed.error)}`);
@@ -367,7 +367,7 @@ export const undoLayerChange = async (
 
 export const viewLayersOf = async (tx: DbExecutor, organizationId: string, viewId: string) => {
   const rows = await tx
-    .select({ fields: layer.fields, id: layer.id, userId: layer.userId })
+    .select({ entries: layer.entries, id: layer.id, userId: layer.userId })
     .from(layer)
     .where(
       and(
@@ -378,13 +378,13 @@ export const viewLayersOf = async (tx: DbExecutor, organizationId: string, viewI
     );
 
   return rows.flatMap((row) => {
-    const fields = layerFieldsSchema.safeParse(row.fields);
+    const entries = layerEntriesSchema.safeParse(row.entries);
 
-    if (fields.success) {
-      return [{ fields: fields.data, userId: row.userId }];
+    if (entries.success) {
+      return [{ entries: entries.data, userId: row.userId }];
     }
 
-    warnUnreadableOnce("layers", `layer ${row.id}`, fields.error);
+    warnUnreadableOnce("layers", `layer ${row.id}`, entries.error);
 
     return [];
   });
@@ -395,7 +395,7 @@ export const restoreViewLayers = async (
   tx: DbExecutor,
   organizationId: string,
   viewId: string,
-  layers: readonly { fields: LayerFields; userId: string | null }[],
+  layers: readonly { entries: LayerEntries; userId: string | null }[],
 ) => {
   const people = layers.flatMap(({ userId }) => (userId === null ? [] : [userId]));
 
@@ -412,9 +412,9 @@ export const restoreViewLayers = async (
 
   if (kept.length > 0) {
     await tx.insert(layer).values(
-      kept.map(({ fields, userId }) => ({
+      kept.map(({ entries, userId }) => ({
         ...keyOf({ kind: "view", viewId }),
-        fields,
+        entries,
         organizationId,
         userId,
       })),

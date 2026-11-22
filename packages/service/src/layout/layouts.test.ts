@@ -340,11 +340,11 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     const { object: people } = await getObject(fixture.workspace, "people");
 
     const [stored] = await db
-      .select({ fields: layer.fields })
+      .select({ entries: layer.entries })
       .from(layer)
       .where(and(eq(layer.objectId, people.id), eq(layer.userId, memberId)));
 
-    assert.deepEqual(Object.keys(stored?.fields ?? {}), [`section:${RELATED}`]);
+    assert.deepEqual(Object.keys(stored?.entries ?? {}), [`section:${RELATED}`]);
   });
 
   test("a reset puts everyone's layout back, a section or all of it", async () => {

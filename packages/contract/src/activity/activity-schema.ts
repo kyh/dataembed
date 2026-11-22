@@ -3,7 +3,7 @@ import { z } from "zod";
 import { storedAttributeConfigSchema } from "../crm/attribute-schema";
 import { objectRefSchema, recordIdSchema } from "../crm/ref-schema";
 import { actorSchema, jsonValueSchema, provenanceSchema } from "../crm/value-schema";
-import { audienceSchema, layerFieldsSchema, layerTargetSchema } from "../layer/layer-schema";
+import { audienceSchema, layerEntriesSchema, layerTargetSchema } from "../layer/layer-schema";
 
 export const RECORD_ACTIVITY_KINDS = [
   "record_created",
@@ -74,14 +74,14 @@ const recordActivityBodySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("comment"), message: z.string() }),
 ]);
 
-const viewFieldsSchema = z.object({
+const viewSnapshotSchema = z.object({
   name: z.string().optional(),
   position: z.number().int().optional(),
 });
 
-export type ViewFields = z.infer<typeof viewFieldsSchema>;
+export type ViewSnapshot = z.infer<typeof viewSnapshotSchema>;
 
-const attributeFieldsSchema = z.object({
+const attributeSnapshotSchema = z.object({
   config: storedAttributeConfigSchema.optional(),
   description: z.string().nullable().optional(),
   isHidden: z.boolean().optional(),
@@ -89,9 +89,9 @@ const attributeFieldsSchema = z.object({
   position: z.number().int().optional(),
 });
 
-export type AttributeFields = z.infer<typeof attributeFieldsSchema>;
+export type AttributeSnapshot = z.infer<typeof attributeSnapshotSchema>;
 
-const objectFieldsSchema = z.object({
+const objectSnapshotSchema = z.object({
   description: z.string().nullable().optional(),
   icon: z.string().optional(),
   isHidden: z.boolean().optional(),
@@ -101,7 +101,7 @@ const objectFieldsSchema = z.object({
   position: z.number().int().optional(),
 });
 
-export type ObjectFields = z.infer<typeof objectFieldsSchema>;
+export type ObjectSnapshot = z.infer<typeof objectSnapshotSchema>;
 
 const deletedViewSchema = z.object({
   createdBy: z.string().nullable(),
@@ -118,9 +118,9 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
   ...recordActivityBodySchema.options,
   clearable(
     {
-      after: layerFieldsSchema,
+      after: layerEntriesSchema,
       audience: audienceSchema,
-      before: layerFieldsSchema,
+      before: layerEntriesSchema,
       kind: z.literal("layer_updated"),
       target: layerTargetSchema,
     },
@@ -128,15 +128,15 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
   ),
   z.object({ kind: z.literal("view_created"), name: z.string(), viewId: z.uuid() }),
   z.object({
-    after: viewFieldsSchema,
-    before: viewFieldsSchema,
+    after: viewSnapshotSchema,
+    before: viewSnapshotSchema,
     kind: z.literal("view_updated"),
     viewId: z.uuid(),
   }),
   clearable(
     {
       kind: z.literal("view_deleted"),
-      layers: z.array(z.object({ fields: layerFieldsSchema, userId: z.string().nullable() })),
+      layers: z.array(z.object({ entries: layerEntriesSchema, userId: z.string().nullable() })),
       view: deletedViewSchema,
     },
     { kind: z.literal("view_deleted"), view: deletedViewSchema },
@@ -159,15 +159,15 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     pluginId: z.string(),
   }),
   z.object({
-    after: attributeFieldsSchema,
+    after: attributeSnapshotSchema,
     attributeId: z.uuid(),
-    before: attributeFieldsSchema,
+    before: attributeSnapshotSchema,
     kind: z.literal("attribute_updated"),
     name: z.string(),
   }),
   z.object({
-    after: objectFieldsSchema,
-    before: objectFieldsSchema,
+    after: objectSnapshotSchema,
+    before: objectSnapshotSchema,
     kind: z.literal("object_updated"),
     name: z.string(),
   }),

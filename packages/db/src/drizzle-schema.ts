@@ -20,7 +20,7 @@ import {
   DEFAULT_ACCESS_MODE,
   RELATION_KINDS,
 } from "@repo/contract/data-source/data-source-schema";
-import type { LayerFields } from "@repo/contract/layer/layer-schema";
+import type { LayerEntries } from "@repo/contract/layer/layer-schema";
 import { LAYER_TARGET_KINDS } from "@repo/contract/layer/layer-schema";
 import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
@@ -603,7 +603,7 @@ export const layer = snakeCase.table.withRLS(
   {
     createdAt: createdAt(),
     /** Sparse: a path it leaves out inherits the layer below. */
-    fields: jsonb().$type<LayerFields>().notNull(),
+    entries: jsonb().$type<LayerEntries>().notNull(),
     id: uuid().defaultRandom().primaryKey(),
     objectId: uuid(),
     organizationId: organizationId(),

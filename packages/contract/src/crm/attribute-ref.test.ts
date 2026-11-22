@@ -5,8 +5,8 @@ import { z } from "zod";
 
 import {
   attributeRef,
-  attributeRefFields,
-  attributeRefFieldsOfJsonSchema,
+  attributeRefOptions,
+  attributeRefOptionsOfJsonSchema,
   findRef,
   presentAttributeRefs,
   resolveAttributeRefs,
@@ -28,21 +28,21 @@ const options = z.object({
   sortBy: attributeRef().optional(),
 });
 
-const fields = attributeRefFields(options);
+const refs = attributeRefOptions(options);
 const slugOf = (id: string) => attributes.find((attribute) => attribute.id === id)?.slug;
 const jsonSchema = jsonObjectSchema.parse(z.toJSONSchema(options, { io: "input" }));
 
 describe("attributeRef", () => {
-  test("finds single and many fields at the top level, and ignores nested ones", () => {
+  test("finds single and many references at the top level, and ignores nested ones", () => {
     const expected = new Map([
       ["fields", { many: true, types: [] }],
       ["groupBy", { many: false, types: ["select"] }],
       ["sortBy", { many: false, types: [] }],
     ]);
 
-    assert.deepEqual(fields, expected);
-    assert.deepEqual(attributeRefFieldsOfJsonSchema(jsonSchema), expected);
-    assert.deepEqual(attributeRefFieldsOfJsonSchema({}), new Map());
+    assert.deepEqual(refs, expected);
+    assert.deepEqual(attributeRefOptionsOfJsonSchema(jsonSchema), expected);
+    assert.deepEqual(attributeRefOptionsOfJsonSchema({}), new Map());
   });
 
   test("a nullable reference is one too", () => {
@@ -56,9 +56,9 @@ describe("attributeRef", () => {
       ["watchers", { many: true, types: ["user"] }],
     ]);
 
-    assert.deepEqual(attributeRefFields(nullable), expected);
+    assert.deepEqual(attributeRefOptions(nullable), expected);
     assert.deepEqual(
-      attributeRefFieldsOfJsonSchema(
+      attributeRefOptionsOfJsonSchema(
         jsonObjectSchema.parse(z.toJSONSchema(nullable, { io: "input" })),
       ),
       expected,
@@ -71,7 +71,7 @@ describe("resolveAttributeRefs", () => {
     assert.deepEqual(
       resolveAttributeRefs(
         { fields: ["notes", "a-stage"], groupBy: " stage ", limit: 3, sortBy: "priority" },
-        fields,
+        refs,
         attributes,
       ),
       {
@@ -102,7 +102,7 @@ describe("resolveAttributeRefs", () => {
   });
 
   test("names what it can't resolve: an unknown name, or a type the field doesn't take", () => {
-    const wrongType = resolveAttributeRefs({ groupBy: "notes" }, fields, attributes);
+    const wrongType = resolveAttributeRefs({ groupBy: "notes" }, refs, attributes);
     assert.ok(!wrongType.ok);
     assert.equal(wrongType.reason, "wrong_type");
     assert.equal(wrongType.found?.id, "a-notes");
@@ -111,7 +111,7 @@ describe("resolveAttributeRefs", () => {
       ["stage", "priority"],
     );
 
-    const unknown = resolveAttributeRefs({ fields: ["stage", "owner"] }, fields, attributes);
+    const unknown = resolveAttributeRefs({ fields: ["stage", "owner"] }, refs, attributes);
     assert.ok(!unknown.ok);
     assert.deepEqual(
       [unknown.reason, unknown.key, unknown.name, unknown.found],
@@ -120,7 +120,7 @@ describe("resolveAttributeRefs", () => {
   });
 
   test("leaves a value that isn't a reference to the options schema", () => {
-    assert.deepEqual(resolveAttributeRefs({ groupBy: 3 }, fields, attributes), {
+    assert.deepEqual(resolveAttributeRefs({ groupBy: 3 }, refs, attributes), {
       ok: true,
       options: { groupBy: 3 },
     });
@@ -137,7 +137,7 @@ describe("sanitizeAttributeRefs", () => {
     assert.deepEqual(
       sanitizeAttributeRefs(
         { fields: ["a-stage", "a-gone", "a-notes"], groupBy: "a-stage", limit: 3 },
-        fields,
+        refs,
         remaining,
       ),
       { fields: ["a-stage", "a-notes"], limit: 3 },
@@ -148,7 +148,7 @@ describe("sanitizeAttributeRefs", () => {
 describe("presentAttributeRefs", () => {
   test("ids become slugs, and an unknown id stays", () => {
     assert.deepEqual(
-      presentAttributeRefs({ fields: ["a-notes", "a-gone"], groupBy: "a-stage" }, fields, slugOf),
+      presentAttributeRefs({ fields: ["a-notes", "a-gone"], groupBy: "a-stage" }, refs, slugOf),
       { fields: ["notes", "a-gone"], groupBy: "stage" },
     );
   });
