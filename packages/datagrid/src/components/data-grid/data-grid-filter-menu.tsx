@@ -4,10 +4,8 @@ import {
   activeFilterGroup,
   CONDITION_NEEDS,
   conditionStatus,
-  FILTER_OPERATOR_LABELS,
   filterJoinSchema,
   MAX_FILTER_CONDITIONS,
-  OPERATORS_BY_VARIANT,
 } from "@repo/contract/crm/filter-schema";
 import type { FilterCondition, FilterGroup, FilterJoin } from "@repo/contract/crm/filter-schema";
 import { useHotkey } from "@tanstack/react-hotkeys";
@@ -16,6 +14,7 @@ import * as React from "react";
 
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
+import { Input } from "@repo/ui/components/input";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Sortable, SortableContent, SortableOverlay } from "@repo/ui/components/sortable";
@@ -23,13 +22,21 @@ import { cn } from "cn";
 
 import { useBufferedValue } from "../../hooks/use-buffered-value";
 import { useListKeys } from "../../hooks/use-list-keys";
-import { coerceFilterValue, getDefaultFilterCondition } from "../../lib/filter-utils";
+import {
+  coerceFilterValue,
+  getConditionFieldKey,
+  getDefaultFilterCondition,
+  getFilterFieldKey,
+  getFilterOperators,
+  getOperatorLabel,
+  withFilterPath,
+} from "../../lib/filter-utils";
 import type { FilterField } from "../../lib/filter-utils";
 import { DataGridFilterValue } from "./data-grid-filter-value";
 import { FieldPicker, getIsRemoveKey, MenuRow } from "./data-grid-menu-parts";
 
 const JOIN_ITEMS = filterJoinSchema.options.map((join) => ({ label: join, value: join }));
-const GRID_COLUMNS = "grid-cols-[4.5rem_9rem_10rem_minmax(11rem,1fr)_2rem_2rem]";
+const GRID_COLUMNS = "grid-cols-[4.5rem_11rem_10rem_minmax(11rem,1fr)_2rem_2rem]";
 const TYPING_PAUSE_MS = 300;
 
 interface KeyedCondition {
@@ -79,8 +86,8 @@ const OperatorPicker = ({ condition, field, onConditionChange }: OperatorPickerP
     alignItemWithTrigger={false}
     aria-label={`${field.label} operator`}
     className="w-full"
-    items={OPERATORS_BY_VARIANT[field.variant].map((operator) => ({
-      label: FILTER_OPERATOR_LABELS[operator],
+    items={getFilterOperators(field, condition).map((operator) => ({
+      label: getOperatorLabel(operator, condition),
       value: operator,
     }))}
     value={condition.operator}
@@ -118,7 +125,8 @@ const ConditionRow = ({
   onRemove,
 }: ConditionRowProps) => {
   const { condition, key } = item;
-  const field = fields.find((candidate) => candidate.id === condition.attributeId);
+  const fieldKey = getConditionFieldKey(condition);
+  const field = fields.find((candidate) => getFilterFieldKey(candidate) === fieldKey);
   const rowId = `${menuId}-${key}`;
   const status = conditionStatus(condition);
 
@@ -134,7 +142,8 @@ const ConditionRow = ({
       <FieldPicker
         className="w-full"
         fields={fields}
-        selectedId={condition.attributeId}
+        getKey={getFilterFieldKey}
+        selectedId={fieldKey}
         onSelect={(next) => onConditionChange(index, getDefaultFilterCondition(next))}
       />
       {field ? (
@@ -146,10 +155,23 @@ const ConditionRow = ({
       ) : (
         <span />
       )}
-      <div className="min-w-0">
+      <div className="flex min-w-0 items-center gap-2">
+        {field?.takesPath ? (
+          <Input
+            key={fieldKey}
+            id={`${rowId}-path`}
+            aria-label={`${field.label} path`}
+            placeholder="Path, e.g. address.city"
+            defaultValue={condition.path?.join(".") ?? ""}
+            className="h-8 w-36 shrink-0"
+            onChange={(event) =>
+              onConditionInput(index, withFilterPath(field, condition, event.target.value))
+            }
+          />
+        ) : null}
         {field ? (
           <DataGridFilterValue
-            key={`${condition.attributeId}:${condition.operator}`}
+            key={`${fieldKey}:${condition.operator}`}
             condition={condition}
             field={field}
             inputId={`${rowId}-value`}

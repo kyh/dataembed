@@ -7,7 +7,8 @@ import Link from "next/link";
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
-import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
+import type { FilterCondition } from "@repo/contract/crm/filter-schema";
+import { activeFilterGroup, MAX_FILTER_CONDITIONS } from "@repo/contract/crm/filter-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { View } from "@repo/contract/view/view-schema";
@@ -37,6 +38,7 @@ import { ImportDialog } from "./import/import-dialog";
 import { buildRecordColumns } from "./record-columns";
 import { TableView } from "./table-view";
 import { useColumnMenu } from "./use-column-menu";
+import { useRelatedSchemas } from "./use-related-schemas";
 import { useViewCustomization } from "./use-view-customization";
 import { useViewLayer } from "./use-view-layer";
 import type { TableGrid, ViewFrame } from "./view-frame";
@@ -187,7 +189,8 @@ export const ObjectView = ({
   const { dialog: actionDialog, run: runAction } = useActionRunner(object);
   const [editing, setEditing] = useState<Attribute | null>(null);
   const [selected, setSelected] = useState<readonly string[]>([]);
-  const { filterFields, sortFields } = useGridFields(visible);
+  const relatedSchemas = useRelatedSchemas(visible);
+  const { filterFields, sortFields } = useGridFields(visible, object.dataSourceId, relatedSchemas);
 
   useSetPageContext({
     objectSlug: object.slug,
@@ -272,13 +275,32 @@ export const ObjectView = ({
     [object.id, runAction],
   );
 
+  const onFilterAdd = useCallback(
+    (condition: FilterCondition) =>
+      update((previous) =>
+        previous.filter.conditions.length >= MAX_FILTER_CONDITIONS
+          ? previous
+          : {
+              ...previous,
+              filter: {
+                ...previous.filter,
+                conditions: [...previous.filter.conditions, condition],
+              },
+            },
+      ),
+    [update],
+  );
+
   const renderColumnMenuItems = useColumnMenu({
     actions,
     attributesById,
     customization,
+    filterFields,
     object,
     onEditField,
+    onFilterAdd,
     onRunAction: runColumnAction,
+    query,
   });
 
   const grid = useMemo<TableGrid>(
@@ -286,12 +308,13 @@ export const ObjectView = ({
       attributesById,
       columns,
       groupCellUpdates,
+      onFilterAdd,
       recordActions: actions.filter(
         (action) => action.target === "records" && actionOfferProblem(action, { object }) === null,
       ),
       renderColumnMenuItems,
     }),
-    [actions, attributesById, columns, object, renderColumnMenuItems],
+    [actions, attributesById, columns, object, onFilterAdd, renderColumnMenuItems],
   );
 
   const frame = useMemo<ViewFrame>(

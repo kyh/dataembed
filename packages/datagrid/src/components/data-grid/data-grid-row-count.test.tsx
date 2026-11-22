@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { RecordTotal } from "@repo/contract/record/record-schema";
@@ -11,14 +12,24 @@ import { DataGridRowCount } from "./data-grid-row-count";
 
 const NOUN = { one: "deal", other: "deals" };
 
-const Count = ({ rows, status }: { rows: { id: string }[]; status: GridRowsStatus }) => {
+type ExactCount = React.ComponentProps<typeof DataGridRowCount>["exactCount"];
+
+const Count = ({
+  exactCount,
+  rows,
+  status,
+}: {
+  exactCount?: ExactCount;
+  rows: { id: string }[];
+  status: GridRowsStatus;
+}) => {
   const { table } = useDataGrid({ columns: [], data: rows, getRowId: (row) => row.id });
 
-  return <DataGridRowCount noun={NOUN} status={status} table={table} />;
+  return <DataGridRowCount exactCount={exactCount} noun={NOUN} status={status} table={table} />;
 };
 
-const rowCount = (rows: { id: string }[], status: GridRowsStatus) =>
-  renderToStaticMarkup(<Count rows={rows} status={status} />);
+const rowCount = (rows: { id: string }[], status: GridRowsStatus, exactCount?: ExactCount) =>
+  renderToStaticMarkup(<Count exactCount={exactCount} rows={rows} status={status} />);
 
 const text = (markup: string) => markup.replaceAll(/<[^>]*>/gu, "");
 
@@ -75,5 +86,18 @@ describe("the row count", () => {
   it("keeps the previous query's count while a changed one loads", () => {
     const replacing: GridRowsStatus = { kind: "replacing", total: { count: 2, kind: "exact" } };
     assert.equal(text(rowCount(TWO, replacing)), "2 deals");
+  });
+
+  it("offers an exact count for an estimate or a floor, never for an exact total", () => {
+    const offer = { counting: false, failed: false, onCount: () => {} };
+    const estimate = rowCount(TWO, ready({ count: 1200, kind: "estimate" }), offer);
+    assert.match(estimate, /<button[^>]*title="Count exactly"[^>]*>2 of ~1,200 deals<\/button>/u);
+    assert.match(rowCount(TWO, ready({ count: 10_000, kind: "at_least" }), offer), /<button/u);
+    assert.doesNotMatch(rowCount(TWO, ready({ count: 2, kind: "exact" }), offer), /<button/u);
+    assert.doesNotMatch(rowCount(TWO, ready({ count: 1200, kind: "estimate" })), /<button/u);
+    assert.equal(
+      text(rowCount(TWO, ready({ count: 1200, kind: "estimate" }), { ...offer, counting: true })),
+      "2 of ~1,200 deals · counting…",
+    );
   });
 });

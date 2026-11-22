@@ -15,16 +15,27 @@ import {
 
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import { getSelectionTargetRows } from "../../lib/data-grid-selection";
-import type { ContextMenuState } from "../../lib/data-grid-types";
+import type { CellPosition, ContextMenuState } from "../../lib/data-grid-types";
+
+/** What the menu opened on: its cell, and the rows its commands act on. */
+export interface ContextMenuTarget {
+  cell: CellPosition | null;
+  rowIds: readonly string[];
+}
+
+/** Items after the grid's own; each `DropdownMenuItem` closes the menu once clicked. */
+export type ContextMenuItemsRenderer = (target: ContextMenuTarget) => React.ReactNode;
 
 interface DataGridContextMenuProps<TData extends RowData> {
   dataGridRef: React.RefObject<HTMLDivElement | null>;
+  renderItems?: ContextMenuItemsRenderer;
   table: Table<DataGridFeatures, TData>;
 }
 
 const ContextMenu = <TData extends RowData>({
   contextMenu,
   dataGridRef,
+  renderItems,
   table,
 }: DataGridContextMenuProps<TData> & { contextMenu: NonNullable<ContextMenuState> }) => {
   const readOnly = table.getIsReadOnly();
@@ -82,7 +93,7 @@ const ContextMenu = <TData extends RowData>({
   return (
     <DropdownMenu open onOpenChange={onOpenChange}>
       <DropdownMenuTrigger style={triggerStyle} />
-      <DropdownMenuContent align="start" className="w-48" finalFocus={onFinalFocus}>
+      <DropdownMenuContent align="start" className="w-56" finalFocus={onFinalFocus}>
         <DropdownMenuItem onClick={onCopy}>
           <CopyIcon />
           Copy
@@ -95,6 +106,10 @@ const ContextMenu = <TData extends RowData>({
           <EraserIcon />
           Clear
         </DropdownMenuItem>
+        {renderItems?.({
+          cell: table.getSelection().focus,
+          rowIds: getSelectionTargetRows(table),
+        })}
         {table.getCanDeleteRows() && (
           <>
             <DropdownMenuSeparator />
@@ -109,7 +124,7 @@ const ContextMenu = <TData extends RowData>({
   );
 };
 
-/** Right-click (or Shift+F10) menu on cells: copy, cut, clear, delete rows. */
+/** Right-click (or Shift+F10) menu on cells: copy, cut, clear, the app's items, delete rows. */
 export const DataGridContextMenu = <TData extends RowData>(
   props: DataGridContextMenuProps<TData>,
 ) => (

@@ -97,3 +97,47 @@ test("offers key fields last, so Add filter and Add sort start on another", () =
     ["name", "email", "id"],
   );
 });
+
+test("offers the fields of the records a reference points to, in its data source", () => {
+  const company = attribute("company", {
+    config: { reference: { columns: ["company_id"], targetColumns: ["id"], targetObjectId: "o2" } },
+    filterVariant: "none",
+    type: "record_reference",
+  });
+
+  const companies = {
+    attributes: [
+      attribute("industry", { filterVariant: "select", label: "Industry", objectId: "o2" }),
+      attribute("profile", { filterVariant: "none", label: "Profile", type: "json" }),
+      attribute("secret", { isHidden: true }),
+    ],
+    object: { dataSourceId: "s1", id: "o2" },
+  };
+
+  const { filterFields } = gridFieldsOf([attribute("name"), company], {
+    dataSourceId: "s1",
+    schemas: [companies],
+  });
+
+  assert.deepEqual(
+    filterFields.map((field) => [
+      field.id,
+      field.related,
+      field.label,
+      field.operators,
+      field.takesPath,
+    ]),
+    [
+      ["name", undefined, "name", undefined, undefined],
+      ["company", undefined, "company", ["eq", "ne", "isEmpty", "isNotEmpty"], undefined],
+      ["company", "industry", "company › Industry", undefined, undefined],
+      ["company", "profile", "company › Profile", undefined, true],
+    ],
+  );
+
+  const elsewhere = gridFieldsOf([company], { dataSourceId: "s2", schemas: [companies] });
+  assert.deepEqual(
+    elsewhere.filterFields.map((field) => field.related),
+    [undefined],
+  );
+});

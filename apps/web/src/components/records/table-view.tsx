@@ -30,8 +30,10 @@ import { useElementHeight } from "@/hooks/use-element-height";
 import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog";
 import { RecordsGridProvider } from "./records-context";
 import type { RecordsGridContextValue } from "./records-context";
+import { recordMenuItems } from "./record-context-menu";
 import { RecordsEmptyState } from "./records-empty-state";
 import { useExportRecords } from "./use-export-records";
+import { useExactCount } from "./use-exact-count";
 import { useRecordList } from "./use-record-list";
 import { useViewFrame } from "./view-frame";
 import { YoursMarker } from "./view-toolbar";
@@ -70,6 +72,8 @@ export const TableView = ({
   const filtered = query.filter.conditions.length > 0 || query.search !== "";
   const listQuery = { ...query, object: object.id };
   const list = useRecordList(listQuery, object);
+  const exact = useExactCount(listQuery, list.status);
+  const total = exact.total ?? list.total;
   const references = useReferenceLabels(list.referenceLabels);
 
   const {
@@ -178,6 +182,27 @@ export const TableView = ({
     view: config,
   });
 
+  const shownFields = () =>
+    getDisplayColumns(grid.table).flatMap((column) => {
+      const attribute = attributesById.get(column.id);
+
+      return attribute ? [attribute] : [];
+    });
+
+  const renderContextMenuItems = recordMenuItems({
+    attributes,
+    copyColumns: shownFields,
+    create: (values) =>
+      createRecord({
+        at: "top",
+        records: values.map((recordValues) => ({ values: recordValues })),
+      }),
+    filterFields: toolbar.filterFields,
+    object,
+    onFilterAdd: frameGrid.onFilterAdd,
+    rows: list.rows,
+  });
+
   const rowAdd = grid.table.getRowAddStatus();
   const selectedRowIds = useSelectedRowIds(grid.table);
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: mirrors the records checked in the grid (read from its store above) into the page's state through `onSelectionChange`; the grid has no selection callback to call it from
@@ -205,7 +230,7 @@ export const TableView = ({
                 pending: rowAdd.kind === "adding",
               }
         }
-        count={list.total ? countLabel(list.total) : null}
+        count={total ? countLabel(total) : null}
       />
       <Toolbar>
         <DataGridRowHeightMenu table={grid.table} />
@@ -218,7 +243,8 @@ export const TableView = ({
         <DataGridViewMenu table={grid.table} />
         <DataGridRowCount
           table={grid.table}
-          status={list.status}
+          status={exact.status}
+          exactCount={exact.offer}
           noun={{
             one: object.labelSingular.toLowerCase(),
             other: object.labelPlural.toLowerCase(),
@@ -229,16 +255,7 @@ export const TableView = ({
           disabled={list.total?.count === 0}
           progress={exportProgress}
           onCancel={handleCancelExport}
-          onExport={(format) =>
-            startExport(
-              format,
-              getDisplayColumns(grid.table).flatMap((column) => {
-                const attribute = attributesById.get(column.id);
-
-                return attribute ? [attribute] : [];
-              }),
-            )
-          }
+          onExport={(format) => startExport(format, shownFields())}
         />
       </Toolbar>
       {notice ? (
@@ -253,6 +270,7 @@ export const TableView = ({
           height={height}
           status={list.status}
           renderColumnMenuItems={frameGrid.renderColumnMenuItems}
+          renderContextMenuItems={renderContextMenuItems}
           emptyState={
             <RecordsEmptyState
               filtered={filtered}

@@ -15,6 +15,8 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import { dataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
+import type { FilterField } from "@repo/datagrid/lib/filter-utils";
+import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
 import { makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
 
 import { useColumnMenu } from "./use-column-menu";
@@ -24,12 +26,21 @@ const COMPANIES = makeObject();
 
 const ignore = () => null;
 
+const QUERY: ViewQuery = {
+  filter: { conditions: [], join: "and" },
+  search: "",
+  sorts: [],
+  timeZone: "UTC",
+};
+
 const NameColumnMenu = ({
   attribute,
+  filterFields,
   mine,
   reset,
 }: {
   attribute: Attribute;
+  filterFields: readonly FilterField[];
   mine: readonly string[];
   reset: (paths?: readonly string[]) => void;
 }) => {
@@ -43,9 +54,12 @@ const NameColumnMenu = ({
     actions: [],
     attributesById: new Map([[attribute.id, attribute]]),
     customization: { mine, reset },
+    filterFields,
     object: COMPANIES,
     onEditField: ignore,
+    onFilterAdd: ignore,
     onRunAction: ignore,
+    query: QUERY,
   });
 
   const column = table.getColumn(attribute.id);
@@ -59,11 +73,15 @@ const NameColumnMenu = ({
 };
 
 interface MenuOptions {
+  filterFields?: readonly FilterField[];
   mine?: readonly string[];
   reset?: (paths?: readonly string[]) => void;
 }
 
-const openMenu = async (t: TestContext, { mine = [], reset = ignore }: MenuOptions) => {
+const openMenu = async (
+  t: TestContext,
+  { filterFields = [], mine = [], reset = ignore }: MenuOptions,
+) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -71,7 +89,11 @@ const openMenu = async (t: TestContext, { mine = [], reset = ignore }: MenuOptio
     await settled(() => root.unmount());
     container.remove();
   });
-  await settled(() => root.render(<NameColumnMenu attribute={NAME} mine={mine} reset={reset} />));
+  await settled(() =>
+    root.render(
+      <NameColumnMenu attribute={NAME} filterFields={filterFields} mine={mine} reset={reset} />,
+    ),
+  );
 
   return menuItems();
 };
@@ -98,6 +120,17 @@ describe("an attribute column's menu", () => {
     assert.deepEqual(
       items.map((item) => item.textContent),
       ["Edit field"],
+    );
+  });
+
+  test("offers Values for a field records group by", async (t) => {
+    const items = await openMenu(t, {
+      filterFields: [{ id: NAME.id, label: NAME.label, variant: "text" }],
+    });
+
+    assert.deepEqual(
+      items.map((item) => item.textContent),
+      ["Edit field", "Values"],
     );
   });
 });
