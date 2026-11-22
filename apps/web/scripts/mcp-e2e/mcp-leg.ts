@@ -339,6 +339,15 @@ const PRIORITY_COLUMN = {
   target: { kind: "object", object: "projects" },
 };
 
+const sampleSchemasOf = z.object({ dataSource: z.object({ schemas: z.array(z.string()) }) });
+
+const plannedCopyOf = z.object({
+  refusal: z.string().nullable(),
+  tables: z.array(z.object({ to: z.string() }).loose()),
+});
+
+const tableCopyOf = z.object({ copy: z.object({ id: z.string(), state: z.string() }).loose() });
+
 const PRIORITY_INDEX: JsonObject = {
   object: "projects",
   ops: [
@@ -479,6 +488,41 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
   assert.ok(
     projects.constraints.some((constraint) => constraint.type === "check"),
     "and its check",
+  );
+
+  const sampleSource = sampleSchemasOf.parse(
+    await callOk(owner, "data_sources_get", { dataSource: sample.dataSource.id }),
+  );
+
+  const [sampleSchema] = sampleSource.dataSource.schemas;
+  assert.ok(sampleSchema, "the sample shows its schema");
+
+  const copyInput = {
+    dataSource: SOURCE,
+    mode: "into_empty",
+    select: { kind: "tables", objects: ["projects"] },
+    target: sample.dataSource.id,
+    targetSchema: sampleSchema,
+  };
+
+  const planned = plannedCopyOf.parse(await callOk(owner, "data_sources_plan_copy", copyInput));
+  assert.deepEqual(
+    [planned.refusal, planned.tables.map((table) => table.to)],
+    [null, [`${sampleSchema}.projects`]],
+    "a copy plans its table into the sample's schema",
+  );
+
+  const started = tableCopyOf.parse(
+    await callApproved(approver, owner, "data_sources_copy_tables", copyInput),
+  );
+
+  const followed = tableCopyOf.parse(
+    await callOk(owner, "data_sources_copy_status", { copy: started.copy.id }),
+  );
+
+  assert.ok(
+    ["running", "succeeded"].includes(followed.copy.state),
+    `the approved copy runs: ${followed.copy.state}`,
   );
   await callOk(owner, "data_sources_list");
   const read = dataSourceOf.parse(await callOk(owner, "data_sources_get", { dataSource: SOURCE }));
