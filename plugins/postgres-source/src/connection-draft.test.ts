@@ -348,7 +348,7 @@ describe("a connection through a bridge", () => {
     assert.equal(tested.kind === "testConnection" ? tested.input.connection.password : null, "");
   });
 
-  test("its summary says which bridge it goes through", () => {
+  test("its summary says which computer it is on", () => {
     const bridged = {
       ...STORED,
       bridge: {
@@ -358,6 +358,6 @@ describe("a connection through a bridge", () => {
       },
     };
 
-    assert.equal(summarize(bridged), "reader@db.example.com:5432/crm via Kim's Mac");
+    assert.equal(summarize(bridged), "reader@db.example.com:5432/crm on Kim's Mac");
   });
 });

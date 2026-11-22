@@ -4,7 +4,7 @@ description: Connect your Postgres or use the sample. What Dataembed does to you
 modified: 2026-11-22
 ---
 
-A data source is a **Postgres** database a workspace works on: your own, or the **sample**. Every table of it is an object, its rows records and its columns fields. Connecting, changing and disconnecting are for owners and admins, in **Settings → Data sources**.
+A data source is a **Postgres** database a workspace works on: your own, or the **sample**. Yours is **in the cloud**, where Dataembed connects to it, or **on a computer**: a local source, whose statements run on that computer. Every table of it is an object, its rows records and its columns fields. Connecting, changing and disconnecting are for owners and admins, in **Settings → Data sources**.
 
 ## What happens to your database
 
@@ -27,8 +27,8 @@ A data source is a **Postgres** database a workspace works on: your own, or the 
 ## Connect
 
 1. **Settings → Data sources → Connect PostgreSQL** (or **Connect** on the empty workspace's first page).
-2. **Name**, **Host**, **Port**, **Database**, **User**, **Password**, and the **Schemas** to read (comma-separated, default `public`, at most 20). Or paste a **connection string** first and it fills them: a `postgres://` or `postgresql://` URL (a percent-encoded password is decoded), a `.env` line such as `DATABASE_URL=postgres://…`, or a `psql` command (`psql -h host -p 5432 -U user dbname`, `psql "postgres://…"`, with `PGPASSWORD=…` before it if you like). Its `sslmode` sets **Encryption**: `disable` is **Off**, any other **Verify**. The box empties once it's read, so the password doesn't stay on screen.
-3. **Encryption**: **Verify (recommended)** checks the server's certificate and host name, against **CA certificate (optional)** when you paste one; **Off** is for development, or [through a bridge](#through-a-bridge), and refused in production otherwise.
+2. **Where is the database?** **In the cloud**, or **On a computer** (see [On a computer](#on-a-computer)). Then **Name**, **Host**, **Port**, **Database**, **User**, **Password**, and the **Schemas** to read (comma-separated, default `public`, at most 20). Or paste a **connection string** first and it fills them: a `postgres://` or `postgresql://` URL (a percent-encoded password is decoded), a `.env` line such as `DATABASE_URL=postgres://…`, or a `psql` command (`psql -h host -p 5432 -U user dbname`, `psql "postgres://…"`, with `PGPASSWORD=…` before it if you like). Its `sslmode` sets **Encryption**: `disable` is **Off**, any other **Verify**. The box empties once it's read, so the password doesn't stay on screen.
+3. **Encryption**: **Verify (recommended)** checks the server's certificate and host name, against **CA certificate (optional)** when you paste one; **Off** is for development, or [on a computer](#on-a-computer), and refused in production otherwise.
 4. Pick the **access**, then **Test connection**: it warns about a superuser or a role that bypasses row-level security, and about **Rows and schema** for a role that can't create in the schemas. When it fails, **Ask the copilot** closes the form and opens the copilot with the error, the host, port, database and `sslmode` in its message box, for you to send. Never the user or the password.
 5. **Connect**. Every table, view, materialized view, foreign table and partitioned table the role can see becomes an object: columns become fields, foreign keys references, enums and `CHECK (column IN (…))` lists selects.
 
@@ -52,20 +52,31 @@ GRANT CREATE ON SCHEMA public TO dataembed;
 
 Dataembed reads the role's privileges, so an object offers only the edits the role can make. Row-level security applies as to any client.
 
-## Through a bridge
+## On a computer
 
-A database only one computer reaches (on `localhost`, behind **StrongDM**, on a private network or **Tailscale**) connects through a **bridge**: that computer relays the connection while its bridge runs. Every way in works through it: the grid, the SQL console, the copilot and agents.
+A database only one computer reaches (on `localhost`, behind **StrongDM**, on a private network or **Tailscale**) is a **local source**. As with the Claude app's local sessions, everything else stays in the cloud: the copilot, agents, automations, your views and the activity log. Only the database's own statements run on that computer, through its **bridge**, while the bridge runs. Every way in works: the grid, the SQL console, table copies, the copilot and agents.
+
+**On a Mac**, the Mac app is the bridge:
+
+1. In the Mac app, **Settings → Data sources → This Mac → Use this Mac**. It lists the Postgres it finds (ports 5432–5439, `~/.pgpass`, `pg_service.conf`, and StrongDM's `sdm status`): pick one. Your click pairs this Mac, for you, with no code to copy. It's for owners and admins.
+2. **Save a password**: the database, user and password. It goes to this Mac's Keychain, never to Dataembed.
+3. **Connect PostgreSQL → On a computer**, pick the Mac, and fill in the database and user. There's no password field: it's on the Mac.
+
+**On a server or another computer**, `pnpm bridge` is the bridge:
 
 1. **Settings → Data sources → Pair a bridge**: a name for the computer, and the **host** and **port** as that computer reaches the database (`localhost` and the listener's port for StrongDM, a `100.x` address or MagicDNS name for Tailscale). They're fixed: the bridge connects there and nowhere else.
-2. On that computer, from a checkout of Dataembed (Node 24), run the command shown, once, within 15 minutes: `pnpm bridge pair <code> --url <this app's address>`. Then `pnpm bridge run`, and leave it running. In the Mac app, **Run it in this Mac app** pairs the app instead, which relays while it's open.
-3. **Connect PostgreSQL → Through a bridge**, pick the bridge, and fill in the database, user and password as for any source.
+2. On that computer, from a checkout of Dataembed (Node 24), run the command shown, once, within 15 minutes: `pnpm bridge pair <code> --url <this app's address>`.
+3. `pnpm bridge password`, for each database and user it signs in as: the password is asked there, kept in a file only you can read, and never sent to Dataembed (a line of `~/.pgpass` works too). Then `pnpm bridge run`, and leave it running.
+4. **Connect PostgreSQL → On a computer**, pick it, and fill in the database and user.
 
 `pnpm bridge discover` lists the Postgres databases the computer seems to reach: StrongDM's listeners (`sdm status`), Docker containers, `~/.pgpass`, `pg_service.conf`, and DBeaver, TablePlus, pgAdmin and DataGrip connections. It never shows a password unless you ask for one with `--reveal <n>`.
 
-- **The bytes pass through, never kept.** The connection is relayed byte for byte, encrypted end to end when **Encryption** is **Verify**. On the way they wait in Dataembed's database only until the other end takes them, a fraction of a second, and are deleted as they're read.
-- **Offline**, every read and write of its sources says so ("Warehouse's bridge is offline"), and agents get the same refusal. Start the bridge again and they work.
-- **Slower than a direct connection**: each round trip to the database crosses the internet twice. A new connection takes several, so Dataembed keeps a bridged connection open for a minute between queries.
-- Its list shows each bridge's state: online, offline with when it was last seen, waiting to pair, revoked. **New code** pairs it again (on another computer too) and ends the old pairing; **Revoke** stops it at once. Both are for owners and admins, and a bridge stops working if the member who paired it leaves.
+- **Dataembed never holds its password.** It's on the computer, which signs in. Dataembed sends the statement and its values; the computer runs it on its own connection and sends the rows back, which wait in Dataembed's database only until they're taken, a fraction of a second, and are deleted as they're read. A read-only source stays read-only there too.
+- **Away**, every read and write of its sources says so at once ("Warehouse is on Kim's MacBook, which is offline"), agents get the same sentence, and an automation on it waits, its changes queued, until the computer is back. **Settings → Data sources** shows which computer serves each local source, and whether it's online.
+- **Fast enough for a grid**: a page of records is one round trip to the computer, so about the round trip between it and Dataembed plus a little.
+- **Copies run there.** A table copy to or from a local source runs on its computer, with no time limit of Dataembed's: a cloud side's login goes to that computer for that copy alone. A copy between two different computers isn't possible.
+- **Out of date**: a bridge older than Dataembed's server is refused with "update it". Update the Mac app, or `git pull` and run `pnpm bridge run` again.
+- Its list shows each computer's state: online, offline with when it was last seen, waiting to pair, needs an update, revoked. **New code** pairs it again (on another computer too) and ends the old pairing; **Revoke** stops it at once. Both are for owners and admins, and a bridge stops working if the member who paired it leaves.
 
 ## When your schema changes
 

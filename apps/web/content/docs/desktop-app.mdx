@@ -6,7 +6,7 @@ modified: 2026-11-22
 
 The **Mac app** is Dataembed in windows of its own: the same pages as dataembed.com, signed in as you. It keeps none of your records on your Mac, so like the web app it needs a connection.
 
-It can also be a data source's [bridge](./data-sources.mdx#through-a-bridge), for a database only your Mac reaches: **Pair a bridge** in **Settings → Data sources** (or **Bridge…** in the app menu), then **Run it in this Mac app**. It relays while the app is open, closes a connection nothing has used for 10 minutes, and tells Dataembed it stopped when you quit, so the bridge shows as offline at once.
+It's also where a **local** database lives: one only your Mac reaches, [on a computer](./data-sources.mdx#on-a-computer) rather than in the cloud. The copilot and agents still run in the cloud; the database's statements run on your Mac. In **Settings → Data sources** (or **Bridge…** in the app menu), **This Mac → Use this Mac** finds the Postgres on it (ports 5432–5439, `~/.pgpass`, `pg_service.conf`, `sdm status`) and pairs the Mac with one click, no code. **Save a password** keeps the database's password in your Keychain: Dataembed never sees it. The Mac serves its databases while the app is open, closes a connection nothing has used for 10 minutes, and tells Dataembed when you quit, so its sources show as away at once. An older app is refused with "update it" until it updates.
 
 ## Download
 
