@@ -200,8 +200,10 @@ const revokeLineage = (executor: DbExecutor, seed: SQL) =>
     await tx.execute(sql`
       ${lineageOf(seed)}, revoked AS (
         UPDATE ${apiKeyIssuances}
-        SET ${sql.identifier(apiKeyIssuances.revokedAt.name)} = coalesce(${apiKeyIssuances.revokedAt}, now())
+        SET ${sql.identifier(apiKeyIssuances.revokedAt.name)} = now(),
+          ${sql.identifier(apiKeyIssuances.updatedAt.name)} = now()
         WHERE ${apiKeyIssuances.apiKeyId} IN (SELECT id FROM lineage)
+          AND ${apiKeyIssuances.revokedAt} IS NULL
         RETURNING ${apiKeyIssuances.apiKeyId} AS id
       )
       UPDATE ${apiKeys} SET ${sql.identifier(apiKeys.enabled.name)} = false

@@ -527,6 +527,7 @@ export const apiKeyIssuances = snakeCase.table.withRLS(
   "api_key_issuances",
   {
     apiKeyId: uuid().primaryKey(),
+    createdAt: baseColumns.createdAt,
     createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
     /** No FK on purpose: a creator who left and is re-invited gets a new `members.id`; the key stays dead. */
     creatorMemberId: uuid().notNull(),
@@ -542,6 +543,7 @@ export const apiKeyIssuances = snakeCase.table.withRLS(
     issuedByName: text(),
     revokedAt: timestamp({ withTimezone: true }),
     scope: accessScopeEnum().notNull(),
+    updatedAt: baseColumns.updatedAt,
     workspaceId: workspaceId(),
   },
   (table) => [

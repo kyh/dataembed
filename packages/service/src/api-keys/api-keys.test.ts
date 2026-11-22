@@ -38,6 +38,9 @@ const keyContext = async (token: string) => {
   return credentialWorkspace({ key: auth.key, kind: "api_key" });
 };
 
+const issuanceOf = (apiKeyId: string) =>
+  db.query.apiKeyIssuances.findFirst({ where: { apiKeyId } });
+
 const makeKey = (by: WorkspaceContext, name: string, scope: Scope, days?: number) =>
   createApiKey(by, { expiresInDays: days, name, scope });
 
@@ -211,9 +214,17 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     );
     assert.equal(await statusOf(parent.apiKey.id), "active", "the issuer stays");
     assert.equal(await statusOf(otherChild.apiKey.id), "active", "and so does its other child");
+    const grandchildIssuance = await issuanceOf(grandchild.apiKey.id);
+    assert.ok(grandchildIssuance?.revokedAt);
+    assert.deepEqual(grandchildIssuance.updatedAt, grandchildIssuance.revokedAt);
 
     const revoked = await revokeApiKey(fixture.workspace, parent.apiKey.id);
     assert.equal(revoked.status, "revoked");
+    assert.deepEqual(
+      await issuanceOf(grandchild.apiKey.id),
+      grandchildIssuance,
+      "revoking it again changes nothing",
+    );
     assert.equal(await statusOf(otherChild.apiKey.id), "revoked");
     assert.equal(await statusOf(unrelated.apiKey.id), "active", "an unrelated key stays");
 

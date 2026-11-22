@@ -26,6 +26,7 @@ const rowOf = ({
     },
     issuance: {
       apiKeyId: "key",
+      createdAt: YESTERDAY,
       createdBy: "ada",
       creatorMemberId: "ada-member",
       issuedByConsentId: null,
@@ -33,6 +34,7 @@ const rowOf = ({
       issuedByName: null,
       revokedAt: null,
       scope: "write",
+      updatedAt: YESTERDAY,
       workspaceId: "workspace",
       ...issuance,
     },
