@@ -34,7 +34,9 @@ import type { ClientViewType } from "@/plugins/registry";
 import { appRegistry } from "@/plugins/registry";
 
 import { groupCellUpdates, useGridFields } from "./grid-fields";
+import { AskFilter } from "./ask-filter";
 import { ImportDialog } from "./import/import-dialog";
+import { SeedDialog } from "./seed-dialog";
 import { buildRecordColumns } from "./record-columns";
 import { TableView } from "./table-view";
 import { useColumnMenu } from "./use-column-menu";
@@ -214,6 +216,8 @@ export const ObjectView = ({
   const onEditField = useCallback((attribute: Attribute) => setEditing(attribute), []);
   const [addingField, setAddingField] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [seeding, setSeeding] = useState(false);
+  const maySeed = useMayCall(["records", "seed"]) && object.writeAccess.insert.allowed;
   const mayAddField = useMayCall(["schema", "change"]) && object.takesColumns;
 
   const onAddField = useMemo(
@@ -326,6 +330,7 @@ export const ObjectView = ({
         objectActions: actions.filter((action) => action.target === "object"),
         onImport: object.writeAccess.insert.allowed ? () => setImporting(true) : null,
         onRunAction: (action) => runAction(action, { object: object.id }),
+        onSeed: maySeed && object.primaryKey !== null ? () => setSeeding(true) : null,
         switcher: (
           <ViewSwitcher
             active={view}
@@ -344,6 +349,7 @@ export const ObjectView = ({
       props,
       runAction,
       toolbar: {
+        assist: <AskFilter flush={flush} objectId={object.id} viewId={view.id} />,
         customization,
         filter: config.filter,
         filterFields,
@@ -371,6 +377,7 @@ export const ObjectView = ({
       filterFields,
       flush,
       grid,
+      maySeed,
       object,
       onRenamingViewChange,
       onSelectView,
@@ -409,6 +416,7 @@ export const ObjectView = ({
         attributes={schema.attributes}
         object={object}
       />
+      {seeding ? <SeedDialog open onOpenChange={setSeeding} object={object} /> : null}
       {actionDialog}
     </ViewFrameContext>
   );

@@ -7,7 +7,8 @@ import { sanitizeAttributeRefs } from "../crm/attribute-ref";
 import type { Attribute, FilterVariant } from "../crm/attribute-schema";
 import { hasLiveColumn } from "../crm/attribute-schema";
 import { keptCondition } from "../crm/filter-conditions";
-import type { FilterCondition, FilterGroup } from "../crm/filter-schema";
+import type { FilterEntry, FilterGroup } from "../crm/filter-schema";
+import { isSqlCondition } from "../crm/sql-condition";
 import {
   filterGroupOf,
   filterGroupSchema,
@@ -134,7 +135,11 @@ export const sanitizeViewConfig = <T extends ViewAttribute>(
     return attribute !== undefined && hasLiveColumn(attribute) && isSortable(attribute);
   };
 
-  const kept = (condition: FilterCondition) => {
+  const kept = (condition: FilterEntry) => {
+    if (isSqlCondition(condition)) {
+      return [condition];
+    }
+
     const attribute = byId.get(condition.attributeId);
     const variant = attribute ? filterVariantOf(attribute) : undefined;
 
@@ -153,7 +158,10 @@ export const sanitizeViewConfig = <T extends ViewAttribute>(
     return spec ? sanitizeAttributeRefs(stored, spec.attributeRefs, attributes) : stored;
   };
 
-  const conditions = keptList(config.filter.conditions, config.filter.conditions.flatMap(kept));
+  const conditions = keptList(
+    config.filter.conditions,
+    config.filter.conditions.flatMap<FilterEntry>(kept),
+  );
 
   const typeOptions = Object.entries(config.options).map(([type, stored]) => [
     type,
@@ -268,6 +276,19 @@ export const updateViewInput = viewChangeInput.extend({
 });
 
 export type UpdateViewInput = z.infer<typeof updateViewInput>;
+
+export const MAX_FILTER_REQUEST_LENGTH = 500;
+
+export const askFilterInput = viewRefInput.extend({
+  request: z
+    .string()
+    .trim()
+    .min(1, "Describe the records you want.")
+    .max(MAX_FILTER_REQUEST_LENGTH)
+    .describe("The records wanted, in words"),
+});
+
+export type AskFilterInput = z.infer<typeof askFilterInput>;
 
 export const saveViewForEveryoneInput = viewChangeInput.extend({
   name: z.string().trim().min(1).max(80).optional().describe("A new name for the view"),

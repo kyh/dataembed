@@ -92,6 +92,20 @@ export const RATE_LIMITS = {
     message: "Too many SQL queries in the last minute. Wait a minute and try again.",
     windowMs: MINUTE_MS,
   },
+  /** Per client IP: a password guess. */
+  viewLinkUnlock: {
+    id: "view-links.unlock",
+    max: 10,
+    message: "Too many passwords tried. Wait a minute and try again.",
+    windowMs: MINUTE_MS,
+  },
+  /** Per client IP: each visit reads the customer's database. */
+  viewLinkVisit: {
+    id: "view-links.visit",
+    max: 60,
+    message: "Too many visits from this address. Wait a minute and try again.",
+    windowMs: MINUTE_MS,
+  },
   /** Per client IP: anyone may call it, and each row is an email kept. */
   waitlistJoin: {
     id: "waitlist.join",
@@ -139,6 +153,10 @@ export const takeRateLimit = (limit: RateLimit, personId: string, now = Date.now
   take(limit, personLimitKey(personId, limit), now);
 
 export const clientLimitKey = (ip: string, limit: RateLimit) => `ip:${ip}|${limit.id}`;
+
+/** Counts the call, answering false past the limit, for a caller that words the refusal itself. */
+export const countClientRequest = (limit: RateLimit, ip: string, now = Date.now()) =>
+  count(limit, clientLimitKey(ip, limit), now);
 
 export const takeClientRateLimit = (limit: RateLimit, ip: string, now = Date.now()) =>
   take(limit, clientLimitKey(ip, limit), now);

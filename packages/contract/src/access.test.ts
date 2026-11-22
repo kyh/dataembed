@@ -189,6 +189,7 @@ describe("access", () => {
       "dataSources.create",
       "dataSources.testConnection",
       "dataSources.updateConnection",
+      "viewLinks.publish",
     ]);
   });
 
@@ -314,6 +315,7 @@ describe("access", () => {
     }
 
     assert.deepEqual(outside.map(({ path }) => path).toSorted(), [
+      "viewLinks.unlock",
       "waitlist.approve",
       "waitlist.join",
       "waitlist.list",

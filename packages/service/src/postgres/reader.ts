@@ -22,6 +22,7 @@ import {
 } from "./compile";
 import { compileAggregate, readAggregate } from "./compile-aggregate";
 import { causesOf, toDataSourceError } from "./driver-error";
+import { withSqlConditions } from "./sql-conditions";
 import { introspectSchemas } from "./introspect";
 import { readTableStructure } from "./structure";
 import type { Operations } from "./operation";
@@ -149,7 +150,9 @@ export const createPostgresReader = (operations: Operations) => {
           }
         }
 
-        const counted = await firstNumber(scope, capped, "n", 0);
+        const counted = await withSqlConditions(scope, query, () =>
+          firstNumber(scope, capped, "n", 0),
+        );
 
         return counted > cap ? { count: cap, kind: "at_least" } : { count: counted, kind: "exact" };
       },
@@ -159,7 +162,10 @@ export const createPostgresReader = (operations: Operations) => {
 
   const aggregate = async (query: AggregateQuery) => {
     const compiled = compileAggregate(query);
-    const rows = await read((scope) => scope.query(compiled));
+
+    const rows = await read((scope) =>
+      withSqlConditions(scope, query, () => scope.query(compiled)),
+    );
 
     return readAggregate(compiled, rows);
   };
@@ -217,7 +223,10 @@ export const createPostgresReader = (operations: Operations) => {
     introspect: (schemas) => read((scope) => introspectSchemas(scope, schemas)),
     list: async (query: ListQuery) => {
       const compiled = compileList(query);
-      const rows = await read((scope) => scope.query(compiled));
+
+      const rows = await read((scope) =>
+        withSqlConditions(scope, query, () => scope.query(compiled)),
+      );
 
       return {
         nextCursor: nextCursorOf(compiled, rows),

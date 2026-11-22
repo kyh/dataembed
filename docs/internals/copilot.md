@@ -43,6 +43,13 @@ guide), under `SQL_ASSIST_BUDGET_CENTS`. It ends once its turn settles, like a j
 its spend is metered under its own kind. A one-shot model call outside eve would skip the budget
 hook and the ledger, so it goes through eve like every other.
 
+Ask AI filter (`views.askFilter`, `view/ask-filter.ts`) starts
+a `filter` session (no dataembed tools, no outbound tools or MCP servers, no guide in its
+instructions), sends the object's fields and the request, reads the stream to the turn's settle
+and applies the JSON it answers through `views.update`. It ends like a job (finished on its settle,
+its eve session released), is metered in `ai_spend` as `filter`, and isn't listed with jobs
+(`jobKindSchema`). eve's mock model answers it (`mockFilterReply`), so it runs on `next dev`.
+
 An automation (`automation/automations.ts`, `automation/automation-runs.ts`) is a row that wakes
 the agent: a records trigger, a schedule or a webhook (`/api/hooks/automations/<id>`, its
 secret's sha256 stored). A logged record write (`recordActivity`) queues what its triggers match

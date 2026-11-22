@@ -1,6 +1,7 @@
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { isRequiredOnCreate } from "@repo/contract/crm/attribute-schema";
 import { selectOptionText } from "@repo/contract/crm/select-options";
+import { SQL_CONDITION_HELP } from "@repo/contract/crm/sql-condition";
 import type { View } from "@repo/contract/view/view-schema";
 import {
   NESTED_FILTER_HELP,
@@ -347,6 +348,7 @@ export const describeWorkspace = async (
     }),
     dateFilters: RELATIVE_DATE_HELP,
     nestedFilters: NESTED_FILTER_HELP,
+    sqlConditions: SQL_CONDITION_HELP,
     filterOperators: { ...OPERATORS_BY_VARIANT, reference: REFERENCE_OPERATORS },
     objects: schemas.map((schema) =>
       describeObject(schema, {

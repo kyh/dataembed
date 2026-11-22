@@ -88,7 +88,7 @@ export const setAgentModelInput = z.object({
     .describe("An id ai_models lists; null: the default"),
 });
 
-export const AI_USAGE_KINDS = ["thread", "fill", "import", "automation", "sql"] as const;
+export const AI_USAGE_KINDS = ["thread", "fill", "import", "automation", "sql", "filter"] as const;
 
 export const aiUsageSchema = z.object({
   byKind: z.array(

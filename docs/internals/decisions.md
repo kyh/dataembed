@@ -28,7 +28,9 @@ the owner: say so before you do.
 - **Activity is best effort, after COMMIT.** Our database can't join the source's transaction, and
   a write the source committed must never report failure; config writes log in their own.
 - **Undo writes `before` back, guarded by `after`**, and never undoes record creates or deletes,
-  an import's inserts or schema changes: their inverse would destroy or invent data.
+  an import's inserts or schema changes: their inverse would destroy or invent data. A seed's
+  records are the one exception: made-up test data, so its undo deletes them, refused whole once
+  any was changed since in dataembed (someone's work is then in it).
 - **Activity covers data and the config members shape** (views, layouts, workspace plugins, field
   and object settings), not admin settings: a plugin's enablement and settings and a data source's
   name and schemas. Those are admin-only and set back in Settings, and enabling a plugin or adding a
@@ -59,7 +61,8 @@ the owner: say so before you do.
   provider's model the gateway serves (a workspace's admins pick it): no provider's agent platform
   holds our sessions, tools or history.
 - **The host sets every session's budget** (thread $5, fill ≤$50, import $10, an automation's
-  run $2), a hook against the model spend eve records (search and the sandbox aren't counted).
+  run $2, an Ask AI filter 10¢: one turn with no tools, from the fields alone), a hook against the
+  model spend eve records (search and the sandbox aren't counted).
   AI use is the workspace's to pay for (`ai_spend` records each increase as eve records it, written with the session's cost; `ai.usage` sums it by month), so a job starts only from a
   person's action or an automation a person set up: an agent's create, change or resume of one
   is irreversible, held for an approval, since nothing undoes what it would spend.
@@ -142,6 +145,22 @@ the owner: say so before you do.
   run before the commit. Each runs on a connection of its own, so no transaction spans requests (a
   BEGIN in one, its COMMIT in the next): a serverless instance holds no connection between them.
   The source's role is still the real limit: a function a SELECT calls runs with its rights.
+- **A filter may hold a person's own SQL, in reads only.** A condition is a field's, compiled from
+  our metadata with every value bound, or a Postgres boolean expression (`{ sql }`). Lists,
+  counts, aggregates, views and exports take one; no write does (`sql-condition.test.ts` walks
+  every write's input, and the writer compiles no filter). It runs in the read's `READ ONLY`
+  transaction, in parentheses on lines of their own, after Postgres has parsed it alone
+  (`withSqlConditions`), so its mistakes are its own and never read as drift. `;`, `$1` and `?` are
+  refused anywhere, as Tamery does, and so are parentheses that don't balance outside quotes. One
+  saved in a view for Everyone runs for every member who opens it, and on its public link: equal
+  power, since any member may run any read in the SQL console.
+- **A public view link is the one way records leave without an account.** Publishing is
+  `irreversible` (a person confirms; an agent's call waits for an admin), revoking is reversible.
+  The page (`/share/<token>`, noindexed, counted per client address) reads the view as everyone
+  sees it, fresh on every visit through the record service, as its publisher with the read scope:
+  a publisher no longer an admin, an expiry or a revoke closes it, and our database keeps none of
+  its rows. It shows values and field labels only, never a record's id, the workspace or the
+  filter that chose them.
 - **The sample is a schema and a role per workspace** on a server of its own, at `schema_write` (a
   safe place to try DDL), kept after a workspace connects its own, never rebuilt; local for now.
 - **Small by choice**: a hand-rolled UI spec renderer (no `@json-render`), charts as a core-views

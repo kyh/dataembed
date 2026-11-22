@@ -28,6 +28,8 @@ import { recordedThreadEvent } from "./thread-events";
 /** The session's caller as eve hands it back: `ctx.session.auth.current`. */
 export type EveAuth = Parameters<typeof eveCallerOf>[0];
 
+const isOneShot = (kind: AgentSessionRow["kind"]) => kind === "sql" || kind === "filter";
+
 const sessionRow = async (auth: EveAuth) => {
   const { agentSessionId, organizationId } = eveCallerOf(auth);
 
@@ -76,6 +78,12 @@ const sessionIntro = (
       ];
     }
 
+    case "filter": {
+      return [
+        `This session turns ${forWhom}'s description of the records they want into a filter for one view. It has no tools and reads no records: answer from the fields the message lists, once, with the JSON it asks for and nothing else.`,
+      ];
+    }
+
     default: {
       throw kind satisfies never;
     }
@@ -104,19 +112,25 @@ export const sessionContext = async (auth: EveAuth, now = new Date()) => {
   const [person, slug, instructions] = await Promise.all([
     db.query.user.findFirst({ columns: { name: true }, where: { id: userId } }),
     slugOf(organizationId),
-    agentInstructions(credentialWorkspace(acting.principal)),
+    isOneShot(row.kind) ? "" : agentInstructions(credentialWorkspace(acting.principal)),
   ]);
 
   const forWhom = `${person?.name ?? "a member"} (${role} of the workspace "${slug}")`;
+
+  const today = `Today is ${now.toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`;
 
   if (row.kind === "sql") {
     return sessionIntro(row, forWhom).join("\n\n");
   }
 
+  if (row.kind === "filter") {
+    return [...sessionIntro(row, forWhom), today].join("\n\n");
+  }
+
   return [
     ...sessionIntro(row, forWhom),
     `Its agent session id is ${row.id}: activity_list's agentSession filter takes it.`,
-    `Today is ${now.toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`,
+    today,
     instructions,
   ].join("\n\n");
 };
@@ -135,17 +149,17 @@ export const sessionOpening = async (auth: EveAuth) => {
 };
 
 /**
- * An automation's run reaches outside only through the MCP servers it names, and a SQL console
- * request not at all: no sandbox, fetch or search.
+ * An automation's run reaches outside only through the MCP servers it names, and a SQL console or
+ * filter request not at all: no sandbox, fetch or search.
  */
 export const sessionReachesOut = async (auth: EveAuth) => {
   const row = await sessionRow(auth);
 
-  return row !== null && row.kind !== "automation" && row.kind !== "sql";
+  return row !== null && row.kind !== "automation" && !isOneShot(row.kind);
 };
 
 const connectionsAllowed = async (row: AgentSessionRow) => {
-  if (row.kind === "sql") {
+  if (isOneShot(row.kind)) {
     return [];
   }
 
@@ -211,7 +225,7 @@ export const connectionHeaders = async (auth: EveAuth, serverId: string) => {
 export const agentToolNamesFor = async (auth: EveAuth) => {
   const [row, acting] = await Promise.all([sessionRow(auth), actingPrincipal(auth)]);
 
-  return acting.ok && row?.kind !== "sql"
+  return acting.ok && row !== null && !isOneShot(row.kind)
     ? agentToolsFor(credentialWorkspace(acting.principal)).map((tool) => tool.name)
     : [];
 };

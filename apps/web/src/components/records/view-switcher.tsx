@@ -48,6 +48,7 @@ import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";
+import { useViewLinkMenu } from "@/components/view-links/view-link-menu";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { inOrder } from "@/components/settings/reorder";
 import { orpc } from "@/orpc/client";
@@ -147,6 +148,7 @@ export const ViewSwitcher = ({
   const mayDelete = useMayCall(["views", "delete"]);
   const mayShare = useMayCall(["views", "saveForEveryone"]);
   const mayTurnOn = useMayCall(["plugins", "setEnabled"]);
+  const links = useViewLinkMenu(object.id, active);
   const [dialog, setDialog] = useState<NewViewTarget | null>(null);
   const offerUndo = useUndo();
   const create = useMutation(orpc.views.create.mutationOptions());
@@ -397,6 +399,7 @@ export const ViewSwitcher = ({
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
               ) : null}
+              {links.items}
               {mayDelete ? (
                 <>
                   <DropdownMenuSeparator />
@@ -515,6 +518,7 @@ export const ViewSwitcher = ({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
+      {links.dialogs}
       {dialog ? (
         <NewViewDialog
           key={`${dialog.kind}:${dialog.viewType.type}`}

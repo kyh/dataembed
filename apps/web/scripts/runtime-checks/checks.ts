@@ -16,6 +16,7 @@ import { pluginsPage, workspaceInstructions } from "./plugins";
 import { chartViews, csvImport, peekRoute } from "./records";
 import { sqlConsole } from "./sql";
 import { board, groupByAndPlugin, newViewAndOrder, viewLayers } from "./views";
+import { publicViewLink } from "./view-links";
 import { waitlist } from "./waitlist";
 import { consoleIconsHydration, mobile } from "./whole-app";
 import { pluginFrame, workspacePlugins } from "./workspace-plugins";
@@ -50,4 +51,5 @@ export const CHECKS: readonly Check[] = [
   connectedNumbers,
   mobile,
   consoleIconsHydration,
+  publicViewLink,
 ];

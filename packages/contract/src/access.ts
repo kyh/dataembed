@@ -103,6 +103,7 @@ export type Namespace =
   | "savedQueries"
   | "schema"
   | "sql"
+  | "viewLinks"
   | "views"
   | "waitlist"
   | "workspace";

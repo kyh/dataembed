@@ -63,7 +63,10 @@ fails when a second push would change anything.
   `sample_built_at`, set only on the workspace's sample.
 - `object`, `attribute`: a table and its columns, with keys, capabilities, `drift`, `is_hidden`,
   a field `type` and `config`.
-- `view` (a name and a place) and `layer` (everything layered).
+- `view` (a name and a place) and `layer` (everything layered); `view_link`, a view published at
+  `/share/<token>`: its options and a password's hash, never a row (the page reads the source on
+  every visit, as its publisher with the read scope) or the token (an HMAC of its id under a key
+  derived from the auth secret, so rotating that secret closes every link).
 - `table_copy`: one copy of tables between data sources, its plan and rows copied so far (never a
   row), `running` until it succeeds or fails; one still running past any function's life reads
   as `interrupted`.

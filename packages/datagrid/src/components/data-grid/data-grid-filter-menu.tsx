@@ -4,12 +4,21 @@ import {
   activeFilterGroup,
   CONDITION_NEEDS,
   conditionStatus,
+  entryStatus,
   filterJoinSchema,
   MAX_FILTER_CONDITIONS,
 } from "@repo/contract/crm/filter-schema";
-import type { FilterCondition, FilterGroup, FilterJoin } from "@repo/contract/crm/filter-schema";
+import type {
+  EntryStatus,
+  FilterCondition,
+  FilterEntry,
+  FilterGroup,
+  FilterJoin,
+} from "@repo/contract/crm/filter-schema";
+import type { SqlCondition } from "@repo/contract/crm/sql-condition";
+import { isSqlCondition } from "@repo/contract/crm/sql-condition";
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { ListFilterIcon } from "lucide-react";
+import { CodeIcon, ListFilterIcon } from "lucide-react";
 import * as React from "react";
 
 import { Badge } from "@repo/ui/components/badge";
@@ -39,8 +48,8 @@ const JOIN_ITEMS = filterJoinSchema.options.map((join) => ({ label: join, value:
 const GRID_COLUMNS = "grid-cols-[4.5rem_11rem_10rem_minmax(11rem,1fr)_2rem_2rem]";
 const TYPING_PAUSE_MS = 300;
 
-interface KeyedCondition {
-  condition: FilterCondition;
+interface KeyedCondition<T extends FilterEntry = FilterEntry> {
+  condition: T;
   key: string;
 }
 
@@ -104,7 +113,7 @@ const OperatorPicker = ({ condition, field, onConditionChange }: OperatorPickerP
 interface ConditionRowProps {
   fields: FilterField[];
   index: number;
-  item: KeyedCondition;
+  item: KeyedCondition<FilterCondition>;
   join: FilterJoin;
   menuId: string;
   onConditionChange: (index: number, condition: FilterCondition) => void;
@@ -189,7 +198,80 @@ const ConditionRow = ({
   );
 };
 
+interface SqlConditionRowProps {
+  condition: SqlCondition;
+  index: number;
+  itemKey: string;
+  join: FilterJoin;
+  menuId: string;
+  onConditionInput: (index: number, condition: SqlCondition) => void;
+  onJoinChange: (join: FilterJoin) => void;
+  onRemove: (index: number) => void;
+}
+
+const notAppliedReason = (status: EntryStatus) => {
+  switch (status.kind) {
+    case "active": {
+      return null;
+    }
+
+    case "refused": {
+      return status.problem;
+    }
+
+    case "incomplete": {
+      return `needs ${CONDITION_NEEDS[status.needs]}`;
+    }
+
+    default: {
+      return status satisfies never;
+    }
+  }
+};
+
+const SqlConditionRow = ({
+  condition,
+  index,
+  itemKey,
+  join,
+  menuId,
+  onConditionInput,
+  onJoinChange,
+  onRemove,
+}: SqlConditionRowProps) => {
+  const rowId = `${menuId}-${itemKey}`;
+  const reason = notAppliedReason(entryStatus(condition));
+
+  return (
+    <MenuRow
+      value={itemKey}
+      id={rowId}
+      label="SQL condition"
+      className="col-span-full grid grid-cols-subgrid items-center"
+      onRemove={() => onRemove(index)}
+    >
+      <JoinCell index={index} join={join} onJoinChange={onJoinChange} />
+      <Input
+        id={`${rowId}-sql`}
+        aria-label="SQL condition"
+        placeholder="amount > 1000 AND closed_at IS NULL"
+        defaultValue={condition.sql}
+        spellCheck={false}
+        className="col-span-3 h-8 font-mono text-xs"
+        onChange={(event) => onConditionInput(index, { sql: event.target.value })}
+      />
+      {reason === null ? null : (
+        <p className="col-start-2 col-end-5 row-start-2 text-xs text-muted-foreground">
+          Not applied: {reason}
+        </p>
+      )}
+    </MenuRow>
+  );
+};
+
 export interface DataGridFilterMenuProps {
+  /** Above the conditions: the host's own way to fill them in (Ask AI). */
+  assist?: React.ReactNode;
   /** The fields that can be filtered (the object's fields). */
   fields: FilterField[];
   onChange: (value: FilterGroup) => void;
@@ -204,7 +286,12 @@ export interface DataGridFilterMenuProps {
  * when it unmounts. Query `activeFilterGroup(value)` from `@repo/contract/crm/filter-schema`; a
  * row still missing its value says it isn't applied.
  */
-export const DataGridFilterMenu = ({ fields, onChange, value }: DataGridFilterMenuProps) => {
+export const DataGridFilterMenu = ({
+  assist,
+  fields,
+  onChange,
+  value,
+}: DataGridFilterMenuProps) => {
   const menuId = React.useId();
   const [open, setOpen] = React.useState(false);
   const addButtonRef = React.useRef<HTMLButtonElement>(null);
@@ -228,9 +315,9 @@ export const DataGridFilterMenu = ({ fields, onChange, value }: DataGridFilterMe
     { ignoreInputs: true },
   );
 
-  const withConditions = (next: FilterCondition[]) => ({ conditions: next, join });
+  const withConditions = (next: FilterEntry[]) => ({ conditions: next, join });
 
-  const withCondition = (index: number, condition: FilterCondition) =>
+  const withCondition = (index: number, condition: FilterEntry) =>
     withConditions(conditions.map((item, itemIndex) => (itemIndex === index ? condition : item)));
 
   const onAdd = () => {
@@ -241,17 +328,25 @@ export const DataGridFilterMenu = ({ fields, onChange, value }: DataGridFilterMe
     }
   };
 
+  const onAddSql = () => {
+    if (conditions.length < MAX_FILTER_CONDITIONS) {
+      filter.commit(withConditions([...conditions, { sql: "" }]));
+    }
+  };
+
   const onRemove = (index: number) => {
     listKeys.remove(index);
     filter.commit(withConditions(conditions.filter((_, itemIndex) => itemIndex !== index)));
     addButtonRef.current?.focus();
   };
 
-  const onConditionChange = (index: number, condition: FilterCondition) =>
+  const onConditionChange = (index: number, condition: FilterEntry) =>
     filter.commit(withCondition(index, condition));
 
-  const onConditionInput = (index: number, condition: FilterCondition) =>
+  const onConditionInput = (index: number, condition: FilterEntry) =>
     filter.input(withCondition(index, condition));
+
+  const onJoinChange = (nextJoin: FilterJoin) => filter.commit({ conditions, join: nextJoin });
 
   const onReorder = (next: KeyedCondition[]) => {
     listKeys.reorder(next.map(getItemKey));
@@ -299,26 +394,41 @@ export const DataGridFilterMenu = ({ fields, onChange, value }: DataGridFilterMe
               <p className="text-sm text-muted-foreground">Add filters to narrow down the rows.</p>
             )}
           </div>
+          {assist}
           {hasConditions && (
             <SortableContent
               render={
                 <ul className={cn("grid max-h-80 gap-2 overflow-y-auto p-1", GRID_COLUMNS)} />
               }
             >
-              {items.map((item, index) => (
-                <ConditionRow
-                  key={item.key}
-                  fields={fields}
-                  index={index}
-                  item={item}
-                  join={join}
-                  menuId={menuId}
-                  onConditionChange={onConditionChange}
-                  onConditionInput={onConditionInput}
-                  onJoinChange={(nextJoin) => filter.commit({ conditions, join: nextJoin })}
-                  onRemove={onRemove}
-                />
-              ))}
+              {items.map(({ condition, key }, index) =>
+                isSqlCondition(condition) ? (
+                  <SqlConditionRow
+                    key={key}
+                    condition={condition}
+                    index={index}
+                    itemKey={key}
+                    join={join}
+                    menuId={menuId}
+                    onConditionInput={onConditionInput}
+                    onJoinChange={onJoinChange}
+                    onRemove={onRemove}
+                  />
+                ) : (
+                  <ConditionRow
+                    key={key}
+                    fields={fields}
+                    index={index}
+                    item={{ condition, key }}
+                    join={join}
+                    menuId={menuId}
+                    onConditionChange={onConditionChange}
+                    onConditionInput={onConditionInput}
+                    onJoinChange={onJoinChange}
+                    onRemove={onRemove}
+                  />
+                ),
+              )}
             </SortableContent>
           )}
           <div className="flex items-center gap-2">
@@ -329,6 +439,15 @@ export const DataGridFilterMenu = ({ fields, onChange, value }: DataGridFilterMe
               disabled={fields.length === 0 || conditions.length >= MAX_FILTER_CONDITIONS}
             >
               Add filter
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onAddSql}
+              disabled={conditions.length >= MAX_FILTER_CONDITIONS}
+            >
+              <CodeIcon />
+              Write a SQL condition
             </Button>
             {hasConditions && (
               <Button variant="outline" size="sm" onClick={onReset}>

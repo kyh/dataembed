@@ -38,9 +38,9 @@ be driven headless. What it shows is the web app, covered here; the shell's own 
 navigations stay in the window, the update state's wire shape) is unit-tested beside it in Rust,
 and `pnpm dev:desktop` opens it for a person to look at.
 
-**The runtime suite.** `apps/web/scripts/runtime-checks.ts` runs 29 Playwright checks: plugins and
+**The runtime suite.** `apps/web/scripts/runtime-checks.ts` runs 30 Playwright checks: plugins and
 workspace plugins, the command menu, views, layers and boards, layouts, fields, CSV import, the
-record peek, charts, the SQL console, data sources, the copilot, the waitlist, open pages taking
+record peek, charts, the SQL console, data sources, the copilot, the waitlist, public view links, open pages taking
 outside changes and mobile. A console error or hydration warning fails a check. Start `next dev`,
 or `pnpm build` and `pnpm -F @repo/web build:agent` then `pnpm -F @repo/web start`, with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true` and
 `SAMPLE_DATABASE_URL`, then:

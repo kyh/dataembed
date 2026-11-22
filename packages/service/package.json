@@ -20,6 +20,7 @@
     "./rate-limit": "./src/rate-limit.ts",
     "./sample/*": "./src/sample/*.ts",
     "./testing/*": "./src/testing/*.ts",
+    "./view-link/*": "./src/view-link/*.ts",
     "./workspace/*": "./src/workspace/*.ts"
   },
   "scripts": {
@@ -33,6 +34,7 @@
     "@better-auth/cimd": "catalog:",
     "@better-auth/drizzle-adapter": "catalog:",
     "@better-auth/oauth-provider": "catalog:",
+    "@faker-js/faker": "catalog:",
     "@modelcontextprotocol/client": "catalog:",
     "@modelcontextprotocol/server": "catalog:",
     "@orpc/server": "catalog:",

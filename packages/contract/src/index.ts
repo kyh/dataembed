@@ -22,6 +22,7 @@ import { schemaContract } from "./schema/schema-contract";
 import { savedQueryContract } from "./sql/saved-query-contract";
 import { sqlContract } from "./sql/sql-contract";
 import { viewContract } from "./view/view-contract";
+import { viewLinkContract } from "./view-link/view-link-contract";
 import { waitlistContract } from "./waitlist/waitlist-contract";
 import { workspaceContract } from "./workspace/workspace-contract";
 
@@ -45,6 +46,7 @@ export const contract = {
   savedQueries: savedQueryContract,
   schema: schemaContract,
   sql: sqlContract,
+  viewLinks: viewLinkContract,
   views: viewContract,
   waitlist: waitlistContract,
   workspace: workspaceContract,

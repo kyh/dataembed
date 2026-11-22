@@ -20,12 +20,25 @@ The fastest way is to ask the copilot (**⌘J** / **Ctrl+J**): _"group this boar
 
 Change a view's filters (in the filter menu, or with a cell's **Filter by this value** and a column's **Values**), sorts, columns or type and it changes for you only: the tab's tooltip says "You changed this view: only you see your changes", the toolbar marks each part you changed **Yours** (click it to see everyone's), and its **Just me · Save for everyone · Reset** chip saves your changes for everyone (owners and admins) or drops them.
 
+**Ask AI**, at the top of the filter menu, takes a description of the rows you want ("won deals over $10k, biggest first") and sets the view's filters, and a sort if you asked for one, for you only, with **Undo**. It is one model call that reads the object's fields and their options, never its records; it counts in the workspace's AI use, has a small budget of its own, and is refused while AI isn't set up or the Copilot plugin is off. **Write a SQL condition**, in the same menu, takes a Postgres expression instead ([SQL conditions](./query.mdx#sql-conditions)).
+
 The tab's menu:
 
-- **Change to** another type (table, board, chart), for you;
+- **Change to** another type (table, board, chart, documents: each record a card that expands to its fields as JSON), for you;
 - **Rename**, **Duplicate**, **Move left** / **Move right**, **Delete view** (owners and admins; the last view can't be deleted).
 
 **New view** after the tabs adds one with no filters or sorts (owners and admins); **Duplicate** copies the open view. A type whose plugin is off offers **Turn on**; a type that needs a field the object lacks (a board needs a select) says so.
+
+### Public links
+
+Owners and admins can publish a view as a read-only page anyone with its link can open, without an account: **Publish link** in the tab's menu.
+
+- **Name** and **Description** head the page. A **Password**, if you set one, is asked of whoever opens it (stored only as a hash).
+- **Expires after** 1, 7 or 30 days, or never. **At most** 100 to 10,000 records.
+- It shows the view's fields and sort as everyone sees the view (your own changes aren't in it), and its filters unless you untick **Apply the view's filters**. A SQL condition saved in the view runs on the page too.
+- Each visit reads your database fresh: nothing is copied. The page shows values and field names only: no record ids, no links into the workspace, nothing about the workspace. Search engines are asked not to index it, and each address may open shared pages 60 times a minute.
+- The link closes when it expires, when you revoke it, or when its publisher is no longer an owner or admin. **Public links** in the tab's menu, or **Settings → Public links**, lists them with **Copy** and **Revoke**; a revoke offers **Undo**.
+- Publishing is in the activity log, and so is revoking. An agent's publish (`view_links_publish`) waits for an admin's approval, since it puts records where anyone can read them; `view_links_list` and `view_links_revoke` run at once.
 
 ## Page layouts
 
