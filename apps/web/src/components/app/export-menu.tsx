@@ -23,7 +23,7 @@ interface ExportMenuProps {
   progress: number | null;
 }
 
-/** Export as CSV or JSON (at most `MAX_EXPORT_ROWS` rows); while one runs, its progress. */
+/** Export as CSV, JSON or Markdown (at most `MAX_EXPORT_ROWS` rows); while one runs, its progress. */
 export const ExportMenu = ({ disabled, onCancel, onExport, progress }: ExportMenuProps) =>
   progress === null ? (
     <DropdownMenu>
