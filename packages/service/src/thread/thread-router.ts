@@ -1,6 +1,6 @@
-import { agentUnavailableReason } from "./availability";
+import { agentUnavailableReason } from "../agent/availability";
 import { followThread } from "./relay";
-import { deploymentAgentRuntime } from "./runtime";
+import { deploymentAgentRuntime } from "../agent/runtime";
 import {
   deleteThread,
   getThread,
@@ -8,15 +8,21 @@ import {
   listThreads,
   sendThreadMessage,
   startThread,
-} from "./sessions";
+} from "./threads";
 import { os, requireWorkspace } from "../orpc";
 
-const inWorkspace = os.agent.use(requireWorkspace);
+const inWorkspace = os.threads.use(requireWorkspace);
 
-export const agentRouter = {
+export const threadRouter = {
   delete: inWorkspace.delete.handler(async ({ context, input }) => ({
     thread: await deleteThread(deploymentAgentRuntime(), context.workspace, input.thread),
   })),
+  events: inWorkspace.events.handler(({ context, input, lastEventId, signal }) =>
+    followThread(deploymentAgentRuntime(), context.workspace, input.thread, {
+      lastEventId,
+      signal,
+    }),
+  ),
   get: inWorkspace.get.handler(async ({ context, input }) => ({
     thread: await getThread(context.workspace, input.thread),
   })),
@@ -32,11 +38,5 @@ export const agentRouter = {
   ),
   start: inWorkspace.start.handler(({ context, input }) =>
     startThread(deploymentAgentRuntime(), context.workspace, input),
-  ),
-  threadEvents: inWorkspace.threadEvents.handler(({ context, input, lastEventId, signal }) =>
-    followThread(deploymentAgentRuntime(), context.workspace, input.thread, {
-      lastEventId,
-      signal,
-    }),
   ),
 };

@@ -4,7 +4,7 @@ import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
 
 const apiKeys = os.apiKeys.use(requireWorkspace);
 
-export const apiKeysRouter = {
+export const apiKeyRouter = {
   create: apiKeys.create.handler(async ({ context, input }) => {
     await takeRateLimit(RATE_LIMITS.apiKeyCreate, context.workspace.userId);
 

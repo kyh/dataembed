@@ -1,5 +1,5 @@
 import type { CredentialKind } from "@repo/contract/access";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 import { members, users } from "@repo/db/drizzle-schema-auth";
 
 export type Standing =

@@ -17,7 +17,7 @@ import { notFound } from "../errors";
 import { pickByIdOrName } from "../names";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertAdmin, hasScope } from "../workspace/procedure-access";
-import { appIdentity } from "./oauth-auth";
+import { appIdentity } from "../oauth/oauth-auth";
 
 const lastTokenAt = sql<Date | null>`(
   SELECT max(${oauthAccessTokens.createdAt}) FROM ${oauthAccessTokens}

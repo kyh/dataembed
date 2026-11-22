@@ -29,7 +29,7 @@ describe("applyAgentCalls", () => {
 
     const summary = await showRead(
       queryClient,
-      orpc.workspace.get.queryKey({ input: { workspace } }),
+      orpc.workspaces.get.queryKey({ input: { workspace } }),
     );
 
     const schema = await showRead(
@@ -59,7 +59,7 @@ describe("applyAgentCalls", () => {
     );
 
     let left = 0;
-    await applyAgentCalls(queryClient, ran(["records", "update"], ["workspace", "leave"]), () => {
+    await applyAgentCalls(queryClient, ran(["records", "update"], ["workspaces", "leave"]), () => {
       left += 1;
     });
     assert.deepEqual([left, list.fetches()], [1, 0]);
@@ -70,14 +70,14 @@ describe("applyAgentCalls", () => {
 
     const summary = await showRead(
       queryClient,
-      orpc.workspace.get.queryKey({ input: { workspace } }),
+      orpc.workspaces.get.queryKey({ input: { workspace } }),
     );
 
     await applyAgentCalls(
       queryClient,
       [
-        { failed: true, path: ["workspace", "delete"] },
-        { failed: true, path: ["workspace", "leave"] },
+        { failed: true, path: ["workspaces", "delete"] },
+        { failed: true, path: ["workspaces", "leave"] },
       ],
       stay,
     );

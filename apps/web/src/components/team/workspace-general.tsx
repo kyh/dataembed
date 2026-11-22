@@ -34,7 +34,7 @@ const RenameForm = ({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const rename = useMutation(
-    orpc.workspace.rename.mutationOptions({
+    orpc.workspaces.setName.mutationOptions({
       onSettled: (_answer, error) => focusHeadingOnRefusal(headingRef, error),
     }),
   );
@@ -147,12 +147,12 @@ export const WorkspaceGeneral = () => {
   const slug = useWorkspaceSlug();
 
   const { workspace } = useSuspenseQuery(
-    orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
+    orpc.workspaces.get.queryOptions({ input: { workspace: slug } }),
   ).data;
 
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const mayRename = mayCall(["workspace", "rename"], workspace.role);
-  const mayDelete = mayCall(["workspace", "delete"], workspace.role);
+  const mayRename = mayCall(["workspaces", "setName"], workspace.role);
+  const mayDelete = mayCall(["workspaces", "delete"], workspace.role);
   useFocusHeadingWhenControlsGo(headingRef, mayRename);
 
   return (

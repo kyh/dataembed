@@ -74,7 +74,11 @@ export const HomeViewSkeleton = () => (
 
 export const HomeView = () => {
   const slug = useWorkspaceSlug();
-  const summary = useSuspenseQuery(orpc.workspace.get.queryOptions({ input: { workspace: slug } }));
+
+  const summary = useSuspenseQuery(
+    orpc.workspaces.get.queryOptions({ input: { workspace: slug } }),
+  );
+
   const editor = useLayoutEditor(HOME, parseOptions);
   useSetPageContext({ page: "home", sections: shownSectionIds(editor.layout) });
   const { dataSourceCount, objectCount, workspace } = summary.data;

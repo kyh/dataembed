@@ -4,11 +4,8 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import type {
-  InvitedRole,
-  MemberRole,
-  WorkspaceMembers,
-} from "@repo/contract/workspace/workspace-schema";
+import type { InvitedRole } from "@repo/contract/invitation/invitation-schema";
+import type { MemberRole, WorkspaceMembers } from "@repo/contract/member/member-schema";
 import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { invitations, members, users, workspaces } from "@repo/db/drizzle-schema-auth";
@@ -267,7 +264,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     assert.deepEqual([byId.get(stale)?.status, byId.get(stale)?.role], ["expired", "admin"]);
 
     const reader = routerClientFor(testKeyPrincipal(owner, "write"));
-    const team = await reader.workspace.members({ workspace: owner.slug });
+    const team = await reader.members.list({ workspace: owner.slug });
     assert.equal(team.members.find((row) => row.isYou)?.userId, owner.userId);
   });
 
@@ -349,10 +346,10 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
 
     const session = fakeSession({ name: "Ozzie Outsider", userId: other.userId });
     const client = routerClientFor({ kind: "user", session });
-    const details = await client.workspace.invitation({ id });
+    const details = await client.invitations.get({ id });
     assert.deepEqual([details.forYou, details.workspaceName], [true, "Olive Owner's workspace"]);
     const anonymous = routerClientFor({ kind: "anonymous" });
-    await assert.rejects(anonymous.workspace.invitation({ id }), hasCode("UNAUTHORIZED"));
+    await assert.rejects(anonymous.invitations.get({ id }), hasCode("UNAUTHORIZED"));
   });
 });
 

@@ -48,7 +48,7 @@ const WorkspaceItems = ({ onNavigate }: { onNavigate?: () => void }) => {
   const current = useWorkspaceSlug();
 
   const list = useQuery({
-    ...orpc.workspace.list.queryOptions({ input: {} }),
+    ...orpc.workspaces.list.queryOptions({ input: {} }),
     refetchOnMount: "always",
   });
 

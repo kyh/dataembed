@@ -74,7 +74,7 @@ describe("a workspace plugin's page", () => {
       mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
       queries: { ...defaults.queries, gcTime: Number.POSITIVE_INFINITY },
     });
-    queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), MEMBER);
+    queryClient.setQueryData(orpc.workspaces.get.queryKey({ input: { workspace } }), MEMBER);
     queryClient.setQueryData(
       orpc.plugins.get.queryKey({ input: { pluginId: MINE.id, workspace } }),
       { plugin: MINE },

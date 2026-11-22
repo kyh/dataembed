@@ -11,7 +11,7 @@ import { toast } from "@repo/ui/components/sonner";
 import { cn } from "cn";
 
 import type { ApiKey } from "@repo/contract/api-key/api-key-schema";
-import type { Allowance } from "@repo/contract/approval/approval-schema";
+import type { Allowance } from "@repo/contract/allowance/allowance-schema";
 import { TimeAgo } from "@/components/app/time-ago";
 import { AllowanceList, useAllowancesOf } from "./allowance-list";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";

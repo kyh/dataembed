@@ -28,14 +28,7 @@ import { toCrmObject, toObjectSchema } from "./object-dto";
 import { badRequest, conflict, notFound } from "../errors";
 import { objectNameColumns } from "./metadata-store";
 import { objectNameTaken, storableLabel, withNameIndex } from "../names";
-import {
-  bindingOf,
-  loadFieldRowsByObject,
-  loadObjectSchema,
-  noObjectNamed,
-  requireDataSourceRef,
-  resolveField,
-} from "./metadata";
+import { bindingOf, loadObjectSchema, noObjectNamed, resolveField } from "./metadata";
 import { designateKey, keyText } from "./object-key";
 import { planReorder, positionCase } from "../reorder";
 import { openSource } from "../data-source/sources";
@@ -90,41 +83,6 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       return [listed];
     }),
     syncing,
-  };
-};
-
-const defaultSchemaOf = (source: DataSourceRow) =>
-  source.sampleBuiltAt === null ? "public" : (source.schemas[0] ?? "public");
-
-/** Hidden tables and columns too, since SQL reads them; not one that's gone. */
-export const listSourceTables = async (workspace: WorkspaceContext, ref: string) => {
-  const source = await requireDataSourceRef(db, workspace.workspaceId, ref);
-
-  const rows = await db
-    .select({ id: objects.id, name: objects.sourceTable, schema: objects.sourceSchema })
-    .from(objects)
-    .where(
-      and(
-        eq(objects.workspaceId, workspace.workspaceId),
-        eq(objects.dataSourceId, source.id),
-        eq(objects.missing, false),
-      ),
-    )
-    .orderBy(asc(objects.sourceSchema), asc(objects.sourceTable));
-
-  const columns = await loadFieldRowsByObject(
-    db,
-    workspace.workspaceId,
-    rows.map((row) => row.id),
-  );
-
-  return {
-    defaultSchema: defaultSchemaOf(source),
-    tables: rows.map(({ id, name, schema }) => ({
-      columns: (columns.get(id) ?? []).filter(hasLiveColumn).map((column) => column.sourceColumn),
-      name,
-      schema,
-    })),
   };
 };
 

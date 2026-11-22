@@ -60,8 +60,8 @@ const BY_ID_CALLS: {
   },
   {
     call: (client, workspace, theirs) =>
-      client.approvals.revokeAllowance({ allowance: theirs.allowance, workspace }),
-    label: "approvals.revokeAllowance",
+      client.allowances.revoke({ allowance: theirs.allowance, workspace }),
+    label: "allowances.revoke",
   },
   {
     call: (client, workspace, theirs) =>
@@ -171,11 +171,11 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
 
     const {
       allowances: [allowance],
-    } = await theirOwner().approvals.allowances({ workspace });
+    } = await theirOwner().allowances.list({ workspace });
 
     assert.ok(allowance, "the allowance");
 
-    const pending = await heldAs(key.workspace.rename({ name: "Never renamed", workspace }));
+    const pending = await heldAs(key.workspaces.setName({ name: "Never renamed", workspace }));
 
     theirIds = {
       activity,
@@ -209,7 +209,7 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
     });
 
     assert.equal(approval.status, "pending");
-    const { allowances } = await theirOwner().approvals.allowances({ workspace });
+    const { allowances } = await theirOwner().allowances.list({ workspace });
     assert.deepEqual(
       allowances.map(({ id }) => id),
       [theirIds.allowance],
@@ -223,7 +223,7 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
     });
 
     assert.deepEqual([dataSource.name, dataSource.accessMode], ["Sales", "read_write"]);
-    const { workspace: renamed } = await theirOwner().workspace.get({ workspace });
+    const { workspace: renamed } = await theirOwner().workspaces.get({ workspace });
     assert.equal(renamed.name, "Theirs's workspace");
 
     const undone = await theirOwner().activity.undo({

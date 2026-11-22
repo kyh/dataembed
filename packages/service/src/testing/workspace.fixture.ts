@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 import type { SampleFieldDisplay } from "@repo/plugin-sdk/contributions/samples";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";

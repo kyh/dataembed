@@ -208,12 +208,12 @@ export const createViewInput = z.object({
   options: jsonObjectSchema
     .optional()
     .describe(
-      "The view type's own options (workspace_describe lists each type's), e.g. a board's { groupBy: \"stage\" }",
+      "The view type's own options (workspaces_describe lists each type's), e.g. a board's { groupBy: \"stage\" }",
     ),
   type: viewTypeIdSchema
     .default(TABLE_VIEW_TYPE)
     .describe(
-      "table, or a plugin's view type such as kanban/board (workspace_describe lists them)",
+      "table, or a plugin's view type such as kanban/board (workspaces_describe lists them)",
     ),
 });
 

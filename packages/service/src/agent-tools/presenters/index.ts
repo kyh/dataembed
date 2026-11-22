@@ -5,12 +5,12 @@ import { call } from "@orpc/server";
 
 import { procedureAtPath } from "../../feature-routers";
 import { appRouter } from "../../root-router";
+import { actionPresenters } from "./actions";
 import { activityPresenters } from "./activity";
 import { approvalPresenters } from "./approvals";
 import { jobPresenters } from "./jobs";
 import { layoutPresenters } from "./layouts";
 import { objectPresenters } from "./objects";
-import { pluginPresenters } from "./plugins";
 import type { Presenter } from "./presenter";
 import { checked } from "./presenter";
 import { recordPresenters } from "./records";
@@ -29,12 +29,12 @@ const passThrough = (path: ProcedurePath) => {
 
 const PRESENTERS: ReadonlyMap<string, Presenter> = new Map(
   Object.entries({
+    ...actionPresenters,
     ...activityPresenters,
     ...approvalPresenters,
     ...jobPresenters,
     ...layoutPresenters,
     ...objectPresenters,
-    ...pluginPresenters,
     ...recordPresenters,
     ...sqlPresenters,
     ...viewPresenters,

@@ -21,8 +21,8 @@ import {
   recordCopyCost,
   recordEveSessionCost,
 } from "./session-state";
-import { archiveThreadEvents, threadTranscript } from "./thread-archive";
-import { recordedThreadEvent } from "./thread-events";
+import { archiveThreadEvents, threadTranscript } from "../thread/thread-archive";
+import { recordedThreadEvent } from "../thread/thread-events";
 
 /** The session's caller as eve hands it back: `ctx.session.auth.current`. */
 export type EveAuth = Parameters<typeof eveCallerOf>[0];

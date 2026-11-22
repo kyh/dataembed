@@ -3,9 +3,9 @@
 Rules for the AI side: sessions, the relay, tokens, budgets. [overview.md](./overview.md) (The
 agent) has the map.
 
-A thread is an agent session (`packages/service/src/agent/sessions.ts`): the `agent` namespace
+A thread is an agent session (`packages/service/src/thread/threads.ts`): the `threads` namespace
 starts, steers and deletes it, for people only. The browser reads what it says only from the relay
-(`agent.threadEvents`, an oRPC stream of the contract's `ThreadEvent`, history then live, resumed
+(`threads.events`, an oRPC stream of the contract's `ThreadEvent`, history then live, resumed
 by `lastEventId`; served at its own route for its longer `maxDuration`, which the stream ends
 before), never from the platform; the panel folds them in one view machine
 (`plugins/copilot/src/thread-state.ts`). Every session starts through `agent/launch.ts`;

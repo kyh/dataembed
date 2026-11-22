@@ -12,7 +12,7 @@ import { readStored, writeStored } from "@repo/ui/lib/stored";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { cn } from "cn";
 
-import type { AgentThread } from "@repo/contract/agent/agent-schema";
+import type { Thread } from "@repo/contract/thread/thread-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
@@ -79,13 +79,13 @@ const NewThread = ({
   unavailable,
 }: {
   composerRef: Ref<HTMLTextAreaElement>;
-  onStarted: (thread: AgentThread, first: SentMessage) => void;
+  onStarted: (thread: Thread, first: SentMessage) => void;
   unavailable: string | null;
 }) => {
   const { orpc, slug } = useHost();
 
   const starting = useMutation(
-    orpc.agent.start.mutationOptions({
+    orpc.threads.start.mutationOptions({
       meta: { errorToast: false },
       onSuccess: ({ messageId, thread }, { context, message }) =>
         onStarted(thread, {
@@ -138,14 +138,14 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
 
   const [started, setStarted] = useState<{
     first: SentMessage | null;
-    thread: AgentThread;
+    thread: Thread;
   } | null>(null);
 
   const composer = useRef<HTMLTextAreaElement>(null);
   const closeHint = useHotkeyLabel("Mod+J");
 
   const threads = readStateOf(
-    useQuery(orpc.agent.list.queryOptions({ input: { workspace: slug } })),
+    useQuery(orpc.threads.list.queryOptions({ input: { workspace: slug } })),
   );
 
   const listed = threads.kind === "ready" ? threads.data.threads : [];

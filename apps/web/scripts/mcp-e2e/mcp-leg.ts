@@ -6,7 +6,7 @@ import type { JsonObject } from "@repo/contract/value/value-schema";
 import { emailDeliverySchema } from "@repo/contract/email-delivery";
 import { writeRefusalSchema } from "@repo/contract/object/object-schema";
 import { pluginStatusSchema } from "@repo/contract/plugin/plugin-schema";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 import { agentToolsFor } from "@repo/service/agent-tools/registry";
 import { z } from "zod";
 
@@ -214,9 +214,9 @@ export const checkToolLists = async (keys: readonly KeyAgent[]) => {
 };
 
 const readTheWorkspace = async (owner: Agent, reader: Agent) => {
-  await callOk(owner, "workspace_describe");
-  workspaceOf.parse(await callOk(owner, "workspace_get"));
-  await callOk(owner, "workspace_members");
+  await callOk(owner, "workspaces_describe");
+  workspaceOf.parse(await callOk(owner, "workspaces_get"));
+  await callOk(owner, "members_list");
   await callOk(owner, "plugins_list");
   await callOk(owner, "plugins_get", { pluginId: "web-search" });
   const coreViews = await callOk(owner, "plugins_get", { pluginId: "core-views" });
@@ -239,9 +239,9 @@ const readTheWorkspace = async (owner: Agent, reader: Agent) => {
   const boardOptions = boardOptionsOf.parse(board?.options);
   assert.deepEqual(boardOptions.properties.groupBy["x-dataembed-field"].types, ["select"]);
   assert.ok(boardOptions.required.includes("groupBy"), "a board needs its group-by field");
-  await callOk(owner, "plugins_list_actions");
+  await callOk(owner, "actions_list");
   assert.deepEqual(
-    await callOk(reader, "plugins_list_actions"),
+    await callOk(reader, "actions_list"),
     { actions: [] },
     "a read key is offered no action it can't run",
   );
@@ -811,7 +811,7 @@ const refuseUnworkablePlugins = async (owner: Agent) => {
   manifestSchemaOf.parse(await callOk(owner, "plugins_manifest_schema"));
 
   const framed = workspacePluginShowing("Framed", {
-    calls: ["records.list", "workspace.delete"],
+    calls: ["records.list", "workspaces.delete"],
     html: "<p>Projects</p>",
     kind: "frame",
   });
@@ -908,7 +908,7 @@ const runPlugins = async (owner: Agent, object: string, approver: Approver) => {
   });
   await callFails(
     owner,
-    "plugins_run_action",
+    "actions_run",
     { actionId: "find-records", input: {}, pluginId: "web-search", target: { object } },
     /AI isn't available/u,
   );
@@ -924,7 +924,7 @@ const manageTeam = async (owner: Agent, leg: McpLeg, invitee: string) => {
 
   const invite = async () =>
     invitationOf.parse(
-      await callApproved(approver, owner, "workspace_invite", { email: invitee, role: "member" }),
+      await callApproved(approver, owner, "invitations_create", { email: invitee, role: "member" }),
     );
 
   const first = await invite();
@@ -933,27 +933,27 @@ const manageTeam = async (owner: Agent, leg: McpLeg, invitee: string) => {
     "approved, with its link",
   );
   const renewed = await invite();
-  const { invitations } = invitationsOf.parse(await callOk(owner, "workspace_invitations"));
+  const { invitations } = invitationsOf.parse(await callOk(owner, "invitations_list"));
   const pending = invitations.filter((invitation) => invitation.email === invitee);
   assert.equal(pending.length, 1, "inviting again renews the one invitation");
   assert.equal(pending[0]?.status, "open");
   assert.ok(pending[0]?.url?.endsWith(`/invite/${renewed.invitation.id}`), "with its link");
-  await callApproved(approver, owner, "workspace_revoke_invitation", { email: invitee });
+  await callApproved(approver, owner, "invitations_revoke", { email: invitee });
 
   const promoted = memberOf.parse(
-    await callApproved(approver, owner, "workspace_update_member_role", {
+    await callApproved(approver, owner, "members_set_role", {
       email: leg.member.email,
       role: "admin",
     }),
   );
 
   assert.equal(promoted.member.role, "admin");
-  await callApproved(approver, owner, "workspace_update_member_role", {
+  await callApproved(approver, owner, "members_set_role", {
     email: leg.member.email,
     role: "member",
   });
-  await callApproved(approver, owner, "workspace_remove_member", { email: leg.spare.email });
-  const { members } = membersOf.parse(await callOk(owner, "workspace_members"));
+  await callApproved(approver, owner, "members_remove", { email: leg.spare.email });
+  const { members } = membersOf.parse(await callOk(owner, "members_list"));
   assert.ok(!members.some((member) => member.email === leg.spare.email), "the spare is gone");
 };
 
@@ -1038,24 +1038,24 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   console.log("  manage keys");
   await manageKeys(leg);
   console.log("  rename the workspace");
-  await callApproved(approver, owner, "workspace_rename", {
+  await callApproved(approver, owner, "workspaces_set_name", {
     name: `${leg.workspace.name} (renamed)`,
   });
   const byAnAdmin: Approver = { person: leg.admin, workspace: leg.workspace.slug };
 
-  const again = await callHeld(owner, "workspace_rename", {
+  const again = await callHeld(owner, "workspaces_set_name", {
     name: `${leg.workspace.name} (renamed again)`,
   });
 
   assert.equal(await approve(byAnAdmin, again, { always: true }), null, "always allowed, it ran");
-  await callOk(owner, "workspace_rename", { name: leg.workspace.name });
+  await callOk(owner, "workspaces_set_name", { name: leg.workspace.name });
 
   const [allowed] = approvalsOf.parse(
     await callOk(owner, "approvals_list", { status: "allowed" }),
   ).approvals;
 
-  assert.equal(allowed?.procedure, "workspace.rename", "the allowed call is recorded as allowed");
-  assert.deepEqual(await revokeAllowances(byAnAdmin), ["workspace.rename"]);
+  assert.equal(allowed?.procedure, "workspaces.setName", "the allowed call is recorded as allowed");
+  assert.deepEqual(await revokeAllowances(byAnAdmin), ["workspaces.setName"]);
   console.log("  delete what was made");
   await deleteWhatWasMade(owner, made, records, approver);
 };
@@ -1081,23 +1081,23 @@ export const runNegatives = async (leg: McpLeg) => {
 /** The last owner can't leave, the admin's key leaves, the workspace is deleted. */
 export const leaveAndDelete = async (leg: McpLeg) => {
   const approver = approverOf(leg);
-  const { leave } = leaveOf.parse(await callOk(leg.ownerKey.agent, "workspace_members"));
+  const { leave } = leaveOf.parse(await callOk(leg.ownerKey.agent, "members_list"));
   assert.match(leave.reason, /only owner/u, "the members' read says why before an approval");
-  await callApprovedFails(approver, leg.ownerKey.agent, "workspace_leave", {}, /owner/iu);
-  const left = await approve(approver, await callHeld(leg.adminKey.agent, "workspace_leave"));
+  await callApprovedFails(approver, leg.ownerKey.agent, "workspaces_leave", {}, /owner/iu);
+  const left = await approve(approver, await callHeld(leg.adminKey.agent, "workspaces_leave"));
   assert.equal(left, null, `K_admin's leave, approved: ${left}`);
   assert.equal(await mcpStatus(leg.origin, leg.adminKey.token), 401, "K_admin left with its admin");
   await callApprovedFails(
     approver,
     leg.ownerKey.agent,
-    "workspace_delete",
+    "workspaces_delete",
     { confirmName: `${leg.workspace.name} (not quite)` },
     /name/iu,
   );
 
   const deleted = await approve(
     approver,
-    await callHeld(leg.ownerKey.agent, "workspace_delete", { confirmName: leg.workspace.name }),
+    await callHeld(leg.ownerKey.agent, "workspaces_delete", { confirmName: leg.workspace.name }),
   );
 
   assert.equal(deleted, null, `the workspace's deletion, approved: ${deleted}`);

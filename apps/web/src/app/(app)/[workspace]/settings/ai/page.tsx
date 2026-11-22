@@ -17,7 +17,7 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/ai">) => {
   const { workspace } = await requireMember(slug, settingsHref(slug, "ai"));
   prefetch(orpc.connectedApps.list.queryOptions({ input: { workspace: slug } }));
   prefetch(orpc.approvals.list.queryOptions({ input: { workspace: slug } }));
-  prefetch(orpc.approvals.allowances.queryOptions({ input: { workspace: slug } }));
+  prefetch(orpc.allowances.list.queryOptions({ input: { workspace: slug } }));
   await prefetchSettled(orpc.ai.models.queryOptions({ input: { workspace: slug } }));
 
   if (mayCall(["apiKeys", "list"], workspace.role)) {

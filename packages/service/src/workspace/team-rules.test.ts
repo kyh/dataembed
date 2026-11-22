@@ -3,8 +3,8 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { MEMBER_ROLES } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
+import { MEMBER_ROLES } from "@repo/contract/member/member-schema";
 
 import { hasCode } from "../testing/errors";
 import { ADMINS_ONLY } from "./procedure-access";

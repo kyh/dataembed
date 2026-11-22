@@ -10,7 +10,7 @@ import { useLayoutEditorContext } from "./layout-editor";
 
 /**
  * Starts the page's edit mode, from `md` up, for people who may change layouts. It reads the
- * viewer's role (`useMayCall`), so wherever it renders `workspace.get` is settled in the page's
+ * viewer's role (`useMayCall`), so wherever it renders `workspaces.get` is settled in the page's
  * hydration scope: the server renders it exactly as the hydrated page does. It is disabled while
  * another layout is in edit mode (one at a time).
  */

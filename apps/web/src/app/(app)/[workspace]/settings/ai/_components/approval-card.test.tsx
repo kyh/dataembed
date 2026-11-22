@@ -15,7 +15,7 @@ const asked = {
   createdAt: "2026-11-09T10:00:00.000Z",
   id: "a1",
   input: { name: "Renamed" },
-  procedure: "workspace.rename",
+  procedure: "workspaces.setName",
   requester: { kind: "api_key", label: "Zapier" },
   summary: "Rename the workspace: Renamed",
 } as const satisfies Omit<

@@ -21,7 +21,7 @@ import { sessionClientFor } from "../testing/router-client";
 import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { deleteField, updateField } from "../field/fields";
-import { getObject, listObjects, listSourceTables } from "../object/objects";
+import { getObject, listObjects } from "../object/objects";
 import { aggregateRecords } from "../record/record-aggregate";
 import { importRecords } from "../record/record-import";
 import {
@@ -35,7 +35,7 @@ import {
   searchRecords,
   updateRecords,
 } from "../record/records";
-import { getDataSource, syncDataSourceRef } from "./data-sources";
+import { getDataSource, listSourceTables, syncDataSourceRef } from "./data-sources";
 import { MISMATCH_RESYNC_MS, STALE_SYNC_MS, startSync } from "./source-health";
 import { syncUnderClaim } from "./table-sync";
 

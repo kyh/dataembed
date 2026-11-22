@@ -1,5 +1,5 @@
 import { ACTIVITY_VALUES_KEPT_DAYS } from "@repo/contract/activity/activity-schema";
-import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
+import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
 import { and, asc, eq, lt, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { threadEvents } from "@repo/db/drizzle-schema";
@@ -11,12 +11,15 @@ export interface ArchivedEvent {
   event: ThreadEvent;
 }
 
-interface Thread {
+interface ArchivedThread {
   id: string;
   workspaceId: string;
 }
 
-export const archiveThreadEvents = async (thread: Thread, events: readonly ArchivedEvent[]) => {
+export const archiveThreadEvents = async (
+  thread: ArchivedThread,
+  events: readonly ArchivedEvent[],
+) => {
   if (events.length === 0) {
     return;
   }

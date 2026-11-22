@@ -10,7 +10,7 @@ import type { Field } from "@repo/contract/field/field-schema";
 import type { RecordRow } from "@repo/contract/value/value-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import type { PluginActionInfo } from "@repo/contract/action/action-schema";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import { fieldActionsFor } from "@/components/plugins/use-plugins";
 

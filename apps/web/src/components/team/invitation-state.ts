@@ -1,7 +1,7 @@
 import type {
   InvitationDetails,
   InvitationStatus,
-} from "@repo/contract/workspace/workspace-schema";
+} from "@repo/contract/invitation/invitation-schema";
 
 type InvitationState =
   | "accept"

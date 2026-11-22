@@ -21,7 +21,7 @@ import { JOB_SILENT_MS, runAgentCron, serveAgentCron, STRANDED_START_MS } from "
 import { startJob } from "../job/jobs";
 import { retireSessions } from "./retire";
 import type { AgentRuntime } from "./runtime";
-import { archiveThreadEvents } from "./thread-archive";
+import { archiveThreadEvents } from "../thread/thread-archive";
 
 const CRON_SECRET = "cron-test-secret";
 const DAY_MS = 24 * 60 * 60 * 1000;

@@ -1,6 +1,6 @@
-import type { ActionPlace } from "@repo/contract/plugin/action-offer";
-import { actionOfferProblem } from "@repo/contract/plugin/action-offer";
-import type { ActionTarget, ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
+import type { ActionPlace } from "@repo/contract/action/action-offer";
+import { actionOfferProblem } from "@repo/contract/action/action-offer";
+import type { ActionTarget, ActionTargetKind } from "@repo/contract/action/action-schema";
 import { db } from "@repo/db/drizzle-client";
 import type { ResolvedTarget } from "@repo/plugin-sdk/server";
 

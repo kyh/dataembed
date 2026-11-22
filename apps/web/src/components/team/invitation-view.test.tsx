@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, mock, test } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import type { InvitationDetails } from "@repo/contract/workspace/workspace-schema";
+import type { InvitationDetails } from "@repo/contract/invitation/invitation-schema";
 import { orpc } from "@/orpc/client";
 
 mock.method(globalThis, "fetch", () => Promise.resolve(Response.json({ success: true })));
@@ -39,7 +39,7 @@ describe("InvitationView", () => {
     });
 
     client.setQueryData(
-      orpc.workspace.invitation.queryKey({ input: { id: INVITATION.id } }),
+      orpc.invitations.get.queryKey({ input: { id: INVITATION.id } }),
       INVITATION,
     );
 

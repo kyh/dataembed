@@ -13,7 +13,7 @@ import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { View } from "@repo/contract/view/view-schema";
 import { TABLE_VIEW_TYPE } from "@repo/contract/view/view-schema";
 import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import type { PluginActionInfo } from "@repo/contract/action/action-schema";
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import type {
@@ -24,7 +24,7 @@ import type {
 import { useSetPageContext } from "@/components/app/page-context";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AddFieldSheet, FieldEditorSheet } from "@/components/fields/field-editor-sheet";
-import { actionOfferProblem } from "@repo/contract/plugin/action-offer";
+import { actionOfferProblem } from "@repo/contract/action/action-offer";
 import { useActionRunner } from "@/components/plugins/action-runner";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
 import { useObjectActions, usePluginCatalog } from "@/components/plugins/use-plugins";

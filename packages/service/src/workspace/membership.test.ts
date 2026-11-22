@@ -110,7 +110,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
     for (const attempt of [
       () => tab.records.create({ object: "companies", records: [{ values: {} }], workspace }),
       () => tab.records.list({ object: "companies", workspace }),
-      () => tab.workspace.get({ workspace }),
+      () => tab.workspaces.get({ workspace }),
     ]) {
       await assert.rejects(attempt(), { code: "FORBIDDEN", message: NOT_A_MEMBER_MESSAGE });
     }
@@ -118,9 +118,9 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
     assert.equal(await companiesOf(alice.workspace), alices, "nothing was written there");
     assert.equal(await companiesOf(bob.workspace), bobs, "nor in his own workspace");
 
-    const own = await tab.workspace.get({ workspace: bob.slug });
+    const own = await tab.workspaces.get({ workspace: bob.slug });
     assert.equal(own.workspace.id, bob.workspaceId);
-    await assert.rejects(tab.workspace.get({ workspace: "" }), { code: "BAD_REQUEST" });
+    await assert.rejects(tab.workspaces.get({ workspace: "" }), { code: "BAD_REQUEST" });
   });
 
   test("deleting a workspace leaves the databases it connected as they are", async () => {

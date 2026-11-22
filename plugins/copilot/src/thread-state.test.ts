@@ -4,7 +4,7 @@ import { setImmediate as settled } from "node:timers/promises";
 
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
 
-import type { ThreadEvent, ThreadStopReason } from "@repo/contract/agent/thread-event-schema";
+import type { ThreadEvent, ThreadStopReason } from "@repo/contract/thread/thread-event-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 
 import {

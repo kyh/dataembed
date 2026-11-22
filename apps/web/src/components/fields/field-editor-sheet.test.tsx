@@ -46,7 +46,7 @@ const mountSheet = async (t: TestContext, sheet: ReactNode) => {
     ...client.getDefaultOptions(),
     mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
   });
-  client.setQueryData(orpc.workspace.get.queryKey({ input: { workspace: WORKSPACE } }), ADMIN);
+  client.setQueryData(orpc.workspaces.get.queryKey({ input: { workspace: WORKSPACE } }), ADMIN);
 
   const page = await mount(
     <QueryClientProvider client={client}>

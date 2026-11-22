@@ -9,8 +9,8 @@ import { invitationPath, workspacePath } from "@repo/contract/workspace/workspac
 import type {
   InvitationDetails,
   InvitationStatus,
-} from "@repo/contract/workspace/workspace-schema";
-import { roleInSentence } from "@repo/contract/workspace/workspace-schema";
+} from "@repo/contract/invitation/invitation-schema";
+import { roleInSentence } from "@repo/contract/member/member-schema";
 import { authClient } from "@/auth/auth-client";
 import { authPageHref } from "@/auth/next-path";
 import { useLeaving } from "@/hooks/use-leaving";
@@ -23,14 +23,14 @@ const AcceptInvitation = ({ invitation }: { invitation: InvitationDetails }) => 
   const router = useRouter();
 
   const accept = useMutation(
-    orpc.workspace.acceptInvitation.mutationOptions({
+    orpc.invitations.accept.mutationOptions({
       onSuccess: ({ workspace }) => {
         router.push(workspacePath(workspace.slug));
       },
     }),
   );
 
-  const decline = useMutation(orpc.workspace.declineInvitation.mutationOptions());
+  const decline = useMutation(orpc.invitations.decline.mutationOptions());
   const joining = useLeaving(accept);
 
   const inviter =
@@ -153,7 +153,7 @@ export const InvitationView = ({
   id: string;
 }) => {
   const { data: invitation } = useSuspenseQuery(
-    orpc.workspace.invitation.queryOptions({ input: { id } }),
+    orpc.invitations.get.queryOptions({ input: { id } }),
   );
 
   const state = invitationState(invitation);

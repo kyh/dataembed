@@ -8,7 +8,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { EmailDelivery } from "@repo/contract/email-delivery";
-import type { PendingInvitation } from "@repo/contract/workspace/workspace-schema";
+import type { PendingInvitation } from "@repo/contract/invitation/invitation-schema";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { CopyButton } from "@/components/app/code-snippet";
 import { ReadFallback } from "@/components/app/read-fallback";
@@ -43,8 +43,8 @@ const toastResent = ({ email, status }: PendingInvitation, emailDelivery: EmailD
 
 const InvitationRow = ({ invitation }: { invitation: PendingInvitation }) => {
   const workspace = useWorkspaceSlug();
-  const resend = useMutation(orpc.workspace.invite.mutationOptions());
-  const revoke = useMutation(orpc.workspace.revokeInvitation.mutationOptions());
+  const resend = useMutation(orpc.invitations.create.mutationOptions());
+  const revoke = useMutation(orpc.invitations.revoke.mutationOptions());
   const busy = resend.isPending || revoke.isPending;
 
   return (
@@ -142,7 +142,7 @@ export const PendingInvitations = () => {
   const workspace = useWorkspaceSlug();
 
   const invitations = readStateOf(
-    useQuery(orpc.workspace.invitations.queryOptions({ input: { workspace } })),
+    useQuery(orpc.invitations.list.queryOptions({ input: { workspace } })),
   );
 
   return (

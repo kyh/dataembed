@@ -65,13 +65,13 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
 
   test("the app opens the workspace used last while the person belongs to it, else the oldest", async () => {
     const person = await newPerson("Grace Hopper");
-    const { workspace: second } = await asPerson(person).workspace.create({ name: "Second" });
+    const { workspace: second } = await asPerson(person).workspaces.create({ name: "Second" });
     assert.equal(await landingWorkspace(await sessionOf(person)), person.slug);
-    await asPerson(person).workspace.get({ workspace: second.slug });
+    await asPerson(person).workspaces.get({ workspace: second.slug });
     assert.equal(await landingWorkspace(await sessionOf(person)), second.slug);
     const again = await signIn(person);
     assert.equal(await landingWorkspace(await sessionOf(again)), person.slug);
-    await asPerson(person).workspace.delete({ confirmName: "Second", workspace: second.slug });
+    await asPerson(person).workspaces.delete({ confirmName: "Second", workspace: second.slug });
     assert.equal(await landingWorkspace(await sessionOf(person)), person.slug);
   });
 

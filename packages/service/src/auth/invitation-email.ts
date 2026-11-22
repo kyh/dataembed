@@ -6,8 +6,9 @@ import {
   WORKSPACE_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
 import { invitationLink } from "@repo/contract/workspace/workspace-paths";
-import type { InvitedRole } from "@repo/contract/workspace/workspace-schema";
-import { EMAIL_MAX_LENGTH, roleInSentence } from "@repo/contract/workspace/workspace-schema";
+import type { InvitedRole } from "@repo/contract/invitation/invitation-schema";
+import { EMAIL_MAX_LENGTH } from "@repo/contract/email";
+import { roleInSentence } from "@repo/contract/member/member-schema";
 
 import type { EmailMessage } from "./send-email";
 

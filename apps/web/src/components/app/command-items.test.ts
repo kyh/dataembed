@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import type { PluginActionInfo } from "@repo/contract/action/action-schema";
 import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
 
 import { buildCommandGroups } from "./command-items";

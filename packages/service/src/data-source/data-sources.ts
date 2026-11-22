@@ -9,8 +9,9 @@ import type {
 } from "@repo/contract/data-source/data-source-schema";
 import type { ConnectionInput } from "@repo/contract/data-source/postgres-connection";
 import { storedPartsOf } from "@repo/contract/data-source/postgres-connection";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
-import { and, count, eq, isNotNull, sql } from "@repo/db";
+import { and, asc, count, eq, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources, NAME_INDEXES, objects, SAMPLE_INDEX } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
@@ -24,7 +25,7 @@ import { hasScope } from "../workspace/procedure-access";
 import type { DataSourceRow } from "./data-source-dto";
 import { toDataSource } from "./data-source-dto";
 import { badRequest, conflict, toClientError } from "../errors";
-import { requireDataSourceRef } from "../object/metadata";
+import { loadFieldRowsByObject, requireDataSourceRef } from "../object/metadata";
 import { dataSourceNameTaken, freeName, violatesIndex, withNameIndex } from "../names";
 import { recordHealth } from "./source-health";
 import { canOpenSecrets, evictSource, openSource, sealSecrets } from "./sources";
@@ -156,6 +157,41 @@ const browse = async (row: DataSourceRow) => {
   }
 
   return (await db.query.dataSources.findFirst({ where: { id: row.id } })) ?? row;
+};
+
+const defaultSchemaOf = (source: DataSourceRow) =>
+  source.sampleBuiltAt === null ? "public" : (source.schemas[0] ?? "public");
+
+/** Hidden tables and columns too, since SQL reads them; not one that's gone. */
+export const listSourceTables = async (workspace: WorkspaceContext, ref: string) => {
+  const source = await requireDataSourceRef(db, workspace.workspaceId, ref);
+
+  const rows = await db
+    .select({ id: objects.id, name: objects.sourceTable, schema: objects.sourceSchema })
+    .from(objects)
+    .where(
+      and(
+        eq(objects.workspaceId, workspace.workspaceId),
+        eq(objects.dataSourceId, source.id),
+        eq(objects.missing, false),
+      ),
+    )
+    .orderBy(asc(objects.sourceSchema), asc(objects.sourceTable));
+
+  const columns = await loadFieldRowsByObject(
+    db,
+    workspace.workspaceId,
+    rows.map((row) => row.id),
+  );
+
+  return {
+    defaultSchema: defaultSchemaOf(source),
+    tables: rows.map(({ id, name, schema }) => ({
+      columns: (columns.get(id) ?? []).filter(hasLiveColumn).map((column) => column.sourceColumn),
+      name,
+      schema,
+    })),
+  };
 };
 
 export const createDataSource = async (

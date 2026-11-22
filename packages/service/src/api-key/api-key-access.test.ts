@@ -101,7 +101,7 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
 
     for (const token of ["de_not-a-real-key", "some-other-token", "deo_an-oauth-like-token"]) {
       const client = await clientFor({ headers: bearer(token), session });
-      await assert.rejects(client.workspace.get({ workspace: fixture.slug }), {
+      await assert.rejects(client.workspaces.get({ workspace: fixture.slug }), {
         code: "UNAUTHORIZED",
       });
     }

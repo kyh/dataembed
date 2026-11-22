@@ -26,10 +26,10 @@ import {
   insertTestKey,
 } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
-import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
-import { THREAD_BUDGET_CENTS } from "./budgets";
-import { sessionContext } from "./eve-agent";
-import type { AgentRuntime } from "./runtime";
+import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability";
+import { THREAD_BUDGET_CENTS } from "../agent/budgets";
+import { sessionContext } from "../agent/eve-agent";
+import type { AgentRuntime } from "../agent/runtime";
 import {
   deleteThread,
   getThread,
@@ -38,7 +38,7 @@ import {
   sendThreadMessage,
   startThread,
   THREAD_OUT_OF_BUDGET,
-} from "./sessions";
+} from "./threads";
 import { threadHistory } from "./thread-archive";
 
 const codeOf = async (work: Promise<unknown>) => {
@@ -447,7 +447,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       session: fakeSession({ userId: fixture.userId }),
     });
 
-    const listed = await asOwner.agent.list({ workspace: fixture.slug });
+    const listed = await asOwner.threads.list({ workspace: fixture.slug });
     assert.equal(listed.unavailable, AGENT_UNAVAILABLE_MESSAGE);
   });
 
@@ -456,6 +456,6 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     const found = await authenticateApiKey(token);
     assert.ok(found.ok);
     const asKey = routerClientFor({ key: found.key, kind: "api_key" });
-    assert.equal(await codeOf(asKey.agent.list({ workspace: fixture.slug })), "FORBIDDEN");
+    assert.equal(await codeOf(asKey.threads.list({ workspace: fixture.slug })), "FORBIDDEN");
   });
 });

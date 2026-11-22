@@ -1,11 +1,7 @@
 import type { Access } from "@repo/contract/access";
 import { roleReaches } from "@repo/contract/access";
-import type {
-  MemberRole,
-  Permit,
-  WorkspaceMember,
-} from "@repo/contract/workspace/workspace-schema";
-import { MEMBER_ROLES } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole, Permit, WorkspaceMember } from "@repo/contract/member/member-schema";
+import { MEMBER_ROLES } from "@repo/contract/member/member-schema";
 
 import type { ProcedureCaller } from "./procedure-access";
 import { accessRefusal, ADMINS_ONLY, procedureAccess } from "./procedure-access";
@@ -90,9 +86,9 @@ export const assertTeamChange = (team: Team, change: TeamChange) => {
 export type CredentialRefusals = Readonly<Record<TeamChange["kind"], string | null>>;
 
 const CHANGE_ACCESS = {
-  changeRole: procedureAccess("workspace", "updateMemberRole"),
-  leave: procedureAccess("workspace", "leave"),
-  remove: procedureAccess("workspace", "removeMember"),
+  changeRole: procedureAccess("members", "setRole"),
+  leave: procedureAccess("workspaces", "leave"),
+  remove: procedureAccess("members", "remove"),
 } satisfies Record<TeamChange["kind"], Access>;
 
 export const credentialRefusals = (caller: ProcedureCaller) => ({

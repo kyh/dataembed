@@ -10,7 +10,7 @@ import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { isJsonObject, jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { ObjectCapability } from "@repo/contract/object/object-schema";
-import type { ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
+import type { ActionTargetKind } from "@repo/contract/action/action-schema";
 import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import type { PanelContribution } from "@repo/plugin-sdk/contributions/panels";

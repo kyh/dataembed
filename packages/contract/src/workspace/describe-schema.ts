@@ -7,7 +7,7 @@ import { jsonObjectSchema } from "../value/value-schema";
 import { viewTypeStateSchema } from "../view/view-schema";
 import { accessModeSchema, sourceHealthSchema } from "../data-source/data-source-schema";
 import { WRITE_REFUSAL_REASONS } from "../object/object-schema";
-import { actionTargetKindSchema } from "../plugin/plugin-schema";
+import { actionTargetKindSchema } from "../action/action-schema";
 
 export const describeWorkspaceInput = z.object({
   object: objectRefSchema

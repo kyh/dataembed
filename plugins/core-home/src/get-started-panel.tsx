@@ -47,7 +47,7 @@ const SetupSteps = () => {
   const { orpc, slug } = useHost();
 
   const summary = useSuspenseQuery(
-    orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
+    orpc.workspaces.get.queryOptions({ input: { workspace: slug } }),
   ).data;
 
   return <StepCards steps={setupSteps(slug, { ownDatabase: summary.ownDataSourceCount > 0 })} />;

@@ -10,7 +10,8 @@ import {
   ownInputOf,
   procedureAt,
 } from "@repo/contract/agent-catalog";
-import type { AllowanceAgent, PendingApprovalData } from "@repo/contract/approval/approval-schema";
+import type { AllowanceAgent } from "@repo/contract/allowance/allowance-schema";
+import type { PendingApprovalData } from "@repo/contract/approval/approval-schema";
 import { APPROVAL_TTL_MS, PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
@@ -27,7 +28,7 @@ import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
 import { isCredential } from "../orpc-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { AGENT_ACTOR_NAMES, credentialWorkspace } from "../workspace/workspace-context";
-import { allowanceFor } from "./approval-allowances";
+import { allowanceFor } from "../allowance/allowances";
 import { affectedRecordsOf, outcomeOf } from "./approval-describers";
 
 let toolsByAccess: ReadonlyMap<Access, AgentToolInfo> | null = null;

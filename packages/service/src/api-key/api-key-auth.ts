@@ -1,6 +1,6 @@
 import { API_KEY_ERROR_CODES } from "@better-auth/api-key";
 import type { Scope } from "@repo/contract/access";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 
 import { API_KEY_PREFIX, apiKeyAuth } from "../auth/api-keys";
 import type { StatedKey } from "./key-state";

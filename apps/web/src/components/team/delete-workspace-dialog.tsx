@@ -47,7 +47,7 @@ export const DeleteWorkspaceDialog = ({
   const router = useRouter();
 
   const remove = useMutation(
-    orpc.workspace.delete.mutationOptions({
+    orpc.workspaces.delete.mutationOptions({
       meta: { errorToast: false },
       onError: (error) => {
         if (isRefusal(error)) {

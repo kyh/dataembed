@@ -177,12 +177,12 @@ describe("a frame's bridge", () => {
 
   test("refuses what the panel didn't declare, what can't be undone and what's for people, calling nothing", async (t) => {
     const sent = fakeServer(t, answering(PAGE));
-    const { frame } = await bridged(t, ["records.delete", "workspace.list", "records.list"]);
+    const { frame } = await bridged(t, ["records.delete", "workspaces.list", "records.list"]);
 
     const refusals = {
       "records.delete": "records.delete can't be undone, so a panel may not call it",
       "records.update": "records.update isn't among the calls this panel declares",
-      "workspace.list": "workspace.list is for people only, in the app",
+      "workspaces.list": "workspaces.list is for people only, in the app",
     };
 
     for (const [index, [path, message]] of Object.entries(refusals).entries()) {
@@ -263,7 +263,7 @@ describe("a frame's bridge", () => {
     );
 
     await queryClient.invalidateQueries({ queryKey: unread });
-    await queryClient.invalidateQueries({ queryKey: orpc.workspace.key() });
+    await queryClient.invalidateQueries({ queryKey: orpc.workspaces.key() });
     await setTimeout(20);
     assert.deepEqual(frame.inbox, [], "nothing it read changed");
 

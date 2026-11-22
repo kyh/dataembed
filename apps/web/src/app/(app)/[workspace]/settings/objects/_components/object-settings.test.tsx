@@ -99,7 +99,7 @@ const mountSettings = async (t: TestContext) => {
     );
   };
 
-  queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), ADMIN);
+  queryClient.setQueryData(orpc.workspaces.get.queryKey({ input: { workspace } }), ADMIN);
   read(DEALS);
 
   const page = await mount(

@@ -183,7 +183,7 @@ describe("a mutation's invalidations", () => {
 
     const summary = await showRead(
       queryClient,
-      orpc.workspace.get.queryKey({ input: { workspace } }),
+      orpc.workspaces.get.queryKey({ input: { workspace } }),
     );
 
     await run(
@@ -205,19 +205,19 @@ describe("a mutation's invalidations", () => {
 
     const members = await showRead(
       queryClient,
-      orpc.workspace.members.queryKey({ input: { workspace } }),
+      orpc.members.list.queryKey({ input: { workspace } }),
     );
 
     const summary = await showRead(
       queryClient,
-      orpc.workspace.get.queryKey({ input: { workspace } }),
+      orpc.workspaces.get.queryKey({ input: { workspace } }),
     );
 
     const keys = await showRead(queryClient, orpc.apiKeys.list.queryKey({ input: { workspace } }));
     await assert.rejects(
       run(
         queryClient,
-        orpc.workspace.updateMemberRole.mutationOptions({
+        orpc.members.setRole.mutationOptions({
           mutationFn: () => Promise.reject(new ORPCError("FORBIDDEN")),
         }),
         { email: "ada@acme.com", role: "admin", workspace },
@@ -258,11 +258,11 @@ describe("a mutation's invalidations", () => {
 
     const members = await showRead(
       queryClient,
-      orpc.workspace.members.queryKey({ input: { workspace } }),
+      orpc.members.list.queryKey({ input: { workspace } }),
     );
 
     const leave = (mutationFn: () => Promise<{ left: true }>) =>
-      run(queryClient, orpc.workspace.leave.mutationOptions({ mutationFn }), { workspace });
+      run(queryClient, orpc.workspaces.leave.mutationOptions({ mutationFn }), { workspace });
 
     await leave(() => Promise.resolve({ left: true }));
     assert.equal(members.fetches(), 0);

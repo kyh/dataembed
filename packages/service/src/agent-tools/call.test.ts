@@ -161,7 +161,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     assert.ok(page.records.every((record) => "email" in record.values));
   });
 
-  test("workspace_describe names objects, fields, options, references and data sources by slug", async () => {
+  test("workspaces_describe names objects, fields, options, references and data sources by slug", async () => {
     const described = z
       .object({
         actions: z.array(z.object({ actionId: z.string(), pluginId: z.string() })).optional(),
@@ -186,7 +186,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
           }),
         ),
       })
-      .parse(await ok(copilot, "workspace_describe"));
+      .parse(await ok(copilot, "workspaces_describe"));
 
     assert.deepEqual(
       described.objects.map((object) => object.slug),
@@ -220,12 +220,12 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const schemaReader = z
       .object({ actions: z.unknown().optional() })
-      .parse(await ok(testKeyPrincipal(fixture, "read"), "workspace_describe"));
+      .parse(await ok(testKeyPrincipal(fixture, "read"), "workspaces_describe"));
 
     assert.equal(schemaReader.actions, undefined);
   });
 
-  test("workspace_describe of one object, by any spelling, flags hidden fields", async () => {
+  test("workspaces_describe of one object, by any spelling, flags hidden fields", async () => {
     await ok(copilot, "fields_update", {
       field: "job_title",
       hidden: true,
@@ -242,7 +242,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
             }),
           ),
         })
-        .parse(await ok(copilot, "workspace_describe", { object: "People" }));
+        .parse(await ok(copilot, "workspaces_describe", { object: "People" }));
 
       assert.deepEqual(
         described.objects.map((object) => object.slug),
@@ -743,11 +743,11 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   });
 
   test("plugin actions say why they can't run", async () => {
-    assert.deepEqual(await ok(copilot, "plugins_list_actions", { object: "companies" }), {
+    assert.deepEqual(await ok(copilot, "actions_list", { object: "companies" }), {
       actions: [],
     });
     assert.match(
-      await refused(copilot, "plugins_run_action", {
+      await refused(copilot, "actions_run", {
         actionId: "web-search",
         input: { query: "dataembed" },
         pluginId: "web-search",
@@ -755,7 +755,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       /^Web search has no action "web-search"\.$/u,
     );
     assert.match(
-      await refused(copilot, "plugins_run_action", {
+      await refused(copilot, "actions_run", {
         actionId: "nope",
         pluginId: "no-such-plugin",
       }),
@@ -768,7 +768,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const invited = z
       .object({ invitation: z.object({ email: z.string(), id: z.string(), url: z.string() }) })
-      .parse(await approvedAnswer(copilot, "workspace_invite", { email, role: "member" }));
+      .parse(await approvedAnswer(copilot, "invitations_create", { email, role: "member" }));
 
     assert.equal(invited.invitation.email, email);
     assert.equal(invited.invitation.url, `${APP_URL}/invite/${invited.invitation.id}`);
@@ -780,7 +780,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
             z.object({ email: z.string(), status: z.string(), url: z.string().optional() }),
           ),
         })
-        .parse(await ok(copilot, "workspace_invitations"))
+        .parse(await ok(copilot, "invitations_list"))
         .invitations.find((invitation) => invitation.email === email);
 
     assert.deepEqual(await listedOf(), {
@@ -793,7 +793,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       .set({ expiresAt: new Date(Date.now() - 60_000) })
       .where(eq(invitations.id, invited.invitation.id));
     assert.deepEqual(await listedOf(), { email, status: "expired" });
-    await approvedAnswer(copilot, "workspace_revoke_invitation", { email });
+    await approvedAnswer(copilot, "invitations_revoke", { email });
 
     const minted = z
       .object({
@@ -809,7 +809,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     await approvedAnswer(copilot, "api_keys_revoke", { key: "Agent's key" });
   });
 
-  test("objects_get names fields like workspace_describe and view configs by slug", async () => {
+  test("objects_get names fields like workspaces_describe and view configs by slug", async () => {
     const view = z.object({ view: z.object({ id: z.string() }) }).parse(
       await ok(copilot, "views_create", {
         config: {
@@ -1294,10 +1294,10 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         .find((one) => one?.slug === "pipeline_step");
 
     try {
-      const overview = stepOf(await ok(copilot, "workspace_describe"));
+      const overview = stepOf(await ok(copilot, "workspaces_describe"));
       assert.equal(overview?.options.length, 30);
       assert.deepEqual(overview?.truncated, ["options"]);
-      const one = stepOf(await ok(copilot, "workspace_describe", { object: "deals" }));
+      const one = stepOf(await ok(copilot, "workspaces_describe", { object: "deals" }));
       assert.equal(one?.options.length, 40);
       assert.equal(one?.options.at(-1), "stage_40 (Stage 40)");
       assert.equal(one?.truncated, undefined);
@@ -1340,10 +1340,10 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         .find((one) => one?.slug === "headcount_guess");
 
     try {
-      const overview = guessOf(await ok(copilot, "workspace_describe"));
+      const overview = guessOf(await ok(copilot, "workspaces_describe"));
       assert.ok(overview && overview.aiPrompt.length < prompt.trim().length);
       assert.deepEqual(overview.truncated, ["aiPrompt"]);
-      const one = guessOf(await ok(copilot, "workspace_describe", { object: "deals" }));
+      const one = guessOf(await ok(copilot, "workspaces_describe", { object: "deals" }));
       assert.equal(one?.aiPrompt, prompt.trim());
       assert.equal(one?.truncated, undefined);
     } finally {
@@ -1363,7 +1363,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     try {
       const described = z
         .object({ objects: z.array(z.json()) })
-        .parse(await ok(copilot, "workspace_describe", { object: "companies" }));
+        .parse(await ok(copilot, "workspaces_describe", { object: "companies" }));
 
       assert.equal(domainMissing(described.objects[0] ?? null), true);
       assert.equal(domainMissing(await ok(copilot, "objects_get", { object: "companies" })), true);

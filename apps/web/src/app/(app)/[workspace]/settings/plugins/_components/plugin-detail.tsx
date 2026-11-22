@@ -7,7 +7,8 @@ import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { ActionTargetKind, BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
+import type { ActionTargetKind } from "@repo/contract/action/action-schema";
+import type { BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";

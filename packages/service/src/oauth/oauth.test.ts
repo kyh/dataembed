@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, beforeEach, describe, test } from "node:test";
 
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import {
@@ -349,16 +349,16 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       agentToolsFor({ actor: APP, role: "owner", scope: grant.scope }).length,
     );
     assert.equal(names.length, 45);
-    assert.equal(names.includes("workspace_rename"), false);
+    assert.equal(names.includes("workspaces_set_name"), false);
     const app = await asApp(tokens.access_token);
-    const { workspace } = await app.workspace.get({ workspace: ada.slug });
+    const { workspace } = await app.workspaces.get({ workspace: ada.slug });
     assert.equal(workspace.id, ada.workspaceId);
   });
 
   test("several workspaces: the picker's link names one in the request, which the consent is bound to", async () => {
     const grace = await person("Grace");
 
-    const { workspace: second } = await asPerson(grace).workspace.create({
+    const { workspace: second } = await asPerson(grace).workspaces.create({
       name: "Grace's second",
     });
 
@@ -403,7 +403,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.equal(only.workspace.id, ada.workspaceId);
     assert.equal(only.workspace.slug, ada.slug);
     assert.equal(only.workspace.role, "owner");
-    const { workspace: second } = await asPerson(ada).workspace.create({ name: "Ada's second" });
+    const { workspace: second } = await asPerson(ada).workspaces.create({ name: "Ada's second" });
     assert.deepEqual(await pickOf(ada.id, null), { kind: "choose" });
     const named = await pickOf(ada.id, `${WORKSPACE_PARAM}=${second.slug}`);
     assert.ok(named.kind === "picked", named.kind);
@@ -436,7 +436,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
 
     const consentUrl = authorization.url;
     assert.match(consentUrl, /^\/oauth\/consent\?/u);
-    await asPerson(owner).workspace.removeMember({
+    await asPerson(owner).members.remove({
       email: memberPerson.email,
       workspace: owner.slug,
     });
@@ -510,16 +510,16 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     });
 
     const app = await asApp(tokens.access_token);
-    await app.workspace.invitations({ workspace: owner.slug });
+    await app.invitations.list({ workspace: owner.slug });
     const granted = await toolNames(tokens.access_token);
-    assert.ok(granted.includes("workspace_invite"));
+    assert.ok(granted.includes("invitations_create"));
 
     await db
       .update(connectedApps)
       .set({ scopes: ["read", "write", "offline_access"] })
       .where(eq(connectedApps.userId, adminPerson.id));
     const narrowed = await asApp(tokens.access_token);
-    await assert.rejects(narrowed.workspace.invitations({ workspace: owner.slug }), {
+    await assert.rejects(narrowed.invitations.list({ workspace: owner.slug }), {
       code: "FORBIDDEN",
       message:
         /^This connection doesn't have the Admin scope \(admin\)\. Reconnect the app and allow it\.$/u,
@@ -539,16 +539,16 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
 
     await setMemberRole(owner.workspaceId, adminPerson.id, "member");
     const demoted = await asApp(tokens.access_token);
-    await assert.rejects(demoted.workspace.invitations({ workspace: owner.slug }), {
+    await assert.rejects(demoted.invitations.list({ workspace: owner.slug }), {
       code: "FORBIDDEN",
       message: /Ask an owner or admin/u,
     });
     const memberTools = await toolNames(tokens.access_token);
-    assert.equal(memberTools.includes("workspace_invite"), false);
+    assert.equal(memberTools.includes("invitations_create"), false);
     await setMemberRole(owner.workspaceId, adminPerson.id, "admin");
     const restored = await toolNames(tokens.access_token);
-    assert.ok(restored.includes("workspace_invite"));
-    assert.equal(restored.includes("workspace_delete"), false, "an owner's only");
+    assert.ok(restored.includes("invitations_create"));
+    assert.equal(restored.includes("workspaces_delete"), false, "an owner's only");
 
     await db
       .update(oauthAccessTokens)
@@ -603,7 +603,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.match(text, /^- Write \(write\): .* Reconnect the app and allow it\.$/mu);
     assert.match(text, /^- Admin \(admin\): .* Only owners and admins hold it\.$/mu);
     const app = await asApp(tokens.access_token);
-    await assert.rejects(app.workspace.leave({ workspace: owner.slug }), {
+    await assert.rejects(app.workspaces.leave({ workspace: owner.slug }), {
       code: "FORBIDDEN",
       message:
         /^This connection doesn't have the Write scope \(write\)\. Reconnect the app and allow it\.$/u,
@@ -901,18 +901,18 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const left = await approvedRun(
       asPerson(owner),
       owner.slug,
-      leavingApp.workspace.leave({ workspace: owner.slug }),
+      leavingApp.workspaces.leave({ workspace: owner.slug }),
     );
 
     assert.deepEqual(left.run, { outcome: null, state: "succeeded" });
     assert.equal(await works(leaving.access_token), false);
     assert.deepEqual(await grantsOf(leaver.id), []);
-    await asPerson(owner).workspace.removeMember({ email: removed.email, workspace: owner.slug });
+    await asPerson(owner).members.remove({ email: removed.email, workspace: owner.slug });
     assert.equal(await works(leavingKeyHolder.access_token), false);
     assert.deepEqual(await grantsOf(removed.id), []);
     const ownerTokens = await connect(owner, READ);
     const team = await db.query.workspaces.findFirst({ where: { id: owner.workspaceId } });
-    await asPerson(owner).workspace.delete({
+    await asPerson(owner).workspaces.delete({
       confirmName: team?.name ?? "",
       workspace: owner.slug,
     });
@@ -1033,7 +1033,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
 
     assert.equal(context.principal.kind, "rejected");
     await assert.rejects(
-      routerClientFor(context.principal).workspace.get({ workspace: owner.slug }),
+      routerClientFor(context.principal).workspaces.get({ workspace: owner.slug }),
       {
         code: "UNAUTHORIZED",
         message: /for the MCP server \(\/api\/mcp\) only/u,

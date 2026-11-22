@@ -1,6 +1,6 @@
 import type { CrmObject, ObjectCapability } from "../object/object-schema";
 import { refusedWriteMessage } from "../object/object-schema";
-import type { ActionTargetKind } from "./plugin-schema";
+import type { ActionTargetKind } from "./action-schema";
 
 export interface OfferedAction {
   requires: readonly ObjectCapability[];

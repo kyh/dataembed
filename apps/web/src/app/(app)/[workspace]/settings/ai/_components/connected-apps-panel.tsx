@@ -7,8 +7,8 @@ import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { Allowance } from "@repo/contract/approval/approval-schema";
-import type { ConnectedApp } from "@repo/contract/oauth/connected-apps-schema";
+import type { Allowance } from "@repo/contract/allowance/allowance-schema";
+import type { ConnectedApp } from "@repo/contract/connected-app/connected-app-schema";
 import { TimeAgo } from "@/components/app/time-ago";
 import { AllowanceList, useAllowancesOf } from "./allowance-list";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";

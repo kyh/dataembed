@@ -1,6 +1,6 @@
 import type { Scope } from "@repo/contract/access";
 import type { ApiKey } from "@repo/contract/api-key/api-key-schema";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 import { and, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKeyIssuances } from "@repo/db/drizzle-schema";

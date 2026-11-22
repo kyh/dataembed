@@ -11,13 +11,15 @@ import type {
   InvitationDetails,
   InvitedRole,
   InviteInput,
-  MemberRole,
   PendingInvitation,
   PendingInvitations,
   SentInvitation,
-  UpdateMemberRoleInput,
+} from "@repo/contract/invitation/invitation-schema";
+import type {
+  MemberRole,
+  SetMemberRoleInput,
   WorkspaceMember,
-} from "@repo/contract/workspace/workspace-schema";
+} from "@repo/contract/member/member-schema";
 import type { SQL } from "@repo/db";
 import { and, asc, desc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -36,7 +38,7 @@ import { revokeKeysMadeBy } from "../api-key/api-keys";
 import { APP_URL } from "../auth/app-url";
 import { INVITATION_EXPIRES_IN_SECONDS, invitationEmail } from "../auth/invitation-email";
 import { deliverEmail } from "../auth/send-email";
-import { revokeMemberGrants } from "../oauth/connected-apps";
+import { revokeMemberGrants } from "../connected-app/connected-apps";
 import { membershipIdOf } from "./membership";
 import type { WorkspaceContext } from "./workspace-context";
 import { ADMINS_ONLY } from "./procedure-access";
@@ -51,7 +53,7 @@ import {
   closeInvitations,
   invitationStatusAt,
   openAt,
-} from "./invitations";
+} from "../invitation/invitations";
 import type { Team } from "./team-rules";
 import { actionsOn, assertTeamChange, credentialRefusals, leavePermission } from "./team-rules";
 import { randomSlugSuffix, workspaceSlug } from "./workspace-slug";
@@ -384,10 +386,7 @@ const endMembership = async (tx: DbTransaction, workspaceId: string, ending: Tea
   return tombstoneSessions(tx, { userId: ending.userId, workspaceId });
 };
 
-export const updateMemberRole = async (
-  workspace: WorkspaceContext,
-  input: UpdateMemberRoleInput,
-) => {
+export const setMemberRole = async (workspace: WorkspaceContext, input: SetMemberRoleInput) => {
   await db.transaction(async (tx) => {
     const team = await lockedTeam(tx, workspace);
     const target = await memberByEmail(tx, workspace.workspaceId, input.email);
@@ -560,7 +559,7 @@ export const revokeInvitation = async (workspace: WorkspaceContext, email: strin
   return { revoked: true } satisfies { revoked: true };
 };
 
-export const renameWorkspace = async (workspace: WorkspaceContext, name: string) =>
+export const setWorkspaceName = async (workspace: WorkspaceContext, name: string) =>
   await db.transaction(async (tx) => {
     const team = await lockTeam(tx, workspace.workspaceId);
     const acting = await managingMember(tx, workspace);

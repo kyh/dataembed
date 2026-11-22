@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 
 import type { CredentialKind } from "@repo/contract/access";
 import { CREDENTIAL_KINDS } from "@repo/contract/access";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 
 import type { Standing } from "./standing";
 import { grantorStanding } from "./standing";

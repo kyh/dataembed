@@ -43,7 +43,7 @@ export const RATE_LIMITS = {
   },
   /** Each sends an email. */
   invite: {
-    id: "workspace.invite",
+    id: "invitations.create",
     max: 20,
     message: "Too many invitations sent in the last minute. Wait a minute and try again.",
     windowMs: MINUTE_MS,
@@ -70,7 +70,7 @@ export const RATE_LIMITS = {
     windowMs: HOUR_MS,
   },
   workspaceCreate: {
-    id: "workspace.create",
+    id: "workspaces.create",
     max: 10,
     message: "Too many workspaces created in the last hour. Try again later.",
     windowMs: HOUR_MS,

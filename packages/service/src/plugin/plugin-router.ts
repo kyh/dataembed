@@ -1,16 +1,7 @@
 import { isWorkspacePluginId } from "@repo/contract/plugin/workspace-plugin-schema";
 
-import { jobStarter } from "../job/jobs";
-import { deploymentAgentRuntime } from "../agent/runtime";
 import { os, requireWorkspace } from "../orpc";
-import {
-  getPluginInfo,
-  listPluginActions,
-  listPlugins,
-  runPluginAction,
-  setPluginEnabled,
-  updatePluginSettings,
-} from "./runtime";
+import { getPluginInfo, listPlugins, setPluginEnabled, updatePluginSettings } from "./runtime";
 import {
   createWorkspacePlugin,
   deleteWorkspacePlugin,
@@ -24,7 +15,7 @@ import {
 
 const plugins = os.plugins.use(requireWorkspace);
 
-export const pluginsRouter = {
+export const pluginRouter = {
   create: plugins.create.handler(({ context, input }) =>
     createWorkspacePlugin(context.workspace, input),
   ),
@@ -44,21 +35,11 @@ export const pluginsRouter = {
 
     return { plugins: [...bundled, ...workspace] };
   }),
-  listActions: plugins.listActions.handler(async ({ context, input }) => ({
-    actions: await listPluginActions(context.workspace, input),
-  })),
   manifestSchema: plugins.manifestSchema.handler(() => ({
     schema: WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA,
   })),
   reset: plugins.reset.handler(({ context, input }) =>
     resetWorkspacePlugin(context.workspace, input),
-  ),
-  runAction: plugins.runAction.handler(({ context, input }) =>
-    runPluginAction(
-      context.workspace,
-      input,
-      jobStarter(deploymentAgentRuntime(), context.workspace),
-    ),
   ),
   saveForEveryone: plugins.saveForEveryone.handler(({ context, input }) =>
     saveWorkspacePluginForEveryone(context.workspace, input),

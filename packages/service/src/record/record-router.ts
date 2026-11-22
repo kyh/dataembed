@@ -13,7 +13,7 @@ import { os, requireWorkspace } from "../orpc";
 
 const records = os.records.use(requireWorkspace);
 
-export const recordsRouter = {
+export const recordRouter = {
   aggregate: records.aggregate.handler(({ context, input }) =>
     aggregateRecords(context.workspace, input),
   ),

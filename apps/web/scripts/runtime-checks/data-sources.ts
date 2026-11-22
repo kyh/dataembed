@@ -115,7 +115,7 @@ export const dataSources: Check = {
   run: async (run) => {
     const admin = run.member;
     const viewer = run.owner;
-    const { workspace } = await api(admin).workspace.create({ name: "Sources" });
+    const { workspace } = await api(admin).workspaces.create({ name: "Sources" });
     const { slug } = workspace;
     const { page } = await open(run, admin, `/${slug}`);
     await connectTheSample(page, slug);

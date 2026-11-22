@@ -4,9 +4,9 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import type { Field } from "@repo/contract/field/field-schema";
-import type { ActionPlace } from "@repo/contract/plugin/action-offer";
-import { actionOfferProblem } from "@repo/contract/plugin/action-offer";
-import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import type { ActionPlace } from "@repo/contract/action/action-offer";
+import { actionOfferProblem } from "@repo/contract/action/action-offer";
+import type { PluginActionInfo } from "@repo/contract/action/action-schema";
 import { isBundled } from "@repo/contract/plugin/plugin-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
@@ -27,7 +27,7 @@ export const useObjectActions = (objectId: string) => {
   const workspace = useWorkspaceSlug();
 
   const query = useQuery(
-    orpc.plugins.listActions.queryOptions({
+    orpc.actions.list.queryOptions({
       input: { object: objectId, workspace },
       staleTime: 60_000,
     }),

@@ -126,14 +126,14 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     const key = await ownersKey(keyName);
 
     const approval = await heldAs(
-      routerClientFor(key.principal).workspace.rename({ name, workspace: fixture.slug }),
+      routerClientFor(key.principal).workspaces.setName({ name, workspace: fixture.slug }),
     );
 
     return { approval, key };
   };
 
   const workspaceName = async () => {
-    const { workspace } = await as(fixture.userId).workspace.get({ workspace: fixture.slug });
+    const { workspace } = await as(fixture.userId).workspaces.get({ workspace: fixture.slug });
 
     return workspace.name;
   };
@@ -159,7 +159,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
   });
 
   test("a person signed in makes an irreversible change; a key, an app and the copilot wait for approval", async () => {
-    const renamed = await as(fixture.userId).workspace.rename({
+    const renamed = await as(fixture.userId).workspaces.setName({
       name: "Rae's renamed",
       workspace: fixture.slug,
     });
@@ -179,14 +179,14 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       const name = `Renamed by ${kind}`;
 
       const held = await heldAs(
-        routerClientFor(principal).workspace.rename({ name, workspace: fixture.slug }),
+        routerClientFor(principal).workspaces.setName({ name, workspace: fixture.slug }),
       );
 
       assert.match(held.summary, /^Rename the workspace/u, kind);
       const row = await storedRow(held.id);
       assert.deepEqual(
         [row.procedure, row.requesterKind, row.requesterLabel, row.status],
-        ["workspace.rename", kind, label, "pending"],
+        ["workspaces.setName", kind, label, "pending"],
       );
       assert.equal(row.inputHash, hashApprovalInput({ name }), kind);
       assert.doesNotMatch(row.input, /Renamed by/u, "the input is sealed");
@@ -210,7 +210,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     assert.equal(await workspaceName(), "Rae's renamed", "nothing an agent asked for ran");
     await app.remove();
     await assert.rejects(
-      routerClientFor(key).workspace.rename({ name: "a".repeat(61), workspace: fixture.slug }),
+      routerClientFor(key).workspaces.setName({ name: "a".repeat(61), workspace: fixture.slug }),
       { code: "BAD_REQUEST" },
     );
   });
@@ -323,7 +323,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     const { principal } = await ownersKey("Doomsday script");
 
     const held = await heldAs(
-      routerClientFor(principal).workspace.delete({
+      routerClientFor(principal).workspaces.delete({
         confirmName: await workspaceName(),
         workspace: fixture.slug,
       }),
@@ -359,11 +359,11 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     const { approval } = await heldRename("Tampered script", "Tampered name");
     const other = await heldRename("Other script", "Other name");
     const otherRow = await storedRow(other.approval.id);
-    const procedure = getRouter(appRouter, ["workspace", "rename"]);
+    const procedure = getRouter(appRouter, ["workspaces", "setName"]);
     assert.ok(procedure instanceof Procedure);
 
     const context: ORPCContext = {
-      approval: { id: approval.id, inputHash: otherRow.inputHash, procedure: "workspace.rename" },
+      approval: { id: approval.id, inputHash: otherRow.inputHash, procedure: "workspaces.setName" },
       headers: new Headers(),
       principal: other.key.principal,
     };

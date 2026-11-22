@@ -71,7 +71,7 @@ export const threadEventSchema = z.discriminatedUnion("kind", [
 export type ThreadEvent = z.infer<typeof threadEventSchema>;
 
 /**
- * What `agent.threadEvents` streams: the thread's events, and once per connection where its
+ * What `threads.events` streams: the thread's events, and once per connection where its
  * history ends (`caughtUp`): what follows happens live.
  */
 export const threadStreamEventSchema = z.union([

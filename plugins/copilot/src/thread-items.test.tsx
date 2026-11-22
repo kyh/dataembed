@@ -23,7 +23,7 @@ const pendingWith = (decide: Extract<Approval, { status: "pending" }>["decide"])
     expiresAt: "2026-11-10T10:00:00Z",
     id: "a1",
     input: { name: "Renamed" },
-    procedure: "workspace.rename",
+    procedure: "workspaces.setName",
     requester: { kind: "agent_session", label: "Copilot via Rae" },
     status: "pending",
     summary: "Rename the workspace",
@@ -59,7 +59,7 @@ const buttonsOn = (approval: Approval, queryClient = new QueryClient()) => {
           call={{
             id: "c1",
             input: {},
-            name: "workspace_rename",
+            name: "workspaces_set_name",
             runner: "dataembed",
             step: { approvalId: "a1", kind: "held" },
           }}

@@ -37,10 +37,10 @@ export const WorkspaceNameSkeleton = () => (
   </div>
 );
 
-/** For the shell, inside `HydrateClient` with `workspace.get` fetched, so it never fetches again. */
+/** For the shell, inside `HydrateClient` with `workspaces.get` fetched, so it never fetches again. */
 export const useWorkspaceName = () => {
   const slug = useWorkspaceSlug();
-  const workspace = useQuery(orpc.workspace.get.queryOptions({ input: { workspace: slug } }));
+  const workspace = useQuery(orpc.workspaces.get.queryOptions({ input: { workspace: slug } }));
 
   return workspace.data?.workspace.name;
 };

@@ -17,7 +17,7 @@ import type { Scope } from "@repo/contract/access";
 import { pendingApprovalData } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { invitationLink } from "@repo/contract/workspace/workspace-paths";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { rateLimits, users } from "@repo/db/drizzle-schema-auth";
@@ -187,7 +187,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       const client = await clientWith(`Claude Code (${era})`, DEFAULT_KEY_SCOPE, { era });
       assert.equal(client.getServerVersion()?.name, MCP_SERVER_NAME, era);
       const instructions = client.getInstructions() ?? "";
-      assert.match(instructions, /Start with workspace_describe/u);
+      assert.match(instructions, /Start with workspaces_describe/u);
       assert.match(instructions, /isRelativeToToday takes/u);
       assert.match(instructions, /never write a shortened value back/u);
       assert.match(
@@ -199,7 +199,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.match(instructions, /from a manifest following plugins_manifest_schema/u);
       assert.match(
         instructions,
-        /^- Delete a copilot thread; Get a copilot thread; [^:]+: A copilot conversation is the person's own/mu,
+        /^- Delete a copilot thread; Follow a copilot thread; [^:]+: A copilot conversation is the person's own/mu,
         "operations sharing a reason share a line",
       );
       assert.match(
@@ -262,7 +262,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       .parse(await response.json());
 
     assert.equal(result.protocolVersion, "2025-06-18");
-    assert.match(result.instructions ?? "", /Start with workspace_describe/u);
+    assert.match(result.instructions ?? "", /Start with workspaces_describe/u);
   });
 
   test("a body the server can't take is refused before any server reads it: not JSON, not sent as JSON, or over 4 MiB", async () => {
@@ -378,7 +378,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       [["record_created", "Codex (api_key)"]],
     );
     assert.equal(
-      await callError(client, "workspace_rename", { name: "Taken over" }),
+      await callError(client, "workspaces_set_name", { name: "Taken over" }),
       "This key doesn't have the Admin scope (admin). Create a key with it.",
     );
     assert.equal(await callError(client, "nope", {}), "There is no tool named nope.");
@@ -407,7 +407,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     clients.push(client);
     assert.match(
       client.getInstructions() ?? "",
-      /^This API key's scope covers these tools, but they are for owners only and its creator is an admin of this workspace, so they aren't listed\. A new API key won't add them; only a change of that person's role would:\n- workspace_delete$/mu,
+      /^This API key's scope covers these tools, but they are for owners only and its creator is an admin of this workspace, so they aren't listed\. A new API key won't add them; only a change of that person's role would:\n- workspaces_delete$/mu,
     );
 
     const listed = async () => {
@@ -417,16 +417,16 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     };
 
     const asAdmin = await listed();
-    assert.ok(asAdmin.has("workspace_rename"));
-    assert.equal(asAdmin.has("workspace_delete"), false);
+    assert.ok(asAdmin.has("workspaces_set_name"));
+    assert.equal(asAdmin.has("workspaces_delete"), false);
     await setMemberRole(fixture.workspaceId, adminId, "member");
 
     try {
       const asMember = await listed();
-      assert.equal(asMember.has("workspace_rename"), false);
+      assert.equal(asMember.has("workspaces_set_name"), false);
       assert.ok(asMember.has("records_list"));
       assert.equal(
-        await callError(client, "workspace_rename", { name: "Taken over" }),
+        await callError(client, "workspaces_set_name", { name: "Taken over" }),
         "Only workspace owners and admins can do this. Ask an owner or admin.",
       );
       const reconnected = await connect(token);
@@ -443,7 +443,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     }
 
     const promoted = await listed();
-    assert.ok(promoted.has("workspace_rename") && promoted.has("workspace_invite"));
+    assert.ok(promoted.has("workspaces_set_name") && promoted.has("invitations_create"));
   });
 
   test("refuses missing, unknown and revoked keys with a Bearer challenge", async () => {
@@ -577,25 +577,25 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   test("an irreversible tool waits for approval: the tool error says so, and approvals_get tells", async () => {
     const client = await clientWith("Cleaner", "admin");
 
-    const { approval, text } = await callHeld(client, "workspace_rename", {
+    const { approval, text } = await callHeld(client, "workspaces_set_name", {
       name: "Renamed by an agent",
     });
 
-    assert.match(text, /^workspace_rename hasn't run: it can't be undone/u);
+    assert.match(text, /^workspaces_set_name hasn't run: it can't be undone/u);
 
     const waiting = z
       .object({ approval: z.object({ status: z.literal("pending") }).loose() })
       .parse(await callJson(client, "approvals_get", { approval: approval.id }));
 
     assert.equal("decide" in waiting.approval, false, "people decide, never a credential");
-    const ran = await client.callTool({ arguments: {}, name: "workspace_describe" });
+    const ran = await client.callTool({ arguments: {}, name: "workspaces_describe" });
     assert.equal(ran.structuredContent, undefined, "only a held call carries data");
   });
 
   test("approvals_get answers what an approved call answered, the invitation's link included", async () => {
     const client = await clientWith("Recruiter", "admin");
 
-    const { approval } = await callHeld(client, "workspace_invite", {
+    const { approval } = await callHeld(client, "invitations_create", {
       email: `invitee-${randomUUID()}@example.com`,
       role: "member",
     });

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 
-import type { ThreadStreamEvent } from "@repo/contract/agent/thread-event-schema";
+import type { ThreadStreamEvent } from "@repo/contract/thread/thread-event-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
@@ -24,10 +24,10 @@ import { routerClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { resolveWorkspace } from "../workspace/resolve-workspace";
-import type { AgentPlatform } from "./platform";
+import type { AgentPlatform } from "../agent/platform";
 import { followThread, relayThread } from "./relay";
-import type { AgentRuntime } from "./runtime";
-import { sendThreadMessage, startThread } from "./sessions";
+import type { AgentRuntime } from "../agent/runtime";
+import { sendThreadMessage, startThread } from "./threads";
 import { archiveThreadEvents } from "./thread-archive";
 
 interface Streamed {
@@ -221,7 +221,7 @@ describe("following a thread", { skip: dbSuiteSkip }, () => {
     );
 
   const asked = async (person: { headers: Headers } | null, thread = threadId) =>
-    routerClientFor(await principalOf(person)).agent.threadEvents({
+    routerClientFor(await principalOf(person)).threads.events({
       thread,
       workspace: ida.slug,
     });

@@ -4,9 +4,9 @@ import { useMutation } from "@tanstack/react-query";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { MemberRole, WorkspaceMember } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole, WorkspaceMember } from "@repo/contract/member/member-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { roleInSentence } from "@repo/contract/workspace/workspace-schema";
+import { roleInSentence } from "@repo/contract/member/member-schema";
 import { orpc } from "@/orpc/client";
 
 import { ROLE_LABELS } from "./team-labels";
@@ -31,7 +31,7 @@ export const RoleSelect = ({
   const workspace = useWorkspaceSlug();
 
   const update = useMutation(
-    orpc.workspace.updateMemberRole.mutationOptions({
+    orpc.members.setRole.mutationOptions({
       onSettled: (_answer, error) => focusHeadingOnRefusal(headingRef, error),
     }),
   );

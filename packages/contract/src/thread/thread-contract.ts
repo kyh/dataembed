@@ -6,26 +6,26 @@ import type { PeopleAccess } from "../access";
 import { access } from "../access";
 import { workspaceBase } from "../base";
 import {
-  agentThreadSchema,
+  threadSchema,
   sendThreadMessageInput,
   startThreadInput,
   threadRefInput,
-} from "./agent-schema";
+} from "./thread-schema";
 import { threadStreamEventSchema } from "./thread-event-schema";
 
 const REASON =
   "A copilot conversation is the person's own: they start, follow and delete it in the copilot panel. Agents reach dataembed through these tools instead.";
 
-const threads = (kind: "read" | "write") =>
+const threadAccess = (kind: "read" | "write") =>
   (kind === "read"
     ? { callers: "people", kind, reason: REASON }
-    : { callers: "people", invalidates: ["agent"], kind, reason: REASON }) satisfies PeopleAccess;
+    : { callers: "people", invalidates: ["threads"], kind, reason: REASON }) satisfies PeopleAccess;
 
-const threadOutput = z.object({ thread: agentThreadSchema });
+const threadOutput = z.object({ thread: threadSchema });
 
 const sentOutput = threadOutput.extend({ messageId: z.string() });
 
-export const agentContract = {
+export const threadContract = {
   delete: workspaceBase
     .meta(
       openapi({
@@ -35,7 +35,7 @@ export const agentContract = {
       }),
       access({
         callers: "people",
-        invalidates: ["agent"],
+        invalidates: ["threads"],
         irreversible: true,
         kind: "write",
         reason: REASON,
@@ -44,8 +44,20 @@ export const agentContract = {
     .input(threadRefInput)
     .output(threadOutput),
 
+  events: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "What a copilot conversation says: its history, then what happens live. A reconnect sends the last event id it got and resumes after it.",
+        summary: "Follow a copilot thread",
+      }),
+      access(threadAccess("read")),
+    )
+    .input(threadRefInput)
+    .output(asyncIteratorObject(threadStreamEventSchema)),
+
   get: workspaceBase
-    .meta(openapi({ summary: "Get a copilot thread" }), access(threads("read")))
+    .meta(openapi({ summary: "Get a copilot thread" }), access(threadAccess("read")))
     .input(threadRefInput)
     .output(threadOutput),
 
@@ -55,7 +67,7 @@ export const agentContract = {
         description: "Stops what the copilot is doing in the thread; it waits for a message then.",
         summary: "Stop the copilot",
       }),
-      access(threads("write")),
+      access(threadAccess("write")),
     )
     .input(threadRefInput)
     .output(threadOutput),
@@ -67,11 +79,11 @@ export const agentContract = {
           "The person's copilot conversations in the workspace, the most recent first, and why the copilot can't start one here, if it can't.",
         summary: "List copilot threads",
       }),
-      access(threads("read")),
+      access(threadAccess("read")),
     )
     .output(
       z.object({
-        threads: z.array(agentThreadSchema),
+        threads: z.array(threadSchema),
         unavailable: z.string().nullable(),
       }),
     ),
@@ -83,7 +95,7 @@ export const agentContract = {
           "Sends the copilot a message in a thread, with what the person is looking at. While it works, the message steers it.",
         summary: "Message the copilot",
       }),
-      access(threads("write")),
+      access(threadAccess("write")),
     )
     .input(sendThreadMessageInput)
     .output(sentOutput),
@@ -95,20 +107,8 @@ export const agentContract = {
           "Starts a copilot conversation with its first message: a new agent session acting for the person, with their role, through dataembed's agent tools.",
         summary: "Start a copilot thread",
       }),
-      access(threads("write")),
+      access(threadAccess("write")),
     )
     .input(startThreadInput)
     .output(sentOutput),
-
-  threadEvents: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "What a copilot conversation says: its history, then what happens live. A reconnect sends the last event id it got and resumes after it.",
-        summary: "Follow a copilot thread",
-      }),
-      access(threads("read")),
-    )
-    .input(threadRefInput)
-    .output(asyncIteratorObject(threadStreamEventSchema)),
 };

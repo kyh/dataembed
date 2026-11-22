@@ -1,5 +1,5 @@
-import type { ActionPlace } from "@repo/contract/plugin/action-offer";
-import { actionOfferProblem } from "@repo/contract/plugin/action-offer";
+import type { ActionPlace } from "@repo/contract/action/action-offer";
+import { actionOfferProblem } from "@repo/contract/action/action-offer";
 import type { BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
 
 export type ObjectCapabilities = ActionPlace["object"];

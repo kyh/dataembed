@@ -96,7 +96,7 @@ const mountChip = async (t: TestContext, flush: () => Promise<ViewSaveOutcome>) 
     ...queryClient.getDefaultOptions(),
     mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
   });
-  queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), ADMIN);
+  queryClient.setQueryData(orpc.workspaces.get.queryKey({ input: { workspace } }), ADMIN);
 
   const page = await mount(
     <QueryClientProvider client={queryClient}>

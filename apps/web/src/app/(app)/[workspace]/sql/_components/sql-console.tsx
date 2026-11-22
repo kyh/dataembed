@@ -135,7 +135,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
   const source = sources.find((candidate) => candidate.id === picked) ?? sources[0];
 
   const { data: completion } = useQuery(
-    orpc.objects.tables.queryOptions({ input: { dataSource: source.id, workspace } }),
+    orpc.dataSources.tables.queryOptions({ input: { dataSource: source.id, workspace } }),
   );
 
   const { setSql, sql } = useSqlDraft(workspace);

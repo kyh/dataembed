@@ -1,5 +1,5 @@
 import type { JsonObject } from "@repo/contract/value/value-schema";
-import { runActionInput } from "@repo/contract/plugin/plugin-schema";
+import { runActionInput } from "@repo/contract/action/action-schema";
 import { call } from "@orpc/server";
 
 import { appRouter } from "../../root-router";
@@ -8,9 +8,9 @@ import { presentJob } from "./jobs";
 import type { Presenters } from "./presenter";
 import { presenter } from "./presenter";
 
-export const pluginPresenters = {
-  "plugins.runAction": presenter(runActionInput, async (input, { context }) => {
-    const outcome = await call(appRouter.plugins.runAction, input, { context });
+export const actionPresenters = {
+  "actions.run": presenter(runActionInput, async (input, { context }) => {
+    const outcome = await call(appRouter.actions.run, input, { context });
 
     if (outcome.kind === "job") {
       return { ...presentJob(outcome.job), message: outcome.message };

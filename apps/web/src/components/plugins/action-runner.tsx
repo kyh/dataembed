@@ -15,7 +15,7 @@ import { busyClose } from "@repo/ui/lib/busy-close";
 
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ActionTarget, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import type { ActionTarget, PluginActionInfo } from "@repo/contract/action/action-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { JsonSchemaForm } from "@/components/forms/json-schema-form";
 import { orpc } from "@/orpc/client";
@@ -43,7 +43,7 @@ export const useActionRunner = (object: CrmObject | null) => {
   const workspace = useWorkspaceSlug();
 
   const { isPending, mutate } = useMutation(
-    orpc.plugins.runAction.mutationOptions({
+    orpc.actions.run.mutationOptions({
       onSuccess: (result) => {
         toast.success(result.message ?? "Done");
       },

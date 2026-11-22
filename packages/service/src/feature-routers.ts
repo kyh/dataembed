@@ -3,43 +3,51 @@ import { procedureNameOf } from "@repo/contract/procedure-path";
 import type { AnyRouter } from "@orpc/server";
 import { getRouter, Procedure } from "@orpc/server";
 
+import { actionRouter } from "./action/action-router";
 import { activityRouter } from "./activity/activity-router";
-import { agentRouter } from "./agent/agent-router";
 import { aiRouter } from "./ai/ai-router";
-import { apiKeysRouter } from "./api-key/api-key-router";
-import { connectedAppsRouter } from "./oauth/connected-apps-router";
-import { dataSourcesRouter } from "./data-source/data-source-router";
+import { allowanceRouter } from "./allowance/allowance-router";
+import { apiKeyRouter } from "./api-key/api-key-router";
+import { connectedAppRouter } from "./connected-app/connected-app-router";
+import { dataSourceRouter } from "./data-source/data-source-router";
 import { fieldRouter } from "./field/field-router";
-import { jobsRouter } from "./job/job-router";
-import { layoutsRouter } from "./layout/layout-router";
-import { objectsRouter } from "./object/object-router";
-import { pluginsRouter } from "./plugin/plugin-router";
-import { recordsRouter } from "./record/record-router";
+import { invitationRouter } from "./invitation/invitation-router";
+import { jobRouter } from "./job/job-router";
+import { layoutRouter } from "./layout/layout-router";
+import { memberRouter } from "./member/member-router";
+import { objectRouter } from "./object/object-router";
+import { pluginRouter } from "./plugin/plugin-router";
+import { recordRouter } from "./record/record-router";
 import { schemaRouter } from "./schema/schema-router";
 import { sqlRouter } from "./sql/sql-router";
-import { viewsRouter } from "./view/view-router";
-import { workspaceRouter } from "./workspace/workspace-router";
+import { threadRouter } from "./thread/thread-router";
+import { viewRouter } from "./view/view-router";
 import { waitlistRouter } from "./waitlist/waitlist-router";
+import { workspaceRouter } from "./workspace/workspace-router";
 
 /** All but approvals', which replays these: importing the app router there would be a cycle. */
 export const featureRouters = {
+  actions: actionRouter,
   activity: activityRouter,
-  agent: agentRouter,
   ai: aiRouter,
-  apiKeys: apiKeysRouter,
-  connectedApps: connectedAppsRouter,
-  dataSources: dataSourcesRouter,
+  allowances: allowanceRouter,
+  apiKeys: apiKeyRouter,
+  connectedApps: connectedAppRouter,
+  dataSources: dataSourceRouter,
   fields: fieldRouter,
-  jobs: jobsRouter,
-  layouts: layoutsRouter,
-  objects: objectsRouter,
-  plugins: pluginsRouter,
-  records: recordsRouter,
+  invitations: invitationRouter,
+  jobs: jobRouter,
+  layouts: layoutRouter,
+  members: memberRouter,
+  objects: objectRouter,
+  plugins: pluginRouter,
+  records: recordRouter,
   schema: schemaRouter,
   sql: sqlRouter,
-  views: viewsRouter,
+  threads: threadRouter,
+  views: viewRouter,
   waitlist: waitlistRouter,
-  workspace: workspaceRouter,
+  workspaces: workspaceRouter,
 };
 
 /** Throws when there is none: every path the catalog holds names one. */

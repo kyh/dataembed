@@ -7,7 +7,7 @@ import type { Scope } from "@repo/contract/access";
 import { roleCeiling, SCOPE_INFOS, scopeReaches, scopesUpTo } from "@repo/contract/access";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
-import type { AppIdentity as ConnectingApp } from "@repo/contract/oauth/connected-apps-schema";
+import type { AppIdentity as ConnectingApp } from "@repo/contract/connected-app/connected-app-schema";
 import { ScopePicker } from "@/components/scopes/scope-picker";
 import { ROLE_LABELS } from "@/components/team/team-labels";
 

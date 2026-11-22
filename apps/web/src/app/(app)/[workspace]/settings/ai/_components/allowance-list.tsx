@@ -7,7 +7,7 @@ import { useWorkspaceRole } from "@repo/plugin-sdk/app";
 
 import { roleReaches } from "@repo/contract/access";
 import { agentToolAt } from "@repo/contract/agent-catalog";
-import type { Allowance, AllowanceAgent } from "@repo/contract/approval/approval-schema";
+import type { Allowance, AllowanceAgent } from "@repo/contract/allowance/allowance-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
@@ -39,9 +39,7 @@ const listedIdOf = (agent: AllowanceAgent, kind: ListedKind) => {
 export const useAllowancesOf = (kind: ListedKind) => {
   const workspace = useWorkspaceSlug();
 
-  const { data } = useSuspenseQuery(
-    orpc.approvals.allowances.queryOptions({ input: { workspace } }),
-  );
+  const { data } = useSuspenseQuery(orpc.allowances.list.queryOptions({ input: { workspace } }));
 
   const byAgent = new Map<string, Allowance[]>();
 
@@ -68,7 +66,7 @@ export const AllowanceList = ({
   const mayRevoke = roleReaches(useWorkspaceRole(), "admin");
 
   const revoke = useMutation(
-    orpc.approvals.revokeAllowance.mutationOptions({
+    orpc.allowances.revoke.mutationOptions({
       onSuccess: ({ allowance }) => {
         toast.success(`${agentName} asks again before “${toolTitle(allowance.procedure)}”`);
       },

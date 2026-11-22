@@ -15,7 +15,8 @@ import { closeTestPools } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { undoActivity } from "../activity/activity";
 import { describeWorkspace } from "../workspace/describe";
-import { getObject, listObjects, listSourceTables, updateObject } from "./objects";
+import { getObject, listObjects, updateObject } from "./objects";
+import { listSourceTables } from "../data-source/data-sources";
 import { listRecords } from "../record/records";
 
 const FIXTURE = (S: string) => `

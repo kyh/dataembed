@@ -14,7 +14,7 @@ import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ActionTarget, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import type { ActionTarget, PluginActionInfo } from "@repo/contract/action/action-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import { mayCall } from "@repo/contract/procedure-access";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
@@ -219,7 +219,7 @@ export interface HostComponents {
 
 /**
  * oRPC's utils with no procedure's raw `call`, which would bypass the mutation cache, but a
- * stream's (`agent.threadEvents`): it reads nothing a query caches. A namespace keeps its own
+ * stream's (`threads.events`): it reads nothing a query caches. A namespace keeps its own
  * `key()` and loses the `call` of each procedure below it.
  */
 type WithoutRawCall<TUtils> = TUtils extends { call: (...args: never[]) => Promise<infer TOutput> }
@@ -272,12 +272,12 @@ export const useHost = () => {
 
 const selectRole = (summary: WorkspaceSummary) => summary.workspace.role;
 
-/** The viewer's role, from workspace.get (suspends: the page prefetches it settled, so server and hydration agree). */
+/** The viewer's role, from workspaces.get (suspends: the page prefetches it settled, so server and hydration agree). */
 export const useWorkspaceRole = () => {
   const { orpc, slug } = useHost();
 
   return useSuspenseQuery({
-    ...orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
+    ...orpc.workspaces.get.queryOptions({ input: { workspace: slug } }),
     select: selectRole,
   }).data;
 };
@@ -331,7 +331,7 @@ export const useMayCallOnceKnown = (path: ContractPath) => {
   const { orpc, slug } = useHost();
 
   const role = useQuery({
-    ...orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
+    ...orpc.workspaces.get.queryOptions({ input: { workspace: slug } }),
     select: selectRole,
   }).data;
 

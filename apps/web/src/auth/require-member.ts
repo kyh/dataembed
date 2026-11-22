@@ -22,7 +22,7 @@ export const requireMember = async (workspace: string, next: `/${string}`) => {
   await requireUser({ next });
 
   try {
-    return await fetchQuery(orpc.workspace.get.queryOptions({ input: { workspace } }));
+    return await fetchQuery(orpc.workspaces.get.queryOptions({ input: { workspace } }));
   } catch (error) {
     if (refusalReasonOf(error) === "not-a-member") {
       notFound();

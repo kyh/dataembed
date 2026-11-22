@@ -6,7 +6,7 @@ import { LogOutIcon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 
-import type { Permit } from "@repo/contract/workspace/workspace-schema";
+import type { Permit } from "@repo/contract/member/member-schema";
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useLeaving } from "@/hooks/use-leaving";
@@ -27,7 +27,7 @@ export const LeaveWorkspace = ({
   const router = useRouter();
 
   const leaveWorkspace = useMutation(
-    orpc.workspace.leave.mutationOptions({
+    orpc.workspaces.leave.mutationOptions({
       onSuccess: () => {
         router.replace(APP_ENTRY_PATH);
       },

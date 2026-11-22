@@ -4,7 +4,7 @@ import { os, requireWorkspace } from "../orpc";
 
 const inWorkspace = os.jobs.use(requireWorkspace);
 
-export const jobsRouter = {
+export const jobRouter = {
   cancel: inWorkspace.cancel.handler(async ({ context, input }) => ({
     job: await cancelJob(deploymentAgentRuntime(), context.workspace, input.job),
   })),

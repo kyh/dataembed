@@ -72,7 +72,7 @@ calling work done, walk this list and say which entries applied.
   undo.
 - **States of a read.** Loading, empty, refused, failed (`readStateOf`, `ReadFallback`), and
   narrow screens.
-- **What agents are told.** Tool descriptions, the instructions, `workspace.describe`. They are
+- **What agents are told.** Tool descriptions, the instructions, `workspaces.describe`. They are
   budgeted in tokens (`agent-surface.test.ts`).
 - **The Mac app.** It shows the deployed web app, so a web change reaches it with the deploy, while
   the shell (`apps/desktop`) changes only with a release and installed copies lag. What may load in

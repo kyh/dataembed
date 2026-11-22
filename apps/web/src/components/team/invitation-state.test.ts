@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { INVITATION_STATUSES } from "@repo/contract/workspace/workspace-schema";
+import { INVITATION_STATUSES } from "@repo/contract/invitation/invitation-schema";
 
 import { invitationState } from "./invitation-state";
 

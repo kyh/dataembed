@@ -77,7 +77,7 @@ describe("protected routes", () => {
       "/favicon/web-app-manifest-192x192.png",
       "/robots.txt",
       "/opengraph-image",
-      "/api/orpc/workspace/list",
+      "/api/orpc/workspaces/list",
     ]) {
       assert.equal(unstable_doesMiddlewareMatch({ config, headers, url }), false, url);
     }

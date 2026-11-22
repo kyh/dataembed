@@ -2,7 +2,7 @@ import type {
   ThreadEvent,
   ThreadStopReason,
   ThreadToolRunner,
-} from "@repo/contract/agent/thread-event-schema";
+} from "@repo/contract/thread/thread-event-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 

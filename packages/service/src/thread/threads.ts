@@ -1,4 +1,4 @@
-import type { SendThreadMessageInput, StartThreadInput } from "@repo/contract/agent/agent-schema";
+import type { SendThreadMessageInput, StartThreadInput } from "@repo/contract/thread/thread-schema";
 import { displayName } from "@repo/contract/workspace/display-name";
 import { and, desc, eq, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -6,15 +6,15 @@ import { agentSessions } from "@repo/db/drizzle-schema";
 
 import { conflict, notFound, preconditionFailed } from "../errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { THREAD_BUDGET_CENTS } from "./budgets";
-import { launchSession } from "./launch";
-import type { AgentMessage } from "./platform";
-import { AgentPlatformError, agentPlatformClientError, isSessionEnded } from "./platform";
-import { retireSessions } from "./retire";
-import type { AgentRuntime, AgentSessionRow } from "./runtime";
-import { callerOf, requireRuntime } from "./runtime";
-import { sessionPluginOff } from "./session-principal";
-import { endUnrecorded, markRotated } from "./session-state";
+import { THREAD_BUDGET_CENTS } from "../agent/budgets";
+import { launchSession } from "../agent/launch";
+import type { AgentMessage } from "../agent/platform";
+import { AgentPlatformError, agentPlatformClientError, isSessionEnded } from "../agent/platform";
+import { retireSessions } from "../agent/retire";
+import type { AgentRuntime, AgentSessionRow } from "../agent/runtime";
+import { callerOf, requireRuntime } from "../agent/runtime";
+import { sessionPluginOff } from "../agent/session-principal";
+import { endUnrecorded, markRotated } from "../agent/session-state";
 import { threadEntityId } from "./thread-events";
 
 const MAX_TITLE_CHARS = 80;

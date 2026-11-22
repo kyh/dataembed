@@ -11,7 +11,7 @@ import type { ContractPath } from "../index";
 import { accessAt } from "../index";
 import { mayCall } from "../procedure-access";
 import type { ProcedurePath } from "../procedure-path";
-import { MEMBER_ROLES } from "../workspace/workspace-schema";
+import { MEMBER_ROLES } from "../member/member-schema";
 import type {
   FrameCallAccess,
   FrameNavigateTarget,
@@ -38,7 +38,7 @@ const ACCESS = new Map<string, FrameCallAccess>([
   ["records.delete", { callers: "agents", irreversible: true, kind: "write" }],
   ["apiKeys.create", { callers: "people", kind: "write" }],
   ["views.create", { callers: "agents", kind: "write", scope: "admin" }],
-  ["plugins.runAction", { callers: "agents", kind: "write", openWorld: true, scope: "write" }],
+  ["actions.run", { callers: "agents", kind: "write", openWorld: true, scope: "write" }],
   [
     "plugins.create",
     { callers: "agents", invalidates: ["plugins"], kind: "write", scope: "write" },
@@ -182,7 +182,7 @@ describe("frameCallAllowed", () => {
       ["apiKeys.create", declared, /people only/u],
       ["records.delete", declared, /can't be undone/u],
       ["views.create", declared, /owners and admins/u],
-      ["plugins.runAction", declared, /outside the workspace/u],
+      ["actions.run", declared, /outside the workspace/u],
       ["plugins.create", declared, /changes plugins/u],
     ];
 
@@ -202,7 +202,7 @@ describe("frameCallAllowed", () => {
 
     for (const name of [
       "dataSources.testConnection",
-      "plugins.runAction",
+      "actions.run",
       "views.create",
       "plugins.create",
       "activity.undo",

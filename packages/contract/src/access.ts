@@ -1,7 +1,7 @@
 import { defineMeta } from "@orpc/contract";
 import { z } from "zod";
 
-import type { MemberRole } from "./workspace/workspace-schema";
+import type { MemberRole } from "./member/member-schema";
 
 export const SCOPES = ["read", "write", "admin"] as const;
 
@@ -80,24 +80,28 @@ interface AccessHints {
 
 /** Exactly the keys of `contract` in `./index`. */
 export type Namespace =
+  | "actions"
   | "activity"
-  | "agent"
   | "ai"
+  | "allowances"
   | "apiKeys"
   | "approvals"
   | "connectedApps"
   | "dataSources"
   | "fields"
+  | "invitations"
   | "jobs"
   | "layouts"
+  | "members"
   | "objects"
   | "plugins"
   | "records"
   | "schema"
   | "sql"
+  | "threads"
   | "views"
   | "waitlist"
-  | "workspace";
+  | "workspaces";
 
 export type ReadTarget = Namespace | `${Namespace}.${string}`;
 

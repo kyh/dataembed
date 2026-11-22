@@ -503,7 +503,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "test-kit" }, options);
   });
 
-  test("workspace_describe offers each object the actions listed for it, from the objects it read", async () => {
+  test("workspaces_describe offers each object the actions listed for it, from the objects it read", async () => {
     const described = await describeWorkspace(fixture.workspace, {}, options);
 
     const lists = await Promise.all(

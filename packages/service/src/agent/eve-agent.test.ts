@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import { toolNameOf } from "@repo/contract/agent-catalog";
-import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
+import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions, approvals } from "@repo/db/drizzle-schema";
@@ -38,10 +38,10 @@ import {
   sessionOpening,
 } from "./eve-agent";
 import { agentSessionPrincipal } from "./session-principal";
-import { archiveThreadEvents, threadHistory } from "./thread-archive";
-import { BUDGET_HOOK } from "./thread-events";
+import { archiveThreadEvents, threadHistory } from "../thread/thread-archive";
+import { BUDGET_HOOK } from "../thread/thread-events";
 
-const RENAME = toolNameOf(["workspace", "rename"]);
+const RENAME = toolNameOf(["workspaces", "setName"]);
 
 const toolNamed = (name: string) => {
   const tool = findAgentTool(name);
@@ -184,7 +184,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
 
     const owners = await createAgentSession(fixture.workspaceId, fixture.userId);
     const ownersContext = await sessionContext(authOf(owners));
-    assert.match(ownersContext, /Start with workspace_describe/u);
+    assert.match(ownersContext, /Start with workspaces_describe/u);
     assert.doesNotMatch(ownersContext, /aren't listed/u, "an owner's session lacks nothing");
   });
 
@@ -237,7 +237,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
 
   test("a tool runs as the session's person, who is read afresh at every call", async () => {
     const thread = await createAgentSession(fixture.workspaceId, fixture.userId);
-    const get = toolNamed(toolNameOf(["workspace", "get"]));
+    const get = toolNamed(toolNameOf(["workspaces", "get"]));
     const read = await runAgentTool(authOf(thread), get, {});
     assert.equal(read.kind, "ran");
     assert.match(read.text, /Eve's workspace/u);
@@ -249,7 +249,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
 
     assert.ok(renamed.kind === "held", "an irreversible call is held");
     const held = await db.query.approvals.findFirst({ where: { agentSessionId: thread } });
-    assert.deepEqual([held?.procedure, held?.id], ["workspace.rename", renamed.approval.id]);
+    assert.deepEqual([held?.procedure, held?.id], ["workspaces.setName", renamed.approval.id]);
     assert.match(renamed.text, /approv/iu, "and the model reads why");
     assert.deepEqual(agentCallModelOutput(renamed), { type: "error-text", value: renamed.text });
 

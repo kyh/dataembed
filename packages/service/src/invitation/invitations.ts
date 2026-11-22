@@ -1,4 +1,4 @@
-import type { InvitationStatus } from "@repo/contract/workspace/workspace-schema";
+import type { InvitationStatus } from "@repo/contract/invitation/invitation-schema";
 import { and, eq, gt, inArray, sql } from "@repo/db";
 import { invitations } from "@repo/db/drizzle-schema-auth";
 

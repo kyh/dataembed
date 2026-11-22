@@ -262,4 +262,4 @@ export const useRawCall = () =>
   useHost().orpc.records.update.call;
 
 /** A stream has no query to bypass, so its `call` stays. */
-export const useStreamCall = () => useHost().orpc.agent.threadEvents.call;
+export const useStreamCall = () => useHost().orpc.threads.events.call;

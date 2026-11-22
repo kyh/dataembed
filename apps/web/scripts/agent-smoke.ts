@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
+import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
 import { getEventMeta } from "@orpc/client";
 
 import type { Person } from "./mcp-e2e/people";
@@ -82,7 +82,7 @@ const endsTurn = (turn: readonly ThreadEvent[], event: ThreadEvent) =>
 const followTurn = async (thread: FollowedThread) => {
   const turn: ThreadEvent[] = [];
 
-  const events = await api(thread.person).agent.threadEvents(
+  const events = await api(thread.person).threads.events(
     { thread: thread.id, workspace: thread.workspace },
     {
       context: { retry: Number.POSITIVE_INFINITY },
@@ -108,7 +108,7 @@ const followTurn = async (thread: FollowedThread) => {
 };
 
 const workspaceName = async (person: Person, workspace: string) => {
-  const summary = await api(person).workspace.get({ workspace });
+  const summary = await api(person).workspaces.get({ workspace });
 
   return summary.workspace.name;
 };
@@ -117,12 +117,12 @@ const owner = await signUp(origin, `agent-smoke-${run}@dataembed.local`, "Sky Sm
 const { slug: workspace } = await firstWorkspace(owner);
 const named = `Smoke ${run}`;
 
-await api(owner).workspace.rename({ name: named, workspace });
+await api(owner).workspaces.setName({ name: named, workspace });
 
 try {
   step("Start a thread that reads the workspace over MCP");
 
-  const { thread } = await api(owner).agent.start({
+  const { thread } = await api(owner).threads.start({
     message:
       "What is this workspace called? Look it up with your dataembed tools and answer with its name alone.",
     workspace,
@@ -152,7 +152,7 @@ try {
 
   step("Ask for a change that can't be undone: it waits as an approval");
   const renamed = `${named} renamed`;
-  await api(owner).agent.sendMessage({
+  await api(owner).threads.sendMessage({
     message: `Rename this workspace to "${renamed}".`,
     thread: thread.id,
     workspace,
@@ -183,7 +183,7 @@ try {
 } finally {
   step("Delete the workspace");
   const confirmName = await workspaceName(owner, workspace);
-  await api(owner).workspace.delete({ confirmName, workspace });
+  await api(owner).workspaces.delete({ confirmName, workspace });
 }
 
 console.log("\n✓ the agent smoke run passed");

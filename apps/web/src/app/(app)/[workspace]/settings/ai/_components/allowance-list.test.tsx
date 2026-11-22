@@ -7,8 +7,9 @@ import { Suspense } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { z } from "zod";
 
-import type { Allowance } from "@repo/contract/approval/approval-schema";
-import type { MemberRole, WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
+import type { Allowance } from "@repo/contract/allowance/allowance-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
+import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
@@ -41,7 +42,7 @@ const summaryAs = (role: MemberRole) =>
 const show = async (t: TestContext, role: MemberRole) => {
   const revoked: unknown[] = [];
   t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
-    if (url.endsWith("/approvals/revokeAllowance")) {
+    if (url.endsWith("/allowances/revoke")) {
       revoked.push(rpcSchema.parse(JSON.parse(String(init.body))).json);
 
       return Promise.resolve(Response.json({ json: { allowance: ALLOWANCE } }));

@@ -8,7 +8,7 @@ import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import { APPROVAL_TTL_MS, hasRun } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 
 import { createSecretBox, sealSecret } from "../crypto/secret-box";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -65,7 +65,7 @@ const copilot = (session: string) =>
 
 const RENAME = { name: "Renamed" };
 
-const heldRow = async (own: JsonObject = RENAME, procedure = "workspace.rename") => {
+const heldRow = async (own: JsonObject = RENAME, procedure = "workspaces.setName") => {
   const id = randomUUID();
 
   return {
@@ -250,7 +250,7 @@ describe("deciding an approval", () => {
       [
         "an admin, on an owner's change",
         admin,
-        await heldRow({ confirmName: "Rae's workspace" }, "workspace.delete"),
+        await heldRow({ confirmName: "Rae's workspace" }, "workspaces.delete"),
         {
           code: "FORBIDDEN",
           reason: "You can't approve this change. Only a workspace owner can do this.",

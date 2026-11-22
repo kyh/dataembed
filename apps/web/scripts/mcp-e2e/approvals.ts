@@ -52,10 +52,10 @@ export const approve = async (
 /** Revokes, as `approver`, every allowance the workspace has: the tools they allowed. */
 export const revokeAllowances = async ({ person, workspace }: Approver) => {
   const client = api(person);
-  const { allowances } = await client.approvals.allowances({ workspace });
+  const { allowances } = await client.allowances.list({ workspace });
 
   for (const { id } of allowances) {
-    await client.approvals.revokeAllowance({ allowance: id, workspace });
+    await client.allowances.revoke({ allowance: id, workspace });
   }
 
   return allowances.map(({ procedure }) => procedure);

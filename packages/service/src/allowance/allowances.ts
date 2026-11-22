@@ -1,4 +1,4 @@
-import type { AllowanceAgent } from "@repo/contract/approval/approval-schema";
+import type { AllowanceAgent } from "@repo/contract/allowance/allowance-schema";
 import { and, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { allowances } from "@repo/db/drizzle-schema";

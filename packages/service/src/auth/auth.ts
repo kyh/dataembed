@@ -14,7 +14,7 @@ import { retireSessions } from "../agent/retire";
 import { deploymentAgentRuntime } from "../agent/runtime";
 import { createPersonalWorkspace } from "../workspace/team";
 import { env } from "../env";
-import { revokePersonGrants } from "../oauth/connected-apps";
+import { revokePersonGrants } from "../connected-app/connected-apps";
 import { startBackground } from "../background";
 import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";

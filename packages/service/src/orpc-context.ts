@@ -2,7 +2,7 @@ import type { CredentialKind, Scope } from "@repo/contract/access";
 import { CREDENTIAL_KINDS } from "@repo/contract/access";
 import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 
 import type { ApiKeyPrincipal } from "./api-key/api-key-auth";
 import { authenticateApiKey, bearerToken, isApiKeyToken } from "./api-key/api-key-auth";

@@ -46,13 +46,13 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
   const people: string[] = [];
 
   const invite = async (role: "admin" | "member") => {
-    const { invitation } = await asPerson(owner).workspace.invite({
+    const { invitation } = await asPerson(owner).invitations.create({
       email: bob.email,
       role,
       workspace: owner.slug,
     });
 
-    await asPerson(bob).workspace.acceptInvitation({ id: invitation.id });
+    await asPerson(bob).invitations.accept({ id: invitation.id });
   };
 
   const bobsKey = async (name: string, scope: Scope = "admin") => {
@@ -94,7 +94,7 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
       message: "This key doesn't have the Admin scope (admin). Create a key with it.",
     });
 
-    await asPerson(owner).workspace.updateMemberRole({
+    await asPerson(owner).members.setRole({
       email: bob.email,
       role: "member",
       workspace: owner.slug,
@@ -114,7 +114,7 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
 
   test("leaving revokes the keys, and coming back doesn't revive them", async () => {
     const { apiKey: created, token } = await bobsKey("Bob's leaving key");
-    assert.deepEqual(await asPerson(bob).workspace.leave({ workspace: owner.slug }), {
+    assert.deepEqual(await asPerson(bob).workspaces.leave({ workspace: owner.slug }), {
       left: true,
     });
     assert.equal(await listedAs(created.id), "revoked", "leaving revokes the key");

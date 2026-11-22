@@ -39,7 +39,7 @@ const WorkspaceFrame = async ({ children, params, peek }: LayoutProps<"/[workspa
   const asideOpen = requestCookies.get(ASIDE_COOKIE)?.value === "true";
 
   const snapshot = [
-    orpc.workspace.get.queryKey({ input: { workspace } }),
+    orpc.workspaces.get.queryKey({ input: { workspace } }),
     objects.queryKey,
     ...shell,
   ];

@@ -14,9 +14,9 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/members">) => {
   const { workspace: slug } = await params;
   const { workspace } = await requireMember(slug, settingsHref(slug, "members"));
   await Promise.all([
-    prefetchSettled(orpc.workspace.members.queryOptions({ input: { workspace: slug } })),
-    mayCall(["workspace", "invitations"], workspace.role) &&
-      prefetchSettled(orpc.workspace.invitations.queryOptions({ input: { workspace: slug } })),
+    prefetchSettled(orpc.members.list.queryOptions({ input: { workspace: slug } })),
+    mayCall(["invitations", "list"], workspace.role) &&
+      prefetchSettled(orpc.invitations.list.queryOptions({ input: { workspace: slug } })),
   ]);
 
   return (

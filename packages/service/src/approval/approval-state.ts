@@ -2,8 +2,8 @@ import type { Access, Scope } from "@repo/contract/access";
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentToolAt, maskWriteOnly } from "@repo/contract/agent-catalog";
 import { ACTIVITY_VALUES_KEPT_DAYS } from "@repo/contract/activity/activity-schema";
+import type { AllowanceAgent } from "@repo/contract/allowance/allowance-schema";
 import type {
-  AllowanceAgent,
   Approval,
   ApprovalRun,
   ApprovalStatus,

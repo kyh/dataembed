@@ -8,7 +8,7 @@ test("a person may call a procedure when their role's ceiling reaches the scope 
   assert.equal(mayCall(["fields", "delete"], "member"), false);
   assert.equal(mayCall(["fields", "delete"], "admin"), true);
   assert.equal(mayCall(["dataSources", "create"], "owner"), true);
-  assert.equal(mayCall(["workspace", "delete"], "admin"), false);
-  assert.equal(mayCall(["workspace", "delete"], "owner"), true);
-  assert.equal(mayCall(["workspace", "create"], "member"), true);
+  assert.equal(mayCall(["workspaces", "delete"], "admin"), false);
+  assert.equal(mayCall(["workspaces", "delete"], "owner"), true);
+  assert.equal(mayCall(["workspaces", "create"], "member"), true);
 });

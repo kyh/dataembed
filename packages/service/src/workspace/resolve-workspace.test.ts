@@ -85,7 +85,7 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
       const headers = new Headers({ "content-type": "application/json" });
 
       const { response } = await handler.handle(
-        new Request("http://localhost/api/orpc/workspace/get", {
+        new Request("http://localhost/api/orpc/workspaces/get", {
           body: JSON.stringify({ json: workspace === null ? {} : { workspace } }),
           headers,
           method: "POST",

@@ -6,7 +6,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import type { Field } from "@repo/contract/field/field-schema";
 import { AI_FILL_PROMPT_MAX_CHARS } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ActionTarget } from "@repo/contract/plugin/plugin-schema";
+import type { ActionTarget } from "@repo/contract/action/action-schema";
 import type { ActionFormProps } from "@repo/plugin-sdk/app";
 import { useHost, useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";

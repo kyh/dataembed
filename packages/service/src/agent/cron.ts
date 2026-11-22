@@ -9,7 +9,7 @@ import { purgeAgentSession, retiredColumns } from "./retire";
 import type { AgentRuntime } from "./runtime";
 import { deploymentAgentRuntime } from "./runtime";
 import { reconcileJob, releaseJobSession } from "./session-state";
-import { pruneThreadEvents } from "./thread-archive";
+import { pruneThreadEvents } from "../thread/thread-archive";
 
 const PURGE_BATCH = 10;
 const RELEASE_BATCH = 25;

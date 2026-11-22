@@ -60,7 +60,7 @@ const Invitation = async ({ params }: Pick<PageProps<"/invite/[id]">, "params">)
     return <SignedOut id={id} />;
   }
 
-  const invitation = await fetchRead(orpc.workspace.invitation.queryOptions({ input: { id } }));
+  const invitation = await fetchRead(orpc.invitations.get.queryOptions({ input: { id } }));
 
   if (invitation.kind === "unavailable") {
     return <Missing />;

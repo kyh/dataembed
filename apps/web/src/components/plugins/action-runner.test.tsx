@@ -13,7 +13,7 @@ import type { TestContext } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import type { PluginActionInfo } from "@repo/contract/action/action-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
@@ -115,7 +115,7 @@ describe("useActionRunner", () => {
 
     await click("Ping");
     await settledUntil(() => sent.length > 0);
-    assert.match(sent[0]?.url ?? "", /\/api\/orpc\/plugins\/runAction$/u);
+    assert.match(sent[0]?.url ?? "", /\/api\/orpc\/actions\/run$/u);
     assert.deepEqual(JSON.parse(sent[0]?.body ?? "null").json, {
       actionId: "ping",
       input: {},
@@ -196,7 +196,7 @@ describe("useActionRunner", () => {
       defaultOptions: { mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false } },
     });
 
-    client.setQueryData(orpc.workspace.get.queryKey({ input: { workspace: WORKSPACE } }), ADMIN);
+    client.setQueryData(orpc.workspaces.get.queryKey({ input: { workspace: WORKSPACE } }), ADMIN);
     client.setQueryData(
       orpc.objects.get.queryKey({ input: { object: companies.slug, workspace: WORKSPACE } }),
       { fields: [industry], object: companies, views: [] },
@@ -230,7 +230,7 @@ describe("useActionRunner", () => {
       prompt.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await click("Fill with AI");
-    await settledUntil(() => sent.some(({ url }) => url.endsWith("/plugins/runAction")));
+    await settledUntil(() => sent.some(({ url }) => url.endsWith("/actions/run")));
     assert.ok(
       sent.some(({ url }) => url.endsWith("/fields/update")),
       "the prompt is saved",

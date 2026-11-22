@@ -6,29 +6,29 @@ import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { cn } from "cn";
 
-import type { AgentThread } from "@repo/contract/agent/agent-schema";
+import type { Thread } from "@repo/contract/thread/thread-schema";
 import { ReadFallback, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 import type { ReadState } from "@repo/plugin-sdk/read-state";
 
 interface ThreadListProps {
   activeId: string | null;
   onDeleted: (threadId: string) => void;
-  onOpen: (thread: AgentThread) => void;
-  threads: ReadState<{ threads: readonly AgentThread[] }>;
+  onOpen: (thread: Thread) => void;
+  threads: ReadState<{ threads: readonly Thread[] }>;
 }
 
 export const ThreadList = ({ activeId, onDeleted, onOpen, threads: read }: ThreadListProps) => {
   const { orpc, slug } = useHost();
 
   const remove = useMutation(
-    orpc.agent.delete.mutationOptions({
+    orpc.threads.delete.mutationOptions({
       onSuccess: ({ thread }) => {
         onDeleted(thread.id);
       },
     }),
   );
 
-  const confirmDelete = (thread: AgentThread) => {
+  const confirmDelete = (thread: Thread) => {
     alertDialog.open("Delete this thread?", {
       action: {
         label: "Delete",

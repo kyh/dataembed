@@ -15,7 +15,7 @@ import type { TestContext } from "node:test";
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import type { SentInvitation } from "@repo/contract/workspace/workspace-schema";
+import type { SentInvitation } from "@repo/contract/invitation/invitation-schema";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 
 import { InviteDialog } from "./invite-dialog";
@@ -97,7 +97,7 @@ const mountInvite = async (t: TestContext, answer: () => Promise<Response>) => {
 const send = async (sent: string[]) => {
   await settled(() => typeInto(emailInput(), "ada@example.com"));
   await click(buttonNamed("Send invitation"));
-  await settledUntil(() => sent.some((url) => url.endsWith("/workspace/invite")));
+  await settledUntil(() => sent.some((url) => url.endsWith("/invitations/create")));
 };
 
 describe("InviteDialog", () => {

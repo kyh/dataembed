@@ -3,13 +3,13 @@ import { z } from "zod";
 
 import { access } from "../access";
 import { workspaceBase } from "../base";
-import { connectedAppRefInput, connectedAppsSchema } from "./connected-apps-schema";
+import { connectedAppRefInput, connectedAppsSchema } from "./connected-app-schema";
 
 /**
  * The OAuth provider's own consent and client endpoints are disabled, so no grant changes outside
  * these procedures and the consent page.
  */
-export const connectedAppsContract = {
+export const connectedAppContract = {
   list: workspaceBase
     .meta(
       openapi({

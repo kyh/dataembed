@@ -1,5 +1,6 @@
 import type { EmailDelivery } from "@repo/contract/email-delivery";
-import type { InvitedRole, MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { InvitedRole } from "@repo/contract/invitation/invitation-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 
 export const ROLE_LABELS = {
   admin: "Admin",

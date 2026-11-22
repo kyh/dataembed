@@ -5,14 +5,10 @@ import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
 import { jsonObjectSchema } from "../value/value-schema";
 import {
-  actionResultSchema,
   bundledPluginInfoSchema,
-  listActionsInput,
-  pluginActionInfoSchema,
   pluginDetailSchema,
   pluginInfoSchema,
   pluginRefInput,
-  runActionInput,
   setPluginEnabledInput,
   updatePluginSettingsInput,
 } from "./plugin-schema";
@@ -88,18 +84,6 @@ export const pluginContract = {
     )
     .output(z.object({ plugins: z.array(pluginInfoSchema) })),
 
-  listActions: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "The plugin actions you can run with plugins_run_action: for an object (on it, its records or a field), or without one the workspace-wide ones. Each has its target kind and its input's JSON Schema. Only on, ready plugins' actions that can run there are listed.",
-        summary: "List plugin actions",
-      }),
-      access(AGENT_READ),
-    )
-    .input(listActionsInput)
-    .output(z.object({ actions: z.array(pluginActionInfoSchema) })),
-
   manifestSchema: workspaceBase
     .meta(
       openapi({
@@ -130,25 +114,6 @@ export const pluginContract = {
     .input(workspacePluginRefInput)
     .output(workspacePluginResetSchema),
 
-  runAction: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Runs a plugin action on what its target kind (plugins_list_actions) names: workspace → no target; object → target.object; records → target.object and target.recordIds (at least one); field → target.object and target.field. A target field its kind doesn't take is refused, not ignored, and a call the action can't work with is refused with what to fix. input follows the action's JSON Schema. It answers within 40 seconds with its result, or with the job it started for longer work (follow it with jobs_get). Actions may use paid AI or search services and may change records.",
-        summary: "Run a plugin action",
-      }),
-      access({
-        callers: "agents",
-        destructive: true,
-        invalidates: ["records", "jobs"],
-        kind: "write",
-        openWorld: true,
-        scope: "write",
-      }),
-    )
-    .input(runActionInput)
-    .output(actionResultSchema),
-
   saveForEveryone: workspaceBase
     .meta(
       openapi({
@@ -178,7 +143,7 @@ export const pluginContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
-        invalidates: ["plugins", "layouts", "objects.get", "workspace.get"],
+        invalidates: ["plugins", "actions", "layouts", "objects.get", "workspaces.get"],
         kind: "write",
         scope: "admin",
       }),
@@ -214,7 +179,7 @@ export const pluginContract = {
       access({
         callers: "agents",
         idempotent: true,
-        invalidates: ["plugins"],
+        invalidates: ["plugins", "actions"],
         kind: "write",
         scope: "admin",
       }),

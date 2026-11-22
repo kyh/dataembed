@@ -15,8 +15,9 @@ import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { useAppForm } from "@repo/ui/lib/form";
 
-import type { InviteInput, SentInvitation } from "@repo/contract/workspace/workspace-schema";
-import { inviteInput, roleInSentence } from "@repo/contract/workspace/workspace-schema";
+import type { InviteInput, SentInvitation } from "@repo/contract/invitation/invitation-schema";
+import { inviteInput } from "@repo/contract/invitation/invitation-schema";
+import { roleInSentence } from "@repo/contract/member/member-schema";
 import { CodeSnippet } from "@/components/app/code-snippet";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { isRefusal } from "@/lib/show-error";
@@ -98,7 +99,7 @@ export const InviteDialog = ({
   const workspace = useWorkspaceSlug();
 
   const invite = useMutation(
-    orpc.workspace.invite.mutationOptions({ meta: { errorToast: false } }),
+    orpc.invitations.create.mutationOptions({ meta: { errorToast: false } }),
   );
 
   const refused = invite.error !== null && isRefusal(invite.error);

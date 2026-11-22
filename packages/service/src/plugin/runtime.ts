@@ -1,10 +1,7 @@
-import type { ActionPlace } from "@repo/contract/plugin/action-offer";
-import { actionOfferProblem } from "@repo/contract/plugin/action-offer";
-import type {
-  ActionResult,
-  RunActionInput,
-  UpdatePluginSettingsInput,
-} from "@repo/contract/plugin/plugin-schema";
+import type { ActionPlace } from "@repo/contract/action/action-offer";
+import { actionOfferProblem } from "@repo/contract/action/action-offer";
+import type { ActionResult, RunActionInput } from "@repo/contract/action/action-schema";
+import type { UpdatePluginSettingsInput } from "@repo/contract/plugin/plugin-schema";
 import { truncate } from "@repo/contract/text";
 import { db } from "@repo/db/drizzle-client";
 import type { AgentApi } from "@repo/plugin-sdk/server";

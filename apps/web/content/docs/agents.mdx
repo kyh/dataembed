@@ -1,7 +1,7 @@
 ---
 title: Agents
 description: The copilot and the model it runs on, approvals for what can't be undone, and connecting your own agent over MCP.
-modified: 2026-11-21
+modified: 2026-11-22
 ---
 
 Every agent works on a workspace the same way: through Dataembed's **MCP server**, with the tools its scope and its person's role allow, logged under its name, undoable where the change is. That includes the copilot.
@@ -87,12 +87,12 @@ A key or an app has one scope, and can do only what it allows **and** its person
 
 One tool per operation of the API, named after it (`views_save_for_everyone` is `views.saveForEveryone`), listed only when the credential's scope reaches it and its person's role allows it.
 
-- Tools name objects and fields by **slug**, and return each record with its label and a link. Start with `workspace_describe`.
+- Tools name objects and fields by **slug**, and return each record with its label and a link. Start with `workspaces_describe`.
 - `records_list` pages with filters (`total.kind` says whether its count is `exact`, an `estimate` or `at_least`); `records_aggregate` counts and sums per group; `sql_query` runs one read-only statement ([Query](./query.mdx)).
 - `records_import` takes up to 500 rows a call; run it with `dryRun: true` first.
 - `schema_preview` shows the SQL `schema_change` would run.
 - `views_update` and `layouts_update` change things for the person only; `views_save_for_everyone` and `layouts_save_for_everyone` for everyone.
-- `plugins_manifest_schema`, then `plugins_create` / `plugins_update`, build [workspace plugins](./plugins.mdx#build-a-plugin-by-asking); `plugins_run_action` runs a bundled plugin's action, which may start a job.
+- `plugins_manifest_schema`, then `plugins_create` / `plugins_update`, build [workspace plugins](./plugins.mdx#build-a-plugin-by-asking); `actions_run` runs a bundled plugin's action, which may start a job.
 - Every write that can be undone returns the `activityIds` that `activity_undo` takes.
 
 <AgentTools />

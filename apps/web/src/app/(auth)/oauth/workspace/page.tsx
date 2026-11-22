@@ -26,7 +26,7 @@ const Picker = async ({ searchParams }: Pick<PageProps<"/oauth/workspace">, "sea
   const session = await requireUser({ oauthQuery: query });
 
   const [{ workspaces }, lastUsed] = await Promise.all([
-    fetchQuery(orpc.workspace.list.queryOptions({ input: {} })),
+    fetchQuery(orpc.workspaces.list.queryOptions({ input: {} })),
     landingWorkspace(session),
   ]);
 

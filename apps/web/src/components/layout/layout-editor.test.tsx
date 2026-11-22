@@ -214,7 +214,7 @@ const mountWorkspace = async (
   queryClient.setQueryData(orpc.layouts.get.queryKey({ input: { ...SHELL, workspace } }), {
     layout: layoutOf("shell"),
   });
-  queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), summary);
+  queryClient.setQueryData(orpc.workspaces.get.queryKey({ input: { workspace } }), summary);
   const editors = new Map<LayoutTarget, LayoutEditor>();
 
   const editorOf = (target: LayoutTarget) => {

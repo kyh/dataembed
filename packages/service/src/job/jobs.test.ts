@@ -39,7 +39,7 @@ import { cancelJob, getJob, jobStarter, listJobs, startJob } from "./jobs";
 import type { AgentRuntime } from "../agent/runtime";
 import { agentSessionPrincipal } from "../agent/session-principal";
 import { applyEveTransition } from "../agent/session-state";
-import { BUDGET_HOOK } from "../agent/thread-events";
+import { BUDGET_HOOK } from "../thread/thread-events";
 
 const rowOf = async (id: string) => {
   const row = await db.query.agentSessions.findFirst({ where: { id } });

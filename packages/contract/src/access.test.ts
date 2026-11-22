@@ -36,7 +36,13 @@ const declared: Declared[] = Object.entries(contract).flatMap(([namespace, route
   }),
 );
 
-const IRREVERSIBLE_NAMESPACES = new Set(["apiKeys", "connectedApps", "workspace"]);
+const IRREVERSIBLE_NAMESPACES = new Set([
+  "apiKeys",
+  "connectedApps",
+  "invitations",
+  "members",
+  "workspaces",
+]);
 
 const UNDONE_DELETES = new Set(["views.delete"]);
 
@@ -196,7 +202,7 @@ describe("access", () => {
     for (const path of WRITE_ACCESS_CHANGES) {
       const targets = invalidationsOf(path.split("."));
       assert.ok(targets.length > 0, `${path} is gone: update the list`);
-      assert.ok(refetches(targets, "plugins.listActions"), path);
+      assert.ok(refetches(targets, "actions.list"), path);
     }
   });
 
@@ -238,8 +244,8 @@ describe("access", () => {
   test("leaving or deleting the workspace takes the person out of it; nothing else does", () => {
     const leaving = declared.filter(({ path }) => leavesWorkspace(path.split(".")));
     assert.deepEqual(leaving.map(({ path }) => path).toSorted(), [
-      "workspace.delete",
-      "workspace.leave",
+      "workspaces.delete",
+      "workspaces.leave",
     ]);
     assert.equal(leavesWorkspace(["not", "a_procedure"]), false);
   });
@@ -265,14 +271,14 @@ describe("access", () => {
     }
 
     assert.deepEqual(outside.map(({ path }) => path).toSorted(), [
+      "invitations.accept",
+      "invitations.decline",
+      "invitations.get",
       "waitlist.approve",
       "waitlist.join",
       "waitlist.list",
-      "workspace.acceptInvitation",
-      "workspace.create",
-      "workspace.declineInvitation",
-      "workspace.invitation",
-      "workspace.list",
+      "workspaces.create",
+      "workspaces.list",
     ]);
   });
 

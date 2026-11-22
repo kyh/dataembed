@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { emailDeliverySchema } from "../email-delivery";
-import { emailSchema } from "../workspace/workspace-schema";
+import { emailSchema } from "../email";
 
 export const OPERATOR_PATH = "/operator";
 

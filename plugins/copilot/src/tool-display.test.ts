@@ -66,7 +66,7 @@ describe("describeToolCall", () => {
       stopped: "Stopped: List records: companies",
     });
     assert.equal(
-      describeToolCall("workspace_remove_member", { email: "ada@acme.com" }).approval,
+      describeToolCall("members_remove", { email: "ada@acme.com" }).approval,
       "Remove a member: ada@acme.com",
     );
     assert.equal(
@@ -74,7 +74,7 @@ describe("describeToolCall", () => {
       "Delete records: people · 3 records",
     );
     assert.equal(
-      describeToolCall("plugins_run_action", {
+      describeToolCall("actions_run", {
         actionId: "find-records",
         pluginId: "web-search",
         target: { object: "companies" },
@@ -122,7 +122,10 @@ describe("describeToolCall", () => {
       const fields = Object.keys(ownInputOf(procedureAt(tool.path)).shape);
 
       if (fields.length === 0) {
-        assert.ok(["data_sources_create_sample", "workspace_leave"].includes(tool.name), tool.name);
+        assert.ok(
+          ["data_sources_create_sample", "workspaces_leave"].includes(tool.name),
+          tool.name,
+        );
         continue;
       }
 
@@ -338,7 +341,7 @@ describe("approvalGroups", () => {
     ];
 
     for (const [toolName, field, label] of [
-      ["plugins_run_action", "input", "Input"],
+      ["actions_run", "input", "Input"],
       ["plugins_update_settings", "settings", "Settings"],
       ["views_update", "options", "Options"],
     ]) {
@@ -506,7 +509,7 @@ describe("heldOutcome", () => {
     createdAt: "2026-11-09T10:00:00Z",
     id: "a1",
     input: { name: "Renamed" },
-    procedure: "workspace.rename",
+    procedure: "workspaces.setName",
     requester: { kind: "agent_session", label: "Copilot via Rae" },
     summary: "Rename the workspace",
   };

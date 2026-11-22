@@ -496,7 +496,7 @@ export const connectedNumbers: Check = {
 
     const person = run.owner;
     const client = api(person);
-    const { workspace } = await client.workspace.create({ name: "Measures" });
+    const { workspace } = await client.workspaces.create({ name: "Measures" });
     const { slug } = workspace;
     await createScratchDatabase();
 

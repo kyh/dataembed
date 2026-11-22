@@ -10,6 +10,7 @@ import {
   dataSourceRefInput,
   dataSourceSchema,
   dataSourceSyncSchema,
+  sourceTablesSchema,
   testConnectionInput,
   testConnectionResultSchema,
   updateConnectionInput,
@@ -19,8 +20,8 @@ import {
 const SOURCE_READS = [
   "dataSources",
   ...SCHEMA_READS,
-  "plugins.listActions",
-  "workspace.get",
+  "actions.list",
+  "workspaces.get",
 ] as const satisfies readonly ReadTarget[];
 
 export const dataSourceContract = {
@@ -124,6 +125,23 @@ export const dataSourceContract = {
     )
     .input(dataSourceRefInput)
     .output(dataSourceSyncSchema),
+
+  tables: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "A data source's tables as SQL names them: each object's schema, table and the columns still in it, hidden ones included, and the schema an unqualified table name is read from.",
+        summary: "List a data source's tables",
+      }),
+      access({
+        callers: "people",
+        kind: "read",
+        reason:
+          "Only the SQL console's completion reads it: workspaces_describe names every table and column.",
+      }),
+    )
+    .input(dataSourceRefInput)
+    .output(sourceTablesSchema),
 
   test: workspaceBase
     .meta(

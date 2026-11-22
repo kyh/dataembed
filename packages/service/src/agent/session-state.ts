@@ -10,7 +10,7 @@ import type { AgentPlatform } from "./platform";
 import { isSessionEnded } from "./platform";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { callerOf, RETIRED_WHILE_STARTING } from "./runtime";
-import { cancelledForBudget } from "./thread-events";
+import { cancelledForBudget } from "../thread/thread-events";
 
 type SessionPhase =
   | { cancelling: boolean; phase: "starting" }

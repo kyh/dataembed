@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/pop
 
 import type { CrmObject, WriteRefusal } from "@repo/contract/object/object-schema";
 import { objectCapabilitySchema, writeRefusalOf } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import type { PluginActionInfo } from "@repo/contract/action/action-schema";
 import {
   dataSourceSettingsHref,
   objectSettingsHref,

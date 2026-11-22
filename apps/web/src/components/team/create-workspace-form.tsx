@@ -25,7 +25,7 @@ export const useCreateWorkspaceForm = () => {
   const router = useRouter();
 
   const create = useMutation(
-    orpc.workspace.create.mutationOptions({
+    orpc.workspaces.create.mutationOptions({
       meta: { errorToast: false },
       onSuccess: ({ workspace }) => {
         router.push(workspacePath(workspace.slug));

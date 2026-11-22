@@ -16,7 +16,7 @@ import {
 } from "@repo/ui/components/message-scroller";
 import { Trace } from "@repo/ui/components/trace";
 
-import type { AgentThread } from "@repo/contract/agent/agent-schema";
+import type { Thread } from "@repo/contract/thread/thread-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 
 import { acceptsSend, CopilotComposer } from "./copilot-composer";
@@ -206,7 +206,7 @@ interface ThreadConversationProps {
   onNew: () => void;
   /** The person sent a message here, a new one or a failed one again. */
   onSend: () => void;
-  thread: AgentThread;
+  thread: Thread;
 }
 
 const Conversation = ({ composerRef, first, onNew, onSend, thread }: ThreadConversationProps) => {

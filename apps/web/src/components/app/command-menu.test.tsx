@@ -45,7 +45,7 @@ const searchFor = async (t: TestContext, answer: () => Response) => {
     ...client.getDefaultOptions(),
     queries: { ...client.getDefaultOptions().queries, retry: false },
   });
-  client.setQueryData(orpc.workspace.get.queryKey({ input: { workspace: WORKSPACE } }), MEMBER);
+  client.setQueryData(orpc.workspaces.get.queryKey({ input: { workspace: WORKSPACE } }), MEMBER);
   client.setQueryData(orpc.objects.list.queryKey({ input: { workspace: WORKSPACE } }), {
     objects: [{ ...DEALS, visibleFieldCount: 1 }],
     syncing: false,

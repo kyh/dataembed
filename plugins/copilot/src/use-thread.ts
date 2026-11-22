@@ -17,20 +17,20 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
   const reopen = useRef<(() => void) | null>(null);
 
   const sending = useMutation(
-    orpc.agent.sendMessage.mutationOptions<string>({
+    orpc.threads.sendMessage.mutationOptions<string>({
       ...sendLifecycle(dispatch),
       meta: { errorToast: false },
     }),
   );
 
   const interrupt = useMutation(
-    orpc.agent.interrupt.mutationOptions({
+    orpc.threads.interrupt.mutationOptions({
       onError: () => dispatch({ kind: "stopFailed" }),
       onMutate: () => dispatch({ kind: "stopRequested" }),
     }),
   );
 
-  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the thread's event stream (`agent.threadEvents`): open while this thread shows, aborted when it goes or another takes its place
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the thread's event stream (`threads.events`): open while this thread shows, aborted when it goes or another takes its place
   useEffect(() => {
     let connection = new AbortController();
 
@@ -51,7 +51,7 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
       dispatch({ kind: "reopen" });
       const finished = followFinishedCalls(threadId);
 
-      const events = orpc.agent.threadEvents.call(
+      const events = orpc.threads.events.call(
         { thread: threadId, workspace: slug },
         {
           context: {

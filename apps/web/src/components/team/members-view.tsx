@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/pop
 import { toast } from "@repo/ui/components/sonner";
 
 import { mayCall } from "@repo/contract/procedure-access";
-import type { WorkspaceMember, WorkspaceMembers } from "@repo/contract/workspace/workspace-schema";
+import type { WorkspaceMember, WorkspaceMembers } from "@repo/contract/member/member-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
@@ -40,7 +40,7 @@ const RemoveButton = ({
   const workspace = useWorkspaceSlug();
 
   const remove = useMutation(
-    orpc.workspace.removeMember.mutationOptions({
+    orpc.members.remove.mutationOptions({
       onSettled: (_answer, error) => focusHeadingOnRefusal(headingRef, error),
     }),
   );
@@ -162,7 +162,7 @@ const MembersTable = ({
   team: WorkspaceMembers;
   workspaceName: string;
 }) => {
-  const manages = mayCall(["workspace", "invite"], team.viewerRole);
+  const manages = mayCall(["invitations", "create"], team.viewerRole);
 
   return (
     <SettingsTable columns={manages ? [...MEMBER_COLUMNS, ACTIONS_COLUMN] : MEMBER_COLUMNS}>
@@ -187,16 +187,16 @@ export const MembersView = () => {
   const slug = useWorkspaceSlug();
 
   const { workspace } = useSuspenseQuery(
-    orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
+    orpc.workspaces.get.queryOptions({ input: { workspace: slug } }),
   ).data;
 
   const team = useSuspenseQuery(
-    orpc.workspace.members.queryOptions({ input: { workspace: slug } }),
+    orpc.members.list.queryOptions({ input: { workspace: slug } }),
   ).data;
 
   const [inviting, setInviting] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const manages = mayCall(["workspace", "invite"], team.viewerRole);
+  const manages = mayCall(["invitations", "create"], team.viewerRole);
   useFocusHeadingWhenControlsGo(headingRef, manages);
 
   return (

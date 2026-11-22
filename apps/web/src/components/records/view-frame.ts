@@ -5,7 +5,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 
 import type { Field } from "@repo/contract/field/field-schema";
 import type { RecordRow } from "@repo/contract/value/value-schema";
-import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import type { PluginActionInfo } from "@repo/contract/action/action-schema";
 import type { ColumnMenuItemsRenderer } from "@repo/datagrid/components/data-grid/data-grid-column-header";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";

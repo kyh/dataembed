@@ -200,7 +200,7 @@ Beside it: `record/record-import.ts` (`records.import`: at most 500 rows, all or
 a matched row is skipped, updated or failed), `record/record-aggregate.ts` (`records.aggregate`:
 grouped count, sum, avg, min, max in one read-only statement), `sql/sql.ts` (`sql.query`, read
 scope), `schema/schema-ops.ts` (`schema.preview`, `schema.change`: columns or a table on a
-`schema_write` source, then a sync), and `workspace/describe.ts` (`workspace.describe`, where an agent
+`schema_write` source, then a sync), and `workspace/describe.ts` (`workspaces.describe`, where an agent
 starts).
 
 ## Activity and undo
@@ -263,7 +263,7 @@ others in `bundled-plugins` (`manifests.ts`, `server.ts`, `app.ts`):
   samples.
 - `server.ts` (`definePluginServer`): data typed against the manifest: a binding for each
   declared sample (a missing or extra one doesn't compile), actions keyed by id, and instructions.
-  One rule, `actionOfferProblem` (`@repo/contract/plugin/action-offer`), says where an action
+  One rule, `actionOfferProblem` (`@repo/contract/action/action-offer`), says where an action
   is offered and runs. Code gets a `PluginContext`: `records.list`, the service held to its
   procedure's access (`plugin/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
 - `app.tsx` (`definePluginApp`): a binding for every UI contribution, or it doesn't compile.
@@ -324,11 +324,11 @@ In `packages/service/src/agent`:
   `launch.ts` starts every one: the row, then the eve session with its first message; a failure
   retires what was made. Every tool call reads the row (`session-principal.ts`): a retired session,
   a removed member or a plugin turned off stops at once.
-- **Threads** (`sessions.ts`): the `agent` namespace, people only. A thread idle a week goes on in
+- **Threads** (`thread/threads.ts`): the `threads` namespace, people only. A thread idle a week goes on in
   a new eve session, its history carried over: what it said is ours (`thread_events`, written by
   the record hook, cleared after `ACTIVITY_VALUES_KEPT_DAYS`). The browser reads a thread only
-  from the relay (`relay.ts`), the `agent.threadEvents` stream: the contract's `ThreadEvent`,
-  history then live, resumed by `lastEventId`. Its route (`api/orpc/agent/threadEvents`) outlives
+  from the relay (`relay.ts`), the `threads.events` stream: the contract's `ThreadEvent`,
+  history then live, resumed by `lastEventId`. Its route (`api/orpc/threads/events`) outlives
   the rest of `/api/orpc`, and every route ends a stream before its `maxDuration`
   (`streamsEndAfter`), as a drop the browser reconnects from. The panel folds it in one view
   machine (`plugins/copilot/src/thread-state.ts`).
@@ -353,12 +353,12 @@ In `packages/service/src/agent`:
   when that row goes, so a deleted asker reads as gone; `requester_label` keeps its name. A card names what a call hits when it's asked (a record delete's records by
   label, sealed like the input) and what its run came to (`approval-describers.ts`), and offers
   approve only while the asker can still act. Approving with `always` also writes an
-  `allowances` row for that asker and procedure (`approval-allowances.ts`), keyed by exactly
+  `allowances` row for that asker and procedure (`allowance/allowances.ts`), keyed by exactly
   one of its agent session, API key or connected app, so it goes when they do (composite
   foreign keys, cascading). While it stands, the asker's call to that procedure runs at once, as
   its own call past every other check, and is recorded as an `allowed` row,
   `decided_by_user_id` naming who allowed it. Settings lists a key's or app's allowances on its row, where
-  an admin revokes one (`approvals.revokeAllowance`); a thread's end with it.
+  an admin revokes one (`allowances.revoke`); a thread's end with it.
 
 **MCP** (`mcp/server.ts`) lists the tools the credential's role and scope allow
 (`agent-tools/registry.ts`), with instructions generated for it (`mcp/instructions.ts`): the guide

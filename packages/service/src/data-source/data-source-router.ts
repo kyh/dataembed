@@ -4,6 +4,7 @@ import {
   deleteDataSource,
   getDataSource,
   listDataSources,
+  listSourceTables,
   syncDataSourceRef,
   testDataSource,
   updateConnection,
@@ -19,7 +20,7 @@ const dataSources = os.dataSources.use(requireWorkspace);
 const takeConnectionAttempt = (workspace: WorkspaceContext) =>
   takeRateLimit(RATE_LIMITS.connection, workspace.userId);
 
-export const dataSourcesRouter = {
+export const dataSourceRouter = {
   create: dataSources.create.handler(async ({ context, input }) => {
     await takeConnectionAttempt(context.workspace);
 
@@ -39,6 +40,9 @@ export const dataSourcesRouter = {
   list: dataSources.list.handler(({ context }) => listDataSources(context.workspace)),
   sync: dataSources.sync.handler(({ context, input }) =>
     syncDataSourceRef(context.workspace, input.dataSource),
+  ),
+  tables: dataSources.tables.handler(({ context, input }) =>
+    listSourceTables(context.workspace, input.dataSource),
   ),
   test: dataSources.test.handler(({ context, input }) =>
     testDataSource(context.workspace, input.dataSource),

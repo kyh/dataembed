@@ -95,7 +95,7 @@ const mountHome = async (t: TestContext, layout: Layout) => {
     orpc.plugins.get.queryKey({ input: { pluginId: PLUGIN.id, workspace } }),
     { plugin: PLUGIN },
   );
-  queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), MEMBER);
+  queryClient.setQueryData(orpc.workspaces.get.queryKey({ input: { workspace } }), MEMBER);
 
   const page = await mount(
     <QueryClientProvider client={queryClient}>

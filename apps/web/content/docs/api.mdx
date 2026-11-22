@@ -1,7 +1,7 @@
 ---
 title: API
 description: The JSON API behind the app — operations, API keys, errors, undo and approvals.
-modified: 2026-11-21
+modified: 2026-11-22
 ---
 
 The app, the copilot and the MCP server all run on one typed API, open to scripts with an API key. [`/openapi.json`](/openapi.json) (OpenAPI 3.1) has every operation's input **and response schema**.
@@ -67,7 +67,7 @@ curl -X POST https://<your-dataembed>/api/v1/records/create \
 
 `records.update` and `records.delete` take up to 500 records; `records.import` up to 500 rows, with `dryRun`. Counts and sums: `records.aggregate`; SQL: `sql.query` ([Query](./query.mdx)).
 
-**Plugin actions:** `plugins.listActions` lists those the caller can run on an object (or the workspace), with their inputs: none without the write scope, and one that changes records isn't listed where that write is refused. `plugins.runAction` takes the `target` its kind does (`object`, plus `recordIds` or `field`; nothing for the workspace) and refuses any other field: a target or input it can't work with is `BAD_REQUEST`, saying what to fix. It answers within 40 seconds with `{ "kind": "result" }`, or with `{ "kind": "job" }` for longer work: follow it with `jobs.get` (`waitSeconds` waits for it to end), stop it with `jobs.cancel`.
+**Plugin actions:** `actions.list` lists those the caller can run on an object (or the workspace), with their inputs: none without the write scope, and one that changes records isn't listed where that write is refused. `actions.run` takes the `target` its kind does (`object`, plus `recordIds` or `field`; nothing for the workspace) and refuses any other field: a target or input it can't work with is `BAD_REQUEST`, saying what to fix. It answers within 40 seconds with `{ "kind": "result" }`, or with `{ "kind": "job" }` for longer work: follow it with `jobs.get` (`waitSeconds` waits for it to end), stop it with `jobs.cancel`.
 
 ## Values
 

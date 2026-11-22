@@ -6,7 +6,7 @@ import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { Job, JobKind } from "@repo/contract/job/job-schema";
 import type { CrmObject, ObjectCapability } from "@repo/contract/object/object-schema";
-import type { ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
+import type { ActionTargetKind } from "@repo/contract/action/action-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 
 import type { SampleServerBinding } from "./contributions/samples";

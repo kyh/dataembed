@@ -14,11 +14,12 @@ import {
   deleteDataSource,
   getDataSource,
   listDataSources,
+  listSourceTables,
   syncDataSourceRef,
   updateConnection,
   updateDataSource,
 } from "../data-source/data-sources";
-import { getObject, listObjects, listSourceTables } from "../object/objects";
+import { getObject, listObjects } from "../object/objects";
 import { listRecords } from "../record/records";
 import { deleteWorkspace } from "../workspace/team";
 import { env } from "../env";

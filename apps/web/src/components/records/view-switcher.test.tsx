@@ -114,7 +114,7 @@ const mountSwitcher = async (
     ...queryClient.getDefaultOptions(),
     mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
   });
-  queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), ADMIN);
+  queryClient.setQueryData(orpc.workspaces.get.queryKey({ input: { workspace } }), ADMIN);
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);

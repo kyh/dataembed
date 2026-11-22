@@ -11,8 +11,8 @@ import {
   toolNameOf,
 } from "@repo/contract/agent-catalog";
 import type { Scope } from "@repo/contract/access";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { MEMBER_ROLES } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
+import { MEMBER_ROLES } from "@repo/contract/member/member-schema";
 import { DEFAULT_KEY_SCOPE, getAccess, isIrreversible, SCOPES } from "@repo/contract/access";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { ACCESS_MODES } from "@repo/contract/data-source/data-source-schema";
@@ -76,7 +76,7 @@ const writeOnlyPaths: (schema: JsonValue | undefined, prefix?: string) => string
   ]),
 ];
 
-const RETIRED_NAMESPACES = ["attributes", "runs"];
+const RETIRED_NAMESPACES = ["attributes", "runs", "workspace"];
 
 const NAMESPACES = [
   ...new Set([
@@ -163,24 +163,24 @@ describe("the agent surface", () => {
     const excluded = new Set(excludedOperations().map((operation) => operation.path.join(".")));
 
     for (const path of [
-      "workspace.create",
-      "workspace.acceptInvitation",
-      "workspace.declineInvitation",
-      "workspace.list",
-      "workspace.invitation",
+      "workspaces.create",
+      "workspaces.list",
+      "invitations.accept",
+      "invitations.decline",
+      "invitations.get",
       "waitlist.approve",
       "approvals.approve",
       "approvals.reject",
-      "approvals.allowances",
       "approvals.pendingCount",
-      "approvals.revokeAllowance",
-      "agent.delete",
-      "agent.get",
-      "agent.interrupt",
-      "agent.list",
-      "agent.sendMessage",
-      "agent.start",
-      "agent.threadEvents",
+      "allowances.list",
+      "allowances.revoke",
+      "threads.delete",
+      "threads.events",
+      "threads.get",
+      "threads.interrupt",
+      "threads.list",
+      "threads.sendMessage",
+      "threads.start",
     ]) {
       assert.ok(excluded.has(path), path);
     }
@@ -249,9 +249,9 @@ describe("the agent surface", () => {
   });
 
   test("an action and a connection test say they write or reach outside; reads don't", () => {
-    assert.equal(writesOrReachesOut("plugins_run_action"), true);
+    assert.equal(writesOrReachesOut("actions_run"), true);
     assert.equal(writesOrReachesOut("data_sources_test_connection"), true);
-    assert.equal(writesOrReachesOut("workspace_members"), false);
+    assert.equal(writesOrReachesOut("members_list"), false);
     assert.equal(writesOrReachesOut("records_list"), false);
   });
 
@@ -324,7 +324,7 @@ describe("the agent surface", () => {
       }
     }
 
-    assert.ok(mentionedTools(TOOL_GUIDE).includes("workspace_describe"));
+    assert.ok(mentionedTools(TOOL_GUIDE).includes("workspaces_describe"));
   });
 
   test("how to use the tools is said once, in the guide MCP and the copilot both get", () => {
@@ -382,12 +382,12 @@ describe("the agent surface", () => {
     const member = toolNames("member", "admin");
     const admin = toolNames("admin", "admin");
     const owner = toolNames("owner", "admin");
-    assert.ok(member.has("records_update") && member.has("workspace_leave"));
-    assert.equal(member.has("workspace_rename"), false);
+    assert.ok(member.has("records_update") && member.has("workspaces_leave"));
+    assert.equal(member.has("workspaces_set_name"), false);
     assert.equal(member.has("data_sources_create_sample"), false);
-    assert.equal(admin.has("workspace_delete"), false);
-    assert.ok(admin.has("workspace_invite") && admin.has("api_keys_create"));
-    assert.ok(owner.has("workspace_delete"));
+    assert.equal(admin.has("workspaces_delete"), false);
+    assert.ok(admin.has("invitations_create") && admin.has("api_keys_create"));
+    assert.ok(owner.has("workspaces_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
     assert.equal(member.size, 45);

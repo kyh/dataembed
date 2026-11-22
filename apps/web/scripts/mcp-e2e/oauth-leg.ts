@@ -265,7 +265,7 @@ export const runOAuthLeg = async ({
   second,
   workspace,
 }: OAuthLeg) => {
-  await api(owner).workspace.get({ workspace: second.slug });
+  await api(owner).workspaces.get({ workspace: second.slug });
   const approver = { person: owner, workspace: workspace.slug };
 
   const client = memoryOAuthClient();
@@ -278,7 +278,7 @@ export const runOAuthLeg = async ({
   assert.ok(client.accessToken().startsWith("deo_"), "OAuth access tokens start with deo_");
   assert.match(client.tokenType() ?? "", /^bearer$/iu, "a token bound to no key");
   assert.deepEqual(await app.toolNames(), toolSet("write"), "the write tools");
-  const summary = workspaceOf.parse(await callOk(app, "workspace_get"));
+  const summary = workspaceOf.parse(await callOk(app, "workspaces_get"));
   assert.equal(summary.workspace.id, workspace.id, "the grant is for the picked workspace");
   await callOk(app, "records_list", { limit: 5, object: "companies" });
   await app.close();

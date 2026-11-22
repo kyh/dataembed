@@ -202,3 +202,12 @@ export interface IntrospectedTable {
   privileges: { delete: boolean; insert: boolean; select: boolean; update: boolean };
   schema: string;
 }
+
+/** A data source's tables as SQL names them: what a query is completed from. */
+export const sourceTablesSchema = z.object({
+  /** The schema an unqualified table name is read from. */
+  defaultSchema: z.string(),
+  tables: z.array(z.object({ columns: z.array(z.string()), name: z.string(), schema: z.string() })),
+});
+
+export type SourceTables = z.infer<typeof sourceTablesSchema>;

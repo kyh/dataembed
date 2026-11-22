@@ -53,7 +53,7 @@ export const fillTask = (request: FillRequest) => {
     [
       `For each ${singular}:`,
       `- Read what you need of it, and research the answer the prompt asks for, on the web when it needs to.`,
-      `- Write only ${field.label}, with records_update (many records a call), in a value its type takes (workspace_describe lists its type, and a select field's options). Give provenance for it: the pages you used as sources, and a sentence or two of reasoning.`,
+      `- Write only ${field.label}, with records_update (many records a call), in a value its type takes (workspaces_describe lists its type, and a select field's options). Give provenance for it: the pages you used as sources, and a sentence or two of reasoning.`,
       `- When you can't find an answer you trust, leave it as it is: never guess.`,
     ].join("\n"),
     `Change nothing else: no other field and no other record.`,

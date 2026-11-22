@@ -9,7 +9,7 @@ import {
 } from "@repo/contract/filter/filter-schema";
 import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { writeRefusalOf } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import type { PluginActionInfo } from "@repo/contract/action/action-schema";
 import { truncate } from "@repo/contract/text";
 import type {
   DescribedAction,

@@ -21,17 +21,17 @@ const routed = async (call: AgentCall) => {
 
 describe("applyApprovedCall", () => {
   test("an approved workspace delete takes the approver to the app's entry", async () => {
-    assert.deepEqual(await routed({ failed: false, path: ["workspace", "delete"] }), [
+    assert.deepEqual(await routed({ failed: false, path: ["workspaces", "delete"] }), [
       APP_ENTRY_PATH,
     ]);
   });
 
   test("an approved leave took out whoever asked, so the approver's page refreshes", async () => {
-    assert.deepEqual(await routed({ failed: false, path: ["workspace", "leave"] }), ["refresh"]);
+    assert.deepEqual(await routed({ failed: false, path: ["workspaces", "leave"] }), ["refresh"]);
   });
 
   test("a delete that failed stays, and anything else only refreshes what it declares", async () => {
-    assert.deepEqual(await routed({ failed: true, path: ["workspace", "delete"] }), []);
+    assert.deepEqual(await routed({ failed: true, path: ["workspaces", "delete"] }), []);
     assert.deepEqual(await routed({ failed: false, path: ["records", "delete"] }), []);
   });
 });

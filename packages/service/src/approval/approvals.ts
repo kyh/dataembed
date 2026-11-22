@@ -13,7 +13,7 @@ import { featureRouters, procedureAtPath } from "../feature-routers";
 import { oauthPrincipalByConsent } from "../oauth/oauth-auth";
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { allow } from "./approval-allowances";
+import { allow } from "../allowance/allowances";
 import { ranOf, recordRun } from "./approval-requests";
 import type { AskerGone, StoredApproval } from "./approval-state";
 import {

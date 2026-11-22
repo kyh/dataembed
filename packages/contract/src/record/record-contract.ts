@@ -46,7 +46,7 @@ export const recordContract = {
   create: workspaceBase
     .meta(
       openapi({
-        description: `Creates 1–${MAX_CREATE_RECORDS} records of one object, all or none (records_search turns a name into a reference's id). workspace_describe says which fields are required; look for an existing record before creating a likely duplicate.`,
+        description: `Creates 1–${MAX_CREATE_RECORDS} records of one object, all or none (records_search turns a name into a reference's id). workspaces_describe says which fields are required; look for an existing record before creating a likely duplicate.`,
         summary: "Create records",
       }),
       access({
@@ -111,7 +111,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          'An object\'s records a page at a time, filtered, sorted and searched. A condition names a field by slug with an operator from workspace_describe\'s filterOperators: { field: "industry", operator: "inArray", value: ["software"] }; a select takes option values, a reference the ids of records it points at. viewId starts from a saved view; group lists one column of a board. Each record has its id, label, url and non-empty values by slug; the first page has the total, nextCursor the next page.',
+          'An object\'s records a page at a time, filtered, sorted and searched. A condition names a field by slug with an operator from workspaces_describe\'s filterOperators: { field: "industry", operator: "inArray", value: ["software"] }; a select takes option values, a reference the ids of records it points at. viewId starts from a saved view; group lists one column of a board. Each record has its id, label, url and non-empty values by slug; the first page has the total, nextCursor the next page.',
         summary: "List records",
       }),
       access(AGENT_READ),
