@@ -70,9 +70,9 @@ export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Butto
   const mayUse = useMayCall(["dataSources", "connectSample"]);
   const open = useOpenConnectedSource();
 
-  const create = useMutation(
+  const connect = useMutation(
     orpc.dataSources.connectSample.mutationOptions({
-      onSettled: (created) => (created ? open(created.dataSource) : undefined),
+      onSettled: (connected) => (connected ? open(connected.dataSource) : undefined),
     }),
   );
 
@@ -81,8 +81,8 @@ export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Butto
       variant="outline"
       size={size}
       disabled={!mayUse}
-      loading={create.isPending}
-      onClick={() => create.mutate({ workspace })}
+      loading={connect.isPending}
+      onClick={() => connect.mutate({ workspace })}
     >
       Use the sample
     </Button>

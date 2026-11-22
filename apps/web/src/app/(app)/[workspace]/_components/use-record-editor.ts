@@ -16,7 +16,7 @@ import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import {
-  recordRow,
+  inOneRecord,
   storeRecords,
   usePendingValues,
   withPendingValues,
@@ -59,7 +59,7 @@ export const useRecordEditor = ({
     orpc.records.update.mutationOptions({
       onMutate: () => queryClient.cancelQueries({ queryKey }),
       onSuccess: ({ activityIds, records }) => {
-        storeRecords(queryClient, queryKey, recordRow, records);
+        storeRecords(queryClient, queryKey, inOneRecord, records);
         offerUndo(recordsChanged(object, records.length, "updated"), activityIds);
       },
     }),

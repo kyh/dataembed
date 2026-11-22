@@ -32,22 +32,22 @@ describe("applyAgentCalls", () => {
       orpc.workspaces.get.queryKey({ input: { workspace } }),
     );
 
-    const schema = await showRead(
+    const detail = await showRead(
       queryClient,
       orpc.objects.get.queryKey({ input: { object: "companies", workspace } }),
     );
 
     await applyAgentCalls(queryClient, ran(["records", "list"]), stay);
-    assert.deepEqual([list.fetches(), summary.fetches(), schema.fetches()], [0, 0, 0]);
+    assert.deepEqual([list.fetches(), summary.fetches(), detail.fetches()], [0, 0, 0]);
 
     await applyAgentCalls(queryClient, ran(["records", "update"]), stay);
-    assert.deepEqual([list.fetches(), summary.fetches(), schema.fetches()], [1, 0, 0]);
+    assert.deepEqual([list.fetches(), summary.fetches(), detail.fetches()], [1, 0, 0]);
 
     await applyAgentCalls(queryClient, ran(["fields", "update"]), stay);
-    assert.deepEqual([list.fetches(), summary.fetches(), schema.fetches()], [2, 0, 1]);
+    assert.deepEqual([list.fetches(), summary.fetches(), detail.fetches()], [2, 0, 1]);
 
     await applyAgentCalls(queryClient, ran(["records", "update"], ["records", "create"]), stay);
-    assert.deepEqual([list.fetches(), summary.fetches(), schema.fetches()], [3, 0, 1]);
+    assert.deepEqual([list.fetches(), summary.fetches(), detail.fetches()], [3, 0, 1]);
   });
 
   test("a call that left the workspace leaves it, and refreshes nothing", async () => {

@@ -1,10 +1,10 @@
 /* oxlint-disable landmines-structure/colocated-tests -- a router test: it reaches the router through testing/router-client, which this rule takes for its subject */
-import type { CrmRecord } from "@repo/contract/record/record-schema";
 import "./testing/test-env";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
 
 import { dbSuiteSkip } from "./testing/db-suite";
@@ -40,14 +40,14 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
   const companyNames = async () => {
     const ids = await idsOf("companies");
 
-    const { records: rows } = await client.records.list({
+    const { records } = await client.records.list({
       fields: ["name"],
       limit: 200,
       object: "companies",
       workspace: fixture.slug,
     });
 
-    return rows.map((row) => nameOf(row, ids)).toSorted();
+    return records.map((record) => nameOf(record, ids)).toSorted();
   };
 
   const relabelCompanyField = (field: string, label: string) =>

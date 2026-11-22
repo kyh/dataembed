@@ -30,7 +30,7 @@ import { loadInstallation } from "./installation-store";
 import { createPluginRegistry } from "./registry";
 import {
   collectPluginInstructions,
-  getPluginInfo,
+  getPlugin,
   listPluginActions,
   listPlugins,
   runPluginAction,
@@ -219,18 +219,18 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   });
 
   test("projects the plugin: its state, settings form, contributions", async () => {
-    const [info] = await listPlugins(fixture.workspace, options);
-    assert.ok(info);
-    assert.equal(info.id, "test-kit");
-    assert.equal(info.tier, "default");
-    assert.deepEqual(info.status, { byDefault: true, state: "enabled" });
-    assert.deepEqual(info.settings.values, { greeting: "hello", mode: "fast", retries: 2 });
-    assert.equal(info.settings.schema.type, "object");
-    const echo = info.actions.find((action) => action.id === "echo");
+    const [plugin] = await listPlugins(fixture.workspace, options);
+    assert.ok(plugin);
+    assert.equal(plugin.id, "test-kit");
+    assert.equal(plugin.tier, "default");
+    assert.deepEqual(plugin.status, { byDefault: true, state: "enabled" });
+    assert.deepEqual(plugin.settings.values, { greeting: "hello", mode: "fast", retries: 2 });
+    assert.equal(plugin.settings.schema.type, "object");
+    const echo = plugin.actions.find((action) => action.id === "echo");
     assert.deepEqual(echo?.input.required, ["text"]);
-    assert.doesNotThrow(() => jsonValueSchema.parse(info), "the DTO is plain JSON");
-    assert.deepEqual(info.contributions, []);
-    const types = await getPluginInfo(fixture.workspace, "types-kit", typesOptions);
+    assert.doesNotThrow(() => jsonValueSchema.parse(plugin), "the DTO is plain JSON");
+    assert.deepEqual(plugin.contributions, []);
+    const types = await getPlugin(fixture.workspace, "types-kit", typesOptions);
     assert.deepEqual(
       types.contributions.map((contribution) => [contribution.kind, contribution.id]),
       [["viewTypes", "score"]],
@@ -257,8 +257,8 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
 
     assert.ok(row);
     assert.equal(row.enabled, null);
-    const info = await getPluginInfo(fixture.workspace, "test-kit", options);
-    assert.deepEqual(info.status, { byDefault: true, state: "enabled" });
+    const plugin = await getPlugin(fixture.workspace, "test-kit", options);
+    assert.deepEqual(plugin.status, { byDefault: true, state: "enabled" });
   });
 
   test("a stored setting that no longer fits falls back, with one warning, keeping the rest", async (t) => {
@@ -274,8 +274,8 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       );
 
     for (const _ of [1, 2]) {
-      const info = await getPluginInfo(fixture.workspace, "test-kit", options);
-      assert.deepEqual(info.settings.values, { greeting: "hey", mode: "fast", retries: 2 });
+      const plugin = await getPlugin(fixture.workspace, "test-kit", options);
+      assert.deepEqual(plugin.settings.values, { greeting: "hey", mode: "fast", retries: 2 });
     }
 
     assert.equal(warn.mock.callCount(), 1);

@@ -28,7 +28,7 @@ import {
   salesSchemaOf,
 } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
-import { clearOldActivityValues, addNote, listActivity, undoActivity } from "./activity";
+import { addNote, clearOldActivityValues, listActivity, undoActivity } from "./activity";
 import { createRecords, deleteRecords, getRecord, updateRecords } from "../record/records";
 import { createView, deleteView, saveViewForEveryone } from "../view/views";
 import { reorderFields, updateField } from "../field/fields";

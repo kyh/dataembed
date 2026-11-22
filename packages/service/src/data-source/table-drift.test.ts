@@ -25,8 +25,8 @@ import { getObject, listObjects } from "../object/objects";
 import { aggregateRecords } from "../record/record-aggregate";
 import { importRecords } from "../record/record-import";
 import {
-  canonicalRecordIds,
   addRecordNote,
+  canonicalRecordIds,
   createRecords,
   deleteRecords,
   getRecord,

@@ -407,7 +407,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     assert.equal(byName.deleted, true);
   });
 
-  test("searches by label and records comments, newest first", async () => {
+  test("searches by label and records notes, newest first", async () => {
     const { results } = await searchRecords(fixture.workspace, {
       limit: 5,
       object: "companies",

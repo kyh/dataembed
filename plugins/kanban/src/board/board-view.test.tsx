@@ -36,15 +36,15 @@ const NAME = makeField({ slug: "name" });
 
 const columnKey = (value: string | null) => ["records", "list", value] satisfies QueryKey;
 
-const columnPages = (rows: CrmRecord[]) =>
+const columnPages = (records: CrmRecord[]) =>
   ({
     pageParams: [undefined],
     pages: [
       {
         nextCursor: null,
+        records,
         referenceLabels: {},
-        records: rows,
-        total: { count: rows.length, kind: "exact" },
+        total: { count: records.length, kind: "exact" },
       },
     ],
   }) satisfies ColumnPages;

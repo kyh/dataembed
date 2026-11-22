@@ -16,8 +16,8 @@ import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema"
 import { orpc } from "@/orpc/client";
 
 import {
-  listRows,
-  recordRow,
+  inOneRecord,
+  inRecordPages,
   storeRecords,
   usePendingValues,
   withPendingValues,
@@ -138,7 +138,7 @@ const open = async (t: TestContext, pages: CrmRecord[][], records: CrmRecord[] =
       refused: () => answered(() => answer.reject(new Error("refused"))),
       stored: (stored: CrmRecord[]) =>
         answered(() => {
-          storeRecords(queryClient, gridKey, listRows, stored);
+          storeRecords(queryClient, gridKey, inRecordPages, stored);
           answer.resolve(null);
         }),
     };
@@ -266,7 +266,7 @@ describe("a grid's pending saves", () => {
     await settled(() => queryClient.setQueryData(gridKey, pagesOf([[ada], [bob]])));
     assert.deepEqual(grid(), [[ada], [row("2", { ...bob.values, name: "Bob B" })]]);
     const unloaded = listOptions("b").queryKey;
-    storeRecords(queryClient, unloaded, listRows, [bob]);
+    storeRecords(queryClient, unloaded, inRecordPages, [bob]);
     assert.equal(queryClient.getQueryData(unloaded), undefined);
     await save.refused();
     assert.deepEqual(grid(), [[ada], [bob]]);
@@ -296,7 +296,7 @@ describe("a record page's pending saves", () => {
     const { queryKey } = recordOptions("1");
     queryClient.setQueryData(queryKey, { record: ada, referenceLabels: {} });
     const stored = row("1", { ...ada.values, name: "Ada (stored)" });
-    storeRecords(queryClient, queryKey, recordRow, [bob, stored]);
+    storeRecords(queryClient, queryKey, inOneRecord, [bob, stored]);
     assert.deepEqual(queryClient.getQueryData(queryKey)?.record, stored);
   });
 });

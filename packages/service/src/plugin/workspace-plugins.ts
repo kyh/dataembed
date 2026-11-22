@@ -7,8 +7,8 @@ import { promote, withMine } from "@repo/contract/layer/layers";
 import type {
   StoredPanel,
   WorkspacePluginDiagnostic,
-  WorkspacePluginSummary,
   WorkspacePluginReset,
+  WorkspacePluginSummary,
   WorkspacePluginVersion,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import {

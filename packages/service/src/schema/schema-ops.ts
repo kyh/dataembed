@@ -2,8 +2,8 @@ import type { FieldConfig } from "@repo/contract/field/field-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import { ACCESS_MODE_LABELS, canChangeSchema } from "@repo/contract/data-source/data-source-schema";
 import type {
-  NewColumn,
   ChangeSchemaInput,
+  NewColumn,
   SchemaTarget,
 } from "@repo/contract/schema/schema-change-schema";
 import { NEW_TABLE_COLUMNS } from "@repo/contract/schema/schema-change-schema";

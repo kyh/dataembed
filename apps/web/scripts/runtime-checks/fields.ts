@@ -207,13 +207,13 @@ const fieldWorkspace = async (run: Run, name: string) => {
     return field.id;
   };
 
-  const rowsIn = async (object: string) => {
-    const { records: rows } = await client.records.list({ object, workspace: slug });
+  const listRecords = async (object: string) => {
+    const { records } = await client.records.list({ object, workspace: slug });
 
-    return rows;
+    return records;
   };
 
-  return { addField, client, person, rowsIn, sample, slug };
+  return { addField, client, listRecords, person, sample, slug };
 };
 
 const isPartTyped = (input: Locator) =>
@@ -231,10 +231,10 @@ const UNFINISHED_DATE = "Close date: finish the date or clear it";
 export const partTypedDate: Check = {
   id: 20,
   run: async (run) => {
-    const { addField, client, person, rowsIn, slug } = await fieldWorkspace(run, "Dates");
+    const { addField, client, listRecords, person, slug } = await fieldWorkspace(run, "Dates");
     const closeDate = await addField("companies", "close_date date");
     const metAt = await addField("companies", "met_at timestamptz");
-    const [company] = await rowsIn("companies");
+    const [company] = await listRecords("companies");
     assert.ok(company, "the sample's companies");
     const recordId = company.id;
     await client.records.update({
@@ -337,7 +337,7 @@ export const partTypedDate: Check = {
 export const multiSelectWithRemovedOption: Check = {
   id: 21,
   run: async (run) => {
-    const { addField, client, person, rowsIn, sample, slug } = await fieldWorkspace(
+    const { addField, client, listRecords, person, sample, slug } = await fieldWorkspace(
       run,
       "Multi-select",
     );
@@ -349,7 +349,7 @@ export const multiSelectWithRemovedOption: Check = {
       object: "companies",
       workspace: slug,
     });
-    const [first, second, third] = await rowsIn("companies");
+    const [first, second, third] = await listRecords("companies");
     assert.ok(first && second && third, "the sample's first three companies");
     await sample(
       `UPDATE companies SET tags = CASE WHEN id = '${third.id}' THEN '{c}'::text[] ELSE '{a,c}'::text[] END WHERE id IN ('${first.id}', '${second.id}', '${third.id}')`,
@@ -405,7 +405,11 @@ export const multiSelectWithRemovedOption: Check = {
 export const relatedInViewersZone: Check = {
   id: 22,
   run: async (run) => {
-    const { addField, client, person, rowsIn, slug } = await fieldWorkspace(run, "Related zone");
+    const { addField, client, listRecords, person, slug } = await fieldWorkspace(
+      run,
+      "Related zone",
+    );
+
     const people = await client.objects.get({ object: "people", workspace: slug });
     const metOn = await addField("people", "met_on timestamptz");
     const company = people.fields.find((field) => field.slug === "company");
@@ -422,7 +426,7 @@ export const relatedInViewersZone: Check = {
       }
     }
 
-    const linked = await rowsIn("people");
+    const linked = await listRecords("people");
     const contact = linked.find((row) => row.values[company.id]);
     assert.ok(contact, "a person with a company");
     const companyId = z.string().parse(contact.values[company.id]);
@@ -548,7 +552,11 @@ export const connectedNumbers: Check = {
 export const exactNumbers: Check = {
   id: 23,
   run: async (run) => {
-    const { addField, client, person, rowsIn, sample, slug } = await fieldWorkspace(run, "Numbers");
+    const { addField, client, listRecords, person, sample, slug } = await fieldWorkspace(
+      run,
+      "Numbers",
+    );
+
     const shares = await addField("companies", "shares numeric");
     const units = await addField("companies", "units numeric");
     const rate = await addField("companies", "rate numeric");
@@ -565,7 +573,7 @@ export const exactNumbers: Check = {
 
     assert.equal(worthField.type, "currency", "the money column stays a currency");
     const worth = worthField.id;
-    const [company] = await rowsIn("companies");
+    const [company] = await listRecords("companies");
     assert.ok(company, "the sample's companies");
     const recordId = company.id;
     await client.records.update({

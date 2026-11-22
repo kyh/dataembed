@@ -20,7 +20,12 @@ import { toastUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-import { listRows, storeRecords, usePendingValues, withPendingValues } from "./optimistic-writes";
+import {
+  inRecordPages,
+  storeRecords,
+  usePendingValues,
+  withPendingValues,
+} from "./optimistic-writes";
 import { rowsStatusOf } from "./rows-status";
 import type { ActivityIds, UndoDirection, UndoStep } from "./undo-steps";
 import { undoSteps } from "./undo-steps";
@@ -170,8 +175,8 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
         return queryKey;
       },
       onSuccess: ({ records }, _input, startedOn) => {
-        storeRecords(queryClient, startedOn, listRows, records);
-        storeRecords(queryClient, queryKey, listRows, records);
+        storeRecords(queryClient, startedOn, inRecordPages, records);
+        storeRecords(queryClient, queryKey, inRecordPages, records);
       },
     }),
   );

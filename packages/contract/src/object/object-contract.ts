@@ -7,9 +7,9 @@ import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
 import {
   crmObjectSchema,
-  objectSummarySchema,
-  objectRefInput,
   objectDetailSchema,
+  objectRefInput,
+  objectSummarySchema,
   reorderObjectsInput,
   setObjectKeyInput,
   updateObjectInput,

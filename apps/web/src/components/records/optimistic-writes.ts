@@ -13,17 +13,20 @@ type Values = Readonly<Record<string, JsonValue>>;
 /** By record id, what the saves still pending show on it: a later save's value over an earlier's. */
 export type PendingValues = ReadonlyMap<string, Values>;
 
-/** How a read holds records: every row it shows, rewritten by `map`. */
-export type RowsIn<TData> = (data: TData, map: (row: CrmRecord) => CrmRecord) => TData;
+/** How a read holds records: every record it shows, rewritten by `map`. */
+export type RecordsIn<TData> = (data: TData, map: (record: CrmRecord) => CrmRecord) => TData;
 
-/** `records.list`, a page at a time: the grid's rows. */
-export const listRows: RowsIn<InfiniteData<RecordPage, string | undefined>> = (data, map) => ({
+/** `records.list`, a page at a time: the grid's records. */
+export const inRecordPages: RecordsIn<InfiniteData<RecordPage, string | undefined>> = (
+  data,
+  map,
+) => ({
   ...data,
   pages: data.pages.map((page) => ({ ...page, records: page.records.map(map) })),
 });
 
 /** `records.get`: the one record a record page or a peek shows. */
-export const recordRow: RowsIn<{ record: CrmRecord; referenceLabels: ReferenceLabels }> = (
+export const inOneRecord: RecordsIn<{ record: CrmRecord; referenceLabels: ReferenceLabels }> = (
   data,
   map,
 ) => ({ ...data, record: map(data.record) });
@@ -74,15 +77,15 @@ export const usePendingValues = ({ object, workspace }: SaveScope) => {
   return useMemo(() => pendingValuesOf(saves, { object, workspace }), [object, saves, workspace]);
 };
 
-/** The row as a person sees it: its read's values, under what pending saves show on it. */
-export const withPendingValues = (row: CrmRecord, pending: PendingValues) => {
-  const shown = pending.get(row.id);
+/** The record as a person sees it: its read's values, under what pending saves show on it. */
+export const withPendingValues = (record: CrmRecord, pending: PendingValues) => {
+  const shown = pending.get(record.id);
 
-  return shown === undefined ? row : { ...row, values: { ...row.values, ...shown } };
+  return shown === undefined ? record : { ...record, values: { ...record.values, ...shown } };
 };
 
 /**
- * Puts a save's stored records into a read that holds them, so a row keeps its new value between
+ * Puts a save's stored records into a read that holds them, so a record keeps its new value between
  * its save settling and the read landing again (a read in `meta.updated` is only marked stale,
  * and a save overlapping another reads nothing again until the last one settles). A record the
  * read doesn't hold, or a read not loaded, changes nothing.
@@ -90,11 +93,11 @@ export const withPendingValues = (row: CrmRecord, pending: PendingValues) => {
 export const storeRecords = <TData, TError>(
   queryClient: QueryClient,
   queryKey: DataTag<QueryKey, TData, TError>,
-  rowsIn: RowsIn<TData>,
+  recordsIn: RecordsIn<TData>,
   records: readonly CrmRecord[],
 ) => {
   const byId = new Map(records.map((record) => [record.id, record] as const));
   queryClient.setQueryData<TData>(queryKey, (data) =>
-    data === undefined ? data : rowsIn(data, (row) => byId.get(row.id) ?? row),
+    data === undefined ? data : recordsIn(data, (record) => byId.get(record.id) ?? record),
   );
 };

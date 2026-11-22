@@ -4,8 +4,8 @@ import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
 import { SCHEMA_READS } from "../object/object-contract";
 import {
-  schemaChangeResultSchema,
   changeSchemaInput,
+  schemaChangeResultSchema,
   schemaPreviewSchema,
 } from "./schema-change-schema";
 

@@ -7,8 +7,8 @@ import { jsonObjectSchema } from "../value/value-schema";
 import {
   bundledPluginSummarySchema,
   pluginDetailSchema,
-  pluginSummarySchema,
   pluginRefInput,
+  pluginSummarySchema,
   setPluginEnabledInput,
   updatePluginSettingsInput,
 } from "./plugin-schema";

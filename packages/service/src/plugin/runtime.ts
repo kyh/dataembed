@@ -18,7 +18,7 @@ import { resolveActionTarget } from "./action-target";
 import { pluginRefusal, pluginStatusOf } from "./availability";
 import type { InstallationState } from "./installation-store";
 import { loadInstallation, loadInstallations, updateInstallation } from "./installation-store";
-import { toActionInfo, toPluginInfo } from "./plugin-info";
+import { toActionInfo, toPluginSummary } from "./plugin-summary";
 import { pluginFailureMessage, toPluginClientError } from "./plugin-errors";
 import { applySettingsUpdate, effectiveSettings } from "./plugin-settings";
 import type { LoadedPlugin, PluginRegistry, RegistryOptions } from "./registry";
@@ -62,11 +62,11 @@ export const listPlugins = async (workspace: WorkspaceContext, options: Registry
   const installationOf = await loadInstallations(workspace.workspaceId);
 
   return [...registry.plugins.values()].map((plugin) =>
-    toPluginInfo({ installation: installationOf(plugin.manifest.id), plugin, registry }),
+    toPluginSummary({ installation: installationOf(plugin.manifest.id), plugin, registry }),
   );
 };
 
-export const getPluginInfo = async (
+export const getPlugin = async (
   workspace: WorkspaceContext,
   pluginId: string,
   options: RegistryOptions = {},
@@ -75,7 +75,7 @@ export const getPluginInfo = async (
   const plugin = requirePlugin(registry, pluginId);
   const installation = await loadInstallation(workspace.workspaceId, pluginId);
 
-  return toPluginInfo({ installation, plugin, registry });
+  return toPluginSummary({ installation, plugin, registry });
 };
 
 const offeredActions = (plugin: LoadedPlugin, on: ActionPlace | null) =>
@@ -185,7 +185,7 @@ export const setPluginEnabled = async (
     (state) => ({ ...state, enabled: input.enabled }),
   );
 
-  return toPluginInfo({ installation, plugin, registry });
+  return toPluginSummary({ installation, plugin, registry });
 };
 
 export const updatePluginSettings = async (
@@ -202,7 +202,7 @@ export const updatePluginSettings = async (
     settings: applySettingsUpdate(manifest, state.settings, input.settings),
   }));
 
-  return toPluginInfo({ installation, plugin, registry });
+  return toPluginSummary({ installation, plugin, registry });
 };
 
 /** A failing contribution is skipped. */

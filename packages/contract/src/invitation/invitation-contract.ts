@@ -7,9 +7,9 @@ import { TEAM_READS } from "../workspace/workspace-contract";
 import { memberRefInput } from "../member/member-schema";
 import { workspaceSchema } from "../workspace/workspace-schema";
 import {
+  createInvitationInput,
   invitationDetailSchema,
   invitationRefInput,
-  createInvitationInput,
   pendingInvitationsSchema,
   sentInvitationSchema,
 } from "./invitation-schema";

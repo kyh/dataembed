@@ -1,7 +1,7 @@
 import { isWorkspacePluginId } from "@repo/contract/plugin/workspace-plugin-schema";
 
 import { os, requireWorkspace } from "../orpc";
-import { getPluginInfo, listPlugins, setPluginEnabled, updatePluginSettings } from "./runtime";
+import { getPlugin, listPlugins, setPluginEnabled, updatePluginSettings } from "./runtime";
 import {
   createWorkspacePlugin,
   deleteWorkspacePlugin,
@@ -25,7 +25,7 @@ export const pluginRouter = {
   get: plugins.get.handler(async ({ context, input }) => ({
     plugin: isWorkspacePluginId(input.pluginId)
       ? await getWorkspacePlugin(context.workspace, input.pluginId)
-      : await getPluginInfo(context.workspace, input.pluginId),
+      : await getPlugin(context.workspace, input.pluginId),
   })),
   list: plugins.list.handler(async ({ context }) => {
     const [bundled, workspace] = await Promise.all([

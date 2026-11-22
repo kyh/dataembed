@@ -148,7 +148,7 @@ describe("a mutation's invalidations", () => {
   test("a write stays pending until the reads it invalidates were read again", async () => {
     const queryClient = createQueryClient();
 
-    const schema = await showRead(
+    const detail = await showRead(
       queryClient,
       orpc.objects.get.queryKey({ input: { object: "deals", workspace } }),
       true,
@@ -165,10 +165,10 @@ describe("a mutation's invalidations", () => {
     await settle();
     assert.equal(queryClient.isMutating(), 1, "pending: the new order isn't read yet");
 
-    await schema.release();
+    await detail.release();
     await saved;
     assert.equal(queryClient.isMutating(), 0);
-    assert.equal(schema.fetches(), 1);
+    assert.equal(detail.fetches(), 1);
   });
 
   test("a grid's cell edit reads records again, but not the rows it wrote", async () => {
@@ -229,7 +229,7 @@ describe("a mutation's invalidations", () => {
   test("a failed write settles without waiting for those reads, so its pending value goes at once", async () => {
     const queryClient = createQueryClient();
 
-    const schema = await showRead(
+    const detail = await showRead(
       queryClient,
       orpc.objects.get.queryKey({ input: { object: "deals", workspace } }),
       true,
@@ -248,9 +248,9 @@ describe("a mutation's invalidations", () => {
     await settle();
     assert.equal(queryClient.isMutating(), 0, "settled while its read is still out");
 
-    await schema.release();
+    await detail.release();
     await refused;
-    assert.equal(schema.fetches(), 1, "and that read still lands");
+    assert.equal(detail.fetches(), 1, "and that read still lands");
   });
 
   test("leaving the workspace reads nothing of it again, unless it was refused", async () => {

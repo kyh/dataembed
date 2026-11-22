@@ -4,9 +4,9 @@ import { z } from "zod";
 import { access } from "../access";
 import { publicBase, sessionBase } from "../base";
 import {
+  joinWaitlistInput,
   OPERATOR_PATH,
   waitlistApprovedSchema,
-  joinWaitlistInput,
   waitlistEntriesSchema,
 } from "./waitlist-schema";
 

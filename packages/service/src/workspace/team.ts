@@ -8,9 +8,9 @@ import {
 } from "@repo/contract/workspace/display-name";
 import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 import type {
+  CreateInvitationInput,
   InvitationDetail,
   InvitedRole,
-  CreateInvitationInput,
   PendingInvitation,
   PendingInvitations,
   SentInvitation,

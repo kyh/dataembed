@@ -35,13 +35,13 @@ export const csvImport: Check = {
     assert.ok(domain, "companies have a domain");
 
     const companiesNamed = async (search: string) => {
-      const { records: rows } = await client.records.list({
+      const { records } = await client.records.list({
         object: "companies",
         search,
         workspace: slug,
       });
 
-      return rows;
+      return records;
     };
 
     const globexDomain = async () => {

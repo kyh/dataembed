@@ -388,8 +388,8 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
     test("an enum column's select groups a connected object's records", async () => {
       const temperature = fieldOf(deals, "temperature");
       assert.equal(temperature.type, "select");
-      const { records: rows } = await listRecords(workspace(), { object: "deals" });
-      const [first, second] = rows;
+      const { records } = await listRecords(workspace(), { object: "deals" });
+      const [first, second] = records;
       assert.ok(first && second);
       await updateRecords(workspace(), {
         object: "deals",
@@ -408,16 +408,16 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
 
       const hot = await column("hot");
       assert.deepEqual(
-        hot.records.map((row) => row.id),
+        hot.records.map((record) => record.id),
         [first.id],
       );
       assert.equal(hot.total?.count, 1);
       const none = await column(null);
       assert.deepEqual(
-        none.records.map((row) => row.id),
-        rows.slice(2).map((row) => row.id),
+        none.records.map((record) => record.id),
+        records.slice(2).map((record) => record.id),
       );
-      assert.equal(none.total?.count, rows.length - 2);
+      assert.equal(none.total?.count, records.length - 2);
     });
   });
 

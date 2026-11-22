@@ -222,7 +222,7 @@ const recordPageSchema = z.object({ records: z.array(crmRecordSchema) });
 interface BoundRecords {
   fields: readonly Field[];
   object: CrmObject;
-  rows: readonly CrmRecord[];
+  records: readonly CrmRecord[];
 }
 
 const useBoundRecords = (key: string) => {
@@ -237,31 +237,31 @@ const useBoundRecords = (key: string) => {
     const page = recordPageSchema.safeParse(answer);
 
     return page.success
-      ? { data: { fields, object: crmObject, rows: page.data.records }, kind: "ready" }
+      ? { data: { fields, object: crmObject, records: page.data.records }, kind: "ready" }
       : unreadable(`${key} isn't a page of records`);
   }) satisfies ReadState<BoundRecords>;
 };
 
 const RecordList = ({ node }: { node: UiNodeOf<"recordList"> }) => {
   const host = useHost();
-  const records = useBoundRecords(node.data);
+  const read = useBoundRecords(node.data);
 
-  if (records.kind !== "ready") {
-    return <ReadFallback read={records} loading={<Skeleton className="h-16 w-full" />} />;
+  if (read.kind !== "ready") {
+    return <ReadFallback read={read} loading={<Skeleton className="h-16 w-full" />} />;
   }
 
-  const { fields, object, rows } = records.data;
+  const { fields, object, records } = read.data;
 
-  if (rows.length === 0) {
+  if (records.length === 0) {
     return <Notice>{node.empty ?? `No ${object.labelPlural.toLowerCase()}`}</Notice>;
   }
 
   return (
     <ul className="flex flex-col gap-1 text-sm">
-      {rows.map((row) => (
-        <li key={row.id}>
-          <RecordLink object={object} recordId={row.id} className="hover:underline">
-            {recordTitle(object, fields, row.values, host.fields.format)}
+      {records.map((record) => (
+        <li key={record.id}>
+          <RecordLink object={object} recordId={record.id} className="hover:underline">
+            {recordTitle(object, fields, record.values, host.fields.format)}
           </RecordLink>
         </li>
       ))}
@@ -271,15 +271,15 @@ const RecordList = ({ node }: { node: UiNodeOf<"recordList"> }) => {
 
 const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
   const host = useHost();
-  const records = useBoundRecords(node.data);
+  const read = useBoundRecords(node.data);
 
-  if (records.kind !== "ready") {
-    return <ReadFallback read={records} loading={<Skeleton className="h-16 w-full" />} />;
+  if (read.kind !== "ready") {
+    return <ReadFallback read={read} loading={<Skeleton className="h-16 w-full" />} />;
   }
 
-  const { fields, object, rows } = records.data;
+  const { fields, object, records } = read.data;
 
-  if (rows.length === 0) {
+  if (records.length === 0) {
     return <Notice>{node.empty ?? `No ${object.labelPlural.toLowerCase()}`}</Notice>;
   }
 
@@ -299,16 +299,16 @@ const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={row.id} className="border-t">
+          {records.map((record) => (
+            <tr key={record.id} className="border-t">
               <td className="px-3 py-2">
-                <RecordLink object={object} recordId={row.id} className="hover:underline">
-                  {recordTitle(object, fields, row.values, host.fields.format)}
+                <RecordLink object={object} recordId={record.id} className="hover:underline">
+                  {recordTitle(object, fields, record.values, host.fields.format)}
                 </RecordLink>
               </td>
               {columns.map((field) => (
                 <td key={field.id} className="px-3 py-2">
-                  {host.fields.format(field, row.values[field.id])}
+                  {host.fields.format(field, record.values[field.id])}
                 </td>
               ))}
             </tr>

@@ -33,8 +33,8 @@ const ALL: ObjectViewQuery = {
 const rpcBody = z.object({ json: z.unknown() });
 const listInput = z.object({ search: z.string() });
 
-const pageOf = (rows: CrmRecord[]) =>
-  ({ nextCursor: null, referenceLabels: {}, records: rows, total: null }) satisfies RecordPage;
+const pageOf = (records: CrmRecord[]) =>
+  ({ nextCursor: null, records, referenceLabels: {}, total: null }) satisfies RecordPage;
 
 const serve = (t: TestContext) => {
   const saves: PromiseWithResolvers<Response>[] = [];

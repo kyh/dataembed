@@ -78,13 +78,13 @@ const contributionsOf = (plugin: LoadedPlugin, registry: PluginRegistry) => {
   ];
 };
 
-export interface PluginInfoSource {
+export interface PluginSummarySource {
   installation: InstallationState;
   plugin: LoadedPlugin;
   registry: PluginRegistry;
 }
 
-export const toPluginInfo = ({ installation, plugin, registry }: PluginInfoSource) => {
+export const toPluginSummary = ({ installation, plugin, registry }: PluginSummarySource) => {
   const { manifest } = plugin;
 
   return {
