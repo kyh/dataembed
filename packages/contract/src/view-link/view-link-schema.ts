@@ -7,12 +7,11 @@ export const MIN_VIEW_LINK_ROWS = 100;
 export const MAX_VIEW_LINK_ROWS = 10_000;
 export const DEFAULT_VIEW_LINK_ROWS = 1000;
 
-/** Days a link stays open; null: until it's revoked. */
-export const VIEW_LINK_EXPIRIES = [1, 7, 30] as const;
+const VIEW_LINK_EXPIRIES = [1, 7, 30] as const;
 
 export const MIN_VIEW_LINK_PASSWORD = 8;
 
-export const viewLinkPasswordSchema = z
+const viewLinkPasswordSchema = z
   .string()
   .min(MIN_VIEW_LINK_PASSWORD)
   .max(128)

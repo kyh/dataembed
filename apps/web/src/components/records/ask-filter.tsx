@@ -90,7 +90,8 @@ export const AskFilter = ({ flush, objectId, viewId }: AskFilterProps) => {
         </p>
       ) : (
         <p className="text-xs text-muted-foreground">
-          Replaces the filters and sort, for you. AI reads the fields, not the records.
+          Replaces the filters, and the sort if you ask for an order, for you. AI reads the fields,
+          not the records.
         </p>
       )}
     </form>

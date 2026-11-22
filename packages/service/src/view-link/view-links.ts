@@ -416,7 +416,7 @@ const shownColumns = (config: ViewConfig, attributes: readonly AttributeRow[]) =
   ];
 };
 
-export interface SharedField {
+interface SharedField {
   id: string;
   label: string;
   type: string;

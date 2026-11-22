@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const MAX_SQL_CONDITION_LENGTH = 2000;
+const MAX_SQL_CONDITION_LENGTH = 2000;
 
 /** Served once in `workspace.describe`, so the tools that take a filter needn't repeat it. */
 export const SQL_CONDITION_HELP =

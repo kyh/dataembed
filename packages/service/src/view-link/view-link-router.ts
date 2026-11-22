@@ -1,5 +1,3 @@
-import { ORPCError } from "@orpc/server";
-
 import { clientAddressOf } from "../auth/auth";
 import { allowAnyone, os, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeClientRateLimit } from "../rate-limit";
@@ -19,12 +17,6 @@ export const viewLinksRouter = {
       clientAddressOf(context.headers) ?? UNKNOWN_ADDRESS,
     );
 
-    const proof = await unlockViewLink(input);
-
-    if (proof === null) {
-      throw new ORPCError("UNAUTHORIZED", { message: "That password isn't right." });
-    }
-
-    return { proof };
+    return { proof: await unlockViewLink(input) };
   }),
 };

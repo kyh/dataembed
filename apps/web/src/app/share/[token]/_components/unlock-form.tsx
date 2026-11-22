@@ -24,6 +24,10 @@ export const UnlockForm = ({ cookieName, name, token }: UnlockFormProps) => {
     orpc.viewLinks.unlock.mutationOptions({
       meta: { errorToast: false },
       onSuccess: ({ proof }) => {
+        if (proof === null) {
+          return;
+        }
+
         const secure = globalThis.location.protocol === "https:" ? "; Secure" : "";
         // oxlint-disable-next-line unicorn/no-document-cookie -- the proof is read by the page's server render, which only a cookie reaches; it is scoped to this link's path
         document.cookie = `${cookieName}=${proof}; Path=${globalThis.location.pathname}; Max-Age=${PROOF_DAYS * 86_400}; SameSite=Strict${secure}`;
@@ -63,8 +67,11 @@ export const UnlockForm = ({ cookieName, name, token }: UnlockFormProps) => {
           )}
         </form.AppField>
         {unlock.error ? <FieldError>{unlock.error.message}</FieldError> : null}
+        {unlock.data?.proof === null ? (
+          <FieldError>That password isn&apos;t right.</FieldError>
+        ) : null}
       </FieldGroup>
-      <Button type="submit" loading={unlock.isPending || unlock.isSuccess}>
+      <Button type="submit" loading={unlock.isPending || Boolean(unlock.data?.proof)}>
         Open
       </Button>
     </form>

@@ -56,7 +56,7 @@ export const filterSketch = (attributes: readonly AttributeRow[]) =>
     ];
   });
 
-export const filterPrompt = (
+const filterPrompt = (
   object: Pick<ObjectRow, "labelPlural" | "slug">,
   fields: ReturnType<typeof filterSketch>,
   request: string,
@@ -156,7 +156,8 @@ const requireReply = (settled: Settled) => {
 /**
  * One turn of a `filter` session, which has no tools and reads only the fields' sketch: its spend
  * is metered like any session's (`ai_spend`), and its answer replaces the view's filter and sort
- * for the asker alone, as `views.update` would, with Undo. AI that is off (no gateway, or the
+ * (the sort only when it gives one) for the asker alone, as `views.update` would, with Undo. AI
+ * that is off (no gateway, or the
  * copilot plugin off) refuses it before anything is spent.
  */
 export const askFilter = async (
@@ -195,9 +196,10 @@ export const askFilter = async (
   }
 
   const { conditions, join, sorts } = parsed.answer;
+  const filter = { conditions, join };
 
   return await updateView(workspace, {
-    config: { filter: { conditions, join }, sorts },
+    config: sorts.length === 0 ? { filter } : { filter, sorts },
     object: input.object,
     view: input.view,
   });

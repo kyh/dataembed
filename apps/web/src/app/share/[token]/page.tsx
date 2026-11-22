@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { cookies, headers } from "next/headers";
+import { connection } from "next/server";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { formatCount, pluralNoun } from "@repo/contract/text";
@@ -72,7 +73,7 @@ const SharedTable = ({ shown }: { shown: Extract<SharedView, { kind: "open" }> }
 
 const Shared = async ({ params }: Pick<PageProps<"/share/[token]">, "params">) => {
   const { token } = await params;
-  const [cookieStore, requestHeaders] = await Promise.all([cookies(), headers()]);
+  const [cookieStore, requestHeaders] = await Promise.all([cookies(), headers(), connection()]);
   const cookieName = viewLinkCookieName(token);
 
   const shown = await readViewLink({

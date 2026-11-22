@@ -20,7 +20,7 @@ export const viewContract = {
     .meta(
       openapi({
         description:
-          "Turns a description of the records wanted into the view's filter and sort, for the person alone (Just me), with Undo: one model call that reads the object's fields, never its records. Counted in the workspace's AI use.",
+          "Turns a description of the records wanted into the view's filter (and its sort, when an order is asked for), for the person alone (Just me), with Undo: one model call that reads the object's fields, never its records. Counted in the workspace's AI use.",
         summary: "Ask AI for a view's filter",
       }),
       access({
