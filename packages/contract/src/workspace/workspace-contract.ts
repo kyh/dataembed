@@ -15,7 +15,7 @@ import {
 
 const SIDEBAR_MENU = "People do it from the sidebar's workspace menu.";
 
-export const TEAM_READS = [
+export const MEMBERSHIP_READS = [
   "workspaces.get",
   "members.list",
   "invitations.list",
@@ -51,7 +51,7 @@ export const workspaceContract = {
       access({
         callers: "agents",
         destructive: true,
-        invalidates: TEAM_READS,
+        invalidates: MEMBERSHIP_READS,
         irreversible: true,
         kind: "write",
         leavesWorkspace: true,
@@ -95,7 +95,7 @@ export const workspaceContract = {
       access({
         callers: "agents",
         destructive: true,
-        invalidates: TEAM_READS,
+        invalidates: MEMBERSHIP_READS,
         irreversible: true,
         kind: "write",
         leavesWorkspace: true,
@@ -128,7 +128,7 @@ export const workspaceContract = {
       access({
         callers: "agents",
         idempotent: true,
-        invalidates: TEAM_READS,
+        invalidates: MEMBERSHIP_READS,
         irreversible: true,
         kind: "write",
         scope: "admin",

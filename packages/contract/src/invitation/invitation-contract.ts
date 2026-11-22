@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { access } from "../access";
 import { sessionBase, workspaceBase } from "../base";
-import { TEAM_READS } from "../workspace/workspace-contract";
+import { MEMBERSHIP_READS } from "../workspace/workspace-contract";
 import { memberRefInput } from "../member/member-schema";
 import { workspaceSchema } from "../workspace/workspace-schema";
 import {
@@ -43,7 +43,7 @@ export const invitationContract = {
       }),
       access({
         callers: "agents",
-        invalidates: TEAM_READS,
+        invalidates: MEMBERSHIP_READS,
         irreversible: true,
         kind: "write",
         openWorld: true,
@@ -115,7 +115,7 @@ export const invitationContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
-        invalidates: TEAM_READS,
+        invalidates: MEMBERSHIP_READS,
         irreversible: true,
         kind: "write",
         scope: "admin",

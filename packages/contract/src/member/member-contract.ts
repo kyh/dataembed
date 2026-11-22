@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
-import { TEAM_READS } from "../workspace/workspace-contract";
+import { MEMBERSHIP_READS } from "../workspace/workspace-contract";
 import {
   memberRefInput,
   setMemberRoleInput,
@@ -34,7 +34,7 @@ export const memberContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
-        invalidates: [...TEAM_READS, "apiKeys", "connectedApps"],
+        invalidates: [...MEMBERSHIP_READS, "apiKeys", "connectedApps"],
         irreversible: true,
         kind: "write",
         scope: "admin",
@@ -54,7 +54,7 @@ export const memberContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
-        invalidates: TEAM_READS,
+        invalidates: MEMBERSHIP_READS,
         irreversible: true,
         kind: "write",
         scope: "admin",
