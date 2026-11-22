@@ -199,7 +199,7 @@ impl FrameOrder {
     }
 }
 
-/// Why the bridge won't connect to `address`, or none when it will: loopback (sdm's listeners),
+/// Why the bridge won't connect to `address`, or none when it will: loopback (a tunnel's local port),
 /// private ranges, Tailscale's `100.64.0.0/10` and `fd7a:115c:a1e0::/48`, and public addresses pass;
 /// link-local (a cloud machine's metadata service), multicast, broadcast, unspecified and reserved
 /// ranges never do. An IPv4-mapped IPv6 address is judged as its IPv4 address.

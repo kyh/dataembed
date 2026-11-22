@@ -38,6 +38,7 @@ import { BridgeStatusLine } from "./bridge-state";
 import { ThisMacSection } from "./this-mac-section";
 
 const WATCHING_MS = 15_000;
+const WAITING_MS = 2000;
 const DEFAULT_ORIGIN = "https://www.dataembed.com";
 const KEY_PATTERN = /^[\da-f]{64}$/u;
 
@@ -46,7 +47,10 @@ const useBridges = () => {
 
   return useQuery({
     ...orpc.bridges.list.queryOptions({ input: { workspace } }),
-    refetchInterval: WATCHING_MS,
+    refetchInterval: (query) =>
+      query.state.data?.bridges.some(({ status }) => status.state === "pairing")
+        ? WAITING_MS
+        : WATCHING_MS,
   });
 };
 

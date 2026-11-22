@@ -10,6 +10,7 @@ import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
 
 import { savePasswordInput } from "@repo/contract/data-source/data-source-schema";
+import type { ReadFailure } from "@repo/contract/failure";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { contractRule } from "@/components/forms/contract-rule";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -86,3 +87,9 @@ export const GivePasswordButton = ({ dataSource }: { dataSource: string }) => {
     </>
   );
 };
+
+/** A failed read's way past a computer's ask for its password, for a grid's `failureAction`. */
+export const passwordAction = (read: ReadFailure) =>
+  read.failure.kind === "needs_password" ? (
+    <GivePasswordButton dataSource={read.failure.dataSource} />
+  ) : null;

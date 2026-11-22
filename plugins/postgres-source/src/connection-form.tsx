@@ -236,6 +236,14 @@ const ConnectionFields = withForm({
   render: ({ bridges, disabled, form, opened, secretsSet }) => {
     const textProps = { autoComplete: "off", disabled, spellCheck: false };
 
+    const pickOnlyComputer = (where: ConnectionRoute) => {
+      const [only] = bridges;
+
+      if (where === "bridge" && form.state.values.bridge === "" && bridges.length === 1 && only) {
+        form.setFieldValue("bridge", only.id);
+      }
+    };
+
     const route = (host: string) => {
       if (form.getFieldMeta("route")?.isTouched === true) {
         return;
@@ -243,11 +251,7 @@ const ConnectionFields = withForm({
 
       const where = routeOfHost(host);
       form.setFieldValue("route", where, { dontUpdateMeta: true });
-      const [only] = bridges;
-
-      if (where === "bridge" && form.state.values.bridge === "" && bridges.length === 1 && only) {
-        form.setFieldValue("bridge", only.id);
-      }
+      pickOnlyComputer(where);
     };
 
     const fill = (values: ConnectionFill) => {
@@ -277,7 +281,10 @@ const ConnectionFields = withForm({
               choices={ROUTES}
               value={field.state.value}
               disabled={disabled}
-              onChange={field.handleChange}
+              onChange={(where) => {
+                field.handleChange(where);
+                pickOnlyComputer(where);
+              }}
             />
           )}
         </form.Field>

@@ -53,7 +53,7 @@ export const bridgeContract = {
       openapi({
         description:
           "Pairs a bridge again (after a revoke, an expired code, a new computer): key from the link `pnpm bridge` opened there, else a one-use code for the Mac app. Its current credential stops at once; its data sources reconnect once it is paired.",
-        summary: "Pair a bridge again",
+        summary: "Pair a computer again",
       }),
       access({
         callers: "agents",
