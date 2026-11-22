@@ -33,17 +33,32 @@ the owner: say so before you do.
   postgres.js spoke the wire protocol through the relay; a read-only one ends by closing, with
   nothing to wait for, and a write waits for its COMMIT, a lost one reported as lost. The
   record service, the console, counts, structure and sync run unchanged above `runTransaction`'s
-  driver (`postgres/transaction.ts`). The password of a local source lives only on its computer
-  (the Keychain, the CLI's 0600 file or `.pgpass`): the server stores none for it, so it can't
-  sign in, which is why writes run there too. The bridge connects only to the host and port its
-  pairing names, resolved and checked there (where localhost, private ranges and Tailscale's are
-  what it is for), and a read-only source's connection there refuses writes whatever a
-  transaction says. Every call names its protocol (`x-dataembed-bridge-protocol`): an older
-  bridge gets a 426 saying to update it, and its sources say so, never a hang. Our database is
-  the relay because a Vercel function can't hold a connection to a desktop: polls stream frames
-  woken by LISTEN/NOTIFY, posts answer them. A bridge acts for the member who paired it while
-  they stand; making, pairing and revoking one are owners' and admins' (the Mac app's one click
-  is an admin's, in their own session), and agents' asks wait for an approval, as for API keys.
+  driver (`postgres/transaction.ts`). A read-only source's connection there refuses writes
+  whatever a transaction says. Every call names its protocol (`x-dataembed-bridge-protocol`): an
+  older bridge gets a 426 saying to update it, and its sources say so, never a hang. Our database
+  is the relay because a Vercel function can't hold a connection to a desktop: polls stream frames
+  woken by LISTEN/NOTIFY, posts answer them.
+- **A bridge is a computer, not a target; pairing it is the approval.** One bridge serves every
+  local source routed to it, each by the host, port, database and user its `begin` names: any URL
+  that computer reaches (localhost, a private or VPN address, a Tailscale name, a tunnel's local
+  port), with nothing built for any one tool. The computer resolves the host and refuses
+  link-local (a cloud machine's metadata service), multicast, broadcast, unspecified and reserved
+  addresses, for every address a name resolves to; anything else it reaches is what it is for.
+  So pairing is the consent: the person at the computer runs `pnpm bridge` (or clicks Use this Mac
+  in the Mac app, in their own session) and an owner or admin confirms the code it shows; from
+  then on the workspace's admins may route any database that computer reaches through it, as Tamery
+  runs any saved connection. A computer asks with the hash of a secret it keeps, so the link it
+  opens claims nothing; the code is that hash's, for a person to compare with the terminal. A
+  bridge acts for the member who paired it while they stand; pairing and revoking are owners' and
+  admins', and agents' asks wait for an approval, as for API keys.
+- **A local source's password is kept on its computer, asked for when the database wants one.**
+  The server stores none (`secrets` stay null), so it can't sign in, which is why writes run there
+  too. The bridge signs in with the password it keeps for that login (the Keychain in the Mac app,
+  the CLI's 0600 file), else `.pgpass`, else none; when the database asks for one it lacks, the
+  tunnel closes `NEEDS_SECRETS` and any browser asks the person for it. What they type (there, or
+  in the connect form's password, optional for a local host) crosses our server once, on its way
+  to that bridge over the relay, a frame deleted by the read that takes it, and is kept only
+  there.
 - **Activity is best effort, after COMMIT.** Our database can't join the source's transaction, and
   a write the source committed must never report failure; config writes log in their own.
 - **Undo writes `before` back, guarded by `after`**, and never undoes record creates or deletes,
@@ -133,8 +148,8 @@ the owner: say so before you do.
 - **The Mac app acts as the person's session**: it signs in like a browser, the better-auth
   cookie in its own WebKit store. To the server it is a tab, so its pages need no credential kind,
   scope or approval rule of their own. Its bridge is the exception, and only a bridge: a bridge
-  credential, as `pnpm bridge` holds, which runs statements on what its pairing names and
-  nothing else.
+  credential, as `pnpm bridge` holds, which runs the statements of the local sources routed to it
+  and nothing else.
 - **The URLs a shipped Mac app calls never change**: the origin `https://www.dataembed.com`, the
   page it opens on `/workspaces`, the feed `/desktop/latest.json` and the download `/download/mac`. A build calls them for as long as
   it is installed, and a copy that loses its feed never updates again.
@@ -164,9 +179,9 @@ the owner: say so before you do.
   key to a table left out is skipped and named.
 - **Data sources need verified TLS in production** (`disable` is for development): credentials and
   rows cross the internet. A local source may turn it off: the bridge's computer connects to its
-  database on a network it reaches (StrongDM's and Tailscale's encrypt their own; sdm's local
-  listeners speak no TLS), and what crosses the internet is the bridge's HTTPS and our database's
-  TLS. With `verify-full`, the bridge checks the certificate itself, against the source's CA.
+  database on a network it reaches (a VPN or tunnel encrypts its own hop; a local listener often
+  speaks no TLS), and what crosses the internet is the bridge's HTTPS and our database's TLS.
+  With `verify-full`, the bridge checks the certificate itself, against the source's CA.
 - **Customer SQL reads by default and writes on purpose.** `sql.query` runs one statement in a
   `READ ONLY` transaction that always rolls back, with no check of ours first (what Postgres
   refuses is its error), so any member with read scope may run it. `sql.execute` runs a script in

@@ -11,6 +11,7 @@ import type {
 import {
   encodeMessage,
   messageReader,
+  NEEDS_SECRETS,
   serverMessageSchema,
 } from "@repo/contract/bridge/bridge-protocol";
 import postgres from "postgres";
@@ -18,13 +19,11 @@ import postgres from "postgres";
 import type { Connection } from "./database";
 import { closeReasonOf, connectTo, EXTENDED, serverErrorOf } from "./database";
 import { resolveTarget } from "./host-check";
+import type { PasswordVault } from "./passwords";
 
 const IDLE_TUNNEL_MS = 10 * 60_000;
 const IDLE_CONNECTION_MS = 60_000;
 const CURSOR_BATCH = 100;
-
-/** Where this computer finds a login's password: saved here, else `.pgpass`; null when nowhere. */
-export type PasswordLookup = (login: BridgedLogin) => Promise<string | null>;
 
 /** What a copy job is handed: it runs on its own and reports to the server as it goes. */
 type CopyRunner = (job: CopyJob) => Promise<"accepted" | Error>;
@@ -32,10 +31,9 @@ type CopyRunner = (job: CopyJob) => Promise<"accepted" | Error>;
 export interface SessionsOptions {
   copy: CopyRunner;
   log: (line: string) => void;
-  passwordFor: PasswordLookup;
+  passwords: PasswordVault;
   /** Posts frames to the server, in order. */
   post: (frames: readonly Frame[]) => Promise<void>;
-  target: { host: string; port: number };
 }
 
 interface Pooled {
@@ -190,11 +188,12 @@ const execute = async (sql: Connection, statement: BridgeStatement, track: Track
 
 /**
  * Every tunnel the server opens through one pairing: each a transaction on a connection to the
- * pairing's target and nowhere else, whatever a message says. A connection goes back to a small
+ * host and port its `begin` names, resolved here and refused when any address it resolves to is
+ * link-local, multicast, broadcast, unspecified or reserved. A connection goes back to a small
  * pool once its tunnel closes, rolled back and reset, and closes after a minute unused.
  */
 export const createSessions = (options: SessionsOptions) => {
-  const { log, target } = options;
+  const { log } = options;
   const tunnels = new Map<string, Tunnel>();
   const idle = new Map<string, { since: number; pooled: Pooled }[]>();
   let posting = Promise.resolve();
@@ -267,14 +266,14 @@ export const createSessions = (options: SessionsOptions) => {
       return kept.pooled;
     }
 
-    const address = await resolveTarget(target.host);
-    const password = await options.passwordFor(login);
+    const address = await resolveTarget(login.host);
+    const password = await options.passwords.lookup(login);
 
     return {
       hadPassword: password !== null,
       key,
       login,
-      sql: connectTo({ ...target, address }, login, password, readOnly),
+      sql: connectTo(address, login, password, readOnly),
     } satisfies Pooled;
   };
 
@@ -289,7 +288,7 @@ export const createSessions = (options: SessionsOptions) => {
     if (
       error instanceof postgres.PostgresError &&
       reason.code !== "AUTH" &&
-      reason.code !== "NO_PASSWORD"
+      reason.code !== NEEDS_SECRETS
     ) {
       reply(tunnel, { error: serverErrorOf(error), results: [], type: "failed" });
       close(tunnel, null);
@@ -315,7 +314,7 @@ export const createSessions = (options: SessionsOptions) => {
         `BEGIN ${message.mode === "read_only" ? "READ ONLY" : "READ WRITE"} ISOLATION LEVEL READ COMMITTED`,
       );
       log(
-        `opened ${short(tunnel.id)}: ${message.mode === "read_only" ? "reads" : "writes"} on ${message.login.database} as ${message.login.user}`,
+        `opened ${short(tunnel.id)}: ${message.mode === "read_only" ? "reads" : "writes"} on ${message.login.database} at ${message.login.host}:${message.login.port} as ${message.login.user}`,
       );
     } catch (error) {
       const pooled = tunnel.connection;
@@ -402,6 +401,24 @@ export const createSessions = (options: SessionsOptions) => {
     }
   };
 
+  const keep = async (tunnel: Tunnel, message: Extract<ServerMessage, { type: "password" }>) => {
+    const { login } = message;
+
+    try {
+      await options.passwords.keep(login, message.password);
+      reply(tunnel, { type: "accepted" });
+      log(
+        `kept the password for ${login.user} on ${login.database} at ${login.host}:${login.port}`,
+      );
+    } catch (error) {
+      reply(tunnel, {
+        error: { code: "XX000", message: error instanceof Error ? error.message : String(error) },
+        results: [],
+        type: "failed",
+      });
+    }
+  };
+
   const handle = async (tunnel: Tunnel, message: ServerMessage) => {
     switch (message.type) {
       case "begin": {
@@ -416,6 +433,11 @@ export const createSessions = (options: SessionsOptions) => {
 
       case "copy": {
         await copy(tunnel, message.job);
+        break;
+      }
+
+      case "password": {
+        await keep(tunnel, message);
         break;
       }
 

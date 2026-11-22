@@ -2,7 +2,6 @@ import { once } from "node:events";
 import { pipeline } from "node:stream/promises";
 
 import type {
-  BridgedLogin,
   CopyJob,
   CopyReport,
   CopySide,
@@ -12,7 +11,7 @@ import type {
 import type { Connection } from "./database";
 import { connectTo, destroyConnection, EXTENDED } from "./database";
 import { resolveRemote, resolveTarget } from "./host-check";
-import type { PasswordLookup } from "./sessions";
+import type { PasswordVault } from "./passwords";
 
 const PROGRESS_EVERY_MS = 1000;
 const HEARTBEAT_MS = 60_000;
@@ -26,10 +25,9 @@ export interface CopyContext {
   /** A copy's other side may be on a private network only when this computer's owner says so. */
   allowPrivateRemote: boolean;
   log: (line: string) => void;
-  passwordFor: PasswordLookup;
+  passwords: PasswordVault;
   /** Posts to the server's `/api/bridge/copy`; a login report answers the other side's login. */
   report: (report: CopyReport, signal?: AbortSignal) => Promise<RemoteLogin | null>;
-  target: { host: string; port: number };
 }
 
 const singleCopy = (text: string) => text.startsWith("COPY ") && !text.includes(";");
@@ -77,10 +75,10 @@ const openSide = async (
   };
 
   if (side.kind === "bridge") {
-    const address = await unlessStopped(() => resolveTarget(context.target.host), signal);
-    const password = await unlessStopped(() => context.passwordFor(side.login), signal);
+    const address = await unlessStopped(() => resolveTarget(side.login.host), signal);
+    const password = await unlessStopped(() => context.passwords.lookup(side.login), signal);
 
-    return keep(connectTo({ ...context.target, address }, side.login, password, readOnly));
+    return keep(connectTo(address, side.login, password, readOnly));
   }
 
   const remote = await unlessStopped(
@@ -97,10 +95,9 @@ const openSide = async (
     signal,
   );
 
-  const { host, password, port, ...rest } = remote;
-  const login: BridgedLogin = rest;
+  const { password, ...login } = remote;
 
-  return keep(connectTo({ address, host, port }, login, password, readOnly));
+  return keep(connectTo(address, login, password, readOnly));
 };
 
 const countingRows = (onRows: (rows: number) => void) =>

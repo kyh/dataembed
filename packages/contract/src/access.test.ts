@@ -187,6 +187,7 @@ describe("access", () => {
 
     assert.deepEqual(secretTakers.map(({ path }) => path).toSorted(), [
       "dataSources.create",
+      "dataSources.savePassword",
       "dataSources.testConnection",
       "dataSources.updateConnection",
       "viewLinks.publish",

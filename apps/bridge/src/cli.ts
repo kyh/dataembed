@@ -1,35 +1,35 @@
-import { createInterface } from "node:readline/promises";
+import { spawn } from "node:child_process";
+import { hostname } from "node:os";
 import { parseArgs } from "node:util";
 
-import { formatPairingCode, normalizePairingCode } from "@repo/contract/bridge/bridge-schema";
-
 import { appOrigin, BridgeRefusedError, claim, standing, unpair } from "./client";
-import type { Pairing } from "./config";
-import {
-  configPath,
-  pickPairing,
-  readStore,
-  withPairing,
-  withPassword,
-  writeStore,
-} from "./config";
+import { configPath, pickPairing, readStore, withPairing, writeStore } from "./config";
 import { discover } from "./discover/discover";
 import type { Found } from "./discover/found";
+import type { PairingAsk } from "./pairing";
+import { newPairing, pairingLink, waitForClaim } from "./pairing";
 import { runRelay } from "./relay";
 
-const USAGE = `dataembed bridge: relays a database only this computer reaches to dataembed.
+const DEFAULT_URL = "https://www.dataembed.com";
+const PAIRING_WAIT_MS = 15 * 60_000;
+const CLAIM_EVERY_MS = 3000;
 
-  pnpm bridge pair <code> --url <app url>   pair with the code Settings → Data sources shows
-      [--bypass <secret>]                    a protected Vercel preview's automation bypass
-  pnpm bridge password [name]               save a database's password here (asked, never shown)
-      [--user <user>] [--database <db>]      the login it is for; asked when left out
-  pnpm bridge run                           run every pairing on this computer, until Ctrl-C
-  pnpm bridge status                        what is paired here, and what the server says of it
-  pnpm bridge unpair [name]                 give up a pairing (the server revokes it)
-  pnpm bridge discover [--reveal <n>]       Postgres databases this computer seems to reach
+const USAGE = `dataembed bridge: serves the databases only this computer reaches to dataembed.
 
-The credential and passwords are kept in ${configPath()} (readable by you alone); a
-password not saved there is read from ~/.pgpass. The server never holds one.`;
+  pnpm bridge                     pair this computer if it isn't, then serve its databases until Ctrl-C
+      [--url <app url>]            the dataembed to pair with (default ${DEFAULT_URL})
+      [--workspace <slug>]         the workspace to pair with (default: the one you used last)
+      [--name <computer>]          what the workspace calls this computer (default: its host name)
+      [--bypass <secret>]          a protected Vercel preview's automation bypass
+  pnpm bridge pair                pair this computer with another workspace, then serve
+  pnpm bridge status              what is paired here, and the data sources it serves
+  pnpm bridge unpair [name]       give up a pairing (the server revokes it)
+  pnpm bridge discover            the Postgres this computer seems to reach
+
+Any database this computer reaches can be a local source: localhost, a private or VPN address,
+a Tailscale name, a tunnel's local port. Its password is asked for in dataembed when the database
+wants one, then kept in ${configPath()} (readable by you alone), never on dataembed's server;
+~/.pgpass counts too.`;
 
 const say = (line: string) => {
   process.stdout.write(`${line}\n`);
@@ -37,45 +37,72 @@ const say = (line: string) => {
 
 const stamp = () => new Date().toISOString().slice(11, 19);
 
-const describeTarget = ({ bridge }: Pairing) => `${bridge.target.host}:${bridge.target.port}`;
+const computerName = () => hostname().replace(/\.local$/u, "") || "This computer";
 
-const pair = async (code: string | undefined, url: string | undefined, bypass: string | null) => {
-  const normalized = code === undefined ? null : normalizePairingCode(code);
+const BROWSER_OPENERS: Partial<Record<NodeJS.Platform, readonly [string, string[]]>> = {
+  darwin: ["open", []],
+  win32: ["cmd", ["/c", "start", ""]],
+};
 
-  if (normalized === null || url === undefined) {
-    throw new Error("Usage: pnpm bridge pair <code> --url <app url> (the code is XXXX-XXXX).");
+const openBrowser = (url: string) => {
+  const [file, args] = BROWSER_OPENERS[process.platform] ?? ["xdg-open", []];
+
+  try {
+    const opened = spawn(file, [...args, url], { detached: true, stdio: "ignore" });
+    opened.once("error", () => null);
+    opened.unref();
+  } catch {
+    say("Open that link in your browser.");
   }
+};
 
-  const pairing = await claim(appOrigin(url), normalized, bypass);
+interface PairOptions extends PairingAsk {
+  bypass: string | null;
+}
+
+const pair = async (options: PairOptions) => {
+  const { code, key, secret } = newPairing();
+  const link = pairingLink(options, key);
+
+  say(`Pairing ${options.name} with ${options.url}. Your code: ${code}`);
+  say(`Confirm it in the page that opens (sign in as an owner or admin): ${link}`);
+  say("Check that the page shows the same code before you confirm.");
+  openBrowser(link);
+
+  const pairing = await waitForClaim((typed) => claim(options.url, typed, options.bypass), secret, {
+    everyMs: CLAIM_EVERY_MS,
+    waitMs: PAIRING_WAIT_MS,
+  });
+
   const store = await readStore();
   await writeStore({ ...store, pairings: withPairing(store.pairings, pairing) });
-  say(
-    `Paired "${pairing.bridge.name}" in ${pairing.workspace.name} (${formatPairingCode(normalized)}).`,
-  );
-  say(`It connects only to ${describeTarget(pairing)} from this computer.`);
-  say("Save each database's password with `pnpm bridge password`, then `pnpm bridge run`.");
+  say(`Paired "${pairing.bridge.name}" in ${pairing.workspace.name}.`);
 };
 
 const status = async () => {
   const { pairings } = await readStore();
 
   if (pairings.length === 0) {
-    say("Nothing is paired on this computer. Pair with `pnpm bridge pair <code> --url <app url>`.");
+    say("Nothing is paired on this computer. Run `pnpm bridge` to pair it.");
 
     return;
   }
 
   for (const pairing of pairings) {
-    say(
-      `${pairing.bridge.name} → ${describeTarget(pairing)} (${pairing.url}, ${pairing.workspace.name})`,
-    );
+    say(`${pairing.bridge.name} (${pairing.url}, ${pairing.workspace.name})`);
 
     try {
       const answer = await standing(pairing);
-      const sources = answer.dataSources.map(({ name }) => name);
+
       say(
-        `  paired; data sources through it: ${sources.length === 0 ? "none yet" : sources.join(", ")}`,
+        answer.dataSources.length === 0
+          ? "  paired; serves no data source yet"
+          : "  paired; serves:",
       );
+
+      for (const source of answer.dataSources) {
+        say(`    ${source.name}: ${source.database} at ${source.host}:${source.port}`);
+      }
     } catch (error) {
       say(
         `  ${error instanceof BridgeRefusedError ? error.message : `server unreachable: ${String(error)}`}`,
@@ -112,13 +139,6 @@ const unpairOne = async (ref: string | undefined) => {
 
 const relayAll = async () => {
   const { pairings } = await readStore();
-
-  if (pairings.length === 0) {
-    throw new Error(
-      "Nothing is paired on this computer. Pair with `pnpm bridge pair <code> --url <app url>`.",
-    );
-  }
-
   const stopping = new AbortController();
 
   const onSignal = () => {
@@ -132,7 +152,7 @@ const relayAll = async () => {
   await Promise.all(
     pairings.map(async (pairing) => {
       const log = (line: string) => say(`[${stamp()}] ${pairing.bridge.name}: ${line}`);
-      log(`relaying to ${describeTarget(pairing)} for ${pairing.url}`);
+      log(`serving ${pairing.workspace.name}'s local sources for ${pairing.url}`);
 
       try {
         await runRelay(pairing, log, stopping.signal, {
@@ -145,119 +165,15 @@ const relayAll = async () => {
   );
 };
 
-const readHidden = async (question: string) => {
-  const { stdin, stdout } = process;
+const describeFound = (found: Found) => {
+  const user = found.user === null ? "" : `${encodeURIComponent(found.user)}@`;
+  const database = found.database === null ? "" : `/${encodeURIComponent(found.database)}`;
 
-  if (!stdin.isTTY) {
-    let piped = "";
-
-    for await (const chunk of stdin) {
-      piped += String(chunk);
-    }
-
-    return piped.split(/\r?\n/u)[0] ?? "";
-  }
-
-  stdout.write(question);
-  stdin.setRawMode(true);
-  stdin.resume();
-  let typed = "";
-
-  for await (const chunk of stdin) {
-    const text = String(chunk);
-
-    if (text === "\u0003") {
-      stdin.setRawMode(false);
-      throw new Error("Cancelled.");
-    }
-
-    if (text === "\r" || text === "\n") {
-      break;
-    }
-
-    typed = text === "\u007F" ? typed.slice(0, -1) : typed + text;
-  }
-
-  stdin.setRawMode(false);
-  stdin.pause();
-  stdout.write("\n");
-
-  return typed;
+  return `[${found.source}] ${found.name}: postgres://${user}${found.host}:${found.port}${database}`;
 };
 
-const askOnce = async (question: string, given: string | undefined) => {
-  if (given !== undefined && given.trim() !== "") {
-    return given.trim();
-  }
-
-  const lines = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = await lines.question(question);
-  lines.close();
-
-  if (answer.trim() === "") {
-    throw new Error(`${question.replace(/: $/u, "")} is required.`);
-  }
-
-  return answer.trim();
-};
-
-const savePassword = async (
-  ref: string | undefined,
-  login: { database: string | undefined; user: string | undefined },
-) => {
-  const store = await readStore();
-  const pairing = pickPairing(store.pairings, ref);
-
-  if (pairing === null) {
-    throw new Error(
-      store.pairings.length === 0
-        ? "Nothing is paired on this computer. Pair with `pnpm bridge pair <code> --url <app url>`."
-        : `Name the pairing: ${store.pairings.map(({ bridge }) => bridge.name).join(", ")}.`,
-    );
-  }
-
-  const user = await askOnce("User: ", login.user);
-  const database = await askOnce("Database: ", login.database);
-  const password = await readHidden(`Password for ${user} on ${database}: `);
-
-  await writeStore({
-    ...store,
-    passwords: withPassword(store.passwords, {
-      database,
-      ...pairing.bridge.target,
-      password,
-      user,
-    }),
-  });
-  say(
-    `Saved on this computer for ${user} on ${database} at ${describeTarget(pairing)}. The server never sees it.`,
-  );
-};
-
-const describeFound = (found: Found, index: number) => {
-  const who = [found.user, found.database].filter((part) => part !== null).join(" / ");
-  const extra = [who, found.note].filter((part) => part !== null && part !== "").join("; ");
-
-  return `${String(index + 1).padStart(3)}. [${found.source}] ${found.name}: ${found.host}:${found.port}${extra === "" ? "" : ` (${extra})`}`;
-};
-
-const discoverAll = async (reveal: string | undefined) => {
+const discoverAll = async () => {
   const { found, places } = await discover();
-
-  if (reveal !== undefined) {
-    const picked = found[Number(reveal) - 1];
-
-    if (picked === undefined) {
-      throw new Error(
-        `There is no connection ${reveal}: run \`pnpm bridge discover\` for the list.`,
-      );
-    }
-
-    say(describeFound(picked, Number(reveal) - 1));
-    say(`  password: ${picked.password ?? "(not saved where the bridge can read it)"}`);
-
-    return;
-  }
 
   for (const place of places) {
     say(`  ${place.place}: ${place.result}`);
@@ -266,47 +182,60 @@ const discoverAll = async (reveal: string | undefined) => {
   say("");
 
   if (found.length === 0) {
-    say("No Postgres found. Pair with the host and port your tools use to connect.");
+    say("No Postgres found. Any URL this computer reaches works: paste it in dataembed.");
 
     return;
   }
 
-  for (const [index, entry] of found.entries()) {
-    say(describeFound(entry, index));
+  for (const entry of found) {
+    say(`  ${describeFound(entry)}`);
   }
 
   say("");
-  say("Pair a bridge with one of these hosts and ports (Settings → Data sources → Pair a bridge).");
-  say("Passwords are never shown: `pnpm bridge discover --reveal <n>` prints the one you pick.");
+  say("Add one in dataembed: Settings → Data sources → Connect, paste its URL, On a computer.");
 };
 
 const main = async () => {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
-      help: { short: "h", type: "boolean" },
       bypass: { type: "string" },
-      database: { type: "string" },
-      reveal: { type: "string" },
+      help: { short: "h", type: "boolean" },
+      name: { type: "string" },
       url: { type: "string" },
-      user: { type: "string" },
+      workspace: { type: "string" },
     },
   });
 
   const [command, argument] = positionals;
 
+  const pairOptions = {
+    bypass: values.bypass ?? null,
+    name: values.name?.trim() || computerName(),
+    url: appOrigin(values.url ?? process.env.DATAEMBED_URL ?? DEFAULT_URL),
+    workspace: values.workspace,
+  } satisfies PairOptions;
+
   switch (command) {
+    case undefined: {
+      if (values.help === true) {
+        say(USAGE);
+
+        return;
+      }
+
+      const { pairings } = await readStore();
+
+      if (pairings.length === 0) {
+        await pair(pairOptions);
+      }
+
+      await relayAll();
+      break;
+    }
+
     case "pair": {
-      await pair(argument, values.url, values.bypass ?? null);
-      break;
-    }
-
-    case "password": {
-      await savePassword(argument, { database: values.database, user: values.user });
-      break;
-    }
-
-    case "run": {
+      await pair(pairOptions);
       await relayAll();
       break;
     }
@@ -322,13 +251,13 @@ const main = async () => {
     }
 
     case "discover": {
-      await discoverAll(values.reveal);
+      await discoverAll();
       break;
     }
 
     default: {
       say(USAGE);
-      process.exitCode = command === undefined || values.help === true ? 0 : 2;
+      process.exitCode = 2;
     }
   }
 };

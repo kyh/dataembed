@@ -8,22 +8,23 @@ import {
   bridgeRefInput,
   bridgeSchema,
   createBridgeInput,
+  pairBridgeInput,
   pairedBridgeSchema,
 } from "./bridge-schema";
 
 const BRIDGE_READS = ["bridges", "dataSources"] as const satisfies readonly ReadTarget[];
 
 /**
- * A bridge lets the server reach a database only the person's computer reaches: it relays the
- * Postgres connection, byte for byte, from that computer.
+ * A bridge is a computer that serves the databases only it reaches: it runs the statements the
+ * server compiles for each local source on it, signed in with the passwords kept there.
  */
 export const bridgeContract = {
   create: workspaceBase
     .meta(
       openapi({
         description:
-          "Makes a bridge for a database only one computer reaches (localhost, StrongDM, a private or Tailscale address), host and port as it reaches them. Answers a one-use code (15 minutes) to run there: `pnpm bridge pair <code> --url <app URL>`, then `pnpm bridge run`. Then data_sources_create with bridge.",
-        summary: "Make a bridge",
+          "Pairs a computer as a bridge: it then serves any database it reaches (localhost, a private, VPN or Tailscale address, a tunnel's local port), each local source naming its host and port as that computer reaches them. key: the one in the link `pnpm bridge` opened on that computer, after the person checked its code matches their terminal; left out, a one-use code (15 minutes) for the Mac app. Then data_sources_create with bridge.",
+        summary: "Pair a computer",
       }),
       access({
         callers: "agents",
@@ -40,7 +41,7 @@ export const bridgeContract = {
     .meta(
       openapi({
         description:
-          "The workspace's bridges: target (host and port on their computer), owner, status (pairing, expired, online, offline, revoked, owner_left) and the data sources through each.",
+          "The workspace's bridges, one per computer: owner, status (pairing, expired, online, offline, outdated, revoked, owner_left) and the data sources each serves.",
         summary: "List bridges",
       }),
       access({ callers: "agents", kind: "read", scope: "admin" }),
@@ -51,8 +52,8 @@ export const bridgeContract = {
     .meta(
       openapi({
         description:
-          "A new one-use pairing code for a bridge (after a revoke, an expired code, another computer). Its current credential stops at once; its data sources reconnect once it is paired.",
-        summary: "Pair a bridge again",
+          "Pairs a bridge again (after a revoke, an expired code, a new computer): key from the link `pnpm bridge` opened there, else a one-use code for the Mac app. Its current credential stops at once; its data sources reconnect once it is paired.",
+        summary: "Pair a computer again",
       }),
       access({
         callers: "agents",
@@ -63,7 +64,7 @@ export const bridgeContract = {
         scope: "admin",
       }),
     )
-    .input(bridgeRefInput)
+    .input(pairBridgeInput)
     .output(pairedBridgeSchema),
 
   revoke: workspaceBase

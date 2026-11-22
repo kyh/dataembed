@@ -95,9 +95,10 @@ const FRAME_DIRECTIONS = ["to_bridge", "to_server"] as const;
 export const bridgeFrameDirectionEnum = pgEnum("bridge_frame_direction", FRAME_DIRECTIONS);
 
 /**
- * A computer that relays data sources' Postgres connections (`bridge/bridges.ts`). One state at a
- * time (`bridge_phase_check`): pairing (a one-use code's hash), paired (its credential's hash) or
- * revoked. It acts for the member who made it, and only while that membership stands.
+ * A computer that runs its local sources' statements (`bridge/bridges.ts`): each source names its
+ * own host and port there. One state at a time (`bridge_phase_check`): pairing (the hash of a
+ * one-use code, or of the secret the computer keeps), paired (its credential's hash) or revoked.
+ * It acts for the member who paired it, and only while that membership stands.
  */
 export const bridge = pgTable.withRLS(
   "bridge",
@@ -119,8 +120,6 @@ export const bridge = pgTable.withRLS(
     pairingCodeHash: text("pairing_code_hash"),
     pairingExpiresAt: timestamp("pairing_expires_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
-    targetHost: text("target_host").notNull(),
-    targetPort: integer("target_port").notNull(),
     tokenHash: text("token_hash"),
     updatedAt: updatedAt(),
   },
@@ -133,7 +132,6 @@ export const bridge = pgTable.withRLS(
       "bridge_phase_check",
       sql`(${table.pairingCodeHash} is not null and ${table.pairingExpiresAt} is not null and ${table.tokenHash} is null and ${table.revokedAt} is null) or (${table.pairingCodeHash} is null and ${table.pairingExpiresAt} is null and ${table.tokenHash} is not null and ${table.pairedAt} is not null and ${table.revokedAt} is null) or (${table.pairingCodeHash} is null and ${table.pairingExpiresAt} is null and ${table.tokenHash} is null and ${table.revokedAt} is not null)`,
     ),
-    check("bridge_target_port_check", sql`${table.targetPort} between 1 and 65535`),
   ],
 );
 

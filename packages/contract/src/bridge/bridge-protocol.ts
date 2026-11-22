@@ -4,37 +4,45 @@ import { z } from "zod";
  * What a bridge and the server say inside a tunnel (`bridge-frames.ts`): the server opens it, then
  * each side's `data` frames carry messages, each a u32 length and that much JSON. A tunnel is one
  * Postgres connection on the bridge's computer, holding one transaction: the server's `begin`
- * names its login (never a password: that stays on the bridge's computer) and its mode, each `run`
- * is statements the server compiled, every value a bound parameter, and the bridge answers each in
- * turn. A `copy` tunnel hands the bridge a table copy it runs on its own.
+ * names its login (the source's host, port, database and user, never a password: that is kept on
+ * the bridge's computer) and its mode, each `run` is statements the server compiled, every value a
+ * bound parameter, and the bridge answers each in turn. A `copy` tunnel hands the bridge a table
+ * copy it runs on its own; a `password` tunnel hands it a password to keep, for one login.
  */
-export const BRIDGE_PROTOCOL = 2;
+export const BRIDGE_PROTOCOL = 3;
 
 /** Every call a bridge makes says its protocol here; one without it speaks the old byte relay. */
 export const BRIDGE_PROTOCOL_HEADER = "x-dataembed-bridge-protocol";
 
 /** What an old bridge is told, and what reads through it say, until its computer updates it. */
 export const OUTDATED_BRIDGE_MESSAGE =
-  "This bridge speaks an older protocol than this server: update it (git pull, then pnpm bridge run, or update the Mac app).";
+  "This bridge speaks an older protocol than this server: update it (git pull, then pnpm bridge, or update the Mac app).";
 
 const SSL_MODES = ["verify-full", "disable"] as const;
 
-const bridgedLoginSchema = z.object({
-  ca: z.string().nullable(),
+const loginKeySchema = z.object({
   database: z.string().min(1),
-  sslMode: z.enum(SSL_MODES),
+  host: z.string().min(1),
+  port: z.number().int().min(1).max(65_535),
   user: z.string().min(1),
 });
 
-/** How the bridge signs in to its own target: the server's settings, its password the bridge's. */
+/** What a password is kept for on the bridge's computer: one user on one database there. */
+export type LoginKey = z.infer<typeof loginKeySchema>;
+
+const bridgedLoginSchema = loginKeySchema.extend({
+  ca: z.string().nullable(),
+  sslMode: z.enum(SSL_MODES),
+});
+
+/**
+ * How the bridge signs in to a local source: its host and port as that computer reaches them and
+ * the server's settings; the password is the one kept there.
+ */
 export type BridgedLogin = z.infer<typeof bridgedLoginSchema>;
 
 /** A source's whole login, for a copy's other side when it isn't the bridge's own. */
-export const remoteLoginSchema = bridgedLoginSchema.extend({
-  host: z.string().min(1),
-  password: z.string(),
-  port: z.number().int().min(1).max(65_535),
-});
+export const remoteLoginSchema = bridgedLoginSchema.extend({ password: z.string() });
 
 export type RemoteLogin = z.infer<typeof remoteLoginSchema>;
 
@@ -85,6 +93,8 @@ export type CopyJob = z.infer<typeof copyJobSchema>;
 /**
  * `begin` opens the tunnel's transaction; `readOnlySource` makes its connection refuse writes
  * whatever a transaction says. `run`'s `end` commits or rolls back once its statements ran.
+ * `password` asks the bridge to keep a login's password, replacing the one it kept: it answers
+ * `accepted` once it is saved there.
  */
 export const serverMessageSchema = z.discriminatedUnion("type", [
   z.object({
@@ -100,6 +110,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("cancel") }),
   z.object({ job: copyJobSchema, type: z.literal("copy") }),
+  z.object({ login: loginKeySchema, password: z.string().min(1), type: z.literal("password") }),
 ]);
 
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
@@ -151,6 +162,12 @@ export const copyReportSchema = z.discriminatedUnion("kind", [
 ]);
 
 export type CopyReport = z.infer<typeof copyReportSchema>;
+
+/**
+ * The close code of a tunnel whose database asked for a password the bridge's computer doesn't
+ * have: the server asks a person for it and sends it there (`password`).
+ */
+export const NEEDS_SECRETS = "NEEDS_SECRETS";
 
 const MAX_MESSAGE_BYTES = 32 * 1024 * 1024;
 

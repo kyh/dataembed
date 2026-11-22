@@ -660,6 +660,8 @@ mod database_tests {
             login: Login {
                 ca: None,
                 database: database.split('?').next()?.to_owned(),
+                host: "127.0.0.1".into(),
+                port: address.rsplit_once(':')?.1.parse().ok()?,
                 ssl_mode: SslMode::Disable,
                 user: user.to_owned(),
             },

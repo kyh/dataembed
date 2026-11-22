@@ -33,12 +33,16 @@ import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connec
 import { useHost } from "@repo/plugin-sdk/app";
 import type { ConnectionFormProps } from "@repo/plugin-sdk/contributions/connection-forms";
 
-import type { ConnectionRoute, SavePlan, TestPlan } from "./connection-draft";
+import { isComputerHost } from "@repo/contract/data-source/host-kind";
+
+import type { ConnectionDraft, ConnectionRoute, SavePlan, TestPlan } from "./connection-draft";
 import {
   DRAFT_FIELDS,
   draftOfPasted,
   draftOfSource,
   EMPTY_CONNECTION,
+  routedFill,
+  routeOfHost,
   savePlan,
   testPlan,
 } from "./connection-draft";
@@ -56,7 +60,7 @@ const SSL_MODES: { description: string; label: string; value: PostgresSslMode }[
   },
   {
     description:
-      "No encryption. For development, or through a bridge whose network encrypts (StrongDM, Tailscale).",
+      "No encryption. For development, or a database on a computer, reached on its own network.",
     label: "Off",
     value: "disable",
   },
@@ -70,14 +74,14 @@ const ROUTES: { description: string; label: string; value: ConnectionRoute }[] =
   },
   {
     description:
-      "Only a computer reaches it (localhost, StrongDM, Tailscale): its bridge runs every statement there.",
+      "Only a computer reaches it (localhost, a private, VPN or Tailscale address, a tunnel's port): its bridge runs every statement there.",
     label: "On a computer",
     value: "bridge",
   },
 ];
 
 const BRIDGE_LABELS: Record<Bridge["status"]["state"], string> = {
-  expired: "code expired",
+  expired: "pairing expired",
   offline: "offline",
   online: "online",
   outdated: "needs an update",
@@ -146,20 +150,35 @@ const ChoiceGroup = <T extends string>({
 
 const TEXT_FIELDS = ["host", "port", "database", "username", "password"] as const;
 
+const routeNote = (host: string, chosen: Bridge | undefined) => {
+  const named = host.trim();
+
+  if (!isComputerHost(named)) {
+    return null;
+  }
+
+  const where = chosen === undefined ? "a computer on its network" : chosen.name;
+
+  return `${named} is a local address, so it's reached from ${where}, whose bridge runs its statements.`;
+};
+
 const BridgeChoice = ({
+  bridges,
   disabled,
   error,
+  host,
   onChoose,
   value,
 }: {
+  bridges: readonly Bridge[];
   disabled: boolean;
   error: string | null;
+  host: string;
   onChoose: (bridge: Bridge) => void;
   value: string;
 }) => {
-  const { orpc, slug } = useHost();
-  const listed = useQuery(orpc.bridges.list.queryOptions({ input: { workspace: slug } }));
-  const bridges = listed.data?.bridges ?? [];
+  const chosen = bridges.find((bridge) => bridge.id === value);
+  const note = routeNote(host, chosen);
 
   return (
     <Field>
@@ -169,38 +188,71 @@ const BridgeChoice = ({
         className="w-full"
         disabled={disabled || bridges.length === 0}
         items={bridges.map((bridge) => ({
-          label: `${bridge.name} — ${bridge.target.host}:${bridge.target.port} (${BRIDGE_LABELS[bridge.status.state]})`,
+          label: `${bridge.name} (${BRIDGE_LABELS[bridge.status.state]})`,
           value: bridge.id,
         }))}
         placeholder={bridges.length === 0 ? "No computer yet" : "Choose a computer…"}
         value={value === "" ? null : value}
         onValueChange={(id) => {
-          const chosen = bridges.find((bridge) => bridge.id === id);
+          const picked = bridges.find((bridge) => bridge.id === id);
 
-          if (chosen) {
-            onChoose(chosen);
+          if (picked) {
+            onChoose(picked);
           }
         }}
       />
       <FieldDescription>
         {bridges.length === 0
-          ? "No computer is paired yet. On a Mac, open the Mac app and choose Use this Mac in Settings → Data sources; on another computer or a server, pair one under Bridges there and run pnpm bridge."
-          : "Each is a computer, with the host and port it reaches: its bridge connects there and nowhere else."}
+          ? "No computer is paired yet. On a Mac, open the Mac app and choose Use this Mac in Settings → Data sources; on any other computer or a server, run pnpm bridge there."
+          : (note ??
+            "The computer that reaches the host and port below: its bridge connects there, and keeps the database's password.")}
+        {bridges.length > 1 && value === "" ? " Pick the one that reaches it." : null}
       </FieldDescription>
       {error === null ? null : <FieldError>{error}</FieldError>}
     </Field>
   );
 };
 
+const NO_BRIDGES: readonly Bridge[] = [];
+
+const passwordNote = (bridged: boolean, secretsSet: boolean) => {
+  if (bridged) {
+    return "Sent to that computer and kept there, never on dataembed's server. Leave it blank to use the one it keeps, or for a database that asks none: it's asked for when needed.";
+  }
+
+  return secretsSet
+    ? "Leave blank to keep the saved password. A new host, port, database, user, encryption, CA or access needs it again."
+    : undefined;
+};
+
 const ConnectionFields = withForm({
   defaultValues: EMPTY_CONNECTION,
   props: {
+    bridges: NO_BRIDGES,
     disabled: false,
     opened: NOT_OPENED,
     secretsSet: false,
   },
-  render: ({ disabled, form, opened, secretsSet }) => {
+  render: ({ bridges, disabled, form, opened, secretsSet }) => {
     const textProps = { autoComplete: "off", disabled, spellCheck: false };
+
+    const pickOnlyComputer = (where: ConnectionRoute) => {
+      const [only] = bridges;
+
+      if (where === "bridge" && form.state.values.bridge === "" && bridges.length === 1 && only) {
+        form.setFieldValue("bridge", only.id);
+      }
+    };
+
+    const route = (host: string) => {
+      if (form.getFieldMeta("route")?.isTouched === true) {
+        return;
+      }
+
+      const where = routeOfHost(host);
+      form.setFieldValue("route", where, { dontUpdateMeta: true });
+      pickOnlyComputer(where);
+    };
 
     const fill = (values: ConnectionFill) => {
       for (const field of TEXT_FIELDS) {
@@ -211,15 +263,13 @@ const ConnectionFields = withForm({
         }
       }
 
-      if (values.sslMode) {
-        form.setFieldValue("sslMode", values.sslMode);
-      }
+      const routed = routedFill(values);
+      form.setFieldValue("sslMode", routed.sslMode);
+      route(values.host ?? form.state.values.host);
     };
 
     const choose = (chosen: Bridge) => {
       form.setFieldValue("bridge", chosen.id);
-      form.setFieldValue("host", chosen.target.host);
-      form.setFieldValue("port", String(chosen.target.port));
     };
 
     return (
@@ -231,20 +281,30 @@ const ConnectionFields = withForm({
               choices={ROUTES}
               value={field.state.value}
               disabled={disabled}
-              onChange={field.handleChange}
+              onChange={(where) => {
+                field.handleChange(where);
+                pickOnlyComputer(where);
+              }}
             />
           )}
         </form.Field>
-        <form.Subscribe selector={(state) => state.values.route === "bridge"}>
-          {(bridged) =>
+        <form.Subscribe
+          selector={(state) => ({
+            bridged: state.values.route === "bridge",
+            host: state.values.host,
+          })}
+        >
+          {({ bridged, host }) =>
             bridged ? (
               <form.Field name="bridge">
                 {(field) => (
                   <BridgeChoice
+                    bridges={bridges}
                     disabled={disabled}
                     error={
                       field.state.meta.errors.length > 0 ? String(field.state.meta.errors[0]) : null
                     }
+                    host={host}
                     value={field.state.value}
                     onChoose={choose}
                   />
@@ -257,32 +317,19 @@ const ConnectionFields = withForm({
         <form.AppField name="name">
           {(field) => <field.TextField label="Name" placeholder="Production CRM" {...textProps} />}
         </form.AppField>
-        <form.Subscribe selector={(state) => state.values.route === "bridge"}>
-          {(bridged) => (
-            <div className="grid grid-cols-[1fr_6rem] gap-3">
-              <form.AppField name="host">
-                {(field) => (
-                  <field.TextField
-                    label="Host"
-                    placeholder="db.example.com"
-                    {...textProps}
-                    disabled={disabled || bridged}
-                  />
-                )}
-              </form.AppField>
-              <form.AppField name="port">
-                {(field) => (
-                  <field.TextField
-                    label="Port"
-                    inputMode="numeric"
-                    {...textProps}
-                    disabled={disabled || bridged}
-                  />
-                )}
-              </form.AppField>
-            </div>
-          )}
-        </form.Subscribe>
+        <div className="grid grid-cols-[1fr_6rem] gap-3">
+          <form.AppField
+            name="host"
+            listeners={{ onChange: ({ value }) => route(value), onChangeDebounceMs: 300 }}
+          >
+            {(field) => (
+              <field.TextField label="Host" placeholder="db.example.com" {...textProps} />
+            )}
+          </form.AppField>
+          <form.AppField name="port">
+            {(field) => <field.TextField label="Port" inputMode="numeric" {...textProps} />}
+          </form.AppField>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <form.AppField name="database">
             {(field) => <field.TextField label="Database" placeholder="postgres" {...textProps} />}
@@ -294,31 +341,19 @@ const ConnectionFields = withForm({
           </form.AppField>
         </div>
         <form.Subscribe selector={(state) => state.values.route === "bridge"}>
-          {(bridged) =>
-            bridged ? (
-              <p className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-                The password stays on that computer, never here: save it there with{" "}
-                <code className="font-mono">pnpm bridge password</code>, or under This Mac in the
-                Mac app.
-              </p>
-            ) : (
-              <form.AppField name="password">
-                {(field) => (
-                  <field.TextField
-                    label="Password"
-                    type="password"
-                    placeholder={secretsSet ? "••••••••" : ""}
-                    description={
-                      secretsSet
-                        ? "Leave blank to keep the saved password. A new host, port, database, user, encryption, CA or access needs it again."
-                        : undefined
-                    }
-                    {...textProps}
-                  />
-                )}
-              </form.AppField>
-            )
-          }
+          {(bridged) => (
+            <form.AppField name="password">
+              {(field) => (
+                <field.TextField
+                  label={bridged ? "Password (optional)" : "Password"}
+                  type="password"
+                  placeholder={secretsSet && !bridged ? "••••••••" : ""}
+                  description={passwordNote(bridged, secretsSet)}
+                  {...textProps}
+                />
+              )}
+            </form.AppField>
+          )}
         </form.Subscribe>
         <form.AppField name="schemas">
           {(field) => (
@@ -392,6 +427,14 @@ type Outcome =
 
 const NO_OUTCOME: Outcome = { kind: "none" };
 
+const onlyComputer = (draft: ConnectionDraft, bridges: readonly Bridge[]) => {
+  const [only] = bridges;
+
+  return draft.route === "bridge" && draft.bridge === "" && bridges.length === 1 && only
+    ? { ...draft, bridge: only.id }
+    : draft;
+};
+
 const openedFrom = (pasted: string | null) => {
   if (pasted === null) {
     return { fill: null, reading: NOT_OPENED };
@@ -405,6 +448,7 @@ const openedFrom = (pasted: string | null) => {
 export const ConnectionForm = ({ onClose, onSaved, pasted, source }: ConnectionFormProps) => {
   const { askCopilot, orpc, slug } = useHost();
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
+  const listed = useQuery(orpc.bridges.list.queryOptions({ input: { workspace: slug } }));
   const opened = openedFrom(source === null ? pasted : null);
 
   const inForm = {
@@ -489,7 +533,9 @@ export const ConnectionForm = ({ onClose, onSaved, pasted, source }: ConnectionF
 
   const form = useAppForm({
     canSubmitWhenInvalid: true,
-    defaultValues: source ? draftOfSource(source) : draftOfPasted(opened.fill),
+    defaultValues: source
+      ? draftOfSource(source)
+      : onlyComputer(draftOfPasted(opened.fill), listed.data?.bridges ?? NO_BRIDGES),
     listeners: { onChange: () => setOutcome(NO_OUTCOME) },
     onSubmit: ({ value }) => {
       const plan = savePlan(value, source);
@@ -546,6 +592,7 @@ export const ConnectionForm = ({ onClose, onSaved, pasted, source }: ConnectionF
       <div className="-mx-6 min-h-0 overflow-y-auto px-6">
         <ConnectionFields
           form={form}
+          bridges={listed.data?.bridges ?? NO_BRIDGES}
           disabled={busy}
           opened={opened.reading}
           secretsSet={

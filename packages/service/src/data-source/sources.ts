@@ -49,7 +49,12 @@ export const openSource = async (row: DataSourceRow) => {
   const settings = connectionOfStored(row.connection);
 
   if (row.bridgeId !== null) {
-    const bridge = bridgeRoute(await bridgeFor(row.organizationId, row.bridgeId), row.name);
+    const bridge = bridgeRoute(await bridgeFor(row.organizationId, row.bridgeId), {
+      host: settings.host,
+      id: row.id,
+      name: row.name,
+      port: settings.port,
+    });
 
     return createBridgedSource(bridge, settings, row.accessMode);
   }

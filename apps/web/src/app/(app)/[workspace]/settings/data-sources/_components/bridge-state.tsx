@@ -4,7 +4,7 @@ import type { BridgeStatus, SourceBridge } from "@repo/contract/bridge/bridge-sc
 import { TimeAgo } from "@/components/app/time-ago";
 
 const STATES: Record<BridgeStatus["state"], { dot: string; label: string }> = {
-  expired: { dot: "bg-muted-foreground", label: "Code expired" },
+  expired: { dot: "bg-muted-foreground", label: "Pairing expired" },
   offline: { dot: "bg-amber-500", label: "Offline" },
   online: { dot: "bg-emerald-500", label: "Online" },
   outdated: { dot: "bg-amber-500", label: "Needs an update" },

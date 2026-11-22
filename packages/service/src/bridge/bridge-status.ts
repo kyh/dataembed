@@ -51,24 +51,24 @@ export const bridgeRefusalOf = ({ computer, source }: BridgedPlace, status: Brid
     }
 
     case "offline": {
-      return `${on}, which is offline. Start its bridge there (open the Mac app, or pnpm bridge run).`;
+      return `${on}, which is offline. Start its bridge there (open the Mac app, or run pnpm bridge).`;
     }
 
     case "outdated": {
-      return `${on}, whose bridge is out of date: update it there (update the Mac app, or git pull, then pnpm bridge run).`;
+      return `${on}, whose bridge is out of date: update it there (update the Mac app, or git pull, then pnpm bridge).`;
     }
 
     case "pairing":
     case "expired": {
-      return `${on}, whose bridge isn't paired yet: pair it there from Settings → Data sources.`;
+      return `${on}, whose bridge isn't paired yet: confirm its pairing, or run pnpm bridge there again.`;
     }
 
     case "revoked": {
-      return `${on}, whose bridge was revoked: pair it again in Settings → Data sources.`;
+      return `${on}, whose bridge was revoked: pair it again (run pnpm bridge there, or Use this Mac in the Mac app).`;
     }
 
     case "owner_left": {
-      return `${on}, whose bridge stopped: the member who paired it left the workspace. Pair it again in Settings → Data sources.`;
+      return `${on}, whose bridge stopped: the member who paired it left the workspace. Pair it again (run pnpm bridge there, or Use this Mac in the Mac app).`;
     }
 
     default: {

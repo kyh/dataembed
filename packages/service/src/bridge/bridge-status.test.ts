@@ -22,8 +22,6 @@ const rowOf = (overrides: Partial<BridgeRow> = {}) =>
     pairingCodeHash: null,
     pairingExpiresAt: null,
     revokedAt: null,
-    targetHost: "localhost",
-    targetPort: 10_001,
     tokenHash: "hash",
     updatedAt: at(-600),
     ...overrides,

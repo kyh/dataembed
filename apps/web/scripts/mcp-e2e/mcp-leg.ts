@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
 import { agentModelsSchema } from "@repo/contract/ai/ai-schema";
@@ -6,6 +7,7 @@ import {
   bridgeClaimSchema,
   bridgeSchema,
   pairedBridgeSchema,
+  pairingCodeOfKey,
 } from "@repo/contract/bridge/bridge-schema";
 import { BRIDGE_PROTOCOL, BRIDGE_PROTOCOL_HEADER } from "@repo/contract/bridge/bridge-protocol";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
@@ -1302,26 +1304,40 @@ const bridgeStatus = async (
   return response.status;
 };
 
-const manageBridges = async (leg: McpLeg) => {
-  const owner = leg.ownerKey.agent;
-  const approver = approverOf(leg);
+const pairingSecret = () => {
+  const secret = randomBytes(32).toString("base64url");
 
-  const made = pairedBridgeSchema.parse(
-    await callApproved(approver, owner, "bridges_create", {
-      host: "localhost",
-      name: "E2E laptop",
-      port: 10_001,
-    }),
-  );
+  return { key: createHash("sha256").update(secret).digest("hex"), secret };
+};
 
-  const claimed = await e2eFetch(`${leg.origin}/api/bridge/pair`, {
-    body: JSON.stringify({ code: made.pairing.code }),
+const claimWith = async (origin: string, secret: string) => {
+  const claimed = await e2eFetch(`${origin}/api/bridge/pair`, {
+    body: JSON.stringify({ code: secret }),
     headers: { ...SPEAKS_TODAY, "content-type": "application/json" },
     method: "POST",
   });
 
-  assert.equal(claimed.status, 200, "the bridge's computer claims the code");
+  assert.equal(claimed.status, 200, "the computer claims its pairing with the secret it kept");
   const { token } = bridgeClaimSchema.parse(await claimed.json());
+
+  return token;
+};
+
+const manageBridges = async (leg: McpLeg) => {
+  const owner = leg.ownerKey.agent;
+  const approver = approverOf(leg);
+
+  const computer = pairingSecret();
+
+  const made = pairedBridgeSchema.parse(
+    await callApproved(approver, owner, "bridges_create", {
+      key: computer.key,
+      name: "E2E laptop",
+    }),
+  );
+
+  assert.equal(made.pairing.code, pairingCodeOfKey(computer.key), "the code its terminal shows");
+  const token = await claimWith(leg.origin, computer.secret);
   assert.equal(await bridgeStatus(leg.origin, token), 200, "its credential works");
 
   const { bridges } = z
@@ -1336,8 +1352,18 @@ const manageBridges = async (leg: McpLeg) => {
 
   assert.equal(await bridgeStatus(leg.origin, token, {}), 426, "an older bridge is told to update");
 
-  await callApproved(approver, owner, "bridges_pair", { bridge: "E2E laptop" });
-  assert.equal(await bridgeStatus(leg.origin, token), 401, "a new code ends the old credential");
+  const again = pairingSecret();
+  await callApproved(approver, owner, "bridges_pair", { bridge: "E2E laptop", key: again.key });
+  assert.equal(await bridgeStatus(leg.origin, token), 401, "a new pairing ends the old credential");
+  await claimWith(leg.origin, again.secret);
+
+  await callApprovedFails(
+    approver,
+    owner,
+    "data_sources_save_password",
+    { dataSource: SOURCE, password: "never kept" },
+    /is in the cloud: its password is changed with its connection/u,
+  );
 
   const revoked = z
     .object({ bridge: bridgeSchema.nullable() })

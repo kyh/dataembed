@@ -3,6 +3,7 @@ import type { Socket } from "node:net";
 import { connect, isIP } from "node:net";
 
 import type { BridgedLogin, ServerError } from "@repo/contract/bridge/bridge-protocol";
+import { NEEDS_SECRETS } from "@repo/contract/bridge/bridge-protocol";
 import type { CloseReason } from "@repo/contract/bridge/bridge-frames";
 import postgres from "postgres";
 import { z } from "zod";
@@ -14,10 +15,13 @@ const APPLICATION_NAME = "dataembed-bridge";
 
 const ignore = () => null;
 
+const where = (login: BridgedLogin) =>
+  `${login.user} on ${login.database} at ${login.host}:${login.port}`;
+
 const noPassword = (login: BridgedLogin) =>
   ({
-    code: "NO_PASSWORD",
-    message: `No password is saved on this computer for ${login.user} on ${login.database}: save it with pnpm bridge password (or in the Mac app).`,
+    code: NEEDS_SECRETS,
+    message: `This computer has no password for ${where(login)}: enter it in dataembed, and it's kept here.`,
   }) satisfies CloseReason;
 
 interface TlsSettings {
@@ -27,9 +31,12 @@ interface TlsSettings {
   servername?: string;
 }
 
-/** One connection to `address`, as `login`, which refuses writes when `readOnly`. */
+/**
+ * One connection to `address`, what `login`'s host resolved to here, as `login`, which refuses
+ * writes when `readOnly`.
+ */
 export const connectTo = (
-  where: { address: string; host: string; port: number },
+  address: string,
   login: BridgedLogin,
   password: string | null,
   readOnly: boolean,
@@ -38,10 +45,10 @@ export const connectTo = (
     rejectUnauthorized: true,
   };
 
-  if (isIP(where.host) === 0) {
-    tls.servername = where.host;
+  if (isIP(login.host) === 0) {
+    tls.servername = login.host;
   } else {
-    tls.host = where.address;
+    tls.host = address;
   }
 
   if (login.ca !== null) {
@@ -57,20 +64,20 @@ export const connectTo = (
       : { application_name: APPLICATION_NAME },
     database: login.database,
     fetch_types: false,
-    host: where.address,
+    host: address,
     idle_timeout: 0,
     max: 1,
     onnotice: ignore,
     // WARNING: postgres.js calls `pass` in a promise it never awaits: it must not throw.
     pass: () => password ?? "",
-    port: where.port,
+    port: login.port,
     prepare: false,
     ssl: login.sslMode === "disable" ? false : tls,
     user: login.user,
   };
 
   const socket = async () => {
-    const made = connect({ host: where.address, port: where.port });
+    const made = connect({ host: address, port: login.port });
     opened.add(made);
     made.once("close", () => opened.delete(made));
 
@@ -174,7 +181,7 @@ export const closeReasonOf = (error: Error, login: BridgedLogin, hadPassword: bo
 
     return {
       code: "AUTH",
-      message: `${error.message}. Save the right password on this computer: pnpm bridge password (or in the Mac app).`,
+      message: `${error.message}. Enter the right password for ${where(login)} in dataembed, and it's kept on this computer.`,
     } satisfies CloseReason;
   }
 

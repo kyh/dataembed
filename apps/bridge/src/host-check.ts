@@ -14,7 +14,7 @@ const judged = (address: string) => {
 };
 
 /**
- * Why the bridge won't connect to `address`, or null when it will: loopback (sdm's listeners),
+ * Why the bridge won't connect to `address`, or null when it will: loopback (a tunnel's local port),
  * private ranges, Tailscale's 100.64.0.0/10 and fd7a:115c:a1e0::/48, and public addresses pass;
  * link-local (a cloud machine's metadata service), multicast, broadcast, unspecified and reserved
  * ranges never do.

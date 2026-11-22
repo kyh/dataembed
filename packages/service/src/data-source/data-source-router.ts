@@ -5,6 +5,7 @@ import {
   getDataSource,
   listDataSources,
   routeOfDetails,
+  saveSourcePassword,
   syncDataSourceRef,
   testDataSource,
   updateConnection,
@@ -48,6 +49,11 @@ export const dataSourcesRouter = {
   planCopy: dataSources.planCopy.handler(({ context, input }) =>
     planTableCopy(context.workspace, input),
   ),
+  savePassword: dataSources.savePassword.handler(async ({ context, input }) => {
+    await takeConnectionAttempt(context.workspace);
+
+    return await saveSourcePassword(context.workspace, input);
+  }),
   sync: dataSources.sync.handler(({ context, input }) =>
     syncDataSourceRef(context.workspace, input.dataSource),
   ),

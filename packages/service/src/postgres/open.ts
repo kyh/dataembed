@@ -1,15 +1,18 @@
 import { randomUUID, X509Certificate } from "node:crypto";
 
-import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
+import type {
+  AccessMode,
+  TestConnectionResult,
+} from "@repo/contract/data-source/data-source-schema";
 import type {
   ConnectionInput,
   PostgresConnection,
 } from "@repo/contract/data-source/postgres-connection";
 
 import type { BridgeRoute } from "../bridge/bridge-session";
-import { createBridgedSource } from "../bridge/bridged-source";
+import { createBridgedSource, keepPasswordOnBridge } from "../bridge/bridged-source";
 import { env } from "../env";
-import { validationError } from "./errors";
+import { connectionKindOf, validationError } from "./errors";
 import type { HostTrust } from "./connect";
 import type { SourceHandle } from "./handle";
 import { runSchemaStatements } from "./ddl";
@@ -97,9 +100,33 @@ export const externalConnectionOf = (
   statementTimeoutMs: STATEMENT_TIMEOUT_MS,
 });
 
+const testBridgedDetails = async (
+  input: { accessMode: AccessMode; connection: ConnectionInput; schemas: readonly string[] },
+  bridge: BridgeRoute,
+) => {
+  const source = createBridgedSource(bridge, input.connection, input.accessMode);
+
+  if (input.connection.password !== "") {
+    try {
+      await keepPasswordOnBridge(bridge, source.begin.login, input.connection.password);
+    } catch (error) {
+      const kind = connectionKindOf(error);
+
+      if (kind === null || !(error instanceof Error)) {
+        throw error;
+      }
+
+      return { kind, message: error.message, ok: false } satisfies TestConnectionResult;
+    }
+  }
+
+  return await source.reader.test(input.schemas);
+};
+
 /**
- * `bridge`: the route through the bridge the details name, resolved in their workspace; through
- * it, the password is the one saved on its computer, never one typed here.
+ * `bridge`: the route through the bridge the details name, resolved in their workspace. Through
+ * it, a password typed goes to its computer, which keeps it, and the test signs in with the one
+ * kept there.
  */
 export const testConnectionDetails = async (
   input: {
@@ -112,9 +139,7 @@ export const testConnectionDetails = async (
   assertReadableCa(input.connection.ca);
 
   if (bridge !== null) {
-    return await createBridgedSource(bridge, input.connection, input.accessMode).reader.test(
-      input.schemas,
-    );
+    return await testBridgedDetails(input, bridge);
   }
 
   const cacheKey = `unsaved:${randomUUID()}`;

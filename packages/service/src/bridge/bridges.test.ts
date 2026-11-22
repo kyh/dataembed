@@ -1,12 +1,17 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import { closeFrame, MAX_BODY_BYTES } from "@repo/contract/bridge/bridge-frames";
 import { BRIDGE_PROTOCOL, BRIDGE_PROTOCOL_HEADER } from "@repo/contract/bridge/bridge-protocol";
-import { bridgeClaimSchema } from "@repo/contract/bridge/bridge-schema";
+import {
+  bridgeClaimSchema,
+  bridgeStandingSchema,
+  pairingCodeOfKey,
+} from "@repo/contract/bridge/bridge-schema";
+import { passwordAskOf } from "@repo/contract/error-data";
 import type { TableCopy } from "@repo/contract/data-source/table-copy-schema";
 import { and, eq, like, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -34,7 +39,7 @@ import {
   testKeyPrincipal,
 } from "../testing/workspace.fixture";
 import { serveClaim, servePoll, serveStatus } from "./bridge-endpoints";
-import { bridgeRequest, postFrames, startPump } from "./bridge-pump.test-utils";
+import { bridgeRequest, memoryVault, postFrames, startPump } from "./bridge-pump.test-utils";
 import { pruneFrames, sendFrames, takeFrames } from "./relay";
 import { closeRelayListener } from "./relay-listener";
 
@@ -88,24 +93,25 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   const schema = `crm_bridge_${randomBytes(4).toString("hex")}`;
   const S = `"${schema}"`;
   const { password, ...login } = customerEndpoint();
-  const passwordFor = () => password;
+
+  const customerLogin = {
+    database: login.database,
+    host: login.host,
+    port: login.port,
+    user: login.username,
+  };
+
+  const knowing = () => memoryVault([[customerLogin, password]]);
 
   const owner = () => sessionClientFor(fixture.userId);
 
-  const pairBridge = async (name: string, target: { host: string; port: number }) => {
-    const made = await owner().bridges.create({ ...target, name, workspace: fixture.slug });
+  const pairBridge = async (name: string) => {
+    const made = await owner().bridges.create({ name, workspace: fixture.slug });
 
     return { bridge: made.bridge, token: await claimToken(made.pairing.code) };
   };
 
-  const bridgedConnection = {
-    ...login,
-    ca: null,
-    host: "localhost",
-    password: "",
-    port: 5432,
-    sslMode: "disable" as const,
-  };
+  const bridgedConnection = { ...login, ca: null, password: "", sslMode: "disable" as const };
 
   before(async () => {
     await db.delete(rateLimit).where(like(rateLimit.key, "%|bridge.claim"));
@@ -126,12 +132,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   });
 
   test("a pairing code works once, for its member, and the credential reads where it stands", async () => {
-    const made = await owner().bridges.create({
-      host: "localhost",
-      name: "Kim's laptop",
-      port: 10_001,
-      workspace: fixture.slug,
-    });
+    const made = await owner().bridges.create({ name: "Kim's laptop", workspace: fixture.slug });
 
     assert.equal(made.bridge.status.state, "pairing");
     assert.match(made.pairing.code, /^[\dA-HJKMNP-TV-Z]{8}$/u);
@@ -143,11 +144,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     const standing = await statusOf(token);
     assert.equal(standing.status, 200);
     assert.deepEqual(await standing.json(), {
-      bridge: {
-        id: made.bridge.id,
-        name: "Kim's laptop",
-        target: { host: "localhost", port: 10_001 },
-      },
+      bridge: { id: made.bridge.id, name: "Kim's laptop" },
       dataSources: [],
       workspace: { name: `${"Test User"}'s workspace`, slug: fixture.slug },
     });
@@ -161,16 +158,46 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     assert.ok(stored?.tokenHash && !stored.tokenHash.includes(token));
   });
 
+  test("a computer pairs with the secret it keeps, once an admin confirms the code its key shows", async () => {
+    const secret = randomBytes(32).toString("base64url");
+    const key = createHash("sha256").update(secret).digest("hex");
+
+    assert.equal(await statusCode(claim(secret)), 400, "nothing to claim before it is confirmed");
+
+    const made = await owner().bridges.create({
+      key,
+      name: "Kim's desktop",
+      workspace: fixture.slug,
+    });
+    assert.equal(made.pairing.code, pairingCodeOfKey(key));
+    assert.equal(made.bridge.status.state, "pairing");
+
+    await assert.rejects(
+      owner().bridges.create({ key, name: "Kim's desktop again", workspace: fixture.slug }),
+      (error: Error) => {
+        assert.equal("code" in error && error.code, "CONFLICT");
+
+        return true;
+      },
+    );
+
+    assert.equal(await statusCode(claim(key)), 400, "the key the page saw claims nothing");
+    const token = await claimToken(secret);
+    assert.equal(await statusCode(statusOf(token)), 200);
+    assert.equal(await statusCode(claim(secret)), 400, "once");
+
+    const again = randomBytes(32).toString("base64url");
+    const rekey = createHash("sha256").update(again).digest("hex");
+    await owner().bridges.pair({ bridge: made.bridge.id, key: rekey, workspace: fixture.slug });
+    assert.equal(await statusCode(statusOf(token)), 401, "pairing again ends the old credential");
+    await claimToken(again);
+  });
+
   test("only owners and admins make or revoke one; an agent's ask waits for an approval", async () => {
     const memberUser = await addMember(fixture.organizationId, "member", "Mo");
 
     await assert.rejects(
-      sessionClientFor(memberUser).bridges.create({
-        host: "localhost",
-        name: "Mo's laptop",
-        port: 5432,
-        workspace: fixture.slug,
-      }),
+      sessionClientFor(memberUser).bridges.create({ name: "Mo's laptop", workspace: fixture.slug }),
       { code: "FORBIDDEN" },
     );
 
@@ -181,9 +208,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
     await assert.rejects(
       routerClientFor(testKeyPrincipal(fixture, "admin")).bridges.create({
-        host: "localhost",
         name: "Agent's bridge",
-        port: 5432,
         workspace: fixture.slug,
       }),
       { code: "PENDING_APPROVAL" },
@@ -191,17 +216,14 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   });
 
   test("a local source reads a grid page in one round trip, writes with activity and Undo, and holds no password", async () => {
-    const { bridge: made, token } = await pairBridge("Grid laptop", {
-      host: "localhost",
-      port: 5432,
-    });
-
-    const pump = startPump(token, targetOf(customerDatabaseUrl()), passwordFor);
+    const { bridge: made, token } = await pairBridge("Grid laptop");
+    const vault = memoryVault();
+    const pump = startPump(token, vault);
 
     try {
       const { dataSource: created } = await owner().dataSources.create({
         bridge: made.id,
-        connection: { ...bridgedConnection, password: "typed but never kept" },
+        connection: { ...bridgedConnection, password },
         name: "Local deals",
         schemas: [schema],
         workspace: fixture.slug,
@@ -209,10 +231,18 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
       assert.equal(created.bridge?.status.state, "online");
       assert.equal(created.health.state, "ok", JSON.stringify(created.health));
+      assert.deepEqual(vault.kept(), [password], "the typed password went to its computer");
 
       const stored = await db.query.dataSource.findFirst({ where: { id: created.id } });
       assert.equal(stored?.secrets, null);
       assert.ok(stored && !("password" in stored.connection));
+
+      const [{ left } = { left: -1 }] = await db
+        .select({ left: sql<number>`count(*)::int` })
+        .from(bridgeFrame)
+        .where(eq(bridgeFrame.bridgeId, made.id));
+
+      assert.equal(left, 0, "no frame that carried it is left");
 
       const { objects } = await owner().objects.list({ workspace: fixture.slug });
 
@@ -355,20 +385,19 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("the console and TLS run on the bridge's computer, and a missing password there says so", async () => {
-    const { bridge: made, token } = await pairBridge("Relay laptop", {
-      host: "localhost",
-      port: tls.port,
-    });
+  test("the console and TLS run on the bridge's computer, which asks for a password it lacks and keeps the one given", async () => {
+    const { bridge: made, token } = await pairBridge("Relay laptop");
 
     const connection = {
       ...bridgedConnection,
       ca: TEST_CA,
+      host: "localhost",
       port: tls.port,
       sslMode: "verify-full" as const,
     };
 
-    const keyless = startPump(token, { host: "127.0.0.1", port: tls.port }, () => null);
+    const vault = memoryVault();
+    const pump = startPump(token, vault);
 
     try {
       const tested = await owner().dataSources.testConnection({
@@ -377,25 +406,32 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
         workspace: fixture.slug,
       });
 
-      assert.equal(tested.ok ? null : tested.kind, "auth");
-      assert.match(tested.ok ? "" : tested.message, /pnpm bridge password/u);
-    } finally {
-      await keyless.stop();
-    }
-
-    const pump = startPump(token, { host: "127.0.0.1", port: tls.port }, passwordFor);
-
-    try {
-      await assert.rejects(
-        owner().dataSources.create({
-          bridge: made.name,
-          connection: { ...connection, port: tls.port + 1 },
-          name: "Wrong port",
-          schemas: ["public"],
-          workspace: fixture.slug,
-        }),
-        /connects to localhost:\d+ only/u,
+      assert.equal(tested.ok ? null : tested.kind, "needs_password");
+      assert.match(
+        tested.ok ? "" : tested.message,
+        new RegExp(
+          `no password for localhost:${tls.port}: enter it, and it's kept on Relay laptop alone`,
+          "u",
+        ),
       );
+
+      const blocked = await owner().dataSources.testConnection({
+        bridge: made.id,
+        connection: { ...connection, host: "169.254.169.254", sslMode: "disable" },
+        workspace: fixture.slug,
+      });
+
+      assert.equal(blocked.ok ? null : blocked.kind, "blocked_host");
+      assert.match(blocked.ok ? "" : blocked.message, /link-local|linkLocal/u);
+
+      const withPassword = await owner().dataSources.testConnection({
+        bridge: made.id,
+        connection: { ...connection, password },
+        workspace: fixture.slug,
+      });
+
+      assert.equal(withPassword.ok, true, JSON.stringify(withPassword));
+      assert.deepEqual(vault.kept(), [password]);
 
       const { dataSource: created } = await owner().dataSources.create({
         bridge: made.id,
@@ -404,6 +440,8 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
         schemas: [schema],
         workspace: fixture.slug,
       });
+
+      assert.equal(created.health.state, "ok", "it signs in with the password its computer kept");
 
       const answer = await owner().sql.query({
         dataSource: created.id,
@@ -435,13 +473,143 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("an old bridge is refused with the update message, never a hang, and its sources say why", async () => {
-    const { bridge: made, token } = await pairBridge("Old laptop", {
-      host: "localhost",
-      port: 5432,
+  test("one computer serves two databases, and asks for a password only when one is missing", async () => {
+    const second = `crm_two_${randomBytes(4).toString("hex")}`;
+    await customer.unsafe(`CREATE DATABASE "${second}"`);
+
+    const other = postgres(customerDatabaseUrl().replace(/\/[^/?]*(?=\?|$)/u, `/${second}`), {
+      max: 1,
+      onnotice: () => null,
     });
 
-    const pump = startPump(token, targetOf(customerDatabaseUrl()), passwordFor);
+    await other.unsafe(`CREATE SCHEMA ${S}; ${DEALS(S)}`);
+    await other.unsafe(`UPDATE ${S}.deals SET title = 'Other ' || id`);
+    await other.end({ timeout: 1 });
+
+    const { bridge: made, token } = await pairBridge("Two databases laptop");
+    const vault = knowing();
+    const pump = startPump(token, vault);
+
+    try {
+      const { dataSource: first } = await owner().dataSources.create({
+        bridge: made.id,
+        connection: bridgedConnection,
+        name: "First database",
+        schemas: [schema],
+        workspace: fixture.slug,
+      });
+
+      await assert.rejects(
+        owner().dataSources.create({
+          bridge: made.id,
+          connection: { ...bridgedConnection, database: second },
+          name: "Second database",
+          schemas: [schema],
+          workspace: fixture.slug,
+        }),
+        (error: Error) => {
+          assert.match(
+            error.message,
+            /Second database is on Two databases laptop, which has no password for/u,
+          );
+
+          return true;
+        },
+      );
+
+      const { dataSource: secondSource } = await owner().dataSources.create({
+        bridge: made.id,
+        connection: { ...bridgedConnection, database: second, password },
+        name: "Second database",
+        schemas: [schema],
+        workspace: fixture.slug,
+      });
+
+      const { objects } = await owner().objects.list({ workspace: fixture.slug });
+
+      const dealsOf = (sourceId: string) =>
+        objects.find(
+          (object) => object.dataSourceId === sourceId && object.sourceTable === "deals",
+        );
+
+      const [one, two] = [dealsOf(first.id), dealsOf(secondSource.id)];
+      assert.ok(one && two);
+
+      const pages = await Promise.all(
+        [one, two].map((object) =>
+          owner().records.list({ limit: 1, object: object.slug, workspace: fixture.slug }),
+        ),
+      );
+
+      assert.deepEqual(
+        pages.map((page) => page.rows.length),
+        [1, 1],
+      );
+      assert.notDeepEqual(pages[0]?.rows[0], pages[1]?.rows[0], "each its own database's rows");
+      assert.ok(
+        pump.lines.some((line) => line.includes(`on ${second} at ${login.host}:${login.port}`)),
+      );
+
+      const { bridges } = await owner().bridges.list({ workspace: fixture.slug });
+      assert.deepEqual(
+        bridges.find(({ id }) => id === made.id)?.dataSources.map(({ name }) => name),
+        ["First database", "Second database"],
+      );
+
+      const answered = await statusOf(token);
+      const standing = bridgeStandingSchema.parse(await answered.json());
+      assert.deepEqual(
+        standing.dataSources.map((source) => source.database),
+        [login.database, second],
+      );
+
+      const forgetful = memoryVault();
+      await pump.stop();
+      const again = startPump(token, forgetful);
+
+      try {
+        await assert.rejects(
+          owner().records.list({ limit: 1, object: two.slug, workspace: fixture.slug }),
+          (error: Error) => {
+            assert.deepEqual(passwordAskOf(error), { dataSource: secondSource.id });
+
+            return true;
+          },
+        );
+
+        const { dataSource: given } = await owner().dataSources.savePassword({
+          dataSource: secondSource.id,
+          password,
+          workspace: fixture.slug,
+        });
+
+        assert.equal(given.health.state, "ok", JSON.stringify(given.health));
+        assert.deepEqual(forgetful.kept(), [password]);
+
+        const read = await owner().records.list({
+          limit: 1,
+          object: two.slug,
+          workspace: fixture.slug,
+        });
+
+        assert.equal(read.rows.length, 1);
+
+        const stored = await db.query.dataSource.findFirst({ where: { id: secondSource.id } });
+        assert.equal(stored?.secrets, null);
+        assert.ok(stored && !("password" in stored.connection));
+      } finally {
+        await again.stop();
+      }
+    } finally {
+      await pump.stop();
+      await customer.unsafe(`DROP DATABASE IF EXISTS "${second}" WITH (FORCE)`);
+    }
+  });
+
+  test("an old bridge is refused with the update message, never a hang, and its sources say why", async () => {
+    const { bridge: made, token } = await pairBridge("Old laptop");
+
+    const pump = startPump(token, knowing());
 
     try {
       await owner().dataSources.create({
@@ -478,12 +646,9 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     const copiedSchema = `crm_back_${randomBytes(4).toString("hex")}`;
     await customer.unsafe(`CREATE SCHEMA "${cloudSchema}"; CREATE SCHEMA "${copiedSchema}"`);
 
-    const { bridge: made, token } = await pairBridge("Copy laptop", {
-      host: "localhost",
-      port: 5432,
-    });
+    const { bridge: made, token } = await pairBridge("Copy laptop");
 
-    const pump = startPump(token, targetOf(customerDatabaseUrl()), passwordFor);
+    const pump = startPump(token, knowing());
 
     try {
       const local = await owner().dataSources.create({
@@ -561,12 +726,9 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   });
 
   test("revoking stops its credential; a bridge in use stays, so its source still names it", async () => {
-    const { bridge: made, token } = await pairBridge("Revoked laptop", {
-      host: "localhost",
-      port: 5432,
-    });
+    const { bridge: made, token } = await pairBridge("Revoked laptop");
 
-    const pump = startPump(token, targetOf(customerDatabaseUrl()), passwordFor);
+    const pump = startPump(token, knowing());
 
     try {
       await owner().dataSources.create({
@@ -598,12 +760,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     assert.equal(again.bridge.status.state, "pairing");
     await claimToken(again.pairing.code);
 
-    const unused = await owner().bridges.create({
-      host: "localhost",
-      name: "Unused",
-      port: 5432,
-      workspace: fixture.slug,
-    });
+    const unused = await owner().bridges.create({ name: "Unused", workspace: fixture.slug });
 
     assert.deepEqual(
       await owner().bridges.revoke({ bridge: unused.bridge.id, workspace: fixture.slug }),
@@ -615,9 +772,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     const adminUser = await addMember(fixture.organizationId, "admin", "Ada");
 
     const made = await sessionClientFor(adminUser).bridges.create({
-      host: "localhost",
       name: "Ada's laptop",
-      port: 5432,
       workspace: fixture.slug,
     });
 
@@ -637,10 +792,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   });
 
   test("frames are read once, a post over its cap or garbled is refused, and old ones are pruned", async () => {
-    const { bridge: made, token } = await pairBridge("Frames laptop", {
-      host: "localhost",
-      port: 5432,
-    });
+    const { bridge: made, token } = await pairBridge("Frames laptop");
 
     const relay = { id: made.id, organizationId: fixture.organizationId };
 

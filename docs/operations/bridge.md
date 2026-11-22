@@ -1,22 +1,26 @@
 # Testing a bridge against a preview
 
-How to try a local source, a database only one computer reaches (through StrongDM (`sdm`),
-Tailscale, or on `localhost`), against a Vercel preview deployment. The design is in
-[decisions.md](../internals/decisions.md) ("The agent runs online; a local source's statements
-run on its computer" and "A bridge runs statements, not bytes") and
+How to try a local source, a database at any URL only one computer reaches, against a Vercel
+preview deployment. The URL can be anything that computer reaches: `localhost`, a private or VPN
+address, a Tailscale name, an ssh tunnel's or StrongDM's local port. Nothing is built for any one
+of them. The design is in [decisions.md](../internals/decisions.md) ("The agent runs online; a
+local source's statements run on its computer", "A bridge runs statements, not bytes", "A bridge
+is a computer, not a target" and "A local source's password is kept on its computer") and
 [overview.md](../internals/overview.md#data-sources).
 
-The database's password goes on the bridge's computer, never on the server: the CLI's
-`pnpm bridge password` (or a `~/.pgpass` line there), or the Mac app's **Save a password**, which
-keeps it in the Keychain. The data source form asks no password for a local source.
+One bridge per computer serves every local source on it. Each source names its own host, port,
+database and user, as that computer reaches them. Its password is kept on the computer only: the
+CLI's 0600 file, or the Mac app's Keychain, or a `~/.pgpass` line there. When the database asks
+for one the computer lacks, dataembed asks for it in the browser and hands it to that bridge to
+keep.
 
 ## 1. The preview's database first
 
 The bridge adds to the schema, and the preview's code reads it, so the schema goes first. Every
 statement only adds: the `bridge` and `bridge_frame` tables, `data_source.bridge_id` with its
-index and foreign key, `bridge.outdated_at`, `table_copy.progress_at` and `table_copy.on_bridge`,
-the `bridge_frame_direction` and `bridge_frame_kind` enums, and the value `bridge_offline` on
-`connection_error_kind`.
+index and foreign key, `table_copy.progress_at` and `table_copy.on_bridge`, the
+`bridge_frame_direction` and `bridge_frame_kind` enums, and the values `bridge_offline` and
+`needs_password` on `connection_error_kind`.
 
 ```sh
 pnpm db:push-remote --dry-run   # lists exactly that
@@ -36,80 +40,70 @@ ALTER TABLE bridge_frame SET UNLOGGED;
 The relay's LISTEN needs a direct connection: behind a transaction pooler, set
 `POSTGRES_URL_NON_POOLING` on the preview (the Supabase integration does).
 
-## 2. Pair from the preview
+## 2. Pair a computer
 
-On a Mac with the app: **Settings → Data sources → This Mac → Use this Mac**, pick a database it
-found, and that's the pairing (an owner's or admin's click, no code). Then **Save a password**.
+On a Mac with the app: **Settings → Data sources → This Mac → Use this Mac**. That's the pairing,
+an owner's or admin's click with no code.
 
-Anywhere else:
+Anywhere else: Node 24 and a checkout of this repository, then `pnpm install`. Or, without a
+checkout, build the one-file bundle here (`pnpm -F @repo/bridge bundle`) and copy
+`apps/bridge/dist/dataembed-bridge.mjs` over: `node dataembed-bridge.mjs <command>` takes the same
+commands as `pnpm bridge`.
 
-1. Open the preview, sign in as an owner or admin, then **Settings → Data sources → Pair a
-   bridge**: a name for the computer and the database's host and port **as that computer
-   reaches them** (step 3 says what they are). They can't be changed afterwards: pair another.
-2. The dialog shows a code and the command. The code works once, for 15 minutes.
+```sh
+pnpm bridge --url https://<preview>.vercel.app [--bypass <secret>]
+```
+
+It prints a code and opens the preview's **Settings → Data sources** (in the workspace you used
+last, or `--workspace <slug>`). Sign in as an owner or admin, check that the page shows the same
+code, and pair. The terminal then serves the workspace's local sources on this computer until
+Ctrl-C. `pnpm bridge` again just serves.
 
 Vercel's Deployment Protection answers the bridge's requests with its own 401 on a protected
 preview. Either turn protection off for the preview, or make a **Protection Bypass for
 Automation** secret (Project → Settings → Deployment Protection) and pass it as `--bypass`.
 
-## 3. On the other computer
-
-Node 24 and a checkout of this repository, then `pnpm install`. Or, without a checkout, build the
-one-file bundle here (`pnpm -F @repo/bridge bundle`) and copy
-`apps/bridge/dist/dataembed-bridge.mjs` over: `node dataembed-bridge.mjs <command>` takes the
-same commands as `pnpm bridge`.
-
 ```sh
-pnpm bridge discover                      # what this computer reaches, never passwords
-pnpm bridge pair ABCD-EFGH --url https://<preview>.vercel.app [--bypass <secret>]
-pnpm bridge password --user app --database crm   # asks the password, kept here alone
-pnpm bridge run                           # runs the server's statements until Ctrl-C
-pnpm bridge status                        # what is paired here, and what the server says
-pnpm bridge unpair                        # gives the pairing up; the server revokes it
+pnpm bridge status      # what is paired here, and the sources it serves, by host and port
+pnpm bridge discover    # local ports 5432–5439, ~/.pgpass and pg_service.conf; never a password
+pnpm bridge pair        # pair this computer with another workspace too
+pnpm bridge unpair      # gives a pairing up; the server revokes it
 ```
 
-The credential and the passwords are a 0600 file: `~/Library/Application Support/dataembed/bridge.json`
-on macOS, `%APPDATA%\dataembed\bridge.json` on Windows, `$XDG_CONFIG_HOME/dataembed/bridge.json`
-(`~/.config`) on Linux; `DATAEMBED_BRIDGE_CONFIG` names another. A password not saved there is
-read from `~/.pgpass` (`PGPASSFILE`). `password` reads one line from stdin when it isn't a
-terminal. A copy's cloud side must be a public address; `DATAEMBED_BRIDGE_ALLOW_PRIVATE_HOSTS=true`
-lets a development machine copy from one on its own network.
+The credential and the kept passwords are a 0600 file:
+`~/Library/Application Support/dataembed/bridge.json` on macOS, `%APPDATA%\dataembed\bridge.json`
+on Windows, `$XDG_CONFIG_HOME/dataembed/bridge.json` (`~/.config`) on Linux;
+`DATAEMBED_BRIDGE_CONFIG` names another. A copy's cloud side must be a public address;
+`DATAEMBED_BRIDGE_ALLOW_PRIVATE_HOSTS=true` lets a development machine copy from one on its own
+network.
 
-### With StrongDM
+## 3. Connect a database it reaches
 
-1. `sdm login`, then `sdm status`: each Postgres datasource has a local port. `sdm connect <name>`
-   if it says not connected. `pnpm bridge discover` lists them with their ports.
-2. Pair with host `localhost` and that port.
-3. `pnpm bridge password` for the datasource's database and user (sdm usually signs in to the
-   database with the datasource's own credentials, so what you save may be ignored; Test
-   connection says). In the connection form: **On a computer**, the bridge, the database sdm's
-   datasource is for, the user, and **Encryption: Off**: sdm's listener speaks no TLS, and the hop
-   past it is sdm's own encrypted tunnel.
+**Settings → Data sources → Connect** and paste the URL as that computer reaches it (a
+`postgres://` URL, a `.env` line or a `psql` command). A local host (loopback, a private range,
+`100.64.0.0/10`, `.local`, `.ts.net`, `.internal`, a bare name) picks **On a computer** by itself,
+and the computer when the workspace has one. The password is optional: one typed goes to that
+computer to keep. Encryption defaults to **Off** for a local host, unless the URL asks for it:
+choose **Verify** if the server has a certificate for that name (the bridge checks it, against the
+source's CA).
 
-`discover` reads `sdm status`'s table by its header, written from StrongDM's docs without a
-sample of its output: if it lists nothing while `sdm status` shows datasources, send the owner
-of this code that output.
-
-### With Tailscale
-
-Nothing special: the computer routes `100.64.0.0/10` and MagicDNS names itself. Pair with the
-database's Tailscale address (`100.x.y.z`) or MagicDNS name and its port. Use **Encryption:
-Verify** if the server has a certificate for that name (the bridge checks it, against the
-source's CA), else **Off** (WireGuard encrypts the hop). The bridge refuses only link-local (a
-cloud machine's metadata service), multicast, broadcast, unspecified and reserved addresses,
-checked for every address a name resolves to.
+For example, a tunnel's local port (`ssh -L 6543:db:5432 host`, or `sdm connect` with its port)
+is `postgres://app@localhost:6543/crm`; a Tailscale machine is `postgres://app@db.tailnet.ts.net/crm`.
 
 ## 4. What to check
 
 - The grid, a record, the SQL console, a table copy, the copilot and an agent over MCP all read
-  and write through it; the bridge prints each tunnel it opens and closes, and each copy.
+  and write through it; the bridge prints each tunnel it opens and closes, with the database and
+  host it reached, and each copy.
+- Two sources at two URLs on one computer both work, through one bridge.
+- A database that wants a password the computer lacks: its reads say so, with **Enter the
+  password** (agents get `PRECONDITION_FAILED` and `data_sources_save_password`). Once given, it
+  is in the CLI's file or the Keychain, and in no table of ours.
 - Stop it (Ctrl-C, or quit the Mac app): the source's page says "<source> is on <computer>, which
-  is offline", and reads and writes fail at once with that sentence (agents get it as
-  `PRECONDITION_FAILED`); an automation on it waits, its changes queued. `run` again: they work,
-  after a page refocus or **Test again**.
+  is offline", and reads and writes fail at once with that sentence; an automation on it waits,
+  its changes queued. Run it again: they work, after a page refocus or **Test again**.
 - A bridge from before this protocol (an installed Mac app or CLI not yet updated) gets a 426
-  saying to update it, and shows as **Needs an update**: the old CLI prints the message as it
-  retries, the old Mac app shows "the server answered 426".
+  saying to update it, and shows as **Needs an update**.
 - **Revoke** in Settings: the bridge's next request is refused, and it stops with a message.
 
 ## What a query costs

@@ -1,11 +1,12 @@
-//! The bridge in the Mac app: what `pnpm bridge run` does, while the app is open. The page pairs it
+//! The bridge in the Mac app: what `pnpm bridge` does, while the app is open. The page pairs it
 //! (`pair_bridge`), the shell claims the code from the origin its window shows and keeps the
-//! credential in a file only this user reads, and runs every transaction the server sends on
-//! connections to the host and port the pairing names, and nowhere else (`sessions.rs`), signing
-//! in with the passwords saved in the Keychain (`save_bridge_password`, `secrets.rs`), never on the
-//! server. The page reads what it is doing through `bridge_state` and the `bridge-state` event
-//! (`apps/web/src/lib/desktop-bridge.ts`). As the CLI does, it closes a tunnel idle for ten
-//! minutes, a pooled connection unused for one, and tells the server as the app quits.
+//! credential in a file only this user reads, and runs every transaction the server sends on a
+//! connection to the host and port its local source names, as this Mac reaches them
+//! (`sessions.rs`), signing in with the passwords kept in the Keychain (`secrets.rs`), each handed
+//! over once by the server when a person gave it, never kept there. The page reads what it is
+//! doing through `bridge_state` and the `bridge-state` event (`apps/web/src/lib/desktop-bridge.ts`).
+//! As the CLI does, it closes a tunnel idle for ten minutes, a pooled connection unused for one,
+//! and tells the server as the app quits.
 
 use std::collections::HashMap;
 use std::fs;
@@ -22,7 +23,7 @@ use tokio::task::JoinSet;
 use crate::discover::{self, Found};
 use crate::frames::{Frame, FrameKind, FrameReader, TunnelId};
 use crate::protocol::{CopyReport, PROTOCOL, PROTOCOL_HEADER, ServerMessage};
-use crate::secrets::{self, LoginKey};
+use crate::secrets;
 use crate::sessions::{self, Context, Copies, Incoming, Link, Pool, Session};
 
 /// The event the web app listens for (`apps/web/src/lib/desktop-bridge.ts`).
@@ -45,14 +46,12 @@ pub enum BridgeState {
     Unpaired,
     Running {
         name: String,
-        target: String,
         tunnels: usize,
         workspace: String,
     },
     Reconnecting {
         message: String,
         name: String,
-        target: String,
     },
     Error {
         message: String,
@@ -60,16 +59,9 @@ pub enum BridgeState {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-struct Target {
-    host: String,
-    port: u16,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
 struct PairedBridge {
     id: String,
     name: String,
-    target: Target,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -95,10 +87,6 @@ struct Pairing {
 }
 
 impl Pairing {
-    fn target(&self) -> String {
-        format!("{}:{}", self.bridge.target.host, self.bridge.target.port)
-    }
-
     fn link(&self, client: &reqwest::Client) -> Link {
         Link {
             client: client.clone(),
@@ -222,8 +210,6 @@ fn context_of<R: Runtime>(app: &AppHandle<R>, pairing: &Pairing, relay: &Relay) 
         folder: app_folder(app).unwrap_or_default(),
         link: pairing.link(&app.state::<Bridges>().client),
         pool: relay.pool.clone(),
-        target_host: pairing.bridge.target.host.clone(),
-        target_port: pairing.bridge.target.port,
     }
 }
 
@@ -319,7 +305,6 @@ enum PollEnd {
 fn running(pairing: &Pairing, tunnels: usize) -> BridgeState {
     BridgeState::Running {
         name: pairing.bridge.name.clone(),
-        target: pairing.target(),
         tunnels,
         workspace: pairing.workspace.name.clone(),
     }
@@ -346,7 +331,8 @@ async fn poll_once<R: Runtime>(
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
         return Err(PollEnd::Refused(
-            "This app's pairing was revoked: pair it again from Settings → Data sources.".into(),
+            "This app's pairing was revoked: use this Mac again from Settings → Data sources."
+                .into(),
         ));
     }
     if status == reqwest::StatusCode::UPGRADE_REQUIRED {
@@ -412,7 +398,6 @@ async fn pump<R: Runtime>(app: AppHandle<R>, pairing: Pairing, relay: Relay) {
                     BridgeState::Reconnecting {
                         message: format!("{message}; trying again in {wait}s"),
                         name: pairing.bridge.name.clone(),
-                        target: pairing.target(),
                     },
                 );
                 tokio::time::sleep(Duration::from_secs(wait)).await;
@@ -569,49 +554,6 @@ pub async fn unpair_bridge(app: AppHandle) -> BridgeState {
     publish(&app, BridgeState::Unpaired)
 }
 
-/// Mirrored by `passwordOutcomeSchema` in `apps/web/src/lib/desktop-bridge.ts`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "status", rename_all = "kebab-case")]
-pub enum PasswordOutcome {
-    Saved,
-    Error { message: String },
-}
-
-/// Saves a database's password in the Keychain, for the login on this app's paired target: the
-/// page hands it here, and the server never sees it.
-#[tauri::command]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "a command's arguments are owned: Tauri builds each one from the request"
-)]
-pub fn save_bridge_password(
-    app: AppHandle,
-    database: String,
-    user: String,
-    password: String,
-) -> PasswordOutcome {
-    let Some(pairing) = read_pairing(&app) else {
-        return PasswordOutcome::Error {
-            message: "This app isn't paired: use this Mac first.".into(),
-        };
-    };
-    let Some(folder) = app_folder(&app) else {
-        return PasswordOutcome::Error {
-            message: "The app has no folder of its own.".into(),
-        };
-    };
-    let key = LoginKey {
-        host: pairing.bridge.target.host,
-        port: pairing.bridge.target.port,
-        database,
-        user,
-    };
-    match secrets::save(&folder, &key, &password) {
-        Ok(()) => PasswordOutcome::Saved,
-        Err(message) => PasswordOutcome::Error { message },
-    }
-}
-
 /// Mirrored by `discoveredSchema` in `apps/web/src/lib/desktop-bridge.ts`.
 #[derive(Clone, Debug, Serialize)]
 pub struct Discovered {
@@ -659,14 +601,12 @@ mod tests {
         assert_eq!(
             wire(&BridgeState::Running {
                 name: "Kim's Mac".into(),
-                target: "localhost:10001".into(),
                 tunnels: 2,
                 workspace: "Acme".into(),
             }),
             json!({
                 "status": "running",
                 "name": "Kim's Mac",
-                "target": "localhost:10001",
                 "tunnels": 2,
                 "workspace": "Acme",
             })
@@ -675,13 +615,11 @@ mod tests {
             wire(&BridgeState::Reconnecting {
                 message: "offline".into(),
                 name: "Kim's Mac".into(),
-                target: "localhost:10001".into(),
             }),
             json!({
                 "status": "reconnecting",
                 "message": "offline",
                 "name": "Kim's Mac",
-                "target": "localhost:10001",
             })
         );
         assert_eq!(
@@ -717,10 +655,6 @@ mod tests {
                 bridge: PairedBridge {
                     id: "b1".into(),
                     name: "Kim's Mac".into(),
-                    target: Target {
-                        host: "localhost".into(),
-                        port: 10001,
-                    },
                 },
                 token: "deb_secret".into(),
                 url: "https://www.dataembed.com".into(),
@@ -770,7 +704,7 @@ mod tests {
     #[test]
     fn reads_the_claim_the_server_answers() {
         let claimed: Result<Claim, _> = serde_json::from_value(json!({
-            "bridge": { "id": "b1", "name": "Kim's Mac", "target": { "host": "localhost", "port": 10001 } },
+            "bridge": { "id": "b1", "name": "Kim's Mac" },
             "token": "deb_secret",
             "workspace": { "name": "Acme", "slug": "acme" },
         }));
@@ -781,7 +715,7 @@ mod tests {
             url: "https://www.dataembed.com".into(),
             workspace: claimed.workspace,
         };
-        assert_eq!(pairing.target(), "localhost:10001");
+        assert_eq!(pairing.bridge.name, "Kim's Mac");
         assert_eq!(
             pairing.link(&sessions::http_client()).endpoint("poll"),
             "https://www.dataembed.com/api/bridge/poll"

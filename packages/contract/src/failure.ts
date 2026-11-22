@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { PENDING_APPROVAL } from "./approval/approval-schema";
-import { refusalReasonOf } from "./error-data";
+import { passwordAskOf, refusalReasonOf } from "./error-data";
 
 /**
  * What a failed call means for its caller, sorted by the way back. `message` is safe to show a
@@ -10,6 +10,8 @@ import { refusalReasonOf } from "./error-data";
  * - forbidden: FORBIDDEN, UNAUTHORIZED. Out of the caller's reach.
  * - invalid: BAD_REQUEST, SQL_ERROR. The ask itself is wrong.
  * - blocked: PRECONDITION_FAILED, PENDING_APPROVAL. Something in the app must change first.
+ * - needs_password: a local source's computer has no password for it: someone gives it one
+ *   (`dataSources.savePassword`), then reads again.
  * - stale: CONFLICT, or a list-changed or table-changed reason. Read again, then retry.
  * - unconfirmed: a may-have-saved reason. The write may have been saved: check what it wrote before
  *   trying again, since another try could repeat it.
@@ -20,6 +22,7 @@ export type Failure =
   | { kind: "forbidden"; message: string }
   | { kind: "invalid"; message: string }
   | { kind: "blocked"; message: string }
+  | { dataSource: string; kind: "needs_password"; message: string }
   | { kind: "stale"; message: string }
   | { kind: "unconfirmed"; message: string }
   | { kind: "transient"; message: string };
@@ -39,7 +42,7 @@ const orpcError = z.object({
   message: z.string(),
 });
 
-const KIND_BY_CODE: ReadonlyMap<string, Failure["kind"]> = new Map([
+const KIND_BY_CODE: ReadonlyMap<string, Exclude<Failure["kind"], "needs_password">> = new Map([
   ["NOT_FOUND", "missing"],
   ["FORBIDDEN", "forbidden"],
   ["UNAUTHORIZED", "forbidden"],
@@ -71,6 +74,12 @@ export const failureOf: (cause: unknown) => Failure = (cause: unknown) => {
     return { kind: "unconfirmed", message };
   }
 
+  const asked = passwordAskOf(cause)?.dataSource ?? null;
+
+  if (asked !== null) {
+    return { dataSource: asked, kind: "needs_password", message };
+  }
+
   return { kind: KIND_BY_CODE.get(code) ?? "transient", message };
 };
 
@@ -85,6 +94,7 @@ export const isRetryable = (failure: Failure): failure is RetryableFailure => {
     case "forbidden":
     case "invalid":
     case "blocked":
+    case "needs_password":
     case "unconfirmed": {
       return false;
     }

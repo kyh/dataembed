@@ -7,8 +7,8 @@ import type { CopyJob, CopyReport, RemoteLogin } from "@repo/contract/bridge/bri
 import type { Pairing } from "./config";
 import { BridgeRefusedError, poll, post, report, stop } from "./client";
 import { startCopy } from "./copy-job";
-import { passwordLookup } from "./passwords";
-import type { PasswordLookup } from "./sessions";
+import type { PasswordVault } from "./passwords";
+import { fileVault } from "./passwords";
 import { createSessions } from "./sessions";
 
 const SWEEP_MS = 30_000;
@@ -56,13 +56,14 @@ const inBodies = (frames: readonly Frame[]) => {
 
 export interface RelayOptions {
   allowPrivateRemote?: boolean;
-  passwordFor?: PasswordLookup;
+  passwords?: PasswordVault;
   transport?: Transport;
 }
 
 /**
- * Runs every transaction the server sends through `pairing`, on connections to the pairing's
- * target and nowhere else, and every copy it hands over, until `signal` aborts.
+ * Runs every transaction the server sends through `pairing`, each on a connection to the source's
+ * host and port as this computer reaches them, keeps the passwords it hands over, and runs every
+ * copy, until `signal` aborts.
  */
 export const runRelay = async (
   pairing: Pairing,
@@ -70,9 +71,8 @@ export const runRelay = async (
   signal: AbortSignal,
   options: RelayOptions = {},
 ) => {
-  const { target } = pairing.bridge;
   const transport = options.transport ?? httpsTransport(pairing);
-  const passwordFor = options.passwordFor ?? passwordLookup(target);
+  const passwords = options.passwords ?? fileVault();
 
   const copies = new Set<{ controller: AbortController; running: Promise<void> }>();
 
@@ -83,9 +83,8 @@ export const runRelay = async (
       {
         allowPrivateRemote: options.allowPrivateRemote ?? false,
         log,
-        passwordFor,
+        passwords,
         report: transport.report,
-        target,
       },
       job,
       AbortSignal.any([signal, controller.signal]),
@@ -113,13 +112,12 @@ export const runRelay = async (
   const sessions = createSessions({
     copy,
     log,
-    passwordFor,
+    passwords,
     post: async (frames) => {
       for (const body of inBodies(frames)) {
         await transport.post(body);
       }
     },
-    target,
   });
 
   const sweep = setInterval(sessions.sweep, SWEEP_MS);

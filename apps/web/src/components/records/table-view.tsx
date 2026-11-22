@@ -30,6 +30,7 @@ import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-type
 import { ExportMenu } from "@/components/app/export-menu";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useElementHeight } from "@/hooks/use-element-height";
+import { passwordAction } from "@/components/app/give-password";
 
 import { CellPeek } from "./cell-peek-dialog";
 import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog";
@@ -278,6 +279,7 @@ export const TableView = ({
           status={list.status}
           renderColumnMenuItems={frameGrid.renderColumnMenuItems}
           renderContextMenuItems={renderContextMenuItems}
+          failureAction={passwordAction}
           emptyState={
             <RecordsEmptyState
               filtered={filtered}

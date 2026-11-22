@@ -17,7 +17,7 @@ import {
 
 const pairing = (id: string, name: string) =>
   ({
-    bridge: { id, name, target: { host: "localhost", port: 10_001 } },
+    bridge: { id, name },
     bypass: null,
     token: `deb_${id}`,
     url: "https://app.example.com",

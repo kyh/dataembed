@@ -1,12 +1,12 @@
-import type { Bridge, BridgeTarget, CreateBridgeInput } from "@repo/contract/bridge/bridge-schema";
+import type { Bridge, CreateBridgeInput } from "@repo/contract/bridge/bridge-schema";
+import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { bridge, bridgeFrame, crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { member, user } from "@repo/db/drizzle-schema-auth";
 
-import { normalizeHost } from "../postgres/connect";
-import { forbidden, nameTaken, notFound, uniqueViolationOf } from "../crm/errors";
+import { conflict, forbidden, nameTaken, notFound, uniqueViolationOf } from "../crm/errors";
 import { membershipIdOf } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { BridgeRoute } from "./bridge-session";
@@ -15,6 +15,12 @@ import { bridgeRefusalOf, bridgeStatusOf } from "./bridge-status";
 import { mintPairing } from "./bridge-credential";
 
 const NAME_INDEX = "bridge_org_name_key_idx";
+const PAIRING_INDEX = "bridge_pairing_code_hash_idx";
+
+const pairedAlready = () =>
+  conflict(
+    "This computer's pairing is confirmed already: run pnpm bridge there again to pair anew.",
+  );
 
 interface ReadBridge {
   ownerName: string | null;
@@ -79,7 +85,6 @@ const toBridge = (read: ReadBridge, sources: { id: string; name: string }[]) =>
     name: read.row.name,
     owner: read.ownerName === null ? null : { name: read.ownerName },
     status: statusOf(read),
-    target: { host: read.row.targetHost, port: read.row.targetPort },
   }) satisfies Bridge;
 
 const dtosOf = async (organizationId: string, reads: readonly ReadBridge[]) => {
@@ -128,11 +133,6 @@ const bridgeNameTaken = (name: string) =>
     `A bridge named "${name}" already exists (bridge names can't repeat, whatever their case). Pick another name.`,
   );
 
-const target = (input: BridgeTarget) => ({
-  targetHost: normalizeHost(input.host),
-  targetPort: input.port,
-});
-
 export const createBridge = async (workspace: WorkspaceContext, input: CreateBridgeInput) => {
   const ownerMemberId = await membershipIdOf(workspace.organizationId, workspace.userId);
 
@@ -140,7 +140,7 @@ export const createBridge = async (workspace: WorkspaceContext, input: CreateBri
     throw forbidden("Only members of this workspace can make its bridges.");
   }
 
-  const pairing = mintPairing();
+  const pairing = mintPairing(input.key);
   let inserted: BridgeRow | undefined;
 
   try {
@@ -148,7 +148,6 @@ export const createBridge = async (workspace: WorkspaceContext, input: CreateBri
       .insert(bridge)
       .values({
         ...pairing.columns,
-        ...target(input),
         name: input.name,
         nameKey: nameKey(input.name),
         organizationId: workspace.organizationId,
@@ -156,9 +155,13 @@ export const createBridge = async (workspace: WorkspaceContext, input: CreateBri
       })
       .returning();
   } catch (error) {
-    throw uniqueViolationOf(error)?.constraint_name === NAME_INDEX
-      ? bridgeNameTaken(input.name)
-      : error;
+    const violated = uniqueViolationOf(error)?.constraint_name;
+
+    if (violated === NAME_INDEX) {
+      throw bridgeNameTaken(input.name);
+    }
+
+    throw violated === PAIRING_INDEX ? pairedAlready() : error;
   }
 
   if (!inserted) {
@@ -178,21 +181,29 @@ const dropFrames = (row: BridgeRow) =>
       and(eq(bridgeFrame.organizationId, row.organizationId), eq(bridgeFrame.bridgeId, row.id)),
     );
 
-/** Whoever asks owns it from now: the new code pairs it for them. */
-export const pairBridge = async (workspace: WorkspaceContext, ref: string) => {
-  const { row } = await requireBridgeRef(workspace.organizationId, ref);
+/** Whoever asks owns it from now: the new pairing is theirs. */
+export const pairBridge = async (
+  workspace: WorkspaceContext,
+  input: { bridge: string; key?: string | undefined },
+) => {
+  const { row } = await requireBridgeRef(workspace.organizationId, input.bridge);
   const ownerMemberId = await membershipIdOf(workspace.organizationId, workspace.userId);
 
   if (ownerMemberId === null) {
     throw forbidden("Only members of this workspace can pair its bridges.");
   }
 
-  const pairing = mintPairing();
+  const pairing = mintPairing(input.key);
 
-  await db
-    .update(bridge)
-    .set({ ...pairing.columns, onlineUntil: null, ownerMemberId })
-    .where(and(eq(bridge.organizationId, row.organizationId), eq(bridge.id, row.id)));
+  try {
+    await db
+      .update(bridge)
+      .set({ ...pairing.columns, onlineUntil: null, ownerMemberId })
+      .where(and(eq(bridge.organizationId, row.organizationId), eq(bridge.id, row.id)));
+  } catch (error) {
+    throw uniqueViolationOf(error)?.constraint_name === PAIRING_INDEX ? pairedAlready() : error;
+  }
+
   await dropFrames(row);
 
   return {
@@ -228,7 +239,7 @@ export const revokeBridge = async (workspace: WorkspaceContext, ref: string) => 
   return { bridge: await dtoOf(workspace.organizationId, row.id) };
 };
 
-/** Every bridge the workspace's sources use, as a source shows it: never its target. */
+/** Every bridge the workspace's sources use, as a source shows it. */
 export const sourceBridgesOf = async (organizationId: string) => {
   const reads = await readBridges(organizationId);
   const now = new Date();
@@ -248,13 +259,22 @@ export const bridgeFor = async (organizationId: string, ref: string) => {
   return row;
 };
 
+/** A local source as its route names it: its database's host and port on its computer. */
+export interface RoutedSource {
+  host: string;
+  /** Null for details not saved yet. */
+  id: string | null;
+  name: string;
+  port: number;
+}
+
 /**
  * How `source` reaches its database through the bridge `row`, on the computer it names, refusing
  * whenever that computer isn't online.
  */
 export const bridgeRoute = (
-  row: Pick<BridgeRow, "id" | "name" | "organizationId" | "targetHost" | "targetPort">,
-  source: string,
+  row: Pick<BridgeRow, "id" | "name" | "organizationId">,
+  source: RoutedSource,
 ) =>
   ({
     bridge: { id: row.id, organizationId: row.organizationId },
@@ -263,11 +283,12 @@ export const bridgeRoute = (
       const [read] = await readBridges(row.organizationId, row.id);
 
       return read
-        ? bridgeRefusalOf({ computer: row.name, source }, statusOf(read))
-        : `${source} is on ${row.name}, whose bridge no longer exists: connect through another.`;
+        ? bridgeRefusalOf({ computer: row.name, source: source.name }, statusOf(read))
+        : `${source.name} is on ${row.name}, whose bridge no longer exists: connect through another.`;
     },
-    source,
-    target: { host: row.targetHost, port: row.targetPort },
+    source: source.name,
+    sourceId: source.id,
+    target: { host: source.host, port: source.port },
   }) satisfies BridgeRoute;
 
 /**
@@ -276,7 +297,12 @@ export const bridgeRoute = (
  */
 export const objectSourceRefusal = async (organizationId: string, objectId: string) => {
   const [row] = await db
-    .select({ bridgeId: dataSource.bridgeId, name: dataSource.name })
+    .select({
+      bridgeId: dataSource.bridgeId,
+      connection: dataSource.connection,
+      id: dataSource.id,
+      name: dataSource.name,
+    })
     .from(crmObject)
     .innerJoin(
       dataSource,
@@ -291,5 +317,12 @@ export const objectSourceRefusal = async (organizationId: string, objectId: stri
     return null;
   }
 
-  return await bridgeRoute(await bridgeFor(organizationId, row.bridgeId), row.name).refusal();
+  const { host, port } = connectionOfStored(row.connection);
+
+  return await bridgeRoute(await bridgeFor(organizationId, row.bridgeId), {
+    host,
+    id: row.id,
+    name: row.name,
+    port,
+  }).refusal();
 };

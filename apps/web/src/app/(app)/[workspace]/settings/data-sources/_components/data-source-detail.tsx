@@ -19,6 +19,7 @@ import { pluralize } from "@repo/contract/text";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { ErrorState } from "@/components/app/error-state";
+import { GivePasswordButton } from "@/components/app/give-password";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { ObjectFlags } from "@/app/(app)/[workspace]/settings/_components/object-flags";
@@ -190,9 +191,10 @@ interface HealthFixesProps {
   actions: SourceActionsState;
   health: SourceHealth;
   offered: OfferedActions;
+  sourceId: string;
 }
 
-const HealthFixes = ({ actions, health, offered }: HealthFixesProps) => {
+const HealthFixes = ({ actions, health, offered, sourceId }: HealthFixesProps) => {
   switch (health.state) {
     case "ok":
     case "syncing": {
@@ -206,6 +208,7 @@ const HealthFixes = ({ actions, health, offered }: HealthFixesProps) => {
     case "connection_failed": {
       return (
         <>
+          {health.kind === "needs_password" ? <GivePasswordButton dataSource={sourceId} /> : null}
           {offered.test ? <TestButton actions={actions} /> : null}
           {offered.edit ? <EditButton actions={actions} /> : null}
         </>
@@ -230,7 +233,7 @@ const SourceHealthBanner = ({
   actions,
   offered,
   source,
-}: Omit<HealthFixesProps, "health"> & { source: DataSource }) => {
+}: Omit<HealthFixesProps, "health" | "sourceId"> & { source: DataSource }) => {
   const { health } = source;
   const problem = healthProblem(health);
 
@@ -254,7 +257,7 @@ const SourceHealthBanner = ({
         {problem}
         {sampleUnreadable ? " Disconnect the sample and use it again." : null}
       </p>
-      <HealthFixes actions={actions} health={health} offered={offered} />
+      <HealthFixes actions={actions} health={health} offered={offered} sourceId={source.id} />
     </div>
   );
 };

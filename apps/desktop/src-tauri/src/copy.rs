@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use crate::frames;
 use crate::pg::{Connection, Endpoint, Failure};
 use crate::protocol::{CopyJob, CopyReport, CopySide, Statement};
-use crate::secrets::{self, LoginKey};
+use crate::secrets;
 use crate::sessions::{Context, STOPPED_COPY, Settle, resolve, stopped_report};
 use tokio::sync::oneshot;
 
@@ -83,21 +83,11 @@ async fn open_side(
     let failed = |failure: Failure| failure.message();
     match side {
         CopySide::Bridge { login } => {
-            let address = resolve(&context.target_host, context.target_port)
-                .await
-                .map_err(failed)?;
-            let password = secrets::password_for(
-                &context.folder,
-                &LoginKey {
-                    host: context.target_host.clone(),
-                    port: context.target_port,
-                    database: login.database.clone(),
-                    user: login.user.clone(),
-                },
-            );
+            let address = resolve(&login.host, login.port).await.map_err(failed)?;
+            let password = secrets::password_for(&context.folder, &login.key());
             let endpoint = Endpoint {
                 address,
-                host: context.target_host.clone(),
+                host: login.host.clone(),
             };
             Connection::connect(&endpoint, login, password.as_deref(), read_only)
                 .await
@@ -391,6 +381,8 @@ mod tests {
             crate::protocol::Login {
                 ca: None,
                 database: database.split('?').next()?.to_owned(),
+                host: "127.0.0.1".into(),
+                port: address.rsplit_once(':')?.1.parse().ok()?,
                 ssl_mode: crate::protocol::SslMode::Disable,
                 user: user.to_owned(),
             },
@@ -494,8 +486,6 @@ mod tests {
                 url: format!("http://{server}"),
             },
             pool: crate::sessions::Pool::default(),
-            target_host: "localhost".into(),
-            target_port: 5432,
         }
     }
 

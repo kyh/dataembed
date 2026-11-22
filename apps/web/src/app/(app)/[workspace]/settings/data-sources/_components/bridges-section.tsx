@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { CableIcon, KeyRoundIcon, PlusIcon } from "lucide-react";
+import { Suspense, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { CableIcon, PlusIcon } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
@@ -18,15 +19,14 @@ import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
-import { z } from "zod";
 
 import type { Bridge } from "@repo/contract/bridge/bridge-schema";
 import {
-  bridgeTargetSchema,
+  BRIDGE_COMMAND,
   createBridgeInput,
-  formatPairingCode,
-  pairCommand,
+  pairingCodeOfKey,
 } from "@repo/contract/bridge/bridge-schema";
+import { nameKey } from "@repo/contract/workspace/display-name";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { CodeSnippet } from "@/components/app/code-snippet";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -35,184 +35,182 @@ import { EmptyNote } from "@/components/settings/settings-table";
 import { orpc } from "@/orpc/client";
 
 import { BridgeStatusLine } from "./bridge-state";
-import { DesktopPairButton } from "./desktop-pair-button";
 import { ThisMacSection } from "./this-mac-section";
 
-const WAITING_MS = 2000;
 const WATCHING_MS = 15_000;
+const WAITING_MS = 2000;
+const DEFAULT_ORIGIN = "https://www.dataembed.com";
+const KEY_PATTERN = /^[\da-f]{64}$/u;
 
-interface Pairing {
-  bridgeId: string;
-  code: string;
-}
-
-const useBridges = (watching: boolean) => {
+const useBridges = () => {
   const workspace = useWorkspaceSlug();
 
   return useQuery({
     ...orpc.bridges.list.queryOptions({ input: { workspace } }),
-    refetchInterval: watching ? WAITING_MS : WATCHING_MS,
+    refetchInterval: (query) =>
+      query.state.data?.bridges.some(({ status }) => status.state === "pairing")
+        ? WAITING_MS
+        : WATCHING_MS,
   });
 };
 
-const PairingSteps = ({
-  bridge,
-  origin,
-  pairing,
-}: {
-  bridge: Bridge | null;
-  origin: string;
-  pairing: Pairing;
-}) => (
-  <div className="flex min-w-0 flex-col gap-4 text-sm">
-    <p className="text-muted-foreground">
-      On the computer that reaches the database, from a checkout of dataembed, run this once (the
-      code works once, for 15 minutes), then <code className="font-mono">pnpm bridge run</code>:
-    </p>
-    <CodeSnippet code={pairCommand(pairing.code, origin)} label="Copy the pairing command" />
-    <p className="text-muted-foreground">
-      Code: <span className="font-mono font-medium">{formatPairingCode(pairing.code)}</span>
-    </p>
-    <DesktopPairButton code={pairing.code} />
-    <p aria-live="polite" className="rounded-md border px-3 py-2">
-      {bridge === null ? "…" : <BridgeStatusLine status={bridge.status} />}
-    </p>
-  </div>
-);
+const commandFor = (origin: string, name: string | null) =>
+  [
+    BRIDGE_COMMAND,
+    origin === DEFAULT_ORIGIN ? null : `--url ${origin}`,
+    name === null ? null : `--name ${JSON.stringify(name)}`,
+  ]
+    .filter((part) => part !== null)
+    .join(" ");
 
-const bridgeName = contractRule(createBridgeInput.shape.name, "Name the computer it runs on.");
-
-const hostRule = contractRule(
-  bridgeTargetSchema.shape.host,
-  "A bare host name or IP address, as that computer reaches it.",
-);
-
-const portRule = contractRule(
-  z.coerce.number().pipe(bridgeTargetSchema.shape.port),
-  "A port from 1 to 65535.",
-);
-
-const NO_BRIDGE = { host: "localhost", name: "", port: "5432" };
-
-const PairBridgeDialog = ({
+const AddComputerDialog = ({
+  again,
   onOpenChange,
-  open,
   origin,
 }: {
+  again: Bridge | null;
   onOpenChange: (open: boolean) => void;
-  open: boolean;
-  origin: string;
+  origin: string | null;
+}) => (
+  <Dialog open={origin !== null} onOpenChange={onOpenChange}>
+    <DialogContent className="sm:max-w-lg">
+      <DialogHeader>
+        <DialogTitle>
+          {again === null ? "Add a computer" : `Pair “${again.name}” again`}
+        </DialogTitle>
+        <DialogDescription>
+          A computer serves the databases only it reaches: localhost, a private or VPN address, a
+          Tailscale name, a tunnel&rsquo;s local port. Their statements run there while its bridge
+          runs.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="flex min-w-0 flex-col gap-3 text-sm">
+        <p className="text-muted-foreground">
+          On a Mac, open the Mac app here and choose <strong>Use this Mac</strong>. On any other
+          computer or a server, from a checkout of dataembed, run:
+        </p>
+        <CodeSnippet
+          code={commandFor(origin ?? DEFAULT_ORIGIN, again === null ? null : again.name)}
+          label="Copy the command"
+        />
+        <p className="text-muted-foreground">
+          It shows a code and opens this page to confirm it: check the code matches, then pair. It
+          keeps running, serving this workspace&rsquo;s databases on that computer.
+        </p>
+      </div>
+      <DialogFooter>
+        <DialogClose render={<Button type="button" />}>Done</DialogClose>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+);
+
+const computerName = contractRule(
+  createBridgeInput.shape.name,
+  "Name the computer, at most 80 characters.",
+);
+
+const ConfirmPairingDialog = ({
+  bridges,
+  computer,
+  onDone,
+  pairingKey,
+}: {
+  bridges: readonly Bridge[];
+  computer: string;
+  onDone: () => void;
+  pairingKey: string;
 }) => {
   const workspace = useWorkspaceSlug();
-  const create = useMutation(orpc.bridges.create.mutationOptions({ meta: { errorToast: false } }));
 
-  const pairing = create.data
-    ? { bridgeId: create.data.bridge.id, code: create.data.pairing.code }
-    : null;
+  const paired = (name: string) => {
+    toast.success(`${name} is paired: it serves this workspace's databases while pnpm bridge runs`);
+    onDone();
+  };
 
-  const bridges = useBridges(pairing !== null);
-  const bridge = bridges.data?.bridges.find(({ id }) => id === pairing?.bridgeId) ?? null;
+  const create = useMutation(
+    orpc.bridges.create.mutationOptions({
+      meta: { errorToast: false },
+      onSuccess: ({ bridge }) => paired(bridge.name),
+    }),
+  );
+
+  const pair = useMutation(
+    orpc.bridges.pair.mutationOptions({
+      meta: { errorToast: false },
+      onSuccess: ({ bridge }) => paired(bridge.name),
+    }),
+  );
 
   const form = useAppForm({
-    defaultValues: NO_BRIDGE,
+    defaultValues: { name: computer.slice(0, 80) },
     onSubmit: ({ value }) => {
-      create.mutate({
-        host: value.host.trim(),
-        name: value.name.trim(),
-        port: Number(value.port),
-        workspace,
-      });
+      const name = value.name.trim();
+      const known = bridges.find((bridge) => nameKey(bridge.name) === nameKey(name));
+
+      if (known === undefined) {
+        create.mutate({ key: pairingKey, name, workspace });
+      } else {
+        pair.mutate({ bridge: known.id, key: pairingKey, workspace });
+      }
     },
   });
 
+  const busy = create.isPending || pair.isPending;
+  const failure = create.error ?? pair.error;
+
   return (
     <FormDialog
-      className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-lg"
-      formClassName="flex min-h-0 flex-col"
-      open={open}
-      onOpenChange={onOpenChange}
-      busy={create.isPending}
-      onClose={() => {
-        form.reset();
-        create.reset();
-      }}
+      className="sm:max-w-md"
+      open
+      onOpenChange={(open) => (open ? null : onDone())}
+      busy={busy}
+      onClose={() => form.reset()}
       onSubmit={() => form.handleSubmit()}
-      title="Pair a bridge"
-      description="For a database only one computer reaches: localhost, a StrongDM listener, a private or Tailscale address. That computer relays the connection while its bridge runs; rows are never stored on the way."
+      title="Pair this computer?"
+      description="A computer ran pnpm bridge and asked to serve this workspace's databases. Pair it only if it's yours, and its terminal shows this code."
       submit={
-        <Button type="submit" loading={create.isPending}>
-          Make a pairing code
+        <Button type="submit" loading={busy}>
+          Pair
         </Button>
-      }
-      done={
-        pairing === null ? null : (
-          <div className="flex min-h-0 min-w-0 flex-col gap-6">
-            <DialogHeader>
-              <DialogTitle>Pair “{create.data?.bridge.name}”</DialogTitle>
-              <DialogDescription>
-                It will connect only to {create.data?.bridge.target.host}:
-                {create.data?.bridge.target.port} on that computer.
-              </DialogDescription>
-            </DialogHeader>
-            <PairingSteps bridge={bridge} origin={origin} pairing={pairing} />
-            <DialogFooter>
-              <DialogClose render={<Button type="button" />}>Done</DialogClose>
-            </DialogFooter>
-          </div>
-        )
       }
     >
       <FieldGroup>
-        <form.AppField name="name" validators={{ onChange: bridgeName }}>
-          {(field) => <field.TextField label="Name" maxLength={80} placeholder="Kim's MacBook" />}
+        <p className="rounded-md border bg-muted/30 px-3 py-3 text-center font-mono text-2xl font-semibold tracking-widest">
+          {pairingCodeOfKey(pairingKey)}
+        </p>
+        <form.AppField name="name" validators={{ onChange: computerName }}>
+          {(field) => (
+            <field.TextField
+              label="Computer"
+              description="What this workspace calls it. A name it already has pairs that computer again."
+              maxLength={80}
+            />
+          )}
         </form.AppField>
-        <div className="grid grid-cols-[1fr_6rem] gap-3">
-          <form.AppField name="host" validators={{ onChange: hostRule }}>
-            {(field) => (
-              <field.TextField
-                label="Host"
-                description="As that computer reaches it: localhost for sdm, a 100.x or MagicDNS name for Tailscale."
-                spellCheck={false}
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="port" validators={{ onChange: portRule }}>
-            {(field) => <field.TextField label="Port" inputMode="numeric" />}
-          </form.AppField>
-        </div>
-        {create.error ? <FieldError>{create.error.message}</FieldError> : null}
+        {failure ? <FieldError>{failure.message}</FieldError> : null}
       </FieldGroup>
     </FormDialog>
   );
 };
 
-const NewCodeDialog = ({
-  onClose,
-  origin,
-  pairing,
-}: {
-  onClose: () => void;
-  origin: string;
-  pairing: (Pairing & { name: string }) | null;
-}) => {
-  const bridges = useBridges(pairing !== null);
-  const bridge = bridges.data?.bridges.find(({ id }) => id === pairing?.bridgeId) ?? null;
+const AskedPairing = ({ bridges }: { bridges: readonly Bridge[] }) => {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const pairingKey = params.get("pair") ?? "";
+
+  if (!KEY_PATTERN.test(pairingKey)) {
+    return null;
+  }
 
   return (
-    <Dialog open={pairing !== null} onOpenChange={(open) => (open ? null : onClose())}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Pair “{pairing?.name}” again</DialogTitle>
-          <DialogDescription>Its old credential stopped working.</DialogDescription>
-        </DialogHeader>
-        {pairing === null ? null : (
-          <PairingSteps bridge={bridge} origin={origin} pairing={pairing} />
-        )}
-        <DialogFooter>
-          <DialogClose render={<Button type="button" />}>Done</DialogClose>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmPairingDialog
+      bridges={bridges}
+      computer={params.get("computer") ?? "This computer"}
+      pairingKey={pairingKey}
+      onDone={() => router.replace(pathname)}
+    />
   );
 };
 
@@ -231,21 +229,19 @@ const BridgeRow = ({
     </span>
     <span className="min-w-0 flex-1">
       <span className="block truncate text-sm font-medium">{bridge.name}</span>
-      <span className="block truncate font-mono text-xs text-muted-foreground">
-        {bridge.target.host}:{bridge.target.port}
-      </span>
       <span className="block text-xs text-muted-foreground">
         <BridgeStatusLine status={bridge.status} />
         {bridge.owner === null ? null : ` · paired by ${bridge.owner.name}`}
+      </span>
+      <span className="block truncate text-xs text-muted-foreground">
         {bridge.dataSources.length === 0
-          ? " · no data source yet"
-          : ` · ${bridge.dataSources.map(({ name }) => name).join(", ")}`}
+          ? "Serves no data source yet"
+          : `Serves ${bridge.dataSources.map(({ name }) => name).join(", ")}`}
       </span>
     </span>
     <span className="flex gap-1">
       <Button type="button" variant="outline" size="xs" onClick={onPair}>
-        <KeyRoundIcon />
-        New code<span className="sr-only"> for {bridge.name}</span>
+        Pair again<span className="sr-only"> {bridge.name}</span>
       </Button>
       {bridge.status.state === "revoked" && bridge.dataSources.length > 0 ? null : (
         <Button type="button" variant="ghost" size="xs" onClick={onRevoke}>
@@ -257,27 +253,20 @@ const BridgeRow = ({
 );
 
 /**
- * The computers that relay databases only they reach: each one's target, state and sources, with
- * pairing and revoking for owners and admins.
+ * The computers that serve the databases only they reach: each one's state and sources, with
+ * pairing (the Mac app's click, or a pairing `pnpm bridge` asked for) and revoking for owners and
+ * admins.
  */
 export const BridgesSection = ({ origin }: { origin: string }) => {
   const workspace = useWorkspaceSlug();
   const mayManage = useMayCall(["bridges", "create"]);
-  const [pairingNew, setPairingNew] = useState(false);
-  const [again, setAgain] = useState<(Pairing & { name: string }) | null>(null);
-  const bridges = useBridges(false);
-
-  const pair = useMutation(
-    orpc.bridges.pair.mutationOptions({
-      onSuccess: ({ bridge, pairing }) =>
-        setAgain({ bridgeId: bridge.id, code: pairing.code, name: bridge.name }),
-    }),
-  );
+  const [adding, setAdding] = useState<{ again: Bridge | null } | null>(null);
+  const bridges = useBridges();
 
   const revoke = useMutation(
     orpc.bridges.revoke.mutationOptions({
       onSuccess: ({ bridge }) => {
-        toast.success(bridge === null ? "Bridge removed" : `“${bridge.name}” revoked`);
+        toast.success(bridge === null ? "Computer removed" : `“${bridge.name}” revoked`);
       },
     }),
   );
@@ -297,8 +286,8 @@ export const BridgesSection = ({ origin }: { origin: string }) => {
       },
       description:
         bridge.dataSources.length === 0
-          ? "Its computer stops relaying at once, and the bridge is removed."
-          : `Its computer stops relaying at once. ${bridge.dataSources.map(({ name }) => name).join(", ")} can't be read or changed until it's paired again.`,
+          ? "It stops serving this workspace at once, and is removed."
+          : `It stops serving this workspace at once. ${bridge.dataSources.map(({ name }) => name).join(", ")} can't be read or changed until it's paired again.`,
     });
   };
 
@@ -308,22 +297,27 @@ export const BridgesSection = ({ origin }: { origin: string }) => {
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold">Bridges</h3>
+          <h3 className="text-sm font-semibold">Computers</h3>
           <p className="text-xs text-muted-foreground">
-            The computers that serve databases only they reach: while a bridge runs, the statements
-            of its databases run there, signed in with the passwords saved on it.
+            The computers that serve databases only they reach, each as many as it reaches: while
+            its bridge runs, their statements run there, signed in with the passwords kept on it.
           </p>
         </div>
-        <Button type="button" size="sm" variant="outline" onClick={() => setPairingNew(true)}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => setAdding({ again: null })}
+        >
           <PlusIcon />
-          Pair a bridge
+          Add a computer
         </Button>
       </div>
       <ThisMacSection bridges={list} />
       {list.length === 0 ? (
         <EmptyNote icon={CableIcon}>
-          No computers yet. In the Mac app, Use this Mac; on another computer or a server, pair a
-          bridge and run pnpm bridge there. Then connect a data source on it.
+          No computers yet. In the Mac app, Use this Mac; on any other computer or a server, run
+          pnpm bridge there. Then connect a database it reaches: paste its URL, On a computer.
         </EmptyNote>
       ) : (
         <ul className="divide-y rounded-lg border">
@@ -331,14 +325,20 @@ export const BridgesSection = ({ origin }: { origin: string }) => {
             <BridgeRow
               key={bridge.id}
               bridge={bridge}
-              onPair={() => pair.mutate({ bridge: bridge.id, workspace })}
+              onPair={() => setAdding({ again: bridge })}
               onRevoke={() => confirmRevoke(bridge)}
             />
           ))}
         </ul>
       )}
-      <PairBridgeDialog open={pairingNew} onOpenChange={setPairingNew} origin={origin} />
-      <NewCodeDialog origin={origin} pairing={again} onClose={() => setAgain(null)} />
+      <AddComputerDialog
+        again={adding?.again ?? null}
+        origin={adding === null ? null : origin}
+        onOpenChange={(open) => (open ? null : setAdding(null))}
+      />
+      <Suspense fallback={null}>
+        <AskedPairing bridges={list} />
+      </Suspense>
     </section>
   );
 };

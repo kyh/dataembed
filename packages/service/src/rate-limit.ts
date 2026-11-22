@@ -58,6 +58,16 @@ export const RATE_LIMITS = {
     message: "Too many pairing attempts from this address. Wait a minute and try again.",
     windowMs: MINUTE_MS,
   },
+  /**
+   * Per client IP: a computer asking, every few seconds, whether its pairing was confirmed. Its
+   * secret can't be guessed, so this only spares our database.
+   */
+  bridgeClaimWait: {
+    id: "bridge.claim-wait",
+    max: 60,
+    message: "Too many pairing checks from this address. Wait a minute and try again.",
+    windowMs: MINUTE_MS,
+  },
   /** Each mints a code that becomes a long-lived credential. */
   bridgePairing: {
     id: "bridges.pairing",

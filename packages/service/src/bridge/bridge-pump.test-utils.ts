@@ -1,6 +1,6 @@
 import type { Frame } from "@repo/contract/bridge/bridge-frames";
 import { encodeFrames, frameReader } from "@repo/contract/bridge/bridge-frames";
-import type { BridgedLogin } from "@repo/contract/bridge/bridge-protocol";
+import type { LoginKey } from "@repo/contract/bridge/bridge-protocol";
 import {
   BRIDGE_PROTOCOL,
   BRIDGE_PROTOCOL_HEADER,
@@ -35,22 +35,35 @@ export const postFrames = async (token: string, frames: readonly Frame[]) =>
 const refusedBy = async (response: Response) =>
   new Error(`${response.status}: ${await response.text()}`);
 
+const keyOf = (login: LoginKey) => `${login.user}@${login.host}:${login.port}/${login.database}`;
+
+/** A computer's passwords, as its vault keeps them, by login. */
+export const memoryVault = (kept: readonly (readonly [LoginKey, string])[] = []) => {
+  const passwords = new Map(kept.map(([login, password]) => [keyOf(login), password]));
+
+  return {
+    keep: (login: LoginKey, password: string) => {
+      passwords.set(keyOf(login), password);
+
+      return Promise.resolve();
+    },
+    kept: () => [...passwords.values()],
+    lookup: (login: LoginKey) => Promise.resolve(passwords.get(keyOf(login)) ?? null),
+  };
+};
+
 /**
  * The bridge's computer: the CLI's own relay, through the same endpoints it calls, its passwords
- * from `passwordFor`. `counts.posts` is the round trips it answered; `stop` ends it as Ctrl-C does.
+ * in `vault`. `counts.posts` is the round trips it answered; `stop` ends it as Ctrl-C does.
  */
-export const startPump = (
-  token: string,
-  target: { host: string; port: number },
-  passwordFor: (login: BridgedLogin) => string | null,
-) => {
+export const startPump = (token: string, vault: ReturnType<typeof memoryVault>) => {
   const stopping = new AbortController();
   const counts = { polls: 0, posts: 0 };
   const lines: string[] = [];
 
   const running = runRelay(
     {
-      bridge: { id: "pump", name: "Pump", target },
+      bridge: { id: "pump", name: "Pump" },
       bypass: null,
       token,
       url: APP,
@@ -62,7 +75,7 @@ export const startPump = (
     stopping.signal,
     {
       allowPrivateRemote: true,
-      passwordFor: (login) => Promise.resolve(passwordFor(login)),
+      passwords: vault,
       transport: {
         poll: async (signal, receive, reached) => {
           counts.polls += 1;

@@ -10,6 +10,7 @@ import {
   dataSourceRefInput,
   dataSourceSchema,
   dataSourceSyncSchema,
+  savePasswordInput,
   testConnectionInput,
   testConnectionResultSchema,
   updateConnectionInput,
@@ -66,7 +67,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Connects a Postgres database: connection is tested first, then saved, the password encrypted and never returned. sslMode verify-full (the default) checks the certificate chain and host name, against ca (a PEM CA certificate) when given; disable is for development, or a local source (bridge: a database only one computer reaches, its statements run there; its password is saved on it, never sent here). Every table of its schemas becomes an object. accessMode is read_write by default (read_only: no row changes; schema_write: schema changes too). A password typed in a conversation passes through it: offer Settings → Data sources too.",
+          "Connects a Postgres database: connection is tested first, then saved, the password encrypted and never returned. sslMode verify-full (the default) checks the certificate chain and host name, against ca (a PEM CA certificate) when given; disable is for development, or a local source (bridge: a database only one computer reaches, by the host and port it reaches it at; its statements run there, and a password given is kept on that computer, never here). Every table of its schemas becomes an object. accessMode is read_write by default (read_only: no row changes; schema_write: schema changes too). A password typed in a conversation passes through it: offer Settings → Data sources too.",
         summary: "Connect a data source",
       }),
       access({
@@ -157,6 +158,25 @@ export const dataSourceContract = {
       }),
     ),
 
+  savePassword: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "Gives a local source's computer the password its database asks for (health connection_failed, kind needs_password): sent to that computer's bridge, which keeps it (the Mac app's Keychain, the CLI's own file) and signs in with it from then on. dataembed's server stores none. Replaces the one kept there. A password typed in a conversation passes through it: offer the source's page too.",
+        summary: "Give a local source its password",
+      }),
+      access({
+        callers: "agents",
+        invalidates: [...SOURCE_READS, "records"],
+        irreversible: true,
+        kind: "write",
+        openWorld: true,
+        scope: "admin",
+      }),
+    )
+    .input(savePasswordInput)
+    .output(z.object({ dataSource: dataSourceSchema })),
+
   sync: workspaceBase
     .meta(
       openapi({
@@ -197,7 +217,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Tests connection details before saving them; nothing is stored. It answers the server and any warnings (an overprivileged user, writes asked of a replica, schema_write asked of a user that can't create in the schemas); failures say why (auth, tls, unreachable, timeout, …). data_sources_test tests a saved one.",
+          "Tests connection details before saving them; nothing is stored here (a local source's password given is kept on its computer). It answers the server and any warnings (an overprivileged user, writes asked of a replica, schema_write asked of a user that can't create in the schemas); failures say why (auth, tls, unreachable, timeout, …). data_sources_test tests a saved one.",
         summary: "Test connection details",
       }),
       access({

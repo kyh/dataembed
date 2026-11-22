@@ -16,11 +16,12 @@ import {
   bridgeMessageSchema,
   encodeMessage,
   messageReader,
+  NEEDS_SECRETS,
 } from "@repo/contract/bridge/bridge-protocol";
 import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source-schema";
 import postgres from "postgres";
 
-import { connectionError, DataSourceError } from "../postgres/errors";
+import { connectionError, DataSourceError, passwordAsked } from "../postgres/errors";
 import type { RelayBridge } from "./relay";
 import { sendFrames, takeFrames, tunnelChannel } from "./relay";
 import type { Wakeup } from "./relay-listener";
@@ -35,6 +36,9 @@ export interface BridgeRoute {
   refusal: () => Promise<string | null>;
   /** The source it serves, as refusals name it: “Warehouse”. */
   source: string;
+  /** Null for details not saved yet. */
+  sourceId: string | null;
+  /** Where its database is, as the computer reaches it. */
   target: { host: string; port: number };
 }
 
@@ -54,7 +58,7 @@ const UNREACHABLE_CODES = new Set([
 const KINDS_BY_CODE = new Map<string, ConnectionErrorKind>([
   ["BLOCKED", "blocked_host"],
   ["ETIMEDOUT", "timeout"],
-  ["NO_PASSWORD", "auth"],
+  [NEEDS_SECRETS, "needs_password"],
   ["STOPPED", "bridge_offline"],
   ["TLS", "tls"],
 ]);
@@ -73,6 +77,13 @@ const closeError = (route: BridgeRoute, reason: CloseReason | null) => {
   const where = `${route.target.host}:${route.target.port}`;
 
   switch (kind) {
+    case "needs_password": {
+      return passwordAsked(
+        `${placeOf(route)}, which has no password for ${where}: enter it, and it's kept on ${route.computer} alone.`,
+        route.sourceId,
+      );
+    }
+
     case "bridge_offline": {
       return connectionError(kind, `${placeOf(route)}, which is offline: its bridge stopped.`);
     }
@@ -81,7 +92,7 @@ const closeError = (route: BridgeRoute, reason: CloseReason | null) => {
     case "timeout": {
       return connectionError(
         kind,
-        `${placeOf(route)}, whose bridge couldn't reach ${where} there (${reason.code}). Check that the database, or sdm or Tailscale, is running on it.`,
+        `${placeOf(route)}, whose bridge couldn't reach ${where} there (${reason.code}). Check that the database, or the VPN or tunnel it is reached through, is running there.`,
       );
     }
 
