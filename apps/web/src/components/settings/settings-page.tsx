@@ -20,6 +20,29 @@ interface SettingsPageProps {
 
 const PAGE_CLASS_NAME = "mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 md:px-8";
 
+const SettingsHeading = ({
+  description,
+  headingRef,
+  id,
+  title,
+}: Pick<SettingsPageProps, "description" | "headingRef" | "title"> & { id?: string }) => (
+  <div className="min-w-0">
+    <h2
+      id={id}
+      ref={headingRef}
+      tabIndex={headingRef === undefined ? undefined : -1}
+      className="text-lg font-semibold tracking-tight outline-none"
+    >
+      {title}
+    </h2>
+    {description ? (
+      <p className="mt-1 max-w-2xl text-sm text-muted-foreground [overflow-wrap:anywhere]">
+        {description}
+      </p>
+    ) : null}
+  </div>
+);
+
 /** A settings page body: a heading with optional actions, then the content. */
 export const SettingsPage = ({
   actions,
@@ -30,25 +53,35 @@ export const SettingsPage = ({
 }: SettingsPageProps) => (
   <div className={PAGE_CLASS_NAME}>
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
-        <h2
-          ref={headingRef}
-          tabIndex={headingRef === undefined ? undefined : -1}
-          className="text-lg font-semibold tracking-tight outline-none"
-        >
-          {title}
-        </h2>
-        {description ? (
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground [overflow-wrap:anywhere]">
-            {description}
-          </p>
-        ) : null}
-      </div>
+      <SettingsHeading description={description} headingRef={headingRef} title={title} />
       {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
     </div>
     {children}
   </div>
 );
+
+/**
+ * A further part of a settings page, titled at the page heading's level: for a page that lists
+ * more than one kind of thing (the plugins page's workspace and core plugins).
+ */
+export const SettingsGroup = ({
+  children,
+  description,
+  title,
+}: {
+  children: ReactNode;
+  description?: ReactNode;
+  title: string;
+}) => {
+  const titleId = useId();
+
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-6 pt-6">
+      <SettingsHeading description={description} id={titleId} title={title} />
+      {children}
+    </section>
+  );
+};
 
 const SKELETON_ROWS = 3;
 

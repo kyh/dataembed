@@ -36,7 +36,7 @@ import {
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { useDeleteField } from "@/components/fields/use-field-mutations";
+import { useDeleteField } from "@/components/fields/use-delete-field";
 import {
   SchemaPreviewPanel,
   useSchemaChange,

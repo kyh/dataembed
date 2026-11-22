@@ -15,7 +15,7 @@ import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { SettingsPage } from "@/components/settings/settings-page";
+import { SettingsGroup, SettingsPage } from "@/components/settings/settings-page";
 import { orpc } from "@/orpc/client";
 
 import {
@@ -157,23 +157,21 @@ export const PluginList = () => {
   const made = data.plugins.flatMap((plugin) => (plugin.origin === "workspace" ? [plugin] : []));
 
   return (
-    <>
-      <SettingsPage
-        title="Plugins"
-        description="Features ship as plugins on the same API the core uses. Turn them on or off per workspace, then give them what they need — keys, settings — on their page."
-      >
-        {mayToggle ? null : (
-          <AdminOnlyNote>
-            Only workspace admins can turn plugins on or off and configure them.
-          </AdminOnlyNote>
-        )}
-        <ul aria-label="Plugins" className="grid gap-3 md:grid-cols-2">
-          {switched.map((plugin) => (
-            <SwitchedPluginCard key={plugin.id} plugin={plugin} />
-          ))}
-        </ul>
-      </SettingsPage>
-      <SettingsPage
+    <SettingsPage
+      title="Plugins"
+      description="Features ship as plugins on the same API the core uses. Turn them on or off per workspace, then give them what they need — keys, settings — on their page."
+    >
+      {mayToggle ? null : (
+        <AdminOnlyNote>
+          Only workspace admins can turn plugins on or off and configure them.
+        </AdminOnlyNote>
+      )}
+      <ul aria-label="Plugins" className="grid gap-3 md:grid-cols-2">
+        {switched.map((plugin) => (
+          <SwitchedPluginCard key={plugin.id} plugin={plugin} />
+        ))}
+      </ul>
+      <SettingsGroup
         title="Made in this workspace"
         description="Sections the copilot or an agent built for this workspace. Each is its maker's own until an admin saves it for everyone."
       >
@@ -188,14 +186,14 @@ export const PluginList = () => {
             ))}
           </ul>
         )}
-      </SettingsPage>
-      <SettingsPage title="Core plugins" description="What the app is made of. Always on.">
+      </SettingsGroup>
+      <SettingsGroup title="Core plugins" description="What the app is made of. Always on.">
         <ul aria-label="Core plugins" className="divide-y rounded-lg border">
           {core.map((plugin) => (
             <CorePluginRow key={plugin.id} plugin={plugin} />
           ))}
         </ul>
-      </SettingsPage>
-    </>
+      </SettingsGroup>
+    </SettingsPage>
   );
 };

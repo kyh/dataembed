@@ -14,7 +14,7 @@ import {
 import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { ResolvedSection } from "@repo/contract/layout/layout-schema";
-import type { SlotId } from "@repo/contract/plugin/slots";
+import type { AdditiveSlotId } from "@repo/contract/plugin/slots";
 import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";
 import { JsonSchemaForm } from "@/components/forms/json-schema-form";
 
@@ -31,7 +31,7 @@ const mergedOptions = (current: JsonObject, changes: JsonObject) =>
  * field offers the record's fields). Apply saves a `configure` op to the viewer's own layer;
  * the page shows it at once.
  */
-export const ConfigureSectionSheet = <S extends Exclude<SlotId, "shell.sidePanel">>({
+export const ConfigureSectionSheet = <S extends AdditiveSlotId>({
   fields,
   context,
   onClose,
