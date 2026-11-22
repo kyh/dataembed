@@ -87,6 +87,7 @@ export const sqlConsole: Check = {
     takeExpected(run, /api\/orpc\/sql\/execute: .* 4\d\d /u);
 
     await editor.fill("SELECT name FROM deals WHERE amount > 1000 ORDER BY name");
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { exact: true, name: "Explain" }).click();
     await page.getByRole("menuitem", { name: /^Explain: the plan, estimated/u }).click();
     await shown(page.getByText(/^Plan, estimated · Sales sample/u));

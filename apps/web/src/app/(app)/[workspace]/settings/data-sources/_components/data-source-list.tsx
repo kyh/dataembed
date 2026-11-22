@@ -61,6 +61,7 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const mayConnect = useMayCall(["dataSources", "create"]);
   const mayUseSample = useMayCall(["dataSources", "createSample"]);
+  const maySeeBridges = useMayCall(["bridges", "list"]);
   const form = appRegistry.connectionForm;
   const empty = sources.data.dataSources.length === 0;
   const connectsMore = mayConnect && form && !empty;
@@ -126,7 +127,7 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
       )}
       {connectsMore ? <ConnectSourceDialog open={connecting} onOpenChange={setConnecting} /> : null}
       {mayConnect && form ? <PastedConnectionDialog /> : null}
-      <BridgesSection origin={origin} />
+      {maySeeBridges ? <BridgesSection origin={origin} /> : null}
     </SettingsSection>
   );
 };
