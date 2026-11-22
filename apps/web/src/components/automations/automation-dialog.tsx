@@ -134,8 +134,10 @@ const triggerOf = (draft: AutomationDraft) => {
   }
 };
 
-const ready = (draft: AutomationDraft) =>
-  draft.name.trim() !== "" && draft.prompt.trim() !== "" && triggerOf(draft) !== null;
+const ready = (draft: AutomationDraft, initial: AutomationDraft | null) =>
+  draft.name.trim() !== "" &&
+  draft.prompt.trim() !== "" &&
+  (triggerOf(draft) !== null || (initial !== null && sameTrigger(initial, draft)));
 
 const toggled = <Value extends string>(values: readonly Value[], value: Value, on: boolean) =>
   on ? [...values, value] : values.filter((kept) => kept !== value);
@@ -197,9 +199,15 @@ const FieldChoices = ({
     return <ReadFallback read={read} loading={<Skeleton className="h-16" />} />;
   }
 
-  const options = read.data.attributes
+  const live = read.data.attributes
     .filter((attribute) => !attribute.isHidden && hasLiveColumn(attribute))
     .map((attribute) => ({ label: attribute.label, value: attribute.id }));
+
+  const gone = value
+    .filter((id) => !live.some((option) => option.value === id))
+    .map((id) => ({ label: "Deleted field: untick it", value: id }));
+
+  const options = [...live, ...gone];
 
   return (
     <CheckList
@@ -354,6 +362,12 @@ export const AutomationDialog = ({
     onSubmit: ({ value }) => {
       const trigger = triggerOf(value);
 
+      if (editing !== undefined && sameTrigger(initial, value)) {
+        update.mutate({ ...fieldsOf(value, workspace), automation: editing.id });
+
+        return;
+      }
+
       if (trigger === null) {
         return;
       }
@@ -364,8 +378,7 @@ export const AutomationDialog = ({
         return;
       }
 
-      const changed = { ...fieldsOf(value, workspace), automation: editing.id };
-      update.mutate(sameTrigger(initial, value) ? changed : { ...changed, trigger });
+      update.mutate({ ...fieldsOf(value, workspace), automation: editing.id, trigger });
     },
   });
 
@@ -401,7 +414,11 @@ export const AutomationDialog = ({
       title={titleOf(editing)}
       description={copy.description}
       submit={
-        <Button type="submit" disabled={!ready(draft)} loading={busy}>
+        <Button
+          type="submit"
+          disabled={!ready(draft, editing === undefined ? null : initial)}
+          loading={busy}
+        >
           {copy.submit}
         </Button>
       }
