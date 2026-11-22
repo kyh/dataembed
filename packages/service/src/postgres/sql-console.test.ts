@@ -312,4 +312,43 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
       (error: Error) => connectionKindOf(error) === "database_not_found",
     );
   });
+
+  test("a script past its reach, by Postgres's own command tag, rolls back before the commit", async () => {
+    const source = createExternalSource(connection());
+
+    await assert.rejects(
+      source.sqlScript(
+        [
+          { from: 0, sql: `UPDATE ${S}.t SET name = 'gone' WHERE id = 1` },
+          { from: 50, sql: `CREATE TABLE ${S}.sneaked (id int)` },
+        ],
+        { ...OPTIONS, reach: "write" },
+      ),
+      (error: Error) =>
+        error instanceof SqlError && error.code === "42501" && error.statement === 1,
+    );
+
+    const [left] = await customer.unsafe(
+      `SELECT count(*)::int AS n FROM ${S}.t WHERE name = 'gone'`,
+    );
+
+    assert.equal(left?.n, 0);
+    const [made] = await customer.unsafe(`SELECT to_regclass('${schema}.sneaked') AS made`);
+    assert.equal(made?.made, null);
+  });
+
+  test("a script's parameters are refused before anything runs", async () => {
+    const source = createExternalSource(connection());
+
+    await assert.rejects(
+      source.sqlScript([{ from: 0, sql: `DELETE FROM ${S}.t WHERE id = $1` }], {
+        ...OPTIONS,
+        reach: "write",
+      }),
+      (error: Error) =>
+        error instanceof SqlError && error.code === "42P02" && error.statement === 0,
+    );
+
+    assert.equal(await countOf("t"), 120);
+  });
 });

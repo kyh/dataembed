@@ -27,6 +27,7 @@ export const ACTIVITY_KINDS = [
   "plugin_deleted",
   "attribute_updated",
   "object_updated",
+  "sql_executed",
 ] as const;
 
 const activityKindSchema = z.enum(ACTIVITY_KINDS);
@@ -170,6 +171,14 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     before: objectFieldsSchema,
     kind: z.literal("object_updated"),
     name: z.string(),
+  }),
+  z.object({
+    dataSource: z.object({ id: z.string(), name: z.string() }),
+    kind: z.literal("sql_executed"),
+    sql: z.string(),
+    statements: z
+      .array(z.object({ command: z.string(), rowCount: z.number().int().nullable() }))
+      .min(1),
   }),
 ]);
 

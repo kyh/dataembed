@@ -46,6 +46,7 @@ export const AGENT_ACTOR_NAMES: Record<AgentSessionKind, string> = {
   automation: "Automation",
   fill: "AI fill",
   import: "Web search",
+  sql: "SQL console AI",
   thread: "Copilot",
 };
 

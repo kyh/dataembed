@@ -42,6 +42,8 @@ const UNDONE_DELETES = new Set(["views.delete", "savedQueries.delete"]);
 
 const SCHEMA_CHANGES = new Set(["schema.change", "objects.setKey"]);
 
+const CUSTOMER_SQL_WRITES = new Set(["sql.execute"]);
+
 const ACCESS_GRANTS = new Set(["waitlist.approve"]);
 
 const APPROVALS = new Set(["approvals.approve"]);
@@ -77,6 +79,7 @@ const irreversibleByRule = ({ access, path, takesSecret }: Declared) => {
     (IRREVERSIBLE_NAMESPACES.has(namespace) ||
       (name === "delete" && !UNDONE_DELETES.has(path)) ||
       SCHEMA_CHANGES.has(path) ||
+      CUSTOMER_SQL_WRITES.has(path) ||
       ACCESS_GRANTS.has(path) ||
       APPROVALS.has(path) ||
       STARTS_SPENDING.has(path) ||
@@ -153,12 +156,13 @@ describe("access", () => {
     ]);
   });
 
-  test("irreversible marks deletes, schema changes, credentials, team, workspace, letting in and what starts AI spending on its own", () => {
+  test("irreversible marks deletes, schema changes, SQL that writes, credentials, team, workspace, letting in and what starts AI spending on its own", () => {
     const paths = new Set(declared.map(({ path }) => path));
 
     for (const path of [
       ...UNDONE_DELETES,
       ...SCHEMA_CHANGES,
+      ...CUSTOMER_SQL_WRITES,
       ...ACCESS_GRANTS,
       ...APPROVALS,
       ...STARTS_SPENDING,

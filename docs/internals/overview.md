@@ -194,8 +194,9 @@ the entries' ids as `activityIds`. A list's total is exact, an estimate or at le
 
 Beside it: `record/record-import.ts` (`records.import`: at most 500 rows, all or none, with a dry run;
 a matched row is skipped, updated or failed), `record/record-aggregate.ts` (`records.aggregate`:
-grouped count, sum, avg, min, max in one read-only statement), `sql/sql.ts` (`sql.query`, read
-scope), `schema/schema-ops.ts` (`schema.preview`, `schema.change`: columns or a table on a
+grouped count, sum, avg, min, max in one read-only statement), `sql/sql.ts` (`sql.query` and
+`sql.explain`, read scope; `sql.execute`, a script in one transaction, write or admin by what it
+runs), `schema/schema-ops.ts` (`schema.preview`, `schema.change`: columns or a table on a
 `schema_write` source, then a sync), and `workspace/describe.ts` (`workspace.describe`, where an agent
 starts).
 

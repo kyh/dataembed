@@ -13,6 +13,7 @@ const SESSION_PLUGIN: Record<AgentSessionKind, BundledId> = {
   automation: "copilot",
   fill: "ai-enrich",
   import: "web-search",
+  sql: "copilot",
   thread: "copilot",
 };
 

@@ -129,6 +129,16 @@ const describe = (entry: ActivityEntry) => {
       } satisfies EntryPhrase;
     }
 
+    case "sql_executed": {
+      const rows = entry.statements.reduce((total, { rowCount }) => total + (rowCount ?? 0), 0);
+      const statements = entry.statements.map(({ command }) => command);
+
+      return {
+        subject: `${[...new Set(statements)].join(", ")} on ${entry.dataSource.name} (${formatCount(rows)} ${pluralNoun(rows, "row")})`,
+        verb: "ran SQL:",
+      } satisfies EntryPhrase;
+    }
+
     default: {
       return entry satisfies never;
     }

@@ -11,7 +11,7 @@ import { useTheme } from "next-themes";
 import type { SourceTables } from "@repo/contract/object/object-schema";
 import { SHORTCUTS } from "@/lib/shortcuts";
 
-import type { EditorSelection } from "./sql-statements";
+import type { EditorSelection } from "@repo/contract/sql/sql-statements";
 
 export interface SqlEditorHandle {
   /** Focuses the editor on the character at `offset` (UTF-16 units), or the end if it's past it. */

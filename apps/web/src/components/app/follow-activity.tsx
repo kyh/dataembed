@@ -14,6 +14,7 @@ const CHANGES_DATA: ActivityKind[] = [
   "record_deleted",
   "records_imported",
   "schema_changed",
+  "sql_executed",
 ];
 
 const followKey = (workspace: string) => ["follow-activity", workspace] as const;

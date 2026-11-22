@@ -187,6 +187,7 @@ const summaryOf = (entry: ActivityEntry, object: CrmObject) => {
     case "plugin_deleted":
     case "records_imported":
     case "schema_changed":
+    case "sql_executed":
     case "view_created":
     case "view_deleted":
     case "view_updated": {

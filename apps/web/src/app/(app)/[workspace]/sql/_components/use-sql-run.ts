@@ -12,7 +12,7 @@ import { MAX_SQL_ROWS, sqlErrorData } from "@repo/contract/sql/sql-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-import type { SqlStatement } from "./sql-statements";
+import type { SqlStatement } from "@repo/contract/sql/sql-statements";
 
 /**
  * What a run reads: the source as named when it started, and its statements, each run alone, in

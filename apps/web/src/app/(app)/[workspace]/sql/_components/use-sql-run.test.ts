@@ -4,7 +4,7 @@ import { ORPCError } from "@orpc/client";
 
 import type { SqlResult } from "@repo/contract/sql/sql-schema";
 
-import { statementsOf } from "./sql-statements";
+import { statementsOf } from "@repo/contract/sql/sql-statements";
 import type { SqlRun, SqlRunEvent } from "./use-sql-run";
 import { nextRun, statementRunning } from "./use-sql-run";
 

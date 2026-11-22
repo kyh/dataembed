@@ -70,6 +70,12 @@ const sessionIntro = (
       ];
     }
 
+    case "sql": {
+      return [
+        `This session answers one request of dataembed's SQL console for ${forWhom}: "${title}". It has no tools and nobody answers questions: answer at once with the SQL alone, Postgres's dialect, no prose and no Markdown fences.`,
+      ];
+    }
+
     default: {
       throw kind satisfies never;
     }
@@ -103,6 +109,10 @@ export const sessionContext = async (auth: EveAuth, now = new Date()) => {
 
   const forWhom = `${person?.name ?? "a member"} (${role} of the workspace "${slug}")`;
 
+  if (row.kind === "sql") {
+    return sessionIntro(row, forWhom).join("\n\n");
+  }
+
   return [
     ...sessionIntro(row, forWhom),
     `Its agent session id is ${row.id}: activity_list's agentSession filter takes it.`,
@@ -124,14 +134,21 @@ export const sessionOpening = async (auth: EveAuth) => {
   return history.length === 0 ? { title: row.title } : { history, title: row.title };
 };
 
-/** An automation's run reaches outside only through the MCP servers it names: no sandbox, fetch or search. */
+/**
+ * An automation's run reaches outside only through the MCP servers it names, and a SQL console
+ * request not at all: no sandbox, fetch or search.
+ */
 export const sessionReachesOut = async (auth: EveAuth) => {
   const row = await sessionRow(auth);
 
-  return row !== null && row.kind !== "automation";
+  return row !== null && row.kind !== "automation" && row.kind !== "sql";
 };
 
 const connectionsAllowed = async (row: AgentSessionRow) => {
+  if (row.kind === "sql") {
+    return [];
+  }
+
   if (row.kind !== "automation") {
     return null;
   }
@@ -192,9 +209,9 @@ export const connectionHeaders = async (auth: EveAuth, serverId: string) => {
 
 /** The tools the session's person may call now: none once it can't act. */
 export const agentToolNamesFor = async (auth: EveAuth) => {
-  const acting = await actingPrincipal(auth);
+  const [row, acting] = await Promise.all([sessionRow(auth), actingPrincipal(auth)]);
 
-  return acting.ok
+  return acting.ok && row?.kind !== "sql"
     ? agentToolsFor(credentialWorkspace(acting.principal)).map((tool) => tool.name)
     : [];
 };
