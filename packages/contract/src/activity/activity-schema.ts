@@ -184,7 +184,7 @@ const CLEARED_KINDS: Record<ClearedKind, true> = {
   view_deleted: true,
 };
 
-/** The index `activity_uncleared_idx` is built from these, in this order. */
+/** The index `activity_uncleared_index` is built from these, in this order. */
 export const CLEARED_ACTIVITY_KINDS: readonly string[] = Object.keys(CLEARED_KINDS);
 
 /** Only the prune clears: a `cleared` key logged, even false, would keep the entry's values forever. */

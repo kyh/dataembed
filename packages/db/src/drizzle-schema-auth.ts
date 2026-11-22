@@ -49,7 +49,7 @@ export const sessions = snakeCase.table.withRLS(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
   },
-  (table) => [index("session_userId_idx").on(table.userId)],
+  (table) => [index().on(table.userId)],
 );
 
 export const accounts = snakeCase.table.withRLS(
@@ -69,7 +69,7 @@ export const accounts = snakeCase.table.withRLS(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
   },
-  (table) => [index("account_userId_idx").on(table.userId)],
+  (table) => [index().on(table.userId)],
 );
 
 export const verifications = snakeCase.table.withRLS(
@@ -86,7 +86,7 @@ export const verifications = snakeCase.table.withRLS(
       .notNull(),
     value: text().notNull(),
   },
-  (table) => [index("verification_identifier_idx").on(table.identifier)],
+  (table) => [index().on(table.identifier)],
 );
 
 export const members = snakeCase.table.withRLS(
@@ -101,10 +101,7 @@ export const members = snakeCase.table.withRLS(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
-  (table) => [
-    index("member_userId_idx").on(table.userId),
-    uniqueIndex("member_org_user_uidx").on(table.workspaceId, table.userId),
-  ],
+  (table) => [index().on(table.userId), uniqueIndex().on(table.workspaceId, table.userId)],
 );
 
 /** better-auth's words; `expired` is never stored, only read from `expires_at`. */
@@ -126,9 +123,9 @@ export const invitations = snakeCase.table.withRLS(
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
   (table) => [
-    index("invitation_organizationId_idx").on(table.workspaceId),
-    index("invitation_email_idx").on(table.email),
-    index("invitation_inviterId_idx").on(table.inviterId),
+    index().on(table.workspaceId),
+    index().on(table.email),
+    index().on(table.inviterId),
     // WARNING: push never alters an existing check: a changed check needs a new name.
     check(
       "invitations_status_check",
@@ -172,9 +169,9 @@ export const apiKeys = snakeCase.table.withRLS(
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
   (table) => [
-    uniqueIndex("apikey_key_uidx").on(table.key),
-    uniqueIndex("apikey_reference_id_uidx").on(table.workspaceId, table.id),
-    index("apikey_config_id_idx").on(table.configId),
+    uniqueIndex().on(table.key),
+    uniqueIndex().on(table.workspaceId, table.id),
+    index().on(table.configId),
   ],
 );
 
@@ -217,7 +214,7 @@ export const oauthClients = snakeCase.table.withRLS(
     uri: text(),
     userId: uuid().references(() => users.id, { onDelete: "cascade" }),
   },
-  (table) => [index("oauth_client_userId_idx").on(table.userId)],
+  (table) => [index().on(table.userId)],
 );
 
 export const oauthResources = snakeCase.table.withRLS("oauth_resources", {
@@ -248,10 +245,7 @@ export const oauthClientResources = snakeCase.table.withRLS(
       .notNull()
       .references(() => oauthResources.identifier, { onDelete: "cascade" }),
   },
-  (table) => [
-    index("oauth_client_resource_resourceId_idx").on(table.resourceId),
-    uniqueIndex("oauth_client_resource_client_resource_uidx").on(table.clientId, table.resourceId),
-  ],
+  (table) => [index().on(table.resourceId), uniqueIndex().on(table.clientId, table.resourceId)],
 );
 
 /** A person's grant to an app in one workspace; revoking it deletes its tokens. */
@@ -269,10 +263,9 @@ export const connectedApps = snakeCase.table.withRLS(
     workspaceId: uuid().references(() => workspaces.id, { onDelete: "cascade" }),
   },
   (table) => [
-    index("oauth_consent_clientId_idx").on(table.clientId),
-    index("oauth_consent_userId_idx").on(table.userId),
-    index("oauth_consent_referenceId_idx").on(table.workspaceId),
-    uniqueIndex("oauth_consent_reference_id_uidx").on(table.workspaceId, table.id),
+    index().on(table.clientId),
+    index().on(table.userId),
+    uniqueIndex().on(table.workspaceId, table.id),
   ],
 );
 
@@ -302,11 +295,11 @@ export const oauthRefreshTokens = snakeCase.table.withRLS(
     workspaceId: uuid().references(() => workspaces.id, { onDelete: "cascade" }),
   },
   (table) => [
-    index("oauth_refresh_token_clientId_idx").on(table.clientId),
-    index("oauth_refresh_token_sessionId_idx").on(table.sessionId),
-    index("oauth_refresh_token_userId_idx").on(table.userId),
-    index("oauth_refresh_token_authorizationCodeId_idx").on(table.authorizationCodeId),
-    index("oauth_refresh_token_referenceId_idx").on(table.workspaceId),
+    index().on(table.clientId),
+    index().on(table.sessionId),
+    index().on(table.userId),
+    index().on(table.authorizationCodeId),
+    index().on(table.workspaceId),
   ],
 );
 
@@ -332,12 +325,12 @@ export const oauthAccessTokens = snakeCase.table.withRLS(
     workspaceId: uuid().references(() => workspaces.id, { onDelete: "cascade" }),
   },
   (table) => [
-    index("oauth_access_token_clientId_idx").on(table.clientId),
-    index("oauth_access_token_sessionId_idx").on(table.sessionId),
-    index("oauth_access_token_userId_idx").on(table.userId),
-    index("oauth_access_token_authorizationCodeId_idx").on(table.authorizationCodeId),
-    index("oauth_access_token_refreshId_idx").on(table.refreshId),
-    index("oauth_access_token_referenceId_idx").on(table.workspaceId),
+    index().on(table.clientId),
+    index().on(table.sessionId),
+    index().on(table.userId),
+    index().on(table.authorizationCodeId),
+    index().on(table.refreshId),
+    index().on(table.workspaceId),
   ],
 );
 
