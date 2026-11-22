@@ -694,6 +694,23 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
     "a filter by slug finds the won project",
   );
 
+  const atCompany = recordListOf.parse(
+    await callOk(owner, "records_list", {
+      filter: {
+        conditions: [
+          { attributeId: "company", operator: "eq", related: "name", value: company.label ?? "" },
+        ],
+      },
+      object,
+    }),
+  );
+
+  assert.deepEqual(
+    atCompany.records.map((record) => record.label),
+    ["Alpha"],
+    "a related field filters the projects by the account each points to",
+  );
+
   const byStage = aggregateOf.parse(
     await callOk(owner, "records_aggregate", {
       groupBy: [{ attributeId: "stage" }],

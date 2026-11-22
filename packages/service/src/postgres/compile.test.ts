@@ -387,6 +387,122 @@ describe("emptiness", () => {
   });
 });
 
+const onPath = (operator: SourceCondition["operator"], value: string | string[] = "") =>
+  where([{ ...condition("meta", operator, value), path: ["address", "city"] }]);
+
+const companies: ObjectBinding = {
+  columns: [
+    { column: "id", isArray: false, kind: "number", sourceType: "int8" },
+    { column: "industry", isArray: false, kind: "text", sourceType: "text" },
+    { column: "profile", isArray: false, kind: "json", sourceType: "jsonb" },
+  ],
+  primaryKey: ["id"],
+  schema: "crm",
+  table: "companies",
+};
+
+const throughCompany = (inner: SourceCondition) => ({
+  condition: inner,
+  on: [{ column: "score", target: "id" }],
+  target: companies,
+});
+
+describe("json paths", () => {
+  test("compare the text at the path, the path one bound text[]", () => {
+    assert.deepEqual(onPath("eq", "Berlin"), {
+      params: ['{"address","city"}', "Berlin"],
+      text: `("meta" #>> $1::text::text[]) = $2::text`,
+    });
+    assert.equal(
+      onPath("ne", "Berlin").text,
+      `("meta" #>> $1::text::text[]) IS DISTINCT FROM $2::text`,
+    );
+    assert.deepEqual(onPath("iLike", "ber_"), {
+      params: ['{"address","city"}', "%ber!_%"],
+      text: `("meta" #>> $1::text::text[]) ILIKE $2::text ESCAPE '!'`,
+    });
+    assert.equal(
+      onPath("notILike", "x").text,
+      `(("meta" #>> $1::text::text[]) IS NULL OR ("meta" #>> $1::text::text[]) NOT ILIKE $2::text ESCAPE '!')`,
+    );
+  });
+
+  test("exists: the path holds a value other than null or empty text", () => {
+    assert.equal(
+      onPath("isNotEmpty").text,
+      `NULLIF(("meta" #>> $1::text::text[]), '') IS NOT NULL`,
+    );
+    assert.equal(onPath("isEmpty").text, `NULLIF(("meta" #>> $1::text::text[]), '') IS NULL`);
+  });
+
+  test("a key is a value, never spliced", () => {
+    const { params, text } = where([
+      { ...condition("meta", "eq", "x"), path: ['a"}; DROP TABLE x; --'] },
+    ]);
+
+    assert.equal(text, `("meta" #>> $1::text::text[]) = $2::text`);
+    assert.deepEqual(params, ['{"a\\"}; DROP TABLE x; --"}', "x"]);
+  });
+
+  test("only a json column takes a path, and only text operators", () => {
+    assert.throws(
+      () => where([{ ...condition("title", "eq", "x"), path: ["a"] }]),
+      VALIDATION_ERROR,
+    );
+    assert.throws(() => onPath("gt", "3"), VALIDATION_ERROR);
+    assert.throws(() => onPath("eq", ""), MISSING_VALUE);
+  });
+});
+
+describe("related records", () => {
+  test("compile to EXISTS on the target, its columns named by an alias", () => {
+    assert.deepEqual(where([throughCompany(condition("industry", "eq", "software"))]), {
+      params: ["software"],
+      text: `EXISTS (SELECT 1 FROM "crm"."companies" AS "~related" WHERE "~related"."id" = "crm"."deals"."score" AND "~related"."industry" = $1::text)`,
+    });
+  });
+
+  test("take every operator the target's field does, a path included", () => {
+    assert.equal(
+      where([throughCompany(condition("industry", "isEmpty"))]).text,
+      `EXISTS (SELECT 1 FROM "crm"."companies" AS "~related" WHERE "~related"."id" = "crm"."deals"."score" AND ("~related"."industry" IS NULL OR "~related"."industry"::text = ''))`,
+    );
+    assert.equal(
+      where([throughCompany({ ...condition("profile", "eq", "Berlin"), path: ["city"] })]).text,
+      `EXISTS (SELECT 1 FROM "crm"."companies" AS "~related" WHERE "~related"."id" = "crm"."deals"."score" AND ("~related"."profile" #>> $1::text::text[]) = $2::text)`,
+    );
+  });
+
+  test("a self-reference compares the alias with the outer table", () => {
+    const { text } = where([
+      {
+        condition: condition("title", "eq", "a"),
+        on: [{ column: "score", target: "id" }],
+        target: deals,
+      },
+    ]);
+
+    assert.match(
+      text ?? "",
+      /^EXISTS \(SELECT 1 FROM "crm"."deals" AS "~related" WHERE "~related"."id" = "crm"."deals"."score" AND "~related"."title" = \$1::text\)$/u,
+    );
+  });
+
+  test("name only the bindings' columns", () => {
+    assert.throws(() => where([throughCompany(condition("title", "eq", "a"))]), VALIDATION_ERROR);
+    assert.throws(
+      () =>
+        where([
+          {
+            ...throughCompany(condition("industry", "eq", "a")),
+            on: [{ column: "gone", target: "id" }],
+          },
+        ]),
+      VALIDATION_ERROR,
+    );
+  });
+});
+
 describe("groups", () => {
   test("joins with and/or", () => {
     assert.deepEqual(

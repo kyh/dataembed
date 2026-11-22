@@ -172,6 +172,34 @@ describe("sanitizeViewConfig", () => {
     assert.deepEqual(sorts, [{ attributeId: SCORE, direction: "desc" }]);
   });
 
+  it("keeps a path on a json field and a related field on a reference, nowhere else", () => {
+    const COMPANY = "00000000-0000-4000-8000-000000000009";
+    const nested = [...attributes, column(COMPANY, "record_reference")];
+
+    const kept = [
+      { attributeId: META, operator: "eq", path: ["address", "city"], value: "Berlin" },
+      { attributeId: META, operator: "isNotEmpty", path: ["tier"], value: "" },
+      { attributeId: COMPANY, operator: "iLike", related: "industry", value: "soft" },
+    ] satisfies ViewConfig["filter"]["conditions"];
+
+    const { filter } = sanitize(
+      config({
+        filter: {
+          conditions: [
+            ...kept,
+            { attributeId: NAME, operator: "eq", path: ["a"], value: "x" },
+            { attributeId: META, operator: "gt", path: ["a"], value: "1" },
+            { attributeId: NAME, operator: "eq", related: "industry", value: "x" },
+          ],
+          join: "and",
+        },
+      }),
+      nested,
+    );
+
+    assert.deepEqual(filter.conditions, kept);
+  });
+
   it("drops conditions on a type no longer known", () => {
     const { filter } = sanitizeViewConfig(
       config({

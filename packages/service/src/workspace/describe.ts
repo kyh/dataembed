@@ -3,6 +3,7 @@ import { isRequiredOnCreate } from "@repo/contract/crm/attribute-schema";
 import { selectOptionText } from "@repo/contract/crm/select-options";
 import type { View } from "@repo/contract/view/view-schema";
 import {
+  NESTED_FILTER_HELP,
   OPERATORS_BY_VARIANT,
   REFERENCE_OPERATORS,
   RELATIVE_DATE_HELP,
@@ -345,6 +346,7 @@ export const describeWorkspace = async (
       return entry;
     }),
     dateFilters: RELATIVE_DATE_HELP,
+    nestedFilters: NESTED_FILTER_HELP,
     filterOperators: { ...OPERATORS_BY_VARIANT, reference: REFERENCE_OPERATORS },
     objects: schemas.map((schema) =>
       describeObject(schema, {

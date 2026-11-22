@@ -153,7 +153,8 @@ a `writer`, `sql` and `applySchema`:
   `reader.ts` and `writer.ts` run them; writes lock rows in key order, then batch a statement per
   run of rows writing the same columns, in the order given, all or none.
 - **Compiling.** `compile.ts`, `compile-filter.ts` and `compile-aggregate.ts` take identifiers only
-  from the object's binding (`binding.ts`) and values only as text parameters (`sql.ts`);
+  from the object's binding (`binding.ts`), a related field's from its object's (an `EXISTS` on
+  that table, in the same source), and values only as text parameters (`sql.ts`);
   `normalize.ts` and `type-map.ts` convert at the boundary. A record id is the key's canonical
   text (`record-id.ts`); lists page by keyset (`cursor.ts`).
 - **The rest.** `sql-console.ts` runs one statement on its own connection, `READ ONLY`, always
@@ -225,8 +226,11 @@ and each answers what it changed, for undo.
 
 - **Views.** The `view` row is a name and a place; type, columns, filter, sorts, row height and
   per-type options are paths (`@repo/contract/view/view-layer.ts`), sanitized against the object's
-  fields on every read and write (`view/views.ts`). `views.update` changes Just-me; create, rename,
-  reorder, delete and `views.saveForEveryone` are admin.
+  fields on every read and write (`view/views.ts`). A condition on a reference's `related` field
+  names a field of another object, so it is kept while the reference stands and the record
+  service checks the rest: a target table or field gone refuses the view's reads.
+  `views.update` changes Just-me; create, rename, reorder, delete and `views.saveForEveryone` are
+  admin.
 - **Layouts.** Surfaces `shell`, `home`, `record`; a closed slot catalog
   (`@repo/contract/plugin/slots.ts`); plugins declare the panels. `resolveLayout`
   (`@repo/contract/layout`) places them, then applies both layers. `layouts.update` applies ops

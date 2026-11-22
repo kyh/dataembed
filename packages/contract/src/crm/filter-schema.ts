@@ -57,8 +57,32 @@ export const REFERENCE_OPERATORS: readonly FilterOperator[] = [
   "isNotEmpty",
 ];
 
-export const operatorsFor = (type: string, variant: FilterVariant) =>
+const operatorsFor = (type: string, variant: FilterVariant) =>
   type === "record_reference" ? REFERENCE_OPERATORS : OPERATORS_BY_VARIANT[variant];
+
+/** The type whose fields take a `path`: the condition is on the text at those keys. */
+export const JSON_PATH_TYPE = "json";
+
+export const JSON_PATH_OPERATORS: readonly FilterOperator[] = OPERATORS_BY_VARIANT.text;
+
+/** How the filter menu words emptiness on a path. */
+export const JSON_PATH_OPERATOR_LABELS: Partial<Record<FilterOperator, string>> = {
+  isEmpty: "does not exist",
+  isNotEmpty: "exists",
+};
+
+/** What a condition on a field of this type takes: on a path, the text at it. */
+export const conditionOperatorsFor = (
+  type: string,
+  variant: FilterVariant,
+  { path }: { path?: readonly string[] },
+) => {
+  if (path === undefined) {
+    return operatorsFor(type, variant);
+  }
+
+  return type === JSON_PATH_TYPE ? JSON_PATH_OPERATORS : [];
+};
 
 export const FILTER_OPERATOR_LABELS: Record<FilterOperator, string> = {
   endsWith: "ends with",
@@ -95,13 +119,17 @@ export const parseRelativeDate = (text: string) => {
 export const formatRelativeDate = (amount: number, unit: RelativeDateUnit) =>
   `${Math.trunc(amount)} ${unit}`;
 
+/** Served once in `workspace.describe`, so the tools that take a filter needn't repeat it. */
+export const NESTED_FILTER_HELP =
+  'A condition can reach inside a field. On a json field, path names the keys to a value and the condition is on its text: { attributeId: "address", path: ["city"], operator: "eq", value: "Berlin" }; isNotEmpty: the path holds a value. On a reference, related names a field of the record it points at, and operator and value apply to that field: people whose company is in software is { attributeId: "company", related: "industry", operator: "eq", value: "software" }.';
+
 /** Must match the compiler: `relativeCondition` in the service's `compile-filter.ts`. */
 export const RELATIVE_DATE_HELP =
   'isRelativeToToday takes "<n> days|weeks|months" (n may be negative) and matches one window of that unit starting n units from today: "-7 days" is the single day 7 days ago (not the last 7 days), "0 days" is today, "1 week" is the 7 days starting a week from today, "-1 month" is the month before today. For a range such as "the last 7 days", use isBetween with explicit dates [from, to].';
 
 const scalarText = z.union([z.string().max(1000), z.number(), z.boolean()]).transform(String);
 
-const filterValueSchema = z.union([scalarText, z.array(scalarText).max(100)]);
+export const filterValueSchema = z.union([scalarText, z.array(scalarText).max(100)]);
 
 type FilterValue = z.infer<typeof filterValueSchema>;
 
@@ -112,12 +140,13 @@ export const isValuelessOperator = (operator: FilterOperator) => VALUELESS_OPERA
 
 export const isListOperator = (operator: FilterOperator) => LIST_OPERATORS.has(operator);
 
-export type ConditionNeed = "range" | "relativeDate" | "value";
+export type ConditionNeed = "path" | "range" | "relativeDate" | "value";
 
 export type ConditionStatus = { kind: "active" } | { kind: "incomplete"; needs: ConditionNeed };
 
 /** Follows the word "needs"; the grid's hint and the schema's refusal share it. */
 export const CONDITION_NEEDS: Record<ConditionNeed, string> = {
+  path: "a path such as address.city",
   range: "a from or to value",
   relativeDate: 'a relative date such as "-7 days"',
   value: "a value",
@@ -136,11 +165,17 @@ const incomplete = (needs: ConditionNeed) =>
  */
 export const conditionStatus = ({
   operator,
+  path,
   value,
 }: {
   operator: FilterOperator;
+  path?: readonly string[];
   value: FilterValue;
 }) => {
+  if (path !== undefined && !path.some((key) => key !== "")) {
+    return incomplete("path");
+  }
+
   if (isValuelessOperator(operator)) {
     return ACTIVE;
   }
@@ -161,11 +196,12 @@ export const conditionStatus = ({
 interface ParsedCondition {
   attributeId: string;
   operator: FilterOperator;
+  path?: readonly string[];
   value: FilterValue;
 }
 
-const conditionProblem = ({ attributeId, operator, value }: ParsedCondition) => {
-  const status = conditionStatus({ operator, value });
+const conditionProblem = ({ attributeId, operator, path, value }: ParsedCondition) => {
+  const status = conditionStatus({ operator, path, value });
 
   if (status.kind === "incomplete") {
     return `${attributeId} ${operator} needs ${CONDITION_NEEDS[status.needs]}`;
@@ -194,6 +230,8 @@ export const filterConditionSchema = z
   .object({
     attributeId: attributeRefSchema,
     operator: filterOperatorSchema,
+    path: z.array(z.string().max(200)).max(16).optional().describe("json: keys into it"),
+    related: z.string().trim().max(200).optional().describe("reference: its target's field"),
     value: filterValueSchema
       .default("")
       .describe(
