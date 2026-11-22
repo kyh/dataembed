@@ -44,6 +44,8 @@ const IRREVERSIBLE_NAMESPACES = new Set([
   "workspaces",
 ]);
 
+const DELETE_VERBS = new Set(["delete", "disconnect"]);
+
 const UNDONE_DELETES = new Set(["views.delete"]);
 
 const SCHEMA_CHANGES = new Set(["schema.change", "objects.setKey"]);
@@ -79,7 +81,7 @@ const irreversibleByRule = ({ access, path, takesSecret }: Declared) => {
   return (
     access.kind === "write" &&
     (IRREVERSIBLE_NAMESPACES.has(namespace) ||
-      (name === "delete" && !UNDONE_DELETES.has(path)) ||
+      (DELETE_VERBS.has(name) && !UNDONE_DELETES.has(path)) ||
       SCHEMA_CHANGES.has(path) ||
       ACCESS_GRANTS.has(path) ||
       APPROVALS.has(path) ||
@@ -150,7 +152,7 @@ describe("access", () => {
     }
 
     assert.deepEqual(secretTakers.map(({ path }) => path).toSorted(), [
-      "dataSources.create",
+      "dataSources.connect",
       "dataSources.testConnection",
       "dataSources.updateConnection",
     ]);

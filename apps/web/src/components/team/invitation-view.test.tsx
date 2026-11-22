@@ -4,14 +4,14 @@ import assert from "node:assert/strict";
 import { describe, mock, test } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import type { InvitationDetails } from "@repo/contract/invitation/invitation-schema";
+import type { InvitationDetail } from "@repo/contract/invitation/invitation-schema";
 import { orpc } from "@/orpc/client";
 
 mock.method(globalThis, "fetch", () => Promise.resolve(Response.json({ success: true })));
 
 const { InvitationView } = await import("./invitation-view");
 
-const INVITATION: InvitationDetails = {
+const INVITATION: InvitationDetail = {
   alreadyMember: false,
   expiresAt: "2030-01-01T00:00:00.000Z",
   forYou: false,
@@ -39,7 +39,7 @@ describe("InvitationView", () => {
     });
 
     client.setQueryData(
-      orpc.invitations.get.queryKey({ input: { id: INVITATION.id } }),
+      orpc.invitations.get.queryKey({ input: { invitationId: INVITATION.id } }),
       INVITATION,
     );
 

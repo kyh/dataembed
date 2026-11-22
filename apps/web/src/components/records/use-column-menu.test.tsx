@@ -11,8 +11,8 @@ import {
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
 
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { Field } from "@repo/contract/field/field-schema";
-import type { RecordRow } from "@repo/contract/value/value-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import { dataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import { makeField, makeObject } from "@repo/plugin-sdk/testing";
@@ -34,7 +34,7 @@ const NameColumnMenu = ({
   reset: (paths?: readonly string[]) => void;
 }) => {
   const table = useTable({
-    columns: [{ accessorFn: (row: RecordRow) => row.values[field.id], id: field.id }],
+    columns: [{ accessorFn: (row: CrmRecord) => row.values[field.id], id: field.id }],
     data: [],
     features: dataGridFeatures,
   });

@@ -6,7 +6,7 @@ import { publicBase, sessionBase } from "../base";
 import {
   OPERATOR_PATH,
   waitlistApprovedSchema,
-  waitlistEmailInput,
+  joinWaitlistInput,
   waitlistEntriesSchema,
 } from "./waitlist-schema";
 
@@ -32,7 +32,7 @@ export const waitlistContract = {
         reason: OPERATORS_ONLY,
       }),
     )
-    .input(waitlistEmailInput)
+    .input(joinWaitlistInput)
     .output(waitlistApprovedSchema),
 
   join: publicBase
@@ -48,7 +48,7 @@ export const waitlistContract = {
         kind: "write",
       }),
     )
-    .input(waitlistEmailInput)
+    .input(joinWaitlistInput)
     .output(z.object({ joined: z.literal(true) })),
 
   list: operatorBase

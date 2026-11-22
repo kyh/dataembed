@@ -1,6 +1,10 @@
 import type { JsonObject } from "@repo/contract/value/value-schema";
-import { objectRefInput, writeRefusalOf } from "@repo/contract/object/object-schema";
-import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import {
+  allowedWritesOf,
+  objectRefInput,
+  writeRefusalOf,
+} from "@repo/contract/object/object-schema";
+import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { call } from "@orpc/server";
 
 import { describeField } from "../../workspace/describe";
@@ -10,10 +14,7 @@ import type { Presenters, PresentView } from "./presenter";
 import { NO_INPUT, presenter, toJson } from "./presenter";
 import { presentView } from "./views";
 
-const presentObject = async (
-  { fields, object, views }: ObjectWithSchema,
-  presentFor: PresentView,
-) => {
+const presentObject = async ({ fields, object, views }: ObjectDetail, presentFor: PresentView) => {
   const { workspaceId } = presentFor;
   const slugsById = await objectSlugs(workspaceId);
   const fieldSlugs = new Map(fields.map((field) => [field.id, field.slug]));
@@ -22,10 +23,7 @@ const presentObject = async (
   return {
     fields: fields.map((field) => toJson(describeField(field, slugsById, "full"))),
     object: {
-      approxRecords: object.approxRows,
-      canCreate: object.writeAccess.insert.allowed,
-      canDelete: object.writeAccess.delete.allowed,
-      canUpdate: object.writeAccess.update.allowed,
+      approxRecords: object.approxRecords,
       description: object.description,
       hidden: object.hidden,
       icon: object.icon,
@@ -37,6 +35,7 @@ const presentObject = async (
       slug: object.slug,
       table: `${object.sourceSchema}.${object.sourceTable}`,
       writeRefusal: writeRefusalOf(object.writeAccess),
+      writes: allowedWritesOf(object.writeAccess),
     },
     views: views.map((view) => presentView(view, { links: presentFor, object, slugs: fieldSlugs })),
   } satisfies JsonObject;

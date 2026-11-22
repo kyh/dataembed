@@ -227,7 +227,7 @@ export const SUBJECT_KEYS = [
   "confirmName",
   "enabled",
   "recordId",
-  "job",
+  "jobId",
 ] as const;
 
 const COUNTED_KEYS = {

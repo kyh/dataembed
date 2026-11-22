@@ -14,7 +14,11 @@ import { orpc } from "@/orpc/client";
 import { ContributionBoundary, UnknownContribution } from "@/plugins/contribution-boundary";
 import { appRegistry } from "@/plugins/registry";
 
-const SAVES = [orpc.dataSources.create, orpc.dataSources.update, orpc.dataSources.updateConnection];
+const SAVES = [
+  orpc.dataSources.connect,
+  orpc.dataSources.update,
+  orpc.dataSources.updateConnection,
+];
 
 const useSaving = () =>
   useIsMutating({

@@ -1,7 +1,7 @@
 import type {
-  BundledPluginInfo,
+  BundledPluginSummary,
   PluginContributionInfo,
-  PluginInfo,
+  PluginSummary,
 } from "@repo/contract/plugin/plugin-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import { pluralize } from "@repo/contract/text";
@@ -37,7 +37,7 @@ const nounOf = (contribution: PluginContributionInfo) => {
   return KIND_LABELS[contribution.kind].toLowerCase();
 };
 
-const nounsOf = (plugin: PluginInfo) =>
+const nounsOf = (plugin: PluginSummary) =>
   (plugin.origin === "workspace"
     ? plugin.panels.map(() => "section")
     : [
@@ -46,7 +46,7 @@ const nounsOf = (plugin: PluginInfo) =>
       ]) satisfies string[];
 
 /** "Adds 1 action, 2 views, 3 sections": what a plugin adds, counted; null when nothing. */
-export const addsLine = (plugin: PluginInfo) => {
+export const addsLine = (plugin: PluginSummary) => {
   const counts = new Map<string, number>();
 
   for (const noun of nounsOf(plugin)) {
@@ -61,7 +61,7 @@ export const addsLine = (plugin: PluginInfo) => {
 };
 
 /** One without settings has an empty object schema. */
-export const hasSettings = (plugin: BundledPluginInfo) => {
+export const hasSettings = (plugin: BundledPluginSummary) => {
   const { items, unsupported } = parseObjectSchema(plugin.settings.schema);
 
   return items.length > 0 || unsupported.length > 0;

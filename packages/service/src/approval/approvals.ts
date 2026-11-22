@@ -269,7 +269,7 @@ const allowanceAsked = (row: StoredApproval, always: boolean) => {
  */
 export const approveApproval = async (
   workspace: WorkspaceContext,
-  { always, approval: approvalId, workspace: workspaceSlug }: ApproveInput & { workspace: string },
+  { always, approvalId, workspace: workspaceSlug }: ApproveInput & { workspace: string },
 ) => {
   const now = new Date();
   const row = await loadPending(workspace, approvalId, now);

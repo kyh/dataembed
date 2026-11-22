@@ -2,12 +2,12 @@ import type { z } from "zod";
 
 import { refusalReasonOf } from "@repo/contract/error-data";
 import type {
-  schemaChangeInput,
+  changeSchemaInput,
   SchemaChangeResult,
   SchemaPreview,
 } from "@repo/contract/schema/schema-change-schema";
 
-export type SchemaChange = z.input<typeof schemaChangeInput>;
+export type SchemaChange = z.input<typeof changeSchemaInput>;
 
 /** One state drives the preview and the button, so they can't disagree. */
 export type SchemaPreviewState =

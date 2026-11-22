@@ -14,7 +14,7 @@ import type {
   WaitlistApproved,
   WaitlistEntry,
 } from "@repo/contract/waitlist/waitlist-schema";
-import { waitlistEmailInput } from "@repo/contract/waitlist/waitlist-schema";
+import { joinWaitlistInput } from "@repo/contract/waitlist/waitlist-schema";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { ReadFallback } from "@/components/app/read-fallback";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
@@ -127,7 +127,7 @@ const LetInForm = () => {
     onSubmit: ({ formApi, value }) => {
       approve.mutate(value, { onSuccess: () => formApi.reset() });
     },
-    validators: { onSubmit: waitlistEmailInput },
+    validators: { onSubmit: joinWaitlistInput },
   });
 
   return (
@@ -141,7 +141,7 @@ const LetInForm = () => {
         }
       }}
     >
-      <form.AppField name="email" validators={{ onBlur: waitlistEmailInput.shape.email }}>
+      <form.AppField name="email" validators={{ onBlur: joinWaitlistInput.shape.email }}>
         {(field) => (
           <field.TextField
             label="Email to let in"

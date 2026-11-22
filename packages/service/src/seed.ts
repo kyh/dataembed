@@ -1,7 +1,7 @@
 import { db } from "@repo/db/drizzle-client";
 
 import { getAuth } from "./auth/auth";
-import { createSample } from "./data-source/data-sources";
+import { connectSample } from "./data-source/data-sources";
 import { sampleAvailable } from "./sample/sample-database";
 import { approveAddress } from "./waitlist/waitlist";
 import { sessionWorkspace } from "./workspace/workspace-context";
@@ -42,7 +42,7 @@ const seed = async () => {
   console.log(`  ✓ workspace /${workspace.slug}`);
 
   if (sampleAvailable()) {
-    const { dataSource } = await createSample(
+    const { dataSource } = await connectSample(
       sessionWorkspace({ id: userId, name: DEV_NAME }, workspace.id, "owner"),
     );
 

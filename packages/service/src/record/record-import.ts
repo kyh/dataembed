@@ -349,17 +349,17 @@ const refusedBatch = (failures: readonly [ImportFailure, ...ImportFailure[]]) =>
 
 export const importRecords = (workspace: WorkspaceContext, input: ImportRecordsInput) =>
   loggedWrite("import", workspace, input.object, async (scope) => {
-    const { insert, update } = scope.dto.writeAccess;
+    const { create, update } = scope.dto.writeAccess;
 
-    if (!insert.allowed && !update.allowed) {
-      assertCan(scope.dto, "insert");
+    if (!create.allowed && !update.allowed) {
+      assertCan(scope.dto, "create");
     }
 
     const match = matchOf(scope, input.match);
     const plan = await planOf(scope, input, match);
 
     if (plan.inserts.length > 0) {
-      assertCan(scope.dto, "insert");
+      assertCan(scope.dto, "create");
     }
 
     if (plan.updates.length > 0) {

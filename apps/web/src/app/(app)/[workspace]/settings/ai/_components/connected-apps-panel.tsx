@@ -50,8 +50,8 @@ const AppRow = ({
     </td>
     <td className="py-3 pr-3 align-top">
       <div className="flex flex-col">
-        <span>{app.isYours ? "You" : app.personName}</span>
-        {app.isYours ? null : (
+        <span>{app.yours ? "You" : app.personName}</span>
+        {app.yours ? null : (
           <span className="text-xs text-muted-foreground">{app.personEmail}</span>
         )}
       </div>
@@ -110,7 +110,7 @@ export const ConnectedAppsPanel = () => {
         },
         variant: "destructive",
       },
-      description: `It stops working at once${app.isYours ? "" : ` for ${app.personName}`}, and so do the API keys it made. Changes it already made are kept; connecting it again asks for consent anew.`,
+      description: `It stops working at once${app.yours ? "" : ` for ${app.personName}`}, and so do the API keys it made. Changes it already made are kept; connecting it again asks for consent anew.`,
     });
   };
 

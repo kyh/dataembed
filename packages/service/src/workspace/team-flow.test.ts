@@ -106,7 +106,7 @@ const join = async (inviter: SignedUpPerson, invitee: SignedUpPerson, role: "adm
     workspace: inviter.slug,
   });
 
-  return await asPerson(invitee).invitations.accept({ id: sent.id });
+  return await asPerson(invitee).invitations.accept({ invitationId: sent.id });
 };
 
 describe("team procedures", { skip: dbSuiteSkip }, () => {
@@ -163,20 +163,20 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
 
     for (const answer of ["accept", "decline"] as const) {
       await assert.rejects(
-        asPerson(outsider).invitations[answer]({ id: sent.id }),
+        asPerson(outsider).invitations[answer]({ invitationId: sent.id }),
         refused("FORBIDDEN", /sent to another address/u),
       );
     }
 
     await assert.rejects(
-      asPerson(outsider).invitations.accept({ id: randomUUID() }),
+      asPerson(outsider).invitations.accept({ invitationId: randomUUID() }),
       refused("NOT_FOUND"),
     );
     await assert.rejects(
       asPerson(invitee).workspaces.get({ workspace: owner.slug }),
       refused("FORBIDDEN", /not a member/u),
     );
-    const accepted = await asPerson(invitee).invitations.accept({ id: sent.id });
+    const accepted = await asPerson(invitee).invitations.accept({ invitationId: sent.id });
     assert.deepEqual(accepted.workspace, {
       id: owner.workspaceId,
       name: "Olive Owner's workspace",
@@ -187,7 +187,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     const inside = await asPerson(invitee).workspaces.get({ workspace: owner.slug });
     assert.equal(inside.workspace.role, "member");
     await assert.rejects(
-      asPerson(invitee).invitations.accept({ id: sent.id }),
+      asPerson(invitee).invitations.accept({ invitationId: sent.id }),
       refused("CONFLICT", /already accepted/u),
     );
   });
@@ -201,12 +201,12 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       workspace: owner.slug,
     });
 
-    assert.deepEqual(await asPerson(invitee).invitations.decline({ id: sent.id }), {
+    assert.deepEqual(await asPerson(invitee).invitations.decline({ invitationId: sent.id }), {
       declined: true,
     });
     assert.equal(await statusOf(sent.id), "declined");
     await assert.rejects(
-      asPerson(invitee).invitations.accept({ id: sent.id }),
+      asPerson(invitee).invitations.accept({ invitationId: sent.id }),
       refused("CONFLICT", /declined/u),
     );
     assert.equal(await isMemberOf(owner.workspaceId, invitee.id), false);
@@ -306,13 +306,13 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     const second = await insertInvitation(owner.workspaceId, owner.id, joiner.email);
     const other = await newPerson("Oz Other");
     const elsewhere = await insertInvitation(other.workspaceId, other.id, joiner.email);
-    await asPerson(joiner).invitations.accept({ id: first });
+    await asPerson(joiner).invitations.accept({ invitationId: first });
     assert.equal(await statusOf(first), "accepted");
     assert.equal(await statusOf(second), "revoked", "the workspace's others to them are closed");
     assert.equal(await statusOf(elsewhere), "pending", "another workspace's stay");
     await db.update(invitations).set({ status: "pending" }).where(eq(invitations.id, second));
     await assert.rejects(
-      asPerson(joiner).invitations.accept({ id: second }),
+      asPerson(joiner).invitations.accept({ invitationId: second }),
       refused("BAD_REQUEST", /already a member/u),
     );
     const team = await asPerson(owner).members.list({ workspace: owner.slug });
@@ -415,7 +415,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     );
 
     const asked = await asKey(parent.token).approvals.get({
-      approval: issued.id,
+      approvalId: issued.id,
       workspace: owner.slug,
     });
 
@@ -772,7 +772,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       tooMany,
     );
     await assert.rejects(
-      asPerson(busy).dataSources.create({ connection, name: "Nowhere", workspace: busy.slug }),
+      asPerson(busy).dataSources.connect({ connection, name: "Nowhere", workspace: busy.slug }),
       tooMany,
     );
 

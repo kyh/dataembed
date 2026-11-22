@@ -38,7 +38,7 @@ export const RecordsView = ({ slug }: { slug: string }) => {
 
   const [renamingViewId, setRenamingViewId] = useState<string | null>(null);
 
-  const schema = useSuspenseQuery(
+  const detail = useSuspenseQuery(
     orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
   );
 
@@ -49,14 +49,14 @@ export const RecordsView = ({ slug }: { slug: string }) => {
       objects.data.objects.map((object) => [object.id, object]),
     );
 
-    map.set(schema.data.object.id, schema.data.object);
+    map.set(detail.data.object.id, detail.data.object);
 
     return map;
-  }, [objects.data, schema.data]);
+  }, [objects.data, detail.data]);
 
   const views = useMemo(
-    () => schema.data.views.toSorted((a, b) => a.position - b.position),
-    [schema.data.views],
+    () => detail.data.views.toSorted((a, b) => a.position - b.position),
+    [detail.data.views],
   );
 
   const requested = searchParams.get(VIEW_PARAM);
@@ -65,7 +65,7 @@ export const RecordsView = ({ slug }: { slug: string }) => {
   if (!view) {
     return (
       <>
-        <PageHeader title={schema.data.object.labelPlural} />
+        <PageHeader title={detail.data.object.labelPlural} />
         <p className="p-4 text-sm text-muted-foreground">This object has no view you can see.</p>
       </>
     );
@@ -74,7 +74,7 @@ export const RecordsView = ({ slug }: { slug: string }) => {
   return (
     <ObjectView
       key={`${view.id}:${view.type}`}
-      schema={schema.data}
+      detail={detail.data}
       view={view}
       views={views}
       objectsById={objectsById}

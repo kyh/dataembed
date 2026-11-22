@@ -10,7 +10,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { View } from "@repo/contract/view/view-schema";
 import { emptyViewConfig } from "@repo/contract/view/view-schema";
-import type { BundledPluginInfo, PluginStatus } from "@repo/contract/plugin/plugin-schema";
+import type { BundledPluginSummary, PluginStatus } from "@repo/contract/plugin/plugin-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
@@ -59,14 +59,14 @@ const pluginOf = (id: string, status: PluginStatus) =>
     settings: { schema: {}, values: {} },
     status,
     tier: id === "core-views" ? "core" : "default",
-  }) satisfies BundledPluginInfo;
+  }) satisfies BundledPluginSummary;
 
-const READ: BundledPluginInfo[] = [
+const READ: BundledPluginSummary[] = [
   pluginOf("core-views", { byDefault: true, state: "enabled" }),
   pluginOf("kanban", { state: "disabled" }),
 ];
 
-const ON: BundledPluginInfo[] = [
+const ON: BundledPluginSummary[] = [
   pluginOf("core-views", { byDefault: true, state: "enabled" }),
   pluginOf("kanban", { byDefault: true, state: "enabled" }),
 ];
@@ -81,7 +81,7 @@ const Switcher = ({
 }: {
   active: View;
   onSelect: (id: string) => void;
-  plugins: BundledPluginInfo[];
+  plugins: BundledPluginSummary[];
   views: View[];
 }) => {
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -104,7 +104,7 @@ const Switcher = ({
 
 const mountSwitcher = async (
   t: TestContext,
-  plugins: BundledPluginInfo[],
+  plugins: BundledPluginSummary[],
   active: View,
   views: View[] = [active],
   onSelect: (id: string) => void = ignore,

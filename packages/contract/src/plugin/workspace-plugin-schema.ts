@@ -179,7 +179,7 @@ const diagnosticSchema = z.object({
 
 export type WorkspacePluginDiagnostic = z.infer<typeof diagnosticSchema>;
 
-export const workspacePluginInfoSchema = z.object({
+export const workspacePluginSummarySchema = z.object({
   description: z.string(),
   icon: iconNameSchema,
   id: z.string(),
@@ -190,11 +190,11 @@ export const workspacePluginInfoSchema = z.object({
   version: workspacePluginVersionSchema,
 });
 
-export type WorkspacePluginInfo = z.infer<typeof workspacePluginInfoSchema>;
+export type WorkspacePluginSummary = z.infer<typeof workspacePluginSummarySchema>;
 
 export const writtenPluginSchema = z.object({
   activityIds: activityIdsSchema,
-  plugin: workspacePluginInfoSchema,
+  plugin: workspacePluginSummarySchema,
 });
 
 export const workspacePluginResetSchema = z.discriminatedUnion("kind", [
@@ -202,13 +202,15 @@ export const workspacePluginResetSchema = z.discriminatedUnion("kind", [
   z.object({
     activityIds: activityIdsSchema,
     kind: z.literal("reverted"),
-    plugin: workspacePluginInfoSchema.describe("Everyone's version, which the person sees again"),
+    plugin: workspacePluginSummarySchema.describe(
+      "Everyone's version, which the person sees again",
+    ),
   }),
 ]);
 
 export type WorkspacePluginReset = z.infer<typeof workspacePluginResetSchema>;
 
-export const workspacePluginDetailSchema = workspacePluginInfoSchema.extend({
+export const workspacePluginDetailSchema = workspacePluginSummarySchema.extend({
   diagnostics: z.array(diagnosticSchema),
   panels: z.array(storedPanelSchema),
 });

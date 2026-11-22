@@ -108,7 +108,7 @@ describe("a held call", () => {
         isPaused: false,
         status: "pending",
         submittedAt: 0,
-        variables: { always: false, approval, workspace: "workspace" },
+        variables: { always: false, approvalId: approval, workspace: "workspace" },
       },
     );
 

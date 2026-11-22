@@ -51,7 +51,7 @@ export const workspaceMembersSchema = z.object({
 
 export type WorkspaceMembers = z.infer<typeof workspaceMembersSchema>;
 
-export const memberEmailInput = z.object({ email: emailSchema });
+export const memberRefInput = z.object({ email: emailSchema });
 
 export const setMemberRoleInput = z.object({
   email: emailSchema.describe("The member's address"),

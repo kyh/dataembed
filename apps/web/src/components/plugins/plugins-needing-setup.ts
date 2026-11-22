@@ -1,10 +1,10 @@
 import type { ActionPlace } from "@repo/contract/action/action-offer";
 import { actionOfferProblem } from "@repo/contract/action/action-offer";
-import type { BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
+import type { BundledPluginSummary } from "@repo/contract/plugin/plugin-schema";
 
 export type ObjectCapabilities = ActionPlace["object"];
 
-export type PluginNeedingSetup = Pick<BundledPluginInfo, "icon" | "id" | "name"> & {
+export type PluginNeedingSetup = Pick<BundledPluginSummary, "icon" | "id" | "name"> & {
   reason: string;
 };
 
@@ -13,7 +13,7 @@ export type PluginNeedingSetup = Pick<BundledPluginInfo, "icon" | "id" | "name">
  * unready plugin's actions are hidden, so this says why, and where to fix it.
  */
 export const pluginsNeedingSetup = (
-  plugins: readonly BundledPluginInfo[],
+  plugins: readonly BundledPluginSummary[],
   object: ObjectCapabilities,
 ) =>
   plugins.flatMap(({ actions, icon, id, name, status }) =>

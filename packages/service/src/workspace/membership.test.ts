@@ -29,7 +29,7 @@ import type { WorkspaceContext } from "./workspace-context";
 const companiesOf = async (workspace: WorkspaceContext) => {
   const page = await listRecords(workspace, { limit: 200, object: "companies" });
 
-  return page.rows.length;
+  return page.records.length;
 };
 
 const schemaExists = async (schema: string) => {
@@ -67,7 +67,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
 
     const workspace = alice.slug;
     const page = await bobsTab().records.list({ object: "companies", workspace });
-    assert.ok(page.rows.length > 0);
+    assert.ok(page.records.length > 0);
     const seat = eq(members.id, await membershipOf(alice.workspaceId, bob.userId));
     await assert.rejects(
       db

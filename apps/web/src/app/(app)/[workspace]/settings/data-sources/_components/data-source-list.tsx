@@ -35,8 +35,8 @@ export const DataSourceList = () => {
   const workspace = useWorkspaceSlug();
   const [connecting, setConnecting] = useState(false);
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
-  const mayConnect = useMayCall(["dataSources", "create"]);
-  const mayUseSample = useMayCall(["dataSources", "createSample"]);
+  const mayConnect = useMayCall(["dataSources", "connect"]);
+  const mayUseSample = useMayCall(["dataSources", "connectSample"]);
   const form = appRegistry.connectionForm;
   const empty = sources.data.dataSources.length === 0;
   const connectsMore = mayConnect && form && !empty;

@@ -58,7 +58,7 @@ export type PendingInvitations = z.infer<typeof pendingInvitationsSchema>;
  * Shown to whoever opens the link signed in, so never the full invited address or anyone's ids
  * (the workspace's slug only to someone already in it).
  */
-export const invitationDetailsSchema = z.object({
+export const invitationDetailSchema = z.object({
   alreadyMember: z.boolean(),
   expiresAt: z.string(),
   forYou: z.boolean(),
@@ -73,13 +73,13 @@ export const invitationDetailsSchema = z.object({
   workspaceSlug: z.string().nullable(),
 });
 
-export type InvitationDetails = z.infer<typeof invitationDetailsSchema>;
+export type InvitationDetail = z.infer<typeof invitationDetailSchema>;
 
-export const invitationIdInput = z.object({ id: z.uuid() });
+export const invitationRefInput = z.object({ invitationId: z.uuid() });
 
-export const inviteInput = z.object({
+export const createInvitationInput = z.object({
   email: emailSchema.describe("The address to invite"),
   role: invitedRoleSchema.describe("The role they join with: admin or member (never owner)"),
 });
 
-export type InviteInput = z.infer<typeof inviteInput>;
+export type CreateInvitationInput = z.infer<typeof createInvitationInput>;

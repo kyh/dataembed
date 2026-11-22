@@ -139,10 +139,10 @@ export const join = async (
     workspace,
   });
 
-  await api(person).invitations.accept({ id: invitation.id });
+  await api(person).invitations.accept({ invitationId: invitation.id });
 };
 
 export const giveSample = async (person: Person, workspace: string) => {
-  const { dataSource } = await api(person).dataSources.createSample({ workspace });
+  const { dataSource } = await api(person).dataSources.connectSample({ workspace });
   assert.ok(dataSource.sample, `${dataSource.name} is the sample`);
 };

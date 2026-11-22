@@ -3,8 +3,8 @@
 import { createContext, use } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { Field } from "@repo/contract/field/field-schema";
-import type { RecordRow } from "@repo/contract/value/value-schema";
 import type { PluginActionInfo } from "@repo/contract/action/action-schema";
 import type { ColumnMenuItemsRenderer } from "@repo/datagrid/components/data-grid/data-grid-column-header";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
@@ -23,10 +23,10 @@ import type { ViewToolbarProps } from "./view-toolbar";
 export interface TableGrid {
   /** The visible ones, in order. */
   fieldsById: ReadonlyMap<string, Field>;
-  columns: ColumnDef<DataGridFeatures, RecordRow>[];
+  columns: ColumnDef<DataGridFeatures, CrmRecord>[];
   groupCellUpdates: typeof groupCellUpdates;
   recordActions: PluginActionInfo[];
-  renderColumnMenuItems: ColumnMenuItemsRenderer<RecordRow>;
+  renderColumnMenuItems: ColumnMenuItemsRenderer<CrmRecord>;
 }
 
 /** Read by the bound `Header`, `Toolbar` and `Original`, so they stay the same components. */

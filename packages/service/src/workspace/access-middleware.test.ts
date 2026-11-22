@@ -103,7 +103,7 @@ const CASES: {
     call: (client, workspace) => client.plugins.get({ pluginId: "", workspace }),
     path: ["plugins", "get"],
   },
-  { call: (client) => client.invitations.get({ id: "" }), path: ["invitations", "get"] },
+  { call: (client) => client.invitations.get({ invitationId: "" }), path: ["invitations", "get"] },
   { call: (client) => client.waitlist.join({ email: "" }), path: ["waitlist", "join"] },
   {
     call: (client, workspace) => client.workspaces.delete({ confirmName: "", workspace }),
@@ -118,7 +118,7 @@ const CASES: {
     path: ["connectedApps", "revoke"],
   },
   {
-    call: (client, workspace) => client.approvals.approve({ approval: "", workspace }),
+    call: (client, workspace) => client.approvals.approve({ approvalId: "", workspace }),
     path: ["approvals", "approve"],
   },
 ];

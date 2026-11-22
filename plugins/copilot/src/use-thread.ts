@@ -52,7 +52,7 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
       const finished = followFinishedCalls(threadId);
 
       const events = orpc.threads.events.call(
-        { thread: threadId, workspace: slug },
+        { threadId, workspace: slug },
         {
           context: {
             onRetry: live(() => dispatch({ kind: "streamError", retrying: true })),
@@ -93,7 +93,7 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
   }, [applyAgentCalls, orpc, slug, threadId]);
 
   const deliver = (text: string, context: JsonObject) =>
-    sending.mutate({ context, message: text, thread: threadId, workspace: slug });
+    sending.mutate({ context, message: text, threadId, workspace: slug });
 
   return {
     resend: (failed: Extract<Outgoing, { kind: "failed" }>) => {
@@ -107,6 +107,6 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
     },
     sending: sending.isPending,
     state,
-    stop: () => interrupt.mutate({ thread: threadId, workspace: slug }),
+    stop: () => interrupt.mutate({ threadId, workspace: slug }),
   };
 };

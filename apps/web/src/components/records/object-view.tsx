@@ -12,7 +12,7 @@ import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { View } from "@repo/contract/view/view-schema";
 import { TABLE_VIEW_TYPE } from "@repo/contract/view/view-schema";
-import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { CrmObject, ObjectDetail } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/action/action-schema";
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
@@ -148,7 +148,7 @@ interface ObjectViewProps {
   onSelectView: (viewId: string) => void;
   /** Kept by the page across view switches. */
   renamingViewId: string | null;
-  schema: ObjectWithSchema;
+  detail: ObjectDetail;
   view: View;
   views: readonly View[];
 }
@@ -163,18 +163,18 @@ export const ObjectView = ({
   onRenamingViewChange,
   onSelectView,
   renamingViewId,
-  schema,
+  detail,
   view,
   views,
 }: ObjectViewProps) => {
-  const { object } = schema;
-  const visible = useMemo(() => schema.fields.filter(isVisibleField), [schema.fields]);
+  const { object } = detail;
+  const visible = useMemo(() => detail.fields.filter(isVisibleField), [detail.fields]);
 
   const fieldsById = useMemo(() => new Map(visible.map((field) => [field.id, field])), [visible]);
 
   const { config, discard, flush, saveStatus, setOptions, update } = useViewLayer(
     view,
-    schema.fields,
+    detail.fields,
   );
 
   const customization = useViewCustomization(view, flush);
@@ -232,7 +232,7 @@ export const ObjectView = ({
       Header: FrameHeader,
       Original: OriginalTable,
       Toolbar: FrameToolbar,
-      fields: schema.fields,
+      fields: detail.fields,
       config,
       object,
       objects: objectsById,
@@ -252,7 +252,7 @@ export const ObjectView = ({
       onOptionsChange,
       options,
       query,
-      schema.fields,
+      detail.fields,
       update,
       view,
     ],
@@ -298,12 +298,12 @@ export const ObjectView = ({
       header: {
         object,
         objectActions: actions.filter((action) => action.target === "object"),
-        onImport: object.writeAccess.insert.allowed ? () => setImporting(true) : null,
+        onImport: object.writeAccess.create.allowed ? () => setImporting(true) : null,
         onRunAction: (action) => runAction(action, { object: object.id }),
         switcher: (
           <ViewSwitcher
             active={view}
-            fields={schema.fields}
+            fields={detail.fields}
             config={config}
             flush={flush}
             object={object}
@@ -353,7 +353,7 @@ export const ObjectView = ({
       renamingViewId,
       runAction,
       saveStatus,
-      schema.fields,
+      detail.fields,
       searchText,
       sortFields,
       update,
@@ -368,19 +368,19 @@ export const ObjectView = ({
       <FieldEditorSheet
         field={editing}
         onClose={() => setEditing(null)}
-        fields={schema.fields}
+        fields={detail.fields}
         object={object}
       />
       <AddFieldSheet
         open={addingField}
         onOpenChange={setAddingField}
-        fields={schema.fields}
+        fields={detail.fields}
         object={object}
       />
       <ImportDialog
         open={importing}
         onOpenChange={setImporting}
-        fields={schema.fields}
+        fields={detail.fields}
         object={object}
       />
       {actionDialog}

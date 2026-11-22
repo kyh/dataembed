@@ -4,8 +4,8 @@ import { useCallback } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { Field } from "@repo/contract/field/field-schema";
-import type { RecordRow } from "@repo/contract/value/value-schema";
 import type { CrmObject, RecordNouns } from "@repo/contract/object/object-schema";
 import { recordsChanged } from "@repo/contract/object/object-schema";
 import { useHost } from "@repo/plugin-sdk/app";
@@ -51,7 +51,7 @@ export const useMoveCard = ({
   object,
   onMoved,
 }: BoardWriteTargets & {
-  compare: ((a: RecordRow, b: RecordRow) => number) | null;
+  compare: ((a: CrmRecord, b: CrmRecord) => number) | null;
   object: RecordNouns;
   /** Runs once the move is in the cache (focus follows a Move to). */
   onMoved: (recordId: string, shown: boolean) => void;
@@ -89,7 +89,10 @@ export const useMoveCard = ({
           ),
         );
         const from = source ? pagesOf(source.key) : undefined;
-        const row = from?.pages.flatMap((page) => page.rows).find((card) => card.id === recordId);
+
+        const row = from?.pages
+          .flatMap((page) => page.records)
+          .find((card) => card.id === recordId);
 
         if (!row || !source || !target || source === target) {
           onMoved(recordId, false);

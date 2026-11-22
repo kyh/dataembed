@@ -107,15 +107,15 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
   let copilot: CredentialPrincipal;
 
   const approvedAnswer = async (principal: CredentialPrincipal, name: string, args: JsonObject) => {
-    const approval = await held(principal, name, args);
+    const approvalId = await held(principal, name, args);
 
     const owner = routerClientFor({
       kind: "user",
       session: fakeSession({ userId: fixture.userId }),
     });
 
-    await owner.approvals.approve({ approval, workspace: fixture.slug });
-    const read = approvalAnswer.parse(await ok(principal, "approvals_get", { approval }));
+    await owner.approvals.approve({ approvalId, workspace: fixture.slug });
+    const read = approvalAnswer.parse(await ok(principal, "approvals_get", { approvalId }));
 
     return read.approval.run.result;
   };
@@ -731,7 +731,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       username: "nobody",
     };
 
-    const created = await outcomeOf(copilot, "data_sources_create", {
+    const created = await outcomeOf(copilot, "data_sources_connect", {
       connection,
       name: "Nowhere",
     });
@@ -1102,7 +1102,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const whole = z
       .object({ approval: z.object({ input: z.object({ recordIds: z.array(z.uuid()) }) }) })
-      .parse(await ok(copilot, "approvals_get", { approval: first }));
+      .parse(await ok(copilot, "approvals_get", { approvalId: first }));
 
     assert.equal(whole.approval.input.recordIds.length, 500);
   });

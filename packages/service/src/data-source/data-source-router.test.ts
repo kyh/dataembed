@@ -174,7 +174,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     assert.equal(updated?.connectionVersion, (stored?.connectionVersion ?? 0) + 1);
     assert.notEqual(updated?.secrets, stored?.secrets, "sealed afresh");
     const page = await client.records.list({ object: "customers", workspace: fixture.owner.slug });
-    assert.deepEqual(page.rows, []);
+    assert.deepEqual(page.records, []);
   });
 
   test("a new connection saves the name, schemas and access mode with it, all or nothing", async () => {

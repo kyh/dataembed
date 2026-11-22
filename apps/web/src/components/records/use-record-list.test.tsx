@@ -6,8 +6,8 @@ import type { TestContext } from "node:test";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { z } from "zod";
 
-import type { JsonValue, RecordRow } from "@repo/contract/value/value-schema";
-import type { RecordPage } from "@repo/contract/record/record-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";
@@ -33,8 +33,8 @@ const ALL: ObjectViewQuery = {
 const rpcBody = z.object({ json: z.unknown() });
 const listInput = z.object({ search: z.string() });
 
-const pageOf = (rows: RecordRow[]) =>
-  ({ nextCursor: null, referenceLabels: {}, rows, total: null }) satisfies RecordPage;
+const pageOf = (rows: CrmRecord[]) =>
+  ({ nextCursor: null, referenceLabels: {}, records: rows, total: null }) satisfies RecordPage;
 
 const serve = (t: TestContext) => {
   const saves: PromiseWithResolvers<Response>[] = [];
@@ -79,7 +79,7 @@ const serve = (t: TestContext) => {
           { status: 400 },
         ),
       ),
-    store: (index: number, records: RecordRow[]) => {
+    store: (index: number, records: CrmRecord[]) => {
       for (const record of records) {
         table.set(record.id, record);
       }
@@ -179,4 +179,4 @@ describe("the grid's saves", () => {
   });
 });
 
-const pagesWith = (rows: RecordRow[]) => ({ pageParams: [undefined], pages: [pageOf(rows)] });
+const pagesWith = (rows: CrmRecord[]) => ({ pageParams: [undefined], pages: [pageOf(rows)] });

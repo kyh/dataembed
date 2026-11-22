@@ -11,7 +11,7 @@ export type ObjectRow = typeof objects.$inferSelect;
 
 export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessMode">) => {
   const object: CrmObject = {
-    approxRows: row.approxRows,
+    approxRecords: row.approxRows,
     dataSourceId: row.dataSourceId,
     description: row.description,
     icon: row.icon,

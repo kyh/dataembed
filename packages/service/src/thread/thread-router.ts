@@ -15,19 +15,19 @@ const inWorkspace = os.threads.use(requireWorkspace);
 
 export const threadRouter = {
   delete: inWorkspace.delete.handler(async ({ context, input }) => ({
-    thread: await deleteThread(deploymentAgentRuntime(), context.workspace, input.thread),
+    thread: await deleteThread(deploymentAgentRuntime(), context.workspace, input.threadId),
   })),
   events: inWorkspace.events.handler(({ context, input, lastEventId, signal }) =>
-    followThread(deploymentAgentRuntime(), context.workspace, input.thread, {
+    followThread(deploymentAgentRuntime(), context.workspace, input.threadId, {
       lastEventId,
       signal,
     }),
   ),
   get: inWorkspace.get.handler(async ({ context, input }) => ({
-    thread: await getThread(context.workspace, input.thread),
+    thread: await getThread(context.workspace, input.threadId),
   })),
   interrupt: inWorkspace.interrupt.handler(async ({ context, input }) => ({
-    thread: await interruptThread(deploymentAgentRuntime(), context.workspace, input.thread),
+    thread: await interruptThread(deploymentAgentRuntime(), context.workspace, input.threadId),
   })),
   list: inWorkspace.list.handler(async ({ context }) => ({
     threads: await listThreads(context.workspace),

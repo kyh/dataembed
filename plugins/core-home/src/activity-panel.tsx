@@ -78,8 +78,8 @@ const describe = (entry: ActivityEntry) => {
       return { subject: record, verb: "deleted" } satisfies EntryPhrase;
     }
 
-    case "comment": {
-      return { subject: record, verb: "commented on" } satisfies EntryPhrase;
+    case "note_added": {
+      return { subject: record, verb: "added a note to" } satisfies EntryPhrase;
     }
 
     case "layer_updated": {

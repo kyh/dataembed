@@ -13,7 +13,7 @@ import { customerConnection } from "./testing/customer-database";
 import { dbSuiteSkip } from "./testing/db-suite";
 import { closeTestPools } from "./testing/workspace.fixture";
 import { updateField } from "./field/fields";
-import { createDataSource, getDataSource, updateDataSource } from "./data-source/data-sources";
+import { connectDataSource, getDataSource, updateDataSource } from "./data-source/data-sources";
 import { getObject, listObjects, updateObject } from "./object/objects";
 
 const FIXTURE = (S: string) => `
@@ -163,11 +163,11 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     const fixtureName = `Fixture ${fixture.schema}`;
     const taken = fixtureName.toUpperCase();
     await assert.rejects(
-      createDataSource(workspace, { ...customerConnection(fixture.schema), name: taken }),
+      connectDataSource(workspace, { ...customerConnection(fixture.schema), name: taken }),
       conflictSaying(`A data source named "${taken}" already exists`),
     );
 
-    const { dataSource: second } = await createDataSource(workspace, {
+    const { dataSource: second } = await connectDataSource(workspace, {
       ...customerConnection(fixture.schema),
       name: "Warehouse",
     });

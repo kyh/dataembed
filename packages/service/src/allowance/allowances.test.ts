@@ -57,7 +57,7 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
 
     const { approval } = await as(adminId, "Ada").approvals.approve({
       always: true,
-      approval: held.id,
+      approvalId: held.id,
       workspace: fixture.slug,
     });
 
@@ -120,7 +120,7 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
     );
 
     const { approval: asked } = await routerClientFor(key.principal).approvals.get({
-      approval: recorded.id,
+      approvalId: recorded.id,
       workspace: fixture.slug,
     });
 
@@ -176,7 +176,7 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
     await alwaysAllowed(rename(key.principal, "Before revoking"));
     const [allowance] = await allowancesOf(key.agent);
     assert.ok(allowance);
-    const ref = { allowance: allowance.id, workspace: fixture.slug };
+    const ref = { allowanceId: allowance.id, workspace: fixture.slug };
     await assert.rejects(as(memberId).allowances.revoke(ref), { code: "FORBIDDEN" });
     await assert.rejects(routerClientFor(key.principal).allowances.revoke(ref), {
       code: "FORBIDDEN",
@@ -224,7 +224,7 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
     const held = await heldAs(rename(copilot, "Never run"));
     await db.delete(agentSessions).where(eq(agentSessions.id, copilot.agentSessionId));
     await assert.rejects(
-      as(adminId).approvals.approve({ always: true, approval: held.id, workspace: fixture.slug }),
+      as(adminId).approvals.approve({ always: true, approvalId: held.id, workspace: fixture.slug }),
       {
         code: "CONFLICT",
         message: "Copilot via Rae can't make this change: This agent session has ended.",

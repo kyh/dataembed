@@ -59,12 +59,12 @@ const listGrants = async (workspace: WorkspaceContext, where: SQL | undefined) =
       appName: app.name,
       createdAt: (row.createdAt ?? new Date(0)).toISOString(),
       id: row.id,
-      isYours: row.userId === viewer,
       lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
       personEmail: row.personEmail,
       personName: row.personName,
       scope: highestScope(row.scopes),
       verifiedDomain: app.verifiedDomain,
+      yours: row.userId === viewer,
     };
   });
 };

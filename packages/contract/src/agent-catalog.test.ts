@@ -55,7 +55,7 @@ describe("agent catalog", () => {
 
   test("the connection tools' password, inside the connection, is write-only", () => {
     for (const name of [
-      "data_sources_create",
+      "data_sources_connect",
       "data_sources_test_connection",
       "data_sources_update_connection",
     ]) {
@@ -73,7 +73,7 @@ describe("agent catalog", () => {
   });
 
   test("masking hides the connection's password and nothing else", () => {
-    const shown = maskWriteOnly(toolNamed("data_sources_create"), {
+    const shown = maskWriteOnly(toolNamed("data_sources_connect"), {
       connection: {
         host: "db.example.com",
         password: "hunter2",
@@ -102,7 +102,7 @@ describe("agent catalog", () => {
         ],
         surface: "record",
       }),
-      "Change a page layout: record · companies · 2 changes",
+      "Update a page layout: record · companies · 2 changes",
     );
     assert.equal(
       callTitle(toolNamed("objects_reorder"), { objects: ["deals", "people"] }),

@@ -10,10 +10,10 @@ import {
 import type { InfiniteData } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { JsonValue, RecordRow } from "@repo/contract/value/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { RecordNouns } from "@repo/contract/object/object-schema";
 import { recordsChanged } from "@repo/contract/object/object-schema";
-import type { RecordPage } from "@repo/contract/record/record-schema";
+import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
 import { mergeReferenceLabels, withTotal } from "@repo/contract/record/record-schema";
 import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
 import { toastUndo } from "@/components/activity/use-undo";
@@ -28,7 +28,7 @@ import type { NewRowsAt } from "./written-records";
 import { withCreatedRows } from "./written-records";
 
 const PAGE_SIZE = 100;
-const NO_ROWS: RecordRow[] = [];
+const NO_ROWS: CrmRecord[] = [];
 
 type ListData = InfiniteData<RecordPage, string | undefined>;
 
@@ -149,7 +149,7 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
   const pages = useMemo(() => query.data?.pages ?? [], [query.data]);
 
   const loadedRows = useMemo(
-    () => pages.flatMap((page) => page.rows.map((row) => withPendingValues(row, pending))),
+    () => pages.flatMap((page) => page.records.map((row) => withPendingValues(row, pending))),
     [pages, pending],
   );
 
@@ -195,10 +195,10 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
       meta,
       onSuccess: ({ records: added }) => {
         setList((data) => {
-          const placed = withCreatedRows(data?.pages.map((page) => page.rows) ?? [], added, at);
+          const placed = withCreatedRows(data?.pages.map((page) => page.records) ?? [], added, at);
 
           return mapPages(data, (page, index) => {
-            const next = { ...page, rows: placed[index] ?? page.rows };
+            const next = { ...page, records: placed[index] ?? page.records };
 
             return index === 0 ? withTotal(next, added.length) : next;
           });
@@ -223,7 +223,7 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
         const gone = new Set(recordIds);
         setList((data) =>
           mapPages(data, (page, index) => {
-            const next = { ...page, rows: page.rows.filter((row) => !gone.has(row.id)) };
+            const next = { ...page, records: page.records.filter((row) => !gone.has(row.id)) };
 
             return index === 0 ? withTotal(next, -deleted) : next;
           }),

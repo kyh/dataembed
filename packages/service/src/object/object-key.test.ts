@@ -3,7 +3,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { db } from "@repo/db/drizzle-client";
 
 import { authenticateApiKey } from "../api-key/api-key-auth";
@@ -42,8 +42,8 @@ after(async () => {
 
 describe("designating a key", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
-  let tickets: ObjectWithSchema;
-  let ticketView: ObjectWithSchema;
+  let tickets: ObjectDetail;
+  let ticketView: ObjectDetail;
 
   before(async () => {
     fixture = await createConnectedFixture(FIXTURE);
@@ -116,7 +116,7 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
 
     assert.deepEqual(composite.object.keyColumns, ["id", "handle"]);
     const page = await listRecords(fixture.owner.workspace, { object: "tickets" });
-    assert.deepEqual(page.rows.map((row) => row.id).toSorted(), ["h-1", "h-2", "h-3", "h-4"]);
+    assert.deepEqual(page.records.map((row) => row.id).toSorted(), ["h-1", "h-2", "h-3", "h-4"]);
   });
 
   test("a key is set once: re-sending it changes nothing, another is refused", async () => {

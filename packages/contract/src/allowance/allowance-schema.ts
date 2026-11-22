@@ -21,5 +21,5 @@ export const allowanceSchema = z.object({
 export type Allowance = z.infer<typeof allowanceSchema>;
 
 export const allowanceRefInput = z.object({
-  allowance: z.uuid().describe("The allowance's id, as allowances.list gives it"),
+  allowanceId: z.uuid().describe("The allowance's id, as allowances.list gives it"),
 });

@@ -149,7 +149,7 @@ export const sendThreadMessage = async (
   input: SendThreadMessageInput,
 ) => {
   const live = requireRuntime(runtime);
-  const row = await ownThread(workspace, input.thread);
+  const row = await ownThread(workspace, input.threadId);
   const pluginOff = await sessionPluginOff(row.workspaceId, row.kind);
 
   if (pluginOff !== null) {

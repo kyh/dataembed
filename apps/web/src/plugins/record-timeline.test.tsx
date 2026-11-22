@@ -32,7 +32,7 @@ const entry = (id: string, body: JsonObject) =>
     ...body,
   }) satisfies JsonObject;
 
-const note = (id: string, message: string) => entry(id, { kind: "comment", message });
+const note = (id: string, message: string) => entry(id, { kind: "note_added", message });
 
 const update = (id: string, provenance: JsonObject) =>
   entry(id, {

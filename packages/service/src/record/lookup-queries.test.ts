@@ -12,7 +12,7 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { createDataSource } from "../data-source/data-sources";
+import { connectDataSource } from "../data-source/data-sources";
 import { getObject } from "../object/objects";
 import { canonicalRecordIds, deleteRecords, updateRecords } from "./records";
 
@@ -68,7 +68,7 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
     await seed.end();
     owner = await createTestWorkspace();
     const connected = customerConnection("public");
-    await createDataSource(owner.workspace, {
+    await connectDataSource(owner.workspace, {
       ...connected,
       connection: { ...connected.connection, database },
       name: "Lookups",

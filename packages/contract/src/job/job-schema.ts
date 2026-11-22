@@ -45,7 +45,7 @@ export const isJobActive = (job: Job): job is ActiveJob =>
 
 export const JOB_WAIT_MAX_SECONDS = 30;
 
-export const jobRefInput = z.object({ job: z.uuid().describe("The job's id") });
+export const jobRefInput = z.object({ jobId: z.uuid().describe("The job's id") });
 
 export const getJobInput = jobRefInput.extend({
   waitSeconds: z

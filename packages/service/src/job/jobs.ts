@@ -170,14 +170,14 @@ export const listJobs = async (workspace: WorkspaceContext, input: { object?: st
 
 export const getJob = async (
   workspace: WorkspaceContext,
-  input: { job: string; waitSeconds: number },
+  input: { jobId: string; waitSeconds: number },
 ) => {
   const deadline = Date.now() + input.waitSeconds * 1000;
-  let row = await loadJob(workspace, input.job);
+  let row = await loadJob(workspace, input.jobId);
 
   while (isAtWork(row) && Date.now() < deadline) {
     await sleep(Math.min(WAIT_POLL_MS, deadline - Date.now()));
-    row = await loadJob(workspace, input.job);
+    row = await loadJob(workspace, input.jobId);
   }
 
   return presentJob(workspace, row);

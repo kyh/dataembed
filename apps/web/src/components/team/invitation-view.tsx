@@ -7,7 +7,7 @@ import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 
 import { invitationPath, workspacePath } from "@repo/contract/workspace/workspace-paths";
 import type {
-  InvitationDetails,
+  InvitationDetail,
   InvitationStatus,
 } from "@repo/contract/invitation/invitation-schema";
 import { roleInSentence } from "@repo/contract/member/member-schema";
@@ -19,7 +19,7 @@ import { orpc } from "@/orpc/client";
 import { invitationState } from "./invitation-state";
 import { HomeButton, InvitationPanel } from "./invitation-panel";
 
-const AcceptInvitation = ({ invitation }: { invitation: InvitationDetails }) => {
+const AcceptInvitation = ({ invitation }: { invitation: InvitationDetail }) => {
   const router = useRouter();
 
   const accept = useMutation(
@@ -46,7 +46,7 @@ const AcceptInvitation = ({ invitation }: { invitation: InvitationDetails }) => 
           <Button
             loading={joining}
             disabled={decline.isPending}
-            onClick={() => accept.mutate({ id: invitation.id })}
+            onClick={() => accept.mutate({ invitationId: invitation.id })}
           >
             Accept and join
           </Button>
@@ -54,7 +54,7 @@ const AcceptInvitation = ({ invitation }: { invitation: InvitationDetails }) => 
             variant="ghost"
             loading={decline.isPending}
             disabled={joining}
-            onClick={() => decline.mutate({ id: invitation.id })}
+            onClick={() => decline.mutate({ invitationId: invitation.id })}
           >
             Decline
           </Button>
@@ -68,7 +68,7 @@ const AcceptInvitation = ({ invitation }: { invitation: InvitationDetails }) => 
   );
 };
 
-const WrongAccount = ({ email, invitation }: { email: string; invitation: InvitationDetails }) => {
+const WrongAccount = ({ email, invitation }: { email: string; invitation: InvitationDetail }) => {
   const switchAccount = useMutation({
     mutationFn: () => authClient.signOut({ fetchOptions: { throw: true } }),
     onSuccess: () => {
@@ -98,7 +98,7 @@ const WrongAccount = ({ email, invitation }: { email: string; invitation: Invita
   );
 };
 
-const AlreadyMember = ({ invitation }: { invitation: InvitationDetails }) => {
+const AlreadyMember = ({ invitation }: { invitation: InvitationDetail }) => {
   const { workspaceSlug } = invitation;
 
   return (
@@ -128,7 +128,7 @@ const ClosedInvitation = ({
   invitation,
   status,
 }: {
-  invitation: InvitationDetails;
+  invitation: InvitationDetail;
   status: keyof typeof CLOSED_TITLES;
 }) => (
   <InvitationPanel title={CLOSED_TITLES[status]} actions={<HomeButton />}>
@@ -153,7 +153,7 @@ export const InvitationView = ({
   id: string;
 }) => {
   const { data: invitation } = useSuspenseQuery(
-    orpc.invitations.get.queryOptions({ input: { id } }),
+    orpc.invitations.get.queryOptions({ input: { invitationId: id } }),
   );
 
   const state = invitationState(invitation);

@@ -10,9 +10,9 @@ import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-pat
 import { Link, useHost, useObjects } from "@repo/plugin-sdk/app";
 
 const objectSubtitle = (object: CrmObject) =>
-  object.approxRows === null
+  object.approxRecords === null
     ? "Connected database"
-    : `${countLabel({ count: object.approxRows, kind: "estimate" })} ${pluralNoun(object.approxRows, "record")}`;
+    : `${countLabel({ count: object.approxRecords, kind: "estimate" })} ${pluralNoun(object.approxRecords, "record")}`;
 
 const NoObjects = ({ href, text }: { href: string; text: string }) => (
   <Link

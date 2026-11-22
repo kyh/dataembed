@@ -8,8 +8,8 @@ import { fieldSchema } from "../field/field-schema";
 import type { JsonValue } from "../value/value-schema";
 import {
   isJsonObject,
+  jsonValueSchema,
   provenanceSchema,
-  recordRowSchema,
   recordValuesInput,
 } from "../value/value-schema";
 import { crmObjectSchema } from "../object/object-schema";
@@ -33,6 +33,14 @@ export const isKnownTimeZone = (timeZone: string) => {
     return false;
   }
 };
+
+/** `id` is the primary key's canonical text: a JSON array for a composite key. */
+export const crmRecordSchema = z.object({
+  id: z.string(),
+  values: z.record(z.string(), jsonValueSchema),
+});
+
+export type CrmRecord = z.infer<typeof crmRecordSchema>;
 
 export const listRecordsInput = z.object({
   fields,
@@ -143,7 +151,7 @@ export type RecordTotal = z.infer<typeof recordTotalSchema>;
 export const recordPageSchema = z.object({
   nextCursor: z.string().nullable(),
   referenceLabels: referenceLabelsSchema,
-  rows: z.array(recordRowSchema),
+  records: z.array(crmRecordSchema),
   /** First page only; null on the pages a cursor continues. */
   total: recordTotalSchema.nullable(),
 });
@@ -157,13 +165,13 @@ export const withTotal = (page: RecordPage, delta: number) => ({
 });
 
 /** Each group of related records carries this many; its total counts them all. */
-export const RELATED_ROW_LIMIT = 20;
+export const RELATED_RECORD_LIMIT = 20;
 
 export const relatedRecordsSchema = z.object({
   field: fieldSchema,
   fields: z.array(fieldSchema),
   object: crmObjectSchema,
-  rows: z.array(recordRowSchema),
+  records: z.array(crmRecordSchema),
   total: recordTotalSchema,
 });
 

@@ -13,7 +13,7 @@ import type {
 } from "@repo/contract/approval/approval-schema";
 import { hasRun } from "@repo/contract/approval/approval-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
-import { schemaChangeInput } from "@repo/contract/schema/schema-change-schema";
+import { changeSchemaInput } from "@repo/contract/schema/schema-change-schema";
 import type { ApprovalDecision } from "@repo/plugin-sdk/app";
 import { TimeAgo } from "@/components/app/time-ago";
 import { SchemaPreviewPanel, useSchemaPreview } from "@/components/schema/schema-change";
@@ -145,7 +145,7 @@ const CallDetails = ({ approval }: { approval: Approval }) => {
     approval.procedure === "schema.change" &&
     approval.status === "pending" &&
     approval.decide.approve.ok
-      ? schemaChangeInput.safeParse(approval.input)
+      ? changeSchemaInput.safeParse(approval.input)
       : null;
 
   return (

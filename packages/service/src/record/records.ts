@@ -5,17 +5,18 @@ import type { RecordChange } from "@repo/contract/activity/activity-schema";
 import type { FilterVariant } from "@repo/contract/field/field-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/filter/filter-schema";
-import type { JsonValue, Provenance, RecordRow } from "@repo/contract/value/value-schema";
+import type { JsonValue, Provenance } from "@repo/contract/value/value-schema";
 import { sameJson, valueText } from "@repo/contract/value/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
 import {
   MAX_CREATE_RECORDS,
   referenceIdOf,
-  RELATED_ROW_LIMIT,
+  RELATED_RECORD_LIMIT,
   SEARCHED_OBJECTS,
 } from "@repo/contract/record/record-schema";
 import type {
+  CrmRecord,
   ListRecordsInput,
   ReferenceLabels,
   RelatedRecords,
@@ -222,7 +223,7 @@ const keylessIds = (rows: readonly SourceRow[], offset: number) => {
   });
 };
 
-const toRecordRows = (
+const toCrmRecords = (
   scope: RecordScope,
   rows: readonly SourceRow[],
   requested: readonly FieldRow[],
@@ -238,7 +239,7 @@ const toRecordRows = (
     values: Object.fromEntries(
       live.map((target) => [target.id, row.values[target.sourceColumn] ?? null]),
     ),
-  })) satisfies RecordRow[];
+  })) satisfies CrmRecord[];
 };
 
 const labelText = (value: JsonValue | undefined) => valueText(value) || null;
@@ -298,14 +299,14 @@ const openReferenceTargets = (scope: RecordScope, requested: readonly FieldRow[]
 /** One batched lookup per target object; references not to its key are skipped. */
 export const referenceLabelsOf = async (
   scope: RecordScope,
-  rows: readonly RecordRow[],
+  records: readonly CrmRecord[],
   requested: readonly FieldRow[],
   open: OpenReached = reachedScopes(scope),
 ) => {
   const valuesOf = (references: readonly FieldRow[]) =>
     new Set(
-      rows.flatMap((row) =>
-        references.flatMap((reference) => referenceIdOf(row.values[reference.id]) ?? []),
+      records.flatMap((record) =>
+        references.flatMap((reference) => referenceIdOf(record.values[reference.id]) ?? []),
       ),
     );
 
@@ -464,12 +465,12 @@ export const listRecords = async (workspace: ActingContext, input: ListRecordsOp
       ? await pageAndCount(scope, query, pageQuery)
       : [await pageOf(scope, query, pageQuery), null];
 
-  const rows = toRecordRows(scope, page.rows, requested, page.offset);
+  const records = toCrmRecords(scope, page.rows, requested, page.offset);
 
   return {
     nextCursor: page.nextCursor,
-    referenceLabels: await referenceLabelsOf(scope, rows, requested, targets),
-    rows,
+    records,
+    referenceLabels: await referenceLabelsOf(scope, records, requested, targets),
     total,
   };
 };
@@ -555,7 +556,7 @@ export const getRecord = async (
   const requested = requestedFields(scope, input.fields);
   const targets = openReferenceTargets(scope, requested);
   const rows = await lookUpRows(scope, [input.recordId], selectColumns(scope, requested));
-  const [record] = toRecordRows(scope, [...rows.values()], requested);
+  const [record] = toCrmRecords(scope, [...rows.values()], requested);
 
   if (!record) {
     throw missingRecord(scope, input.recordId);
@@ -691,7 +692,7 @@ export const createRecords = (
       throw badRequest(`Create between 1 and ${MAX_CREATE_RECORDS} records at once.`);
     }
 
-    assertCan(scope.dto, "insert");
+    assertCan(scope.dto, "create");
     const writes = input.records.map((record) => parseValues(scope, record.values, "create"));
 
     const inserted = await run(scope, () =>
@@ -717,7 +718,7 @@ export const createRecords = (
       })),
     );
 
-    return { activityIds, records: toRecordRows(scope, inserted, scope.fields) };
+    return { activityIds, records: toCrmRecords(scope, inserted, scope.fields) };
   });
 
 /** Checks no scope: whether an id exists is record data, so callers hold the read scope first. */
@@ -808,7 +809,7 @@ const lastRowsOf = (
     }
   }
 
-  return toRecordRows(
+  return toCrmRecords(
     scope,
     updates.flatMap((update) => {
       const row = last.get(update.recordId);
@@ -850,7 +851,7 @@ export const updateRecords = (
 
       return {
         activityIds: [],
-        records: toRecordRows(
+        records: toCrmRecords(
           scope,
           planned.map((update) => rowOf(update.recordId)),
           scope.fields,
@@ -1132,7 +1133,7 @@ export const relatedRecords = async (
 
       const [page, total] = await pageAndCount(owner, rowsQueryOf(owner, filter, {}), {
         cursor: null,
-        limit: RELATED_ROW_LIMIT,
+        limit: RELATED_RECORD_LIMIT,
         select: selectColumns(owner, requested),
         sorts: [],
       });
@@ -1141,7 +1142,7 @@ export const relatedRecords = async (
         field: toField(owning, owner.dto),
         fields: owner.fields.map((row) => toField(row, owner.dto)),
         object: owner.dto,
-        rows: toRecordRows(owner, page.rows, requested),
+        records: toCrmRecords(owner, page.rows, requested),
         total: total ?? {
           count: page.rows.length,
           kind: page.nextCursor === null ? "exact" : "at_least",
@@ -1153,19 +1154,19 @@ export const relatedRecords = async (
   return { related: related.filter((group) => group !== null) };
 };
 
-/** Unlike a write's activity, the comment is the write: when it can't be saved, it fails. */
-export const commentOnRecord = (
+/** Unlike a write's activity, the note is the write: when it can't be saved, it fails. */
+export const addRecordNote = (
   workspace: WorkspaceContext,
   input: { message: string; object: string; recordId: string },
 ) =>
-  loggedWrite("comment", workspace, input.object, async (scope) => {
+  loggedWrite("note", workspace, input.object, async (scope) => {
     checkRecordId(scope, input.recordId);
     const rowOf = await requireRows(scope, [input.recordId], []);
 
     return {
       objectLabel: scope.object.labelSingular,
       row: await insertActivityRow(db, workspace, {
-        body: { kind: "comment", message: input.message },
+        body: { kind: "note_added", message: input.message },
         objectId: scope.object.id,
         recordId: rowOf(input.recordId).id,
       }),

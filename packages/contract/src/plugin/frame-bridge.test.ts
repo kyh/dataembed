@@ -127,7 +127,7 @@ describe("frame messages", () => {
   test("what the host posts parses back to itself", () => {
     const messages: JsonObject[] = [
       { context: { recordId: "7" }, themeTokens: { background: "oklch(1 0 0)" }, type: "context" },
-      { data: { rows: [] }, id: 3, ok: true, type: "result" },
+      { data: { records: [] }, id: 3, ok: true, type: "result" },
       { error: { code: "FORBIDDEN", message: "No" }, id: 3, ok: false, type: "result" },
       { type: "invalidate" },
     ];
@@ -354,8 +354,8 @@ describe("the bootstrap", () => {
           path: "records.list",
           type: "call",
         });
-        host.post({ data: { rows: [] }, id: 0, ok: true, type: "result" });
-        assert.deepEqual(await listed, { rows: [] });
+        host.post({ data: { records: [] }, id: 0, ok: true, type: "result" });
+        assert.deepEqual(await listed, { records: [] });
 
         const refused = api.call("records.delete", {});
         const refusedCall = await host.next();

@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 
 import { columnPath } from "@repo/contract/view/view-layer";
 import type { View, ViewColumn } from "@repo/contract/view/view-schema";
-import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { layers, objects, views as viewTable } from "@repo/db/drizzle-schema";
@@ -40,8 +40,8 @@ import { createView, deleteView, reorderViews, saveViewForEveryone, updateView }
 const BOARD = "kanban/board";
 const STORM_ROUNDS = 40;
 
-const viewNamed = (schema: ObjectWithSchema, name: string) => {
-  const found = schema.views.find((candidate) => candidate.name === name);
+const viewNamed = (detail: ObjectDetail, name: string) => {
+  const found = detail.views.find((candidate) => candidate.name === name);
   assert.ok(found, `view ${name}`);
 
   return found;
@@ -59,9 +59,9 @@ const holdLayer = async (tx: DbExecutor, viewId: string) => {
   return backendOf(tx);
 };
 
-const gridColumns = (schema: ObjectWithSchema, shown: View, change: ViewColumn) => {
+const gridColumns = (detail: ObjectDetail, shown: View, change: ViewColumn) => {
   const listed = shown.config.columns.map((column) => column.field);
-  const unlisted = schema.fields.map((row) => row.id).filter((id) => !listed.includes(id));
+  const unlisted = detail.fields.map((row) => row.id).filter((id) => !listed.includes(id));
 
   return [...listed, ...unlisted].map((id) =>
     id === change.field
@@ -96,7 +96,7 @@ const keepsReading = async (viewer: Parameters<typeof getObject>[0], count: numb
 
 describe("views", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
-  let deals: ObjectWithSchema;
+  let deals: ObjectDetail;
   let memberId = "";
 
   const member = () =>
@@ -115,10 +115,10 @@ describe("views", { skip: dbSuiteSkip }, () => {
   };
 
   const objectOfThreeViews = async (table: string) => {
-    const schema = await newObject(table);
-    const [made] = schema.views;
+    const detail = await newObject(table);
+    const [made] = detail.views;
     assert.ok(made, "an object starts with a view");
-    const objectId = schema.object.id;
+    const objectId = detail.object.id;
     const created = [];
 
     for (const name of ["First", "Second", "Third"]) {
@@ -374,8 +374,8 @@ describe("views", { skip: dbSuiteSkip }, () => {
       { kind: "view", viewId: row.id },
       { type: "acme/gantt" },
     );
-    const schema = await getObject(fixture.workspace, "deals");
-    assert.equal(viewNamed(schema, "Gantt").typeState, "unknown");
+    const detail = await getObject(fixture.workspace, "deals");
+    assert.equal(viewNamed(detail, "Gantt").typeState, "unknown");
     await deleteView(fixture.workspace, { object: "deals", view: row.id });
   });
 
@@ -398,9 +398,9 @@ describe("views", { skip: dbSuiteSkip }, () => {
     assert.equal(owners.config.rowHeight, "short");
     assert.deepEqual(owners.mine, []);
     const listed = await listRecords(member(), { object: "deals", viewId: view.id });
-    assert.equal(listed.rows.length, 0);
+    assert.equal(listed.records.length, 0);
     const ownersList = await listRecords(fixture.workspace, { object: "deals", viewId: view.id });
-    assert.ok(ownersList.rows.length > 0);
+    assert.ok(ownersList.records.length > 0);
 
     const reset = await updateView(member(), {
       object: "deals",
@@ -447,15 +447,15 @@ describe("views", { skip: dbSuiteSkip }, () => {
   });
 
   test("a person's width on one column outlasts everyone's change to another", async () => {
-    const schema = await getObject(fixture.workspace, "deals");
-    const [first] = schema.fields;
-    const last = schema.fields.at(-1);
+    const detail = await getObject(fixture.workspace, "deals");
+    const [first] = detail.fields;
+    const last = detail.fields.at(-1);
     assert.ok(first && last && first !== last, "deals has two fields");
     const { view } = await make({ name: "Widths" });
 
     const widened = await updateView(member(), {
       config: {
-        columns: gridColumns(schema, view, { field: first.id, hidden: false, width: 320 }),
+        columns: gridColumns(detail, view, { field: first.id, hidden: false, width: 320 }),
       },
       object: "deals",
       view: view.id,
@@ -468,7 +468,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
     );
 
     await updateView(fixture.workspace, {
-      config: { columns: gridColumns(schema, view, { field: last.id, hidden: true }) },
+      config: { columns: gridColumns(detail, view, { field: last.id, hidden: true }) },
       object: "deals",
       view: view.id,
     });
@@ -599,9 +599,9 @@ describe("views", { skip: dbSuiteSkip }, () => {
   });
 
   test("an object's last view can't be deleted", async () => {
-    const schema = await getObject(fixture.workspace, "companies");
-    const [only] = schema.views;
-    assert.ok(only && schema.views.length === 1);
+    const detail = await getObject(fixture.workspace, "companies");
+    const [only] = detail.views;
+    assert.ok(only && detail.views.length === 1);
     await assert.rejects(
       deleteView(fixture.workspace, { object: "companies", view: only.id }),
       hasCode("BAD_REQUEST", "Companies' last view can't be deleted: an object always has a view."),

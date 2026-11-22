@@ -52,7 +52,7 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
       workspace: owner.slug,
     });
 
-    await asPerson(bob).invitations.accept({ id: invitation.id });
+    await asPerson(bob).invitations.accept({ invitationId: invitation.id });
   };
 
   const bobsKey = async (name: string, scope: Scope = "admin") => {
@@ -108,7 +108,7 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
       message: "Only workspace owners and admins can do this. Ask an owner or admin.",
     });
     const page = await client.records.list({ object: "companies", workspace: owner.slug });
-    assert.ok(page.rows.length > 0);
+    assert.ok(page.records.length > 0);
     assert.equal(await listedAs(created.id), "active", "a demotion doesn't revoke");
   });
 

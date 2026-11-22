@@ -148,7 +148,7 @@ describe("an object's settings", () => {
     const { description, read } = await mountSettings(t);
     await settled(() => typeInto(description(), "Every open opportunity"));
 
-    await read({ ...DEALS, approxRows: 120, hidden: true });
+    await read({ ...DEALS, approxRecords: 120, hidden: true });
     assert.equal(description().value, "Every open opportunity");
   });
 

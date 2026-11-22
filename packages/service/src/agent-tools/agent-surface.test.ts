@@ -206,7 +206,7 @@ describe("the agent surface", () => {
     }
 
     assert.equal(toolNameOf(["views", "saveForEveryone"]), "views_save_for_everyone");
-    assert.equal(toolNameOf(["dataSources", "createSample"]), "data_sources_create_sample");
+    assert.equal(toolNameOf(["dataSources", "connectSample"]), "data_sources_connect_sample");
   });
 
   test("plugin tools point at status.reason for why a plugin isn't ready", () => {
@@ -384,7 +384,7 @@ describe("the agent surface", () => {
     const owner = toolNames("owner", "admin");
     assert.ok(member.has("records_update") && member.has("workspaces_leave"));
     assert.equal(member.has("workspaces_set_name"), false);
-    assert.equal(member.has("data_sources_create_sample"), false);
+    assert.equal(member.has("data_sources_connect_sample"), false);
     assert.equal(admin.has("workspaces_delete"), false);
     assert.ok(admin.has("invitations_create") && admin.has("api_keys_create"));
     assert.ok(owner.has("workspaces_delete"));

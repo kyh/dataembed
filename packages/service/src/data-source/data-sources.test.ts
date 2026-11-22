@@ -20,7 +20,7 @@ import { routerClientFor } from "../testing/router-client";
 import { backendOf, waiterOn } from "../testing/row-locks";
 import { timed, until } from "../testing/timing";
 import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
-import { deleteDataSource, updateConnection, updateDataSource } from "./data-sources";
+import { disconnectDataSource, updateConnection, updateDataSource } from "./data-sources";
 import { listObjects } from "../object/objects";
 import { listRecords } from "../record/records";
 
@@ -86,11 +86,11 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
       try {
         const reading = timed(listRecords(other.owner.workspace, { object: "held_customers" }));
         await until(hold.waiting, "the read is waiting on the lock");
-        await deleteDataSource(other.owner.workspace, other.dataSourceId);
+        await disconnectDataSource(other.owner.workspace, other.dataSourceId);
         assert.equal(await hold.waiting(), true, "disconnecting didn't wait for the read");
         await hold.release();
         const { value: page } = await reading;
-        assert.equal(page?.rows.length, 1);
+        assert.equal(page?.records.length, 1);
       } finally {
         await hold.release();
       }

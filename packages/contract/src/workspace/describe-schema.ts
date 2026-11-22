@@ -6,7 +6,7 @@ import { objectRefSchema } from "../object/object-ref";
 import { jsonObjectSchema } from "../value/value-schema";
 import { viewTypeStateSchema } from "../view/view-schema";
 import { accessModeSchema, sourceHealthSchema } from "../data-source/data-source-schema";
-import { WRITE_REFUSAL_REASONS } from "../object/object-schema";
+import { recordWriteSchema, WRITE_REFUSAL_REASONS } from "../object/object-schema";
 import { actionTargetKindSchema } from "../action/action-schema";
 
 export const describeWorkspaceInput = z.object({
@@ -58,9 +58,6 @@ export type DescribedView = z.infer<typeof describedViewSchema>;
 const describedObjectSchema = z.object({
   approxRecords: z.number().optional(),
   fields: z.array(describedFieldSchema),
-  canCreate: z.boolean(),
-  canDelete: z.boolean(),
-  canUpdate: z.boolean(),
   dataSource: z.string(),
   description: z.string().optional(),
   hidden: z.literal(true).optional(),
@@ -74,6 +71,7 @@ const describedObjectSchema = z.object({
   table: z.string(),
   views: z.array(describedViewSchema),
   writeRefusal: z.enum(WRITE_REFUSAL_REASONS).optional(),
+  writes: z.record(recordWriteSchema, z.boolean()),
 });
 
 export type DescribedObject = z.infer<typeof describedObjectSchema>;

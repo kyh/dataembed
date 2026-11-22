@@ -21,13 +21,13 @@ const useFillField = (object: CrmObject | null, target: ActionTarget) => {
   const { orpc, slug } = useHost();
   const objectRef = object?.slug ?? target.object ?? "";
 
-  const schema = useQuery({
+  const detail = useQuery({
     ...orpc.objects.get.queryOptions({ input: { object: objectRef, workspace: slug } }),
     enabled: objectRef !== "",
   });
 
   const [chosenId, setChosenId] = useState<string | null>(target.field ?? null);
-  const fields = schema.data?.fields.filter(fillable) ?? [];
+  const fields = detail.data?.fields.filter(fillable) ?? [];
   const chosen = fields.find((candidate) => candidate.id === chosenId) ?? null;
 
   return { chosen, choose: setChosenId, fields };

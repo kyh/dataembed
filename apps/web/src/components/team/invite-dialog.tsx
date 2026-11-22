@@ -15,8 +15,11 @@ import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { useAppForm } from "@repo/ui/lib/form";
 
-import type { InviteInput, SentInvitation } from "@repo/contract/invitation/invitation-schema";
-import { inviteInput } from "@repo/contract/invitation/invitation-schema";
+import type {
+  CreateInvitationInput,
+  SentInvitation,
+} from "@repo/contract/invitation/invitation-schema";
+import { createInvitationInput } from "@repo/contract/invitation/invitation-schema";
 import { roleInSentence } from "@repo/contract/member/member-schema";
 import { CodeSnippet } from "@/components/app/code-snippet";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -76,7 +79,7 @@ const InvitationReady = ({
   );
 };
 
-const NO_INVITE: InviteInput = { email: "", role: "member" };
+const NO_INVITE: CreateInvitationInput = { email: "", role: "member" };
 
 interface InviteDialogProps {
   /** Where focus goes once the dialog closes: the button that opened it may be gone by then. */
@@ -109,7 +112,7 @@ export const InviteDialog = ({
     onSubmit: ({ value }) => {
       invite.mutate({ email: value.email.trim(), role: value.role, workspace });
     },
-    validators: { onSubmit: inviteInput },
+    validators: { onSubmit: createInvitationInput },
   });
 
   const reset = () => {

@@ -8,7 +8,7 @@ import { Icon } from "@repo/ui/components/icon";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { ActionTargetKind } from "@repo/contract/action/action-schema";
-import type { BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
+import type { BundledPluginSummary } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";
@@ -39,7 +39,7 @@ const TARGET_LABELS: Record<ActionTargetKind, string> = {
   workspace: "Workspace",
 };
 
-const PluginContributions = ({ plugin }: { plugin: BundledPluginInfo }) => {
+const PluginContributions = ({ plugin }: { plugin: BundledPluginSummary }) => {
   if (plugin.actions.length === 0 && plugin.contributions.length === 0) {
     return null;
   }
@@ -77,7 +77,13 @@ const PluginContributions = ({ plugin }: { plugin: BundledPluginInfo }) => {
   );
 };
 
-const PluginSettings = ({ plugin, readOnly }: { plugin: BundledPluginInfo; readOnly: boolean }) => {
+const PluginSettings = ({
+  plugin,
+  readOnly,
+}: {
+  plugin: BundledPluginSummary;
+  readOnly: boolean;
+}) => {
   const workspace = useWorkspaceSlug();
   const update = useUpdatePluginSettings();
 
@@ -99,7 +105,7 @@ const PluginHeaderControl = ({
   plugin,
   toggle,
 }: {
-  plugin: BundledPluginInfo;
+  plugin: BundledPluginSummary;
   toggle: PluginToggle;
 }) =>
   plugin.tier === "core" ? (
@@ -111,7 +117,7 @@ const PluginHeaderControl = ({
     </label>
   );
 
-const BundledPluginPage = ({ plugin }: { plugin: BundledPluginInfo }) => {
+const BundledPluginPage = ({ plugin }: { plugin: BundledPluginSummary }) => {
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
   const mayChangeSettings = useMayCall(["plugins", "updateSettings"]);
   const toggle = usePluginToggle(plugin);

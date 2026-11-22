@@ -9,7 +9,7 @@ import {
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { isJsonObject, jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
 import type { IconName } from "@repo/contract/icon";
-import type { ObjectCapability } from "@repo/contract/object/object-schema";
+import type { RecordWrite } from "@repo/contract/object/object-schema";
 import type { ActionTargetKind } from "@repo/contract/action/action-schema";
 import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
 import { contributionId } from "@repo/contract/plugin/type-id";
@@ -64,7 +64,7 @@ export interface RegisteredAction {
   prepare: (
     input: JsonObject,
   ) => (args: { ctx: PluginContext; target: ResolvedTarget }) => Promise<ActionOutcome>;
-  requires: readonly ObjectCapability[];
+  requires: readonly RecordWrite[];
   target: ActionTargetKind;
   title: string;
 }

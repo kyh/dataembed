@@ -127,7 +127,7 @@ const show = (id, text) => { document.getElementById(id).textContent = text; };
 fetch("https://example.com/").then(() => show("fetch", "fetch answered"), () => show("fetch", "fetch refused"));
 try { show("parent", window.parent.document ? "parent reached" : "parent empty"); } catch { show("parent", "parent refused"); }
 window.dataembed.call("records.list", { object: "companies", search: "Globex", limit: 1 }).then(
-  (page) => show("records", "records: " + page.rows.map((row) => row.id).join(", ")),
+  (page) => show("records", "records: " + page.records.map((record) => record.id).join(", ")),
   (error) => show("records", "records refused: " + error.code),
 );
 const openGlobex = () => window.dataembed.openRecord("companies", "${GLOBEX_ID}");

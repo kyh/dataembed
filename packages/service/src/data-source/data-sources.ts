@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type {
   AccessMode,
-  CreateDataSourceInput,
+  ConnectDataSourceInput,
   TestConnectionResult,
   UpdateConnectionInput,
   UpdateDataSourceInput,
@@ -194,9 +194,9 @@ export const listSourceTables = async (workspace: WorkspaceContext, ref: string)
   };
 };
 
-export const createDataSource = async (
+export const connectDataSource = async (
   workspace: WorkspaceContext,
-  input: CreateDataSourceInput,
+  input: ConnectDataSourceInput,
 ) => {
   await assertNameFree(workspace.workspaceId, input.name);
   assertConnects(await testConnectionDetails(input));
@@ -224,7 +224,7 @@ const coverRebuild = async (workspaceId: string, builtAt: Date) => {
  * One per workspace: asking again, or racing another call, returns the one it has. Its presets
  * come with the sync that creates its objects (`prepareFirstObjects`), whichever sync that is.
  */
-export const createSample = async (workspace: WorkspaceContext) => {
+export const connectSample = async (workspace: WorkspaceContext) => {
   const { workspaceId } = workspace;
   const existing = await sampleRowOf(workspaceId);
 
@@ -376,7 +376,7 @@ export const releaseSource = (row: DataSourceRow) => {
 };
 
 /** A database people connected is untouched; the sample is dropped. */
-export const deleteDataSource = async (workspace: WorkspaceContext, ref: string) => {
+export const disconnectDataSource = async (workspace: WorkspaceContext, ref: string) => {
   const row = await requireDataSourceRef(db, workspace.workspaceId, ref);
   await db
     .delete(dataSources)

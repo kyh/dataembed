@@ -22,7 +22,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const PAGE: RecordPage = {
   nextCursor: null,
   referenceLabels: {},
-  rows: [],
+  records: [],
   total: { count: 0, kind: "exact" },
 };
 

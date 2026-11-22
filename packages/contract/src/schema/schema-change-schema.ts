@@ -69,7 +69,7 @@ export type SchemaTarget = z.infer<typeof schemaTargetSchema>;
 
 export const MAX_NEW_COLUMNS = 50;
 
-export const schemaChangeInput = z.object({
+export const changeSchemaInput = z.object({
   columns: z
     .array(newColumnSchema)
     .max(MAX_NEW_COLUMNS)
@@ -80,7 +80,7 @@ export const schemaChangeInput = z.object({
   target: schemaTargetSchema,
 });
 
-export type SchemaChangeInput = z.infer<typeof schemaChangeInput>;
+export type ChangeSchemaInput = z.infer<typeof changeSchemaInput>;
 
 export const schemaPreviewSchema = z.object({
   refusal: z.string().nullable(),

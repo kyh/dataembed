@@ -28,7 +28,7 @@ import {
   salesSchemaOf,
 } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
-import { clearOldActivityValues, commentOn, listActivity, undoActivity } from "./activity";
+import { clearOldActivityValues, addNote, listActivity, undoActivity } from "./activity";
 import { createRecords, deleteRecords, getRecord, updateRecords } from "../record/records";
 import { createView, deleteView, saveViewForEveryone } from "../view/views";
 import { reorderFields, updateField } from "../field/fields";
@@ -129,7 +129,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
   test("the feed lists entries newest first, narrowed by object, record and kind, a page at a time", async () => {
     const record = await company("Activity Co");
-    await commentOn(fixture.workspace, {
+    await addNote(fixture.workspace, {
       message: "Met them today.",
       object: "companies",
       recordId: record.id,
@@ -138,15 +138,15 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(
       entries.slice(0, 2).map((entry) => [entry.kind, entry.recordId, entry.objectLabel]),
       [
-        ["comment", record.id, "Company"],
+        ["note_added", record.id, "Company"],
         ["record_created", record.id, "Company"],
       ],
     );
     assert.equal(new Set(entries.map((entry) => entry.id)).size, entries.length);
 
-    const notes = await listActivity(fixture.workspace, { kinds: ["comment"], limit: 50 });
+    const notes = await listActivity(fixture.workspace, { kinds: ["note_added"], limit: 50 });
     assert.ok(notes.entries.length > 0);
-    assert.ok(notes.entries.every((entry) => entry.kind === "comment"));
+    assert.ok(notes.entries.every((entry) => entry.kind === "note_added"));
 
     const first = await listActivity(fixture.workspace, {
       limit: 1,
@@ -156,7 +156,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
     assert.deepEqual(
       first.entries.map((entry) => entry.kind),
-      ["comment"],
+      ["note_added"],
     );
     assert.ok(first.nextCursor);
 
@@ -412,7 +412,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
       hasCode("BAD_REQUEST", /A created record isn't undone/u),
     );
 
-    const { entry: note } = await commentOn(fixture.workspace, {
+    const { entry: note } = await addNote(fixture.workspace, {
       message: "Noted.",
       object: "companies",
       recordId: created.record.id,

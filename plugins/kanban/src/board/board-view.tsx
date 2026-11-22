@@ -18,8 +18,8 @@ import { Switch } from "@repo/ui/components/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { cn } from "cn";
 
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { Field, SelectOptionColor } from "@repo/contract/field/field-schema";
-import type { RecordRow } from "@repo/contract/value/value-schema";
 import { mergeReferenceLabels } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { countLabel, pluralNoun, pluralize } from "@repo/contract/text";
@@ -59,7 +59,7 @@ import { useMoveCard } from "./use-move-card";
 
 type BoardViewProps = ViewTypeProps<typeof boardOptions>;
 
-const NO_CARDS: readonly RecordRow[] = [];
+const NO_CARDS: readonly CrmRecord[] = [];
 
 const DOT_CLASS_NAMES: Record<SelectOptionColor, string> = {
   amber: "bg-amber-500",
@@ -78,7 +78,7 @@ const isSelect = (field: Field) => field.filterVariant === "select";
 
 const canGroupBy = (field: Field) => isSelect(field) && !field.hidden;
 
-const cardId = (card: RecordRow) => card.id;
+const cardId = (card: CrmRecord) => card.id;
 
 const GroupBySelect = ({
   fields,
@@ -154,7 +154,7 @@ interface ColumnProps {
   adding: boolean;
   columns: readonly BoardColumn[];
   context: FieldValueContext;
-  cards: readonly RecordRow[];
+  cards: readonly CrmRecord[];
   column: BoardColumn;
   fields: readonly Field[];
   movable: boolean;
@@ -165,7 +165,7 @@ interface ColumnProps {
   onMove: (recordId: string, column: BoardColumn) => void;
   params: ColumnListParams;
   scroller: RefObject<HTMLDivElement | null>;
-  titleOf: (card: RecordRow) => string;
+  titleOf: (card: CrmRecord) => string;
 }
 
 const Column = ({
@@ -379,7 +379,7 @@ const Board = ({
   const [moveFocus] = useState(createBoardMoveFocus);
 
   const titleOf = useCallback(
-    (card: RecordRow) => recordTitle(object, fields, card.values, host.fields.format),
+    (card: CrmRecord) => recordTitle(object, fields, card.values, host.fields.format),
     [object, fields, host.fields.format],
   );
 

@@ -82,7 +82,7 @@ export const HomeView = () => {
   const editor = useLayoutEditor(HOME, parseOptions);
   useSetPageContext({ page: "home", sections: shownSectionIds(editor.layout) });
   const { dataSourceCount, objectCount, workspace } = summary.data;
-  const mayConnect = useMayCall(["dataSources", "create"]);
+  const mayConnect = useMayCall(["dataSources", "connect"]);
 
   return (
     <LayoutEditorProvider editor={editor}>

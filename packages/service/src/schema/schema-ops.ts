@@ -3,7 +3,7 @@ import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import { ACCESS_MODE_LABELS, canChangeSchema } from "@repo/contract/data-source/data-source-schema";
 import type {
   NewColumn,
-  SchemaChangeInput,
+  ChangeSchemaInput,
   SchemaTarget,
 } from "@repo/contract/schema/schema-change-schema";
 import { NEW_TABLE_COLUMNS } from "@repo/contract/schema/schema-change-schema";
@@ -357,14 +357,14 @@ const planCreateTable = async (
   } satisfies Plan;
 };
 
-const planChange = (workspace: WorkspaceContext, { columns, target }: SchemaChangeInput) =>
+const planChange = (workspace: WorkspaceContext, { columns, target }: ChangeSchemaInput) =>
   target.kind === "object"
     ? planAddColumns(workspace, target.object, columns)
     : planCreateTable(workspace, target, columns);
 
 export const previewSchemaChange = async (
   workspace: WorkspaceContext,
-  input: SchemaChangeInput,
+  input: ChangeSchemaInput,
 ) => {
   const plan = await planChange(workspace, input);
 
@@ -503,7 +503,7 @@ const syncAfterFailedSetUp = async (plan: Plan) => {
   }
 };
 
-export const applySchemaChange = async (workspace: WorkspaceContext, input: SchemaChangeInput) => {
+export const applySchemaChange = async (workspace: WorkspaceContext, input: ChangeSchemaInput) => {
   const plan = await planChange(workspace, input);
 
   if (plan.refusal !== null) {

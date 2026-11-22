@@ -78,7 +78,7 @@ export const insertActivity: (
   return rows.map((row) => row.id);
 };
 
-/** For an entry shown as soon as it is written (a comment), read back whole. */
+/** For an entry shown as soon as it is written (a note), read back whole. */
 export const insertActivityRow: (
   executor: DbExecutor,
   workspace: WorkspaceContext,

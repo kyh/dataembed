@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
 
 import type { JsonValue } from "@repo/contract/value/value-schema";
-import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { ObjectDetail } from "@repo/contract/object/object-schema";
 
 import { listActivity } from "../activity/activity";
 import { createRecords } from "../record/records";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 
-export const fieldOf = (object: ObjectWithSchema, columnName: string) => {
+export const fieldOf = (object: ObjectDetail, columnName: string) => {
   const found = object.fields.find((candidate) => candidate.sourceColumn === columnName);
   assert.ok(found, `field for ${columnName}`);
 
   return found;
 };
 
-export const fieldId = (object: ObjectWithSchema, slug: string) => {
+export const fieldId = (object: ObjectDetail, slug: string) => {
   const found = object.fields.find((candidate) => candidate.slug === slug);
   assert.ok(found, `field ${slug}`);
 

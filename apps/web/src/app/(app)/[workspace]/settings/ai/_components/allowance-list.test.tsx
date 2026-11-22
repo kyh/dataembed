@@ -83,7 +83,7 @@ describe("a key's or an app's allowances", () => {
     assert.match(container.textContent ?? "", /Always allowed: Delete records/u);
     await click(buttonNamed("Revoke always allowing Delete records", container));
     await settledUntil(() => revoked.length === 1 && client.isMutating() === 0);
-    assert.deepEqual(revoked, [{ allowance: ALLOWANCE.id, workspace: WORKSPACE }]);
+    assert.deepEqual(revoked, [{ allowanceId: ALLOWANCE.id, workspace: WORKSPACE }]);
   });
 
   test("a member sees them, with nothing to revoke", async (t) => {

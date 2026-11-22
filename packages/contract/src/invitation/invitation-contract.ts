@@ -4,12 +4,12 @@ import { z } from "zod";
 import { access } from "../access";
 import { sessionBase, workspaceBase } from "../base";
 import { TEAM_READS } from "../workspace/workspace-contract";
-import { memberEmailInput } from "../member/member-schema";
+import { memberRefInput } from "../member/member-schema";
 import { workspaceSchema } from "../workspace/workspace-schema";
 import {
-  invitationDetailsSchema,
-  invitationIdInput,
-  inviteInput,
+  invitationDetailSchema,
+  invitationRefInput,
+  createInvitationInput,
   pendingInvitationsSchema,
   sentInvitationSchema,
 } from "./invitation-schema";
@@ -31,7 +31,7 @@ export const invitationContract = {
           "It joins another workspace, which widens the person's own access: only they decide that, from the invitation's link.",
       }),
     )
-    .input(invitationIdInput)
+    .input(invitationRefInput)
     .output(z.object({ workspace: workspaceSchema })),
 
   create: workspaceBase
@@ -50,7 +50,7 @@ export const invitationContract = {
         scope: "admin",
       }),
     )
-    .input(inviteInput)
+    .input(createInvitationInput)
     .output(sentInvitationSchema),
 
   decline: sessionBase
@@ -69,7 +69,7 @@ export const invitationContract = {
           "It answers the person's own invitation to another workspace, outside the workspace a credential is bound to. People answer it from the invitation's link.",
       }),
     )
-    .input(invitationIdInput)
+    .input(invitationRefInput)
     .output(z.object({ declined: z.literal(true) })),
 
   get: sessionBase
@@ -86,8 +86,8 @@ export const invitationContract = {
           "It is what an invite link shows its recipient, usually about another workspace than the one a credential is bound to. This workspace's invitations are listed by invitations_list.",
       }),
     )
-    .input(invitationIdInput)
-    .output(invitationDetailsSchema),
+    .input(invitationRefInput)
+    .output(invitationDetailSchema),
 
   list: workspaceBase
     .meta(
@@ -121,6 +121,6 @@ export const invitationContract = {
         scope: "admin",
       }),
     )
-    .input(memberEmailInput)
+    .input(memberRefInput)
     .output(z.object({ revoked: z.literal(true) })),
 };

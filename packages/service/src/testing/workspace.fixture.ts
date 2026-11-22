@@ -9,7 +9,7 @@ import { apiKeyIssuances, fields as fieldTable } from "@repo/db/drizzle-schema";
 import { members, users, workspaces } from "@repo/db/drizzle-schema-auth";
 
 import { createWorkspaceApiKey } from "../auth/api-keys";
-import { createDataSource } from "../data-source/data-sources";
+import { connectDataSource } from "../data-source/data-sources";
 import { applyFieldDisplays, applySamplePresets } from "../sample/sample-presets";
 import { syncRecorded } from "../data-source/table-sync";
 import { randomSlugSuffix, workspaceSlug } from "../workspace/workspace-slug";
@@ -96,7 +96,7 @@ const ownerSession = async (workspaceId: string) => {
   return sessionWorkspace(owner, workspaceId, "owner");
 };
 
-/** Like `createSample`, but on a plain read-write source in the customer database: no sample server. */
+/** Like `connectSample`, but on a plain read-write source in the customer database: no sample server. */
 export const connectSalesSample = async (workspaceId: string) => {
   const sample = getPluginRegistry().samples.find(({ id }) => id === "crm-starter/sales");
 
@@ -111,7 +111,7 @@ export const connectSalesSample = async (workspaceId: string) => {
     await sql.unsafe(sample.binding.sql);
   });
 
-  const { dataSource } = await createDataSource(await ownerSession(workspaceId), {
+  const { dataSource } = await connectDataSource(await ownerSession(workspaceId), {
     ...customerConnection(schema),
     name: "Sales",
   });

@@ -8,9 +8,9 @@ import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
 import { Switch } from "@repo/ui/components/switch";
 
-import type { BundledPluginInfo, PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import type { BundledPluginSummary, PluginSummary } from "@repo/contract/plugin/plugin-schema";
 import { isBundled } from "@repo/contract/plugin/plugin-schema";
-import type { WorkspacePluginInfo } from "@repo/contract/plugin/workspace-plugin-schema";
+import type { WorkspacePluginSummary } from "@repo/contract/plugin/workspace-plugin-schema";
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -32,7 +32,7 @@ export const PluginEnabledSwitch = ({
   plugin,
   toggle,
 }: {
-  plugin: BundledPluginInfo;
+  plugin: BundledPluginSummary;
   toggle: PluginToggle;
 }) => {
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
@@ -48,7 +48,7 @@ export const PluginEnabledSwitch = ({
   );
 };
 
-const linkLabelOf = (plugin: PluginInfo) =>
+const linkLabelOf = (plugin: PluginSummary) =>
   plugin.origin === "bundled" && hasSettings(plugin) ? "Configure" : "Details";
 
 const PluginCard = ({
@@ -60,7 +60,7 @@ const PluginCard = ({
   children?: ReactNode;
   control?: ReactNode;
   footer: ReactNode;
-  plugin: PluginInfo;
+  plugin: PluginSummary;
 }) => {
   const workspace = useWorkspaceSlug();
   const adds = addsLine(plugin);
@@ -104,7 +104,7 @@ const PluginCard = ({
 const onByDefault = (shown: ShownStatus) =>
   (shown.state === "enabled" || shown.state === "needs_configuration") && shown.byDefault;
 
-const SwitchedPluginCard = ({ plugin }: { plugin: BundledPluginInfo }) => {
+const SwitchedPluginCard = ({ plugin }: { plugin: BundledPluginSummary }) => {
   const toggle = usePluginToggle(plugin);
 
   return (
@@ -123,11 +123,11 @@ const SwitchedPluginCard = ({ plugin }: { plugin: BundledPluginInfo }) => {
   );
 };
 
-const WorkspacePluginCard = ({ plugin }: { plugin: WorkspacePluginInfo }) => (
+const WorkspacePluginCard = ({ plugin }: { plugin: WorkspacePluginSummary }) => (
   <PluginCard plugin={plugin} footer={<WorkspacePluginVersionBadge version={plugin.version} />} />
 );
 
-const CorePluginRow = ({ plugin }: { plugin: BundledPluginInfo }) => {
+const CorePluginRow = ({ plugin }: { plugin: BundledPluginSummary }) => {
   const workspace = useWorkspaceSlug();
 
   return (

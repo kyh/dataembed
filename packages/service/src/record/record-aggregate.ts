@@ -1,4 +1,4 @@
-import type { RecordRow } from "@repo/contract/value/value-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type {
   AggregateGrouping,
   AggregateMeasure,
@@ -76,7 +76,7 @@ const groupLabelsOf = (
           values: Object.fromEntries(
             groupings.map((target, index) => [target.id, group.keys[index] ?? null]),
           ),
-        }) satisfies RecordRow,
+        }) satisfies CrmRecord,
     ),
     groupings,
   );

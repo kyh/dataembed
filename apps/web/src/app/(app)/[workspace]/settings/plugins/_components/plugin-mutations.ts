@@ -3,7 +3,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { BundledPluginInfo, PluginStatus } from "@repo/contract/plugin/plugin-schema";
+import type { BundledPluginSummary, PluginStatus } from "@repo/contract/plugin/plugin-schema";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
@@ -54,7 +54,7 @@ export interface PluginToggle {
   shown: ShownStatus;
 }
 
-export const usePluginToggle = (plugin: BundledPluginInfo) => {
+export const usePluginToggle = (plugin: BundledPluginSummary) => {
   const workspace = useWorkspaceSlug();
   const mutation = useSetPluginEnabled();
   const requested = mutation.isPending ? mutation.variables : undefined;

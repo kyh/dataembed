@@ -246,7 +246,7 @@ const readTheWorkspace = async (owner: Agent, reader: Agent) => {
     "a read key is offered no action it can't run",
   );
   await callOk(owner, "jobs_list");
-  const noJob = { job: "00000000-0000-4000-8000-000000000000" };
+  const noJob = { jobId: "00000000-0000-4000-8000-000000000000" };
   await callFails(owner, "jobs_get", noJob, /no such job/u);
   await callFails(owner, "jobs_cancel", noJob, /no such job/u);
 };
@@ -273,13 +273,13 @@ const PRIORITY_COLUMN = {
 };
 
 const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approver) => {
-  const sample = dataSourceOf.parse(await callOk(owner, "data_sources_create_sample"));
+  const sample = dataSourceOf.parse(await callOk(owner, "data_sources_connect_sample"));
   assert.ok(sample.dataSource.sample, "asking again answers the workspace's sample");
   const connection = scratchConnection();
   connectionTestOf.parse(await callOk(owner, "data_sources_test_connection", { connection }));
 
   const created = connectedSourceOf.parse(
-    await callApproved(approver, owner, "data_sources_create", {
+    await callApproved(approver, owner, "data_sources_connect", {
       connection,
       name: SOURCE,
       schemas: [SCRATCH_SCHEMA],
@@ -296,7 +296,7 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
   const [latest] = approvalsOf.parse(await callOk(owner, "approvals_list")).approvals;
   assert.deepEqual(
     [latest?.procedure, latest?.status],
-    ["dataSources.create", "approved"],
+    ["dataSources.connect", "approved"],
     "the newest approval: the connection waited for the owner",
   );
 
@@ -738,7 +738,7 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
     related.related.some((group) => group.records.some((record) => record.id === alpha.id)),
     "the account lists Alpha as related",
   );
-  await callOk(owner, "activity_comment", {
+  await callOk(owner, "activity_add_note", {
     message: "Checked by the MCP e2e.",
     object,
     recordId: alpha.id,
@@ -1014,7 +1014,7 @@ const deleteWhatWasMade = async (
     { field: "budget", object: made.object },
     /still in its table/u,
   );
-  await callApproved(approver, owner, "data_sources_delete", { dataSource: SOURCE });
+  await callApproved(approver, owner, "data_sources_disconnect", { dataSource: SOURCE });
 };
 
 /** The MCP leg up to the deletes (the leaves and the workspace's deletion come last). */

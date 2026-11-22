@@ -93,8 +93,8 @@ export const AllowanceList = ({
                 type="button"
                 variant="ghost"
                 size="xs"
-                loading={revoke.isPending && revoke.variables.allowance === allowance.id}
-                onClick={() => revoke.mutate({ allowance: allowance.id, workspace })}
+                loading={revoke.isPending && revoke.variables.allowanceId === allowance.id}
+                onClick={() => revoke.mutate({ allowanceId: allowance.id, workspace })}
               >
                 Revoke<span className="sr-only"> always allowing {title}</span>
               </Button>

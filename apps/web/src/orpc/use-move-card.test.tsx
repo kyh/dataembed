@@ -9,8 +9,7 @@ import { InfiniteQueryObserver, QueryClientProvider } from "@tanstack/react-quer
 import { z } from "zod";
 
 import type { ContractClient } from "@repo/contract";
-import type { RecordRow } from "@repo/contract/value/value-schema";
-import type { RecordPage } from "@repo/contract/record/record-schema";
+import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 
@@ -38,7 +37,7 @@ const cardIn = (id: string, stage: string) =>
   ({
     id,
     values: { amount: 1, name: id, stage },
-  }) satisfies RecordRow;
+  }) satisfies CrmRecord;
 
 const createServer = (stored: Record<string, string[]>) => {
   const answers = new Map<string, { fail: () => void; saved: () => void }>();
@@ -49,13 +48,13 @@ const createServer = (stored: Record<string, string[]>) => {
     return {
       nextCursor: null,
       referenceLabels: {},
-      rows: ids.map((id) => cardIn(id, group.value)),
+      records: ids.map((id) => cardIn(id, group.value)),
       total: { count: ids.length, kind: "exact" },
     } satisfies RecordPage;
   };
 
   const write = ({ records: [{ recordId, values }] }: z.infer<typeof updateInput>) => {
-    const answer = Promise.withResolvers<{ activityIds: string[]; records: RecordRow[] }>();
+    const answer = Promise.withResolvers<{ activityIds: string[]; records: CrmRecord[] }>();
     answers.set(recordId, {
       fail: () => answer.reject(new ORPCError("SERVICE_UNAVAILABLE")),
       saved: () => {
@@ -146,7 +145,9 @@ const openBoards = (orpc: ReturnType<typeof createServer>["orpc"]) => {
         Object.fromEntries(
           loaded.map(({ column, key }) => [
             column.value,
-            queryClient.getQueryData(key)?.pages.flatMap((page) => page.rows.map(({ id }) => id)),
+            queryClient
+              .getQueryData(key)
+              ?.pages.flatMap((page) => page.records.map(({ id }) => id)),
           ]),
         ),
     };

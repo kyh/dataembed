@@ -6,7 +6,7 @@ const inWorkspace = os.jobs.use(requireWorkspace);
 
 export const jobRouter = {
   cancel: inWorkspace.cancel.handler(async ({ context, input }) => ({
-    job: await cancelJob(deploymentAgentRuntime(), context.workspace, input.job),
+    job: await cancelJob(deploymentAgentRuntime(), context.workspace, input.jobId),
   })),
   get: inWorkspace.get.handler(async ({ context, input }) => ({
     job: await getJob(context.workspace, input),

@@ -7,8 +7,8 @@ import {
   REFERENCE_OPERATORS,
   RELATIVE_DATE_HELP,
 } from "@repo/contract/filter/filter-schema";
-import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
-import { writeRefusalOf } from "@repo/contract/object/object-schema";
+import type { CrmObject, ObjectDetail } from "@repo/contract/object/object-schema";
+import { allowedWritesOf, writeRefusalOf } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/action/action-schema";
 import { truncate } from "@repo/contract/text";
 import type {
@@ -180,7 +180,7 @@ const describeViewTypes = async (workspaceId: string) => {
 };
 
 const describeObject = (
-  schema: ObjectWithSchema,
+  { fields, object, views }: ObjectDetail,
   context: {
     dataSourceNames: ReadonlyMap<string, string>;
     detail: DetailLevel;
@@ -188,16 +188,12 @@ const describeObject = (
   },
 ) => {
   const maxFields = context.detail === "full" ? MAX_FIELDS_ONE_OBJECT : MAX_FIELDS;
-  const { fields, object, views } = schema;
   const label = fields.find((field) => field.id === object.labelFieldId);
 
   const described: DescribedObject = {
     fields: fields
       .slice(0, maxFields)
       .map((field) => describeField(field, context.slugsById, context.detail)),
-    canCreate: object.writeAccess.insert.allowed,
-    canDelete: object.writeAccess.delete.allowed,
-    canUpdate: object.writeAccess.update.allowed,
     dataSource: context.dataSourceNames.get(object.dataSourceId) ?? object.dataSourceId,
     labelField: label?.slug ?? null,
     name: object.labelPlural,
@@ -205,6 +201,7 @@ const describeObject = (
     slug: object.slug,
     table: `${object.sourceSchema}.${object.sourceTable}`,
     views: views.map(describeView),
+    writes: allowedWritesOf(object.writeAccess),
   };
 
   if (object.description) {
@@ -219,8 +216,8 @@ const describeObject = (
     described.missing = true;
   }
 
-  if (object.approxRows !== null) {
-    described.approxRecords = object.approxRows;
+  if (object.approxRecords !== null) {
+    described.approxRecords = object.approxRecords;
   }
 
   const refusal = writeRefusalOf(object.writeAccess);
@@ -276,14 +273,14 @@ const describeActions = (
 
 const runnableActions = async (
   workspace: WorkspaceContext,
-  schemas: readonly ObjectWithSchema[],
+  details: readonly ObjectDetail[],
   options: RegistryOptions,
 ) => {
   if (!hasScope(workspace, "write")) {
     return null;
   }
 
-  const targets = [null, ...schemas];
+  const targets = [null, ...details];
   const lists = await listPluginActionsByTarget(workspace, targets, options);
 
   return describeActions(
@@ -293,7 +290,7 @@ const runnableActions = async (
   );
 };
 
-const schemasOf = async (workspace: WorkspaceContext, objects: readonly CrmObject[]) => {
+const loadDetails = async (workspace: WorkspaceContext, objects: readonly CrmObject[]) => {
   const fields = await loadFieldRowsByObject(
     db,
     workspace.workspaceId,
@@ -322,8 +319,8 @@ export const describeWorkspace = async (
     describeViewTypes(workspace.workspaceId),
   ]);
 
-  const schemas = one ? [one] : await schemasOf(workspace, objects.slice(0, MAX_OBJECTS));
-  const actions = await runnableActions(workspace, schemas, options);
+  const details = one ? [one] : await loadDetails(workspace, objects.slice(0, MAX_OBJECTS));
+  const actions = await runnableActions(workspace, details, options);
   const slugsById = new Map(objects.map((object) => [object.id, object.slug]));
   const dataSourceNames = new Map(dataSources.map((source) => [source.id, source.name]));
 
@@ -346,8 +343,8 @@ export const describeWorkspace = async (
     }),
     dateFilters: RELATIVE_DATE_HELP,
     filterOperators: { ...OPERATORS_BY_VARIANT, reference: REFERENCE_OPERATORS },
-    objects: schemas.map((schema) =>
-      describeObject(schema, {
+    objects: details.map((objectDetail) =>
+      describeObject(objectDetail, {
         dataSourceNames,
         detail: input.object ? "full" : "overview",
         slugsById,

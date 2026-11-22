@@ -33,7 +33,7 @@ export const ThreadList = ({ activeId, onDeleted, onOpen, threads: read }: Threa
       action: {
         label: "Delete",
         onClick: async () => {
-          await remove.mutateAsync({ thread: thread.id, workspace: slug });
+          await remove.mutateAsync({ threadId: thread.id, workspace: slug });
         },
         variant: "destructive",
       },

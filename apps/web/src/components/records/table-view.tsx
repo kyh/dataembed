@@ -9,7 +9,8 @@ import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Icon } from "@repo/ui/components/icon";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { JsonValue, RecordRow } from "@repo/contract/value/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { deleteRecordsPrompt } from "@repo/contract/object/object-schema";
 import { countLabel } from "@repo/contract/text";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
@@ -84,7 +85,7 @@ export const TableView = ({
   );
 
   const createRecord = list.create;
-  const canAdd = object.writeAccess.insert.allowed && object.writeAccess.update.allowed;
+  const canAdd = object.writeAccess.create.allowed && object.writeAccess.update.allowed;
   const toAsk = fieldsToAskOnCreate(fields);
   const allRowsLoaded = list.status.kind === "ready" && list.status.more.kind === "none";
   const [asking, setAsking] = useState<RecordAsk | null>(null);
@@ -133,7 +134,7 @@ export const TableView = ({
     ) satisfies RowsDeleteOutcome;
   };
 
-  const grid = useDataGrid<RecordRow>({
+  const grid = useDataGrid<CrmRecord>({
     columns,
     data: list.rows,
     getRowId: (row) => row.id,

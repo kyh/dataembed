@@ -29,7 +29,7 @@ export default definePluginServer(manifest, {
       },
       icon: "globe",
       input: findRecordsActionInput,
-      requires: ["insert"],
+      requires: ["create"],
       target: "object",
       title: "Find records",
     },

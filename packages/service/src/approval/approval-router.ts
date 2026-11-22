@@ -14,7 +14,7 @@ export const approvalRouter = {
     approveApproval(context.workspace, input),
   ),
   get: inWorkspace.get.handler(({ context, input }) =>
-    getApproval(context.workspace, input.approval),
+    getApproval(context.workspace, input.approvalId),
   ),
   list: inWorkspace.list.handler(({ context, input }) =>
     listApprovals(context.workspace, input.status),
@@ -23,6 +23,6 @@ export const approvalRouter = {
     countPendingApprovals(context.workspace),
   ),
   reject: inWorkspace.reject.handler(({ context, input }) =>
-    rejectApproval(context.workspace, input.approval),
+    rejectApproval(context.workspace, input.approvalId),
   ),
 };

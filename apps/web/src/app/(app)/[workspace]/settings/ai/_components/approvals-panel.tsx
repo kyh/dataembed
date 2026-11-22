@@ -93,9 +93,13 @@ export const ApprovalsPanel = () => {
           <ApprovalCard
             approval={approval}
             responding={responding.get(approval.id) ?? null}
-            onAllowOnce={() => approve.mutate({ always: false, approval: approval.id, workspace })}
-            onAlwaysAllow={() => approve.mutate({ always: true, approval: approval.id, workspace })}
-            onDeny={() => reject.mutate({ approval: approval.id, workspace })}
+            onAllowOnce={() =>
+              approve.mutate({ always: false, approvalId: approval.id, workspace })
+            }
+            onAlwaysAllow={() =>
+              approve.mutate({ always: true, approvalId: approval.id, workspace })
+            }
+            onDeny={() => reject.mutate({ approvalId: approval.id, workspace })}
           />
         </li>
       ))}

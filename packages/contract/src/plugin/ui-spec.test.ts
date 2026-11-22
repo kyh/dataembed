@@ -305,17 +305,17 @@ describe("resolveInput", () => {
 });
 
 describe("valueAt", () => {
-  const answer = { rows: [{ id: "42" }], total: { count: 3, exact: true } };
+  const answer = { records: [{ id: "42" }], total: { count: 3, exact: true } };
 
   test("follows object keys and array indices", () => {
     assert.equal(valueAt(answer, "total.count"), 3);
-    assert.equal(valueAt(answer, "rows.0.id"), "42");
+    assert.equal(valueAt(answer, "records.0.id"), "42");
     assert.deepEqual(valueAt(answer), answer);
   });
 
   test("is undefined where nothing is, own keys only", () => {
-    assert.equal(valueAt(answer, "rows.1.id"), undefined);
-    assert.equal(valueAt(answer, "rows.first"), undefined);
+    assert.equal(valueAt(answer, "records.1.id"), undefined);
+    assert.equal(valueAt(answer, "records.first"), undefined);
     assert.equal(valueAt(answer, "total.count.value"), undefined);
     assert.equal(valueAt(answer, "constructor"), undefined);
     assert.equal(valueAt(answer, "total.toString"), undefined);

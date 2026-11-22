@@ -10,7 +10,7 @@ export const RECORD_ACTIVITY_KINDS = [
   "record_created",
   "record_updated",
   "record_deleted",
-  "comment",
+  "note_added",
 ] as const;
 
 const recordActivityKindSchema = z.enum(RECORD_ACTIVITY_KINDS);
@@ -72,7 +72,7 @@ const recordActivityBodySchema = z.discriminatedUnion("kind", [
     { changes: z.array(clearedChangeSchema), kind: z.literal("record_updated") },
   ),
   z.object({ kind: z.literal("record_deleted") }),
-  z.object({ kind: z.literal("comment"), message: z.string() }),
+  z.object({ kind: z.literal("note_added"), message: z.string() }),
 ]);
 
 const viewSnapshotSchema = z.object({
@@ -307,7 +307,7 @@ export const undoActivityInput = z.object({
 
 export const activityIdsSchema = z.array(z.string());
 
-export const commentInput = z.object({
+export const addNoteInput = z.object({
   message: z.string().trim().min(1).max(10_000),
   object: objectRefSchema,
   recordId: recordIdSchema,

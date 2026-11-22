@@ -232,7 +232,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
 
   const held = readStateOf(
     useQuery({
-      ...orpc.approvals.get.queryOptions({ input: { approval: approvalId, workspace: slug } }),
+      ...orpc.approvals.get.queryOptions({ input: { approvalId, workspace: slug } }),
       refetchInterval: (query) => heldRefetchMs(query.state.data?.approval),
     }),
   );
@@ -274,7 +274,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
     const answering = responding !== null;
 
     const decide = (always: boolean) =>
-      approve.mutate({ always, approval: approval.id, workspace: slug });
+      approve.mutate({ always, approvalId: approval.id, workspace: slug });
 
     const description = [
       approval.affectedRecords === null ? null : `${approval.affectedRecords}.`,
@@ -308,7 +308,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
             size="sm"
             disabled={answering}
             loading={responding === "deny"}
-            onClick={() => reject.mutate({ approval: approval.id, workspace: slug })}
+            onClick={() => reject.mutate({ approvalId: approval.id, workspace: slug })}
           >
             Deny
           </Button>
@@ -351,7 +351,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
             size="sm"
             disabled={responding !== null}
             loading={responding === "deny"}
-            onClick={() => reject.mutate({ approval: approval.id, workspace: slug })}
+            onClick={() => reject.mutate({ approvalId: approval.id, workspace: slug })}
           >
             Deny
           </Button>

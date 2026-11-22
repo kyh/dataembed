@@ -90,7 +90,7 @@ const JobRow = ({ job, onDismiss }: { job: Job; onDismiss: () => void }) => {
             variant="ghost"
             size="xs"
             loading={cancel.isPending}
-            onClick={() => cancel.mutate({ job: job.id, workspace })}
+            onClick={() => cancel.mutate({ jobId: job.id, workspace })}
           >
             Cancel
           </Button>

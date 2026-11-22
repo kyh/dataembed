@@ -43,7 +43,7 @@ import type { Field } from "@repo/contract/field/field-schema";
 import type { View, ViewConfig } from "@repo/contract/view/view-schema";
 import { TABLE_VIEW_TYPE } from "@repo/contract/view/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
+import type { BundledPluginSummary } from "@repo/contract/plugin/plugin-schema";
 import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
@@ -70,7 +70,7 @@ interface ViewSwitcherProps {
   onRenamingChange: (viewId: string | null) => void;
   onSelect: (viewId: string) => void;
   /** Empty until read: no view type is offered until then, nor one whose plugin is off. */
-  plugins: readonly BundledPluginInfo[];
+  plugins: readonly BundledPluginSummary[];
   /** Held above the view that remounts, so a new view opens with its name ready to type. */
   renamingId: string | null;
   views: readonly View[];

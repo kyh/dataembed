@@ -253,8 +253,8 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
     orpc.dataSources.testConnection.mutationOptions({ ...inForm, onSuccess: tested }),
   );
 
-  const create = useMutation(
-    orpc.dataSources.create.mutationOptions({ ...inForm, onSettled: savedAs(true) }),
+  const connect = useMutation(
+    orpc.dataSources.connect.mutationOptions({ ...inForm, onSettled: savedAs(true) }),
   );
 
   const update = useMutation(
@@ -266,7 +266,7 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
   );
 
   const testing = test.isPending || testConnection.isPending;
-  const busy = testing || create.isPending || update.isPending || updateConnection.isPending;
+  const busy = testing || connect.isPending || update.isPending || updateConnection.isPending;
 
   const run = (plan: Exclude<SavePlan | TestPlan, { kind: "invalid" }>) => {
     if (plan.kind === "needsPassword") {
@@ -288,8 +288,8 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
         break;
       }
 
-      case "create": {
-        create.mutate({ ...plan.input, workspace: slug });
+      case "connect": {
+        connect.mutate({ ...plan.input, workspace: slug });
         break;
       }
 

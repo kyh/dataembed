@@ -206,7 +206,7 @@ starts).
 ## Activity and undo
 
 An entry is a kind and its payload (`@repo/contract/activity/activity-schema.ts`): record
-created, updated, deleted, comment; `layer_updated`; view created, updated, deleted;
+created, updated, deleted, `note_added`; `layer_updated`; view created, updated, deleted;
 `schema_changed`; `records_imported`; `plugin_deleted`; `field_updated`, `object_updated`
 (each setting that changed, before and after, `layer/config-changes.ts`). Config writes log in
 their own transaction, record writes after commit. A Just-me change is shown only to its person.
@@ -450,7 +450,7 @@ release. Paths here are in `apps/desktop/src-tauri`.
 ## The sample
 
 A sample server is a Postgres the deployment runs (`SAMPLE_DATABASE_URL`, local for now; unset,
-there is none). `dataSources.createSample` (admin) builds the workspace's schema and login role
+there is none). `dataSources.connectSample` (admin) builds the workspace's schema and login role
 there, both `sample_<hash>`, from crm-starter's Sales SQL (20 companies, 40 people, 30 deals), with
 a password derived from the workspace id so racing builds agree (`sample/sample-database.ts`,
 `sample/sample-sql.ts`). It is then an ordinary `schema_write` source with `sample_built_at` set,

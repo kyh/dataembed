@@ -112,7 +112,7 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry) =
       return body;
     }
 
-    case "comment": {
+    case "note_added": {
       const body: JsonObject = { message: entry.message };
 
       return body;

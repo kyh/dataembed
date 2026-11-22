@@ -7,7 +7,7 @@ import { promote, withMine } from "@repo/contract/layer/layers";
 import type {
   StoredPanel,
   WorkspacePluginDiagnostic,
-  WorkspacePluginInfo,
+  WorkspacePluginSummary,
   WorkspacePluginReset,
   WorkspacePluginVersion,
 } from "@repo/contract/plugin/workspace-plugin-schema";
@@ -41,7 +41,7 @@ const targetOf = (pluginId: string) => ({ kind: "plugin", pluginId }) satisfies 
 /** Each panel parsed alone, so one out of date drops alone. */
 interface StoredManifest {
   description: string;
-  icon: WorkspacePluginInfo["icon"];
+  icon: WorkspacePluginSummary["icon"];
   name: string;
   panels: StoredPanel[];
 }
@@ -163,7 +163,7 @@ const infoOf = ({ id, manifest, updatedAt, version }: ResolvedWorkspacePlugin) =
     })),
     updatedAt: updatedAt.toISOString(),
     version,
-  }) satisfies WorkspacePluginInfo;
+  }) satisfies WorkspacePluginSummary;
 
 export const listWorkspacePlugins = async (workspace: WorkspaceContext) => {
   const plugins = await resolveWorkspacePlugins(workspace);

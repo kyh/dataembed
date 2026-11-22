@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { ObjectCapability, WriteAccess } from "../object/object-schema";
+import type { RecordWrite, WriteAccess } from "../object/object-schema";
 import type { ActionPlace, OfferedAction } from "./action-offer";
 import { actionOfferProblem } from "./action-offer";
 
@@ -11,11 +11,11 @@ const REFUSED: WriteAccess = {
   reason: "not_permitted",
 };
 
-const allowing = (...writes: ObjectCapability[]) => {
-  const answer = (write: ObjectCapability) =>
+const allowing = (...writes: RecordWrite[]) => {
+  const answer = (write: RecordWrite) =>
     (writes.includes(write) ? { allowed: true } : REFUSED) satisfies WriteAccess;
 
-  return { delete: answer("delete"), insert: answer("insert"), update: answer("update") };
+  return { create: answer("create"), delete: answer("delete"), update: answer("update") };
 };
 
 const action = (patch: Partial<OfferedAction> = {}) =>
@@ -30,7 +30,7 @@ const field = (label: string, update = true) => ({ label, writable: { update } }
 
 const people = (patch: Partial<ActionPlace> = {}) =>
   ({
-    object: { labelPlural: "People", writeAccess: allowing("delete", "insert", "update") },
+    object: { labelPlural: "People", writeAccess: allowing("create", "delete", "update") },
     ...patch,
   }) satisfies ActionPlace;
 
@@ -45,7 +45,7 @@ describe("actionOfferProblem", () => {
   test("each capability it requires must be allowed, refused in the words a write is", () => {
     const readOnly = people({ object: { labelPlural: "People", writeAccess: allowing() } });
     assert.equal(
-      actionOfferProblem(action({ requires: ["insert"] }), readOnly),
+      actionOfferProblem(action({ requires: ["create"] }), readOnly),
       `Records of People can't be created. ${REFUSED.message}`,
     );
     assert.match(
@@ -53,13 +53,13 @@ describe("actionOfferProblem", () => {
       /^Records of People can't be deleted\./u,
     );
 
-    const insertOnly = people({
-      object: { labelPlural: "People", writeAccess: allowing("insert") },
+    const createOnly = people({
+      object: { labelPlural: "People", writeAccess: allowing("create") },
     });
 
-    assert.equal(actionOfferProblem(action({ requires: ["insert"] }), insertOnly), null);
+    assert.equal(actionOfferProblem(action({ requires: ["create"] }), createOnly), null);
     assert.match(
-      actionOfferProblem(action({ requires: ["insert", "update"] }), insertOnly) ?? "",
+      actionOfferProblem(action({ requires: ["create", "update"] }), createOnly) ?? "",
       /^Records of People can't be edited\./u,
     );
     assert.equal(actionOfferProblem(action(), readOnly), null, "requiring nothing");

@@ -9,7 +9,7 @@ import { findRef } from "@repo/contract/field/field-ref";
 import type { Field } from "@repo/contract/field/field-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
 import type { JsonValue } from "@repo/contract/value/value-schema";
-import { isText, jsonValueSchema } from "@repo/contract/value/value-schema";
+import { isText } from "@repo/contract/value/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { DataRef, UiNode, UiNodeOf } from "@repo/contract/plugin/ui-spec";
 import { valueAt } from "@repo/contract/plugin/ui-spec";
@@ -17,6 +17,8 @@ import {
   aggregateRecordsInput,
   aggregateResultSchema,
 } from "@repo/contract/record/aggregate-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
+import { crmRecordSchema } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { objectHref, recordHref } from "@repo/contract/workspace/workspace-paths";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
@@ -215,14 +217,12 @@ const useBoundObject = (key: string, binding: BindingState) => {
     : read;
 };
 
-const recordPageSchema = z.object({
-  rows: z.array(z.object({ id: z.string(), values: z.record(z.string(), jsonValueSchema) })),
-});
+const recordPageSchema = z.object({ records: z.array(crmRecordSchema) });
 
 interface BoundRecords {
   fields: readonly Field[];
   object: CrmObject;
-  rows: z.infer<typeof recordPageSchema>["rows"];
+  rows: readonly CrmRecord[];
 }
 
 const useBoundRecords = (key: string) => {
@@ -237,7 +237,7 @@ const useBoundRecords = (key: string) => {
     const page = recordPageSchema.safeParse(answer);
 
     return page.success
-      ? { data: { fields, object: crmObject, rows: page.data.rows }, kind: "ready" }
+      ? { data: { fields, object: crmObject, rows: page.data.records }, kind: "ready" }
       : unreadable(`${key} isn't a page of records`);
   }) satisfies ReadState<BoundRecords>;
 };

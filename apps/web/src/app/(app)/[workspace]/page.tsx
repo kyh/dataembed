@@ -23,7 +23,10 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]">, "params">) => {
     prefetchLayoutSettled({ surface: "home", workspace }),
   ]);
 
-  if (summary.dataSourceCount === 0 && mayCall(["dataSources", "create"], summary.workspace.role)) {
+  if (
+    summary.dataSourceCount === 0 &&
+    mayCall(["dataSources", "connect"], summary.workspace.role)
+  ) {
     redirect(settingsHref(workspace, "data-sources"));
   }
 

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import { jsonValueSchema } from "@repo/contract/value/value-schema";
-import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import type { DescribedAction } from "@repo/contract/workspace/describe-schema";
 import { db } from "@repo/db/drizzle-client";
 import { and, eq } from "@repo/db";
@@ -98,7 +98,7 @@ const testKit = definePluginServer(manifest, {
       execute: async ({ ctx, target: { object } }) => {
         const page = await ctx.records.list({ limit: 1, object: object.id });
 
-        return { data: page.rows[0]?.id ?? null, kind: "result" };
+        return { data: page.records[0]?.id ?? null, kind: "result" };
       },
       icon: "eye",
       input: z.object({}),
@@ -178,7 +178,7 @@ const capabilityKit = definePluginServer(capabilityManifest, {
       },
       icon: "sparkles",
       input: z.object({}),
-      requires: ["insert"],
+      requires: ["create"],
       target: "object",
       title: "Add records",
     },
@@ -191,7 +191,7 @@ const capabilityOptions = {
 
 describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
-  let companies: ObjectWithSchema;
+  let companies: ObjectDetail;
 
   const update = (settings: Record<string, string | number | boolean | null>) =>
     updatePluginSettings(fixture.workspace, { pluginId: "test-kit", settings }, options);
@@ -427,7 +427,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
 
   test("reads through the record service with the caller's scope", async () => {
     const {
-      rows: [first],
+      records: [first],
     } = await listRecords(fixture.workspace, { limit: 1, object: "companies" });
 
     const result = await runPluginAction(

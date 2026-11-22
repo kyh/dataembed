@@ -26,7 +26,7 @@ import type {
 } from "@repo/contract/activity/activity-schema";
 import {
   ACTIVITY_VALUES_KEPT_DAYS,
-  commentInput,
+  addNoteInput,
   RECORD_ACTIVITY_KINDS,
 } from "@repo/contract/activity/activity-schema";
 import type { Field } from "@repo/contract/field/field-schema";
@@ -41,7 +41,7 @@ import type { ShownProvenance } from "./provenance";
 import { provenanceShown } from "./provenance";
 
 const KIND_ICONS: Record<RecordActivityKind, LucideIcon> = {
-  comment: MessageSquareIcon,
+  note_added: MessageSquareIcon,
   record_created: PlusIcon,
   record_deleted: Trash2Icon,
   record_updated: PencilIcon,
@@ -161,7 +161,7 @@ const summaryOf = (entry: ActivityEntry, object: CrmObject) => {
       return `deleted this ${noun}`;
     }
 
-    case "comment": {
+    case "note_added": {
       return "left a note";
     }
 
@@ -244,7 +244,7 @@ const EntryItem = ({
           <TimeAgo value={entry.createdAt} className="text-xs text-muted-foreground" />
           <ActivityUndo entry={entry} className="h-auto px-1" />
         </p>
-        {entry.kind === "comment" ? (
+        {entry.kind === "note_added" ? (
           <p className="mt-1.5 rounded-md border bg-muted/40 px-3 py-2 text-sm whitespace-pre-wrap">
             {entry.message}
           </p>
@@ -257,20 +257,20 @@ const EntryItem = ({
   );
 };
 
-const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string }) => {
+const NoteForm = ({ object, recordId }: { object: CrmObject; recordId: string }) => {
   const { orpc, slug } = useHost();
-  const comment = useMutation(orpc.activity.comment.mutationOptions());
+  const addNote = useMutation(orpc.activity.addNote.mutationOptions());
   const postHint = useHotkeyLabel("Mod+Enter");
 
   const form = useAppForm({
     defaultValues: { message: "" },
     onSubmit: ({ formApi, value }) => {
-      comment.mutate(
+      addNote.mutate(
         { message: value.message.trim(), object: object.id, recordId, workspace: slug },
         { onSuccess: () => formApi.reset() },
       );
     },
-    validators: { onSubmit: commentInput.pick({ message: true }) },
+    validators: { onSubmit: addNoteInput.pick({ message: true }) },
   });
 
   return (
@@ -279,7 +279,7 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
       onSubmit={(event) => {
         event.preventDefault();
 
-        if (!comment.isPending) {
+        if (!addNote.isPending) {
           void form.handleSubmit();
         }
       }}
@@ -300,7 +300,7 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
         <span className="px-1 text-xs text-muted-foreground">{postHint} to post</span>
         <form.Subscribe selector={(state) => state.values.message.trim() !== ""}>
           {(written) => (
-            <Button type="submit" size="sm" disabled={!written} loading={comment.isPending}>
+            <Button type="submit" size="sm" disabled={!written} loading={addNote.isPending}>
               Post note
             </Button>
           )}
@@ -409,7 +409,7 @@ export const ActivityPanel = ({ context }: PanelProps<"record.aside" | "record.t
 
   return (
     <div className="flex flex-col gap-4">
-      <CommentBox object={object} recordId={recordId} />
+      <NoteForm object={object} recordId={recordId} />
       <Timeline fieldsById={fieldsById} object={object} recordId={recordId} />
     </div>
   );

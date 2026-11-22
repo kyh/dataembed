@@ -41,7 +41,7 @@ export const UI_SPEC_FIXTURE = {
         columns: 3,
         type: "grid",
       },
-      { text: { $data: "openDeals", path: "rows.0.id" }, type: "badge", variant: "secondary" },
+      { text: { $data: "openDeals", path: "records.0.id" }, type: "badge", variant: "secondary" },
       { data: "openDeals", empty: "No open deals", type: "recordList" },
       { columns: ["name", "amount"], data: "openDeals", type: "recordTable" },
       {

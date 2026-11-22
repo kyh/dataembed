@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
-import { createDataSource } from "../data-source/data-sources";
+import { connectDataSource } from "../data-source/data-sources";
 import { syncRecorded } from "../data-source/table-sync";
 import { customerConnection, customerDatabaseUrl } from "./customer-database";
 import type { TestWorkspace } from "./workspace.fixture";
@@ -86,7 +86,7 @@ export const createConnectedFixture = async (
       await connectSalesSample(created.workspaceId);
     }
 
-    const { dataSource } = await createDataSource(created.workspace, {
+    const { dataSource } = await connectDataSource(created.workspace, {
       ...customerConnection(schema, via),
       name: `Fixture ${schema}`,
     });

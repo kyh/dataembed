@@ -83,7 +83,7 @@ const followTurn = async (thread: FollowedThread) => {
   const turn: ThreadEvent[] = [];
 
   const events = await api(thread.person).threads.events(
-    { thread: thread.id, workspace: thread.workspace },
+    { threadId: thread.id, workspace: thread.workspace },
     {
       context: { retry: Number.POSITIVE_INFINITY },
       lastEventId: thread.cursor,
@@ -154,7 +154,7 @@ try {
   const renamed = `${named} renamed`;
   await api(owner).threads.sendMessage({
     message: `Rename this workspace to "${renamed}".`,
-    thread: thread.id,
+    threadId: thread.id,
     workspace,
   });
   const asked = await followTurn(followed);
@@ -170,7 +170,7 @@ try {
   step("Approve it as the owner: the rename runs");
 
   const { approval } = await api(owner).approvals.approve({
-    approval: pending.approvalId,
+    approvalId: pending.approvalId,
     workspace,
   });
 

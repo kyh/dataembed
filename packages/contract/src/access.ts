@@ -103,7 +103,7 @@ export type Namespace =
   | "waitlist"
   | "workspaces";
 
-export type ReadTarget = Namespace | `${Namespace}.${string}`;
+export type InvalidationTarget = Namespace | `${Namespace}.${string}`;
 
 /**
  * Clients read a write's `invalidates` again once it settles, failed or not: a refusal says their
@@ -113,7 +113,7 @@ export type ReadTarget = Namespace | `${Namespace}.${string}`;
 type AccessKind =
   | { kind: "read" }
   | {
-      invalidates: readonly [ReadTarget, ...ReadTarget[]];
+      invalidates: readonly [InvalidationTarget, ...InvalidationTarget[]];
       irreversible?: true;
       kind: "write";
       leavesWorkspace?: true;

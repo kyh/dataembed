@@ -2,14 +2,14 @@ import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import { canChangeSchema, canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import type {
   CrmObject,
-  ObjectCapability,
+  RecordWrite,
   WriteAccess,
   WriteRefusal,
 } from "@repo/contract/object/object-schema";
 import {
   isKeyColumn,
   keylessMessage,
-  objectCapabilitySchema,
+  recordWriteSchema,
   refusedWriteMessage,
 } from "@repo/contract/object/object-schema";
 
@@ -19,7 +19,7 @@ import type { DataSourceRow } from "../data-source/data-source-dto";
 import type { ObjectRow } from "./object-dto";
 import { badRequest, forbidden, tableChanged } from "../errors";
 
-export type WriteMode = "create" | "update";
+export type WriteMode = Exclude<RecordWrite, "delete">;
 
 type ObjectTable = Pick<ObjectRow, "labelPlural" | "sourceSchema" | "sourceTable">;
 
@@ -58,10 +58,10 @@ const relationRefusal = (kind: ObjectRow["relationKind"]) => {
 };
 
 const GRANT_VERBS = {
+  create: "add",
   delete: "delete",
-  insert: "add",
   update: "edit",
-} as const satisfies Record<ObjectCapability, string>;
+} as const satisfies Record<RecordWrite, string>;
 
 const orList = (words: readonly string[]) => {
   const last = words.at(-1) ?? "";
@@ -72,7 +72,7 @@ const orList = (words: readonly string[]) => {
 const refuseAll = (refusal: WriteRefusal) => {
   const refused: WriteAccess = { allowed: false, ...refusal };
 
-  return { delete: refused, insert: refused, update: refused };
+  return { create: refused, delete: refused, update: refused };
 };
 
 /** Whether the object's rows take each write, and why not; recomputed on every projection. */
@@ -98,13 +98,13 @@ export const writeAccessOf = (object: ObjectFacts, source: Pick<DataSourceRow, "
     });
   }
 
-  const granted: Record<ObjectCapability, boolean> = {
+  const granted: Record<RecordWrite, boolean> = {
+    create: object.insertGranted,
     delete: object.deleteGranted,
-    insert: object.insertGranted,
     update: object.updateGranted,
   };
 
-  const refused = objectCapabilitySchema.options.filter((write) => !granted[write]);
+  const refused = recordWriteSchema.options.filter((write) => !granted[write]);
   const view = object.relationKind === "view" ? " (or the view isn't updatable)" : "";
 
   const notPermitted: WriteRefusal = {
@@ -112,7 +112,7 @@ export const writeAccessOf = (object: ObjectFacts, source: Pick<DataSourceRow, "
     reason: "not_permitted",
   };
 
-  if (refused.length === objectCapabilitySchema.options.length) {
+  if (refused.length === recordWriteSchema.options.length) {
     return refuseAll(notPermitted);
   }
 
@@ -120,12 +120,12 @@ export const writeAccessOf = (object: ObjectFacts, source: Pick<DataSourceRow, "
     return refuseAll({ message: keylessMessage(object), reason: "no_key" });
   }
 
-  const answer = (write: ObjectCapability) =>
+  const answer = (write: RecordWrite) =>
     (granted[write]
       ? { allowed: true }
       : { allowed: false, ...notPermitted }) satisfies WriteAccess;
 
-  return { delete: answer("delete"), insert: answer("insert"), update: answer("update") };
+  return { create: answer("create"), delete: answer("delete"), update: answer("update") };
 };
 
 const isTable = (object: Pick<ObjectRow, "relationKind">) =>
@@ -161,7 +161,7 @@ export const takesColumnsOf = (
 
 export const assertCan = (
   object: Pick<CrmObject, "labelPlural" | "writeAccess">,
-  write: ObjectCapability,
+  write: RecordWrite,
 ) => {
   const access = object.writeAccess[write];
 
@@ -211,17 +211,12 @@ export const valueWriteRefusal = (
   return null;
 };
 
-const OBJECT_WRITE = {
-  create: "insert",
-  update: "update",
-} as const satisfies Record<WriteMode, ObjectCapability>;
-
 type ObjectWrites = Pick<CrmObject, "keyColumns" | "writeAccess">;
 
 const isWritable = (row: FieldRow, object: ObjectWrites, mode: WriteMode) =>
   hasLiveColumn(row) &&
   valueWriteRefusal(row, object, mode) === null &&
-  object.writeAccess[OBJECT_WRITE[mode]].allowed;
+  object.writeAccess[mode].allowed;
 
 export const capabilitiesOf = (row: FieldRow, object: ObjectWrites) => {
   const filterable = hasLiveColumn(row);

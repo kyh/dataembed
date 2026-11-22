@@ -39,7 +39,7 @@ export const useAggregate = (query: AggregateRecordsQuery) => {
     ),
   );
 
-  const schema = readStateOf(
+  const detail = readStateOf(
     useQuery(
       orpc.objects.get.queryOptions({
         input: input ? { object: input.object, workspace } : skipToken,
@@ -51,7 +51,7 @@ export const useAggregate = (query: AggregateRecordsQuery) => {
     return unreadable(z.prettifyError(parsed.error));
   }
 
-  return joinReads(result, schema, (answer, { fields }) => ({
+  return joinReads(result, detail, (answer, { fields }) => ({
     data: { fields, input: parsed.data, result: answer },
     kind: "ready",
   })) satisfies Aggregate;

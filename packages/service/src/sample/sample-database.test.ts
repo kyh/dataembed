@@ -10,8 +10,8 @@ import { objects } from "@repo/db/drizzle-schema";
 import postgres from "postgres";
 
 import {
-  createSample,
-  deleteDataSource,
+  connectSample,
+  disconnectDataSource,
   getDataSource,
   listDataSources,
   listSourceTables,
@@ -126,11 +126,11 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
 
   after(closeTestPools);
 
-  test("createSample gives a workspace its own Sales sample, with its presets, once", async () => {
+  test("connectSample gives a workspace its own Sales sample, with its presets, once", async () => {
     const owner = await createTestWorkspace();
 
     try {
-      const { dataSource } = await createSample(owner.workspace);
+      const { dataSource } = await connectSample(owner.workspace);
       assert.equal(dataSource.health.state, "ok", JSON.stringify(dataSource.health));
       assert.deepEqual(
         [dataSource.name, dataSource.accessMode, dataSource.schemas],
@@ -140,7 +140,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       await assertPresets(owner.workspace);
       const { objects: listedObjects } = await listObjects(owner.workspace);
       assert.deepEqual(
-        listedObjects.map((object) => object.approxRows),
+        listedObjects.map((object) => object.approxRecords),
         [20, 40, 30],
         "home's cards have a row estimate to show",
       );
@@ -161,7 +161,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
         [sampleName(owner.workspaceId), ["companies", "deals", "people"]],
         "the SQL console names its tables unqualified, as its role reads them",
       );
-      const again = await createSample(owner.workspace);
+      const again = await connectSample(owner.workspace);
       assert.equal(again.dataSource.id, dataSource.id);
       const listed = await listDataSources(owner.workspace);
       assert.deepEqual(listed.sample, { available: true });
@@ -180,7 +180,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
     const owner = await createTestWorkspace();
 
     try {
-      const { dataSource } = await createSample(owner.workspace);
+      const { dataSource } = await connectSample(owner.workspace);
       await db.delete(objects).where(eq(objects.dataSourceId, dataSource.id));
       await Promise.all([
         syncDataSourceRef(owner.workspace, dataSource.id),
@@ -227,7 +227,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
     const admin = loginAs(server.admin.username, server.admin.password);
 
     try {
-      const { dataSource } = await createSample(owner.workspace);
+      const { dataSource } = await connectSample(owner.workspace);
       const refused = hasCode("BAD_REQUEST", /managed by dataembed/u);
       await assert.rejects(
         updateDataSource(owner.workspace, { dataSource: dataSource.id, name: "Mine" }),
@@ -249,7 +249,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
         }),
         refused,
       );
-      await deleteDataSource(owner.workspace, dataSource.id);
+      await disconnectDataSource(owner.workspace, dataSource.id);
       await until(() => dropped(admin, name), "the sample's schema and role are dropped");
     } finally {
       await admin.end({ timeout: 1 });
@@ -262,7 +262,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
     const admin = loginAs(server.admin.username, server.admin.password);
 
     try {
-      await createSample(owner.workspace);
+      await connectSample(owner.workspace);
       await deleteWorkspace(owner.workspace, "Sampled's workspace");
       await until(
         () => dropped(admin, sampleName(owner.workspaceId)),
@@ -279,7 +279,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
     const admin = loginAs(server.admin.username, server.admin.password);
 
     try {
-      await createSample(owner.workspace);
+      await connectSample(owner.workspace);
       await owner.remove();
       assert.equal(await dropped(admin, sampleName(owner.workspaceId)), true);
     } finally {
@@ -288,7 +288,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
     }
   });
 
-  test("two racing createSample calls leave one sample that deleting drops, though both built it", async () => {
+  test("two racing connectSample calls leave one sample that deleting drops, though both built it", async () => {
     const owner = await createTestWorkspace();
     const name = sampleName(owner.workspaceId);
     const admin = loginAs(server.admin.username, server.admin.password);
@@ -305,9 +305,9 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
           return locks?.n === count;
         };
 
-        const first = createSample(owner.workspace);
+        const first = connectSample(owner.workspace);
         await until(waiting(1), "the first build waits for the sample's lock");
-        const second = createSample(owner.workspace);
+        const second = connectSample(owner.workspace);
         await until(waiting(2), "the second build, which found no sample, waits too");
 
         return { first, second };
@@ -315,7 +315,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
 
       const [first, second] = await Promise.all([raced.first, raced.second]);
       assert.equal(first.dataSource.id, second.dataSource.id);
-      await deleteDataSource(owner.workspace, first.dataSource.id);
+      await disconnectDataSource(owner.workspace, first.dataSource.id);
       await until(() => dropped(admin, name), "the rebuilt sample's schema and role are dropped");
     } finally {
       await holder.end({ timeout: 1 });

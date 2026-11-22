@@ -1,10 +1,10 @@
 import type { WorkspaceInput } from "@repo/contract/base";
 import type { Field } from "@repo/contract/field/field-schema";
-import type { JsonObject, RecordRow } from "@repo/contract/value/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { fieldErrorData } from "@repo/contract/error-data";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
 import { importRecordsInput, importRefusedData } from "@repo/contract/record/import-schema";
-import type { ListRecordsInput } from "@repo/contract/record/record-schema";
+import type { CrmRecord, ListRecordsInput } from "@repo/contract/record/record-schema";
 import {
   createRecordsInput,
   getRecordInput,
@@ -27,7 +27,7 @@ import { agentLimit, answerWithIndex, presenter } from "./presenter";
 
 const MAX_WRITE_ENTRIES = 100;
 
-const writtenRecords = (index: ObjectIndex, records: readonly RecordRow[], view: PresentView) => {
+const writtenRecords = (index: ObjectIndex, records: readonly CrmRecord[], view: PresentView) => {
   const [only] = records;
 
   if (only && records.length === 1) {
@@ -78,7 +78,7 @@ const presentRecordList = async (
   return {
     nextCursor: page.nextCursor,
     object: index.object.slug,
-    records: page.rows.map((row) =>
+    records: page.records.map((row) =>
       compactRecord(index, row, {
         fields: shown,
         links: view,
@@ -118,7 +118,7 @@ const presentRelated = async (
   return {
     related: related.map((group) => ({
       object: group.object.slug,
-      records: group.rows.map((row) => ({
+      records: group.records.map((row) => ({
         id: row.id,
         label: recordLabel(group.object.labelFieldId, row),
         url: recordUrl(view, group.object, row.id),
@@ -243,7 +243,7 @@ const presentWrite = async (
   { context, view }: PresenterCall,
   write: (
     context: ORPCContext,
-  ) => Promise<{ activityIds: readonly string[]; records: readonly RecordRow[] }>,
+  ) => Promise<{ activityIds: readonly string[]; records: readonly CrmRecord[] }>,
 ) => {
   const {
     index,

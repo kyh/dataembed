@@ -36,7 +36,7 @@ const createList = () => {
         answer.resolve({
           nextCursor: next ?? null,
           referenceLabels: {},
-          rows: [{ id: pageParam ?? "first", values: {} }],
+          records: [{ id: pageParam ?? "first", values: {} }],
           total: pageParam === undefined ? { count: 3, kind: "exact" } : null,
         }),
     });

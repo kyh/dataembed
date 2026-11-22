@@ -1,12 +1,12 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import type { ReadTarget } from "../access";
+import type { InvalidationTarget } from "../access";
 import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
 import { SCHEMA_READS } from "../object/object-contract";
 import {
-  createDataSourceInput,
+  connectDataSourceInput,
   dataSourceRefInput,
   dataSourceSchema,
   dataSourceSyncSchema,
@@ -22,10 +22,10 @@ const SOURCE_READS = [
   ...SCHEMA_READS,
   "actions.list",
   "workspaces.get",
-] as const satisfies readonly ReadTarget[];
+] as const satisfies readonly InvalidationTarget[];
 
 export const dataSourceContract = {
-  create: workspaceBase
+  connect: workspaceBase
     .meta(
       openapi({
         description:
@@ -41,10 +41,10 @@ export const dataSourceContract = {
         scope: "admin",
       }),
     )
-    .input(createDataSourceInput)
+    .input(connectDataSourceInput)
     .output(z.object({ dataSource: dataSourceSchema })),
 
-  createSample: workspaceBase
+  connectSample: workspaceBase
     .meta(
       openapi({
         description:
@@ -61,7 +61,7 @@ export const dataSourceContract = {
     )
     .output(z.object({ dataSource: dataSourceSchema })),
 
-  delete: workspaceBase
+  disconnect: workspaceBase
     .meta(
       openapi({
         description:
@@ -201,7 +201,7 @@ export const dataSourceContract = {
       openapi({
         description:
           "Points a connected data source at another host, database or user, or changes its TLS or access mode (read_only: no row changes; read_write: rows; schema_write: rows and schema), and renames it or changes its schemas in the same save if given. The password is always required, even for the access mode alone; the connection is tested before anything is saved. The sample database can't be changed.",
-        summary: "Change a data source's connection",
+        summary: "Update a data source's connection",
       }),
       access({
         callers: "agents",

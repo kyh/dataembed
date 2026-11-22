@@ -189,7 +189,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     const sent = await sendThreadMessage(runtime, fixture.workspace, {
       context: PAGE,
       message: "And in Paris?",
-      thread: row.id,
+      threadId: row.id,
     });
 
     assert.deepEqual(await personMessageIds(row.id), [row.messageId, sent.messageId]);
@@ -208,7 +208,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
     const second = await sendThreadMessage(runtime, fixture.workspace, {
       message: "Second",
-      thread: row.id,
+      threadId: row.id,
     });
 
     assert.equal(second.thread.id, row.id);
@@ -252,7 +252,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
     assert.equal(
       await codeOf(
-        sendThreadMessage(runtime, fixture.workspace, { message: "Second", thread: row.id }),
+        sendThreadMessage(runtime, fixture.workspace, { message: "Second", threadId: row.id }),
       ),
       "NOT_FOUND",
     );
@@ -269,7 +269,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
         .where(eq(agentSessions.id, row.id));
 
     await weekOld("running");
-    await sendThreadMessage(runtime, fixture.workspace, { message: "Second", thread: row.id });
+    await sendThreadMessage(runtime, fixture.workspace, { message: "Second", threadId: row.id });
     const steered = await agentSessionRow(row.id);
     assert.equal(steered?.eveSessionNumber, 1, "a running turn takes the message");
 
@@ -277,7 +277,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
     const third = await sendThreadMessage(runtime, fixture.workspace, {
       message: "Third",
-      thread: row.id,
+      threadId: row.id,
     });
 
     assert.match(third.messageId, /^2:/u);
@@ -297,7 +297,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
     const racing = await Promise.all(
       ["Second", "Third"].map((message) =>
-        sendThreadMessage(runtime, fixture.workspace, { message, thread: row.id }),
+        sendThreadMessage(runtime, fixture.workspace, { message, threadId: row.id }),
       ),
     );
 
@@ -336,7 +336,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
     assert.equal(compactions(), 1);
     refusal = "The model is overloaded.";
-    await sendThreadMessage(runtime, fixture.workspace, { message: "Again", thread: row.id });
+    await sendThreadMessage(runtime, fixture.workspace, { message: "Again", threadId: row.id });
     await afterResponse();
     assert.equal(compactions(), 1, "only the window's refusal compacts");
     const rested = await agentSessionRow(row.id);
@@ -366,7 +366,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       .set({ costCents: THREAD_BUDGET_CENTS })
       .where(eq(agentSessions.id, row.id));
     await assert.rejects(
-      sendThreadMessage(runtime, fixture.workspace, { message: "More?", thread: row.id }),
+      sendThreadMessage(runtime, fixture.workspace, { message: "More?", threadId: row.id }),
       hasCode("CONFLICT", THREAD_OUT_OF_BUDGET),
     );
     assert.equal(fake.session(row.eveSessionId).sent.length, 1);
@@ -391,7 +391,10 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       const off = hasCode("PRECONDITION_FAILED", /The Copilot plugin \(copilot\) is turned off/u);
       await assert.rejects(startThread(runtime, fixture.workspace, { message: "Hi" }), off);
       await assert.rejects(
-        sendThreadMessage(runtime, fixture.workspace, { message: "Still there?", thread: row.id }),
+        sendThreadMessage(runtime, fixture.workspace, {
+          message: "Still there?",
+          threadId: row.id,
+        }),
         off,
       );
       assert.equal(fake.session(row.eveSessionId).sent.length, 1, "nothing reached the agent");
@@ -428,7 +431,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     assert.ok(!othersList.some((thread) => thread.id === row.id));
     assert.equal(await codeOf(getThread(other, row.id)), "NOT_FOUND");
     assert.equal(
-      await codeOf(sendThreadMessage(runtime, other, { message: "Hi", thread: row.id })),
+      await codeOf(sendThreadMessage(runtime, other, { message: "Hi", threadId: row.id })),
       "NOT_FOUND",
     );
     assert.equal(await codeOf(interruptThread(runtime, other, row.id)), "NOT_FOUND");

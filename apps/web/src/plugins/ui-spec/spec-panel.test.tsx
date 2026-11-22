@@ -7,7 +7,7 @@ import { renderToString } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { jsonValueSchema } from "@repo/contract/value/value-schema";
-import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { accessAt } from "@repo/contract";
 import type { SpecContext, UiSpec } from "@repo/contract/plugin/ui-spec";
 import { resolveInput, uiSpecSchema, validateUiSpec } from "@repo/contract/plugin/ui-spec";
@@ -31,7 +31,7 @@ const WORKSPACE = "workspace";
 const COMPANY: SpecContext = { object: "companies", recordId: "7" };
 const FIXTURE = uiSpecSchema.parse(UI_SPEC_FIXTURE);
 
-const DEALS: ObjectWithSchema = {
+const DEALS: ObjectDetail = {
   fields: [
     makeField({ id: "field-name", label: "Name", objectId: "object-deals", slug: "name" }),
     makeField({ id: "field-amount", label: "Amount", objectId: "object-deals", slug: "amount" }),
@@ -48,7 +48,7 @@ const DEALS: ObjectWithSchema = {
 const OPEN_DEALS: RecordPage = {
   nextCursor: null,
   referenceLabels: {},
-  rows: [
+  records: [
     { id: "42", values: { "field-amount": 12_000, "field-name": "Acme renewal" } },
     { id: "43", values: { "field-amount": 3000, "field-name": "Globex pilot" } },
   ],
@@ -236,7 +236,7 @@ describe("a spec panel", () => {
       root: {
         children: [
           { label: "Lost", type: "stat", value: { $data: "openDeals", path: "nope" } },
-          { text: { $data: "openDeals", path: "rows" }, type: "text" },
+          { text: { $data: "openDeals", path: "records" }, type: "text" },
         ],
         type: "stack",
       },
@@ -244,7 +244,7 @@ describe("a spec panel", () => {
 
     const html = render(pointed, COMPANY, { deals: OPEN_DEALS });
     assert.ok(html.includes(`tabular-nums">${NO_VALUE}</span>`));
-    assert.ok(html.includes("openDeals.rows is a list: point path at one value"));
+    assert.ok(html.includes("openDeals.records is a list: point path at one value"));
   });
 
   test("a stored records binding that names no object says what the agent was told", () => {

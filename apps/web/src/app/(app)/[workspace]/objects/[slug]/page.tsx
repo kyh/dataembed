@@ -22,12 +22,12 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]/objects/[slug]">, 
   await requireMember(workspace, objectHref(workspace, slug));
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
 
-  const schema = await fetchRead(
+  const detail = await fetchRead(
     orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
   );
 
-  if (schema.kind === "unavailable") {
-    return <FailureState failure={schema.failure} back={backHome(workspace)} withHeader />;
+  if (detail.kind === "unavailable") {
+    return <FailureState failure={detail.failure} back={backHome(workspace)} withHeader />;
   }
 
   return (

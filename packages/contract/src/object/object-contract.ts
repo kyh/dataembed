@@ -1,15 +1,15 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import type { ReadTarget } from "../access";
+import type { InvalidationTarget } from "../access";
 import { access, AGENT_READ } from "../access";
 import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
 import {
   crmObjectSchema,
-  listedObjectSchema,
+  objectSummarySchema,
   objectRefInput,
-  objectWithSchemaSchema,
+  objectDetailSchema,
   reorderObjectsInput,
   setObjectKeyInput,
   updateObjectInput,
@@ -20,7 +20,7 @@ export const SCHEMA_READS = [
   "objects",
   "records",
   "layouts",
-] as const satisfies readonly ReadTarget[];
+] as const satisfies readonly InvalidationTarget[];
 
 export const objectContract = {
   get: workspaceBase
@@ -33,7 +33,7 @@ export const objectContract = {
       access(AGENT_READ),
     )
     .input(objectRefInput)
-    .output(objectWithSchemaSchema),
+    .output(objectDetailSchema),
 
   list: workspaceBase
     .meta(
@@ -44,7 +44,7 @@ export const objectContract = {
       }),
       access(AGENT_READ),
     )
-    .output(z.object({ objects: z.array(listedObjectSchema), syncing: z.boolean() })),
+    .output(z.object({ objects: z.array(objectSummarySchema), syncing: z.boolean() })),
 
   reorder: workspaceBase
     .meta(

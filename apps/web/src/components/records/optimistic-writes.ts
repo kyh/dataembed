@@ -3,9 +3,9 @@ import { useMutationState } from "@tanstack/react-query";
 import type { DataTag, InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
 import { z } from "zod";
 
-import type { JsonValue, RecordRow } from "@repo/contract/value/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { recordValuesInput } from "@repo/contract/value/value-schema";
-import type { RecordPage, ReferenceLabels } from "@repo/contract/record/record-schema";
+import type { CrmRecord, RecordPage, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { orpc } from "@/orpc/client";
 
 type Values = Readonly<Record<string, JsonValue>>;
@@ -14,16 +14,16 @@ type Values = Readonly<Record<string, JsonValue>>;
 export type PendingValues = ReadonlyMap<string, Values>;
 
 /** How a read holds records: every row it shows, rewritten by `map`. */
-export type RowsIn<TData> = (data: TData, map: (row: RecordRow) => RecordRow) => TData;
+export type RowsIn<TData> = (data: TData, map: (row: CrmRecord) => CrmRecord) => TData;
 
 /** `records.list`, a page at a time: the grid's rows. */
 export const listRows: RowsIn<InfiniteData<RecordPage, string | undefined>> = (data, map) => ({
   ...data,
-  pages: data.pages.map((page) => ({ ...page, rows: page.rows.map(map) })),
+  pages: data.pages.map((page) => ({ ...page, records: page.records.map(map) })),
 });
 
 /** `records.get`: the one record a record page or a peek shows. */
-export const recordRow: RowsIn<{ record: RecordRow; referenceLabels: ReferenceLabels }> = (
+export const recordRow: RowsIn<{ record: CrmRecord; referenceLabels: ReferenceLabels }> = (
   data,
   map,
 ) => ({ ...data, record: map(data.record) });
@@ -75,7 +75,7 @@ export const usePendingValues = ({ object, workspace }: SaveScope) => {
 };
 
 /** The row as a person sees it: its read's values, under what pending saves show on it. */
-export const withPendingValues = (row: RecordRow, pending: PendingValues) => {
+export const withPendingValues = (row: CrmRecord, pending: PendingValues) => {
   const shown = pending.get(row.id);
 
   return shown === undefined ? row : { ...row, values: { ...row.values, ...shown } };
@@ -91,7 +91,7 @@ export const storeRecords = <TData, TError>(
   queryClient: QueryClient,
   queryKey: DataTag<QueryKey, TData, TError>,
   rowsIn: RowsIn<TData>,
-  records: readonly RecordRow[],
+  records: readonly CrmRecord[],
 ) => {
   const byId = new Map(records.map((record) => [record.id, record] as const));
   queryClient.setQueryData<TData>(queryKey, (data) =>

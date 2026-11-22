@@ -2,11 +2,11 @@ import type { ComponentType } from "react";
 import type { z } from "zod";
 
 import type { Field } from "@repo/contract/field/field-schema";
-import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/value/value-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
-import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
 
 import type { ComponentBinding } from "./base";
 
@@ -24,7 +24,7 @@ export type FieldSaveResult =
 export interface RecordSlotContext {
   fields: readonly Field[];
   object: CrmObject;
-  record: RecordRow;
+  record: CrmRecord;
   recordId: string;
   referenceLabels: ReferenceLabels;
   /**

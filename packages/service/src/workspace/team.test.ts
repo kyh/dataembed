@@ -26,7 +26,7 @@ import {
   testKeyWorkspace,
 } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "./workspace-context";
-import { createDataSource } from "../data-source/data-sources";
+import { connectDataSource } from "../data-source/data-sources";
 import { listRecords } from "../record/records";
 import type { Team } from "./team-rules";
 import { actionsOn, credentialRefusals } from "./team-rules";
@@ -346,10 +346,10 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
 
     const session = fakeSession({ name: "Ozzie Outsider", userId: other.userId });
     const client = routerClientFor({ kind: "user", session });
-    const details = await client.invitations.get({ id });
+    const details = await client.invitations.get({ invitationId: id });
     assert.deepEqual([details.forYou, details.workspaceName], [true, "Olive Owner's workspace"]);
     const anonymous = routerClientFor({ kind: "anonymous" });
-    await assert.rejects(anonymous.invitations.get({ id }), hasCode("UNAUTHORIZED"));
+    await assert.rejects(anonymous.invitations.get({ invitationId: id }), hasCode("UNAUTHORIZED"));
   });
 });
 
@@ -393,14 +393,14 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
 
     try {
       const connected = customerConnection(schema);
-      await createDataSource(doomed.workspace, {
+      await connectDataSource(doomed.workspace, {
         ...connected,
         accessMode: "read_only",
         connection: { ...connected.connection, password: "release-pass", username: role },
         name: "Read-only",
       });
       const page = await listRecords(doomed.workspace, { object: "things" });
-      assert.equal(page.rows.length, 1);
+      assert.equal(page.records.length, 1);
       assert.ok((await sessionsOf(role)) > 0, "the source's pool is open");
 
       assert.deepEqual(await deleteWorkspace(doomed.workspace, "Doomed's workspace"), {
@@ -417,7 +417,7 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
 
     try {
       const connected = customerConnection(schema);
-      await createDataSource(doomed.workspace, {
+      await connectDataSource(doomed.workspace, {
         ...connected,
         accessMode: "read_only",
         connection: { ...connected.connection, password: "release-pass", username: role },

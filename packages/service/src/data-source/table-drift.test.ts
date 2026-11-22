@@ -26,7 +26,7 @@ import { aggregateRecords } from "../record/record-aggregate";
 import { importRecords } from "../record/record-import";
 import {
   canonicalRecordIds,
-  commentOnRecord,
+  addRecordNote,
   createRecords,
   deleteRecords,
   getRecord,
@@ -99,7 +99,7 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
     const missing = await getObject(fixture.owner.workspace, "invoices");
     assert.equal(missing.object.missing, true);
     assert.equal(
-      missing.object.writeAccess.insert.allowed ? null : missing.object.writeAccess.insert.reason,
+      missing.object.writeAccess.create.allowed ? null : missing.object.writeAccess.create.reason,
       "table_missing",
     );
     await assert.rejects(
@@ -326,7 +326,7 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
       ["delete", () => deleteRecords(workspace, { object, recordIds: ["1"] })],
       ["import (dry run)", () => importing(true)],
       ["import", () => importing(false)],
-      ["comment", () => commentOnRecord(workspace, { message: "Hi", object, recordId: "1" })],
+      ["note", () => addRecordNote(workspace, { message: "Hi", object, recordId: "1" })],
       ["canonical ids", () => canonicalRecordIds(workspace, object, ["1"])],
     ];
 
@@ -415,7 +415,7 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
 
     const page = await listRecords(workspace, { object });
     assert.deepEqual(
-      page.rows.map((row) => [row.id, fieldId in row.values]),
+      page.records.map((row) => [row.id, fieldId in row.values]),
       [["1", false]],
     );
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.leads ADD COLUMN score int`);

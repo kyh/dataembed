@@ -5,7 +5,8 @@ import type { ComponentType } from "react";
 import type { CellContext } from "@tanstack/react-table";
 
 import type { Field } from "@repo/contract/field/field-schema";
-import type { JsonValue, RecordRow } from "@repo/contract/value/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { CANCEL } from "@repo/datagrid/lib/data-grid-edit";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type { FieldCellProps } from "@repo/plugin-sdk/contributions/field-type-app";
@@ -24,7 +25,7 @@ export const GridFieldCell = ({
 }: {
   field: Field;
   Cell: ComponentType<FieldCellProps>;
-  cell: CellContext<DataGridFeatures, RecordRow>;
+  cell: CellContext<DataGridFeatures, CrmRecord>;
 }) => {
   const { fieldContext } = useRecordsGrid();
   const { cell, row } = context;

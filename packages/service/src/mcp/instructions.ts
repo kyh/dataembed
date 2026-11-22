@@ -12,7 +12,7 @@ import { hasScope, missingScopeHint } from "../workspace/procedure-access";
 
 export const TOOL_GUIDE = [
   "# Dataembed's tools",
-  "dataembed is a CRM over Postgres: each table of a connected database is an object, its rows records. A workspace without one can take the sample database (data_sources_create_sample): companies, people and deals in a schema of its own, safe to change.",
+  "dataembed is a CRM over Postgres: each table of a connected database is an object, its rows records. A workspace without one can take the sample database (data_sources_connect_sample): companies, people and deals in a schema of its own, safe to change.",
   "Start with workspaces_describe: the objects with their fields (slug, type, select options, the object a reference points at), views, data sources, the plugin actions you can run and each field's filter operators. Name objects and fields by its slugs.",
   'Records: records_search turns a label into a record id; records_list pages through an object with a precise filter, not through everything; records_get reads one whole. A list\'s total says its kind: exact, estimate (say "about") or at_least (say "at least"). Lists, activity and write results shorten long values and name each in truncated: never write a shortened value back. Search before creating a record that may already exist, and where a tool takes a list, send one call, not many.',
   "Numbers: records_aggregate counts, sums and averages records, overall or per group (deals by stage, by month), with records_list's filters. sql_query runs one read-only statement (SELECT, WITH…) against a data source, for joins and what a filter can't say: each object is a table of it, its fields columns.",

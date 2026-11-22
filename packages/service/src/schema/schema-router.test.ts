@@ -8,7 +8,7 @@ import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import { refusalReasonOf } from "@repo/contract/error-data";
 import type {
   newColumnSchema,
-  schemaChangeInput,
+  changeSchemaInput,
 } from "@repo/contract/schema/schema-change-schema";
 import { ORPCError } from "@orpc/server";
 import { eq } from "@repo/db";
@@ -39,7 +39,7 @@ const FIXTURE = (S: string) => `
   INSERT INTO ${S}.deals VALUES (1, 'First');
 `;
 
-type Change = z.input<typeof schemaChangeInput>;
+type Change = z.input<typeof changeSchemaInput>;
 
 type Column = z.input<typeof newColumnSchema>;
 

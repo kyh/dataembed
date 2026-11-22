@@ -5,9 +5,9 @@ import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
 import { jsonObjectSchema } from "../value/value-schema";
 import {
-  bundledPluginInfoSchema,
+  bundledPluginSummarySchema,
   pluginDetailSchema,
-  pluginInfoSchema,
+  pluginSummarySchema,
   pluginRefInput,
   setPluginEnabledInput,
   updatePluginSettingsInput,
@@ -21,7 +21,7 @@ import {
 
 const WORKSPACE_PLUGIN_READS = ["plugins", "layouts", "activity"] as const;
 
-const changedPlugin = z.object({ plugin: bundledPluginInfoSchema });
+const changedPlugin = z.object({ plugin: bundledPluginSummarySchema });
 
 export const pluginContract = {
   create: workspaceBase
@@ -82,7 +82,7 @@ export const pluginContract = {
       }),
       access(AGENT_READ),
     )
-    .output(z.object({ plugins: z.array(pluginInfoSchema) })),
+    .output(z.object({ plugins: z.array(pluginSummarySchema) })),
 
   manifestSchema: workspaceBase
     .meta(
@@ -156,7 +156,7 @@ export const pluginContract = {
       openapi({
         description:
           "Replaces a workspace plugin's whole manifest (plugins_get's plugin without origin, version, updatedAt and diagnostics) for the person only: over everyone's version, theirs shows instead (mine_over_everyone) until plugins_reset. Checked as plugins_create checks it.",
-        summary: "Change a workspace plugin",
+        summary: "Update a workspace plugin",
       }),
       access({
         callers: "agents",

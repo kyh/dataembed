@@ -11,8 +11,8 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 
-import type { JsonValue, RecordRow } from "@repo/contract/value/value-schema";
-import type { RecordPage } from "@repo/contract/record/record-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
 import { orpc } from "@/orpc/client";
 
 import {
@@ -49,9 +49,9 @@ const recordOptions = (recordId: string) =>
     input: { object: OBJECT, recordId, workspace: WORKSPACE },
   });
 
-const pagesOf = (pages: RecordRow[][]) => ({
+const pagesOf = (pages: CrmRecord[][]) => ({
   pageParams: pages.map((_rows, index) => (index === 0 ? undefined : String(index))),
-  pages: pages.map((rows) => ({ nextCursor: null, referenceLabels: {}, rows, total: null })),
+  pages: pages.map((records) => ({ nextCursor: null, records, referenceLabels: {}, total: null })),
 });
 
 const ada = row("1", { email: "ada@old.example", name: "Ada" });
@@ -71,7 +71,7 @@ interface Save {
 
 const renamed = (name: string) => [{ recordId: "1", values: { name } }];
 
-const open = async (t: TestContext, pages: RecordRow[][], records: RecordRow[] = []) => {
+const open = async (t: TestContext, pages: CrmRecord[][], records: CrmRecord[] = []) => {
   const queryClient = new QueryClient();
   queryClient.setQueryData(gridKey, pagesOf(pages));
 
@@ -79,14 +79,16 @@ const open = async (t: TestContext, pages: RecordRow[][], records: RecordRow[] =
     queryClient.setQueryData(recordOptions(record.id).queryKey, { record, referenceLabels: {} });
   }
 
-  const grids: (RecordRow[][] | undefined)[] = [];
-  const pagesShown: (RecordRow | undefined)[] = [];
+  const grids: (CrmRecord[][] | undefined)[] = [];
+  const pagesShown: (CrmRecord | undefined)[] = [];
 
   const Grid = () => {
     const { data } = useInfiniteQuery(listOptions(""));
     const pending = usePendingValues({ object: OBJECT, workspace: WORKSPACE });
     grids.push(
-      data?.pages.map((listed) => listed.rows.map((loaded) => withPendingValues(loaded, pending))),
+      data?.pages.map((listed) =>
+        listed.records.map((loaded) => withPendingValues(loaded, pending)),
+      ),
     );
 
     return null;
@@ -134,7 +136,7 @@ const open = async (t: TestContext, pages: RecordRow[][], records: RecordRow[] =
 
     return {
       refused: () => answered(() => answer.reject(new Error("refused"))),
-      stored: (stored: RecordRow[]) =>
+      stored: (stored: CrmRecord[]) =>
         answered(() => {
           storeRecords(queryClient, gridKey, listRows, stored);
           answer.resolve(null);

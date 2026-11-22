@@ -123,7 +123,7 @@ describe("describeToolCall", () => {
 
       if (fields.length === 0) {
         assert.ok(
-          ["data_sources_create_sample", "workspaces_leave"].includes(tool.name),
+          ["data_sources_connect_sample", "workspaces_leave"].includes(tool.name),
           tool.name,
         );
         continue;

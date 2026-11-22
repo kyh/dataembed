@@ -34,7 +34,7 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
     )
     .slice(0, DETAIL_COLUMNS);
 
-  const titleOf = (values: RelatedRecords["rows"][number]["values"]) =>
+  const titleOf = (values: RelatedRecords["records"][number]["values"]) =>
     recordTitle(object, fields, values, host.fields.format);
 
   return (
@@ -45,7 +45,7 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
         <span className="truncate text-xs text-muted-foreground">
           via {group.field.label} · {countLabel(group.total)}
         </span>
-        {group.total.kind !== "exact" || group.total.count > group.rows.length ? (
+        {group.total.kind !== "exact" || group.total.count > group.records.length ? (
           <Link
             href={objectHref(host.slug, object.slug)}
             className="ms-auto shrink-0 text-xs text-muted-foreground hover:text-foreground hover:underline"
@@ -70,7 +70,7 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
             </tr>
           </thead>
           <tbody className="divide-y">
-            {group.rows.map((row) => (
+            {group.records.map((row) => (
               <tr key={row.id} className="hover:bg-muted/30">
                 <td className="max-w-56 truncate px-3 py-1.5 font-medium">
                   <RecordLink object={object} recordId={row.id} className="hover:underline">

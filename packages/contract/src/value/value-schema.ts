@@ -50,14 +50,6 @@ export const provenanceSchema = z.object({
 
 export type Provenance = z.infer<typeof provenanceSchema>;
 
-/** `id` is the primary key's canonical text: a JSON array for a composite key. */
-export const recordRowSchema = z.object({
-  id: z.string(),
-  values: z.record(z.string(), jsonValueSchema),
-});
-
-export type RecordRow = z.infer<typeof recordRowSchema>;
-
 export const recordValuesInput = z
   .record(fieldRefSchema, jsonValueSchema)
   .refine((values) => Object.keys(values).length <= 500, "At most 500 values at once")

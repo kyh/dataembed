@@ -80,8 +80,8 @@ describe("the relay", { skip: dbSuiteSkip }, () => {
     return thread.id;
   };
 
-  const say = (thread: string, message: string) =>
-    sendThreadMessage(runtime, fixture.workspace, { message, thread });
+  const say = (threadId: string, message: string) =>
+    sendThreadMessage(runtime, fixture.workspace, { message, threadId });
 
   before(async () => {
     fixture = await createTestWorkspace("Rhea");
@@ -222,7 +222,7 @@ describe("following a thread", { skip: dbSuiteSkip }, () => {
 
   const asked = async (person: { headers: Headers } | null, thread = threadId) =>
     routerClientFor(await principalOf(person)).threads.events({
-      thread,
+      threadId: thread,
       workspace: ida.slug,
     });
 

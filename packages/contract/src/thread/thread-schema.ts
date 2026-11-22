@@ -21,7 +21,7 @@ export const startThreadInput = z.object({ context: pageContext, message: thread
 
 export type StartThreadInput = z.infer<typeof startThreadInput>;
 
-export const threadRefInput = z.object({ thread: z.uuid() });
+export const threadRefInput = z.object({ threadId: z.uuid() });
 
 export const sendThreadMessageInput = threadRefInput.extend({
   context: pageContext,

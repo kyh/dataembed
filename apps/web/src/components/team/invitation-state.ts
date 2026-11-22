@@ -1,5 +1,5 @@
 import type {
-  InvitationDetails,
+  InvitationDetail,
   InvitationStatus,
 } from "@repo/contract/invitation/invitation-schema";
 
@@ -13,7 +13,7 @@ export const invitationState = ({
   alreadyMember,
   forYou,
   status,
-}: Pick<InvitationDetails, "alreadyMember" | "forYou" | "status">) => {
+}: Pick<InvitationDetail, "alreadyMember" | "forYou" | "status">) => {
   if (alreadyMember) {
     return "already-member" satisfies InvitationState;
   }

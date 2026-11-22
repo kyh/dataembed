@@ -28,7 +28,7 @@ export const approvedRun = async (
   pending: Promise<object>,
 ) => {
   const { id } = await heldAs(pending);
-  const { approval } = await approver.approvals.approve({ approval: id, workspace });
+  const { approval } = await approver.approvals.approve({ approvalId: id, workspace });
 
   return approval;
 };
@@ -55,7 +55,7 @@ export const answerOnceApproved = async (
 ) => {
   const ran = await approvedRun(approver, workspace, pending);
   assert.equal(ran.run.state, "succeeded", ran.run.state === "failed" ? ran.run.error : "");
-  const { approval } = await asker.approvals.get({ approval: ran.id, workspace });
+  const { approval } = await asker.approvals.get({ approvalId: ran.id, workspace });
 
   return answerOf(approval);
 };

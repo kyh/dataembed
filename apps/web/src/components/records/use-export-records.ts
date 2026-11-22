@@ -44,7 +44,7 @@ const readRows = async ({ fields, onPage, query, signal, workspace }: ReadOption
       { signal },
     );
 
-    for (const row of page.rows) {
+    for (const row of page.records) {
       rows.push(fields.map((field) => row.values[field.id] ?? null));
     }
 

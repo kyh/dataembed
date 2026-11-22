@@ -41,7 +41,7 @@ import {
 import { undoLayerChange } from "../layer/layers";
 import { requireObjectRow } from "../object/metadata";
 import { undoObjectChange } from "../object/objects";
-import { commentOnRecord, revertRecordUpdates } from "../record/records";
+import { addRecordNote, revertRecordUpdates } from "../record/records";
 import { undoViewDelete, undoViewUpdate } from "../view/views";
 
 interface ListedRow {
@@ -311,7 +311,7 @@ const byKind = (body: ActivityBody) => {
       return refused("final", "A deleted record can't be brought back.");
     }
 
-    case "comment": {
+    case "note_added": {
       return refused("final", "A note isn't a change to undo.");
     }
 
@@ -536,14 +536,14 @@ export const listActivity = async (workspace: WorkspaceContext, input: ListActiv
   };
 };
 
-export const commentOn = async (
+export const addNote = async (
   workspace: WorkspaceContext,
   input: { message: string; object: string; recordId: string },
 ) => {
-  const [entry] = await toEntries(workspace, parsedRows([await commentOnRecord(workspace, input)]));
+  const [entry] = await toEntries(workspace, parsedRows([await addRecordNote(workspace, input)]));
 
   if (!entry) {
-    throw new Error("The comment's entry didn't parse.");
+    throw new Error("The note's entry didn't parse.");
   }
 
   return { entry };

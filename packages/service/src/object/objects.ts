@@ -2,7 +2,7 @@ import type { ConfigActivityBody, ObjectSnapshot } from "@repo/contract/activity
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type {
   KeyColumns,
-  ListedObject,
+  ObjectSummary,
   ReorderObjectsInput,
   SetObjectKeyInput,
   UpdateObjectInput,
@@ -75,7 +75,7 @@ export const listObjects = async (workspace: WorkspaceContext) => {
         return [];
       }
 
-      const listed: ListedObject = {
+      const listed: ObjectSummary = {
         ...toCrmObject(row, source),
         visibleFieldCount: visibleFields.get(row.id) ?? 0,
       };

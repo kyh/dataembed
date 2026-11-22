@@ -6,8 +6,8 @@ import type { Column } from "@tanstack/react-table";
 import { DropdownMenuItem } from "@repo/ui/components/dropdown-menu";
 import { Icon } from "@repo/ui/components/icon";
 
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { Field } from "@repo/contract/field/field-schema";
-import type { RecordRow } from "@repo/contract/value/value-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/action/action-schema";
@@ -40,7 +40,7 @@ export const useColumnMenu = ({
   onRunAction,
 }: ColumnMenuOptions) =>
   useCallback(
-    (column: Column<DataGridFeatures, RecordRow>) => {
+    (column: Column<DataGridFeatures, CrmRecord>) => {
       const field = fieldsById.get(column.id);
 
       if (!field) {

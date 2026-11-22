@@ -47,7 +47,7 @@ const dataRefSchema = z
       .max(200)
       .regex(/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/u, "Expected dot-separated keys")
       .optional()
-      .describe('Where in its answer, dot-separated: "total.count", "rows.0.id"'),
+      .describe('Where in its answer, dot-separated: "total.count", "records.0.id"'),
   })
   .describe(
     "A binding's answer, or the value at path in it: one text, number or yes/no, — where it holds none; a list or object there says to point path at one value",

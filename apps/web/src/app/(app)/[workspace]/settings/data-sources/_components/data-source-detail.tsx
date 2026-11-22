@@ -261,7 +261,7 @@ const SourceActions = ({ actions, offered, onDisconnected, source }: SourceActio
   const [dialog, setDialog] = useState<AlertHandle | null>(null);
 
   const disconnect = useMutation(
-    orpc.dataSources.delete.mutationOptions({
+    orpc.dataSources.disconnect.mutationOptions({
       onSuccess: () => {
         dialog?.close();
         onDisconnected();
@@ -318,7 +318,7 @@ const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () =
   const sample = dataSource.sample !== null;
 
   const offered: OfferedActions = {
-    disconnect: useMayCall(["dataSources", "delete"]),
+    disconnect: useMayCall(["dataSources", "disconnect"]),
     edit: useMayCall(["dataSources", "updateConnection"]) && !sample,
     sync: useMayCall(["dataSources", "sync"]),
     test: useMayCall(["dataSources", "test"]),

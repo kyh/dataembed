@@ -66,7 +66,7 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
     assert.equal(object.hidden, true);
     assert.equal(await hiddenNow("payroll"), true);
     const page = await listRecords(fixture.owner.workspace, { object: "payroll" });
-    assert.equal(page.rows.length, 0);
+    assert.equal(page.records.length, 0);
     const { object: payroll } = await getObject(fixture.owner.workspace, "payroll");
     assert.equal(payroll.hidden, true);
   });

@@ -11,7 +11,7 @@ export const objectLogName = (object: { id: string; labelPlural: string }) =>
 
 export interface WriteLogEntry {
   readonly id: string;
-  kind: "comment" | "create" | "delete" | "import" | "update";
+  kind: "create" | "delete" | "import" | "note" | "update";
   object: string;
 }
 

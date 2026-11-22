@@ -128,7 +128,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     });
 
   const read = (job: { id: string }, waitSeconds = 0) =>
-    getJob(fixture.workspace, { job: job.id, waitSeconds });
+    getJob(fixture.workspace, { jobId: job.id, waitSeconds });
 
   before(async () => {
     fixture = await createTestWorkspace("Jo");
@@ -213,7 +213,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     const job = await started();
 
     const offered = async (workspace: WorkspaceContext) => {
-      const seen = await getJob(workspace, { job: job.id, waitSeconds: 0 });
+      const seen = await getJob(workspace, { jobId: job.id, waitSeconds: 0 });
 
       return seen.status === "running" ? seen.canCancel : assert.fail(seen.status);
     };
@@ -227,7 +227,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     const job = await started();
     const admin = { userId: adminId, workspaceId: fixture.workspaceId };
     const adminWriteKey = testKeyWorkspace(admin, "write", "admin");
-    const seen = await getJob(adminWriteKey, { job: job.id, waitSeconds: 0 });
+    const seen = await getJob(adminWriteKey, { jobId: job.id, waitSeconds: 0 });
     assert.ok(seen.status === "running" && !seen.canCancel, seen.status);
     await assert.rejects(cancelJob(runtime, adminWriteKey, job.id), hasCode("FORBIDDEN"));
 
@@ -310,14 +310,14 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
   test("its progress counts the records its session created or changed; the list is by object", async () => {
     const job = await started();
 
-    const entry = (recordId: string, kind: "comment" | "record_updated") =>
+    const entry = (recordId: string, kind: "note_added" | "record_updated") =>
       ({
         actor: { id: fixture.userId, name: "AI fill", kind: "agent_session" },
         agentSessionId: job.id,
         kind,
         objectId: companies,
         payload:
-          kind === "comment"
+          kind === "note_added"
             ? { message: "Source: example.com" }
             : { changes: [{ after: "Fintech", fieldId: "industry", before: null }] },
         recordId,
@@ -331,8 +331,8 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
         entry("2", "record_updated"),
         entry("2", "record_updated"),
         entry("3", "record_updated"),
-        entry("3", "comment"),
-        entry("4", "comment"),
+        entry("3", "note_added"),
+        entry("4", "note_added"),
       ]);
     const seen = await read(job);
     assert.deepEqual(seen.progress, { done: 3, total: 40 });
@@ -504,7 +504,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
     try {
       await assert.rejects(
-        getJob(other.workspace, { job: job.id, waitSeconds: 0 }),
+        getJob(other.workspace, { jobId: job.id, waitSeconds: 0 }),
         hasCode("NOT_FOUND"),
       );
       await assert.rejects(cancelJob(runtime, other.workspace, job.id), hasCode("NOT_FOUND"));

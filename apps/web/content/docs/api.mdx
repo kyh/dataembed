@@ -34,7 +34,7 @@ curl -X POST https://<your-dataembed>/api/v1/objects/get \
   -d '{"workspace":"acme-k3x9q0","object":"companies"}'
 ```
 
-Its `object.writeAccess` says, for `insert`, `update` and `delete`, whether its records take that write, or why not ([reasons](./data-sources.mdx#what-happens-to-your-database)).
+Its `object.writeAccess` says, for `create`, `update` and `delete`, whether its records take that write, or why not ([reasons](./data-sources.mdx#what-happens-to-your-database)).
 
 List records with a filter (up to 200 a page; pass `nextCursor` back as `cursor`):
 
@@ -50,7 +50,7 @@ curl -X POST https://<your-dataembed>/api/v1/records/list \
       { "field": "domain", "operator": "isEmpty" }
     ] }
   }'
-# → { "rows": [{ "id": "…", "values": { "<field id>": … } }],
+# → { "records": [{ "id": "…", "values": { "<field id>": … } }],
 #     "referenceLabels": {…}, "nextCursor": "…", "total": { "count": 12, "kind": "exact" } }
 ```
 

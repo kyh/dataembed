@@ -22,20 +22,20 @@ export const RecordRoute = async ({
   await requireMember(workspace, recordHref(workspace, slug, recordId));
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
 
-  const [schema] = await Promise.all([
+  const [detail] = await Promise.all([
     fetchRead(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
     prefetchLayoutSettled({ object: slug, surface: "record", workspace }),
   ]);
 
   const withHeader = frame === "page";
 
-  if (schema.kind === "unavailable") {
+  if (detail.kind === "unavailable") {
     return (
-      <FailureState failure={schema.failure} back={backHome(workspace)} withHeader={withHeader} />
+      <FailureState failure={detail.failure} back={backHome(workspace)} withHeader={withHeader} />
     );
   }
 
-  const { object } = schema.data;
+  const { object } = detail.data;
 
   const record = await fetchRead(
     orpc.records.get.queryOptions({ input: { object: object.id, recordId, workspace } }),

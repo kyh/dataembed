@@ -5,7 +5,7 @@ import type { FilterGroup } from "@repo/contract/filter/filter-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { Job, JobKind } from "@repo/contract/job/job-schema";
-import type { CrmObject, ObjectCapability } from "@repo/contract/object/object-schema";
+import type { CrmObject, RecordWrite } from "@repo/contract/object/object-schema";
 import type { ActionTargetKind } from "@repo/contract/action/action-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 
@@ -105,7 +105,7 @@ interface ActionDefinition<
   icon: IconName;
   input: TInput;
   /** Checked before listing or `execute` (a `field` action's `update`: on its field too). */
-  requires?: readonly ObjectCapability[];
+  requires?: readonly RecordWrite[];
   target: K;
   title: string;
 }

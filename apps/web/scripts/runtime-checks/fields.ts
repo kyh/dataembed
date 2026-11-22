@@ -208,7 +208,7 @@ const fieldWorkspace = async (run: Run, name: string) => {
   };
 
   const rowsIn = async (object: string) => {
-    const { rows } = await client.records.list({ object, workspace: slug });
+    const { records: rows } = await client.records.list({ object, workspace: slug });
 
     return rows;
   };
@@ -504,7 +504,7 @@ export const connectedNumbers: Check = {
       run.atEnd.push(dropScratchDatabase);
     }
 
-    await client.dataSources.create({
+    await client.dataSources.connect({
       accessMode: "read_write",
       connection: scratchConnection(),
       name: "Measures",

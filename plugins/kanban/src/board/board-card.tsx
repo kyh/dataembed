@@ -13,8 +13,8 @@ import {
 } from "@repo/ui/components/dropdown-menu";
 import { KanbanItem, KanbanItemHandle } from "@repo/ui/components/kanban";
 
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { Field } from "@repo/contract/field/field-schema";
-import type { RecordRow } from "@repo/contract/value/value-schema";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { FieldValue, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
@@ -23,11 +23,11 @@ import type { BoardColumn } from "./columns";
 import { columnKeyOf } from "./columns";
 import type { BoardMoveFocus } from "./move-focus";
 
-const isEmpty = (value: RecordRow["values"][string] | undefined) =>
+const isEmpty = (value: CrmRecord["values"][string] | undefined) =>
   value === undefined || value === null || value === "";
 
 interface BoardCardProps {
-  card: RecordRow;
+  card: CrmRecord;
   columns: readonly BoardColumn[];
   context: FieldValueContext;
   current: BoardColumn;

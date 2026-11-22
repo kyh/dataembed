@@ -8,7 +8,9 @@ import { columnPhaseOf } from "./use-board-column";
 const pages = (count: number) =>
   ({
     pageParams: [undefined],
-    pages: [{ nextCursor: null, referenceLabels: {}, rows: [], total: { count, kind: "exact" } }],
+    pages: [
+      { nextCursor: null, referenceLabels: {}, records: [], total: { count, kind: "exact" } },
+    ],
   }) satisfies ColumnPages;
 
 const queryOf = (state: Partial<Pick<ColumnQuery, "data" | "error" | "hasNextPage">> = {}) => {

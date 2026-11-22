@@ -6,7 +6,7 @@ import { recordIdSchema } from "../record/record-ref";
 import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema";
 import { iconNameSchema } from "../icon";
 import { jobSchema } from "../job/job-schema";
-import { objectCapabilitySchema } from "../object/object-schema";
+import { recordWriteSchema } from "../object/object-schema";
 import { MAX_RECORDS_PER_WRITE } from "../record/record-schema";
 import { pluginIdSchema } from "../plugin/type-id";
 
@@ -47,7 +47,7 @@ export const pluginActionInfoSchema = z.object({
   input: jsonObjectSchema,
   pluginId: z.string(),
   /** Hidden on, and refused for, objects without them. */
-  requires: z.array(objectCapabilitySchema),
+  requires: z.array(recordWriteSchema),
   target: actionTargetKindSchema,
   title: z.string(),
 });

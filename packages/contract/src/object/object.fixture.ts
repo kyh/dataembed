@@ -3,7 +3,7 @@ import type { CrmObject } from "./object-schema";
 /** `object-1` (Companies), labelled by `makeField({ slug: "name" })`; override what the test needs. */
 export const makeObject = (overrides: Partial<CrmObject> = {}) =>
   ({
-    approxRows: null,
+    approxRecords: null,
     dataSourceId: "source-1",
     description: null,
     icon: "building",
@@ -20,8 +20,8 @@ export const makeObject = (overrides: Partial<CrmObject> = {}) =>
     sourceTable: "companies",
     takesColumns: true,
     writeAccess: {
+      create: { allowed: true },
       delete: { allowed: true },
-      insert: { allowed: true },
       update: { allowed: true },
     },
     ...overrides,

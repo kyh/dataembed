@@ -14,18 +14,18 @@ export const generateMetadata = async ({
 
   return titleFromRead(
     async () => {
-      const schema = await fetchQuery(
+      const detail = await fetchQuery(
         orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
       );
 
       const { record } = await fetchQuery(
-        orpc.records.get.queryOptions({ input: { object: schema.object.id, recordId, workspace } }),
+        orpc.records.get.queryOptions({ input: { object: detail.object.id, recordId, workspace } }),
       );
 
-      return { record, schema };
+      return { record, detail };
     },
-    ({ record, schema }) =>
-      recordTitle(schema.object, schema.fields, record.values, (_label, value) => valueText(value)),
+    ({ record, detail }) =>
+      recordTitle(detail.object, detail.fields, record.values, (_label, value) => valueText(value)),
     "Record",
   );
 };

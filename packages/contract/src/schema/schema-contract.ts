@@ -5,7 +5,7 @@ import { workspaceBase } from "../base";
 import { SCHEMA_READS } from "../object/object-contract";
 import {
   schemaChangeResultSchema,
-  schemaChangeInput,
+  changeSchemaInput,
   schemaPreviewSchema,
 } from "./schema-change-schema";
 
@@ -25,7 +25,7 @@ export const schemaContract = {
         scope: "admin",
       }),
     )
-    .input(schemaChangeInput)
+    .input(changeSchemaInput)
     .output(schemaChangeResultSchema),
 
   preview: workspaceBase
@@ -37,6 +37,6 @@ export const schemaContract = {
       }),
       access(AGENT_READ),
     )
-    .input(schemaChangeInput)
+    .input(changeSchemaInput)
     .output(schemaPreviewSchema),
 };

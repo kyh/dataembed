@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { ObjectCapability, WriteAccess } from "@repo/contract/object/object-schema";
-import type { BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
+import type { RecordWrite, WriteAccess } from "@repo/contract/object/object-schema";
+import type { BundledPluginSummary } from "@repo/contract/plugin/plugin-schema";
 import type { PluginActionInfo } from "@repo/contract/action/action-schema";
 
 import type { ObjectCapabilities, PluginNeedingSetup } from "./plugins-needing-setup";
@@ -29,7 +29,7 @@ const action = (
 const plugin = (
   id: string,
   actions: PluginActionInfo[],
-  overrides: Partial<BundledPluginInfo> = {},
+  overrides: Partial<BundledPluginSummary> = {},
 ) =>
   ({
     actions,
@@ -44,30 +44,30 @@ const plugin = (
     status: { byDefault: true, reason: NO_AI, state: "needs_configuration" },
     tier: "default",
     ...overrides,
-  }) satisfies BundledPluginInfo;
+  }) satisfies BundledPluginSummary;
 
-const allowing = (...writes: ObjectCapability[]) => {
-  const answer = (write: ObjectCapability) =>
+const allowing = (...writes: RecordWrite[]) => {
+  const answer = (write: RecordWrite) =>
     (writes.includes(write)
       ? { allowed: true }
       : { allowed: false, message: "Not granted.", reason: "not_permitted" }) satisfies WriteAccess;
 
   return {
     labelPlural: "Companies",
-    writeAccess: { delete: answer("delete"), insert: answer("insert"), update: answer("update") },
+    writeAccess: { create: answer("create"), delete: answer("delete"), update: answer("update") },
   } satisfies ObjectCapabilities;
 };
 
 const readOnly = allowing();
-const writable = allowing("delete", "insert", "update");
+const writable = allowing("create", "delete", "update");
 
 const ids = (plugins: PluginNeedingSetup[]) => plugins.map((entry) => entry.id);
 
 describe("pluginsNeedingSetup", () => {
   test("an object action counts where the object is offered it (actionOfferProblem)", () => {
-    const search = plugin("web-search", [action("web-search", "object", ["insert"])]);
+    const search = plugin("web-search", [action("web-search", "object", ["create"])]);
     assert.deepEqual(ids(pluginsNeedingSetup([search], readOnly)), []);
-    assert.deepEqual(pluginsNeedingSetup([search], allowing("insert")), [
+    assert.deepEqual(pluginsNeedingSetup([search], allowing("create")), [
       { icon: "search", id: "web-search", name: "web-search", reason: NO_AI },
     ]);
   });
@@ -88,7 +88,7 @@ describe("pluginsNeedingSetup", () => {
   });
 
   test("plugins that are ready or turned off don't need setup, reading their state", () => {
-    const actions = [action("web-search", "object", ["insert"])];
+    const actions = [action("web-search", "object", ["create"])];
     const ready = plugin("ready", actions, { status: { byDefault: true, state: "enabled" } });
     const off = plugin("off", actions, { status: { state: "disabled" } });
     assert.deepEqual(ids(pluginsNeedingSetup([ready, off], writable)), []);

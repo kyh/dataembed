@@ -5,7 +5,7 @@ import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
 import { TEAM_READS } from "../workspace/workspace-contract";
 import {
-  memberEmailInput,
+  memberRefInput,
   setMemberRoleInput,
   workspaceMemberSchema,
   workspaceMembersSchema,
@@ -40,7 +40,7 @@ export const memberContract = {
         scope: "admin",
       }),
     )
-    .input(memberEmailInput)
+    .input(memberRefInput)
     .output(z.object({ removed: z.literal(true) })),
 
   setRole: workspaceBase
@@ -48,7 +48,7 @@ export const memberContract = {
       openapi({
         description:
           "Gives a member, by email, another role: one members_list lists in their changeRole.",
-        summary: "Change a member's role",
+        summary: "Update a member's role",
       }),
       access({
         callers: "agents",

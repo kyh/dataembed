@@ -74,11 +74,11 @@ export const testConnectionInput = z.object({
 
 export type TestConnectionInput = z.infer<typeof testConnectionInput>;
 
-export const createDataSourceInput = testConnectionInput.extend({
+export const connectDataSourceInput = testConnectionInput.extend({
   name: z.string().trim().min(1, "Name is required").max(80),
 });
 
-export type CreateDataSourceInput = z.infer<typeof createDataSourceInput>;
+export type ConnectDataSourceInput = z.infer<typeof connectDataSourceInput>;
 
 export const updateDataSourceInput = z.object({
   dataSource: dataSourceRefSchema,

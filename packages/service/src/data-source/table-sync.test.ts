@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
@@ -19,8 +19,8 @@ import {
   createTestWorkspace,
 } from "../testing/workspace.fixture";
 import {
-  createDataSource,
-  deleteDataSource,
+  connectDataSource,
+  disconnectDataSource,
   listDataSources,
   syncDataSourceRef,
   updateConnection,
@@ -77,8 +77,8 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
   const customer = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
   let fixture: TestWorkspace;
   let dataSourceId = "";
-  let contacts: ObjectWithSchema;
-  let accounts: ObjectWithSchema;
+  let contacts: ObjectDetail;
+  let accounts: ObjectDetail;
 
   const connection = customerConnection(schema);
 
@@ -97,7 +97,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
 
   test("refuses a connection that doesn't work", async () => {
     await assert.rejects(
-      createDataSource(fixture.workspace, {
+      connectDataSource(fixture.workspace, {
         ...connection,
         connection: {
           ...connection.connection,
@@ -110,7 +110,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
   });
 
   test("connects with the password sealed and never returned", async () => {
-    const { dataSource } = await createDataSource(fixture.workspace, {
+    const { dataSource } = await connectDataSource(fixture.workspace, {
       ...connection,
       name: "CRM demo",
     });
@@ -203,7 +203,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     const auditLog = await getObject(fixture.workspace, "audit_log");
     assert.equal(auditLog.object.keyColumns, null);
     assert.equal(
-      auditLog.object.writeAccess.insert.allowed ? null : auditLog.object.writeAccess.insert.reason,
+      auditLog.object.writeAccess.create.allowed ? null : auditLog.object.writeAccess.create.reason,
       "no_key",
     );
   });
@@ -218,7 +218,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     });
 
     assert.deepEqual(
-      page.rows.map((row) => row.values[fullName]),
+      page.records.map((row) => row.values[fullName]),
       ["Dana Cruz", "Eli Moss", "Fay Lin"],
     );
     assert.deepEqual(page.referenceLabels[accounts.object.id], {
@@ -241,11 +241,11 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     });
 
     assert.deepEqual(
-      enterprise.rows.map((row) => row.id),
+      enterprise.records.map((row) => row.id),
       ["2"],
     );
 
-    const [dana] = page.rows;
+    const [dana] = page.records;
     assert.ok(dana);
     await updateRecords(fixture.workspace, {
       object: "contacts",
@@ -300,7 +300,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       "source_read_only",
     );
     const page = await listRecords(fixture.workspace, { limit: 1, object: "contacts" });
-    const [first] = page.rows;
+    const [first] = page.records;
     assert.ok(first);
     await assert.rejects(
       updateRecords(fixture.workspace, {
@@ -318,10 +318,10 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
 
   test("lists keyless tables without making their rows addressable", async () => {
     const page = await listRecords(fixture.workspace, { object: "audit_log" });
-    assert.equal(page.rows.length, 2);
-    assert.ok(page.rows.every((row) => row.id.startsWith("~")));
+    assert.equal(page.records.length, 2);
+    assert.ok(page.records.every((row) => row.id.startsWith("~")));
     await assert.rejects(
-      getRecord(fixture.workspace, { object: "audit_log", recordId: page.rows[0]?.id ?? "" }),
+      getRecord(fixture.workspace, { object: "audit_log", recordId: page.records[0]?.id ?? "" }),
       hasCode(
         "BAD_REQUEST",
         "Audit log has no key, so its records can be listed but not opened or changed until an owner or admin sets one.",
@@ -351,8 +351,8 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
         object: "audit_log",
       });
 
-      assert.deepEqual(second.rows[0]?.values, first.rows[0]?.values);
-      assert.notEqual(second.rows[0]?.id, first.rows[0]?.id);
+      assert.deepEqual(second.records[0]?.values, first.records[0]?.values);
+      assert.notEqual(second.records[0]?.id, first.records[0]?.id);
     } finally {
       await customer.unsafe(
         `DELETE FROM ${S}.audit_log WHERE ctid IN (SELECT ctid FROM ${S}.audit_log WHERE message = 'imported' LIMIT 1)`,
@@ -379,7 +379,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       ["message", "at"],
     );
     const page = await listRecords(fixture.workspace, { object: "audit_log" });
-    const [first] = page.rows;
+    const [first] = page.records;
     assert.ok(first);
     assert.equal(JSON.parse(first.id).length, 2);
 
@@ -408,7 +408,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       dataSource: dataSourceId,
     });
     const page = await listRecords(fixture.workspace, { object: "contacts" });
-    const [first] = page.rows;
+    const [first] = page.records;
     assert.ok(first);
 
     const {
@@ -434,7 +434,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     assert.equal(fieldOf(synced, "tags").missing, true);
     assert.equal(fieldOf(synced, "phone").type, "phone");
     const page = await listRecords(fixture.workspace, { object: "contacts" });
-    assert.equal(page.rows.length, 3);
+    assert.equal(page.records.length, 3);
     assert.deepEqual(
       await syncDataSourceRef(fixture.workspace, dataSourceId),
       { added: 0, missing: 0, tables: 0 },
@@ -625,7 +625,7 @@ ALTER TABLE ${S}.accounts ADD COLUMN level_code text REFERENCES ${S}.levels (cod
   });
 
   test("disconnecting removes the metadata, never the data", async () => {
-    await deleteDataSource(fixture.workspace, dataSourceId);
+    await disconnectDataSource(fixture.workspace, dataSourceId);
     const { objects } = await listObjects(fixture.workspace);
     assert.deepEqual(
       objects.map((object) => object.slug),

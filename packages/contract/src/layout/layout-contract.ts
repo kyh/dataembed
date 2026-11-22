@@ -47,7 +47,7 @@ export const layoutContract = {
       openapi({
         description:
           "Changes a page layout for the person you act for only, the default for a change they ask for: ops hide, show, move, configure or reset sections, named by id as layouts_get lists them (a reset puts back everyone's layout). Options name fields by slug.",
-        summary: "Change a page layout",
+        summary: "Update a page layout",
       }),
       access({
         callers: "agents",

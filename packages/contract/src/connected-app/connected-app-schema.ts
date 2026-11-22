@@ -11,12 +11,12 @@ const connectedAppSchema = z.object({
   appName: z.string(),
   createdAt: z.string(),
   id: z.string(),
-  isYours: z.boolean(),
   lastUsedAt: z.string().nullable(),
   personEmail: z.string(),
   personName: z.string(),
   scope: scopeSchema.nullable(),
   verifiedDomain: z.string().nullable(),
+  yours: z.boolean(),
 });
 
 export type ConnectedApp = z.infer<typeof connectedAppSchema>;

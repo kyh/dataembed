@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import { RELATION_KINDS } from "@repo/contract/data-source/data-source-schema";
-import type { CrmObject, ObjectCapability } from "@repo/contract/object/object-schema";
+import type { CrmObject, RecordWrite } from "@repo/contract/object/object-schema";
 import { crmObjectSchema, writeRefusalOf } from "@repo/contract/object/object-schema";
 
 import type { ConnectedFixture } from "../testing/connected-source";
@@ -84,7 +84,7 @@ const keyless: ObjectAccess = { keyColumns: null, writeAccess: accessOf({ keyCol
 
 const writes = (field: FieldRow, object: ObjectAccess) => capabilitiesOf(field, object).writable;
 
-const WRITES: readonly ObjectCapability[] = ["insert", "update", "delete"];
+const WRITES: readonly RecordWrite[] = ["create", "update", "delete"];
 const NO_GRANTS = { deleteGranted: false, insertGranted: false, updateGranted: false };
 
 const reasonsOf = (access: CrmObject["writeAccess"]) =>
@@ -101,10 +101,10 @@ const GRANT_SETS = [false, true].flatMap((deleteGranted) =>
 );
 
 const GRANTED = {
+  create: "insertGranted",
   delete: "deleteGranted",
-  insert: "insertGranted",
   update: "updateGranted",
-} as const satisfies Record<ObjectCapability, keyof ObjectFacts>;
+} as const satisfies Record<RecordWrite, keyof ObjectFacts>;
 
 const assertCoherent = (object: ObjectFacts, accessMode: AccessMode) => {
   const access = writeAccessOf(object, { accessMode });
@@ -260,11 +260,11 @@ const objectWith = (patch: Partial<ObjectFacts>, mode: AccessMode = "read_write"
 
 describe("assertCan", () => {
   test("an allowed write passes", () => {
-    assert.doesNotThrow(() => assertCan(objectWith({}), "insert"));
+    assert.doesNotThrow(() => assertCan(objectWith({}), "create"));
   });
 
   test("a gone table is table-changed, so the client reads its objects again", () => {
-    assert.throws(() => assertCan(objectWith({ missing: true }), "insert"), tableChanged());
+    assert.throws(() => assertCan(objectWith({ missing: true }), "create"), tableChanged());
   });
 
   test("a keyless object is a bad request; the other refusals are forbidden", () => {
@@ -286,7 +286,7 @@ describe("assertCan", () => {
 
   test("the refusal names the write and why", () => {
     assert.throws(
-      () => assertCan(objectWith({}, "read_only"), "insert"),
+      () => assertCan(objectWith({}, "read_only"), "create"),
       hasCode(
         "FORBIDDEN",
         "Records of Deals can't be created. Its data source is connected read-only: an admin allows writes in Settings → Data sources.",
@@ -352,7 +352,7 @@ describe("sortable and filterVariant", () => {
 
 describe("what agents are told", () => {
   const object: CrmObject = {
-    approxRows: null,
+    approxRecords: null,
     dataSourceId: "00000000-0000-4000-8000-000000000003",
     description: null,
     icon: "box",

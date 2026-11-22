@@ -67,11 +67,11 @@ const ChoiceCard = ({
 
 export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Button>, "size">) => {
   const workspace = useWorkspaceSlug();
-  const mayUse = useMayCall(["dataSources", "createSample"]);
+  const mayUse = useMayCall(["dataSources", "connectSample"]);
   const open = useOpenConnectedSource();
 
   const create = useMutation(
-    orpc.dataSources.createSample.mutationOptions({
+    orpc.dataSources.connectSample.mutationOptions({
       onSettled: (created) => (created ? open(created.dataSource) : undefined),
     }),
   );
@@ -96,7 +96,7 @@ export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Butto
 export const ConnectChoice = () => {
   const workspace = useWorkspaceSlug();
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
-  const mayConnect = useMayCall(["dataSources", "create"]);
+  const mayConnect = useMayCall(["dataSources", "connect"]);
   const open = useOpenConnectedSource();
   const [connecting, setConnecting] = useState(false);
   const form = appRegistry.connectionForm;

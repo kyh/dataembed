@@ -585,7 +585,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
     const waiting = z
       .object({ approval: z.object({ status: z.literal("pending") }).loose() })
-      .parse(await callJson(client, "approvals_get", { approval: approval.id }));
+      .parse(await callJson(client, "approvals_get", { approvalId: approval.id }));
 
     assert.equal("decide" in waiting.approval, false, "people decide, never a credential");
     const ran = await client.callTool({ arguments: {}, name: "workspaces_describe" });
@@ -602,7 +602,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
     await approveApproval(fixture.workspace, {
       always: false,
-      approval: approval.id,
+      approvalId: approval.id,
       workspace: fixture.slug,
     });
 
@@ -618,7 +618,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
           })
           .loose(),
       })
-      .parse(await callJson(client, "approvals_get", { approval: approval.id }));
+      .parse(await callJson(client, "approvals_get", { approvalId: approval.id }));
 
     const { invitation } = read.approval.run.result;
     assert.equal(invitation.url, invitationLink(APP_URL, invitation.id));

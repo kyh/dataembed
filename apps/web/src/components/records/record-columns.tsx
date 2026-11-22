@@ -8,7 +8,8 @@ import { iconComponent } from "@repo/ui/components/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
 import type { Field } from "@repo/contract/field/field-schema";
-import type { JsonValue, RecordRow } from "@repo/contract/value/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { valueText } from "@repo/contract/value/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
@@ -19,7 +20,7 @@ import { appRegistry } from "@/plugins/registry";
 
 import { GridFieldCell } from "./grid-field-cell";
 
-type RecordColumn = ColumnDef<DataGridFeatures, RecordRow>;
+type RecordColumn = ColumnDef<DataGridFeatures, CrmRecord>;
 
 const OPEN_COLUMN_ID = "open";
 const ADD_FIELD_COLUMN_ID = "add-field";
@@ -138,7 +139,7 @@ interface RecordColumnsOptions {
 }
 
 export const buildRecordColumns = ({ fields, object, onAddField }: RecordColumnsOptions) => [
-  getDataGridSelectColumn<RecordRow>(),
+  getDataGridSelectColumn<CrmRecord>(),
   openColumn(object),
   ...fields.map((field) => fieldColumn(field)),
   ...(onAddField ? [addFieldColumn(onAddField)] : []),

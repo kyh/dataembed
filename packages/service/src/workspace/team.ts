@@ -8,9 +8,9 @@ import {
 } from "@repo/contract/workspace/display-name";
 import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 import type {
-  InvitationDetails,
+  InvitationDetail,
   InvitedRole,
-  InviteInput,
+  CreateInvitationInput,
   PendingInvitation,
   PendingInvitations,
   SentInvitation,
@@ -185,7 +185,7 @@ const maskEmail = (email: string) => {
 export const getInvitation: (
   viewer: Pick<SignedInPerson, "email" | "id">,
   invitationId: string,
-) => Promise<InvitationDetails> = async (
+) => Promise<InvitationDetail> = async (
   viewer: Pick<SignedInPerson, "email" | "id">,
   invitationId: string,
 ) => {
@@ -480,8 +480,11 @@ const insertInvitation = async (
 /** An open invitation is renewed rather than duplicated, so the workspace keeps one per address. */
 export const inviteMember: (
   workspace: WorkspaceContext,
-  input: InviteInput,
-) => Promise<SentInvitation> = async (workspace: WorkspaceContext, input: InviteInput) => {
+  input: CreateInvitationInput,
+) => Promise<SentInvitation> = async (
+  workspace: WorkspaceContext,
+  input: CreateInvitationInput,
+) => {
   const email = input.email.toLowerCase();
 
   const sent = await db.transaction(async (tx) => {

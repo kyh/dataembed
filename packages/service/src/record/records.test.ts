@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 
 import type { FilterGroup } from "@repo/contract/filter/filter-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
-import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { ObjectDetail } from "@repo/contract/object/object-schema";
 
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
@@ -19,12 +19,12 @@ import {
   testKeyWorkspace,
 } from "../testing/workspace.fixture";
 import { pluginWorkspace } from "../workspace/workspace-context";
-import { commentOn } from "../activity/activity";
+import { addNote } from "../activity/activity";
 import { getObject } from "../object/objects";
 import { createPluginApis } from "../plugin/plugin-apis";
 import { createView, deleteView, saveViewForEveryone } from "../view/views";
 import {
-  commentOnRecord,
+  addRecordNote,
   deleteRecords,
   getRecord,
   listRecords,
@@ -36,8 +36,8 @@ import { fieldId, createRecord, recordTimeline } from "../testing/records";
 
 describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
-  let companies: ObjectWithSchema;
-  let people: ObjectWithSchema;
+  let companies: ObjectDetail;
+  let people: ObjectDetail;
   let zetaId = "";
 
   const company = (slug: string) => fieldId(companies, slug);
@@ -156,7 +156,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     assert.equal(second.nextCursor, null);
     assert.equal(second.total, null);
     assert.deepEqual(
-      [...first.rows, ...second.rows].map((row) => row.values[company("name")]),
+      [...first.records, ...second.records].map((row) => row.values[company("name")]),
       ["Gamma Co", "Beta Co", "Alpha Co"],
     );
 
@@ -171,7 +171,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       object: "companies",
     });
 
-    assert.deepEqual(big.rows.map((row) => row.values[company("name")]).toSorted(), [
+    assert.deepEqual(big.records.map((row) => row.values[company("name")]).toSorted(), [
       "Acme Corp",
       "Cirrus Cloud",
       "Copperleaf Imports",
@@ -275,7 +275,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     });
 
     assert.deepEqual(
-      page.rows.map((row) => row.id),
+      page.records.map((row) => row.id),
       [person.id],
     );
     assert.equal(page.referenceLabels[companies.object.id]?.[zetaId], "Zeta Labs");
@@ -287,7 +287,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
 
     const peopleAtZeta = related.find((group) => group.object.slug === "people");
     assert.deepEqual(peopleAtZeta?.total, { count: 1, kind: "exact" });
-    assert.equal(peopleAtZeta?.rows[0]?.id, person.id);
+    assert.equal(peopleAtZeta?.records[0]?.id, person.id);
     const { fields: peopleFields } = await getObject(fixture.workspace, "people");
     assert.deepEqual(peopleAtZeta?.fields, peopleFields);
   });
@@ -357,7 +357,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
 
     const page = await listRecords(fixture.workspace, { object: "companies", viewId: view.id });
     assert.deepEqual(
-      page.rows.map((row) => row.values[company("name")]),
+      page.records.map((row) => row.values[company("name")]),
       [
         "Sugarloaf Sweets",
         "Paperworks Supply",
@@ -375,7 +375,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       viewId: view.id,
     });
 
-    assert.ok(overridden.rows.length > page.rows.length);
+    assert.ok(overridden.records.length > page.records.length);
 
     const { view: renamed } = await saveViewForEveryone(fixture.workspace, {
       name: "Shops",
@@ -422,13 +422,13 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       "a search that names no object looks through the listed ones",
     );
 
-    const { entry } = await commentOn(fixture.workspace, {
+    const { entry } = await addNote(fixture.workspace, {
       message: "Met them at the conference.",
       object: "companies",
       recordId: zetaId,
     });
 
-    assert.ok(entry.kind === "comment");
+    assert.ok(entry.kind === "note_added");
     assert.equal(entry.message, "Met them at the conference.");
     assert.deepEqual(entry.undo, {
       code: "final",
@@ -444,10 +444,10 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
 
     assert.deepEqual(
       events.map((event) => event.kind),
-      ["comment", "record_updated", "record_created"],
+      ["note_added", "record_updated", "record_created"],
     );
     await assert.rejects(
-      commentOnRecord(fixture.workspace, {
+      addRecordNote(fixture.workspace, {
         message: "Nobody's there.",
         object: "companies",
         recordId: "00000000-0000-4000-8000-000000000000",
@@ -484,7 +484,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     );
 
     const page = await createPluginApis(reader).records.list({ limit: 1, object: "companies" });
-    assert.ok(page.rows[0]);
+    assert.ok(page.records[0]);
   });
 
   test("related records include an object's references to itself", async () => {
@@ -515,7 +515,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       related.map((group) => [
         group.object.slug,
         group.field.slug,
-        group.rows.map((row) => row.id),
+        group.records.map((row) => row.id),
         group.total.count,
       ]),
       [["teams", "parent", [storage.id], 1]],
@@ -524,7 +524,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
 
   describe("one column of a board (group)", () => {
     let samples: TestWorkspace;
-    let deals: ObjectWithSchema;
+    let deals: ObjectDetail;
 
     const deal = (slug: string) => fieldId(deals, slug);
 
@@ -536,7 +536,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       });
 
       return {
-        names: page.rows.map((row) => row.values[deal("name")]).toSorted(),
+        names: page.records.map((row) => row.values[deal("name")]).toSorted(),
         total: page.total?.count,
       };
     };

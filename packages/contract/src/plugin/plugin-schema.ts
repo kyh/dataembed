@@ -5,7 +5,10 @@ import { jsonObjectSchema } from "../value/value-schema";
 import { iconNameSchema } from "../icon";
 import { slotIdSchema } from "./slots";
 import { pluginIdSchema, pluginTierSchema, workspacePluginIdSchema } from "./type-id";
-import { workspacePluginDetailSchema, workspacePluginInfoSchema } from "./workspace-plugin-schema";
+import {
+  workspacePluginDetailSchema,
+  workspacePluginSummarySchema,
+} from "./workspace-plugin-schema";
 
 export const pluginRefInput = z.object({
   pluginId: z.union([pluginIdSchema, workspacePluginIdSchema]),
@@ -64,7 +67,7 @@ const pluginContributionInfoSchema = z.discriminatedUnion("kind", [
 
 export type PluginContributionInfo = z.infer<typeof pluginContributionInfoSchema>;
 
-export const bundledPluginInfoSchema = z.object({
+export const bundledPluginSummarySchema = z.object({
   actions: z.array(pluginActionInfoSchema),
   category: pluginCategorySchema,
   contributions: z.array(pluginContributionInfoSchema),
@@ -78,21 +81,21 @@ export const bundledPluginInfoSchema = z.object({
   tier: pluginTierSchema,
 });
 
-export type BundledPluginInfo = z.infer<typeof bundledPluginInfoSchema>;
+export type BundledPluginSummary = z.infer<typeof bundledPluginSummarySchema>;
 
-export const pluginInfoSchema = z.discriminatedUnion("origin", [
-  bundledPluginInfoSchema,
-  workspacePluginInfoSchema,
+export const pluginSummarySchema = z.discriminatedUnion("origin", [
+  bundledPluginSummarySchema,
+  workspacePluginSummarySchema,
 ]);
 
-export type PluginInfo = z.infer<typeof pluginInfoSchema>;
+export type PluginSummary = z.infer<typeof pluginSummarySchema>;
 
 export const pluginDetailSchema = z.discriminatedUnion("origin", [
-  bundledPluginInfoSchema,
+  bundledPluginSummarySchema,
   workspacePluginDetailSchema,
 ]);
 
 export type PluginDetail = z.infer<typeof pluginDetailSchema>;
 
-export const isBundled = (plugin: PluginInfo): plugin is BundledPluginInfo =>
+export const isBundled = (plugin: PluginSummary): plugin is BundledPluginSummary =>
   plugin.origin === "bundled";

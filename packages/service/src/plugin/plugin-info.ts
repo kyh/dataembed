@@ -1,5 +1,5 @@
 import type {
-  BundledPluginInfo,
+  BundledPluginSummary,
   PluginContributionInfo,
 } from "@repo/contract/plugin/plugin-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
@@ -102,5 +102,5 @@ export const toPluginInfo = ({ installation, plugin, registry }: PluginInfoSourc
     },
     status: pluginStatusOf(manifest, installation.enabled),
     tier: manifest.tier,
-  } satisfies BundledPluginInfo;
+  } satisfies BundledPluginSummary;
 };

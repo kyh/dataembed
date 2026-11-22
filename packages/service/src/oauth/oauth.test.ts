@@ -630,10 +630,10 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const ownerApp = await asApp(ownerTokens.access_token);
     const listed = await ownerApp.connectedApps.list({ workspace: owner.slug });
     assert.equal(listed.apps.length, 2);
-    const mine = listed.apps.find((app) => app.isYours);
+    const mine = listed.apps.find((app) => app.yours);
     assert.ok(mine?.lastUsedAt);
     assert.equal(mine.verifiedDomain, null);
-    const theirs = listed.apps.find((app) => !app.isYours);
+    const theirs = listed.apps.find((app) => !app.yours);
     assert.equal(theirs?.personEmail, memberPerson.email);
     assert.ok(theirs);
     const memberView = await asPerson(memberPerson).connectedApps.list({ workspace: owner.slug });
@@ -793,7 +793,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const narrowed = await grantOf(narrow);
     assert.equal(narrowed.scope, "write", "a refresh asked for less");
     const { apps } = await asPerson(owner).connectedApps.list({ workspace: owner.slug });
-    const theirs = apps.find((app) => !app.isYours);
+    const theirs = apps.find((app) => !app.yours);
     assert.ok(theirs);
 
     const app = await asApp(narrow);

@@ -16,7 +16,7 @@ describe("the import task", () => {
     assert.ok(task.includes(`<query>\n${query}\n</query>`));
     assert.match(task, /Add at most 5\./u);
     assert.match(task, /Skip one that is already there/u);
-    assert.match(task, /activity_comment/u);
+    assert.match(task, /activity_add_note/u);
   });
 
   test("names only tools the catalog has", () => {

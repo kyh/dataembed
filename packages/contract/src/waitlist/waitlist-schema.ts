@@ -8,7 +8,7 @@ export const OPERATOR_PATH = "/operator";
 /** Also the `?error=` a refused GitHub sign-in lands with. */
 export const SIGN_UP_NOT_APPROVED = "SIGN_UP_NOT_APPROVED";
 
-export const waitlistEmailInput = z.object({ email: emailSchema });
+export const joinWaitlistInput = z.object({ email: emailSchema });
 
 const entryFields = {
   createdAt: z.string(),

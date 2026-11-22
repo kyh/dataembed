@@ -4,11 +4,11 @@ import { z } from "zod";
 import { access, AGENT_READ } from "../access";
 import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
-import { recordRowSchema } from "../value/value-schema";
 import { aggregateRecordsInput, aggregateResultSchema } from "./aggregate-schema";
 import { importRecordsInput, importResultSchema, MAX_IMPORT_ROWS } from "./import-schema";
 import {
   createRecordsInput,
+  crmRecordSchema,
   deleteRecordsInput,
   getRecordInput,
   listRecordsInput,
@@ -18,7 +18,7 @@ import {
   recordRefInput,
   recordSearchResultSchema,
   referenceLabelsSchema,
-  RELATED_ROW_LIMIT,
+  RELATED_RECORD_LIMIT,
   relatedRecordsSchema,
   SEARCHED_OBJECTS,
   searchRecordsInput,
@@ -27,7 +27,7 @@ import {
 
 const writtenRecords = z.object({
   activityIds: activityIdsSchema,
-  records: z.array(recordRowSchema),
+  records: z.array(crmRecordSchema),
 });
 
 export const recordContract = {
@@ -88,7 +88,7 @@ export const recordContract = {
       access(AGENT_READ),
     )
     .input(getRecordInput)
-    .output(z.object({ record: recordRowSchema, referenceLabels: referenceLabelsSchema })),
+    .output(z.object({ record: crmRecordSchema, referenceLabels: referenceLabelsSchema })),
 
   import: workspaceBase
     .meta(
@@ -122,7 +122,7 @@ export const recordContract = {
   related: workspaceBase
     .meta(
       openapi({
-        description: `Records on other objects that point at this one (a company's people, its deals), grouped by the field that points (via), each group with its total and first ${RELATED_ROW_LIMIT} records: for the rest, records_list on that object filtering via eq this record's id.`,
+        description: `Records on other objects that point at this one (a company's people, its deals), grouped by the field that points (via), each group with its total and first ${RELATED_RECORD_LIMIT} records: for the rest, records_list on that object filtering via eq this record's id.`,
         summary: "Related records",
       }),
       access(AGENT_READ),

@@ -353,7 +353,7 @@ export const useApprovalDecisions = () => {
   }).flatMap(
     (input) =>
       (input.success
-        ? [[input.data.approval, input.data.always ? "alwaysAllow" : "allowOnce"]]
+        ? [[input.data.approvalId, input.data.always ? "alwaysAllow" : "allowOnce"]]
         : []) satisfies [string, ApprovalDecision][],
   );
 
@@ -362,7 +362,10 @@ export const useApprovalDecisions = () => {
     select: (mutation) => approvalRefInput.safeParse(mutation.state.variables),
   }).flatMap(
     (input) =>
-      (input.success ? [[input.data.approval, "deny"]] : []) satisfies [string, ApprovalDecision][],
+      (input.success ? [[input.data.approvalId, "deny"]] : []) satisfies [
+        string,
+        ApprovalDecision,
+      ][],
   );
 
   return new Map([...denying, ...allowing]) satisfies ReadonlyMap<string, ApprovalDecision>;

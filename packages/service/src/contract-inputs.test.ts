@@ -1,10 +1,10 @@
 /* oxlint-disable landmines-structure/colocated-tests -- a router test: it reaches the router through testing/router-client, which this rule takes for its subject */
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import "./testing/test-env";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { RecordRow } from "@repo/contract/value/value-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
 
 import { dbSuiteSkip } from "./testing/db-suite";
@@ -25,7 +25,7 @@ const idOf = (ids: Map<string, string>, slug: string) => {
   return id;
 };
 
-const nameOf = (row: RecordRow, ids: Map<string, string>) => String(row.values[idOf(ids, "name")]);
+const nameOf = (row: CrmRecord, ids: Map<string, string>) => String(row.values[idOf(ids, "name")]);
 
 describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
@@ -40,7 +40,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
   const companyNames = async () => {
     const ids = await idsOf("companies");
 
-    const { rows } = await client.records.list({
+    const { records: rows } = await client.records.list({
       fields: ["name"],
       limit: 200,
       object: "companies",
@@ -88,12 +88,12 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       workspace: fixture.slug,
     });
 
-    assert.ok(page.rows.length >= 2);
-    assert.ok(page.rows.some((row) => row.id === created.id));
-    const names = page.rows.map((row) => nameOf(row, ids));
+    assert.ok(page.records.length >= 2);
+    assert.ok(page.records.some((row) => row.id === created.id));
+    const names = page.records.map((row) => nameOf(row, ids));
     assert.deepEqual(names, names.toSorted());
 
-    for (const row of page.rows) {
+    for (const row of page.records) {
       assert.deepEqual(
         Object.keys(row.values).toSorted(),
         [idOf(ids, "employees"), idOf(ids, "name")].toSorted(),

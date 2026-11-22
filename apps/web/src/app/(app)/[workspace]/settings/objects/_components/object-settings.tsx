@@ -367,14 +367,14 @@ const FieldsTable = ({ fields, object }: { fields: Field[]; object: CrmObject })
 export const ObjectSettings = ({ slug }: { slug: string }) => {
   const workspace = useWorkspaceSlug();
 
-  const schema = useSuspenseQuery(
+  const detail = useSuspenseQuery(
     orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
   );
 
   const mayDeleteFields = useMayCall(["fields", "delete"]);
   const maySetKey = useMayCall(["objects", "setKey"]);
   const mayHide = useMayCall(["objects", "update"]);
-  const { fields, object } = schema.data;
+  const { fields, object } = detail.data;
 
   return (
     <SettingsSection

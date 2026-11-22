@@ -8,7 +8,7 @@ import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 
 import type { CrmObject, WriteRefusal } from "@repo/contract/object/object-schema";
-import { objectCapabilitySchema, writeRefusalOf } from "@repo/contract/object/object-schema";
+import { recordWriteSchema, writeRefusalOf } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/action/action-schema";
 import {
   dataSourceSettingsHref,
@@ -32,7 +32,7 @@ const ReadOnlyBadge = ({ object }: { object: CrmObject }) => {
 
   if (
     refusal === null ||
-    objectCapabilitySchema.options.some((write) => object.writeAccess[write].allowed)
+    recordWriteSchema.options.some((write) => object.writeAccess[write].allowed)
   ) {
     return null;
   }

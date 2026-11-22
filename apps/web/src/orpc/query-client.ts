@@ -9,7 +9,7 @@ import {
 import type { Query, QueryKey } from "@tanstack/react-query";
 import { z } from "zod";
 
-import type { ReadTarget } from "@repo/contract/access";
+import type { InvalidationTarget } from "@repo/contract/access";
 import { invalidationsOf, leavesWorkspace } from "@repo/contract/agent-catalog";
 import { refusalReasonOf } from "@repo/contract/error-data";
 import { failureOf } from "@repo/contract/failure";
@@ -40,7 +40,7 @@ type QueryClientEnvironment = "browser" | "server";
  */
 export const invalidateReads = async (
   queryClient: QueryClient,
-  targets: readonly ReadTarget[],
+  targets: readonly InvalidationTarget[],
   written: readonly QueryKey[] = [],
   unread: ReadonlySet<Query> = new Set(),
 ) => {

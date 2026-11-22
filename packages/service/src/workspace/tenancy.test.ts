@@ -45,22 +45,22 @@ const BY_ID_CALLS: {
   },
   {
     call: (client, workspace, theirs) =>
-      client.approvals.get({ approval: theirs.approval, workspace }),
+      client.approvals.get({ approvalId: theirs.approval, workspace }),
     label: "approvals.get",
   },
   {
     call: (client, workspace, theirs) =>
-      client.approvals.approve({ approval: theirs.approval, workspace }),
+      client.approvals.approve({ approvalId: theirs.approval, workspace }),
     label: "approvals.approve",
   },
   {
     call: (client, workspace, theirs) =>
-      client.approvals.reject({ approval: theirs.approval, workspace }),
+      client.approvals.reject({ approvalId: theirs.approval, workspace }),
     label: "approvals.reject",
   },
   {
     call: (client, workspace, theirs) =>
-      client.allowances.revoke({ allowance: theirs.allowance, workspace }),
+      client.allowances.revoke({ allowanceId: theirs.allowance, workspace }),
     label: "allowances.revoke",
   },
   {
@@ -110,8 +110,8 @@ const BY_ID_CALLS: {
   },
   {
     call: (client, workspace, theirs) =>
-      client.dataSources.delete({ dataSource: theirs.dataSource, workspace }),
-    label: "dataSources.delete",
+      client.dataSources.disconnect({ dataSource: theirs.dataSource, workspace }),
+    label: "dataSources.disconnect",
   },
 ];
 
@@ -167,7 +167,7 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
 
     const key = await theirAdminKey();
     const allowed = await heldAs(key.apiKeys.revoke({ key: "No such key", workspace }));
-    await theirOwner().approvals.approve({ always: true, approval: allowed.id, workspace });
+    await theirOwner().approvals.approve({ always: true, approvalId: allowed.id, workspace });
 
     const {
       allowances: [allowance],
@@ -204,7 +204,7 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
     const workspace = theirs.slug;
 
     const { approval } = await theirOwner().approvals.get({
-      approval: theirIds.approval,
+      approvalId: theirIds.approval,
       workspace,
     });
 

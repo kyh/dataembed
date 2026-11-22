@@ -1,7 +1,7 @@
 import {
-  createDataSource,
-  createSample,
-  deleteDataSource,
+  connectDataSource,
+  connectSample,
+  disconnectDataSource,
   getDataSource,
   listDataSources,
   listSourceTables,
@@ -21,18 +21,18 @@ const takeConnectionAttempt = (workspace: WorkspaceContext) =>
   takeRateLimit(RATE_LIMITS.connection, workspace.userId);
 
 export const dataSourceRouter = {
-  create: dataSources.create.handler(async ({ context, input }) => {
+  connect: dataSources.connect.handler(async ({ context, input }) => {
     await takeConnectionAttempt(context.workspace);
 
-    return await createDataSource(context.workspace, input);
+    return await connectDataSource(context.workspace, input);
   }),
-  createSample: dataSources.createSample.handler(async ({ context }) => {
+  connectSample: dataSources.connectSample.handler(async ({ context }) => {
     await takeRateLimit(RATE_LIMITS.sample, context.workspace.userId);
 
-    return await createSample(context.workspace);
+    return await connectSample(context.workspace);
   }),
-  delete: dataSources.delete.handler(({ context, input }) =>
-    deleteDataSource(context.workspace, input.dataSource),
+  disconnect: dataSources.disconnect.handler(({ context, input }) =>
+    disconnectDataSource(context.workspace, input.dataSource),
   ),
   get: dataSources.get.handler(({ context, input }) =>
     getDataSource(context.workspace, input.dataSource),

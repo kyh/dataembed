@@ -5,8 +5,8 @@ import { renderToString } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { MutationOptions, QueryKey } from "@tanstack/react-query";
 
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { Field } from "@repo/contract/field/field-schema";
-import type { RecordRow } from "@repo/contract/value/value-schema";
 import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
@@ -36,14 +36,14 @@ const NAME = makeField({ slug: "name" });
 
 const columnKey = (value: string | null) => ["records", "list", value] satisfies QueryKey;
 
-const columnPages = (rows: RecordRow[]) =>
+const columnPages = (rows: CrmRecord[]) =>
   ({
     pageParams: [undefined],
     pages: [
       {
         nextCursor: null,
         referenceLabels: {},
-        rows,
+        records: rows,
         total: { count: rows.length, kind: "exact" },
       },
     ],

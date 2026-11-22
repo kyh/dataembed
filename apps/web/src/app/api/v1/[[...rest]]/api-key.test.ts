@@ -59,10 +59,10 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     assert.equal(listed.status, 200);
 
     const page = z
-      .object({ rows: z.array(z.object({ id: z.string() })) })
+      .object({ records: z.array(z.object({ id: z.string() })) })
       .parse(await listed.json());
 
-    assert.equal(page.rows.length, 10);
+    assert.equal(page.records.length, 10);
 
     const described = await post("/objects/get", token, { object: "companies" });
 
