@@ -473,7 +473,7 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
   const executed = sqlExecutedOf.parse(
     await callApproved(approver, owner, "sql_execute", {
       dataSource: SOURCE,
-      sql: `update ${SCRATCH_SCHEMA}.accounts set priority = 1; select count(*) from ${SCRATCH_SCHEMA}.accounts where priority = 1`,
+      sql: `update ${SCRATCH_SCHEMA}.projects set priority = 1; select count(*) from ${SCRATCH_SCHEMA}.projects where priority = 1`,
     }),
   );
 
