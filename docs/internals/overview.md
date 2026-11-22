@@ -76,12 +76,13 @@ fails when a second push would change anything.
   of an agent session's model spend as it is recorded, and each one-shot call's cost with no
   session, in fractions of a cent; kept after its session is purged: what `ai.usage` and billing
   count).
-- `bridge` (a computer that serves local sources: its target, the hash of its pairing code or of
-  its credential, one state at a time, its last poll, and whether that poll spoke an older
-  protocol) and `bridge_frame` (messages in transit, deleted as read; not UNLOGGED, which
-  drizzle-kit can't declare); `data_source.bridge_id` names a local source's computer, and such a
-  source's `secrets` stay null: its password is on that computer. `table_copy.on_bridge` holds
-  what a copy a bridge runs needs once it reports back.
+- `bridge` (a computer that serves local sources, as many as it reaches: the hash of its pairing
+  code or of the secret its `pnpm bridge` keeps, or of its credential, one state at a time, its
+  last poll, and whether that poll spoke an older protocol) and `bridge_frame` (messages in
+  transit, deleted as read; not UNLOGGED, which drizzle-kit can't declare);
+  `data_source.bridge_id` names a local source's computer, its `connection` the host, port,
+  database and user there, and such a source's `secrets` stay null: its password is kept on that
+  computer. `table_copy.on_bridge` holds what a copy a bridge runs needs once it reports back.
 - `activity`; `agent_session`, `thread_event` (a thread's history), `pending_approval` and
   `approval_allowance`; `plugin_installation` (on or off, and settings); `ai_settings` (the
   workspace's model, null for the deployment's default); `api_key_issuer` (a key's scope, creator
@@ -189,12 +190,16 @@ a `writer`, `sql` and `applySchema`:
   catalogs; `errors.ts` and `driver-error.ts` keep every message safe. The driver is postgres.js
   as patched in `patches/postgres@3.4.9.patch` (`driver-patch.test.ts` holds each fix).
 
-**Bridges** (`packages/service/src/bridge`) serve a local source, a database only one computer
-reaches. Its handle (`bridged-source.ts`, a `SourceHandle` of `kind: "bridged"`) has no pool and
-no password: `runTransaction` runs on `bridged-transaction.ts`'s driver, which opens a tunnel
-(`bridge-session.ts`) and sends the transaction's `begin` and its first batch in one post, each
-batch the statements asked in one tick; `bridged-console.ts` runs the console's statements the
-same way. Messages are `@repo/contract/bridge/bridge-protocol.ts`, carried in `bridge_frame` rows
+**Bridges** (`packages/service/src/bridge`) serve local sources, databases only one computer
+reaches, at any URL it reaches. A source's handle (`bridged-source.ts`, a `SourceHandle` of
+`kind: "bridged"`) has no pool and no password: `runTransaction` runs on
+`bridged-transaction.ts`'s driver, which opens a tunnel (`bridge-session.ts`) and sends the
+transaction's `begin` (the source's host, port, database and user) and its first batch in one
+post, each batch the statements asked in one tick; `bridged-console.ts` runs the console's
+statements the same way. A database that asks for a password the computer lacks closes the tunnel
+`NEEDS_SECRETS`, a `needs_password` connection error refused as `needs-password` with the
+source's id; `dataSources.savePassword` (and a password typed in the connect form) sends one to
+that bridge in a `password` message, which it keeps. Messages are `@repo/contract/bridge/bridge-protocol.ts`, carried in `bridge_frame` rows
 (with NOTIFY), taken as they're notified (`relay-listener.ts`, LISTEN on the direct URL, since a
 transaction pooler can't hold one). The bridge's computer streams its frames from
 `/api/bridge/poll`, posts answers to `/api/bridge/frames` and a copy's reports to
@@ -479,16 +484,17 @@ release. Paths here are in `apps/desktop/src-tauri`.
 - **The desktop bridge.** The web app reaches the shell only through
   `apps/web/src/lib/desktop-bridge.ts`, inert outside it: the commands `update_state`,
   `check_for_updates`, `download_update`, `install_update`, `bridge_state`, `pair_bridge`,
-  `unpair_bridge`, `save_bridge_password`, `discover_databases`, `notify` and `take_connection`,
+  `unpair_bridge`, `discover_databases`, `notify` and `take_connection`,
   and the events `update-state`, `bridge-state`,
   `connection-link` and `menu-action` (Settings…, ⌘, sends `open-settings`, which opens the
   workspace's settings from inside one; Bridge… sends `open-bridges`). It parses every frame with
-  zod against `UpdateState` (`src/updater.rs`), `BridgeState` (`src/bridge.rs`, which serves a
-  local source while the app is open, its credential in a 0600 file in the app's data folder and
-  the databases' passwords in the Keychain (`src/secrets.rs`), its tunnels each a task the relay
+  zod against `UpdateState` (`src/updater.rs`), `BridgeState` (`src/bridge.rs`, which serves the
+  workspace's local sources on this Mac while the app is open, its credential in a 0600 file in the
+  app's data folder and the passwords the server hands over in the Keychain (`src/secrets.rs`),
+  its tunnels each a task the relay
   aborts on unpair, a new pairing or quit, an idle one closed after 10 minutes, a pooled
   connection after one, and `/api/bridge/stop` told as the app quits, as the CLI does),
-  `PasswordOutcome`, `Discovered` and
+  `Discovered` and
   `NotifyOutcome` (`src/notify.rs`). A page asking an older shell for the bridge or a notification
   finds the command missing and says so or does nothing. The commands that answer a page's origin
   (`pair_bridge` claims from it; `notify` and `take_connection` refuse any other) read the asking
