@@ -225,6 +225,7 @@ export const SUBJECT_FIELDS = [
   "enabled",
   "recordId",
   "job",
+  "automation",
 ] as const;
 
 const COUNTED_FIELDS = {
