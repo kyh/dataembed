@@ -120,7 +120,7 @@ A key or an app has one scope, and can do only what it allows **and** its person
 
 One tool per operation of the API, named after it (`views_save_for_everyone` is `views.saveForEveryone`), there only when the credential's scope reaches it and its person's role allows it.
 
-Only the everyday tools are listed: reading, searching and changing records, `sql_query`, activity and undo, and `approvals_get`. That keeps what an agent reads before its first step small. It finds the rest (views, layouts, plugins, automations, schema, data sources, the team) with `tools_search`, and calls one with `tools_call` or by its name. `tools_search` without a query lists every tool the credential reaches. The copilot does the same with its own search.
+Only the everyday tools are listed to an agent up front (the table below has them all): reading, searching and changing records, `sql_query`, activity and undo, and `approvals_get`. That keeps what an agent reads before its first step small. It finds the rest (views, layouts, plugins, automations, schema, data sources, the team) with `tools_search`, and calls one with `tools_call` or by its name. `tools_search` without a query lists every tool the credential reaches. The copilot does the same with its own search.
 
 - Tools name objects and fields by **slug**, and return each record with its label and a link. Start with `workspaces_describe`.
 - `records_list` pages with filters (`total.kind` says whether its count is `exact`, an `estimate` or `at_least`); `records_aggregate` counts and sums per group; `sql_query` runs one read-only statement ([Query](./query.mdx)).
