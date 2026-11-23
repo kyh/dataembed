@@ -9,13 +9,14 @@ import { AGENT_TOOLS } from "../agent-tools/registry";
 import { collectPluginInstructions } from "../plugin/plugins";
 import { hasScope, missingScopeHint } from "../workspace/procedure-access";
 import type { CredentialWorkspace } from "../workspace/workspace-context";
+import { CALL_TOOL, SEARCH_TOOL } from "./tool-search";
 
 export const TOOL_GUIDE = [
   "# Dataembed's tools",
   "dataembed is a CRM over Postgres: each table of a connected database is an object, its rows records. A workspace without one can take the sample database (data_sources_connect_sample): companies, people and deals in a schema of its own, safe to change.",
   "Start with workspaces_describe: the objects with their fields (slug, type, select options, the object a reference points at), views, data sources, the plugin actions you can run and each field's filter operators. Name objects and fields by its slugs.",
   'Records: records_search turns a label into a record id; records_list pages through an object with a precise filter, not through everything; records_get reads one whole. A list\'s total says its kind: exact, estimate (say "about") or at_least (say "at least"). Lists, activity and write results shorten long values and name each in truncated: never write a shortened value back. Search before creating a record that may already exist, and where a tool takes a list, send one call, not many.',
-  "Numbers: records_aggregate counts, sums and averages records, overall or per group (deals by stage, by month), with records_list's filters. sql_query runs one read-only statement (SELECT, WITH…) against a data source, for joins and what a filter can't say: each object is a table of it, its fields columns; sql_explain shows its plan. sql_execute runs SQL that writes.",
+  "Numbers and joins: sql_query runs one read-only statement (SELECT, WITH…) against a data source, each object a table of it, its fields columns; records_aggregate counts and sums per group with records_list's filters; sql_execute runs SQL that writes.",
   `Dates are calendar days. ${RELATIVE_DATE_HELP}`,
   `Imports: records_import takes up to ${MAX_IMPORT_ROWS} rows a call. Run it with dryRun: true first: it writes nothing and answers what it would insert, update and fail.`,
   "Schema: schema_preview shows the SQL schema_change would run to add columns or a table, schema_preview_alter what schema_alter would run to change one, table_copies_plan what a copy would make; each says why it would be refused: show it to the person first.",
@@ -67,7 +68,7 @@ const lackedSection = (reader: GuideReader) => {
   const held = scopeInfo(reader.scope);
 
   return [
-    `This ${credentialOf(reader).credential} acts with the ${held.label} scope (${held.id}), so the tools that need more aren't listed:`,
+    `This ${credentialOf(reader).credential} acts with the ${held.label} scope (${held.id}), so you can't call the tools that need more:`,
     ...above.map((scope) => lackedScope(reader, scope)),
   ].join("\n");
 };
@@ -90,14 +91,32 @@ const ownerOnlySection = (reader: GuideReader) => {
   const { credential, person } = credentialOf(reader);
 
   return [
-    `This ${credential}'s scope covers these tools, but they are for owners only and ${person} is ${roleInSentence(role)} of this workspace, so they aren't listed. A new ${credential} won't add them; only a change of that person's role would:`,
+    `This ${credential}'s scope covers these tools, but they are for owners only and ${person} is ${roleInSentence(role)} of this workspace, so you can't call them. A new ${credential} won't add them; only a change of that person's role would:`,
     ...held.map(({ name }) => `- ${name}`),
   ].join("\n");
 };
 
+const FINDING: Record<GuideReader["actor"]["kind"], { call: string; search: string }> = {
+  agent_session: { call: "eve__tool", search: "eve__search" },
+  api_key: { call: CALL_TOOL, search: SEARCH_TOOL },
+  connected_app: { call: CALL_TOOL, search: SEARCH_TOOL },
+};
+
+const findingSection = ({ actor }: GuideReader) => {
+  const { call, search } = FINDING[actor.kind];
+
+  return `Only the everyday tools are listed: find the rest with ${search} and call them with ${call}, by the name it or this guide gives; search before saying it can't be done.`;
+};
+
 /** The same for whoever holds the credential: only what it lacks differs. */
 export const toolGuide = (reader: GuideReader) =>
-  [TOOL_GUIDE, excludedSection(), lackedSection(reader), ownerOnlySection(reader)]
+  [
+    TOOL_GUIDE,
+    findingSection(reader),
+    excludedSection(),
+    lackedSection(reader),
+    ownerOnlySection(reader),
+  ]
     .filter((section) => section !== null)
     .join("\n\n");
 

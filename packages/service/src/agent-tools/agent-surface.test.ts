@@ -21,6 +21,7 @@ import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-sc
 import { z } from "zod";
 
 import { TOOL_GUIDE, toolGuide } from "../mcp/instructions";
+import { META_TOOLS, searchTools } from "../mcp/tool-search";
 import { hasOwnPresenter } from "./presenters/index";
 import { AGENT_TOOLS, agentToolsFor, findAgentTool, listedTool } from "./registry";
 import type { AgentTool } from "./registry";
@@ -353,6 +354,58 @@ describe("the agent surface", () => {
     assert.ok(longest <= 2450, `the longest guide: ${longest} tokens`);
     const own = textTokens(COPILOT_INSTRUCTIONS);
     assert.ok(own <= 1150, `the copilot's own instructions: ${own} tokens`);
+  });
+
+  test("only the everyday tools are listed up front, and they stay within their budget", () => {
+    const everything = agentToolsFor(caller("owner", "admin"));
+    const listed = everything.filter((tool) => tool.listed);
+    assert.deepEqual(listed.map((tool) => tool.name).toSorted(), [
+      "activity_add_note",
+      "activity_list",
+      "activity_undo",
+      "approvals_get",
+      "records_create",
+      "records_delete",
+      "records_get",
+      "records_list",
+      "records_search",
+      "records_update",
+      "sql_query",
+      "workspaces_describe",
+    ]);
+    const upFront = textTokens(JSON.stringify([...listed.map(listedTool), ...META_TOOLS]));
+    assert.ok(upFront <= 5300, `listed up front: ${upFront} tokens`);
+    assert.deepEqual(
+      agentToolsFor(caller("viewer", "read"))
+        .filter((tool) => tool.listed)
+        .map((tool) => tool.name)
+        .toSorted(),
+      [
+        "activity_list",
+        "approvals_get",
+        "records_get",
+        "records_list",
+        "records_search",
+        "sql_query",
+        "workspaces_describe",
+      ],
+    );
+  });
+
+  test("a search finds a tool by its name, its words or its namespace, among those the caller reaches", () => {
+    const reached = agentToolsFor(caller("member", "write"));
+
+    const found = (query: string) =>
+      z
+        .object({ tools: z.array(z.object({ name: z.string() })) })
+        .parse(JSON.parse(searchTools(reached, { limit: 10, query }).text))
+        .tools.map((tool) => tool.name);
+
+    assert.equal(found("views_update")[0], "views_update");
+    assert.ok(found("pause an automation").includes("automations_pause"));
+    assert.ok(found("plugins").includes("plugins_create"));
+    assert.equal(found("save a view for everyone").includes("views_save_for_everyone"), false);
+    assert.deepEqual(found("zzz"), []);
   });
 
   test("tool lists stay within their token budgets", () => {

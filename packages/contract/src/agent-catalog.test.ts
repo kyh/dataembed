@@ -8,6 +8,7 @@ import {
   callSubject,
   callTitle,
   excludedOperations,
+  LISTED_PROCEDURES,
   maskWriteOnly,
   ownInputOf,
   procedureAt,
@@ -41,6 +42,14 @@ describe("agent catalog", () => {
     }
 
     assert.equal(agentToolAt("records_list"), undefined);
+  });
+
+  test("every listed procedure is an agent tool, and only those are listed", () => {
+    for (const procedure of LISTED_PROCEDURES) {
+      assert.equal(agentToolAt(procedure)?.listed, true, procedure);
+    }
+
+    assert.equal(agentCatalog().filter((tool) => tool.listed).length, LISTED_PROCEDURES.size);
   });
 
   test("no subject key is ever a secret", () => {

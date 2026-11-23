@@ -231,6 +231,11 @@ export const checkToolLists = async (keys: readonly KeyAgent[]) => {
 const readTheWorkspace = async (owner: Agent, reader: Agent) => {
   await callOk(owner, "workspaces_describe");
   workspaceOf.parse(await callOk(owner, "workspaces_get"));
+  assert.deepEqual(
+    await callOk(owner, "tools_call", { input: {}, name: "workspaces_get" }),
+    await callOk(owner, "workspaces_get"),
+    "tools_call runs an unlisted tool as its own name does",
+  );
   await callOk(owner, "members_list");
   await callOk(owner, "plugins_list");
   await callOk(owner, "plugins_get", { pluginId: "web-search" });

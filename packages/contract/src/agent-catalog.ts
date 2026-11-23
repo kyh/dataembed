@@ -25,6 +25,8 @@ export interface AgentToolInfo {
   description: string;
   /** Dotted input paths holding free-form JSON: what's in them isn't the tool's own. */
   freeForm: readonly string[];
+  /** Listed up front; every other tool is found by search, and called the same. */
+  listed: boolean;
   name: string;
   path: ProcedurePath;
   summary: string;
@@ -89,6 +91,22 @@ const inputPaths: (
   ) satisfies string[];
 };
 
+/** The everyday work: reading, searching and changing records, SQL reads, undo and approvals. */
+export const LISTED_PROCEDURES: ReadonlySet<string> = new Set([
+  "workspaces.describe",
+  "records.search",
+  "records.list",
+  "records.get",
+  "records.create",
+  "records.update",
+  "records.delete",
+  "sql.query",
+  "activity.list",
+  "activity.addNote",
+  "activity.undo",
+  "approvals.get",
+]);
+
 const NO_INPUT = z.object({});
 
 /** Without `workspaceInput`: an agent's call acts in its credential's workspace. */
@@ -142,6 +160,7 @@ const buildCatalog = () => {
         access,
         description: meta?.description ?? "",
         freeForm: inputPaths(input, isFreeForm),
+        listed: LISTED_PROCEDURES.has(procedureNameOf(path)),
         name: toolNameOf(path),
         path,
         summary,

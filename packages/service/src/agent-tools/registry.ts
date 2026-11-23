@@ -47,7 +47,7 @@ const trimmedForListing: NonNullable<z.core.ToJSONSchemaParams["override"]> = ({
   }
 };
 
-const jsonSchemaOf = (name: string, input: z.ZodObject) => {
+export const jsonSchemaOf = (name: string, input: z.ZodObject) => {
   const { $schema: _dialect, ...inputSchema } = z.toJSONSchema(input, {
     io: "input",
     override: trimmedForListing,

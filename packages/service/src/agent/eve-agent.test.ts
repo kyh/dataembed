@@ -178,14 +178,14 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     const guide = toolGuide(workspace);
     assert.match(
       guide,
-      /^This agent session acts with the Write scope \(write\), so the tools that need more aren't listed:$/mu,
+      /^This agent session acts with the Write scope \(write\), so you can't call the tools that need more:$/mu,
     );
     assert.match(guide, /^- Admin \(admin\): .* Only owners and admins hold it\.$/mu);
 
     const owners = await createAgentSession(fixture.workspaceId, fixture.userId);
     const ownersContext = await sessionContext(authOf(owners));
     assert.match(ownersContext, /Start with workspaces_describe/u);
-    assert.doesNotMatch(ownersContext, /aren't listed/u, "an owner's session lacks nothing");
+    assert.doesNotMatch(ownersContext, /can't call the tools/u, "an owner's session lacks nothing");
   });
 
   test("a session that can't act now is told so, and why, in place of whom it acts for", async () => {

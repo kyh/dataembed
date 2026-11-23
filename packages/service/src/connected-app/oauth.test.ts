@@ -6,6 +6,7 @@ import { after, beforeEach, describe, test } from "node:test";
 
 import { call, getRouter, Procedure } from "@orpc/server";
 import type { MemberRole } from "@repo/contract/member/member-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import {
@@ -98,7 +99,12 @@ const works = async (token: string) => {
 const asApp = async (token: string) =>
   routerClientFor({ grant: await grantOf(token), kind: "connected_app" });
 
-const mcpCall = (authorization: string, proof?: string, method = "ping") => {
+const mcpCall = (
+  authorization: string,
+  proof?: string,
+  method = "ping",
+  params: JsonObject = {},
+) => {
   const headers = new Headers({
     accept: "application/json, text/event-stream",
     authorization,
@@ -111,22 +117,30 @@ const mcpCall = (authorization: string, proof?: string, method = "ping") => {
 
   return handleMcpRequest(
     new Request(MCP_RESOURCE, {
-      body: JSON.stringify({ id: 1, jsonrpc: "2.0", method }),
+      body: JSON.stringify({ id: 1, jsonrpc: "2.0", method, params }),
       headers,
       method: "POST",
     }),
   );
 };
 
-const toolsListSchema = z.object({
-  result: z.object({ tools: z.array(z.object({ name: z.string() })) }),
+const toolIndexSchema = z.object({
+  result: z.object({ content: z.tuple([z.object({ text: z.string() })]) }),
 });
 
-const toolNames = async (token: string) => {
-  const response = await mcpCall(`Bearer ${token}`, undefined, "tools/list");
-  assert.equal(response.status, 200);
+const reachableTools = async (token: string) => {
+  const response = await mcpCall(`Bearer ${token}`, undefined, "tools/call", {
+    arguments: {},
+    name: "tools_search",
+  });
 
-  return toolsListSchema.parse(await response.json()).result.tools.map((tool) => tool.name);
+  assert.equal(response.status, 200);
+  const [{ text }] = toolIndexSchema.parse(await response.json()).result.content;
+
+  return z
+    .object({ tools: z.array(z.object({ name: z.string() })) })
+    .parse(JSON.parse(text))
+    .tools.map((tool) => tool.name);
 };
 
 const isRevoked = async (apiKeyId: string) => {
@@ -343,7 +357,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.equal(grant.role, "owner");
     assert.equal(grant.scope, "write");
     assert.match(grant.name, /^Test MCP client \(unverified\) via Ada$/u);
-    const names = await toolNames(tokens.access_token);
+    const names = await reachableTools(tokens.access_token);
     assert.equal(
       names.length,
       agentToolsFor({ actor: APP, role: "owner", scope: grant.scope }).length,
@@ -511,7 +525,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
 
     const app = await asApp(tokens.access_token);
     await app.invitations.list({ workspace: owner.slug });
-    const granted = await toolNames(tokens.access_token);
+    const granted = await reachableTools(tokens.access_token);
     assert.ok(granted.includes("invitations_create"));
 
     await db
@@ -543,10 +557,10 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       code: "FORBIDDEN",
       message: /Ask an owner or admin/u,
     });
-    const memberTools = await toolNames(tokens.access_token);
+    const memberTools = await reachableTools(tokens.access_token);
     assert.equal(memberTools.includes("invitations_create"), false);
     await setMemberRole(owner.workspaceId, adminPerson.id, "admin");
-    const restored = await toolNames(tokens.access_token);
+    const restored = await reachableTools(tokens.access_token);
     assert.ok(restored.includes("invitations_create"));
     assert.equal(restored.includes("workspaces_delete"), false, "an owner's only");
 
@@ -598,7 +612,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
 
     assert.match(
       text,
-      /^This connected app acts with the Read scope \(read\), so the tools that need more aren't listed:$/mu,
+      /^This connected app acts with the Read scope \(read\), so you can't call the tools that need more:$/mu,
     );
     assert.match(text, /^- Write \(write\): .* Reconnect the app and allow it\.$/mu);
     assert.match(text, /^- Admin \(admin\): .* Only owners and admins hold it\.$/mu);
@@ -608,7 +622,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       message:
         /^This connected app doesn't have the Write scope \(write\)\. Reconnect the app and allow it\.$/u,
     });
-    const tools = await toolNames(tokens.access_token);
+    const tools = await reachableTools(tokens.access_token);
     assert.equal(tools.length, agentToolsFor({ actor: APP, role: "member", scope: "read" }).length);
   });
 
