@@ -38,6 +38,14 @@ import { countCredentialRequests, RATE_LIMITS } from "../rate-limit";
 import type { CredentialWorkspace } from "../workspace/workspace-context";
 import { credentialWorkspace } from "../workspace/workspace-context";
 import { agentInstructions } from "./instructions";
+import {
+  CALL_TOOL,
+  META_TOOLS,
+  namedCall,
+  SEARCH_TOOL,
+  searchTools,
+  toolCallOf,
+} from "./tool-search";
 
 export const MCP_SERVER_NAME = "dataembed";
 const MCP_SERVER_VERSION = "1.0.0";
@@ -93,15 +101,36 @@ const createMcpServer = ({ instructions, origin, principal, tools }: Serving) =>
     { capabilities: { tools: { listChanged: false } }, instructions },
   );
 
-  server.setRequestHandler("tools/list", () => ({ tools: tools.map(listedTool) }));
+  server.setRequestHandler("tools/list", () => ({
+    tools: [...tools.filter((tool) => tool.listed).map(listedTool), ...META_TOOLS],
+  }));
   server.setRequestHandler("tools/call", async ({ params }) => {
-    const tool = findAgentTool(params.name);
+    const args = params.arguments ?? {};
 
-    if (!tool) {
-      return errorResult(`There is no tool named ${params.name}.`);
+    if (params.name === SEARCH_TOOL) {
+      const found = searchTools(tools, args);
+
+      return found.ok ? textResult(found.text) : errorResult(found.text);
     }
 
-    return toolResultOf(await callAgentTool(principal, tool, params.arguments ?? {}, origin));
+    const call = params.name === CALL_TOOL ? toolCallOf(args) : namedCall(params.name, args);
+
+    if (!call.success) {
+      return errorResult(
+        `Invalid input for ${CALL_TOOL}: name the tool, and give its input as an object.`,
+      );
+    }
+
+    const { input, name } = call.data;
+    const tool = findAgentTool(name);
+
+    if (!tool) {
+      return errorResult(
+        `There is no tool named ${name}. ${SEARCH_TOOL} finds the tools there are.`,
+      );
+    }
+
+    return toolResultOf(await callAgentTool(principal, tool, input, origin));
   });
 
   return server;

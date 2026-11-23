@@ -420,8 +420,11 @@ In `packages/service/src`:
   `allowed` row, `decided_by_user_id` naming who allowed it. Settings lists a key's or app's
   allowances on its row, where an admin revokes one (`allowances.revoke`); a thread's end with it.
 
-**MCP** (`mcp/server.ts`) lists the tools the credential's role and scope allow
-(`agent-tools/registry.ts`), with instructions generated for it (`mcp/instructions.ts`): the guide
+**MCP** (`mcp/server.ts`) serves the tools the credential's role and scope allow
+(`agent-tools/registry.ts`), but lists only the everyday ones (`LISTED_PROCEDURES` in the agent
+catalog) and `tools_search` and `tools_call` (`mcp/tool-search.ts`), which find and call the rest;
+the copilot defers the same ones to eve's `eve__search` and `eve__tool`. Instructions are generated
+for it (`mcp/instructions.ts`): the guide
 to the tools, then the workspace's notes. The copilot's session context ends with the same text;
 `apps/web/agent/instructions.md` holds only what is the copilot's own. A call runs through the app
 router as the credential (`agent-tools/call.ts`), as on `/api/v1`, and ends ran, held or failed; a

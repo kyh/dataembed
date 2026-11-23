@@ -103,6 +103,12 @@ the owner: say so before you do.
   app: until revoked), and its calls still pass that gate, logged as approvals it ran.
 - **Parity by construction.** `callers: "agents"` makes a procedure an MCP and copilot tool, both
   built from the one agent catalog: no hand-written tool can drift from the contract.
+- **List the everyday tools, find the rest.** Every tool's schema up front cost every session
+  ~38k tokens, most of it for settings work a session rarely does. MCP and the copilot list a dozen
+  (`LISTED_PROCEDURES`: records, SQL reads, activity, approvals, about 5k tokens) and reach every
+  other tool by search, so parity holds while what a session reads first stays small. Per-key
+  tool sets were the alternative: they cost a column, a consent screen and a choice nobody can
+  make well when creating a key.
 - **Agent work through eve, every model through the AI Gateway.** One agent runs every thread,
   job and automation run, on any provider's model the gateway serves (a workspace's admins pick
   it): no provider's agent platform holds our sessions, tools or history. An editor's one-shot

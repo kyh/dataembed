@@ -105,6 +105,14 @@ const callError = async (client: Client, name: string, args: JsonObject) => {
   return textOf(result);
 };
 
+const reachableTools = async (client: Client) => {
+  const { tools } = z
+    .object({ tools: z.array(z.object({ name: z.string() })) })
+    .parse(await callJson(client, "tools_search", {}));
+
+  return new Set(tools.map((tool) => tool.name));
+};
+
 const callHeld = async (client: Client, name: string, args: JsonObject) => {
   const result = await client.callTool({ arguments: args, name });
   const text = textOf(result);
@@ -309,21 +317,22 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     assert.equal(code, -32_000);
   });
 
-  test("lists exactly the tools the key's scope and its creator's role allow, as the registry builds them, in either era", async () => {
-    const expected = agentToolsFor({ actor: KEY, role: "owner", scope: DEFAULT_KEY_SCOPE });
+  test("lists the everyday tools the key's scope and its creator's role allow, then the two that find and call the rest, in either era", async () => {
+    const reachable = agentToolsFor({ actor: KEY, role: "owner", scope: DEFAULT_KEY_SCOPE });
+    const expected = reachable.filter((tool) => tool.listed);
 
     for (const era of ERAS) {
       const defaults = await clientWith(`Cursor (${era})`, DEFAULT_KEY_SCOPE, { era });
       const { tools } = await defaults.listTools();
-      assert.equal(tools.length, 65, era);
       assert.deepEqual(
         tools.map((tool) => tool.name),
-        expected.map((tool) => tool.name),
+        [...expected.map((tool) => tool.name), "tools_search", "tools_call"],
+        era,
       );
 
-      for (const [index, tool] of tools.entries()) {
-        const built = expected[index];
-        assert.ok(built);
+      for (const [index, built] of expected.entries()) {
+        const tool = tools[index];
+        assert.ok(tool);
         assert.deepEqual(tool.annotations, built.annotations, tool.name);
         assert.equal(tool.description, built.modelDescription, tool.name);
         assert.equal(tool.title, built.summary, tool.name);
@@ -340,13 +349,63 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       });
       assert.equal(byName.get("records_create")?.annotations?.destructiveHint, false);
       assert.equal(byName.get("records_delete")?.annotations?.destructiveHint, true);
+      assert.deepEqual(
+        [...(await reachableTools(defaults))],
+        reachable.map((tool) => tool.name),
+        era,
+      );
     }
 
     const everything = await clientWith("Owner's agent", "admin");
-    const listed = await everything.listTools();
+    const reached = await reachableTools(everything);
+    assert.equal(reached.size, agentToolsFor({ actor: KEY, role: "owner", scope: "admin" }).length);
+  });
+
+  test("tools_search finds an unlisted tool with its input schema, and tools_call or its own name runs it", async () => {
+    const client = await clientWith("Claude Code", "write");
+
+    const found = z
+      .object({
+        tools: z.array(
+          z.object({ description: z.string(), inputSchema: z.json(), name: z.string() }),
+        ),
+      })
+      .parse(await callJson(client, "tools_search", { query: "list views and saved queries" }));
+
+    const names = found.tools.map((tool) => tool.name);
+    assert.ok(names.includes("saved_queries_list"), names.join(", "));
+
+    const [exact] = z
+      .object({ tools: z.array(z.object({ name: z.string() })) })
+      .parse(await callJson(client, "tools_search", { query: "records_aggregate" })).tools;
+
+    assert.equal(exact?.name, "records_aggregate");
+
+    const viaCall = await callJson(client, "tools_call", {
+      input: { measures: [{ fn: "count" }], object: "people" },
+      name: "records_aggregate",
+    });
+
+    const direct = await callJson(client, "records_aggregate", {
+      measures: [{ fn: "count" }],
+      object: "people",
+    });
+
+    assert.deepEqual(viaCall, direct);
     assert.equal(
-      listed.tools.length,
-      agentToolsFor({ actor: KEY, role: "owner", scope: "admin" }).length,
+      await callError(client, "tools_call", {
+        input: { name: "Taken over" },
+        name: "workspaces_set_name",
+      }),
+      "This key doesn't have the Admin scope (admin). Create a key with it.",
+    );
+    assert.match(
+      await callError(client, "tools_call", { name: "tools_search" }),
+      /^There is no tool named tools_search\./u,
+    );
+    assert.match(
+      await callError(client, "tools_search", { limit: 99 }),
+      /^Invalid input for tools_search/u,
     );
   });
 
@@ -381,7 +440,10 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       await callError(client, "workspaces_set_name", { name: "Taken over" }),
       "This key doesn't have the Admin scope (admin). Create a key with it.",
     );
-    assert.equal(await callError(client, "nope", {}), "There is no tool named nope.");
+    assert.equal(
+      await callError(client, "nope", {}),
+      "There is no tool named nope. tools_search finds the tools there are.",
+    );
   });
 
   test("invalid input and service refusals are tool errors with the service's words, in either era", async () => {
@@ -407,14 +469,10 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     clients.push(client);
     assert.match(
       client.getInstructions() ?? "",
-      /^This API key's scope covers these tools, but they are for owners only and its creator is an admin of this workspace, so they aren't listed\. A new API key won't add them; only a change of that person's role would:\n- workspaces_delete$/mu,
+      /^This API key's scope covers these tools, but they are for owners only and its creator is an admin of this workspace, so you can't call them\. A new API key won't add them; only a change of that person's role would:\n- workspaces_delete$/mu,
     );
 
-    const listed = async () => {
-      const { tools } = await client.listTools();
-
-      return new Set(tools.map((tool) => tool.name));
-    };
+    const listed = () => reachableTools(client);
 
     const asAdmin = await listed();
     assert.ok(asAdmin.has("workspaces_set_name"));
@@ -434,7 +492,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       const instructions = reconnected.getInstructions() ?? "";
       assert.match(
         instructions,
-        /^This API key acts with the Write scope \(write\), so the tools that need more aren't listed:$/mu,
+        /^This API key acts with the Write scope \(write\), so you can't call the tools that need more:$/mu,
       );
       assert.match(instructions, /^- Admin \(admin\): .* Only owners and admins hold it\.$/mu);
       assert.doesNotMatch(instructions, /for owners only/u);

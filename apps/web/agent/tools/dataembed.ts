@@ -12,6 +12,7 @@ export default defineDynamic(async (ctx) => {
     agentToolsNamed(names).map((tool) => [
       tool.name,
       defineTool({
+        deferred: !tool.listed,
         description: tool.modelDescription,
         execute: (input, call) => runAgentTool(call.session.auth.current, tool, input),
         inputSchema: tool.input,

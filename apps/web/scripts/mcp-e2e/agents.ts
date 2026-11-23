@@ -10,7 +10,7 @@ import { z } from "zod";
 
 import { e2eFetch } from "./client-address";
 
-/** The tools some e2e agent called while they were on its list. */
+/** The tools some e2e agent called while it could reach them. */
 export const calledTools = new Set<string>();
 
 /**
@@ -39,6 +39,8 @@ const textContentSchema = z.object({
   isError: z.boolean().optional(),
 });
 
+const toolIndexSchema = z.object({ tools: z.array(z.object({ name: z.string() })) });
+
 const mcpUrl = (origin: string) => new URL(`${origin}/api/mcp`);
 
 export const connectAgent = async (
@@ -65,8 +67,23 @@ export const connectAgent = async (
   let listed: Set<string> | null = null;
 
   const toolNames = async () => {
-    const { tools } = await client.listTools();
+    const { tools: up } = await client.listTools();
+
+    const index = textContentSchema.parse(
+      await client.callTool({ arguments: {}, name: "tools_search" }),
+    );
+
+    const { tools } = toolIndexSchema.parse(
+      jsonFromText(index.content.map((part) => part.text).join("")),
+    );
+
     listed = new Set(tools.map((tool) => tool.name));
+    const known = listed;
+    assert.deepEqual(
+      up.map((tool) => tool.name).filter((name) => !known.has(name)),
+      ["tools_search", "tools_call"],
+      `${label} lists only tools it reaches, then the two that find and call the rest`,
+    );
 
     return [...listed].toSorted();
   };
