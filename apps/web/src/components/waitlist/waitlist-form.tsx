@@ -47,7 +47,7 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
         }
       }}
     >
-      <form.AppField name="email" validators={{ onBlur: joinWaitlistInput.shape.email }}>
+      <form.AppField name="email">
         {(field) => (
           <field.TextField
             label="Email"

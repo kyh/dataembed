@@ -31,6 +31,16 @@ const landing = async (run: Run, visitor: Person) => {
   );
   await absent(signedIn.page.getByRole("button", { exact: true, name: "Join the waitlist" }));
   assert.deepEqual(await belowTheCta(signedIn.page), await belowTheCta(signedOut.page));
+
+  const hero = signedOut.page.getByRole("main");
+  const join = hero.getByRole("button", { exact: true, name: "Join the waitlist" }).first();
+  const address = `runtime-${Date.now().toString(36)}-typo@dataembed.local`;
+  await hero.getByLabel("Email", { exact: true }).first().fill("typo@dataembed");
+  await join.click();
+  await shown(hero.getByText("Invalid email address"));
+  await hero.getByLabel("Email", { exact: true }).first().fill(address);
+  await join.click();
+  await shown(hero.getByText(`You're on the list. We'll email ${address} once you're in.`));
 };
 
 export const waitlist: Check = {
@@ -56,6 +66,7 @@ export const waitlist: Check = {
     await shown(page.getByText(/^Invite-only for now/u));
 
     const register = async () => {
+      await page.getByLabel("Name", { exact: true }).fill(applicant.name);
       await page.getByLabel("Email", { exact: true }).first().fill(email);
       await page.getByLabel("Password", { exact: true }).fill("password123");
       await page.getByRole("button", { exact: true, name: "Create account" }).click();
