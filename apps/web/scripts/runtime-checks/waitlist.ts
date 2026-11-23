@@ -34,13 +34,12 @@ const landing = async (run: Run, visitor: Person) => {
 
   const hero = signedOut.page.getByRole("main");
   const join = hero.getByRole("button", { exact: true, name: "Join the waitlist" }).first();
-  const address = `runtime-${Date.now().toString(36)}-typo@dataembed.local`;
   await hero.getByLabel("Email", { exact: true }).first().fill("typo@dataembed");
   await join.click();
   await shown(hero.getByText("Invalid email address"));
-  await hero.getByLabel("Email", { exact: true }).first().fill(address);
+  await hero.getByLabel("Email", { exact: true }).first().fill(visitor.email);
   await join.click();
-  await shown(hero.getByText(`You're on the list. We'll email ${address} once you're in.`));
+  await shown(hero.getByText(`You're on the list. We'll email ${visitor.email} once you're in.`));
 };
 
 export const waitlist: Check = {

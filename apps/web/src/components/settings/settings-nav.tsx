@@ -1,7 +1,8 @@
 "use client";
 
+import { roleReaches } from "@repo/contract/access";
 import { SETTINGS_SECTIONS, settingsHref } from "@repo/contract/workspace/workspace-paths";
-import { useMayCall } from "@repo/plugin-sdk/app";
+import { useWorkspaceRole } from "@repo/plugin-sdk/app";
 import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
 import { useQuery } from "@tanstack/react-query";
@@ -17,15 +18,16 @@ const APPROVALS_POLL_MS = 30_000;
 
 const WaitingApprovals = () => {
   const workspace = useWorkspaceSlug();
+  const mayApprove = roleReaches(useWorkspaceRole(), "admin");
 
   const waiting = useQuery({
     ...orpc.approvals.pendingCount.queryOptions({ input: { workspace } }),
-    enabled: useMayCall(["approvals", "approve"]),
+    enabled: mayApprove,
     refetchInterval: APPROVALS_POLL_MS,
     select: ({ count }) => count,
   }).data;
 
-  return waiting ? (
+  return mayApprove && waiting ? (
     <Badge className="h-4 px-1.5 tabular-nums">
       {waiting}
       <span className="sr-only"> waiting for approval</span>

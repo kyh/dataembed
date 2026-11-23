@@ -12,14 +12,14 @@ const APPROVALS_POLL_MS = 30_000;
 const useWaitingApprovals = (enabled: boolean) => {
   const { orpc, slug } = useHost();
 
-  return (
-    useQuery({
-      ...orpc.approvals.pendingCount.queryOptions({ input: { workspace: slug } }),
-      enabled,
-      refetchInterval: APPROVALS_POLL_MS,
-      select: ({ count }) => count,
-    }).data ?? 0
-  );
+  const { data } = useQuery({
+    ...orpc.approvals.pendingCount.queryOptions({ input: { workspace: slug } }),
+    enabled,
+    refetchInterval: APPROVALS_POLL_MS,
+    select: ({ count }) => count,
+  });
+
+  return enabled ? (data ?? 0) : 0;
 };
 
 /** One link: the settings pages' own tabs lead to each section, and a waiting approval to AI & agents. */
