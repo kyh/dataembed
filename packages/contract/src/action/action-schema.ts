@@ -18,16 +18,22 @@ const actionTargetSchema = z
   .object({
     field: fieldRefSchema.optional(),
     object: objectRefSchema.optional(),
-    recordIds: z.array(recordIdSchema).max(MAX_RECORDS_PER_WRITE).optional(),
+    recordIds: z
+      .array(recordIdSchema)
+      .max(MAX_RECORDS_PER_WRITE)
+      .optional()
+      .describe("A records action's records, in target.object"),
   })
   .describe("Fields by the action's target kind; leave out those it doesn't take");
 
 export type ActionTarget = z.infer<typeof actionTargetSchema>;
 
 export const runActionInput = z.object({
-  actionId: z.string().min(1).max(80),
+  actionId: z.string().min(1).max(80).describe("The action's id, as plugins_list_actions gives it"),
   input: jsonObjectSchema.default({}).describe("The action's input, matching its JSON Schema"),
-  pluginId: pluginIdSchema,
+  pluginId: pluginIdSchema.describe(
+    "The id of the plugin offering the action, as plugins_list_actions gives it",
+  ),
   target: actionTargetSchema.default({}),
 });
 

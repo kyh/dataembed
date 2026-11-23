@@ -78,14 +78,20 @@ const triggerInput = z.discriminatedUnion("kind", [
       .describe("Updates only to these fields wake it; empty: any"),
     kind: z.literal("records"),
     object: objectRefSchema,
-    on: z.array(recordChangeSchema).min(1).max(RECORD_CHANGES.length),
+    on: z
+      .array(recordChangeSchema)
+      .min(1)
+      .max(RECORD_CHANGES.length)
+      .describe("Which record changes wake it: created, updated, deleted"),
   }),
   z.object({
-    every: automationPeriodSchema,
+    every: automationPeriodSchema.describe("How often it runs: hour, day or week"),
     kind: z.literal("schedule"),
   }),
   z.object({ kind: z.literal("webhook") }),
 ]);
+
+const TRIGGER_HELP = "What wakes it: record changes, a schedule, or a webhook";
 
 const automationTriggerSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -100,7 +106,12 @@ const automationTriggerSchema = z.discriminatedUnion("kind", [
 
 export type AutomationTrigger = z.infer<typeof automationTriggerSchema>;
 
-const nameSchema = z.string().trim().min(1).max(MAX_AUTOMATION_NAME_CHARS);
+const nameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(MAX_AUTOMATION_NAME_CHARS)
+  .describe("What the workspace calls the automation");
 
 const promptSchema = z
   .string()
@@ -140,14 +151,14 @@ export const createAutomationInput = z.object({
   mcpServers: mcpServersInput,
   name: nameSchema,
   prompt: promptSchema,
-  trigger: triggerInput,
+  trigger: triggerInput.describe(TRIGGER_HELP),
 });
 
 export const updateAutomationInput = automationRefInput.extend({
   mcpServers: mcpServersInput.optional(),
   name: nameSchema.optional(),
   prompt: promptSchema.optional(),
-  trigger: triggerInput.optional(),
+  trigger: triggerInput.optional().describe(TRIGGER_HELP),
 });
 
 /** The webhook's secret is answered once, by the call that makes it. */

@@ -41,6 +41,20 @@ import { agentInstructions } from "./instructions";
 
 export const MCP_SERVER_NAME = "dataembed";
 const MCP_SERVER_VERSION = "1.0.0";
+const MCP_SERVER_WEBSITE = "https://www.dataembed.com";
+
+const pngIcon = (file: string, size: string) => ({
+  mimeType: "image/png",
+  sizes: [size],
+  src: `${MCP_SERVER_WEBSITE}/favicon/${file}`,
+});
+
+const MCP_SERVER_ICONS = [
+  pngIcon("favicon-96x96.png", "96x96"),
+  pngIcon("web-app-manifest-192x192.png", "192x192"),
+  pngIcon("web-app-manifest-512x512.png", "512x512"),
+];
+
 const REALM = "dataembed";
 
 const textResult = (text: string) =>
@@ -89,7 +103,13 @@ interface Serving {
 
 const createMcpServer = ({ instructions, origin, principal, tools }: Serving) => {
   const server = new Server(
-    { name: MCP_SERVER_NAME, title: "dataembed CRM", version: MCP_SERVER_VERSION },
+    {
+      icons: MCP_SERVER_ICONS,
+      name: MCP_SERVER_NAME,
+      title: "dataembed CRM",
+      version: MCP_SERVER_VERSION,
+      websiteUrl: MCP_SERVER_WEBSITE,
+    },
     { capabilities: { tools: { listChanged: false } }, instructions },
   );
 

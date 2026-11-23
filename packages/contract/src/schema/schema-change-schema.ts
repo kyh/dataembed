@@ -77,7 +77,9 @@ export const changeSchemaInput = z.object({
     .describe(
       "Nullable columns: at least one for an object; a new table has id and created_at too",
     ),
-  target: schemaTargetSchema,
+  target: schemaTargetSchema.describe(
+    "Where the columns go: an object's table (kind object), or a new table (kind newTable)",
+  ),
 });
 
 export type ChangeSchemaInput = z.infer<typeof changeSchemaInput>;

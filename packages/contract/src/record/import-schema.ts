@@ -32,7 +32,13 @@ export const importRecordsInput = z.object({
   onConflict: importConflictPolicySchema
     .default("error")
     .describe("A row that matches a record: skip it, update the record, or fail (the default)"),
-  rows: z.array(recordValuesInput).min(1).max(MAX_IMPORT_ROWS),
+  rows: z
+    .array(recordValuesInput)
+    .min(1)
+    .max(MAX_IMPORT_ROWS)
+    .describe(
+      "The records to import, each with its values; match finds existing records, onConflict decides what to do",
+    ),
 });
 
 export type ImportRecordsInput = z.infer<typeof importRecordsInput>;

@@ -38,7 +38,7 @@ export const createTableCopyInput = z.object({
   mode: tableCopyModeSchema.describe(
     "into_empty refuses if the target has a table of the same name; replace drops it first",
   ),
-  select: copySelectionSchema,
+  select: copySelectionSchema.describe("What to copy: some tables, or a whole schema"),
   target: dataSourceRefInput.shape.dataSource.describe(
     "The Postgres data source copied to; its access must allow schema changes",
   ),

@@ -75,7 +75,7 @@ const aggregateMeasureSchema = z.discriminatedUnion("fn", [
   z.object({ fn: z.literal("count") }),
   z.object({
     field: fieldRefSchema.describe("A number (sum, avg, min, max) or a date (min, max)"),
-    fn: z.enum(["sum", "avg", "min", "max"]),
+    fn: z.enum(["sum", "avg", "min", "max"]).describe("What to compute over field"),
   }),
 ]);
 
@@ -89,23 +89,38 @@ const aggregateSortSchema = z.object({
 export type AggregateSort = z.infer<typeof aggregateSortSchema>;
 
 export const aggregateRecordsInput = z.object({
-  filter: filterGroupSchema.optional(),
+  filter: filterGroupSchema
+    .optional()
+    .describe("Only the records matching it (default: all, or the view's filter with viewId)"),
   groupBy: z
     .array(aggregateGroupingSchema)
     .max(MAX_AGGREGATE_GROUPINGS)
     .default([])
     .describe("Fields to group by; none measures every matching record as one group"),
-  limit: z.number().int().min(1).max(MAX_AGGREGATE_GROUPS).default(100),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_AGGREGATE_GROUPS)
+    .default(100)
+    .describe("Most groups to answer; truncated says whether more were left out"),
   measures: z
     .array(aggregateMeasureSchema)
     .min(1)
     .max(MAX_AGGREGATE_MEASURES)
-    .default([{ fn: "count" }]),
+    .default([{ fn: "count" }])
+    .describe(
+      'What each group answers, in order, e.g. [{ "fn": "count" }, { "fn": "sum", "attributeId": "amount" }]',
+    ),
   object: objectRefSchema,
   search: listRecordsInput.shape.search,
-  sort: aggregateSortSchema.default({ by: "group", direction: "asc" }),
+  sort: aggregateSortSchema
+    .default({ by: "group", direction: "asc" })
+    .describe("The order of the groups"),
   timeZone: listRecordsInput.shape.timeZone,
-  viewId: listRecordsInput.shape.viewId,
+  viewId: listRecordsInput.shape.viewId.describe(
+    "A view of the object, by its id as objects_get lists it: its filter applies when filter is left out",
+  ),
 });
 
 export type AggregateRecordsInput = z.infer<typeof aggregateRecordsInput>;

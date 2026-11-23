@@ -65,14 +65,22 @@ const newName = sqlNameSchema.optional().describe("Default: from the table and c
 
 const schemaAlterOpSchema = z.discriminatedUnion("op", [
   z.object({ column: columnRef, op: z.literal("dropColumn") }),
-  z.object({ column: columnRef, op: z.literal("renameColumn"), to: columnNameSchema }),
+  z.object({
+    column: columnRef,
+    op: z.literal("renameColumn"),
+    to: columnNameSchema.describe("The new name"),
+  }),
   z.object({
     array: z.boolean().default(false).describe("An array of the type"),
     column: columnRef,
     op: z.literal("setColumnType"),
     type: alterColumnTypeSchema.describe("Converted with a cast of each value"),
   }),
-  z.object({ column: columnRef, nullable: z.boolean(), op: z.literal("setNullable") }),
+  z.object({
+    column: columnRef,
+    nullable: z.boolean().describe("false adds NOT NULL"),
+    op: z.literal("setNullable"),
+  }),
   z.object({
     column: columnRef,
     default: sqlExpressionSchema.nullable().describe("An SQL expression; null drops it"),
@@ -82,44 +90,68 @@ const schemaAlterOpSchema = z.discriminatedUnion("op", [
     cascade: z.boolean().default(false).describe("Also drop what depends on it"),
     op: z.literal("dropTable"),
   }),
-  z.object({ op: z.literal("renameTable"), to: sqlNameSchema }),
+  z.object({ op: z.literal("renameTable"), to: sqlNameSchema.describe("The new name") }),
   z.object({
-    columns: columnsSchema,
-    method: indexMethodSchema.default("btree"),
+    columns: columnsSchema.describe("The indexed columns, in order"),
+    method: indexMethodSchema.default("btree").describe("The index type"),
     name: newName,
     op: z.literal("createIndex"),
-    unique: z.boolean().default(false),
+    unique: z.boolean().default(false).describe("Refuse duplicate values"),
     where: sqlExpressionSchema.optional().describe("A partial index's predicate"),
   }),
-  z.object({ name: existingNameSchema, op: z.literal("dropIndex") }),
+  z.object({ name: existingNameSchema.describe("The index's name"), op: z.literal("dropIndex") }),
   z.object({
-    columns: columnsSchema,
+    columns: columnsSchema.describe("This table's columns, in order"),
     name: newName,
-    onDelete: referentialActionSchema.default("no_action"),
-    onUpdate: referentialActionSchema.default("no_action"),
+    onDelete: referentialActionSchema
+      .default("no_action")
+      .describe("When the referenced row is deleted"),
+    onUpdate: referentialActionSchema
+      .default("no_action")
+      .describe("When the referenced key changes"),
     op: z.literal("addForeignKey"),
-    references: z.object({
-      columns: columnsSchema.describe("Its key or unique columns, in order"),
-      object: objectRefSchema.describe("The object whose table it points at"),
-    }),
+    references: z
+      .object({
+        columns: columnsSchema.describe("Its key or unique columns, in order"),
+        object: objectRefSchema.describe("The object whose table it points at"),
+      })
+      .describe("What the key points at"),
   }),
-  z.object({ columns: columnsSchema, name: newName, op: z.literal("addUnique") }),
-  z.object({ expression: sqlExpressionSchema, name: newName, op: z.literal("addCheck") }),
-  z.object({ name: existingNameSchema, op: z.literal("dropConstraint") }),
+  z.object({
+    columns: columnsSchema.describe("Columns unique together"),
+    name: newName,
+    op: z.literal("addUnique"),
+  }),
+  z.object({
+    expression: sqlExpressionSchema.describe("An SQL condition every row must meet"),
+    name: newName,
+    op: z.literal("addCheck"),
+  }),
+  z.object({
+    name: existingNameSchema.describe("The constraint's name"),
+    op: z.literal("dropConstraint"),
+  }),
   z.object({
     after: z.string().min(1).max(MAX_SQL_NAME_LENGTH).optional().describe("Default: last"),
     column: columnRef.describe("A column of the enum type"),
     op: z.literal("addEnumValue"),
-    value: z.string().min(1).max(MAX_SQL_NAME_LENGTH),
+    value: z.string().min(1).max(MAX_SQL_NAME_LENGTH).describe("The new value"),
   }),
   z.object({
     column: columnRef.describe("A column of the enum type"),
-    from: z.string().min(1).max(MAX_SQL_NAME_LENGTH),
+    from: z.string().min(1).max(MAX_SQL_NAME_LENGTH).describe("The current value"),
     op: z.literal("renameEnumValue"),
-    to: z.string().min(1).max(MAX_SQL_NAME_LENGTH),
+    to: z.string().min(1).max(MAX_SQL_NAME_LENGTH).describe("Its new name"),
   }),
-  z.object({ enabled: z.boolean(), name: existingNameSchema, op: z.literal("setTrigger") }),
-  z.object({ enabled: z.boolean(), op: z.literal("setRowLevelSecurity") }),
+  z.object({
+    enabled: z.boolean().describe("true turns the trigger on, false off"),
+    name: existingNameSchema.describe("The trigger's name"),
+    op: z.literal("setTrigger"),
+  }),
+  z.object({
+    enabled: z.boolean().describe("true turns row-level security on, false off"),
+    op: z.literal("setRowLevelSecurity"),
+  }),
 ]);
 
 export type SchemaAlterOp = z.infer<typeof schemaAlterOpSchema>;

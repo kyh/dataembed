@@ -70,7 +70,13 @@ export const layoutOpSchema = z.discriminatedUnion("op", [
   z
     .strictObject({ id: sectionIdSchema, op: z.literal("move"), ...position })
     .refine(notBoth, NOT_BOTH_MESSAGE),
-  z.strictObject({ id: sectionIdSchema, op: z.literal("configure"), options: jsonObjectSchema }),
+  z.strictObject({
+    id: sectionIdSchema,
+    op: z.literal("configure"),
+    options: jsonObjectSchema.describe(
+      "The section's options, replacing its current ones, as layouts_get's optionsSchemas gives them; fields by slug",
+    ),
+  }),
   z.strictObject({
     id: sectionIdSchema
       .optional()

@@ -342,7 +342,12 @@ export const undoActivityInput = z.object({
 export const activityIdsSchema = z.array(z.string());
 
 export const addNoteInput = z.object({
-  message: z.string().trim().min(1).max(10_000),
+  message: z
+    .string()
+    .trim()
+    .min(1)
+    .max(10_000)
+    .describe("The note's text, added to the record's timeline"),
   object: objectRefSchema,
   recordId: recordIdSchema,
 });

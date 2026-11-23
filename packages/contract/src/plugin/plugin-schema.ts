@@ -10,14 +10,25 @@ import {
   workspacePluginSummarySchema,
 } from "./workspace-plugin-schema";
 
+const bundledPluginId = pluginIdSchema.describe(
+  "A bundled plugin's id, as plugins_list gives it, e.g. ai-enrich",
+);
+
 export const pluginRefInput = z.object({
-  pluginId: z.union([pluginIdSchema, workspacePluginIdSchema]),
+  pluginId: z
+    .union([pluginIdSchema, workspacePluginIdSchema])
+    .describe(
+      "A plugin's id, as plugins_list gives it: a bundled one's, or a workspace one's (ws-…)",
+    ),
 });
 
-export const setPluginEnabledInput = z.object({ enabled: z.boolean(), pluginId: pluginIdSchema });
+export const setPluginEnabledInput = z.object({
+  enabled: z.boolean().describe("true turns the plugin on for the workspace, false off"),
+  pluginId: bundledPluginId,
+});
 
 export const updatePluginSettingsInput = z.object({
-  pluginId: pluginIdSchema,
+  pluginId: bundledPluginId,
   settings: jsonObjectSchema.describe("Setting key → value; null resets a setting to its default"),
 });
 

@@ -36,7 +36,15 @@ export type CreatedApiKey = z.infer<typeof createdApiKeySchema>;
 export const API_KEY_NAME_MAX_LENGTH = 80;
 
 export const createApiKeyInput = z.object({
-  expiresInDays: z.number().int().min(1).max(365).optional(),
+  expiresInDays: z
+    .number()
+    .int()
+    .min(1)
+    .max(365)
+    .optional()
+    .describe(
+      "Days until the key expires; omit for none (an issuing API key may impose an earlier expiry)",
+    ),
   name: z
     .string()
     .trim()

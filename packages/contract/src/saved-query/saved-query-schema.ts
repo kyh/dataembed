@@ -16,7 +16,12 @@ export const savedQueryPath = (id: string) => keyedPath(SAVED_QUERY_PATH, id);
 
 const savedQueryIdSchema = z.uuid().describe("A saved query's id, as saved_queries_list lists it");
 
-const savedQueryNameSchema = z.string().trim().min(1).max(100);
+const savedQueryNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .describe("What the saved query is called");
 
 const storedSavedQuerySchema = z.object({
   dataSource: z.uuid(),

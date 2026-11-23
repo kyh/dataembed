@@ -23,7 +23,7 @@ export const publishViewLinkInput = viewRefInput.extend({
     .boolean()
     .default(true)
     .describe("Show only the records the view's filters match (false: every record)"),
-  description: z.string().trim().max(500).optional(),
+  description: z.string().trim().max(500).optional().describe("Shown under the page's title"),
   expiresInDays: z
     .union(VIEW_LINK_EXPIRIES.map((days) => z.literal(days)))
     .nullable()

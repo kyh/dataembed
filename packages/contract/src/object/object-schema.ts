@@ -178,20 +178,37 @@ export const objectRefInput = z.object({ object: objectRefSchema });
 export const MAX_LABEL_LENGTH = 80;
 
 export const updateObjectInput = z.object({
-  description: z.string().max(500).nullable().optional(),
+  description: z
+    .string()
+    .max(500)
+    .nullable()
+    .optional()
+    .describe("What the object holds; null clears it"),
   hidden: z
     .boolean()
     .optional()
     .describe(
       "Hides the table from the sidebar, home page and command menu (it stays readable and writable)",
     ),
-  icon: objectIconSchema.optional(),
+  icon: objectIconSchema.optional().describe("The icon shown beside the object's name"),
   labelField: fieldRefSchema
     .nullable()
     .optional()
     .describe("The field whose value names a record; null for none"),
-  labelPlural: z.string().trim().min(1).max(MAX_LABEL_LENGTH).optional(),
-  labelSingular: z.string().trim().min(1).max(MAX_LABEL_LENGTH).optional(),
+  labelPlural: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_LABEL_LENGTH)
+    .optional()
+    .describe("The object's name, plural, e.g. Companies; unique in the workspace. Its slug stays"),
+  labelSingular: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_LABEL_LENGTH)
+    .optional()
+    .describe("One record's name, e.g. Company"),
   object: objectRefSchema,
 });
 
@@ -216,9 +233,20 @@ export const updateFieldInput = fieldRefInput.extend({
   config: fieldConfigPatchSchema
     .optional()
     .describe("Only the parts to change; they are merged into the stored config"),
-  description: z.string().max(500).nullable().optional(),
+  description: z
+    .string()
+    .max(500)
+    .nullable()
+    .optional()
+    .describe("What the field holds; null clears it"),
   hidden: z.boolean().optional().describe("Hidden fields are left out everywhere in the app"),
-  label: z.string().trim().min(1).max(MAX_LABEL_LENGTH).optional(),
+  label: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_LABEL_LENGTH)
+    .optional()
+    .describe("The field's name, unique among the object's fields. Its slug stays"),
 });
 
 export type UpdateFieldInput = z.infer<typeof updateFieldInput>;

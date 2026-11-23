@@ -50,7 +50,9 @@ export const listRecordsInput = z.object({
     .max(4000)
     .optional()
     .describe("nextCursor from the previous page, to continue the same query"),
-  filter: filterGroupSchema.optional(),
+  filter: filterGroupSchema
+    .optional()
+    .describe("Only the records matching it (default: all, or the view's filter with viewId)"),
   group: z
     .object({
       field: fieldRefSchema.describe("A select field of the object"),
@@ -72,14 +74,23 @@ export const listRecordsInput = z.object({
     .max(200)
     .optional()
     .describe("Free text matched case-insensitively across the object's text fields"),
-  sorts: sortListSchema.optional(),
+  sorts: sortListSchema
+    .optional()
+    .describe(
+      "Sort keys, the first deciding first (default: the view's sorts with viewId, else key order)",
+    ),
   timeZone: z
     .string()
     .max(64)
     .refine(isKnownTimeZone, "Unknown time zone")
     .optional()
     .describe('IANA time zone date filters are read in, e.g. "Europe/Berlin" (default UTC)'),
-  viewId: z.uuid().optional(),
+  viewId: z
+    .uuid()
+    .optional()
+    .describe(
+      "A view of the object, by its id as objects_get lists it: its filter and sorts apply where filter or sorts are left out",
+    ),
 });
 
 export type ListRecordsInput = z.infer<typeof listRecordsInput>;
@@ -119,7 +130,9 @@ export const updateRecordsInput = z.object({
     )
     .min(1)
     .max(MAX_RECORDS_PER_WRITE)
-    .describe("The records to change, all or none"),
+    .describe(
+      "The records to change, all or none: each its id, the values to write and their evidence",
+    ),
 });
 
 export const MAX_SEED_RECORDS = 10_000;
@@ -139,16 +152,32 @@ export type SeededRecords = z.infer<typeof seededRecordsSchema>;
 
 export const deleteRecordsInput = z.object({
   object: objectRefSchema,
-  recordIds: z.array(recordIdSchema).min(1).max(MAX_RECORDS_PER_WRITE),
+  recordIds: z
+    .array(recordIdSchema)
+    .min(1)
+    .max(MAX_RECORDS_PER_WRITE)
+    .describe("The records to delete, by id as records_list or records_search gives it"),
 });
 
 /** A search that names no object looks through this many: the first listed ones with a key. */
 export const SEARCHED_OBJECTS = 8;
 
 export const searchRecordsInput = z.object({
-  limit: z.number().int().min(1).max(50).default(10),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(50)
+    .default(10)
+    .describe("Most results from each object searched"),
   object: objectRefSchema.optional(),
-  query: z.string().max(200).default(""),
+  query: z
+    .string()
+    .max(200)
+    .default("")
+    .describe(
+      "Text to find in records' labels (in text and select fields of an object without a label field); empty gives the first records",
+    ),
 });
 
 /** Labels of referenced records: target object id → record id → label. */
