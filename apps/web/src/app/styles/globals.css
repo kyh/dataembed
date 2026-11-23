@@ -20,28 +20,10 @@
    light whatever the app's theme, so `dark:` never applies inside it. */
 @custom-variant dark (&:where(.dark, .dark *):not(:where(.site, .site *)));
 
-/* The site (the marketing pages, not-found and error: `SiteTheme`) has one light palette whatever
-   the app's theme. On the root too while one is shown, so the canvas behind it matches. */
+/* The site (the marketing pages, not-found and error: `SiteTheme`) is light whatever the app's
+   theme: its `light` class takes the light palette (@repo/ui/globals.css), on the root too while
+   one is shown, so the canvas behind it matches. */
 :root:has(.site),
 .site {
   color-scheme: light;
-  --background: oklch(97.6% 0.004 95);
-  --foreground: oklch(21% 0.006 70);
-  --card: oklch(1 0 0);
-  --card-foreground: var(--foreground);
-  --popover: oklch(1 0 0);
-  --popover-foreground: var(--foreground);
-  --primary: var(--foreground);
-  --primary-foreground: var(--background);
-  --secondary: var(--muted);
-  --secondary-foreground: var(--foreground);
-  --muted: oklch(93.8% 0.006 95);
-  --muted-foreground: oklch(56% 0.008 80);
-  --accent: var(--muted);
-  --accent-foreground: var(--foreground);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(89.5% 0.007 90);
-  --input: var(--border);
-  --ring: var(--muted-foreground);
-  --radius: 0.5rem;
 }

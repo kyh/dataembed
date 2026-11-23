@@ -46,7 +46,7 @@ const IDLE: SettledAttempt = { kind: "idle" };
 const leaveFor = (nextPath: string) => window.location.replace(safeNextPath(nextPath));
 
 const NotApproved = ({ email }: { email: string | null }) => (
-  <div role="alert" className="bg-muted/50 grid gap-3 rounded-md border p-4 text-sm">
+  <div role="alert" className="bg-muted grid gap-3 rounded-xl p-4 text-sm">
     <p>
       Dataembed is invite-only for now, and {email ?? "that address"} isn&apos;t let in yet. Join
       the waitlist and we&apos;ll email you once you&apos;re in. Invited to a workspace? Sign up
@@ -60,7 +60,7 @@ const Notice = ({ attempt }: { attempt: SignInAttempt }) => {
   switch (attempt.kind) {
     case "failed": {
       return (
-        <p role="alert" className="text-destructive text-center text-sm">
+        <p role="alert" className="text-destructive text-sm">
           {attempt.message}
         </p>
       );
@@ -72,7 +72,7 @@ const Notice = ({ attempt }: { attempt: SignInAttempt }) => {
 
     case "verifyEmail": {
       return (
-        <output className="bg-muted/50 block rounded-md border p-4 text-sm">
+        <output className="bg-muted block rounded-xl p-4 text-sm">
           We sent a link to {attempt.email}. Open it to verify your address, and you&apos;re in.
         </output>
       );
@@ -92,13 +92,23 @@ const Notice = ({ attempt }: { attempt: SignInAttempt }) => {
 
 /** What creating an account agrees to, under the sign-up form. */
 export const SignUpTerms = () => (
-  <p className="text-muted-foreground px-8 text-center text-sm">
+  <p className="text-muted-foreground text-sm">
     By creating an account you agree to the{" "}
-    <a href="/terms" target="_blank" rel="noreferrer" className="underline">
+    <a
+      href="/terms"
+      target="_blank"
+      rel="noreferrer"
+      className="text-foreground hover:text-muted-foreground duration-200"
+    >
       Terms of Use
     </a>{" "}
     and acknowledge the{" "}
-    <a href="/privacy" target="_blank" rel="noreferrer" className="underline">
+    <a
+      href="/privacy"
+      target="_blank"
+      rel="noreferrer"
+      className="text-foreground hover:text-muted-foreground duration-200"
+    >
       Privacy Policy
     </a>
     .
@@ -106,8 +116,11 @@ export const SignUpTerms = () => (
 );
 
 const PasswordResetLink = () => (
-  <p className="text-muted-foreground px-8 text-center text-sm">
-    <Link href="/auth/password-reset" className="underline">
+  <p className="text-muted-foreground text-sm">
+    <Link
+      href="/auth/password-reset"
+      className="text-foreground hover:text-muted-foreground duration-200"
+    >
       Forgot password?
     </Link>
   </p>
@@ -306,9 +319,9 @@ export const RequestPasswordResetForm = () => {
 
   if (request.isSuccess) {
     return (
-      <div className="space-y-4 text-center">
-        <div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 p-4">
-          <p className="text-sm text-emerald-700 dark:text-emerald-300">
+      <div className="space-y-4">
+        <div className="bg-muted rounded-xl p-4">
+          <p className="text-foreground text-sm">
             If an account exists for that email, a password reset link is on its way. Check your
             inbox and follow the instructions.
           </p>
@@ -381,7 +394,7 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
 
   if (!token) {
     return (
-      <div className="space-y-4 text-center">
+      <div className="space-y-4">
         <div className="bg-destructive/10 rounded-md p-4">
           <p className="text-destructive text-sm">
             This password reset link is invalid or has expired. Request a new one to continue.

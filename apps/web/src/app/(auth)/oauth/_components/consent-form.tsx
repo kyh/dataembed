@@ -58,8 +58,8 @@ export const ConsentForm = ({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2 text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-balance">
+      <div className="flex flex-col gap-2">
+        <h1 className="text-2xl font-medium tracking-tight text-balance">
           Connect {app.name} to {workspace.name}
         </h1>
         <AppIdentity app={app} redirectTo={redirectTo} />

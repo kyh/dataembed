@@ -23,8 +23,8 @@ export const NewWorkspace = ({ next }: { next: string | null }) => {
         void create.form.handleSubmit();
       }}
     >
-      <div className="flex flex-col gap-2 text-center">
-        <h1 className="text-xl font-semibold tracking-tight">Create a workspace</h1>
+      <div className="flex flex-col gap-2">
+        <h1 className="text-2xl font-medium tracking-tight">Create a workspace</h1>
         <p className="text-sm text-balance text-muted-foreground">
           You&apos;re not in a workspace yet. Make one to start. {NEW_WORKSPACE_DESCRIPTION}
         </p>

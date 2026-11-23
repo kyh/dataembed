@@ -27,7 +27,7 @@ const SignedInNewWorkspace = async ({
 };
 
 const Page = ({ searchParams }: PageProps<"/workspaces/new">) => (
-  <div className="mx-auto flex w-full flex-col justify-center px-4 sm:w-[380px] sm:px-0">
+  <div className="flex w-full flex-col">
     <Suspense fallback={<Skeleton className="h-56 w-full" />}>
       <SignedInNewWorkspace searchParams={searchParams} />
     </Suspense>

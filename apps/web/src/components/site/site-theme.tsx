@@ -1,19 +1,12 @@
 import { cn } from "cn";
-import { Geist } from "next/font/google";
 import type { ReactNode } from "react";
 
-const geist = Geist({
-  display: "swap",
-  subsets: ["latin"],
-  variable: "--font-sans",
-});
-
 /**
- * The site's look, whatever the app's theme: its light palette (`.site` in globals.css) and Geist.
- * Around the marketing pages, not-found and error.
+ * The site's look, whatever the app's theme: the light palette (`light`) with `dark:` switched off
+ * (`site`, in globals.css). Around the marketing pages, not-found and error.
  */
 export const SiteTheme = ({ className, children }: { className?: string; children: ReactNode }) => (
-  <div className={cn("site bg-background text-foreground font-sans", geist.variable, className)}>
+  <div className={cn("site light bg-background text-foreground font-sans", className)}>
     {children}
   </div>
 );

@@ -45,7 +45,7 @@ const Picker = async ({ searchParams }: Pick<PageProps<"/oauth/workspace">, "sea
 };
 
 const Page = ({ searchParams }: PageProps<"/oauth/workspace">) => (
-  <div className="mx-auto flex w-full flex-col justify-center px-4 sm:w-[400px] sm:px-0">
+  <div className="flex w-full flex-col">
     <Suspense fallback={<Skeleton className="h-72 w-full" />}>
       <Picker searchParams={searchParams} />
     </Suspense>

@@ -73,7 +73,7 @@ const Invitation = async ({ params }: Pick<PageProps<"/invite/[invitationId]">, 
 };
 
 const Page = ({ params }: PageProps<"/invite/[invitationId]">) => (
-  <div className="mx-auto flex w-full flex-col justify-center px-4 sm:w-[380px] sm:px-0">
+  <div className="flex w-full flex-col">
     <Suspense fallback={<InvitationCardSkeleton />}>
       <Invitation params={params} />
     </Suspense>

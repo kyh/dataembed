@@ -27,9 +27,9 @@ export const InvitationCard = ({
   children?: ReactNode;
   title: ReactNode;
 }) => (
-  <div className="flex flex-col gap-6 text-center">
+  <div className="flex flex-col gap-6">
     <div className="flex flex-col gap-2">
-      <h1 className="text-xl font-semibold tracking-tight text-balance">{title}</h1>
+      <h1 className="text-2xl font-medium tracking-tight text-balance">{title}</h1>
       {children ? (
         <div className="flex flex-col gap-1 text-sm text-balance text-muted-foreground">
           {children}
@@ -47,8 +47,8 @@ export const InvitationCard = ({
  */
 export const InvitationCardSkeleton = () => (
   <div className="flex flex-col gap-6">
-    <div className="flex flex-col items-center gap-2">
-      <Skeleton className="h-[2lh] w-64 text-xl" />
+    <div className="flex flex-col gap-2">
+      <Skeleton className="h-[2lh] w-64 text-2xl" />
       <Skeleton className="h-[3lh] w-72 text-sm sm:h-[2lh]" />
     </div>
     <div className="flex flex-col gap-2">

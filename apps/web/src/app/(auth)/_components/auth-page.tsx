@@ -48,7 +48,10 @@ const SwitchLink = async ({ label, page, searchParams }: SwitchFormLinkProps) =>
   const params = await searchParams;
 
   return (
-    <Link href={authPageHref(page, params.next, oauthQueryOf(params))} className="underline">
+    <Link
+      href={authPageHref(page, params.next, oauthQueryOf(params))}
+      className="text-foreground hover:text-muted-foreground duration-200"
+    >
       {label}
     </Link>
   );
@@ -58,7 +61,7 @@ const SwitchLink = async ({ label, page, searchParams }: SwitchFormLinkProps) =>
 export const SwitchFormLink = ({ label, page, searchParams }: SwitchFormLinkProps) => (
   <Suspense
     fallback={
-      <Link href={page} className="underline">
+      <Link href={page} className="text-foreground hover:text-muted-foreground duration-200">
         {label}
       </Link>
     }
