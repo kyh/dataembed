@@ -68,6 +68,7 @@ describe("AuthForm", () => {
 
   test("each input tells a password manager what it holds, and is required", () => {
     assert.deepEqual(inputsOf("register"), [
+      ["name", "name", true],
       ["email", "email", true],
       ["password", "new-password", true],
     ]);
