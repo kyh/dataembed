@@ -98,12 +98,10 @@ export const Home = () => {
       <LayoutEditorToolbar />
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-8">
         <div>
-          <h2 className="text-2xl font-medium tracking-tight text-balance">
-            <span className="block text-foreground">{workspace.name}</span>
-            <span className="block text-muted-foreground">
-              {pluralize(objectCount, "object")} across {pluralize(dataSourceCount, "data source")}
-            </span>
-          </h2>
+          <h2 className="text-2xl font-medium tracking-tight text-balance">{workspace.name}</h2>
+          <p className="text-2xl font-medium tracking-tight text-balance text-muted-foreground">
+            {pluralize(objectCount, "object")} across {pluralize(dataSourceCount, "data source")}
+          </p>
           {dataSourceCount === 0 && !mayConnect ? (
             <AdminOnlyNote className="mt-3">
               No data here yet. Ask an owner or admin to connect a database or the sample.
