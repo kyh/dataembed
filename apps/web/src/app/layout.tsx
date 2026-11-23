@@ -2,7 +2,7 @@ import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import { Toaster } from "@repo/ui/components/sonner";
 import { TooltipProvider } from "@repo/ui/components/tooltip";
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Inter } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 
 import { DesktopMenuListener } from "@/components/app/desktop-menu-listener";
 import { DesktopUpdates } from "@/components/app/desktop-updates";
@@ -12,7 +12,7 @@ import { ORPCReactProvider } from "@/orpc/react";
 
 import "./styles/globals.css";
 
-const inter = Inter({
+const geist = Geist({
   display: "swap",
   subsets: ["latin"],
   variable: "--font-sans",
@@ -45,13 +45,13 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { color: "white", media: "(prefers-color-scheme: light)" },
-    { color: "black", media: "(prefers-color-scheme: dark)" },
+    { color: "#f8f7f4", media: "(prefers-color-scheme: light)" },
+    { color: "#100e0b", media: "(prefers-color-scheme: dark)" },
   ],
 };
 
 const RootLayout = (props: LayoutProps<"/">) => (
-  <html lang="en" className={`${inter.variable} ${geistMono.variable}`} suppressHydrationWarning>
+  <html lang="en" className={`${geist.variable} ${geistMono.variable}`} suppressHydrationWarning>
     <body className="bg-background text-foreground font-sans antialiased">
       <ThemeProvider>
         <TooltipProvider>

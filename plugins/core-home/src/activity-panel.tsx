@@ -218,14 +218,14 @@ export const ActivityPanel = () => {
 
   if (entries.length === 0) {
     return (
-      <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+      <p className="rounded-xl bg-muted px-4 py-8 text-center text-sm text-muted-foreground">
         Edits, new records and notes show up here.
       </p>
     );
   }
 
   return (
-    <ul className="divide-y rounded-lg border">
+    <ul className="divide-y divide-background rounded-xl bg-muted">
       {entries.map((entry) => {
         const object = entry.objectId === null ? undefined : objectsById.get(entry.objectId);
         const { subject, verb } = describe(entry);
@@ -241,7 +241,7 @@ export const ActivityPanel = () => {
 
         return (
           <li key={entry.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-card">
               <Icon name={object?.icon} className="size-3.5" />
             </span>
             <span className="min-w-0 flex-1 truncate">

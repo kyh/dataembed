@@ -40,8 +40,8 @@ export const HomeSkeleton = () => (
     <PageHeader title="Home" />
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-8">
       <div className="flex flex-col gap-2">
-        <Skeleton className="h-6 w-48" />
-        <Skeleton className="h-4 w-64" />
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-8 w-64" />
       </div>
       <div className="flex flex-col gap-6">
         <SectionSkeleton>
@@ -59,7 +59,7 @@ export const HomeSkeleton = () => (
           </div>
         </SectionSkeleton>
         <SectionSkeleton>
-          <div className="divide-y rounded-lg border">
+          <div className="divide-y divide-background rounded-xl bg-muted">
             {FEED_ROWS.map((row) => (
               <div key={row} className="px-3 py-2">
                 <Skeleton className="h-6" />
@@ -98,10 +98,12 @@ export const Home = () => {
       <LayoutEditorToolbar />
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-8">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight">{workspace.name}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {pluralize(objectCount, "object")} across {pluralize(dataSourceCount, "data source")}
-          </p>
+          <h2 className="text-2xl font-medium tracking-tight text-balance">
+            <span className="block text-foreground">{workspace.name}</span>
+            <span className="block text-muted-foreground">
+              {pluralize(objectCount, "object")} across {pluralize(dataSourceCount, "data source")}
+            </span>
+          </h2>
           {dataSourceCount === 0 && !mayConnect ? (
             <AdminOnlyNote className="mt-3">
               No data here yet. Ask an owner or admin to connect a database or the sample.

@@ -31,7 +31,7 @@ const SettingsHeading = ({
       id={id}
       ref={headingRef}
       tabIndex={headingRef === undefined ? undefined : -1}
-      className="text-lg font-semibold tracking-tight outline-none"
+      className="text-2xl font-medium tracking-tight outline-none"
     >
       {title}
     </h2>
@@ -89,10 +89,10 @@ const SKELETON_ROWS = 3;
 export const SettingsPageSkeleton = () => (
   <div className={PAGE_CLASS_NAME}>
     <div>
-      <Skeleton className="h-7 w-40" />
+      <Skeleton className="h-8 w-40" />
       <Skeleton className="mt-1 h-5 w-full max-w-md" />
     </div>
-    <ul className="divide-y rounded-lg border">
+    <ul className="divide-y divide-background rounded-xl bg-muted">
       {Array.from({ length: SKELETON_ROWS }, (_, row) => (
         <li key={row} className="flex items-center gap-3 px-4 py-3">
           <Skeleton className="size-9 shrink-0" />
@@ -122,10 +122,10 @@ export const SettingsCard = ({
     <section
       id={id}
       aria-labelledby={titleId}
-      className="flex flex-col gap-5 rounded-lg border bg-card p-4 md:p-6"
+      className="flex flex-col gap-5 rounded-xl bg-card p-4 md:p-6"
     >
       <div>
-        <h3 id={titleId} className="text-base font-semibold">
+        <h3 id={titleId} className="text-base font-medium">
           {title}
         </h3>
         {description ? (

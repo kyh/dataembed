@@ -4,8 +4,8 @@
  * starts it again.
  */
 export const StartAgain = () => (
-  <div className="flex flex-col gap-2 text-center">
-    <h1 className="text-xl font-semibold tracking-tight text-balance">
+  <div className="flex flex-col gap-2">
+    <h1 className="text-2xl font-medium tracking-tight text-balance">
       This connection request can&apos;t continue
     </h1>
     <p className="text-sm text-balance text-muted-foreground">

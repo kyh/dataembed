@@ -120,7 +120,7 @@ const DangerZone = ({
   return (
     <section
       aria-labelledby="delete-workspace"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 p-4"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-card p-4"
     >
       <div className="min-w-0">
         <h3 id="delete-workspace" className="font-medium">

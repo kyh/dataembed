@@ -12,14 +12,14 @@ import { memberSteps, SETUP_PROCEDURE, setupSteps } from "./steps";
 const StepCard = ({ step }: { step: Step }) => (
   <Link
     href={step.href}
-    className="group flex flex-col gap-2 rounded-lg border bg-card p-4 text-left text-card-foreground outline-none transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50"
+    className="group flex flex-col gap-2 rounded-xl bg-muted p-4 text-left text-foreground outline-none transition-colors hover:bg-border focus-visible:ring-2 focus-visible:ring-ring/50"
   >
     <div className="flex w-full items-center justify-between">
-      <span className="flex size-8 items-center justify-center rounded-md bg-muted text-muted-foreground">
+      <span className="flex size-8 items-center justify-center rounded-md bg-card text-muted-foreground">
         <Icon name={step.icon} className="size-4" />
       </span>
       {step.done ? (
-        <span className="flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+        <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
           <CheckIcon className="size-3.5" />
           Done
         </span>

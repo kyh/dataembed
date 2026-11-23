@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { UpdatePasswordForm } from "@/app/(auth)/_components/auth-form";
 import { UpdatePasswordFormSkeleton } from "@/app/(auth)/_components/auth-form-skeleton";
+import { AuthHeading } from "@/app/(auth)/_components/auth-heading";
 import { firstSearchParam } from "@/auth/next-path";
 
 export const metadata: Metadata = {
@@ -16,10 +17,8 @@ const Form = async ({ searchParams }: Pick<PageProps<"/auth/password-update">, "
 };
 
 const Page = ({ searchParams }: PageProps<"/auth/password-update">) => (
-  <div className="mx-auto flex w-full flex-col justify-center space-y-6 sm:w-[350px]">
-    <div className="flex flex-col gap-2 text-center">
-      <h1 className="text-lg font-light">Update your Password</h1>
-    </div>
+  <div className="flex flex-col gap-8">
+    <AuthHeading lead="Choose a new password." rest="Then sign in with it." />
     <Suspense fallback={<UpdatePasswordFormSkeleton />}>
       <Form searchParams={searchParams} />
     </Suspense>

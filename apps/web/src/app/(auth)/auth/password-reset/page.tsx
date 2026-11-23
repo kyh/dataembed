@@ -2,20 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { RequestPasswordResetForm } from "@/app/(auth)/_components/auth-form";
+import { AuthHeading } from "@/app/(auth)/_components/auth-heading";
 
 export const metadata: Metadata = {
   title: "Reset Password",
 };
 
 const Page = () => (
-  <div className="mx-auto flex w-full flex-col justify-center space-y-6 sm:w-[350px]">
-    <div className="flex flex-col gap-2 text-center">
-      <h1 className="text-lg font-light">Reset your Password</h1>
-    </div>
+  <div className="flex flex-col gap-8">
+    <AuthHeading lead="Reset your password." rest="We'll email you a link." />
     <RequestPasswordResetForm />
-    <p className="text-muted-foreground px-8 text-center text-sm">
+    <p className="text-muted-foreground text-sm">
       Back to{" "}
-      <Link href="/auth/login" className="underline">
+      <Link href="/auth/login" className="text-foreground hover:text-muted-foreground duration-200">
         sign in
       </Link>
     </p>

@@ -42,7 +42,7 @@ const Consent = async ({ searchParams }: Pick<PageProps<"/oauth/consent">, "sear
 };
 
 const Page = ({ searchParams }: PageProps<"/oauth/consent">) => (
-  <div className="mx-auto flex w-full flex-col justify-center px-4 sm:w-[440px] sm:px-0">
+  <div className="flex w-full flex-col">
     <Suspense fallback={<Skeleton className="h-96 w-full" />}>
       <Consent searchParams={searchParams} />
     </Suspense>

@@ -48,14 +48,14 @@ export const WorkspacePicker = ({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2 text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-balance">
+      <div className="flex flex-col gap-2">
+        <h1 className="text-2xl font-medium tracking-tight text-balance">
           Connect {app.name} to a workspace
         </h1>
         <AppIdentity app={app} redirectTo={redirectTo} />
       </div>
       {workspaces.length === 0 ? (
-        <p className="text-center text-sm text-balance text-muted-foreground">
+        <p className="text-sm text-balance text-muted-foreground">
           You&apos;re not in a workspace yet.{" "}
           <Link
             href={NEW_WORKSPACE_PATH}

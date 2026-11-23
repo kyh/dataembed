@@ -16,7 +16,7 @@ const objectSubtitle = (object: CrmObject) =>
 const NoObjects = ({ href, text }: { href: string; text: string }) => (
   <Link
     href={href}
-    className="group flex items-center justify-between gap-3 rounded-lg border border-dashed px-4 py-3 text-sm text-muted-foreground outline-none transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50"
+    className="group flex items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground outline-none transition-colors hover:bg-border focus-visible:ring-2 focus-visible:ring-ring/50"
   >
     {text}
     <ArrowRightIcon className="size-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
@@ -52,9 +52,9 @@ export const ObjectsPanel = () => {
         <Link
           key={object.id}
           href={objectHref(slug, object.slug)}
-          className="flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5 outline-none transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="flex items-center gap-3 rounded-xl bg-muted px-3 py-2.5 outline-none transition-colors hover:bg-border focus-visible:ring-2 focus-visible:ring-ring/50"
         >
-          <span className="flex size-8 items-center justify-center rounded-md bg-muted">
+          <span className="flex size-8 items-center justify-center rounded-md bg-card">
             <Icon name={object.icon} className="size-4" />
           </span>
           <span className="min-w-0 flex-1">
