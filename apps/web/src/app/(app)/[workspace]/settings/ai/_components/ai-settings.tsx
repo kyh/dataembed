@@ -18,9 +18,9 @@ import { McpServerList } from "./mcp-server-list";
 import { UsageThisMonth } from "./usage-this-month";
 
 /**
- * Settings → AI & agents: the model the workspace's agents run on, this month's AI spend, its
- * automations and the MCP servers agents may use, keys and setup for bring-your-own agents, and
- * the changes agents asked for that wait for approval. `origin` is what the MCP server calls itself (`APP_URL`, as in
+ * Settings → AI & agents: first the changes agents asked for that wait for approval (where the
+ * sidebar's badge leads), then the model the workspace's agents run on, this month's AI spend, its
+ * automations and the MCP servers agents may use, and keys and setup for bring-your-own agents. `origin` is what the MCP server calls itself (`APP_URL`, as in
  * `MCP_RESOURCE`), not the address bar's host: an MCP URL on another alias of the app is a resource
  * the OAuth check refuses.
  */
@@ -32,6 +32,15 @@ export const AiSettings = ({ origin }: { origin: string }) => {
       title="AI & agents"
       description="Choose the model AI runs on, bring your own agent and let it work on the CRM over MCP."
     >
+      <SettingsCard
+        id={AI_PANEL_IDS.approvals}
+        title="Approvals"
+        description="A change an agent asks for that can’t be undone (a delete, a credential, the team, the workspace) waits here until an owner or admin approves it, and then runs as the agent that asked. Unanswered, it expires after 24 hours."
+      >
+        <Suspense fallback={<Skeleton className="h-24" />}>
+          <ApprovalList />
+        </Suspense>
+      </SettingsCard>
       <SettingsCard
         title="Model"
         description="The copilot, every AI job, and the SQL console's edits and fixes and Ask AI filters run on this model, through the Vercel AI Gateway. Budgets stay in dollars, so a pricier model reaches its budget sooner."
@@ -80,15 +89,6 @@ export const AiSettings = ({ origin }: { origin: string }) => {
         <div className="border-t pt-5">
           <ConnectAgent origin={origin} withKeys={mayManageKeys} />
         </div>
-      </SettingsCard>
-      <SettingsCard
-        id={AI_PANEL_IDS.approvals}
-        title="Approvals"
-        description="A change an agent asks for that can’t be undone (a delete, a credential, the team, the workspace) waits here until an owner or admin approves it, and then runs as the agent that asked. Unanswered, it expires after 24 hours."
-      >
-        <Suspense fallback={<Skeleton className="h-24" />}>
-          <ApprovalList />
-        </Suspense>
       </SettingsCard>
     </SettingsPage>
   );

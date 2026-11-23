@@ -1,15 +1,41 @@
 "use client";
 
+import { roleReaches } from "@repo/contract/access";
 import { SETTINGS_SECTIONS, settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useWorkspaceRole } from "@repo/plugin-sdk/app";
+import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
+import { useQuery } from "@tanstack/react-query";
 
 import { NavLink } from "@/components/app/nav-link";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { orpc } from "@/orpc/client";
 
 const TAB_CLASS_NAME =
   "flex h-10 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground [&_svg]:size-4 aria-[current=page]:border-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground";
 
-/** The settings sections as tabs. */
+const APPROVALS_POLL_MS = 30_000;
+
+const WaitingApprovals = () => {
+  const workspace = useWorkspaceSlug();
+  const mayApprove = roleReaches(useWorkspaceRole(), "admin");
+
+  const waiting = useQuery({
+    ...orpc.approvals.pendingCount.queryOptions({ input: { workspace } }),
+    enabled: mayApprove,
+    refetchInterval: APPROVALS_POLL_MS,
+    select: ({ count }) => count,
+  }).data;
+
+  return mayApprove && waiting ? (
+    <Badge className="h-4 px-1.5 tabular-nums">
+      {waiting}
+      <span className="sr-only"> waiting for approval</span>
+    </Badge>
+  ) : null;
+};
+
+/** The settings sections as tabs; AI & agents counts the approvals waiting for whoever may give them. */
 export const SettingsNav = () => {
   const workspace = useWorkspaceSlug();
 
@@ -24,6 +50,7 @@ export const SettingsNav = () => {
         >
           <Icon name={section.icon} />
           {section.label}
+          {section.section === "ai" ? <WaitingApprovals /> : null}
         </NavLink>
       ))}
     </nav>

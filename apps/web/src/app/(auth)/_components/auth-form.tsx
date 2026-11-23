@@ -1,7 +1,7 @@
 "use client";
 
 import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
-import { emailLocalPart } from "@repo/contract/workspace/display-name";
+import { hasVisibleText, PERSON_NAME_MAX_LENGTH } from "@repo/contract/workspace/display-name";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 import { FieldGroup } from "@repo/ui/components/field";
 import { toast } from "@repo/ui/components/sonner";
@@ -33,6 +33,8 @@ const newPasswordSchema = z
 const currentPasswordSchema = z.string().min(1, "Password is required");
 
 const emailSchema = z.email("Invalid email address");
+
+const nameSchema = z.string().refine(hasVisibleText, "Enter your name");
 
 const AUTH_INPUT_PROPS = {
   autoCapitalize: "none",
@@ -181,6 +183,7 @@ export const AuthForm = ({
   const form = useAppForm({
     defaultValues: {
       email: "",
+      name: "",
       password: "",
     },
     onSubmit: async ({ value }) => {
@@ -193,7 +196,7 @@ export const AuthForm = ({
           ? authClient.signUp.email({
               callbackURL: nextPath,
               email: value.email,
-              name: emailLocalPart(value.email),
+              name: value.name,
               password: value.password,
             })
           : authClient.signIn.email({
@@ -206,6 +209,7 @@ export const AuthForm = ({
     validators: {
       onSubmit: z.object({
         email: emailSchema,
+        name: type === "register" ? nameSchema : z.string(),
         password: passwordSchema,
       }),
     },
@@ -249,6 +253,20 @@ export const AuthForm = ({
         }}
       >
         <FieldGroup className="gap-2">
+          {type === "register" && (
+            <form.AppField name="name" validators={{ onBlur: nameSchema }}>
+              {(field) => (
+                <field.TextField
+                  {...AUTH_INPUT_PROPS}
+                  label="Name"
+                  placeholder="Your name"
+                  autoCapitalize="words"
+                  autoComplete="name"
+                  maxLength={PERSON_NAME_MAX_LENGTH}
+                />
+              )}
+            </form.AppField>
+          )}
           <form.AppField name="email" validators={{ onBlur: emailSchema }}>
             {(field) => (
               <field.TextField
