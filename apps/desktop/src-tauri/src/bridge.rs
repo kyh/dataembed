@@ -8,6 +8,15 @@
 //! As the CLI does, it closes a tunnel idle for ten minutes, a pooled connection unused for one,
 //! and tells the server as the app quits.
 
+mod copy;
+mod discover;
+mod frames;
+mod link;
+mod pg;
+mod protocol;
+mod secrets;
+mod sessions;
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -20,11 +29,12 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State, Webview};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
-use crate::discover::{self, Found};
-use crate::frames::{Frame, FrameKind, FrameReader, TunnelId};
-use crate::protocol::{CopyReport, PROTOCOL, PROTOCOL_HEADER, ServerMessage};
-use crate::secrets;
-use crate::sessions::{self, Context, Copies, Incoming, Link, Pool, Session};
+use self::copy::Copies;
+use self::discover::Found;
+use self::frames::{Frame, FrameKind, FrameReader, TunnelId};
+use self::link::{Link, http_client};
+use self::protocol::{CopyReport, PROTOCOL, PROTOCOL_HEADER, ServerMessage};
+use self::sessions::{Context, Incoming, Pool, Session};
 
 /// The event the web app listens for (`apps/web/src/lib/desktop-bridge.ts`).
 const BRIDGE_STATE_EVENT: &str = "bridge-state";
@@ -152,7 +162,7 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Bridges {
     pub fn new() -> Self {
         Self {
-            client: sessions::http_client(),
+            client: http_client(),
             state: Mutex::new(BridgeState::Unpaired),
             running: Mutex::new(None),
         }
@@ -426,7 +436,7 @@ fn report_stopped_later(client: &reqwest::Client, stopped: Option<Stopped>) {
     };
     let link = stopped.pairing.link(client);
     tauri::async_runtime::spawn(async move {
-        sessions::report_stopped(&link, &stopped.copies).await;
+        copy::report_stopped(&link, &stopped.copies).await;
     });
 }
 
@@ -462,7 +472,7 @@ pub fn stop<R: Runtime>(app: &AppHandle<R>) {
                 .collect();
             let _ = link.post(&aborted).await;
         }
-        sessions::report_stopped(&link, &stopped.copies).await;
+        copy::report_stopped(&link, &stopped.copies).await;
         link.request("stop")
             .timeout(STOP_TIMEOUT)
             .send()
@@ -557,7 +567,7 @@ pub async fn unpair_bridge(app: AppHandle) -> BridgeState {
     if let Some(pairing) = read_pairing(&app) {
         let link = pairing.link(&app.state::<Bridges>().client);
         if let Some(stopped) = stopped {
-            sessions::report_stopped(&link, &stopped.copies).await;
+            copy::report_stopped(&link, &stopped.copies).await;
         }
         let _ = link.request("unpair").send().await;
     }
@@ -745,7 +755,7 @@ mod tests {
         };
         assert_eq!(pairing.bridge.name, "Kim's Mac");
         assert_eq!(
-            pairing.link(&sessions::http_client()).endpoint("poll"),
+            pairing.link(&http_client()).endpoint("poll"),
             "https://www.dataembed.com/api/bridge/poll"
         );
     }

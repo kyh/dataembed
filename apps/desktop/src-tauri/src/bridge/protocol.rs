@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::secrets::LoginKey;
+use crate::bridge::secrets::LoginKey;
 
 /// The protocol this shell speaks; it says so on every call (`PROTOCOL_HEADER`).
 pub const PROTOCOL: u32 = 3;

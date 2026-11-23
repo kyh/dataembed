@@ -217,7 +217,7 @@ transaction pooler can't hold one). The bridge's computer streams its frames fro
 `outdated`. A tunnel refuses at once while `bridge-status.ts` doesn't read the bridge as online, as
 a precondition (`bridge-offline`), in the sentence "<source> is on <computer>, which is offline".
 Its clients are `apps/bridge` (`pnpm bridge`, its executor `sessions.ts` on postgres.js) and the
-Mac app (`src/sessions.rs` on its own small Postgres client, `src/pg.rs`).
+Mac app (`src/bridge/sessions.rs` on its own small Postgres client, `src/bridge/pg.rs`).
 
 `data-source/data-sources.ts` connects (test, seal the credentials, sync) and changes a connection,
 access mode included, only through the irreversible `dataSources.updateConnection`.
@@ -506,7 +506,7 @@ release. Paths here are in `apps/desktop/src-tauri`.
   workspace's settings from inside one; Bridge… sends `open-bridges`). It parses every frame with
   zod against `UpdateState` (`src/updater.rs`), `BridgeState` (`src/bridge.rs`, which serves the
   workspace's local sources on this Mac while the app is open, its credential in a 0600 file in the
-  app's data folder and the passwords the server hands over in the Keychain (`src/secrets.rs`),
+  app's data folder and the passwords the server hands over in the Keychain (`src/bridge/secrets.rs`),
   its tunnels each a task the relay
   aborts on unpair, a new pairing or quit, an idle one closed after 10 minutes, a pooled
   connection after one, and `/api/bridge/stop` told as the app quits, as the CLI does),

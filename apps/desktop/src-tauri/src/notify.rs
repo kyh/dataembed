@@ -135,12 +135,23 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Notices {
-    fn remember(&self, open: Open) {
+    /// Counts `tag` against the gate; when it passes, the id to show it by, with where a click
+    /// on it goes.
+    fn admit(
+        &self,
+        tag: &str,
+        window: String,
+        path: String,
+        now: Instant,
+    ) -> Result<i32, NotifyOutcome> {
+        locked(&self.gate).admit(tag, now)?;
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let mut opens = locked(&self.opens);
         if opens.len() >= OPENS_MAX {
             opens.pop_front();
         }
-        opens.push_back(open);
+        opens.push_back(Open { id, window, path });
+        Ok(id)
     }
 
     fn take(&self, id: i32) -> Option<Open> {
@@ -189,16 +200,15 @@ fn show<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, notice: Notice) ->
     if window::in_focus(app) {
         return NotifyOutcome::InFocus;
     }
-    let notices = app.state::<Notices>();
-    if let Err(outcome) = locked(&notices.gate).admit(&notice.tag, Instant::now()) {
-        return outcome;
-    }
-    let id = notices.next_id.fetch_add(1, Ordering::Relaxed);
-    notices.remember(Open {
-        id,
-        window: webview.window().label().to_owned(),
-        path: notice.path,
-    });
+    let id = match app.state::<Notices>().admit(
+        &notice.tag,
+        webview.window().label().to_owned(),
+        notice.path,
+        Instant::now(),
+    ) {
+        Ok(id) => id,
+        Err(outcome) => return outcome,
+    };
     match app
         .notification()
         .builder()
@@ -314,12 +324,15 @@ mod tests {
     #[test]
     fn a_click_opens_its_notification_once() {
         let notices = Notices::default();
-        for id in 0..=i32::try_from(OPENS_MAX).unwrap_or(i32::MAX) {
-            notices.remember(Open {
-                id,
-                window: "main".into(),
-                path: format!("/acme/{id}"),
-            });
+        let start = Instant::now();
+        for index in 0..=u32::try_from(OPENS_MAX).unwrap_or(u32::MAX) {
+            let admitted = notices.admit(
+                &format!("job:{index}"),
+                "main".into(),
+                format!("/acme/{index}"),
+                start + BURST_WINDOW * index,
+            );
+            assert_eq!(admitted, Ok(i32::try_from(index).unwrap_or(-1)));
         }
         assert!(notices.take(0).is_none());
         assert_eq!(
