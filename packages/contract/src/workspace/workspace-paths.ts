@@ -59,6 +59,7 @@ export const SETTINGS_SECTIONS = [
   { icon: "plug", label: "Plugins", section: "plugins" },
   { icon: "bot", label: "AI & agents", section: "ai" },
   { icon: "link", label: "Public links", section: "links" },
+  { icon: "user", label: "Account", section: "account" },
 ] as const satisfies readonly { icon: IconName; label: string; section: string }[];
 
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["section"];
