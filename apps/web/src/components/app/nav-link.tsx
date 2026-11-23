@@ -11,8 +11,11 @@ interface NavLinkProps {
   children: ReactNode;
   /** Replaces the sidebar's look; the active link has `aria-current="page"`. */
   className?: string;
-  /** Also active on pages below `href` (`/acme-k3x9q0/objects/deals/42` for its deals). */
-  matchPrefix?: boolean;
+  /**
+   * `true`: also active on pages below `href` (`/acme-k3x9q0/objects/deals/42` for its deals); a
+   * path: active at or below that path instead, for a link that leads somewhere inside it.
+   */
+  matchPrefix?: boolean | string;
   href: string;
   /** Runs as the link navigates in this tab (not for one opened in a new tab). */
   onNavigate?: () => void;
@@ -38,9 +41,22 @@ const NavLinkAnchor = ({
   </Link>
 );
 
+const prefixOf = ({ href, matchPrefix }: Pick<NavLinkProps, "href" | "matchPrefix">) => {
+  if (matchPrefix === true) {
+    return href;
+  }
+
+  if (matchPrefix === false || matchPrefix === undefined) {
+    return null;
+  }
+
+  return matchPrefix;
+};
+
 const ActiveNavLink = ({ matchPrefix, ...props }: NavLinkProps) => {
   const pathname = usePathname();
-  const active = matchPrefix === true ? isAtOrBelow(pathname, props.href) : pathname === props.href;
+  const prefix = prefixOf({ href: props.href, matchPrefix });
+  const active = prefix === null ? pathname === props.href : isAtOrBelow(pathname, prefix);
 
   return <NavLinkAnchor active={active} {...props} />;
 };

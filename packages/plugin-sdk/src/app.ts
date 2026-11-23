@@ -175,7 +175,8 @@ export interface LinkProps {
 export interface NavLinkProps {
   children: ReactNode;
   href: string;
-  matchPrefix?: boolean;
+  /** `true`: also active on pages below `href`; a path: active at or below that path instead. */
+  matchPrefix?: boolean | string;
 }
 
 export interface TimeAgoProps {

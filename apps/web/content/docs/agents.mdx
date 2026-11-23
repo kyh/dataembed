@@ -1,7 +1,7 @@
 ---
 title: Agents
 description: The copilot and the model it runs on, automations that run on their own, approvals for what can't be undone, MCP servers your agents use, and connecting your own agent over MCP.
-modified: 2026-11-22
+modified: 2026-11-23
 ---
 
 Every agent works on a workspace the same way: through Dataembed's **MCP server**, with the tools its scope and its person's role allow, logged under its name, undoable where the change is. That includes the copilot.
@@ -50,7 +50,7 @@ Make one in **Settings → AI & agents → Automations**, or ask the copilot or 
 A change that can't be undone (deleting records, fields, plugins, a data source or the workspace, a schema change, a table copy, an object's key, a connection, API keys and connected apps, the team, the workspace's name, an automation that starts spending) doesn't run when an agent calls it, whichever agent and whatever its scope. It's held:
 
 - the call fails with `PENDING_APPROVAL` (HTTP 403) and an approval id, summary and expiry;
-- any **owner or admin** answers it in one click, **Allow once**, **Always allow** or **Deny**: in **Settings → AI & agents → Approvals** (the sidebar counts those waiting), or on the copilot's card;
+- any **owner or admin** answers it in one click, **Allow once**, **Always allow** or **Deny**: in **Settings → AI & agents → Approvals**, the page's first section (the sidebar and the AI & agents tab count those waiting, and Settings in the sidebar opens it while any wait), or on the copilot's card;
 - its card names what it would hit (a record delete names the records); one whose agent can no longer act (a revoked key, an ended thread or job) can't be allowed;
 - once allowed, it runs **as the agent that asked**; only that agent reads what it answered (`approvals_get`), and everyone sees what it came to ("Deleted 2 records.");
 - unanswered, it expires after 24 hours.
