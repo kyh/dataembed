@@ -163,7 +163,7 @@ const RecordContent = ({ fields, object, recordId, slug, variant }: RecordConten
         />
       )}
       <div className="@container flex min-h-0 flex-1 flex-col">
-        <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-1 overflow-y-auto [grid-template-areas:'title'_'side'_'main'] @[900px]:grid-cols-[minmax(0,1fr)_372px] @[900px]:grid-rows-[auto_minmax(0,1fr)] @[900px]:overflow-hidden @[900px]:[grid-template-areas:'title_side'_'main_side']">
+        <div className="grid min-h-0 flex-1 content-start grid-cols-1 overflow-y-auto [grid-template-areas:'title'_'side'_'main'] @[900px]:grid-cols-[minmax(0,1fr)_372px] @[900px]:grid-rows-[auto_minmax(0,1fr)] @[900px]:overflow-hidden @[900px]:[grid-template-areas:'title_side'_'main_side']">
           <div className="min-w-0 px-4 pt-5 md:px-8 [grid-area:title]">
             <RecordTitleCard object={object} title={title} />
           </div>
