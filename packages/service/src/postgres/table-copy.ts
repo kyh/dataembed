@@ -144,7 +144,7 @@ const tableParams = (tables: readonly CopyTable[]) => [
 
 const keyOf = (table: CopyTable) => JSON.stringify([table.schema, table.table]);
 
-export interface TableDefinition {
+interface TableDefinition {
   columns: SourceColumn[];
   constraints: SourceConstraintRow[];
   indexes: SourceIndex[];
@@ -166,15 +166,13 @@ type ReadScope = Pick<Transaction, "query">;
 
 const textRowSchema = z.record(z.string(), z.string().nullable());
 
-/** A side connection's statements as a read's scope: in the snapshot `inSnapshot` holds open. */
-export const sideScope = (sql: DataSourceSql) =>
+const sideScope = (sql: DataSourceSql) =>
   ({
     query: async (query) =>
       z.array(textRowSchema).parse([...(await sql.unsafe(query.text, query.params))]),
   }) satisfies ReadScope;
 
-/** Read in the caller's transaction, so a copy's definitions and rows can be one snapshot. */
-export const readTableDefinitions = async (tx: ReadScope, tables: readonly CopyTable[]) => {
+const readTableDefinitions = async (tx: ReadScope, tables: readonly CopyTable[]) => {
   const params = tableParams(tables);
 
   const rows = await tx.query({
@@ -206,8 +204,7 @@ export const readTableDefinitions = async (tx: ReadScope, tables: readonly CopyT
   });
 };
 
-/** The copied set's tables the target has now, in its schema. */
-export const existingTables = async (tx: ReadScope, schema: string, names: readonly string[]) => {
+const existingTables = async (tx: ReadScope, schema: string, names: readonly string[]) => {
   const rows = await tx.query({
     params: [schema, arrayLiteral(names)],
     text: "SELECT c.relname::text AS name FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = ANY($2::text[]) AND c.relkind IN ('r', 'p', 'v', 'm', 'f')",
@@ -216,7 +213,7 @@ export const existingTables = async (tx: ReadScope, schema: string, names: reado
   return new Set(rows.map((one) => String(one.name)));
 };
 
-export const existingTypes = async (tx: ReadScope, schema: string, names: readonly string[]) => {
+const existingTypes = async (tx: ReadScope, schema: string, names: readonly string[]) => {
   const rows = await tx.query({
     params: [schema, arrayLiteral(names)],
     text: "SELECT t.typname::text AS name FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace WHERE n.nspname = $1 AND t.typname = ANY($2::text[])",
@@ -300,8 +297,7 @@ const columnDefinition = (column: SourceColumn, schema: string) => {
   return parts.join(" ");
 };
 
-/** Why a copy can't make this table's columns, or null: only built-in types and enums travel. */
-export const unsupportedTypeOf = (definition: TableDefinition) => {
+const unsupportedTypeOf = (definition: TableDefinition) => {
   const column = definition.columns.find((one) => !isBuiltIn(one) && !isEnum(one));
 
   return column
@@ -309,7 +305,7 @@ export const unsupportedTypeOf = (definition: TableDefinition) => {
     : null;
 };
 
-export interface CopyMapping {
+interface CopyMapping {
   definition: TableDefinition;
   target: CopyTable;
 }
@@ -348,7 +344,7 @@ const enumsOf = (mappings: readonly CopyMapping[]) => {
   return [...enums.values()];
 };
 
-export const copyStatements = (
+const copyStatements = (
   mappings: readonly CopyMapping[],
   { dropFirst, enumsThere }: { dropFirst: ReadonlySet<string>; enumsThere: ReadonlySet<string> },
 ) => {
@@ -434,8 +430,7 @@ const counted = (onRows: (rows: number) => Promise<void>) =>
     }
   };
 
-/** A table's rows out of its source and into its target, as COPY statements. */
-export const copyCommandsOf = ({ definition, target }: CopyMapping) => {
+const copyCommandsOf = ({ definition, target }: CopyMapping) => {
   const columns = copiedColumns(definition).join(", ");
   const from = qualifiedName(definition.source.schema, definition.source.table);
 
@@ -445,14 +440,69 @@ export const copyCommandsOf = ({ definition, target }: CopyMapping) => {
   };
 };
 
-export interface CopyRun {
-  mappings: CopyMapping[];
-  onRows: (table: number, rows: number) => Promise<void>;
-  statements: CopyStatements;
-}
+type Reader = <T>(work: (tx: ReadScope) => Promise<T>) => Promise<T>;
+
+/** A side connection's statements as a reader: in the snapshot `inSnapshot` holds open. */
+export const sideReader = (sql: DataSourceSql) => {
+  const reader: Reader = (work) => work(sideScope(sql));
+
+  return reader;
+};
+
+/**
+ * What copying `tables` into `targetSchema` makes, read from both sides: why it can't (a column of
+ * a type a copy doesn't make), the tables the target has already, the rows' COPY commands, and its
+ * statements, which drop those tables first when the copy replaces them.
+ */
+export const readCopyPlan = async (
+  read: { source: Reader; target: Reader },
+  tables: readonly CopyTable[],
+  targetSchema: string,
+) => {
+  const definitions = await read.source((tx) => readTableDefinitions(tx, tables));
+
+  const mappings = definitions.map(
+    (definition) =>
+      ({
+        definition,
+        target: { schema: targetSchema, table: definition.source.table },
+      }) satisfies CopyMapping,
+  );
+
+  const enums = definitions.flatMap((definition) =>
+    definition.columns.flatMap((column) => [column.elem_name ?? column.type_name]),
+  );
+
+  const { existing, enumsThere } = await read.target(async (tx) => ({
+    enumsThere: await existingTypes(tx, targetSchema, enums),
+    existing: await existingTables(
+      tx,
+      targetSchema,
+      tables.map((one) => one.table),
+    ),
+  }));
+
+  return {
+    commands: mappings.map(copyCommandsOf),
+    existing,
+    statements: (replace: boolean) =>
+      copyStatements(mappings, { dropFirst: replace ? existing : new Set(), enumsThere }),
+    unsupported: definitions.map(unsupportedTypeOf).find((problem) => problem !== null) ?? null,
+  };
+};
+
+type CopyPlan = Awaited<ReturnType<typeof readCopyPlan>>;
 
 /** `source` holds the snapshot transaction the definitions were read in; the target's is its own. */
-export const runCopy = async (source: DataSourceSql, target: DataSourceSql, run: CopyRun) => {
+export const runCopy = async (
+  source: DataSourceSql,
+  target: DataSourceSql,
+  run: {
+    plan: CopyPlan;
+    statements: CopyStatements;
+    onRows: (table: number, rows: number) => Promise<void>;
+  },
+) => {
   try {
     await target.begin(async (tx) => {
       await tx.unsafe(`SET LOCAL statement_timeout = ${COPY_STATEMENT_TIMEOUT_MS}`);
@@ -461,8 +511,7 @@ export const runCopy = async (source: DataSourceSql, target: DataSourceSql, run:
         await tx.unsafe(statement);
       }
 
-      for (const [index, { definition, target: to }] of run.mappings.entries()) {
-        const { into, out } = copyCommandsOf({ definition, target: to });
+      for (const [index, { into, out }] of run.plan.commands.entries()) {
         const reading = await source.unsafe(out).readable();
         const writing = await tx.unsafe(into).writable();
         await run.onRows(index, 0);

@@ -2,7 +2,8 @@
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
-import { countLabel, pluralNoun } from "@repo/contract/text";
+import { countLabel } from "@repo/contract/record/record-schema";
+import { pluralNoun } from "@repo/contract/text";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { Link, useHost, useObjects } from "@repo/plugin-sdk/app";
 import { Icon } from "@repo/ui/components/icon";

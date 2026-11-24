@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { RecordPage } from "./record-schema";
-import { isKnownTimeZone, listRecordsInput, referenceIdOf, withTotal } from "./record-schema";
+import {
+  countLabel,
+  isKnownTimeZone,
+  listRecordsInput,
+  referenceIdOf,
+  withTotal,
+} from "./record-schema";
 
 describe("withTotal", () => {
   const page: RecordPage = {
@@ -59,5 +65,13 @@ describe("referenceIdOf", () => {
     assert.equal(referenceIdOf(["a", "1"]), '["a","1"]');
     assert.equal(referenceIdOf(""), null);
     assert.equal(referenceIdOf(null), null);
+  });
+});
+
+describe("countLabel", () => {
+  test("marks an estimate as about and a capped count as at least", () => {
+    assert.equal(countLabel({ count: 1204, kind: "exact" }), "1,204");
+    assert.equal(countLabel({ count: 1204, kind: "estimate" }), "~1,204");
+    assert.equal(countLabel({ count: 10_000, kind: "at_least" }), "10,000+");
   });
 });

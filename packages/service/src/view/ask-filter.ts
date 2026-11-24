@@ -13,7 +13,7 @@ import { z } from "zod";
 
 import type { OneShotRuntime } from "../ai/one-shot";
 import { callModelOnce, requireOneShotRuntime, workspaceStrongModel } from "../ai/one-shot";
-import { section } from "../ai/prompt-sections";
+import { FILTER_SECTIONS, section } from "../ai/prompt-sections";
 import { badRequest } from "../errors";
 import type { FieldRow } from "../field/field-dto";
 import { registeredFieldType } from "../field/field-types";
@@ -62,9 +62,6 @@ const filterInstructions = (now: Date) =>
     "Give sorts only when the person asks for an order, else []. Put a condition only on a field that holds what it asks about: never stretch one onto a field it has nothing to do with.",
     'If no field can express the request, answer {"conditions":[],"join":"and","sorts":[],"unanswerable":"<why, in a short sentence>"}.',
   ].join("\n\n");
-
-/** The sections of a filter request's prompt. */
-export const FILTER_SECTIONS = { fields: "fields", request: "request" } as const;
 
 const filterPrompt = (
   object: Pick<ObjectRow, "labelPlural" | "slug">,

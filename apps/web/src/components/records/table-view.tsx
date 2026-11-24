@@ -2,7 +2,7 @@
 
 import { deleteRecordsPrompt } from "@repo/contract/object/object-schema";
 import type { CrmRecord } from "@repo/contract/record/record-schema";
-import { countLabel } from "@repo/contract/text";
+import { countLabel } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";

@@ -2,9 +2,8 @@ import type { OneShotAiFeature } from "@repo/contract/ai/ai-schema";
 import { mockModel } from "eve/evals";
 import { z } from "zod";
 
-import { FILTER_SECTIONS } from "../view/ask-filter";
 import type { OneShotRuntime } from "./one-shot";
-import { sectionIn } from "./prompt-sections";
+import { FILTER_SECTIONS, sectionIn } from "./prompt-sections";
 
 const mockSketchSchema = z.array(z.object({ operators: z.array(z.string()), slug: z.string() }));
 

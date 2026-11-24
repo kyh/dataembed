@@ -1,3 +1,5 @@
+import type { LoginKey } from "@repo/contract/bridge/bridge-protocol";
+
 import type { Found } from "./found";
 import { DEFAULT_PORT, portOf } from "./found";
 
@@ -22,39 +24,78 @@ const fieldsOf = (line: string) => {
   return [...fields, current];
 };
 
-const named = (value: string | undefined) =>
-  value === undefined || value === "" || value === "*" ? null : value;
+const named = (value: string) => (value === "*" ? null : value);
+
+/** A `.pgpass` line, a `*` (null) matching any host, port, database or user, as libpq reads it. */
+export interface PgpassLine {
+  database: string | null;
+  host: string | null;
+  password: string;
+  port: number | null;
+  user: string | null;
+}
 
 /**
  * `~/.pgpass` (`%APPDATA%\postgresql\pgpass.conf`): `host:port:database:user:password` per line.
- * A `*` host or a line of too few fields names no connection; a `*` port is Postgres's. `\:` and
- * `\\` are the characters they escape.
+ * A line of too few fields, a blank field or a port that isn't one matches nothing. `\:` and `\\` are the
+ * characters they escape.
  */
-export const parsePgpass = (text: string) =>
+export const pgpassLines = (text: string) =>
   text.split(/\r?\n/u).flatMap((line) => {
     if (line.trim() === "" || line.trimStart().startsWith("#")) {
       return [];
     }
 
-    const [host, port, database, user, password] = fieldsOf(line);
-    const hostName = named(host);
+    const [host = "", port = "", database = "", user = "", password] = fieldsOf(line);
+    const portText = named(port);
+    const portNumber = portText === null ? null : portOf(portText);
 
-    if (hostName === null || password === undefined) {
+    if (
+      password === undefined ||
+      [host, port, database, user].includes("") ||
+      (portText !== null && portNumber === null)
+    ) {
       return [];
     }
 
     return [
       {
         database: named(database),
-        host: hostName,
-        name: `${user ?? "*"}@${hostName}`,
+        host: named(host),
         password,
-        port: portOf(port) ?? DEFAULT_PORT,
-        source: "pgpass",
+        port: portNumber,
         user: named(user),
-      } satisfies Found,
+      } satisfies PgpassLine,
     ];
   });
+
+/** The first line's password for `login`, as libpq picks it; null when none matches. */
+export const pgpassPasswordFor = (lines: PgpassLine[], login: LoginKey) =>
+  lines.find(
+    (line) =>
+      (line.host === null || line.host === login.host) &&
+      (line.port === null || line.port === login.port) &&
+      (line.database === null || line.database === login.database) &&
+      (line.user === null || line.user === login.user),
+  )?.password ?? null;
+
+/** The `.pgpass` lines discovery lists: a `*` host names no connection, a `*` port is Postgres's. */
+export const parsePgpass = (text: string) =>
+  pgpassLines(text).flatMap(({ database, host, password, port, user }) =>
+    host === null
+      ? []
+      : [
+          {
+            database,
+            host,
+            name: `${user ?? "*"}@${host}`,
+            password,
+            port: port ?? DEFAULT_PORT,
+            source: "pgpass",
+            user,
+          } satisfies Found,
+        ],
+  );
 
 /**
  * `pg_service.conf` (`~/.pg_service.conf`, `PGSERVICEFILE`): INI sections of libpq keys. A section

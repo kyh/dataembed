@@ -21,7 +21,8 @@ use rustls::pki_types::pem::PemObject;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use crate::protocol::{Column, Login, ServerError, SslMode, Statement, StatementResult};
+use crate::bridge::frames::address_problem;
+use crate::bridge::protocol::{Column, Login, ServerError, SslMode, Statement, StatementResult};
 
 const APPLICATION_NAME: &str = "dataembed-bridge";
 const READ_CHUNK: usize = 64 * 1024;
@@ -79,6 +80,39 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send + Sync> Io for T {}
 pub struct Endpoint {
     pub address: SocketAddr,
     pub host: String,
+}
+
+impl Endpoint {
+    /// `host` at the first address it resolves to here, once every one passes `address_problem`.
+    pub async fn resolve(host: &str, port: u16) -> Result<Self, Failure> {
+        let addresses: Vec<SocketAddr> = tokio::net::lookup_host((host, port))
+            .await
+            .map_err(|error| Failure::Connection {
+                code: "ENOTFOUND".into(),
+                message: error.to_string(),
+            })?
+            .collect();
+        if let Some(problem) = addresses
+            .iter()
+            .find_map(|address| address_problem(address.ip()))
+        {
+            return Err(Failure::Connection {
+                code: "BLOCKED".into(),
+                message: problem,
+            });
+        }
+        let address = addresses
+            .first()
+            .copied()
+            .ok_or_else(|| Failure::Connection {
+                code: "ENOTFOUND".into(),
+                message: format!("{host} resolves to no address."),
+            })?;
+        Ok(Self {
+            address,
+            host: host.to_owned(),
+        })
+    }
 }
 
 /// What cancels a statement running on a connection, from anywhere.
@@ -638,7 +672,7 @@ mod tests {
 #[cfg(test)]
 mod database_tests {
     use super::*;
-    use crate::protocol::SslMode;
+    use crate::bridge::protocol::SslMode;
 
     struct Url {
         endpoint: Endpoint,

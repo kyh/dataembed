@@ -1,7 +1,7 @@
 //! What Postgres this Mac seems to reach, by Postgres's own conventions, as `pnpm bridge discover`
 //! finds it: a Postgres answering on localhost's ports 5432–5439, `~/.pgpass` and
-//! `pg_service.conf`. It never reads a password but `.pgpass`'s, and never shows one: the bridge
-//! signs in with it here (`secrets.rs`).
+//! `pg_service.conf`. It never reads a password: `.pgpass` is read in `secrets.rs`, which hands
+//! over only the logins it holds one for, and the bridge signs in with it there.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -9,7 +9,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tokio::net::TcpStream;
 
-use crate::secrets::LoginKey;
+use crate::bridge::secrets;
 
 const LOCAL_PORTS: std::ops::RangeInclusive<u16> = 5432..=5439;
 const PROBE_TIMEOUT: Duration = Duration::from_millis(300);
@@ -27,96 +27,6 @@ pub struct Found {
     pub port: u16,
     pub source: &'static str,
     pub user: Option<String>,
-}
-
-fn home() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default()
-}
-
-fn pgpass_file() -> PathBuf {
-    std::env::var_os("PGPASSFILE").map_or_else(|| home().join(".pgpass"), PathBuf::from)
-}
-
-fn fields_of(line: &str) -> Vec<String> {
-    let mut fields = Vec::new();
-    let mut current = String::new();
-    let mut chars = line.chars();
-    while let Some(char) = chars.next() {
-        match char {
-            '\\' => {
-                if let Some(next) = chars.next() {
-                    current.push(next);
-                }
-            }
-            ':' => fields.push(std::mem::take(&mut current)),
-            _ => current.push(char),
-        }
-    }
-    fields.push(current);
-    fields
-}
-
-fn named(value: Option<&String>) -> Option<String> {
-    value
-        .filter(|text| !text.is_empty() && text.as_str() != "*")
-        .cloned()
-}
-
-/// `.pgpass` lines: host, port (a `*` is Postgres's), database and user (a `*` any), password.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PgpassLine {
-    pub database: Option<String>,
-    pub host: String,
-    pub password: String,
-    pub port: u16,
-    pub user: Option<String>,
-}
-
-pub fn parse_pgpass(text: &str) -> Vec<PgpassLine> {
-    text.lines()
-        .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
-        .filter_map(|line| {
-            let fields = fields_of(line);
-            let host = named(fields.first())?;
-            let password = fields.get(4)?.clone();
-            Some(PgpassLine {
-                database: named(fields.get(2)),
-                host,
-                password,
-                port: fields
-                    .get(1)
-                    .and_then(|port| port.parse().ok())
-                    .unwrap_or(DEFAULT_PORT),
-                user: named(fields.get(3)),
-            })
-        })
-        .collect()
-}
-
-fn pgpass_lines() -> Vec<PgpassLine> {
-    std::fs::read_to_string(pgpass_file())
-        .map(|text| parse_pgpass(&text))
-        .unwrap_or_default()
-}
-
-fn matches(line: &PgpassLine, key: &LoginKey) -> bool {
-    line.host == key.host
-        && line.port == key.port
-        && line
-            .database
-            .as_ref()
-            .is_none_or(|database| *database == key.database)
-        && line.user.as_ref().is_none_or(|user| *user == key.user)
-}
-
-/// The first `.pgpass` line's password for `key`, as libpq picks it.
-pub fn pgpass_password(key: &LoginKey) -> Option<String> {
-    pgpass_lines()
-        .into_iter()
-        .find(|line| matches(line, key))
-        .map(|line| line.password)
 }
 
 /// `pg_service.conf` sections with a host (one without is a socket a bridge can't reach).
@@ -179,8 +89,14 @@ async fn answers(port: u16) -> bool {
 }
 
 fn pg_service() -> Vec<Found> {
-    let file = std::env::var_os("PGSERVICEFILE")
-        .map_or_else(|| home().join(".pg_service.conf"), PathBuf::from);
+    let file = std::env::var_os("PGSERVICEFILE").map_or_else(
+        || {
+            std::env::home_dir()
+                .unwrap_or_default()
+                .join(".pg_service.conf")
+        },
+        PathBuf::from,
+    );
     std::fs::read_to_string(file)
         .map(|text| parse_pg_service(&text))
         .unwrap_or_default()
@@ -202,7 +118,7 @@ pub async fn discover() -> Vec<Found> {
             });
         }
     }
-    found.extend(pgpass_lines().into_iter().map(|line| Found {
+    found.extend(secrets::pgpass_logins().into_iter().map(|line| Found {
         database: line.database.clone(),
         has_password: true,
         name: format!("{}@{}", line.user.as_deref().unwrap_or("*"), line.host),
@@ -230,40 +146,6 @@ pub async fn discover() -> Vec<Found> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn reads_pgpass_lines_with_escapes_and_wildcards() {
-        let lines = parse_pgpass(
-            "# mine\nlocalhost:5432:crm:kim:s3\\:cret\n*:*:*:*:x\ndb.internal:*:*:app:pw\nshort:5432\n",
-        );
-        assert_eq!(
-            lines,
-            vec![
-                PgpassLine {
-                    database: Some("crm".into()),
-                    host: "localhost".into(),
-                    password: "s3:cret".into(),
-                    port: 5432,
-                    user: Some("kim".into()),
-                },
-                PgpassLine {
-                    database: None,
-                    host: "db.internal".into(),
-                    password: "pw".into(),
-                    port: 5432,
-                    user: Some("app".into()),
-                },
-            ]
-        );
-        let key = LoginKey {
-            host: "db.internal".into(),
-            port: 5432,
-            database: "anything".into(),
-            user: "app".into(),
-        };
-        assert!(matches(&lines[1], &key));
-        assert!(!matches(&lines[0], &key));
-    }
 
     #[test]
     fn reads_services_with_a_host() {

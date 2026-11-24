@@ -1,3 +1,4 @@
+import type { BridgeStatement, StatementResult } from "@repo/contract/bridge/bridge-protocol";
 import { MAX_SQL_ROWS } from "@repo/contract/sql/sql-schema";
 import type { StatementClass } from "@repo/contract/sql/statement-kind";
 import { commandClass, widestClass } from "@repo/contract/sql/statement-kind";
@@ -6,7 +7,7 @@ import postgres from "postgres";
 
 import { connectionFailureOf } from "./connect";
 import { isConnectionState, toDataSourceError } from "./driver-error";
-import { lostCommitError, timeoutError } from "./errors";
+import { connectionKindOf, lostCommitError, timeoutError } from "./errors";
 import {
   DEADLINE_GRACE_MS,
   localSetting,
@@ -14,7 +15,7 @@ import {
   sessionSettings,
   SQL_STATEMENT_TIMEOUT_MS,
 } from "./limits";
-import type { DataSourceSql } from "./pool-cache";
+import { StatementRefusalError } from "./statement-refusal";
 
 export const MAX_SQL_CELL_CHARS = 10_000;
 
@@ -23,7 +24,6 @@ export const MAX_SQL_RESULT_CHARS = 2_000_000;
 
 /** The driver holds a whole batch before it's cut, so a batch of wide rows must stay small. */
 export const SQL_BATCH_ROWS = 100;
-const MAX_SQL_CELL_BYTES = MAX_SQL_CELL_CHARS * 3;
 const SQL_LOCK_TIMEOUT_MS = 2000;
 
 const READ_ONLY_SQL = "25006";
@@ -69,7 +69,7 @@ const messageOf = (error: postgres.PostgresError) => {
   return error.message;
 };
 
-export const toSqlFailure = (cause: unknown) => {
+const toSqlFailure = (cause: unknown) => {
   if (cause instanceof SqlError) {
     return cause;
   }
@@ -83,32 +83,23 @@ export const toSqlFailure = (cause: unknown) => {
   return toDataSourceError(cause);
 };
 
-export const consoleOpening = (timeoutMs: number) =>
+const consoleOpening = (timeoutMs: number) =>
   `SELECT ${sessionSettings({ lockTimeoutMs: SQL_LOCK_TIMEOUT_MS, statementTimeoutMs: timeoutMs })
     .map(([name, value]) => localSetting(name, value))
     .join(", ")}`;
 
-export type RawRow = readonly (Buffer | null)[];
+const cellText = (value: string | null) =>
+  value === null || value.length <= MAX_SQL_CELL_CHARS
+    ? { cut: false, text: value }
+    : { cut: true, text: value.slice(0, MAX_SQL_CELL_CHARS) };
 
-const cellText = (value: Buffer | null) => {
-  if (value === null) {
-    return { cut: false, text: null };
-  }
-
-  const text = value.toString("utf-8", 0, MAX_SQL_CELL_BYTES);
-
-  return text.length > MAX_SQL_CELL_CHARS || value.length > MAX_SQL_CELL_BYTES
-    ? { cut: true, text: text.slice(0, MAX_SQL_CELL_CHARS) }
-    : { cut: false, text };
-};
-
-export const textRows = (rowCap: number, charCap = MAX_SQL_RESULT_CHARS) => {
+const textRows = (rowCap: number, charCap: number) => {
   const rows: (string | null)[][] = [];
   let full = false;
   let truncated = false;
   let size = 0;
 
-  const add = (raw: RawRow) => {
+  const add = (raw: readonly (string | null)[]) => {
     if (!full && rows.length < rowCap) {
       const cells = raw.map(cellText);
       const width = cells.reduce((total, cell) => total + (cell.text?.length ?? 0), 0);
@@ -131,39 +122,22 @@ export const textRows = (rowCap: number, charCap = MAX_SQL_RESULT_CHARS) => {
   return { add, result: () => ({ rows, truncated }) };
 };
 
-/** Each column type's name, as format_type writes it: `oid` and `name`, for `typeNameParams`. */
-export const TYPE_NAMES_SQL =
-  "SELECT t::text AS oid, format_type(t, NULL) AS name FROM unnest($1::text::oid[]) AS t";
+const collected = (result: StatementResult, rowCap: number, charCap = MAX_SQL_RESULT_CHARS) => {
+  const rows = textRows(rowCap, charCap);
 
-export const typeNameParams = (oids: readonly number[]) => [`{${[...new Set(oids)].join(",")}}`];
-
-const typeNames = async (sql: DataSourceSql, oids: number[]) => {
-  if (oids.length === 0) {
-    return new Map<number, string>();
+  for (const cells of result.rows) {
+    if (!rows.add(cells)) {
+      break;
+    }
   }
 
-  const rows = await sql.unsafe<{ name: string | null; oid: string }[]>(
-    TYPE_NAMES_SQL,
-    typeNameParams(oids),
-  );
+  const kept = rows.result();
 
-  return new Map(rows.map((row) => [Number(row.oid), row.name ?? "unknown"]));
+  return { rows: kept.rows, truncated: kept.truncated || result.truncated };
 };
 
-const columnsOf = async (
-  sql: DataSourceSql,
-  columns: readonly { name: string; type: number }[],
-) => {
-  const names = await typeNames(
-    sql,
-    columns.map((column) => column.type),
-  );
-
-  return columns.map((column) => ({
-    name: column.name,
-    type: names.get(column.type) ?? "unknown",
-  }));
-};
+const TYPE_NAMES_SQL =
+  "SELECT t::text AS oid, format_type(t, NULL) AS name FROM unnest($1::text::oid[]) AS t";
 
 export interface SqlRunOptions {
   rowCap: number;
@@ -172,125 +146,120 @@ export interface SqlRunOptions {
   timeoutMs: number;
 }
 
-export const stopped = (signal: AbortSignal | undefined) => signal?.aborted === true;
+const stopped = (signal: AbortSignal | undefined) => signal?.aborted === true;
 
-export const stoppedError = () => new SqlError("Stopped.", QUERY_CANCELED);
+const stoppedError = () => new SqlError("Stopped.", QUERY_CANCELED);
 
-export const parametersRefused = () =>
+const parametersRefused = () =>
   new SqlError(
     "Parameters ($1, …) aren't supported: write the values into the query.",
     UNDEFINED_PARAMETER,
   );
 
-interface Cancellable {
+/** A statement the console sends: the bridge's, and a budget of characters to stop reading at. */
+export type ConsoleStatement = BridgeStatement & { charCap?: number };
+
+/**
+ * One console transaction, however its statements reach the database: on a connection of ours or
+ * on a bridge's computer. `run` runs a batch in order, as the bridge protocol describes, and a
+ * statement the server refuses is a `StatementRefusalError`. `abandon` is for a deadline passed:
+ * the connection can't be trusted to answer.
+ */
+export interface ConsoleTransaction {
+  abandon: () => void;
   cancel: () => void;
+  close: () => Promise<void> | void;
+  commit: () => Promise<void>;
+  run: (statements: readonly ConsoleStatement[]) => Promise<StatementResult[]>;
 }
 
-const cancelQuietly = (query: Cancellable) => {
-  void Promise.resolve(query.cancel()).catch(() => null);
-};
+/** Opens a console transaction, read-only or not; nothing is sent before its first `run`. */
+export type ConsoleOpener = (readOnly: boolean) => ConsoleTransaction;
 
-const cancelling = (signal: AbortSignal | undefined) => {
-  let running: Cancellable | null = null;
-
-  const cancel = () => {
-    if (running) {
-      cancelQuietly(running);
-    }
-  };
-
-  signal?.addEventListener("abort", cancel, { once: true });
-
-  return {
-    done: () => signal?.removeEventListener("abort", cancel),
-    track: <T extends Cancellable>(query: T) => {
-      running = query;
-
-      if (stopped(signal)) {
-        cancelQuietly(query);
-      }
-
-      return query;
-    },
-  };
-};
-
-type Statements = ReturnType<typeof cancelling>;
-
-export const clampedTimeout = (timeoutMs: number) =>
+const clampedTimeout = (timeoutMs: number) =>
   Math.min(Math.max(MIN_STATEMENT_TIMEOUT_MS, Math.trunc(timeoutMs)), SQL_STATEMENT_TIMEOUT_MS);
 
-export const clampedCap = (rowCap: number) =>
-  Math.min(Math.max(1, Math.trunc(rowCap)), MAX_SQL_ROWS);
+const clampedCap = (rowCap: number) => Math.min(Math.max(1, Math.trunc(rowCap)), MAX_SQL_ROWS);
 
-type TransactionMode = "READ ONLY" | "READ WRITE";
+const serverOf = (cause: unknown) =>
+  cause instanceof StatementRefusalError ? cause.server : cause;
 
-const inTransaction = async <T>(
-  sql: DataSourceSql,
-  mode: TransactionMode,
+const inConsoleTransaction = async <T>(
+  open: ConsoleOpener,
+  readOnly: boolean,
   { signal, timeoutMs }: Pick<SqlRunOptions, "signal" | "timeoutMs">,
-  work: (statements: Statements, timeout: number) => Promise<T>,
-  failure: (cause: unknown) => Error = toSqlFailure,
+  work: (transaction: ConsoleTransaction, opening: ConsoleStatement) => Promise<T>,
+  failure: (cause: unknown) => Error = (cause) => toSqlFailure(serverOf(cause)),
 ) => {
   if (stopped(signal)) {
     throw stoppedError();
   }
 
   const timeout = clampedTimeout(timeoutMs);
-  const statements = cancelling(signal);
-
-  // WARNING: not `sql.begin` (commits work that returns) nor `sql.reserve` (never resolves without `fetch_types`).
-  const run = async () => {
-    try {
-      await statements.track(sql.unsafe(`BEGIN ${mode}; ${consoleOpening(timeout)}`));
-
-      return await work(statements, timeout);
-    } finally {
-      statements.done();
-      await sql.unsafe("ROLLBACK").catch(() => null);
-    }
-  };
+  const transaction = open(readOnly);
+  const { cancel } = transaction;
+  signal?.addEventListener("abort", cancel, { once: true });
 
   try {
-    return await pTimeout(run(), {
+    return await pTimeout(work(transaction, { params: [], text: consoleOpening(timeout) }), {
       fallback: () => {
-        void sql.end({ timeout: 0 });
+        transaction.abandon();
         throw timeoutError();
       },
       milliseconds: timeout + DEADLINE_GRACE_MS,
     });
   } catch (error) {
     throw stopped(signal) ? stoppedError() : failure(error);
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+    await transaction.close();
   }
 };
 
-const describeWithoutParameters = async (
-  statements: Statements,
-  sql: DataSourceSql,
-  text: string,
-) => {
-  const { columns, types } = await statements.track(sql.unsafe(text)).describe();
+const columnsOf = async (transaction: ConsoleTransaction, results: readonly StatementResult[]) => {
+  const oids = [...new Set(results.flatMap((result) => result.columns.map(({ type }) => type)))];
 
-  if (types.length > 0) {
-    throw parametersRefused();
-  }
+  const [named] =
+    oids.length === 0
+      ? []
+      : await transaction.run([{ params: [`{${oids.join(",")}}`], text: TYPE_NAMES_SQL }]);
 
-  return columns;
+  const nameOf = new Map(
+    (named?.rows ?? []).map(([oid, name]) => [Number(oid), name ?? "unknown"]),
+  );
+
+  return (result: StatementResult) =>
+    result.columns.map((column) => ({
+      name: column.name,
+      type: nameOf.get(column.type) ?? "unknown",
+    }));
 };
 
-export const runReadOnlySql = (sql: DataSourceSql, text: string, options: SqlRunOptions) =>
-  inTransaction(sql, "READ ONLY", options, async (statements) => {
+const consoleStatement = (text: string, rowCap: number) =>
+  ({
+    cellChars: MAX_SQL_CELL_CHARS,
+    describe: true,
+    params: [],
+    rowCap,
+    text,
+  }) satisfies ConsoleStatement;
+
+export const runReadOnlySql = (open: ConsoleOpener, text: string, options: SqlRunOptions) =>
+  inConsoleTransaction(open, true, options, async (transaction, opening) => {
     const cap = clampedCap(options.rowCap);
-    const columns = await describeWithoutParameters(statements, sql, text);
-    const collected = textRows(cap);
-    const started = performance.now();
-    const read = statements.track(sql.unsafe(text).raw());
-    await read.cursor(Math.min(cap + 1, SQL_BATCH_ROWS), (batch: readonly RawRow[]) =>
-      batch.every((row) => collected.add(row)) ? undefined : sql.CLOSE,
-    );
-    const durationMs = Math.round(performance.now() - started);
 
-    return { columns: await columnsOf(sql, columns), durationMs, ...collected.result() };
+    const [, result] = await transaction.run([
+      opening,
+      { ...consoleStatement(text, cap + 1), charCap: MAX_SQL_RESULT_CHARS, stopAtCap: true },
+    ]);
+
+    if (result === undefined || result.parameters > 0) {
+      throw parametersRefused();
+    }
+
+    const columns = await columnsOf(transaction, [result]);
+
+    return { columns: columns(result), durationMs: result.durationMs, ...collected(result, cap) };
   });
 
 /** A script's statement as the server split it, and where it starts in the script. */
@@ -304,46 +273,13 @@ export interface SqlScriptOptions extends SqlRunOptions {
   reach: StatementClass;
 }
 
-export const beyondReach = (command: string) =>
+const beyondReach = (command: string) =>
   new SqlError(
     `Postgres ran ${command === "" ? "a command" : command}, which this call may not run, so nothing ran.`,
     INSUFFICIENT_PRIVILEGE,
   );
 
-const runScriptStatement = async (
-  sql: DataSourceSql,
-  statements: Statements,
-  text: string,
-  { charCap, reach, rowCap }: { charCap: number; reach: StatementClass; rowCap: number },
-) => {
-  const columns = await describeWithoutParameters(statements, sql, text);
-  const started = performance.now();
-  const result = await statements.track(sql.unsafe(text).raw());
-  const durationMs = Math.round(performance.now() - started);
-  const { command } = result;
-
-  if (widestClass([commandClass(command), reach]) !== reach) {
-    throw beyondReach(command);
-  }
-
-  const collected = textRows(rowCap, charCap);
-
-  for (const row of result) {
-    if (!collected.add(row)) {
-      break;
-    }
-  }
-
-  return {
-    columns: await columnsOf(sql, columns),
-    command,
-    durationMs,
-    rowCount: Number.isInteger(result.count) ? result.count : null,
-    ...collected.result(),
-  };
-};
-
-export const statementFailure = (index: number | null) => (cause: unknown) => {
+const statementFailure = (index: number | null) => (cause: unknown) => {
   const failure = toSqlFailure(cause);
 
   return failure instanceof SqlError && failure.statement === null
@@ -351,14 +287,16 @@ export const statementFailure = (index: number | null) => (cause: unknown) => {
     : failure;
 };
 
-export const commitFailure = (cause: unknown) => {
-  const lost = cause instanceof Error ? connectionFailureOf(cause) : null;
+const checkedReach = (results: readonly StatementResult[], reach: StatementClass) => {
+  for (const [index, result] of results.entries()) {
+    if (result.parameters > 0) {
+      throw statementFailure(index)(parametersRefused());
+    }
 
-  if (lost !== null) {
-    return lostCommitError(lost, cause instanceof Error ? cause : undefined);
+    if (widestClass([commandClass(result.command), reach]) !== reach) {
+      throw statementFailure(index)(beyondReach(result.command));
+    }
   }
-
-  return statementFailure(null)(cause);
 };
 
 /**
@@ -368,36 +306,50 @@ export const commitFailure = (cause: unknown) => {
  * change more than its caller may.
  */
 export const runSqlScript = (
-  sql: DataSourceSql,
+  open: ConsoleOpener,
   script: readonly ScriptStatement[],
   { reach, ...options }: SqlScriptOptions,
 ) =>
-  inTransaction(sql, "READ WRITE", options, async (statements) => {
+  inConsoleTransaction(open, false, options, async (transaction, opening) => {
     const rowCap = clampedCap(options.rowCap);
     const charCap = Math.floor(MAX_SQL_RESULT_CHARS / Math.max(1, script.length));
-    const answered = [];
+    let results: StatementResult[];
 
-    for (const [index, statement] of script.entries()) {
-      try {
-        answered.push(
-          await runScriptStatement(sql, statements, statement.sql, { charCap, reach, rowCap }),
-        );
-      } catch (error) {
-        throw statementFailure(index)(error);
-      }
+    try {
+      [, ...results] = await transaction.run([
+        opening,
+        ...script.map((statement) => consoleStatement(statement.sql, rowCap + 1)),
+      ]);
+    } catch (error) {
+      const at = error instanceof StatementRefusalError && error.at > 0 ? error.at - 1 : null;
+      throw statementFailure(at)(serverOf(error));
     }
+
+    checkedReach(results, reach);
+    const columns = await columnsOf(transaction, results);
 
     if (stopped(options.signal)) {
       throw stoppedError();
     }
 
     try {
-      await statements.track(sql.unsafe("COMMIT"));
+      await transaction.commit();
     } catch (error) {
-      throw commitFailure(error);
+      const lost =
+        connectionKindOf(error) ?? (error instanceof Error ? connectionFailureOf(error) : null);
+
+      throw lost === null
+        ? statementFailure(null)(error)
+        : lostCommitError(lost, error instanceof Error ? error : undefined);
     }
 
-    return answered;
+    return results.map((result) => ({
+      columns: columns(result),
+      command: result.command,
+      durationMs: result.durationMs,
+      rowCount: result.count,
+      ...collected(result, rowCap, charCap),
+    }));
   });
 
 export interface SqlExplainOptions extends Pick<SqlRunOptions, "signal" | "timeoutMs"> {
@@ -406,33 +358,35 @@ export interface SqlExplainOptions extends Pick<SqlRunOptions, "signal" | "timeo
   writes: boolean;
 }
 
-export const shiftedBack = (cause: Error, by: number) =>
+const shiftedBack = (cause: Error, by: number) =>
   cause instanceof SqlError && cause.position !== null
     ? new SqlError(cause.message, cause.code, Math.max(1, cause.position - by), cause)
     : cause;
 
-export const explainPrefix = (analyze: boolean) =>
-  `EXPLAIN (FORMAT JSON${analyze ? ", ANALYZE" : ""}) `;
-
 /** Postgres's JSON plan as it wrote it; the transaction always rolls back. */
 export const explainSql = (
-  sql: DataSourceSql,
+  open: ConsoleOpener,
   text: string,
   { analyze, writes, ...options }: SqlExplainOptions,
 ) => {
-  const prefix = explainPrefix(analyze);
-  const explained = `${prefix}${text}`;
+  const prefix = `EXPLAIN (FORMAT JSON${analyze ? ", ANALYZE" : ""}) `;
 
-  return inTransaction(
-    sql,
-    analyze && writes ? "READ WRITE" : "READ ONLY",
+  return inConsoleTransaction(
+    open,
+    !(analyze && writes),
     options,
-    async (statements) => {
-      await describeWithoutParameters(statements, sql, explained);
-      const [row] = await statements.track(sql.unsafe(explained).raw());
+    async (transaction, opening) => {
+      const [, result] = await transaction.run([
+        opening,
+        { describe: true, params: [], text: `${prefix}${text}` },
+      ]);
 
-      return row?.[0]?.toString("utf-8") ?? "[]";
+      if (result === undefined || result.parameters > 0) {
+        throw parametersRefused();
+      }
+
+      return result.rows.at(0)?.at(0) ?? "[]";
     },
-    (cause) => shiftedBack(toSqlFailure(cause), prefix.length),
+    (cause) => shiftedBack(toSqlFailure(serverOf(cause)), prefix.length),
   );
 };

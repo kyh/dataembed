@@ -1,7 +1,7 @@
 import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RecordTotal } from "@repo/contract/record/record-schema";
-import { countLabel } from "@repo/contract/text";
+import { countLabel } from "@repo/contract/record/record-schema";
 
 export type FillSelection =
   | { kind: "all"; total: RecordTotal }

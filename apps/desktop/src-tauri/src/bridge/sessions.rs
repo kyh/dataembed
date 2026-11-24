@@ -4,199 +4,24 @@
 //! unused. The CLI's `apps/bridge/src/sessions.ts` does the same.
 
 use std::collections::HashMap;
-use std::future::Future;
-use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use tokio::sync::{Notify, mpsc};
-use tokio::task::JoinSet;
 
-use crate::frames::{self, Frame, FrameOrder, TunnelId};
-use crate::pg::{Canceller, Connection, Endpoint, Failure};
-use crate::protocol::{
-    self, BridgeMessage, CopyReport, End, Login, MessageReader, Mode, PROTOCOL, PROTOCOL_HEADER,
-    RemoteLogin, ServerError, ServerMessage, StatementResult,
+use crate::bridge::copy::{self, Copies, STOPPED_COPY};
+use crate::bridge::frames::{self, Frame, FrameOrder, TunnelId};
+use crate::bridge::link::Link;
+use crate::bridge::pg::{Canceller, Connection, Endpoint, Failure};
+use crate::bridge::protocol::{
+    self, BridgeMessage, End, Login, MessageReader, Mode, ServerError, ServerMessage,
+    StatementResult,
 };
-use crate::secrets;
+use crate::bridge::secrets;
 
-const CALL_TIMEOUT: Duration = Duration::from_secs(20);
 /// A connection no tunnel used for this long closes.
 pub const IDLE_CONNECTION: Duration = Duration::from_secs(60);
-/// The most a post carries, half the server's limit (`MAX_BODY_BYTES`).
-const POST_BYTES: usize = 1024 * 1024;
-
-static TLS_PROVIDER: Once = Once::new();
-
-/// The one way this app builds an HTTP client. reqwest comes without a TLS provider of its own
-/// (the updater's `rustls-no-provider`), and one built before a provider is installed panics, so
-/// this installs ring first, once, whoever asks first (a test included).
-pub fn http_client() -> reqwest::Client {
-    TLS_PROVIDER.call_once(|| {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    });
-    reqwest::Client::new()
-}
-
-/// How this app reaches the server for one pairing.
-#[derive(Clone)]
-pub struct Link {
-    pub client: reqwest::Client,
-    pub token: String,
-    pub url: String,
-}
-
-impl Link {
-    pub fn endpoint(&self, path: &str) -> String {
-        format!("{}/api/bridge/{path}", self.url)
-    }
-
-    pub fn request(&self, path: &str) -> reqwest::RequestBuilder {
-        self.client
-            .post(self.endpoint(path))
-            .bearer_auth(&self.token)
-            .header(PROTOCOL_HEADER, PROTOCOL.to_string())
-            .timeout(CALL_TIMEOUT)
-    }
-
-    /// Frames to the server, as many posts as they need.
-    pub async fn post(&self, frames: &[Frame]) -> Result<(), String> {
-        let mut start = 0;
-        while start < frames.len() {
-            let mut end = start;
-            let mut size = 0;
-            while end < frames.len()
-                && (end == start || size + frames[end].payload.len() <= POST_BYTES)
-            {
-                size += frames[end].payload.len();
-                end += 1;
-            }
-            self.request("frames")
-                .header("content-type", "application/octet-stream")
-                .body(frames::encode(&frames[start..end]))
-                .send()
-                .await
-                .and_then(reqwest::Response::error_for_status)
-                .map_err(|error| error.to_string())?;
-            start = end;
-        }
-        Ok(())
-    }
-
-    /// A copy's report; a login report answers the copy's other side.
-    pub async fn report(&self, report: &CopyReport) -> Result<Option<RemoteLogin>, String> {
-        let response = self
-            .request("copy")
-            .json(report)
-            .send()
-            .await
-            .and_then(reqwest::Response::error_for_status)
-            .map_err(|error| error.to_string())?;
-        match report {
-            CopyReport::Login { .. } => response
-                .json()
-                .await
-                .map(Some)
-                .map_err(|error| error.to_string()),
-            _ => Ok(None),
-        }
-    }
-}
-
-type Outcomes = Arc<Mutex<HashMap<String, Option<CopyReport>>>>;
-
-/// The copies a relay runs, which stopping it ends. Each is registered before it does anything,
-/// connecting included, as a task of its own: stopping aborts it with its connections (the
-/// target's transaction rolls back) and answers each one's last report, which says it stopped
-/// unless it had already ended. One started after the stop ends at once, reporting it stopped.
-#[derive(Clone, Default)]
-pub struct Copies {
-    tasks: Arc<Mutex<JoinSet<()>>>,
-    outcomes: Outcomes,
-    stopped: Arc<AtomicBool>,
-}
-
-/// A copy's hold on its own ending: whether its relay stopped, and its last report, kept until
-/// it is posted so a stop meanwhile still sends it.
-pub struct Settle {
-    copy: String,
-    outcomes: Outcomes,
-    stopped: Arc<AtomicBool>,
-}
-
-impl Settle {
-    pub fn stopped(&self) -> bool {
-        self.stopped.load(Ordering::SeqCst)
-    }
-
-    pub fn settle(&self, report: CopyReport) {
-        locked(&self.outcomes).insert(self.copy.clone(), Some(report));
-    }
-}
-
-/// What the server is told of a copy the bridge stopped.
-pub const STOPPED_COPY: &str =
-    "The bridge stopped during the copy: run it again once the bridge runs.";
-
-pub fn stopped_report(copy: &str) -> CopyReport {
-    CopyReport::Finished {
-        copy: copy.to_owned(),
-        error: Some(STOPPED_COPY.to_owned()),
-        rows: vec![],
-    }
-}
-
-impl Copies {
-    pub fn spawn<F: Future<Output = ()> + Send + 'static>(
-        &self,
-        copy: String,
-        work: impl FnOnce(Settle) -> F,
-    ) {
-        locked(&self.outcomes).insert(copy.clone(), None);
-        let running = work(Settle {
-            copy: copy.clone(),
-            outcomes: Arc::clone(&self.outcomes),
-            stopped: Arc::clone(&self.stopped),
-        });
-        let outcomes = Arc::clone(&self.outcomes);
-        let mut tasks = locked(&self.tasks);
-        while tasks.try_join_next().is_some() {}
-        tasks.spawn(async move {
-            running.await;
-            locked(&outcomes).remove(&copy);
-        });
-    }
-
-    /// Waits until no copy is registered, up to `within`: whether none is.
-    #[cfg(test)]
-    pub async fn settled(&self, within: Duration) -> bool {
-        let deadline = Instant::now() + within;
-        while !locked(&self.outcomes).is_empty() && Instant::now() < deadline {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        locked(&self.outcomes).is_empty()
-    }
-
-    /// Aborts every copy, answering each one's last report for the server.
-    pub fn stop(&self) -> Vec<CopyReport> {
-        self.stopped.store(true, Ordering::SeqCst);
-        locked(&self.tasks).abort_all();
-        locked(&self.outcomes)
-            .drain()
-            .map(|(copy, report)| report.unwrap_or_else(|| stopped_report(&copy)))
-            .collect()
-    }
-}
-
-/// Posts the last report of each copy a stop ended, as far as it can.
-pub async fn report_stopped(link: &Link, reports: &[CopyReport]) {
-    for report in reports {
-        let _ = link.report(report).await;
-    }
-}
-
 /// What a tunnel's task needs: how to answer, and where passwords are kept.
 #[derive(Clone)]
 pub struct Context {
@@ -284,33 +109,6 @@ impl Pool {
             .flat_map(|(_, list)| list.into_iter().map(|idle| idle.connection))
             .collect()
     }
-}
-
-/// The first address `host` resolves to here, once every one passes `address_problem`.
-pub async fn resolve(host: &str, port: u16) -> Result<SocketAddr, Failure> {
-    let addresses: Vec<SocketAddr> = tokio::net::lookup_host((host, port))
-        .await
-        .map_err(|error| Failure::Connection {
-            code: "ENOTFOUND".into(),
-            message: error.to_string(),
-        })?
-        .collect();
-    if let Some(problem) = addresses
-        .iter()
-        .find_map(|address| frames::address_problem(address.ip()))
-    {
-        return Err(Failure::Connection {
-            code: "BLOCKED".into(),
-            message: problem,
-        });
-    }
-    addresses
-        .first()
-        .copied()
-        .ok_or_else(|| Failure::Connection {
-            code: "ENOTFOUND".into(),
-            message: format!("{host} resolves to no address."),
-        })
 }
 
 const READ_ONLY_REFUSAL: &str =
@@ -426,14 +224,10 @@ impl Tunnel {
         login: &Login,
         read_only: bool,
     ) -> Result<(Connection, bool), (Failure, bool)> {
-        let address = resolve(&login.host, login.port)
+        let endpoint = Endpoint::resolve(&login.host, login.port)
             .await
             .map_err(|failure| (failure, true))?;
         let password = secrets::password_for(&self.context.folder, &login.key());
-        let endpoint = Endpoint {
-            address,
-            host: login.host.clone(),
-        };
         let had_password = password.is_some();
         Connection::connect(&endpoint, login, password.as_deref(), read_only)
             .await
@@ -557,12 +351,13 @@ pub async fn run_session(
                 ServerMessage::Run { end, statements } => tunnel.run(&statements, end).await,
                 ServerMessage::Copy { job } => {
                     let (answer, accepted) = tokio::sync::oneshot::channel();
-                    let context = tunnel.context.clone();
+                    let link = tunnel.context.link.clone();
+                    let folder = tunnel.context.folder.clone();
                     tunnel
                         .context
                         .copies
                         .spawn(job.copy.clone(), move |settle| {
-                            crate::copy::run(context, *job, answer, settle)
+                            copy::run(link, folder, *job, answer, settle)
                         });
                     let reply = match accepted.await {
                         Ok(Ok(())) => BridgeMessage::Accepted,
@@ -625,14 +420,6 @@ mod tests {
             close_reason(&unreachable, &login, true),
             ("ECONNREFUSED".into(), "refused".into())
         );
-    }
-
-    #[test]
-    fn builds_clients_whatever_runs_first() {
-        let first = http_client();
-        let second = http_client();
-        assert!(rustls::crypto::CryptoProvider::get_default().is_some());
-        drop((first, second));
     }
 
     #[test]

@@ -3,20 +3,121 @@
 //! It answers once both sides connected, then runs on its own, reporting each table's rows and
 //! then how it ended. The CLI's `apps/bridge/src/copy-job.ts` does the same.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::frames;
-use crate::pg::{Connection, Endpoint, Failure};
-use crate::protocol::{CopyJob, CopyReport, CopySide, Statement};
-use crate::secrets;
-use crate::sessions::{Context, STOPPED_COPY, Settle, resolve, stopped_report};
 use tokio::sync::oneshot;
+use tokio::task::JoinSet;
+
+use crate::bridge::frames;
+use crate::bridge::link::Link;
+use crate::bridge::pg::{Connection, Endpoint, Failure};
+use crate::bridge::protocol::{CopyJob, CopyReport, CopySide, Statement};
+use crate::bridge::secrets;
 
 const PROGRESS_EVERY: Duration = Duration::from_secs(1);
 const HEARTBEAT: Duration = Duration::from_secs(60);
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+type Outcomes = Arc<Mutex<HashMap<String, Option<CopyReport>>>>;
+
+/// The copies a relay runs, which stopping it ends. Each is registered before it does anything,
+/// connecting included, as a task of its own: stopping aborts it with its connections (the
+/// target's transaction rolls back) and answers each one's last report, which says it stopped
+/// unless it had already ended. One started after the stop ends at once, reporting it stopped.
+#[derive(Clone, Default)]
+pub struct Copies {
+    tasks: Arc<Mutex<JoinSet<()>>>,
+    outcomes: Outcomes,
+    stopped: Arc<AtomicBool>,
+}
+
+/// A copy's hold on its own ending: whether its relay stopped, and its last report, kept until
+/// it is posted so a stop meanwhile still sends it.
+pub struct Settle {
+    copy: String,
+    outcomes: Outcomes,
+    stopped: Arc<AtomicBool>,
+}
+
+impl Settle {
+    pub fn stopped(&self) -> bool {
+        self.stopped.load(Ordering::SeqCst)
+    }
+
+    pub fn settle(&self, report: CopyReport) {
+        locked(&self.outcomes).insert(self.copy.clone(), Some(report));
+    }
+}
+
+/// What the server is told of a copy the bridge stopped.
+pub const STOPPED_COPY: &str =
+    "The bridge stopped during the copy: run it again once the bridge runs.";
+
+pub fn stopped_report(copy: &str) -> CopyReport {
+    CopyReport::Finished {
+        copy: copy.to_owned(),
+        error: Some(STOPPED_COPY.to_owned()),
+        rows: vec![],
+    }
+}
+
+impl Copies {
+    pub fn spawn<F: Future<Output = ()> + Send + 'static>(
+        &self,
+        copy: String,
+        work: impl FnOnce(Settle) -> F,
+    ) {
+        locked(&self.outcomes).insert(copy.clone(), None);
+        let running = work(Settle {
+            copy: copy.clone(),
+            outcomes: Arc::clone(&self.outcomes),
+            stopped: Arc::clone(&self.stopped),
+        });
+        let outcomes = Arc::clone(&self.outcomes);
+        let mut tasks = locked(&self.tasks);
+        while tasks.try_join_next().is_some() {}
+        tasks.spawn(async move {
+            running.await;
+            locked(&outcomes).remove(&copy);
+        });
+    }
+
+    /// Waits until no copy is registered, up to `within`: whether none is.
+    #[cfg(test)]
+    pub async fn settled(&self, within: Duration) -> bool {
+        let deadline = Instant::now() + within;
+        while !locked(&self.outcomes).is_empty() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        locked(&self.outcomes).is_empty()
+    }
+
+    /// Aborts every copy, answering each one's last report for the server.
+    pub fn stop(&self) -> Vec<CopyReport> {
+        self.stopped.store(true, Ordering::SeqCst);
+        locked(&self.tasks).abort_all();
+        locked(&self.outcomes)
+            .drain()
+            .map(|(copy, report)| report.unwrap_or_else(|| stopped_report(&copy)))
+            .collect()
+    }
+}
+
+/// Posts the last report of each copy a stop ended, as far as it can.
+pub async fn report_stopped(link: &Link, reports: &[CopyReport]) {
+    for report in reports {
+        let _ = link.report(report).await;
+    }
+}
 
 /// A copy's cloud side must be on a public address, so the server can never point this Mac at a
 /// network only it reaches.
@@ -75,7 +176,8 @@ fn single_copy(text: &str) -> bool {
 }
 
 async fn open_side(
-    context: &Context,
+    link: &Link,
+    folder: &Path,
     job: &CopyJob,
     side: &CopySide,
     read_only: bool,
@@ -83,19 +185,16 @@ async fn open_side(
     let failed = |failure: Failure| failure.message();
     match side {
         CopySide::Bridge { login } => {
-            let address = resolve(&login.host, login.port).await.map_err(failed)?;
-            let password = secrets::password_for(&context.folder, &login.key());
-            let endpoint = Endpoint {
-                address,
-                host: login.host.clone(),
-            };
+            let endpoint = Endpoint::resolve(&login.host, login.port)
+                .await
+                .map_err(failed)?;
+            let password = secrets::password_for(folder, &login.key());
             Connection::connect(&endpoint, login, password.as_deref(), read_only)
                 .await
                 .map_err(failed)
         }
         CopySide::Remote => {
-            let remote = context
-                .link
+            let remote = link
                 .report(&CopyReport::Login {
                     copy: job.copy.clone(),
                 })
@@ -179,7 +278,7 @@ async fn run_rows(
         target.copy_in(&table.into).await?;
         let mut count = 0;
         while let Some(chunk) = source.copy_out_chunk().await? {
-            count += crate::pg::rows_in(&chunk);
+            count += crate::bridge::pg::rows_in(&chunk);
             target.copy_in_chunk(&chunk).await?;
             set_rows(rows, index, count);
         }
@@ -194,7 +293,7 @@ async fn run_rows(
 /// The job's rows and its progress reports, every second rows move and every minute at least,
 /// from its first statement to its last.
 async fn run_reported(
-    context: &Context,
+    link: &Link,
     job: &CopyJob,
     sides: (&mut Connection, &mut Connection),
     rows: &Rows,
@@ -209,7 +308,7 @@ async fn run_reported(
             if send {
                 last = (now.clone(), Instant::now());
             }
-            let link = context.link.clone();
+            let link = link.clone();
             let copy = job.copy.clone();
             async move {
                 if send {
@@ -221,7 +320,11 @@ async fn run_reported(
     .await
 }
 
-async fn open_both(context: &Context, job: &CopyJob) -> Result<(Connection, Connection), String> {
+async fn open_both(
+    link: &Link,
+    folder: &Path,
+    job: &CopyJob,
+) -> Result<(Connection, Connection), String> {
     if !job
         .tables
         .iter()
@@ -229,8 +332,8 @@ async fn open_both(context: &Context, job: &CopyJob) -> Result<(Connection, Conn
     {
         return Err("A copy's rows move only by single COPY statements.".into());
     }
-    let mut source = open_side(context, job, &job.source, true).await?;
-    let target = open_side(context, job, &job.target, false).await?;
+    let mut source = open_side(link, folder, job, &job.source, true).await?;
+    let target = open_side(link, folder, job, &job.target, false).await?;
     source
         .simple(&format!(
             "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = {}",
@@ -242,9 +345,9 @@ async fn open_both(context: &Context, job: &CopyJob) -> Result<(Connection, Conn
 }
 
 /// Settles the copy with its last report, then posts it: a stop while it posts still sends it.
-async fn finish(context: &Context, settle: &Settle, copy: &str, report: CopyReport) {
+async fn finish(link: &Link, settle: &Settle, copy: &str, report: CopyReport) {
     settle.settle(report.clone());
-    if let Err(error) = context.link.report(&report).await {
+    if let Err(error) = link.report(&report).await {
         eprintln!("[desktop] couldn't tell the server how copy {copy} ended: {error}");
     }
 }
@@ -253,17 +356,18 @@ async fn finish(context: &Context, settle: &Settle, copy: &str, report: CopyRepo
 /// stopping the relay ends it at any step: `answer` says whether both sides connected, and the
 /// server hears how it ended once (copied, failed, or stopped).
 pub async fn run(
-    context: Context,
+    link: Link,
+    folder: PathBuf,
     job: CopyJob,
     answer: oneshot::Sender<Result<(), String>>,
     settle: Settle,
 ) {
     if settle.stopped() {
         let _ = answer.send(Err(STOPPED_COPY.to_owned()));
-        finish(&context, &settle, &job.copy, stopped_report(&job.copy)).await;
+        finish(&link, &settle, &job.copy, stopped_report(&job.copy)).await;
         return;
     }
-    let (mut source, mut target) = match open_both(&context, &job).await {
+    let (mut source, mut target) = match open_both(&link, &folder, &job).await {
         Ok(sides) => sides,
         Err(message) => {
             let _ = answer.send(Err(message.clone()));
@@ -272,13 +376,13 @@ pub async fn run(
                 error: Some(message),
                 rows: vec![],
             };
-            finish(&context, &settle, &job.copy, report).await;
+            finish(&link, &settle, &job.copy, report).await;
             return;
         }
     };
     let _ = answer.send(Ok(()));
     let rows: Rows = Arc::new(Mutex::new(vec![None; job.tables.len()]));
-    let outcome = run_reported(&context, &job, (&mut source, &mut target), &rows).await;
+    let outcome = run_reported(&link, &job, (&mut source, &mut target), &rows).await;
     if outcome.is_err() {
         let _ = target.simple("ROLLBACK").await;
     }
@@ -289,13 +393,12 @@ pub async fn run(
         error: outcome.err().map(|failure| failure.message()),
         rows: rows_now(&rows),
     };
-    finish(&context, &settle, &job.copy, report).await;
+    finish(&link, &settle, &job.copy, report).await;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sessions::Copies;
 
     #[test]
     fn a_cloud_side_must_be_public() {
@@ -367,7 +470,7 @@ mod tests {
     }
 
     /// Against a real Postgres when `TEST_POSTGRES_URL` names one.
-    fn database() -> Option<(Endpoint, crate::protocol::Login, String)> {
+    fn database() -> Option<(Endpoint, crate::bridge::protocol::Login, String)> {
         let text = std::env::var("TEST_POSTGRES_URL").ok()?;
         let rest = text.strip_prefix("postgresql://")?;
         let (credentials, place) = rest.split_once('@')?;
@@ -378,12 +481,12 @@ mod tests {
                 address: address.parse().ok()?,
                 host: "127.0.0.1".into(),
             },
-            crate::protocol::Login {
+            crate::bridge::protocol::Login {
                 ca: None,
                 database: database.split('?').next()?.to_owned(),
                 host: "127.0.0.1".into(),
                 port: address.rsplit_once(':')?.1.parse().ok()?,
-                ssl_mode: crate::protocol::SslMode::Disable,
+                ssl_mode: crate::bridge::protocol::SslMode::Disable,
                 user: user.to_owned(),
             },
             password.to_owned(),
@@ -418,7 +521,7 @@ mod tests {
                 copy: "c1".into(),
                 source: CopySide::Remote,
                 statement_timeout_ms: 60_000,
-                tables: vec![crate::protocol::CopyTable {
+                tables: vec![crate::bridge::protocol::CopyTable {
                     into: format!("COPY \"{schema}\".copied (n, pad) FROM STDIN"),
                     out: "COPY (SELECT n, repeat('x', 2000) FROM generate_series(1, 20000) AS n WHERE pg_sleep(0.0001)::text = '') TO STDOUT".into(),
                 }],
@@ -468,7 +571,7 @@ mod tests {
             copy: "c2".into(),
             source: CopySide::Remote,
             statement_timeout_ms: 60_000,
-            tables: vec![crate::protocol::CopyTable {
+            tables: vec![crate::bridge::protocol::CopyTable {
                 into: "COPY s.copied (n) FROM STDIN".into(),
                 out: "COPY (SELECT 1) TO STDOUT".into(),
             }],
@@ -476,16 +579,11 @@ mod tests {
         }
     }
 
-    fn context_on(server: SocketAddr) -> Context {
-        Context {
-            copies: Copies::default(),
-            folder: std::env::temp_dir(),
-            link: crate::sessions::Link {
-                client: crate::sessions::http_client(),
-                token: "deb_test".into(),
-                url: format!("http://{server}"),
-            },
-            pool: crate::sessions::Pool::default(),
+    fn link_to(server: SocketAddr) -> Link {
+        Link {
+            client: crate::bridge::link::http_client(),
+            token: "deb_test".into(),
+            url: format!("http://{server}"),
         }
     }
 
@@ -532,11 +630,17 @@ mod tests {
             let Ok(address) = server.local_addr() else {
                 panic!("no address");
             };
-            let context = context_on(address);
-            let copies = context.copies.clone();
+            let server_link = link_to(address);
+            let copies = Copies::default();
             let (answer, accepted) = oneshot::channel();
             copies.spawn("c2".into(), move |settle| {
-                run(context, remote_job(), answer, settle)
+                run(
+                    server_link,
+                    std::env::temp_dir(),
+                    remote_job(),
+                    answer,
+                    settle,
+                )
             });
             let asked = server.accept().await;
             assert!(
@@ -560,12 +664,18 @@ mod tests {
             let Ok(address) = server.local_addr() else {
                 panic!("no address");
             };
-            let context = context_on(address);
-            let copies = context.copies.clone();
+            let server_link = link_to(address);
+            let copies = Copies::default();
             assert_eq!(copies.stop(), vec![]);
             let (answer, accepted) = oneshot::channel();
             copies.spawn("c2".into(), move |settle| {
-                run(context, remote_job(), answer, settle)
+                run(
+                    server_link,
+                    std::env::temp_dir(),
+                    remote_job(),
+                    answer,
+                    settle,
+                )
             });
             let (line, body) = one_request(&server).await;
             assert_eq!(accepted.await, Ok(Err(STOPPED_COPY.to_owned())));
