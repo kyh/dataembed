@@ -18,20 +18,13 @@ import { badRequest, conflict, forbidden, notFound } from "../errors";
 import { requireDataSourceRef } from "../object/metadata";
 import type { ObjectRow } from "../object/object-dto";
 import type { SourceHandle } from "../postgres/handle";
-import type { CopyMapping, TableDefinition } from "../postgres/table-copy";
 import {
   COPY_STATEMENT_TIMEOUT_MS,
-  copyCommandsOf,
-  copyStatements,
-  existingTables,
-  existingTypes,
   inSnapshot,
-  readTableDefinitions,
+  readCopyPlan,
   runCopy,
-  sideScope,
-  unsupportedTypeOf,
+  sideReader,
 } from "../postgres/table-copy";
-import type { Transaction } from "../postgres/transaction";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 
 const INTERRUPTED_AFTER_MS = 20 * 60 * 1000;
@@ -171,22 +164,6 @@ const accessRefusal = (to: DataSourceRow) =>
 const tablesOf = (plan: CopyPlan) =>
   plan.objects.map((object) => ({ schema: object.sourceSchema, table: object.sourceTable }));
 
-const mappingsOf = (plan: CopyPlan, definitions: readonly TableDefinition[]) =>
-  definitions.map(
-    (definition) =>
-      ({
-        definition,
-        target: { schema: plan.targetSchema, table: definition.source.table },
-      }) satisfies CopyMapping,
-  );
-
-const inTarget = (target: Pick<Transaction, "query">, plan: CopyPlan) =>
-  existingTables(
-    target,
-    plan.targetSchema,
-    plan.objects.map((object) => object.sourceTable),
-  );
-
 const emptyRefusal = (
   input: CreateTableCopyInput,
   plan: CopyPlan,
@@ -195,6 +172,24 @@ const emptyRefusal = (
   input.mode === "into_empty" && existing.size > 0
     ? `${plan.to.name}'s schema ${plan.targetSchema} already has ${[...existing].join(", ")}: copy and replace drops them first.`
     : null;
+
+const checkedStatements = (
+  input: CreateTableCopyInput,
+  plan: CopyPlan,
+  copy: Awaited<ReturnType<typeof readCopyPlan>>,
+) => {
+  if (copy.unsupported !== null) {
+    throw badRequest(copy.unsupported);
+  }
+
+  const refusal = emptyRefusal(input, plan, copy.existing);
+
+  if (refusal !== null) {
+    throw conflict(refusal);
+  }
+
+  return copy.statements(input.mode === "replace");
+};
 
 const twoBridgesRefusal = (plan: CopyPlan) =>
   plan.from.bridgeId !== null &&
@@ -206,15 +201,16 @@ const twoBridgesRefusal = (plan: CopyPlan) =>
 const checkedPlan = async (workspace: WorkspaceContext, input: CreateTableCopyInput) => {
   const plan = await planOf(workspace, input);
   const [fromHandle, toHandle] = await Promise.all([openSource(plan.from), openSource(plan.to)]);
-  const definitions = await fromHandle.read((tx) => readTableDefinitions(tx, tablesOf(plan)));
-  const existing = await toHandle.read((tx) => inTarget(tx, plan));
+
+  const { existing, unsupported } = await readCopyPlan(
+    { source: fromHandle.read, target: toHandle.read },
+    tablesOf(plan),
+    plan.targetSchema,
+  );
+
   const access = accessRefusal(plan.to);
 
-  const conflicting =
-    twoBridgesRefusal(plan) ??
-    emptyRefusal(input, plan, existing) ??
-    definitions.map(unsupportedTypeOf).find((problem) => problem !== null) ??
-    null;
+  const conflicting = twoBridgesRefusal(plan) ?? emptyRefusal(input, plan, existing) ?? unsupported;
 
   return { access, conflicting, existing, plan };
 };
@@ -284,32 +280,15 @@ const copyRows = async (
   const progress = progressWriter(copy.id, tables);
 
   const statements = await handles.from.session((source) =>
-    inSnapshot(source, async () => {
-      const definitions = await readTableDefinitions(sideScope(source), tablesOf(plan));
-      const unsupported = definitions.map(unsupportedTypeOf).find((problem) => problem !== null);
-
-      if (unsupported) {
-        throw badRequest(unsupported);
-      }
-
-      const mappings = mappingsOf(plan, definitions);
-
-      return await handles.to.session(async (target) => {
-        const existing = await inTarget(sideScope(target), plan);
-        const refusal = emptyRefusal(input, plan, existing);
-
-        if (refusal !== null) {
-          throw conflict(refusal);
-        }
-
-        const enums = definitions.flatMap((definition) =>
-          definition.columns.flatMap((column) => [column.elem_name ?? column.type_name]),
+    inSnapshot(source, () =>
+      handles.to.session(async (target) => {
+        const read = await readCopyPlan(
+          { source: sideReader(source), target: sideReader(target) },
+          tablesOf(plan),
+          plan.targetSchema,
         );
 
-        const planned = copyStatements(mappings, {
-          dropFirst: input.mode === "replace" ? existing : new Set(),
-          enumsThere: await existingTypes(sideScope(target), plan.targetSchema, enums),
-        });
+        const planned = checkedStatements(input, plan, read);
 
         for (const [index, skipped] of planned.skippedForeignKeys.entries()) {
           const table = tables[index];
@@ -319,11 +298,11 @@ const copyRows = async (
           }
         }
 
-        await runCopy(source, target, { mappings, onRows: progress.onRows, statements: planned });
+        await runCopy(source, target, { onRows: progress.onRows, plan: read, statements: planned });
 
         return [...planned.before, ...planned.after];
-      });
-    }),
+      }),
+    ),
   );
 
   await progress.save();
@@ -371,30 +350,13 @@ const handToBridge = async (
     throw new Error("A copy handed to a bridge has a local side.");
   }
 
-  const definitions = await handles.from.read((tx) => readTableDefinitions(tx, tablesOf(plan)));
-
-  const unsupported = definitions.map(unsupportedTypeOf).find((problem) => problem !== null);
-
-  if (unsupported) {
-    throw badRequest(unsupported);
-  }
-
-  const mappings = mappingsOf(plan, definitions);
-  const existing = await handles.to.read((tx) => inTarget(tx, plan));
-  const refusal = emptyRefusal(input, plan, existing);
-
-  if (refusal !== null) {
-    throw conflict(refusal);
-  }
-
-  const enums = definitions.flatMap((definition) =>
-    definition.columns.flatMap((column) => [column.elem_name ?? column.type_name]),
+  const planOnBridge = await readCopyPlan(
+    { source: handles.from.read, target: handles.to.read },
+    tablesOf(plan),
+    plan.targetSchema,
   );
 
-  const planned = copyStatements(mappings, {
-    dropFirst: input.mode === "replace" ? existing : new Set(),
-    enumsThere: await handles.to.read((tx) => existingTypes(tx, plan.targetSchema, enums)),
-  });
+  const planned = checkedStatements(input, plan, planOnBridge);
 
   const tables = copy.tables.map((table, index) => ({
     ...table,
@@ -422,7 +384,7 @@ const handToBridge = async (
     copy: copy.id,
     source: sideOf(handles.from),
     statementTimeoutMs: COPY_STATEMENT_TIMEOUT_MS,
-    tables: mappings.map(copyCommandsOf),
+    tables: planOnBridge.commands,
     target: sideOf(handles.to),
   } satisfies CopyJob);
 };
