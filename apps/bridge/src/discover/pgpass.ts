@@ -24,8 +24,7 @@ const fieldsOf = (line: string) => {
   return [...fields, current];
 };
 
-const named = (value: string | undefined) =>
-  value === undefined || value === "" || value === "*" ? null : value;
+const named = (value: string) => (value === "*" ? null : value);
 
 /** A `.pgpass` line, a `*` (null) matching any host, port, database or user, as libpq reads it. */
 export interface PgpassLine {
@@ -38,7 +37,7 @@ export interface PgpassLine {
 
 /**
  * `~/.pgpass` (`%APPDATA%\postgresql\pgpass.conf`): `host:port:database:user:password` per line.
- * A line of too few fields, or a port that isn't one, matches nothing. `\:` and `\\` are the
+ * A line of too few fields, a blank field or a port that isn't one matches nothing. `\:` and `\\` are the
  * characters they escape.
  */
 export const pgpassLines = (text: string) =>
@@ -47,11 +46,15 @@ export const pgpassLines = (text: string) =>
       return [];
     }
 
-    const [host, port, database, user, password] = fieldsOf(line);
+    const [host = "", port = "", database = "", user = "", password] = fieldsOf(line);
     const portText = named(port);
     const portNumber = portText === null ? null : portOf(portText);
 
-    if (password === undefined || (portText !== null && portNumber === null)) {
+    if (
+      password === undefined ||
+      [host, port, database, user].includes("") ||
+      (portText !== null && portNumber === null)
+    ) {
       return [];
     }
 

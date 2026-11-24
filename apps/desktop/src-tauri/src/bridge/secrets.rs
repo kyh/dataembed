@@ -51,10 +51,8 @@ fn fields_of(line: &str) -> Vec<String> {
     fields
 }
 
-fn named(value: Option<&String>) -> Option<String> {
-    value
-        .filter(|text| !text.is_empty() && text.as_str() != "*")
-        .cloned()
+fn named(value: &str) -> Option<String> {
+    (value != "*").then(|| value.to_owned())
 }
 
 /// `.pgpass` lines: host, port, database and user (a `*` any, as libpq reads it), password.
@@ -73,16 +71,19 @@ fn parse_pgpass(text: &str) -> Vec<PgpassLine> {
         .filter_map(|line| {
             let fields = fields_of(line);
             let password = fields.get(4)?.clone();
-            let port = match named(fields.get(1)) {
+            if fields[..4].iter().any(String::is_empty) {
+                return None;
+            }
+            let port = match named(&fields[1]) {
                 Some(port) => Some(port.parse().ok()?),
                 None => None,
             };
             Some(PgpassLine {
-                database: named(fields.get(2)),
-                host: named(fields.first()),
+                database: named(&fields[2]),
+                host: named(&fields[0]),
                 password,
                 port,
-                user: named(fields.get(3)),
+                user: named(&fields[3]),
             })
         })
         .collect()
@@ -336,6 +337,14 @@ mod tests {
         assert_eq!(first(&key("db.internal", 6543, "app")), Some("b"));
         assert_eq!(first(&key("localhost", 5432, "kim")), Some("c"), "crm only");
         assert_eq!(first(&key("elsewhere", 5433, "kim")), Some("c"));
+    }
+
+    #[test]
+    fn a_blank_pgpass_field_matches_nothing_as_libpq_reads_it() {
+        assert_eq!(
+            parse_pgpass(":5432:*:*:a\ndb.internal::*:*:b\ndb.internal:*:*::c\n"),
+            vec![]
+        );
     }
 
     #[test]

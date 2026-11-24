@@ -58,6 +58,15 @@ describe(".pgpass lookup", () => {
     assert.equal(pgpassPasswordFor(lines, login("bad", 5432, "kim")), "c");
     assert.equal(pgpassPasswordFor([], login("localhost", 5432, "kim")), null);
   });
+
+  test("a blank field matches nothing, as libpq reads it", () => {
+    const lines = pgpassLines(
+      [":5432:*:*:a", "db.internal::*:*:b", "db.internal:*:*::c"].join("\n"),
+    );
+
+    assert.deepEqual(lines, []);
+    assert.equal(pgpassPasswordFor(lines, login("db.internal", 5432, "app")), null);
+  });
 });
 
 describe("pg_service.conf", () => {
