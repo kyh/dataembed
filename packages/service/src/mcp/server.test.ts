@@ -202,9 +202,12 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         instructions,
         /views_update and layouts_update change a view or a page's sections \([^)]*\) for the person you act for only/u,
       );
-      assert.match(instructions, /dryRun: true first/u);
+      assert.match(
+        instructions,
+        /Skills, step-by-step procedures for one task each: [^.]*importing-records/u,
+      );
       assert.match(instructions, /it fails saying it hasn't run and waits for an owner or admin/u);
-      assert.match(instructions, /from a manifest following plugins_manifest_schema/u);
+      assert.match(instructions, /read it with tools_call \{ name: "skills_get"/u);
       assert.match(
         instructions,
         /^- Delete a copilot thread; Follow a copilot thread; [^:]+: A copilot conversation is the person's own/mu,
@@ -407,6 +410,64 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       await callError(client, "tools_search", { limit: 99 }),
       /^Invalid input for tools_search/u,
     );
+  });
+
+  test("serves the skills its scope reaches as skill:// resources, over skills/list and skills/get, and through skills_get, in either era", async () => {
+    for (const era of ERAS) {
+      const reader = await clientWith(`Reader (${era})`, "read", { era });
+      const writer = await clientWith(`Writer (${era})`, "write", { era });
+
+      const { resources } = await reader.listResources();
+      assert.deepEqual(
+        resources.map((resource) => resource.uri),
+        ["skill://pipeline-review/SKILL.md"],
+        era,
+      );
+
+      const resource = await writer.readResource({ uri: "skill://importing-records/SKILL.md" });
+      const [read] = resource.contents;
+
+      assert.ok(read && "text" in read, era);
+      assert.match(read.text, /^---\nname: importing-records\n/u);
+      assert.match(read.text, /records_import with dryRun: true/u);
+
+      const listed = z
+        .object({
+          skills: z.array(
+            z.object({
+              frontmatter: z.object({ name: z.string() }),
+              resources: z.array(z.object({ digest: z.string(), size: z.number() })),
+            }),
+          ),
+        })
+        .parse(await writer.request({ method: "skills/list", params: {} }, z.looseObject({})));
+
+      assert.deepEqual(
+        listed.skills.map((skill) => skill.frontmatter.name),
+        ["importing-records", "building-plugins", "pipeline-review", "dedupe-records"],
+        "the copilot's own and the admin's stay out",
+      );
+      assert.match(listed.skills[0]?.resources[0]?.digest ?? "", /^sha256:[0-9a-f]{64}$/u);
+
+      await assert.rejects(
+        writer.request(
+          { method: "skills/get", params: { uri: "skill://changing-schema/SKILL.md" } },
+          z.looseObject({}),
+        ),
+        { message: /No skill at skill:\/\/changing-schema/u },
+      );
+
+      const viaCall = await reader.callTool({
+        arguments: { input: { name: "pipeline-review" }, name: "skills_get" },
+        name: "tools_call",
+      });
+
+      assert.match(textOf(viaCall), /# Reviewing a pipeline/u);
+      assert.match(
+        await callError(reader, "skills_get", { name: "dedupe-records" }),
+        /^There is no skill named dedupe-records for this credential\./u,
+      );
+    }
   });
 
   test("calls go through the router as the key: recorded under its name, refused for what it lacks", async () => {

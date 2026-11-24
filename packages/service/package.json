@@ -19,6 +19,7 @@
     "./mcp/*": "./src/mcp/*.ts",
     "./rate-limit": "./src/rate-limit.ts",
     "./sample/*": "./src/sample/*.ts",
+    "./skill/*": "./src/skill/*.ts",
     "./testing/*": "./src/testing/*.ts",
     "./view-link/*": "./src/view-link/*.ts",
     "./workspace/*": "./src/workspace/*.ts"

@@ -431,6 +431,14 @@ to the tools, then the workspace's notes. The copilot's session context ends wit
 `apps/web/agent/instructions.md` holds only what is the copilot's own. A call runs through the app
 router as the credential (`agent-tools/call.ts`), as on `/api/v1`, and ends ran, held or failed; a
 presenter per namespace (`agent-tools/presenters`) shapes the result for a model.
+Skills (`skill/skills.ts`) are the step-by-step procedures one task needs (importing, a schema
+change, building a plugin, a CRM playbook), kept out of the guide, which only names them. One
+source feeds both agents: the copilot declares each as a deferred eve skill
+(`apps/web/agent/skills`), and MCP serves them under the skills extension
+(`io.modelcontextprotocol/skills`: `skills/list`, `skills/get`, a `skill://` resource each) and
+through the unlisted `skills_get` for clients without it (`mcp/skills.ts`). `skillsFor` keeps a
+skill to credentials whose scope reaches its steps, and a copilot-only one (it needs eve's web
+tools) to agent sessions.
 `agent-tools/agent-surface.test.ts` holds the tool list and both texts to token budgets. When a
 tool call ends, the copilot (`plugins/copilot/src/copilot-writes.ts`) passes it to
 `useHost().applyAgentCalls` (`apps/web/src/orpc/agent-calls.ts`), which invalidates what its

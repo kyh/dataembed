@@ -1,7 +1,7 @@
 ---
 title: Agents
 description: The copilot and the model it runs on, automations that run on their own, approvals for what can't be undone, MCP servers your agents use, and connecting your own agent over MCP.
-modified: 2026-11-23
+modified: 2026-11-24
 ---
 
 Every agent works on a workspace the same way: through Dataembed's **MCP server**, with the tools its scope and its person's role allow, logged under its name, undoable where the change is. That includes the copilot.
@@ -129,6 +129,17 @@ Only the everyday tools are listed to an agent up front (the table below has the
 - `views_update` and `layouts_update` change things for the person only; `views_save_for_everyone` and `layouts_save_for_everyone` for everyone.
 - `plugins_manifest_schema`, then `plugins_create` / `plugins_update`, build [workspace plugins](./plugins.mdx#build-a-plugin-by-asking); `actions_run` runs a bundled plugin's action, which may start a job.
 - Every write that can be undone returns the `activityIds` that `activity_undo` takes.
+
+### Skills
+
+For a task with several steps, an agent loads a skill: the procedure dataembed recommends, step by step. Clients that support MCP skills see them as skills; any other client reads one with `tools_call` and `skills_get`. An agent only gets the skills its scope can carry out.
+
+- `importing-records`: map columns, dry-run each batch, then write.
+- `changing-schema`: inspect, preview the SQL, then ask for approval (Admin scope).
+- `building-plugins`: a section on a page that shows records, charts or totals.
+- `pipeline-review`: deals by stage, the forecast by month, the deals that are stuck.
+- `dedupe-records`: find duplicates, merge them into one, delete the rest.
+- `enrich-records`: fill empty fields from the web (the copilot only, since it needs web search).
 
 <AgentTools />
 

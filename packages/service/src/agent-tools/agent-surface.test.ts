@@ -22,6 +22,7 @@ import { z } from "zod";
 
 import { TOOL_GUIDE, toolGuide } from "../mcp/instructions";
 import { META_TOOLS, searchTools } from "../mcp/tool-search";
+import { SKILLS } from "../skill/skills";
 import { hasOwnPresenter } from "./presenters/index";
 import { AGENT_TOOLS, agentToolsFor, findAgentTool, listedTool } from "./registry";
 import type { AgentTool } from "./registry";
@@ -321,6 +322,7 @@ describe("the agent surface", () => {
         .filter((file) => file.endsWith(".mdx"))
         .map((file) => [file, readFileSync(new URL(file, docsDir), "utf-8")]),
       ...AGENT_TOOLS.map((tool) => [tool.name, tool.modelDescription]),
+      ...SKILLS.map((skill) => [skill.name, skill.body]),
     ];
 
     for (const [where, text] of texts) {
