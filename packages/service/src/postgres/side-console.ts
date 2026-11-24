@@ -1,8 +1,6 @@
 import type { StatementResult } from "@repo/contract/bridge/bridge-protocol";
 import postgres from "postgres";
 
-import { connectionFailureOf } from "./connect";
-import { lostCommitError } from "./errors";
 import type { DataSourceSql } from "./pool-cache";
 import type { ConsoleOpener, ConsoleStatement } from "./sql-console";
 import { SQL_BATCH_ROWS } from "./sql-console";
@@ -180,18 +178,6 @@ export const sideConsole = (sql: DataSourceSql) => {
       return results;
     };
 
-    const commit = async () => {
-      try {
-        await track(sql.unsafe("COMMIT"));
-      } catch (error) {
-        const lost = error instanceof Error ? connectionFailureOf(error) : null;
-
-        throw lost === null
-          ? error
-          : lostCommitError(lost, error instanceof Error ? error : undefined);
-      }
-    };
-
     return {
       abandon: () => {
         void sql.end({ timeout: 0 });
@@ -208,7 +194,9 @@ export const sideConsole = (sql: DataSourceSql) => {
           await sql.unsafe("ROLLBACK").catch(() => null);
         }
       },
-      commit,
+      commit: async () => {
+        await track(sql.unsafe("COMMIT"));
+      },
       run,
     };
   };

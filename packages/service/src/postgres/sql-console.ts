@@ -5,8 +5,9 @@ import { commandClass, widestClass } from "@repo/contract/sql/statement-kind";
 import pTimeout from "p-timeout";
 import postgres from "postgres";
 
+import { connectionFailureOf } from "./connect";
 import { isConnectionState, toDataSourceError } from "./driver-error";
-import { timeoutError } from "./errors";
+import { connectionKindOf, lostCommitError, timeoutError } from "./errors";
 import {
   DEADLINE_GRACE_MS,
   localSetting,
@@ -334,7 +335,12 @@ export const runSqlScript = (
     try {
       await transaction.commit();
     } catch (error) {
-      throw statementFailure(null)(error);
+      const lost =
+        connectionKindOf(error) ?? (error instanceof Error ? connectionFailureOf(error) : null);
+
+      throw lost === null
+        ? statementFailure(null)(error)
+        : lostCommitError(lost, error instanceof Error ? error : undefined);
     }
 
     return results.map((result) => ({

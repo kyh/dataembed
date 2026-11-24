@@ -46,12 +46,6 @@ const resultsOf = (reply: BridgeMessage) => {
   return reply.results;
 };
 
-/**
- * A transaction on a bridge's computer, sent as few messages as it can be: what's asked in one
- * tick goes as one batch, and the first batch carries the `begin`. A read-only one ends by closing
- * its tunnel, with nothing to wait for; one that writes commits and waits for the answer, which,
- * lost with the tunnel, is a lost commit.
- */
 const openTransaction = (route: BridgeRoute, begin: BridgedBegin, readOnly: boolean) => {
   let session: Promise<BridgeSession> | null = null;
   let begun = false;
