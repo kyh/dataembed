@@ -1,14 +1,12 @@
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 
-import type { ConnectionDraft } from "./connection-draft";
-
 type Keyword = "dbname" | "host" | "password" | "port" | "sslmode" | "user";
 
 type Settings = ReadonlyMap<Keyword, string>;
 
 type TextField = "database" | "host" | "password" | "port" | "username";
 
-export type ConnectionFill = Partial<Pick<ConnectionDraft, TextField | "sslMode">>;
+export type ConnectionFill = Partial<Record<TextField, string> & { sslMode: PostgresSslMode }>;
 
 const FIELD_OF_KEYWORD = [
   ["host", "host"],

@@ -2,8 +2,6 @@ import slugify from "@sindresorhus/slugify";
 import nouns from "pluralize";
 import { z } from "zod";
 
-import type { RecordTotal } from "./record/record-schema";
-
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /**
@@ -58,14 +56,6 @@ export const pluralize = (count: number, noun: string) =>
 
 export const listSome = (items: readonly string[], max: number) =>
   `${items.slice(0, max).join(", ")}${items.length > max ? `, and ${items.length - max} more` : ""}`;
-
-const COUNT_MARKS: Record<RecordTotal["kind"], (digits: string) => string> = {
-  at_least: (digits) => `${digits}+`,
-  estimate: (digits) => `~${digits}`,
-  exact: (digits) => digits,
-};
-
-export const countLabel = ({ count, kind }: RecordTotal) => COUNT_MARKS[kind](formatCount(count));
 
 export const humanize = (name: string) => {
   const words = name

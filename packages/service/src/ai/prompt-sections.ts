@@ -9,3 +9,6 @@ export const sectionIn = (prompt: string, name: string) => {
 
   return start === -1 || end < start + open.length ? null : prompt.slice(start + open.length, end);
 };
+
+/** The sections of a filter request's prompt, which the mock model reads too. */
+export const FILTER_SECTIONS = { fields: "fields", request: "request" } as const;

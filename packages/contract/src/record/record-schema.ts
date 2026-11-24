@@ -5,6 +5,7 @@ import { fieldSchema } from "../field/field-schema";
 import { filterGroupSchema, sortListSchema } from "../filter/filter-schema";
 import { objectRefSchema } from "../object/object-ref";
 import { crmObjectSchema } from "../object/object-schema";
+import { formatCount } from "../text";
 import type { JsonValue } from "../value/value-schema";
 import {
   isJsonObject,
@@ -191,6 +192,14 @@ const recordTotalSchema = z.object({
 });
 
 export type RecordTotal = z.infer<typeof recordTotalSchema>;
+
+const COUNT_MARKS: Record<RecordTotal["kind"], (digits: string) => string> = {
+  at_least: (digits) => `${digits}+`,
+  estimate: (digits) => `~${digits}`,
+  exact: (digits) => digits,
+};
+
+export const countLabel = ({ count, kind }: RecordTotal) => COUNT_MARKS[kind](formatCount(count));
 
 export const recordPageSchema = z.object({
   nextCursor: z.string().nullable(),

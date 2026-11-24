@@ -241,7 +241,7 @@ resolves field ids to columns (`bindingOf`, `object/metadata.ts`), validates val
 transaction and reads the result back. After commit it logs activity, best effort (`logActivity` in
 `activity/activity-log.ts`: an entry may be missing, never a change) and returns the entries' ids as
 `activityIds`. A list's total is exact, an estimate or at least its count (`RecordTotal`), shown
-only through `countLabel` (`@repo/contract/text`).
+only through `countLabel` (`@repo/contract/record/record-schema`).
 
 Beside it: `record/record-import.ts` (`records.import`: at most 500 rows, all or none, with a dry
 run; a matched row is skipped, updated or failed), `record/record-aggregate.ts`

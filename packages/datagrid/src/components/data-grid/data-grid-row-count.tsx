@@ -1,6 +1,7 @@
 "use client";
 
-import { countLabel, formatCount } from "@repo/contract/text";
+import { countLabel } from "@repo/contract/record/record-schema";
+import { formatCount } from "@repo/contract/text";
 import type { RowData, Table } from "@tanstack/react-table";
 import { cn } from "cn";
 import type * as React from "react";

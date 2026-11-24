@@ -2,9 +2,9 @@
 
 import type { Field, SelectOptionColor } from "@repo/contract/field/field-schema";
 import type { CrmRecord } from "@repo/contract/record/record-schema";
-import { mergeReferenceLabels } from "@repo/contract/record/record-schema";
+import { countLabel, mergeReferenceLabels } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
-import { countLabel, pluralize, pluralNoun } from "@repo/contract/text";
+import { pluralize, pluralNoun } from "@repo/contract/text";
 import { ReadFallback, useHost, useReferenceLabels } from "@repo/plugin-sdk/app";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
