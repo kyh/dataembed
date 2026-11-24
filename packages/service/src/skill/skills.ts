@@ -107,7 +107,7 @@ const dedupeRecords: Skill = {
     "2. Find the groups with sql_query on the object's table: GROUP BY the normalized value (lower(trim(email))) HAVING count(*) > 1. Report how many groups and records, and show a few.",
     "3. For each group, choose the record to keep: the most complete, or the oldest. Read each whole with records_get.",
     "4. Merge into the kept record with records_update: copy over values only the duplicate holds. Never write back a shortened value.",
-    "5. Repoint what points at a duplicate: records_related lists each record on other objects whose field names it; records_update sets that field to the kept record's id.",
+    "5. Repoint what points at a duplicate: records_related lists the records on other objects whose field names it, the first 20 per field with each group's total; past 20, records_list on that object filtered by that field equal to the duplicate's id pages through the rest. records_update sets each one's field to the kept record's id.",
     "6. Delete the duplicates with records_delete. Nothing undoes a delete, so it waits for an owner's or admin's approval: say so, and name the approval.",
     "",
     "Before a change to many records, say what will change and how many. Steps 4 and 5 can be undone with activity_undo; step 6 can't.",
