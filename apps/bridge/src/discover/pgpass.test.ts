@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { parsePgpass, parsePgService } from "./pgpass";
+import { parsePgpass, parsePgService, pgpassLines, pgpassPasswordFor } from "./pgpass";
 
 describe(".pgpass", () => {
   test("reads each line's host, port, database and user, its escapes and wildcards", () => {
@@ -35,6 +35,28 @@ describe(".pgpass", () => {
         },
       ],
     );
+  });
+});
+
+const login = (host: string, port: number, user: string) => ({
+  database: "anything",
+  host,
+  port,
+  user,
+});
+
+describe(".pgpass lookup", () => {
+  test("a `*` matches any host, port, database or user, the first matching line winning", () => {
+    const lines = pgpassLines(
+      ["localhost:5432:crm:kim:a", "db.internal:*:*:app:b", "bad:port:*:*:never", "*:*:*:*:c"].join(
+        "\n",
+      ),
+    );
+
+    assert.equal(pgpassPasswordFor(lines, login("db.internal", 6543, "app")), "b");
+    assert.equal(pgpassPasswordFor(lines, login("localhost", 5432, "kim")), "c", "crm only");
+    assert.equal(pgpassPasswordFor(lines, login("bad", 5432, "kim")), "c");
+    assert.equal(pgpassPasswordFor([], login("localhost", 5432, "kim")), null);
   });
 });
 

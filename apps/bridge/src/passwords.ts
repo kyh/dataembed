@@ -4,7 +4,7 @@ import type { LoginKey } from "@repo/contract/bridge/bridge-protocol";
 
 import { configPath, readStore, savedPasswordFor, withPassword, writeStore } from "./config";
 import { pgpassFile } from "./discover/discover";
-import { parsePgpass } from "./discover/pgpass";
+import { pgpassLines, pgpassPasswordFor } from "./discover/pgpass";
 
 /**
  * Where this computer keeps its databases' passwords: `lookup` finds a login's, null when there is
@@ -17,7 +17,7 @@ export interface PasswordVault {
 
 const pgpassEntries = async () => {
   try {
-    return parsePgpass(await readFile(pgpassFile, "utf-8"));
+    return pgpassLines(await readFile(pgpassFile, "utf-8"));
   } catch {
     return [];
   }
@@ -25,7 +25,7 @@ const pgpassEntries = async () => {
 
 /**
  * The bridge's own 0600 file (`file`), and `.pgpass` for a login it keeps nothing for: the first
- * line for its host and port, database and user, a `*` matching any. Read again each time, so a
+ * line for its host, port, database and user, a `*` in any of them matching any, as libpq reads it. Read again each time, so a
  * password kept while the bridge runs counts at once.
  */
 export const fileVault = (file = configPath()) =>
@@ -46,16 +46,6 @@ export const fileVault = (file = configPath()) =>
         return saved;
       }
 
-      const entries = await pgpassEntries();
-
-      const entry = entries.find(
-        (found) =>
-          found.host === login.host &&
-          found.port === login.port &&
-          (found.database === null || found.database === login.database) &&
-          (found.user === null || found.user === login.user),
-      );
-
-      return entry?.password ?? null;
+      return pgpassPasswordFor(await pgpassEntries(), login);
     },
   }) satisfies PasswordVault;

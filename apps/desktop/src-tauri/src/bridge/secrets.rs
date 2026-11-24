@@ -57,13 +57,13 @@ fn named(value: Option<&String>) -> Option<String> {
         .cloned()
 }
 
-/// `.pgpass` lines: host, port (a `*` is Postgres's), database and user (a `*` any), password.
+/// `.pgpass` lines: host, port, database and user (a `*` any, as libpq reads it), password.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct PgpassLine {
     database: Option<String>,
-    host: String,
+    host: Option<String>,
     password: String,
-    port: u16,
+    port: Option<u16>,
     user: Option<String>,
 }
 
@@ -72,16 +72,16 @@ fn parse_pgpass(text: &str) -> Vec<PgpassLine> {
         .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
         .filter_map(|line| {
             let fields = fields_of(line);
-            let host = named(fields.first())?;
             let password = fields.get(4)?.clone();
+            let port = match named(fields.get(1)) {
+                Some(port) => Some(port.parse().ok()?),
+                None => None,
+            };
             Some(PgpassLine {
                 database: named(fields.get(2)),
-                host,
+                host: named(fields.first()),
                 password,
-                port: fields
-                    .get(1)
-                    .and_then(|port| port.parse().ok())
-                    .unwrap_or(DEFAULT_PORT),
+                port,
                 user: named(fields.get(3)),
             })
         })
@@ -102,8 +102,8 @@ fn pgpass_lines() -> Vec<PgpassLine> {
 }
 
 fn matches(line: &PgpassLine, key: &LoginKey) -> bool {
-    line.host == key.host
-        && line.port == key.port
+    line.host.as_ref().is_none_or(|host| *host == key.host)
+        && line.port.is_none_or(|port| port == key.port)
         && line
             .database
             .as_ref()
@@ -119,7 +119,9 @@ fn pgpass_password(key: &LoginKey) -> Option<String> {
         .map(|line| line.password)
 }
 
-/// A login `.pgpass` holds a password for, without the password: what discovery lists.
+/// A login `.pgpass` holds a password for, without the password: what discovery lists. A line
+/// for any host names no one database to list, and one for any port lists Postgres's.
+#[derive(Debug, PartialEq, Eq)]
 pub struct PgpassLogin {
     pub database: Option<String>,
     pub host: String,
@@ -128,13 +130,19 @@ pub struct PgpassLogin {
 }
 
 pub fn pgpass_logins() -> Vec<PgpassLogin> {
-    pgpass_lines()
+    listed(pgpass_lines())
+}
+
+fn listed(lines: Vec<PgpassLine>) -> Vec<PgpassLogin> {
+    lines
         .into_iter()
-        .map(|line| PgpassLogin {
-            database: line.database,
-            host: line.host,
-            port: line.port,
-            user: line.user,
+        .filter_map(|line| {
+            Some(PgpassLogin {
+                database: line.database,
+                host: line.host?,
+                port: line.port.unwrap_or(DEFAULT_PORT),
+                user: line.user,
+            })
         })
         .collect()
 }
@@ -280,35 +288,67 @@ mod tests {
     #[test]
     fn reads_pgpass_lines_with_escapes_and_wildcards() {
         let lines = parse_pgpass(
-            "# mine\nlocalhost:5432:crm:kim:s3\\:cret\n*:*:*:*:x\ndb.internal:*:*:app:pw\nshort:5432\n",
+            "# mine\nlocalhost:5432:crm:kim:s3\\:cret\n*:*:*:*:x\ndb.internal:*:*:app:pw\nshort:5432\nbad:port:*:*:y\n",
         );
         assert_eq!(
             lines,
             vec![
                 PgpassLine {
                     database: Some("crm".into()),
-                    host: "localhost".into(),
+                    host: Some("localhost".into()),
                     password: "s3:cret".into(),
-                    port: 5432,
+                    port: Some(5432),
                     user: Some("kim".into()),
                 },
                 PgpassLine {
                     database: None,
-                    host: "db.internal".into(),
+                    host: None,
+                    password: "x".into(),
+                    port: None,
+                    user: None,
+                },
+                PgpassLine {
+                    database: None,
+                    host: Some("db.internal".into()),
                     password: "pw".into(),
-                    port: 5432,
+                    port: None,
                     user: Some("app".into()),
                 },
             ]
         );
-        let key = LoginKey {
-            host: "db.internal".into(),
-            port: 5432,
+    }
+
+    #[test]
+    fn a_pgpass_wildcard_matches_any_host_and_port_as_libpq_reads_it() {
+        let lines = parse_pgpass("localhost:5432:crm:kim:a\ndb.internal:*:*:app:b\n*:*:*:*:c\n");
+        let key = |host: &str, port: u16, user: &str| LoginKey {
+            host: host.into(),
+            port,
             database: "anything".into(),
-            user: "app".into(),
+            user: user.into(),
         };
-        assert!(matches(&lines[1], &key));
-        assert!(!matches(&lines[0], &key));
+        let first = |key: &LoginKey| {
+            lines
+                .iter()
+                .find(|line| matches(line, key))
+                .map(|line| line.password.as_str())
+        };
+        assert_eq!(first(&key("db.internal", 6543, "app")), Some("b"));
+        assert_eq!(first(&key("localhost", 5432, "kim")), Some("c"), "crm only");
+        assert_eq!(first(&key("elsewhere", 5433, "kim")), Some("c"));
+    }
+
+    #[test]
+    fn discovery_lists_only_pgpass_lines_that_name_a_host() {
+        assert_eq!(
+            listed(parse_pgpass("*:*:*:*:c\ndb.internal:*:*:app:b\n")),
+            vec![PgpassLogin {
+                database: None,
+                host: "db.internal".into(),
+                port: 5432,
+                user: Some("app".into()),
+            }]
+        );
     }
 
     #[cfg(not(target_os = "macos"))]
