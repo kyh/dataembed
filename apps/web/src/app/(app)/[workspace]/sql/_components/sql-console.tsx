@@ -32,6 +32,8 @@ import type { SqlTab } from "./use-sql-tabs";
 import { useSqlTabs } from "./use-sql-tabs";
 
 const TITLE = "SQL console";
+
+const TAB = { title: TITLE };
 const ICON = <SquareTerminalIcon />;
 const GHOST_KEY = "dataembed:sql-ghost-text";
 
@@ -226,7 +228,7 @@ export const SqlConsole = () => {
 
   return (
     <>
-      <PageHeader icon={ICON} title={TITLE} />
+      <PageHeader icon={ICON} tab={TAB} title={TITLE} />
       {first ? <ConsoleBody sources={[first, ...rest]} /> : <NoSources workspace={workspace} />}
     </>
   );
@@ -234,7 +236,7 @@ export const SqlConsole = () => {
 
 export const SqlConsoleSkeleton = () => (
   <>
-    <PageHeader icon={ICON} title={TITLE} />
+    <PageHeader icon={ICON} tab={TAB} title={TITLE} />
     <div className="flex flex-col gap-2 px-4 py-3">
       <Skeleton className="h-9 w-56" />
       <Skeleton className={`${EDITOR_HEIGHT} w-full`} />

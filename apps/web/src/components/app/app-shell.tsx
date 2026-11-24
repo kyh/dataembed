@@ -1,40 +1,31 @@
 "use client";
 
 import { Button } from "@repo/ui/components/button";
-import { Kbd } from "@repo/ui/components/kbd";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
-import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { MenuIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { BesideToggle } from "@/components/beside/beside-toggle";
-import { SHORTCUTS } from "@/lib/shortcuts";
 
 import {
   ShellNavigation,
   SIDEBAR_COLUMN,
   SidebarSectionsSkeleton,
   useWorkspaceName,
-  WorkspaceNameSkeleton,
 } from "./app-sidebar";
 import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu";
 import { SidebarNavigateContext } from "./sidebar-navigate-context";
+import { TitleBar } from "./title-bar";
 
 const FRAME = "flex h-dvh flex-col overflow-hidden bg-background md:bg-shell-frame";
 
 const CONTENT =
   "flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:mr-1.5 md:mb-1.5 md:rounded-[10px] md:border md:[[data-sidebar]+&]:rounded-l-none";
 
-const LEADING = "w-[calc(52px+15rem)] shrink-0";
-
 export const AppShellSkeleton = () => (
   <div className={FRAME}>
-    <div className="hidden h-11 shrink-0 items-center md:flex">
-      <div className={`${LEADING} pl-3`}>
-        <WorkspaceNameSkeleton />
-      </div>
-    </div>
+    <div className="hidden h-11 shrink-0 md:block" />
     <div className="flex min-h-0 flex-1">
       <div className="hidden w-[52px] shrink-0 md:block" />
       <aside data-sidebar="" className={SIDEBAR_COLUMN}>
@@ -55,48 +46,20 @@ const SearchIconButton = () => {
   );
 };
 
-const SearchField = () => {
-  const openCommandMenu = useOpenCommandMenu();
-  const hint = useHotkeyLabel(SHORTCUTS.commandMenu.defaultHotkey);
-
-  return (
-    <button
-      type="button"
-      onClick={openCommandMenu}
-      className="flex h-7 w-full max-w-sm items-center gap-2 rounded-lg bg-fill-hover px-2.5 text-[13px] text-muted-foreground outline-none hover:bg-fill-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5 [&_svg]:shrink-0"
-    >
-      <SearchIcon />
-      Search
-      <Kbd className="ml-auto bg-transparent">{hint}</Kbd>
-    </button>
-  );
-};
-
-const TitleBar = ({ workspace }: { workspace: ReactNode }) => (
-  <div className="hidden h-11 shrink-0 items-center gap-2 pr-2.5 md:flex">
-    <div className={`${LEADING} pl-3`}>{workspace}</div>
-    <div className="flex min-w-0 flex-1 justify-center">
-      <SearchField />
-    </div>
-    <BesideToggle />
-  </div>
-);
-
 interface AppShellProps {
   beside: ReactNode;
   children: ReactNode;
-  /** The account's menu. */
+  /** The workspace and account menu. */
   user: ReactNode;
-  /** The workspace switcher. */
-  workspace: ReactNode;
 }
 
 /**
- * The window, after Superego's and in Paradev's frame: a title bar across the top, then the rail,
- * the open sidebar joined to the page's card, and what's beside the page as a card of its own.
- * Below `md` the frame goes: a top bar, and the rail and sidebar in a sheet.
+ * The window, after Superego's and in Paradev's frame: a title bar across the top with the open
+ * pages' tabs, then the rail, the open sidebar joined to the page's card, and what's beside the
+ * page as a card of its own. Below `md` the frame goes: a top bar, and the rail and sidebar in a
+ * sheet.
  */
-export const AppShell = ({ beside, children, user, workspace }: AppShellProps) => {
+export const AppShell = ({ beside, children, user }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const name = useWorkspaceName();
   const closeMenu = () => setMenuOpen(false);
@@ -104,7 +67,7 @@ export const AppShell = ({ beside, children, user, workspace }: AppShellProps) =
   return (
     <CommandMenuProvider>
       <div className={FRAME}>
-        <TitleBar workspace={workspace} />
+        <TitleBar />
         <div className="flex min-h-0 flex-1">
           <ShellNavigation variant="window" user={user} />
           <div className={CONTENT}>
@@ -130,7 +93,6 @@ export const AppShell = ({ beside, children, user, workspace }: AppShellProps) =
             <SheetTitle className="sr-only">Navigation</SheetTitle>
             <SidebarNavigateContext value={closeMenu}>
               <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
-                <div className="px-1.5">{workspace}</div>
                 <ShellNavigation variant="sheet" user={user} />
               </div>
             </SidebarNavigateContext>

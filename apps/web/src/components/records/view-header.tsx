@@ -130,6 +130,7 @@ export const ViewHeader = ({
   <>
     <PageHeader
       icon={<Icon name={object.icon} />}
+      tab={{ title: object.labelPlural }}
       title={
         <span className="flex items-center gap-2">
           {object.labelPlural}

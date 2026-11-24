@@ -26,6 +26,8 @@ const HOME: LayoutTarget = { surface: "home" };
 
 const parseOptions = panelOptionsParser([]);
 
+const HOME_TAB = { title: "Home" };
+
 const SectionSkeleton = ({ children }: { children: ReactNode }) => (
   <div className="flex flex-col gap-2">
     <Skeleton className="h-5 w-24" />
@@ -37,7 +39,7 @@ const FEED_ROWS = [1, 2, 3, 4, 5];
 
 export const HomeSkeleton = () => (
   <>
-    <PageHeader title="Home" />
+    <PageHeader title="Home" tab={HOME_TAB} />
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-8">
       <div className="flex flex-col gap-2">
         <Skeleton className="h-8 w-48" />
@@ -88,6 +90,7 @@ export const Home = () => {
     <LayoutEditorProvider editor={editor}>
       <PageHeader
         title="Home"
+        tab={HOME_TAB}
         actions={
           <>
             <LayoutJustMeChip />

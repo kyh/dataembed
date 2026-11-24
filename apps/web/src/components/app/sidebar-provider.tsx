@@ -70,8 +70,9 @@ const openSidebarOf = ({
 };
 
 /**
- * The sidebars as the rail lists them, the open one, the rail button's click, and whether the open
- * sidebar is this page's own (Settings on a settings page), so the page needn't repeat it.
+ * The sidebars as the rail lists them, the open one, the rail button's click, the title bar's
+ * toggle, and whether the open sidebar is this page's own (Settings on a settings page), so the page
+ * needn't repeat it.
  */
 export const useSidebar = () => {
   const choice = use(SidebarContext);
@@ -100,8 +101,10 @@ export const useSidebar = () => {
     choice.setCollapsed(false);
   };
 
+  const toggle = () => choice?.setCollapsed(!collapsed);
+
   const showsThisPage =
     !collapsed && (appRegistry.panel(open?.id ?? "")?.opensAt?.({ pathname, slug }) ?? false);
 
-  return { collapsed, open, select, showsThisPage, sidebars: shownSidebars(layout) };
+  return { collapsed, open, select, showsThisPage, sidebars: shownSidebars(layout), toggle };
 };

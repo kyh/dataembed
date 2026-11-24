@@ -3,6 +3,8 @@ import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { PageTab } from "./page-tab";
+
 interface Crumb {
   href: string;
   label: ReactNode;
@@ -16,15 +18,21 @@ interface PageHeaderProps {
   breadcrumbs?: Crumb[];
   className?: string;
   icon?: ReactNode;
+  /** The page's tab in the title bar; `section` names a section whose pages share one (Settings). */
+  tab?: { section?: string; title: string };
   title: ReactNode;
 }
 
-/** The row at the top of every app page's card: breadcrumbs, icon and title, then actions. */
+/**
+ * The row at the top of every app page's card: breadcrumbs, icon and title, then actions. A page
+ * that names its tab keeps it open in the title bar.
+ */
 export const PageHeader = ({
   actions,
   breadcrumbs = NO_CRUMBS,
   className,
   icon,
+  tab,
   title,
 }: PageHeaderProps) => (
   <header className={cn("flex h-12 shrink-0 items-center gap-2 border-b px-4", className)}>
@@ -44,5 +52,6 @@ export const PageHeader = ({
       <h1 className="truncate font-medium">{title}</h1>
     </div>
     {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
+    {tab ? <PageTab section={tab.section} title={tab.title} /> : null}
   </header>
 );

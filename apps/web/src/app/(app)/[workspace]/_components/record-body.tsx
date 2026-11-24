@@ -144,6 +144,7 @@ const RecordContent = ({ fields, object, recordId, slug, variant }: RecordConten
           <PageHeader
             breadcrumbs={[crumb]}
             title={title}
+            tab={{ title }}
             actions={
               <>
                 {deleteButton}

@@ -6,13 +6,12 @@ import { Suspense } from "react";
 import { getSession } from "@/auth/auth-server";
 import { requireMember } from "@/auth/require-member";
 import { AppShell, AppShellSkeleton } from "@/components/app/app-shell";
-import { WorkspaceName } from "@/components/app/app-sidebar";
 import { DesktopConnectionLink } from "@/components/app/desktop-connection-link";
 import { DesktopNotifications } from "@/components/app/desktop-notifications";
 import { FollowActivity } from "@/components/app/follow-activity";
 import { PageContextProvider } from "@/components/app/page-context";
 import { SidebarProvider } from "@/components/app/sidebar-provider";
-import { UserMenu } from "@/components/app/user-menu";
+import { WorkspaceMenu } from "@/components/app/workspace-menu";
 import { WorkspaceProvider } from "@/components/app/workspace-provider";
 import { Beside } from "@/components/beside/beside";
 import { BESIDE_COOKIE } from "@/components/beside/beside-cookie";
@@ -60,8 +59,7 @@ const WorkspaceLayoutBody = async ({ children, modal, params }: LayoutProps<"/[w
                 <DesktopConnectionLink />
                 <AppShell
                   beside={<Beside />}
-                  user={<UserMenu email={session.user.email} name={session.user.name} />}
-                  workspace={<WorkspaceName />}
+                  user={<WorkspaceMenu email={session.user.email} name={session.user.name} />}
                 >
                   {children}
                 </AppShell>

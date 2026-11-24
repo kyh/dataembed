@@ -64,7 +64,10 @@ export const ObjectPage = ({ slug }: { slug: string }) => {
   if (!view) {
     return (
       <>
-        <PageHeader title={detail.data.object.labelPlural} />
+        <PageHeader
+          title={detail.data.object.labelPlural}
+          tab={{ title: detail.data.object.labelPlural }}
+        />
         <p className="p-4 text-sm text-muted-foreground">This object has no view you can see.</p>
       </>
     );

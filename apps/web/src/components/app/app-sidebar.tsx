@@ -4,11 +4,14 @@ import type { Layout, LayoutTarget, ResolvedSection } from "@repo/contract/layou
 import { byDefaultPlace } from "@repo/contract/layout/resolve-layout";
 import { Field, FieldLabel } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
+import { Kbd } from "@repo/ui/components/kbd";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Switch } from "@repo/ui/components/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { useQuery } from "@tanstack/react-query";
-import { Suspense, use, useId } from "react";
+import { SearchIcon } from "lucide-react";
+import { Suspense, useId } from "react";
 import type { ReactNode } from "react";
 
 import { CustomizeButton } from "@/components/layout/customize-button";
@@ -21,20 +24,13 @@ import {
 } from "@/components/layout/layout-editor";
 import { LayoutPlace, SectionPanel } from "@/components/layout/layout-place";
 import { panelOptionsParser } from "@/components/layout/panel-options";
-import { WorkspaceSwitcher } from "@/components/workspace/workspace-switcher";
+import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
 
+import { useOpenCommandMenu } from "./command-menu";
 import { RailContext } from "./rail-context";
-import { SidebarNavigateContext } from "./sidebar-navigate-context";
 import { useSidebar } from "./sidebar-provider";
 import { useWorkspaceSlug } from "./workspace-provider";
-
-export const WorkspaceNameSkeleton = () => (
-  <div className="flex h-11 items-center gap-2 px-3">
-    <span className="size-6 shrink-0 rounded-md bg-primary" />
-    <Skeleton className="h-4 w-28" />
-  </div>
-);
 
 /** For the shell, inside `HydrateClient` with `workspaces.get` fetched, so it never fetches again. */
 export const useWorkspaceName = () => {
@@ -42,17 +38,6 @@ export const useWorkspaceName = () => {
   const workspace = useQuery(orpc.workspaces.get.queryOptions({ input: { workspace: slug } }));
 
   return workspace.data?.workspace.name;
-};
-
-export const WorkspaceName = () => {
-  const onNavigate = use(SidebarNavigateContext);
-  const name = useWorkspaceName();
-
-  return name === undefined ? (
-    <WorkspaceNameSkeleton />
-  ) : (
-    <WorkspaceSwitcher name={name} onNavigate={onNavigate} />
-  );
 };
 
 export const SidebarSectionsSkeleton = () => (
@@ -168,11 +153,33 @@ const SidebarEditor = () => (
   </div>
 );
 
+const SidebarSearch = () => {
+  const openCommandMenu = useOpenCommandMenu();
+  const hint = useHotkeyLabel(SHORTCUTS.commandMenu.defaultHotkey);
+
+  return (
+    <button
+      type="button"
+      onClick={openCommandMenu}
+      className="group flex h-7 w-full items-center gap-2 rounded-md px-2 text-[13px] font-medium text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0"
+    >
+      <SearchIcon strokeWidth={1.5} />
+      <span className="flex-1 text-left">Search</span>
+      <Kbd className="invisible h-5 border border-foreground/10 bg-fill-selected text-[10px] group-hover:visible group-focus-visible:visible">
+        {hint}
+      </Kbd>
+    </button>
+  );
+};
+
 const OpenSidebar = ({ section }: { section: ResolvedSection | null }) => (
   <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex flex-col gap-px p-2">
+      <SidebarSearch />
+    </div>
     {section ? (
       <>
-        <h2 className="flex h-10 shrink-0 items-center px-4 text-[13px] font-medium">
+        <h2 className="flex h-7 shrink-0 items-center px-4 text-xs font-medium text-muted-foreground">
           {section.title}
         </h2>
         <nav

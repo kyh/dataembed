@@ -17,6 +17,8 @@ import { EmptyNote } from "@/components/settings/settings-table";
 import { orpc } from "@/orpc/client";
 
 const TITLE = "Schema";
+
+const TAB = { title: TITLE };
 const ICON = <WorkflowIcon />;
 
 const CanvasSkeleton = () => (
@@ -38,7 +40,7 @@ const SchemaCanvas = dynamic(
 
 export const SchemaSkeleton = () => (
   <>
-    <PageHeader title={TITLE} icon={ICON} />
+    <PageHeader title={TITLE} icon={ICON} tab={TAB} />
     <CanvasSkeleton />
   </>
 );
@@ -104,6 +106,7 @@ export const SchemaDiagram = () => {
       <PageHeader
         title={TITLE}
         icon={ICON}
+        tab={TAB}
         actions={
           <Link
             href={settingsHref(workspace, "objects")}
