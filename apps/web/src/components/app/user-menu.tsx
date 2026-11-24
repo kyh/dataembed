@@ -21,6 +21,7 @@ import {
   MoonIcon,
   SettingsIcon,
   SunIcon,
+  UserIcon,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
@@ -46,8 +47,8 @@ const THEMES = [
 ] as const;
 
 /**
- * The signed-in person: name and email, the workspace's settings, the theme picker, the Mac app's
- * notifications switch (in the app alone), and sign out.
+ * The signed-in person: name and email, the workspace's settings, their account, the theme picker,
+ * the Mac app's notifications switch (in the app alone), and sign out.
  * Settings is always here, so a sidebar whose Settings section is hidden still reaches them.
  */
 export const UserMenu = ({ email, name }: UserMenuProps) => {
@@ -83,6 +84,13 @@ export const UserMenu = ({ email, name }: UserMenuProps) => {
         >
           <SettingsIcon />
           Settings
+        </DropdownMenuLinkItem>
+        <DropdownMenuLinkItem
+          closeOnClick
+          render={<Link href={settingsHref(workspace, "account")} onNavigate={onNavigate} />}
+        >
+          <UserIcon />
+          Account
         </DropdownMenuLinkItem>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
