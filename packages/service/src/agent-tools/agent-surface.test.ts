@@ -119,6 +119,7 @@ const limitOf = (name: string) => {
 
 const caller = (role: MemberRole, scope: Scope) => ({
   actor: { id: "caller", name: "Caller", kind: "api_key" as const },
+  agentSession: null,
   role,
   scope,
 });

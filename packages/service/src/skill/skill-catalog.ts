@@ -5,14 +5,14 @@ import type { CredentialWorkspace } from "../workspace/workspace-context";
 import type { Skill } from "./skills";
 import { skillMarkdownOf, SKILLS } from "./skills";
 
-type SkillReader = Pick<CredentialWorkspace, "actor" | "scope">;
+type SkillReader = Pick<CredentialWorkspace, "agentSession" | "scope">;
 
-/** The skills whose steps this credential can take: within its scope, and the copilot's own only to an agent session. */
+/** The skills whose steps this credential can take: within its scope, and the copilot's own only to a copilot thread. */
 export const skillsFor = (reader: SkillReader) =>
   SKILLS.filter(
     (skill) =>
       hasScope(reader, skill.scope) &&
-      (!skill.copilotOnly || reader.actor.kind === "agent_session"),
+      (!skill.copilotOnly || reader.agentSession?.kind === "thread"),
   );
 
 export const skillUriOf = (skill: Skill) => `skill://${skill.name}/SKILL.md`;

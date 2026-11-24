@@ -42,7 +42,7 @@ const excludedSection = () => {
 const described = (scope: ScopeInfo) => `${scope.label} (${scope.id}): ${scope.description}`;
 
 /** Whom the guide is written for: a key, a connected app or an agent session. */
-type GuideReader = Pick<CredentialWorkspace, "actor" | "role" | "scope">;
+type GuideReader = Pick<CredentialWorkspace, "actor" | "agentSession" | "role" | "scope">;
 
 const CREDENTIALS: Record<GuideReader["actor"]["kind"], { credential: string; person: string }> = {
   agent_session: { credential: "agent session", person: "the person it acts for" },
