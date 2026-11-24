@@ -1,0 +1,36 @@
+import { createHash } from "node:crypto";
+
+import { hasScope } from "../workspace/procedure-access";
+import type { CredentialWorkspace } from "../workspace/workspace-context";
+import type { Skill } from "./skills";
+import { skillMarkdownOf, SKILLS } from "./skills";
+
+type SkillReader = Pick<CredentialWorkspace, "actor" | "scope">;
+
+/** The skills whose steps this credential can take: within its scope, and the copilot's own only to an agent session. */
+export const skillsFor = (reader: SkillReader) =>
+  SKILLS.filter(
+    (skill) =>
+      hasScope(reader, skill.scope) &&
+      (!skill.copilotOnly || reader.actor.kind === "agent_session"),
+  );
+
+export const skillUriOf = (skill: Skill) => `skill://${skill.name}/SKILL.md`;
+
+/** A skill as skills/list and skills/get answer it: its SKILL.md's address, its frontmatter and the file's digest and size. */
+export const skillEntryOf = (skill: Skill) => {
+  const bytes = Buffer.from(skillMarkdownOf(skill), "utf-8");
+  const uri = skillUriOf(skill);
+
+  return {
+    frontmatter: { description: skill.description, name: skill.name },
+    resources: [
+      {
+        digest: `sha256:${createHash("sha256").update(bytes).digest("hex")}`,
+        size: bytes.length,
+        uri,
+      },
+    ],
+    uri,
+  };
+};

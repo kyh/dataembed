@@ -35,9 +35,12 @@ import {
 } from "../connected-app/connected-app-auth";
 import type { CredentialPrincipal } from "../orpc-context";
 import { countCredentialRequests, RATE_LIMITS } from "../rate-limit";
+import { skillsFor } from "../skill/skill-catalog";
+import type { Skill } from "../skill/skills";
 import type { CredentialWorkspace } from "../workspace/workspace-context";
 import { credentialWorkspace } from "../workspace/workspace-context";
 import { agentInstructions } from "./instructions";
+import { registerSkills, SKILLS_TOOL, skillsToolResult } from "./skills";
 import {
   CALL_TOOL,
   META_TOOLS,
@@ -106,10 +109,11 @@ interface Serving {
   instructions: string | undefined;
   origin: string;
   principal: CredentialPrincipal;
+  skills: readonly Skill[];
   tools: readonly AgentTool[];
 }
 
-const createMcpServer = ({ instructions, origin, principal, tools }: Serving) => {
+const createMcpServer = ({ instructions, origin, principal, skills, tools }: Serving) => {
   const server = new Server(
     {
       icons: MCP_SERVER_ICONS,
@@ -142,6 +146,11 @@ const createMcpServer = ({ instructions, origin, principal, tools }: Serving) =>
     }
 
     const { input, name } = call.data;
+
+    if (name === SKILLS_TOOL) {
+      return skillsToolResult(skills, input);
+    }
+
     const tool = findAgentTool(name);
 
     if (!tool) {
@@ -152,6 +161,8 @@ const createMcpServer = ({ instructions, origin, principal, tools }: Serving) =>
 
     return toolResultOf(await callAgentTool(principal, tool, input, origin));
   });
+
+  registerSkills(server, skills);
 
   return server;
 };
@@ -382,6 +393,7 @@ export const handleMcpRequest: (request: Request) => Promise<Response> = async (
     instructions: opensConnection(body) ? await agentInstructions(workspace) : undefined,
     origin: new URL(request.url).origin,
     principal,
+    skills: skillsFor(workspace),
     tools: agentToolsFor(workspace),
   };
 
