@@ -163,12 +163,14 @@ const RecordContent = ({ fields, object, recordId, slug, variant }: RecordConten
         />
       )}
       <div className="@container flex min-h-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col @3xl:flex-row">
-          <aside className="shrink-0 border-b p-4 @3xl:w-[400px] @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0">
+        <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-1 overflow-y-auto [grid-template-areas:'title'_'side'_'main'] @[900px]:grid-cols-[minmax(0,1fr)_372px] @[900px]:grid-rows-[auto_minmax(0,1fr)] @[900px]:overflow-hidden @[900px]:[grid-template-areas:'title_side'_'main_side']">
+          <div className="min-w-0 px-4 pt-5 md:px-8 [grid-area:title]">
             <RecordTitleCard object={object} title={title} />
+          </div>
+          <aside className="min-w-0 border-y px-2 py-3 [grid-area:side] @[900px]:overflow-y-auto @[900px]:border-y-0 @[900px]:border-l @[900px]:px-3 @[900px]:py-4">
             <LayoutSlot slot="record.sidebar" context={context} />
           </aside>
-          <div className="flex min-w-0 flex-1 flex-col p-4 md:p-6 @3xl:overflow-y-auto">
+          <div className="flex min-w-0 flex-col px-4 pt-4 pb-10 md:px-8 [grid-area:main] @[900px]:overflow-y-auto">
             <LayoutSlot slot="record.tabs" context={context} />
           </div>
         </div>

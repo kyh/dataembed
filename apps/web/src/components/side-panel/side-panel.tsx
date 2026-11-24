@@ -20,7 +20,7 @@ export const sidePanelOccupantOf = (layout: Layout) => {
 };
 
 const DOCK =
-  "hidden w-[22rem] shrink-0 flex-col border-l border-sidebar-border md:flex lg:w-[26rem]";
+  "hidden w-[22rem] shrink-0 flex-col overflow-hidden rounded-[10px] border bg-background md:mr-1.5 md:mb-1.5 md:flex lg:w-[26rem]";
 
 const SidePanelOccupant = ({
   sidePanel: { asked, isDesktop, open, openMobile, setOpen, setOpenMobile, toggle },

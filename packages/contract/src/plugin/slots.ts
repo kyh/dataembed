@@ -26,7 +26,7 @@ export const SLOTS = {
   },
   "record.sidebar": {
     cardinality: "additive",
-    description: "Sections in the record page's left column, under its title.",
+    description: "Sections in the record page's side column, right of its tabs.",
     surface: "record",
     title: "Record sidebar",
   },
@@ -39,7 +39,7 @@ export const SLOTS = {
   "shell.sidePanel": {
     cardinality: "exclusive",
     description:
-      "The panel docked on the right of every page, opened from the page header (⌘J): the first shown section; hide it to have none.",
+      "The panel docked on the right of every page, opened from the title bar (⌘J): the first shown section; hide it to have none.",
     surface: "shell",
     title: "Side panel",
   },

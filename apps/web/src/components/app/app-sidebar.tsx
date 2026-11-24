@@ -3,12 +3,9 @@
 import type { Layout, LayoutTarget } from "@repo/contract/layout/layout-schema";
 import { byDefaultPlace } from "@repo/contract/layout/resolve-layout";
 import { Field, FieldLabel } from "@repo/ui/components/field";
-import { Kbd } from "@repo/ui/components/kbd";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Switch } from "@repo/ui/components/switch";
-import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { useQuery } from "@tanstack/react-query";
-import { SearchIcon } from "lucide-react";
 import { Suspense, use, useId } from "react";
 import type { ReactNode } from "react";
 
@@ -23,15 +20,13 @@ import {
 import { LayoutSlot } from "@/components/layout/layout-slot";
 import { panelOptionsParser } from "@/components/layout/panel-options";
 import { WorkspaceSwitcher } from "@/components/workspace/workspace-switcher";
-import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
 
-import { useOpenCommandMenu } from "./command-menu";
 import { SidebarNavigateContext } from "./sidebar-navigate-context";
 import { useWorkspaceSlug } from "./workspace-provider";
 
 export const WorkspaceNameSkeleton = () => (
-  <div className="flex h-12 items-center gap-2 px-3">
+  <div className="flex h-11 items-center gap-2 px-3">
     <span className="size-6 shrink-0 rounded-md bg-primary" />
     <Skeleton className="h-4 w-28" />
   </div>
@@ -138,26 +133,6 @@ export const SidebarSections = () => (
   </Suspense>
 );
 
-const SearchButton = ({ onNavigate }: { onNavigate?: () => void }) => {
-  const openCommandMenu = useOpenCommandMenu();
-  const hint = useHotkeyLabel(SHORTCUTS.commandMenu.defaultHotkey);
-
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        onNavigate?.();
-        openCommandMenu();
-      }}
-      className="flex h-7 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground/80 outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
-    >
-      <SearchIcon />
-      Search
-      <Kbd className="ml-auto">{hint}</Kbd>
-    </button>
-  );
-};
-
 export interface SidebarSlots {
   sections: ReactNode;
   user: ReactNode;
@@ -170,17 +145,16 @@ interface AppSidebarProps {
   slots: SidebarSlots;
 }
 
+/** The sidebar's sections and the account at its foot; the workspace sits above it, in the title bar. */
 export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => (
-  <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
-    <SidebarNavigateContext value={onNavigate}>{slots.workspace}</SidebarNavigateContext>
+  <div className="flex h-full min-h-0 flex-col text-sidebar-foreground">
     <nav
       aria-label="Workspace"
-      className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-2"
+      className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pt-2 pb-2"
     >
-      <SearchButton onNavigate={onNavigate} />
       <SidebarNavigateContext value={onNavigate}>{slots.sections}</SidebarNavigateContext>
     </nav>
-    <div className="border-t border-sidebar-border p-2">
+    <div className="border-t border-sidebar-border p-1.5">
       <SidebarNavigateContext value={onNavigate}>{slots.user}</SidebarNavigateContext>
     </div>
   </div>

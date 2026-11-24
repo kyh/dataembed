@@ -62,7 +62,7 @@ const SidePanelToggleButton = ({
 };
 
 /**
- * The page header's side-panel button: opens and closes the panel (also the `sidePanel` shortcut,
+ * The title bar's side-panel button (the top bar's on a phone): opens and closes the panel (also the `sidePanel` shortcut,
  * ⌘J or Ctrl+J). Nothing outside a workspace's shell, which alone has the panel.
  */
 export const SidePanelToggle = () => {

@@ -107,11 +107,11 @@ export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) 
 
   return (
     <>
-      <div className="flex h-12 items-center px-1.5">
+      <div className="flex h-11 items-center">
         <DropdownMenu>
-          <DropdownMenuTrigger className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-sidebar-accent">
+          <DropdownMenuTrigger className="flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-1.5 text-left outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-fill-selected">
             <WorkspaceInitial name={name} />
-            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{name}</span>
+            <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{name}</span>
             <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-72 max-w-[calc(100vw-1rem)]">
