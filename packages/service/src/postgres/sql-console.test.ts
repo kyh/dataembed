@@ -13,6 +13,7 @@ import { connectionKindOf, DataSourceError } from "./errors";
 import { createSourceHandle } from "./open";
 import type { SourceConnection } from "./pool-cache";
 import { closeSourcePools, withSideConnection } from "./pool-cache";
+import { sideConsole } from "./side-console";
 import type { SqlRunOptions } from "./sql-console";
 import {
   MAX_SQL_CELL_CHARS,
@@ -45,7 +46,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
   let customer: postgres.Sql;
 
   const raw = (text: string, options = OPTIONS) =>
-    withSideConnection(connection(), (sql) => runReadOnlySql(sql, text, options));
+    withSideConnection(connection(), (sql) => runReadOnlySql(sideConsole(sql), text, options));
 
   const failure = async (text: string, options = OPTIONS) => {
     try {

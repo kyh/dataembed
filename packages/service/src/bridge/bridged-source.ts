@@ -8,12 +8,12 @@ import type { SourceHandle } from "../postgres/handle";
 import { STATEMENT_TIMEOUT_MS } from "../postgres/limits";
 import { operationsOf } from "../postgres/operation";
 import { createPostgresReader } from "../postgres/reader";
+import { explainSql, runReadOnlySql, runSqlScript } from "../postgres/sql-console";
 import { createPostgresWriter } from "../postgres/writer";
 import type { BridgeRoute } from "./bridge-session";
 import { openBridgeSession, serverErrorOf } from "./bridge-session";
-import { bridgedExplain, bridgedReadOnlySql, bridgedSqlScript } from "./bridged-console";
 import type { BridgedBegin } from "./bridged-transaction";
-import { bridgedDriver } from "./bridged-transaction";
+import { bridgedConsole, bridgedDriver } from "./bridged-transaction";
 
 const ignore = () => null;
 
@@ -69,7 +69,7 @@ export const createBridgedSource = (
     readOnlySource: accessMode === "read_only",
   };
 
-  const where = { begin, route };
+  const sqlConsole = bridgedConsole(route, begin);
   const driver = bridgedDriver(route, begin);
 
   const operations = operationsOf(
@@ -101,9 +101,9 @@ export const createBridgedSource = (
         await session.close();
       }
     },
-    sql: (text, options) => bridgedReadOnlySql(where, text, options),
-    sqlPlan: (text, options) => bridgedExplain(where, text, options),
-    sqlScript: (script, options) => bridgedSqlScript(where, script, options),
+    sql: (text, options) => runReadOnlySql(sqlConsole, text, options),
+    sqlPlan: (text, options) => explainSql(sqlConsole, text, options),
+    sqlScript: (script, options) => runSqlScript(sqlConsole, script, options),
     writer: createPostgresWriter(operations),
   } satisfies SourceHandle;
 };

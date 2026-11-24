@@ -190,8 +190,10 @@ a `writer`, `sql` and `applySchema`:
   that table, in the same source), and values only as text parameters (`sql.ts`);
   `normalize.ts` and `type-map.ts` convert at the boundary. A record id is the key's canonical
   text (`record-id.ts`); lists page by keyset (`cursor.ts`).
-- **The rest.** `sql-console.ts` runs one statement on its own connection, `READ ONLY`, always
-  rolled back (the source's role is the real limit); `ddl.ts` compiles schema changes from closed
+- **The rest.** `sql-console.ts` is the console: one statement `READ ONLY`, always rolled back
+  (the source's role is the real limit), or a script all or nothing, as batches of the bridge
+  protocol's statements on a `ConsoleTransaction`: a side connection of ours (`side-console.ts`,
+  which alone stops a read at its character budget) or a bridge's computer; `ddl.ts` compiles schema changes from closed
   op and type lists; `table-copy.ts` reads tables' definitions from the catalogs and copies them
   and their rows between sources (a snapshot on one, a transaction on the other, rows streamed
   with `COPY`, through a cloud source's `session`, a connection of its own, or handed to the
@@ -204,8 +206,8 @@ reaches, at any URL it reaches. A source's handle (`bridged-source.ts`, a `Sourc
 `kind: "bridged"`) has no pool and no password: `runTransaction` runs on
 `bridged-transaction.ts`'s driver, which opens a tunnel (`bridge-session.ts`) and sends the
 transaction's `begin` (the source's host, port, database and user) and its first batch in one
-post, each batch the statements asked in one tick; `bridged-console.ts` runs the console's
-statements the same way. A database that asks for a password the computer lacks closes the tunnel
+post, each batch the statements asked in one tick; `bridgedConsole` hands the console the same
+tunnel. A database that asks for a password the computer lacks closes the tunnel
 `NEEDS_SECRETS`, a `needs_password` connection error refused as `needs-password` with the
 source's id; `dataSources.setPassword` (and a password typed in the connect form) sends one to
 that bridge in a `password` message, which it keeps. Messages are `@repo/contract/bridge/bridge-protocol.ts`, carried in `bridge_frames` rows

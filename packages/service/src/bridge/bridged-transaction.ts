@@ -9,6 +9,8 @@ import type postgres from "postgres";
 
 import { connectionKindOf, lostCommitError, queryError } from "../postgres/errors";
 import type { SqlQuery } from "../postgres/sql";
+import type { ConsoleOpener, ConsoleStatement } from "../postgres/sql-console";
+import { StatementRefusalError } from "../postgres/statement-refusal";
 import type { SentStatement, TransactionDriver } from "../postgres/transaction";
 import type { BridgeRoute, BridgeSession } from "./bridge-session";
 import { openBridgeSession, serverErrorOf } from "./bridge-session";
@@ -19,28 +21,9 @@ export interface BridgedBegin {
   readOnlySource: boolean;
 }
 
-/** A statement the bridge's database refused: Postgres's error, and how many before it ran. */
-export class StatementRefusalError extends Error {
-  readonly results: readonly StatementResult[];
-  readonly server: Error;
-
-  constructor(server: Error, results: readonly StatementResult[]) {
-    super(server.message, { cause: server });
-    this.name = "StatementRefusalError";
-    this.results = results;
-    this.server = server;
-  }
-
-  /** How many statements of its batch ran before it. */
-  get at() {
-    return this.results.length;
-  }
-}
-
 const ignore = () => null;
 
-/** The rows of a result as postgres.js gives them: one object per row, by column name. */
-export const rowsOf = (result: StatementResult) =>
+const rowsOf = (result: StatementResult) =>
   result.rows.map((cells) => {
     const row: postgres.Row = {};
 
@@ -69,7 +52,7 @@ const resultsOf = (reply: BridgeMessage) => {
  * its tunnel, with nothing to wait for; one that writes commits and waits for the answer, which,
  * lost with the tunnel, is a lost commit.
  */
-export const openTransaction = (route: BridgeRoute, begin: BridgedBegin, readOnly: boolean) => {
+const openTransaction = (route: BridgeRoute, begin: BridgedBegin, readOnly: boolean) => {
   let session: Promise<BridgeSession> | null = null;
   let begun = false;
 
@@ -204,3 +187,23 @@ export const bridgedDriver = (route: BridgeRoute, begin: BridgedBegin) =>
       transaction.close();
     },
   }) satisfies TransactionDriver;
+
+const onTheWire = ({ cellChars, describe, params, rowCap, stopAtCap, text }: ConsoleStatement) =>
+  ({ cellChars, describe, params, rowCap, stopAtCap, text }) satisfies BridgeStatement;
+
+/** The console's transactions on a bridge's computer: a read that stops at its cap ignores `charCap`. */
+export const bridgedConsole = (route: BridgeRoute, begin: BridgedBegin) => {
+  const open: ConsoleOpener = (readOnly) => {
+    const transaction = openTransaction(route, begin, readOnly);
+
+    return {
+      abandon: transaction.close,
+      cancel: transaction.cancel,
+      close: transaction.close,
+      commit: transaction.commit,
+      run: (statements) => transaction.run(statements.map(onTheWire)),
+    };
+  };
+
+  return open;
+};

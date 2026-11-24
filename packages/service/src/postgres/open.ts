@@ -21,6 +21,7 @@ import { operationsOf } from "./operation";
 import type { SourceConnection } from "./pool-cache";
 import { evictSourcePool, getSourcePool, withSideConnection } from "./pool-cache";
 import { createPostgresReader } from "./reader";
+import { sideConsole } from "./side-console";
 import { explainSql, runReadOnlySql, runSqlScript } from "./sql-console";
 import { postgresDriver } from "./transaction";
 import { createPostgresWriter } from "./writer";
@@ -54,11 +55,13 @@ export const createSourceHandle = (connection: SourceConnection) => {
     reader: createPostgresReader(operations),
     session: (work) => withSideConnection(connection, work),
     sql: (text, sqlOptions) =>
-      withSideConnection(connection, (side) => runReadOnlySql(side, text, sqlOptions)),
+      withSideConnection(connection, (side) => runReadOnlySql(sideConsole(side), text, sqlOptions)),
     sqlPlan: (text, planOptions) =>
-      withSideConnection(connection, (side) => explainSql(side, text, planOptions)),
+      withSideConnection(connection, (side) => explainSql(sideConsole(side), text, planOptions)),
     sqlScript: (script, scriptOptions) =>
-      withSideConnection(connection, (side) => runSqlScript(side, script, scriptOptions)),
+      withSideConnection(connection, (side) =>
+        runSqlScript(sideConsole(side), script, scriptOptions),
+      ),
     writer: createPostgresWriter(operations),
   } satisfies SourceHandle;
 };
