@@ -176,7 +176,7 @@ export const pluginFrame: Check = {
 
       await frame.getByRole("button", { exact: true, name: "Mark" }).click();
       await page
-        .getByRole("navigation", { name: "Workspace" })
+        .locator("[data-shell-nav]")
         .getByRole("link", { exact: true, name: "Companies" })
         .click();
       await page.waitForURL(new RegExp(`/${slug}/objects/companies$`, "u"));

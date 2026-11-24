@@ -28,6 +28,7 @@ const PLACE_PRESENTATION = {
   "record.side": "titled",
   "record.tabs": "tabs",
   beside: "bare",
+  rail: "bare",
   sidebar: "bare",
 } as const satisfies Record<PlaceId, "bare" | "tabs" | "titled">;
 
@@ -51,7 +52,8 @@ const WorkspacePluginPanel = lazy(async () => {
   return { default: Panel };
 });
 
-const SectionPanel = <S extends AdditivePlaceId>({
+/** One section's panel, contained, as the host draws it in any place. */
+export const SectionPanel = <S extends AdditivePlaceId>({
   context,
   section,
 }: {

@@ -1,11 +1,11 @@
 "use client";
 
 import { roleReaches } from "@repo/contract/access";
-import { settingsHref, settingsRootHref } from "@repo/contract/workspace/workspace-paths";
+import { SETTINGS_SECTIONS, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { NavLink, useHost, useWorkspaceRole } from "@repo/plugin-sdk/app";
 import { Badge } from "@repo/ui/components/badge";
+import { Icon } from "@repo/ui/components/icon";
 import { useQuery } from "@tanstack/react-query";
-import { SettingsIcon } from "lucide-react";
 
 const APPROVALS_POLL_MS = 30_000;
 
@@ -22,23 +22,25 @@ const useWaitingApprovals = (enabled: boolean) => {
   return enabled ? (data ?? 0) : 0;
 };
 
-/** One link: the settings pages' own tabs lead to each section, and a waiting approval to AI & agents. */
+/** The Settings sidebar: each settings page; AI & agents counts the approvals waiting. */
 export const SettingsLink = () => {
   const { slug } = useHost();
-  const mayApprove = roleReaches(useWorkspaceRole(), "admin");
-  const waiting = useWaitingApprovals(mayApprove);
-  const root = settingsRootHref(slug);
+  const waiting = useWaitingApprovals(roleReaches(useWorkspaceRole(), "admin"));
 
   return (
-    <NavLink href={waiting > 0 ? settingsHref(slug, "ai") : root} matchPrefix={root}>
-      <SettingsIcon />
-      Settings
-      {waiting > 0 ? (
-        <Badge className="ml-auto h-4 px-1.5 tabular-nums">
-          {waiting}
-          <span className="sr-only"> waiting for approval</span>
-        </Badge>
-      ) : null}
-    </NavLink>
+    <div className="flex flex-col gap-px">
+      {SETTINGS_SECTIONS.map((section) => (
+        <NavLink key={section.section} href={settingsHref(slug, section.section)} matchPrefix>
+          <Icon name={section.icon} />
+          {section.label}
+          {section.section === "ai" && waiting > 0 ? (
+            <Badge className="ml-auto h-4 px-1.5 tabular-nums">
+              {waiting}
+              <span className="sr-only"> waiting for approval</span>
+            </Badge>
+          ) : null}
+        </NavLink>
+      ))}
+    </div>
   );
 };

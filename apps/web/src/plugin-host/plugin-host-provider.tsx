@@ -18,7 +18,8 @@ import type { ReactNode } from "react";
 
 import { ActivityUndo } from "@/components/activity/activity-undo";
 import { useUndo } from "@/components/activity/use-undo";
-import { NavLink as SidebarNavLink } from "@/components/app/nav-link";
+import { railLinkClassName, NavLink as SidebarNavLink } from "@/components/app/nav-link";
+import { RailContext } from "@/components/app/rail-context";
 import { ReadFallback } from "@/components/app/read-fallback";
 import { SidebarNavigateContext } from "@/components/app/sidebar-navigate-context";
 import { TimeAgo } from "@/components/app/time-ago";
@@ -40,7 +41,12 @@ const Link = ({ children, className, href }: LinkProps) => (
 );
 
 const NavLink = ({ children, href, matchPrefix }: NavLinkProps) => (
-  <SidebarNavLink href={href} matchPrefix={matchPrefix} onNavigate={use(SidebarNavigateContext)}>
+  <SidebarNavLink
+    href={href}
+    matchPrefix={matchPrefix}
+    onNavigate={use(SidebarNavigateContext)}
+    className={use(RailContext) ? railLinkClassName : undefined}
+  >
     {children}
   </SidebarNavLink>
 );

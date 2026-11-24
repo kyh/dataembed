@@ -6,8 +6,10 @@ import { useWorkspaceRole } from "@repo/plugin-sdk/app";
 import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
 import { useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
 
 import { NavLink } from "@/components/app/nav-link";
+import { useSidebar } from "@/components/app/sidebar-provider";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
@@ -35,12 +37,22 @@ const WaitingApprovals = () => {
   ) : null;
 };
 
-/** The settings sections as tabs; AI & agents counts the approvals waiting for whoever may give them. */
+/**
+ * The settings sections as tabs, where the Settings sidebar isn't showing them (a phone, or the
+ * sidebar hidden); AI & agents counts the approvals waiting for whoever may give them.
+ */
 export const SettingsNav = () => {
   const workspace = useWorkspaceSlug();
+  const { showsThisPage } = useSidebar();
 
   return (
-    <nav aria-label="Settings" className="flex gap-5 overflow-x-auto border-b px-4 md:px-8">
+    <nav
+      aria-label="Settings"
+      className={cn(
+        "flex gap-5 overflow-x-auto border-b px-4 md:px-8",
+        showsThisPage && "md:hidden",
+      )}
+    >
       {SETTINGS_SECTIONS.map((section) => (
         <NavLink
           key={section.section}

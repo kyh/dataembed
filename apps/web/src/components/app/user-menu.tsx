@@ -32,6 +32,7 @@ import { useLeaving } from "@/hooks/use-leaving";
 import { initialOf } from "@/lib/initial";
 
 import { DesktopNotificationsToggle } from "./desktop-notifications";
+import { RailContext } from "./rail-context";
 import { SidebarNavigateContext } from "./sidebar-navigate-context";
 import { useWorkspaceSlug } from "./workspace-provider";
 
@@ -63,21 +64,39 @@ export const UserMenu = ({ email, name }: UserMenuProps) => {
   const { setTheme, theme } = useTheme();
   const workspace = useWorkspaceSlug();
   const onNavigate = use(SidebarNavigateContext);
+  const inRail = use(RailContext);
   const initial = initialOf(name.trim() || email);
+
+  const avatar = (
+    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
+      {initial}
+    </span>
+  );
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-sidebar-accent">
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
-          {initial}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{name || email}</span>
-          <span className="block truncate text-xs text-muted-foreground">{email}</span>
-        </span>
-        <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" className="w-56">
+      {inRail ? (
+        <DropdownMenuTrigger
+          aria-label={`${name || email}, account and theme`}
+          className="flex size-9 items-center justify-center rounded-[10px] outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-fill-selected"
+        >
+          {avatar}
+        </DropdownMenuTrigger>
+      ) : (
+        <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-fill-selected">
+          {avatar}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">{name || email}</span>
+            <span className="block truncate text-xs text-muted-foreground">{email}</span>
+          </span>
+          <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        </DropdownMenuTrigger>
+      )}
+      <DropdownMenuContent
+        side={inRail ? "right" : "top"}
+        align={inRail ? "end" : "start"}
+        className="w-56"
+      >
         <DropdownMenuLinkItem
           closeOnClick
           render={<Link href={settingsHref(workspace, "general")} onNavigate={onNavigate} />}

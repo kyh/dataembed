@@ -6,11 +6,12 @@ import { Suspense } from "react";
 import { getSession } from "@/auth/auth-server";
 import { requireMember } from "@/auth/require-member";
 import { AppShell, AppShellSkeleton } from "@/components/app/app-shell";
-import { SidebarSections, WorkspaceName } from "@/components/app/app-sidebar";
+import { WorkspaceName } from "@/components/app/app-sidebar";
 import { DesktopConnectionLink } from "@/components/app/desktop-connection-link";
 import { DesktopNotifications } from "@/components/app/desktop-notifications";
 import { FollowActivity } from "@/components/app/follow-activity";
 import { PageContextProvider } from "@/components/app/page-context";
+import { SidebarProvider } from "@/components/app/sidebar-provider";
 import { UserMenu } from "@/components/app/user-menu";
 import { WorkspaceProvider } from "@/components/app/workspace-provider";
 import { Beside } from "@/components/beside/beside";
@@ -51,24 +52,23 @@ const WorkspaceLayoutBody = async ({ children, modal, params }: LayoutProps<"/[w
     <WorkspaceProvider slug={workspace}>
       <PageContextProvider>
         <BesideProvider defaultOpen={besideOpen}>
-          <PluginHostProvider>
-            <HydrateClient queries={snapshot}>
-              <FollowActivity />
-              <DesktopNotifications />
-              <DesktopConnectionLink />
-              <AppShell
-                beside={<Beside />}
-                sidebar={{
-                  sections: <SidebarSections />,
-                  user: <UserMenu email={session.user.email} name={session.user.name} />,
-                  workspace: <WorkspaceName />,
-                }}
-              >
-                {children}
-              </AppShell>
-              {modal}
-            </HydrateClient>
-          </PluginHostProvider>
+          <SidebarProvider>
+            <PluginHostProvider>
+              <HydrateClient queries={snapshot}>
+                <FollowActivity />
+                <DesktopNotifications />
+                <DesktopConnectionLink />
+                <AppShell
+                  beside={<Beside />}
+                  user={<UserMenu email={session.user.email} name={session.user.name} />}
+                  workspace={<WorkspaceName />}
+                >
+                  {children}
+                </AppShell>
+                {modal}
+              </HydrateClient>
+            </PluginHostProvider>
+          </SidebarProvider>
         </BesideProvider>
       </PageContextProvider>
     </WorkspaceProvider>

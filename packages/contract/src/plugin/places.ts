@@ -43,9 +43,17 @@ export const PLACES = {
     surface: "shell",
     title: "Beside",
   },
+  rail: {
+    cardinality: "additive",
+    description:
+      "Buttons in the rail, the window's left column, top to bottom: links that open a page, not a sidebar.",
+    surface: "shell",
+    title: "Rail",
+  },
   sidebar: {
     cardinality: "additive",
-    description: "Sections of the workspace sidebar, top to bottom.",
+    description:
+      "The sidebars: each shown section is a button in the rail and the sidebar it opens, one open at a time.",
     surface: "shell",
     title: "Sidebar",
   },
@@ -55,6 +63,7 @@ export type PlaceId = keyof typeof PLACES;
 
 /** In catalog order, since the object's keys are sorted; the test holds it to them. */
 export const PLACE_IDS = [
+  "rail",
   "sidebar",
   "beside",
   "home",

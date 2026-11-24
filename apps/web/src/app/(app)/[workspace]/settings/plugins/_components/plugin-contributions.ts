@@ -21,7 +21,8 @@ const PANEL_LABELS = {
   "record.side": "Record section",
   "record.tabs": "Record section",
   beside: "Beside",
-  sidebar: "Sidebar section",
+  rail: "Rail button",
+  sidebar: "Sidebar",
 } as const satisfies Record<PlaceId, string>;
 
 /** What a panel in `place` is, as a plugin's page names it. */

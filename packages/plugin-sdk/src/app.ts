@@ -96,6 +96,7 @@ export interface PluginAppDefinition {
         string,
         ComponentBinding<HostPanelProps> & {
           readonly OptionsForm?: ComponentType<HostPanelOptionsFormProps>;
+          readonly opensAt?: (page: { pathname: string; slug: string }) => boolean;
         }
       >
     >;

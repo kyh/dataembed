@@ -3,7 +3,6 @@
 import { Button } from "@repo/ui/components/button";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
-import { Skeleton } from "@repo/ui/components/skeleton";
 import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { MenuIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
@@ -13,36 +12,33 @@ import { BesideToggle } from "@/components/beside/beside-toggle";
 import { SHORTCUTS } from "@/lib/shortcuts";
 
 import {
-  AppSidebar,
+  ShellNavigation,
+  SIDEBAR_COLUMN,
   SidebarSectionsSkeleton,
   useWorkspaceName,
   WorkspaceNameSkeleton,
 } from "./app-sidebar";
-import type { SidebarSlots } from "./app-sidebar";
 import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu";
 import { SidebarNavigateContext } from "./sidebar-navigate-context";
 
 const FRAME = "flex h-dvh flex-col overflow-hidden bg-background md:bg-shell-frame";
 
-const SIDEBAR =
-  "hidden w-60 shrink-0 flex-col overflow-hidden border-y border-l border-sidebar-border bg-sidebar md:mb-1.5 md:ml-1.5 md:flex md:rounded-l-[10px]";
-
 const CONTENT =
-  "flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:mr-1.5 md:mb-1.5 md:rounded-r-[10px] md:border";
+  "flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:mr-1.5 md:mb-1.5 md:rounded-[10px] md:border md:[[data-sidebar]+&]:rounded-l-none";
+
+const LEADING = "w-[calc(52px+15rem)] shrink-0";
 
 export const AppShellSkeleton = () => (
   <div className={FRAME}>
-    <div className="hidden h-11 shrink-0 items-center px-1.5 md:flex">
-      <div className="w-60">
+    <div className="hidden h-11 shrink-0 items-center md:flex">
+      <div className={`${LEADING} pl-3`}>
         <WorkspaceNameSkeleton />
       </div>
     </div>
     <div className="flex min-h-0 flex-1">
-      <aside className={SIDEBAR}>
+      <div className="hidden w-[52px] shrink-0 md:block" />
+      <aside data-sidebar="" className={SIDEBAR_COLUMN}>
         <SidebarSectionsSkeleton />
-        <div className="mt-auto border-t border-sidebar-border p-2">
-          <Skeleton className="h-10" />
-        </div>
       </aside>
       <div className={CONTENT} />
     </div>
@@ -78,7 +74,7 @@ const SearchField = () => {
 
 const TitleBar = ({ workspace }: { workspace: ReactNode }) => (
   <div className="hidden h-11 shrink-0 items-center gap-2 pr-2.5 md:flex">
-    <div className="w-60 shrink-0 pl-3">{workspace}</div>
+    <div className={`${LEADING} pl-3`}>{workspace}</div>
     <div className="flex min-w-0 flex-1 justify-center">
       <SearchField />
     </div>
@@ -87,16 +83,20 @@ const TitleBar = ({ workspace }: { workspace: ReactNode }) => (
 );
 
 interface AppShellProps {
-  children: ReactNode;
   beside: ReactNode;
-  sidebar: SidebarSlots;
+  children: ReactNode;
+  /** The account's menu. */
+  user: ReactNode;
+  /** The workspace switcher. */
+  workspace: ReactNode;
 }
 
 /**
- * The window: a title bar across the frame, the sidebar joined to the page's card, and the side
- * panel as a card of its own. Below `md` the frame goes: a top bar, the sidebar in a sheet.
+ * The window, after Superego's and in Paradev's frame: a title bar across the top, then the rail,
+ * the open sidebar joined to the page's card, and what's beside the page as a card of its own.
+ * Below `md` the frame goes: a top bar, and the rail and sidebar in a sheet.
  */
-export const AppShell = ({ children, beside, sidebar }: AppShellProps) => {
+export const AppShell = ({ beside, children, user, workspace }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const name = useWorkspaceName();
   const closeMenu = () => setMenuOpen(false);
@@ -104,11 +104,9 @@ export const AppShell = ({ children, beside, sidebar }: AppShellProps) => {
   return (
     <CommandMenuProvider>
       <div className={FRAME}>
-        <TitleBar workspace={sidebar.workspace} />
+        <TitleBar workspace={workspace} />
         <div className="flex min-h-0 flex-1">
-          <aside className={SIDEBAR}>
-            <AppSidebar slots={sidebar} />
-          </aside>
+          <ShellNavigation variant="window" user={user} />
           <div className={CONTENT}>
             <div className="flex h-11 shrink-0 items-center gap-1 border-b px-2 md:hidden">
               <Button
@@ -130,14 +128,12 @@ export const AppShell = ({ children, beside, sidebar }: AppShellProps) => {
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetContent side="left" className="w-72 gap-0 p-0" showCloseButton={false}>
             <SheetTitle className="sr-only">Navigation</SheetTitle>
-            <div className="flex h-full min-h-0 flex-col bg-sidebar">
-              <div className="px-1.5">
-                <SidebarNavigateContext value={closeMenu}>
-                  {sidebar.workspace}
-                </SidebarNavigateContext>
+            <SidebarNavigateContext value={closeMenu}>
+              <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
+                <div className="px-1.5">{workspace}</div>
+                <ShellNavigation variant="sheet" user={user} />
               </div>
-              <AppSidebar slots={sidebar} onNavigate={closeMenu} />
-            </div>
+            </SidebarNavigateContext>
           </SheetContent>
         </Sheet>
       </div>

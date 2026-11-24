@@ -394,7 +394,7 @@ export const LayoutEditorToolbar = () => {
       ) : (
         <p className="text-sm text-muted-foreground">{PAUSED[mode.reason]}</p>
       )}
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center gap-2">
         {editable ? <SaveForEveryoneButton /> : null}
         <Button size="sm" onClick={leave}>
           Done

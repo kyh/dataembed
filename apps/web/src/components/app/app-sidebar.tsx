@@ -1,10 +1,12 @@
 "use client";
 
-import type { Layout, LayoutTarget } from "@repo/contract/layout/layout-schema";
+import type { Layout, LayoutTarget, ResolvedSection } from "@repo/contract/layout/layout-schema";
 import { byDefaultPlace } from "@repo/contract/layout/resolve-layout";
 import { Field, FieldLabel } from "@repo/ui/components/field";
+import { Icon } from "@repo/ui/components/icon";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Switch } from "@repo/ui/components/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { Suspense, use, useId } from "react";
 import type { ReactNode } from "react";
@@ -17,12 +19,14 @@ import {
   useLayoutEditor,
   useLayoutEditorContext,
 } from "@/components/layout/layout-editor";
-import { LayoutPlace } from "@/components/layout/layout-place";
+import { LayoutPlace, SectionPanel } from "@/components/layout/layout-place";
 import { panelOptionsParser } from "@/components/layout/panel-options";
 import { WorkspaceSwitcher } from "@/components/workspace/workspace-switcher";
 import { orpc } from "@/orpc/client";
 
+import { RailContext } from "./rail-context";
 import { SidebarNavigateContext } from "./sidebar-navigate-context";
+import { useSidebar } from "./sidebar-provider";
 import { useWorkspaceSlug } from "./workspace-provider";
 
 export const WorkspaceNameSkeleton = () => (
@@ -52,7 +56,7 @@ export const WorkspaceName = () => {
 };
 
 export const SidebarSectionsSkeleton = () => (
-  <div className="flex flex-col gap-1.5 px-2 py-1">
+  <div className="flex flex-col gap-1.5 px-4 pt-3">
     <Skeleton className="h-5 w-32" />
     <Skeleton className="h-5 w-24" />
     <Skeleton className="h-5 w-28" />
@@ -62,6 +66,41 @@ export const SidebarSectionsSkeleton = () => (
 const SHELL: LayoutTarget = { surface: "shell" };
 
 const parseOptions = panelOptionsParser([]);
+
+const RAIL_BUTTON =
+  "flex size-9 items-center justify-center rounded-[10px] text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-[18px] aria-pressed:bg-fill-selected aria-pressed:text-foreground";
+
+const RailTip = ({ children, title }: { children: ReactNode; title: string }) => (
+  <Tooltip>
+    <TooltipTrigger render={<div className="flex" />}>{children}</TooltipTrigger>
+    <TooltipContent side="right">{title}</TooltipContent>
+  </Tooltip>
+);
+
+const RailButton = ({
+  onSelect,
+  open,
+  section,
+}: {
+  onSelect: () => void;
+  open: boolean;
+  section: ResolvedSection;
+}) => (
+  <RailTip title={section.title}>
+    <button
+      type="button"
+      aria-label={section.title}
+      aria-pressed={open}
+      onClick={onSelect}
+      className={RAIL_BUTTON}
+    >
+      <Icon name={section.icon} />
+    </button>
+  </RailTip>
+);
+
+const railSections = (layout: Layout) =>
+  layout.places.find((place) => place.place === "rail")?.sections.filter((s) => s.shown) ?? [];
 
 const besideCandidates = (layout: Layout) =>
   layout.contributions
@@ -109,53 +148,137 @@ const BesideSwitch = () => {
   );
 };
 
-const ShellSections = () => {
+type ShellNavVariant = "sheet" | "window";
+
+interface ShellNavigationProps {
+  /** The account's menu: at the rail's foot in the window, under the sidebar in the sheet. */
+  user: ReactNode;
+  variant: ShellNavVariant;
+}
+
+const SidebarEditor = () => (
+  <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2 pb-2">
+    <LayoutEditorToolbar />
+    <div className="px-2 pb-2 empty:hidden">
+      <LayoutJustMeChip />
+    </div>
+    <LayoutPlace place="rail" context={{}} />
+    <LayoutPlace place="sidebar" context={{}} />
+    <BesideSwitch />
+  </div>
+);
+
+const OpenSidebar = ({ section }: { section: ResolvedSection | null }) => (
+  <div className="flex min-h-0 flex-1 flex-col">
+    {section ? (
+      <>
+        <h2 className="flex h-10 shrink-0 items-center px-4 text-[13px] font-medium">
+          {section.title}
+        </h2>
+        <nav
+          aria-label={section.title}
+          className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-2"
+        >
+          <SectionPanel context={{}} section={section} />
+        </nav>
+      </>
+    ) : null}
+    <div className="sticky bottom-0 mt-auto hidden p-2 md:block">
+      <CustomizeButton label="Customize sidebar" />
+    </div>
+  </div>
+);
+
+const ShellNavigationBody = ({ user, variant }: ShellNavigationProps) => {
+  const { layout, mode } = useLayoutEditorContext();
+  const { collapsed, open, select, sidebars } = useSidebar();
+  const editing = mode.kind === "editing";
+
+  const buttons = (
+    <RailContext value>
+      {railSections(layout).map((section) => (
+        <RailTip key={section.id} title={section.title}>
+          <SectionPanel context={{}} section={section} />
+        </RailTip>
+      ))}
+      {sidebars.map((section) => (
+        <RailButton
+          key={section.id}
+          section={section}
+          open={section.id === open?.id && (variant === "sheet" || !collapsed)}
+          onSelect={() => select(section.id)}
+        />
+      ))}
+    </RailContext>
+  );
+
+  const sidebar = editing ? <SidebarEditor /> : <OpenSidebar section={open} />;
+
+  if (variant === "sheet") {
+    return (
+      <>
+        <nav aria-label="Rail" className="flex flex-wrap gap-1 border-b border-sidebar-border p-2">
+          {buttons}
+        </nav>
+        {sidebar}
+        <div className="border-t border-sidebar-border p-1.5">{user}</div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <nav
+        aria-label="Rail"
+        data-shell-nav=""
+        className="hidden w-[52px] shrink-0 flex-col items-center gap-1.5 pt-1 pb-2 md:flex"
+      >
+        {buttons}
+        <div className="mt-auto flex flex-col items-center">
+          <RailContext value>{user}</RailContext>
+        </div>
+      </nav>
+      {editing || !collapsed ? (
+        <aside data-sidebar="" data-shell-nav="" className={SIDEBAR_COLUMN}>
+          {sidebar}
+        </aside>
+      ) : null}
+    </>
+  );
+};
+
+/** The sidebar's column beside the rail: joined to the page's card, as Paradev's shell has it. */
+export const SIDEBAR_COLUMN =
+  "hidden w-60 shrink-0 flex-col overflow-hidden rounded-l-[10px] border-y border-l border-sidebar-border bg-sidebar text-sidebar-foreground md:mb-1.5 md:flex";
+
+const ShellNavigationLayout = (props: ShellNavigationProps) => {
   const editor = useLayoutEditor(SHELL, parseOptions);
 
   return (
     <LayoutEditorProvider editor={editor}>
-      <LayoutEditorToolbar />
-      <div className="px-2 pb-2 empty:hidden">
-        <LayoutJustMeChip />
-      </div>
-      <LayoutPlace place="sidebar" context={{}} />
-      <BesideSwitch />
-      <div className="sticky bottom-0 mt-auto hidden bg-sidebar pt-4 md:block">
-        <CustomizeButton label="Customize sidebar" />
-      </div>
+      <ShellNavigationBody {...props} />
     </LayoutEditorProvider>
   );
 };
 
-export const SidebarSections = () => (
-  <Suspense fallback={<SidebarSectionsSkeleton />}>
-    <ShellSections />
+const ShellNavigationSkeleton = ({ variant }: { variant: ShellNavVariant }) =>
+  variant === "sheet" ? (
+    <SidebarSectionsSkeleton />
+  ) : (
+    <>
+      <div className="hidden w-[52px] shrink-0 md:block" />
+      <aside data-sidebar="" className={SIDEBAR_COLUMN}>
+        <SidebarSectionsSkeleton />
+      </aside>
+    </>
+  );
+
+/**
+ * Superego's window, left of the page: the rail (its own buttons, then one per sidebar, the account
+ * at its foot) and the open sidebar. On a phone, the sheet: the rail's buttons in a row above it.
+ */
+export const ShellNavigation = (props: ShellNavigationProps) => (
+  <Suspense fallback={<ShellNavigationSkeleton variant={props.variant} />}>
+    <ShellNavigationLayout {...props} />
   </Suspense>
-);
-
-export interface SidebarSlots {
-  sections: ReactNode;
-  user: ReactNode;
-  workspace: ReactNode;
-}
-
-interface AppSidebarProps {
-  /** Closes the mobile sheet as a link navigates. */
-  onNavigate?: () => void;
-  slots: SidebarSlots;
-}
-
-/** The sidebar's sections and the account at its foot; the workspace sits above it, in the title bar. */
-export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => (
-  <div className="flex h-full min-h-0 flex-col text-sidebar-foreground">
-    <nav
-      aria-label="Workspace"
-      className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pt-2 pb-2"
-    >
-      <SidebarNavigateContext value={onNavigate}>{slots.sections}</SidebarNavigateContext>
-    </nav>
-    <div className="border-t border-sidebar-border p-1.5">
-      <SidebarNavigateContext value={onNavigate}>{slots.user}</SidebarNavigateContext>
-    </div>
-  </div>
 );

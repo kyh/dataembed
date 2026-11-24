@@ -24,6 +24,10 @@ interface NavLinkProps {
 const navLinkClassName =
   "flex h-7 items-center gap-2 rounded-lg px-2 text-[13px] text-sidebar-foreground/80 outline-none hover:bg-fill-hover hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground";
 
+/** In the rail: the icon alone, the label kept for screen readers and named by a tooltip. */
+export const railLinkClassName =
+  "relative flex size-9 items-center justify-center rounded-[10px] text-[0px] text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-[18px] [&_svg]:shrink-0 aria-[current=page]:bg-fill-selected aria-[current=page]:text-foreground";
+
 const NavLinkAnchor = ({
   active,
   children,

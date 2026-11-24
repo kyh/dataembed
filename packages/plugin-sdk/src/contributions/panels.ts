@@ -45,6 +45,7 @@ export interface PlaceContexts {
     /** The dock closes itself through this (the host's beside store). */
     close: () => void;
   };
+  rail: Record<never, never>;
   sidebar: Record<never, never>;
 }
 
@@ -64,6 +65,11 @@ export type PanelAppBinding<S extends PlaceId, O extends JsonObject> = Component
 > & {
   /** The Configure sheet's form; without it the options' JSON Schema form renders. */
   readonly OptionsForm?: ComponentType<PanelOptionsFormProps<S, O>>;
+  /**
+   * In the sidebar place, the pages its sidebar opens by itself on (Settings on the settings
+   * pages); a rail button opens it anywhere.
+   */
+  readonly opensAt?: (page: { pathname: string; slug: string }) => boolean;
 };
 
 export type HostPanelProps = { [S in PlaceId]: PanelProps<S> }[PlaceId];
