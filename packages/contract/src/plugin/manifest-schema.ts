@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { iconNameSchema } from "../icon";
-import type { RecordSlotId, SlotId } from "./slots";
-import { recordSlotIdSchema } from "./slots";
+import type { PlaceId, RecordPlaceId } from "./places";
+import { recordPlaceIdSchema } from "./places";
 import { localIdSchema, pluginIdSchema, workspacePluginIdSchema } from "./type-id";
 import { contributionWhenSchema } from "./when";
 
@@ -25,17 +25,17 @@ export const recordPanelDeclarationSchema = z.strictObject({
   icon: iconNameSchema,
   /** Local id; the full id follows `contributionId`. */
   id: localIdSchema,
-  slot: recordSlotIdSchema,
+  place: recordPlaceIdSchema,
   title: z.string().trim().min(1).max(60),
   when: contributionWhenSchema.optional(),
 });
 
 type RecordPanelDeclaration = z.infer<typeof recordPanelDeclarationSchema>;
 
-/** `when?: never` keeps a condition off every other slot's panel at compile time too. */
+/** `when?: never` keeps a condition off every other place's panel at compile time too. */
 export type PanelDeclaration =
   | RecordPanelDeclaration
-  | (Omit<RecordPanelDeclaration, "slot" | "when"> & {
-      slot: Exclude<SlotId, RecordSlotId>;
+  | (Omit<RecordPanelDeclaration, "place" | "when"> & {
+      place: Exclude<PlaceId, RecordPlaceId>;
       when?: never;
     });

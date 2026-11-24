@@ -14,7 +14,7 @@ import { withObjectShown } from "./visible-objects";
 export const ObjectsOptionsForm = ({
   onChange,
   options,
-}: PanelOptionsFormProps<"shell.sidebar", ObjectsOptions>) => {
+}: PanelOptionsFormProps<"sidebar", ObjectsOptions>) => {
   const id = useId();
   const objects = useObjects();
 

@@ -39,27 +39,27 @@ import { createQueryClient } from "@/orpc/query-client";
 import type { EditMode } from "./edit-mode";
 import type { LayoutEditor } from "./layout-editor";
 import { LayoutEditorProvider, LayoutEditorToolbar, useLayoutEditor } from "./layout-editor";
-import { LayoutSlot } from "./layout-slot";
+import { LayoutPlace } from "./layout-place";
 
 const ONE = "test/one";
 const TWO = "test/two";
 const HIDE_ONE: LayoutOp = { id: ONE, op: "hide" };
 const HIDE_TWO: LayoutOp = { id: TWO, op: "hide" };
 
-const SLOT_OF = { home: "home.main", shell: "shell.sidebar" } as const;
+const PLACE_OF = { home: "home", shell: "sidebar" } as const;
 
 const layoutOf = (
-  surface: keyof typeof SLOT_OF,
+  surface: keyof typeof PLACE_OF,
   {
     everyone = EMPTY_LAYOUT_DOC,
     me = EMPTY_LAYOUT_DOC,
   }: { everyone?: LayoutDoc; me?: LayoutDoc } = {},
 ) => {
-  const slot = SLOT_OF[surface];
+  const place = PLACE_OF[surface];
 
   const contributions = [
-    section(ONE, { order: 10, slot, title: "One" }),
-    section(TWO, { order: 10, slot, title: "Two" }),
+    section(ONE, { order: 10, place, title: "One" }),
+    section(TWO, { order: 10, place, title: "Two" }),
   ];
 
   return {
@@ -99,7 +99,8 @@ const HOME: LayoutTarget = { surface: "home" };
 const SHELL: LayoutTarget = { surface: "shell" };
 
 const hiddenBy = (layout: Layout, id: string) =>
-  layout.slots.flatMap((slot) => slot.sections).find((candidate) => candidate.id === id)?.hiddenBy;
+  layout.places.flatMap((place) => place.sections).find((candidate) => candidate.id === id)
+    ?.hiddenBy;
 
 const update = (op: LayoutOp) => ({
   input: { ops: [op], surface: "home", workspace },
@@ -196,11 +197,11 @@ const mountWorkspace = async (
   {
     home = layoutOf("home"),
     summary = OWNER,
-    withSlot = false,
+    withPlace = false,
   }: {
     home?: Layout;
     summary?: WorkspaceSummary;
-    withSlot?: boolean;
+    withPlace?: boolean;
   } = {},
 ) => {
   const queryClient = createQueryClient();
@@ -232,7 +233,7 @@ const mountWorkspace = async (
         <PluginHostContext value={fakeHost({ orpc, slug: workspace })}>
           <Activity mode={mode}>
             <Editor target={HOME} onEditor={(editor) => editors.set(HOME, editor)}>
-              {withSlot ? <LayoutSlot context={{}} slot="home.main" /> : null}
+              {withPlace ? <LayoutPlace context={{}} place="home" /> : null}
             </Editor>
           </Activity>
           <Editor target={SHELL} onEditor={(editor) => editors.set(SHELL, editor)} />
@@ -336,7 +337,7 @@ describe("a layout's edit mode", () => {
       ),
     };
 
-    const { page, showPage, sidebar } = await mountWorkspace(t, { home, withSlot: true });
+    const { page, showPage, sidebar } = await mountWorkspace(t, { home, withPlace: true });
     await settled(() => page().dispatch({ type: "start" }));
     await openMenu("One");
     await pick("Configure…");
@@ -367,16 +368,16 @@ describe("a layout's edit mode", () => {
     assert.match(waiting, /Finish customizing the other layout/u);
     assert.doesNotMatch(waiting, />Reset</u);
     assert.doesNotMatch(waiting, /Save for everyone/u);
-    const slot = inPage(<LayoutSlot context={{}} slot="home.main" />);
-    assert.match(slot, /<h2[^>]*>One<\/h2>/u);
-    assert.doesNotMatch(slot, /One options/u);
+    const place = inPage(<LayoutPlace context={{}} place="home" />);
+    assert.match(place, /<h2[^>]*>One<\/h2>/u);
+    assert.doesNotMatch(place, /One options/u);
   });
 
   test("a member's edit mode has nothing for everyone, in the toolbar or a section's menu", async (t) => {
     const { inPage, page } = await mountWorkspace(t, {
       home: CHANGED,
       summary: MEMBER,
-      withSlot: true,
+      withPlace: true,
     });
 
     await settled(() => page().dispatch({ type: "start" }));
@@ -392,7 +393,7 @@ describe("a layout's edit mode", () => {
 
   test("a section's menu saves the viewer's change to it for everyone, or resets everyone's", async (t) => {
     const server = holdCalls(t);
-    const { idle, page } = await mountWorkspace(t, { home: CHANGED, withSlot: true });
+    const { idle, page } = await mountWorkspace(t, { home: CHANGED, withPlace: true });
     await settled(() => page().dispatch({ type: "start" }));
     const ones = await openMenu("One");
     assert.ok(ones.includes("Reset this section"));
@@ -425,10 +426,10 @@ describe("a layout's edit mode", () => {
   test("a section is marked and reset for a change of its own, not for its place in a new order", async (t) => {
     const home = layoutOf("home", {
       everyone: doc({ items: { [TWO]: { hidden: true } } }),
-      me: doc({ order: { "home.main": [TWO, ONE] } }),
+      me: doc({ order: { home: [TWO, ONE] } }),
     });
 
-    const { page } = await mountWorkspace(t, { home, withSlot: true });
+    const { page } = await mountWorkspace(t, { home, withPlace: true });
     await settled(() => page().dispatch({ type: "start" }));
     assert.doesNotMatch(sectionHeading("One"), /Just me|Everyone/u);
     assert.match(sectionHeading("Two"), /Everyone/u);

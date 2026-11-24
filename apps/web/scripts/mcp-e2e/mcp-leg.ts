@@ -718,7 +718,7 @@ const buildSchema = async (owner: Agent, other: Agent) => {
 
 const presentedLayoutOf = z.object({
   customized: z.object({ everyone: z.boolean(), me: z.boolean() }),
-  slots: z.record(
+  places: z.record(
     z.string(),
     z.array(z.object({ hiddenBy: z.string().optional(), id: z.string(), options: z.json() })),
   ),
@@ -734,11 +734,11 @@ const RELATED_SECTION = "core-record/related";
 const ACTIVITY_SECTION = "core-record/activity";
 const SETTINGS_SECTION = "core-nav/settings";
 
-const idsIn = (layout: PresentedLayout, slot: string) =>
-  layout.slots[slot]?.map((section) => section.id);
+const idsIn = (layout: PresentedLayout, place: string) =>
+  layout.places[place]?.map((section) => section.id);
 
-const sectionIn = (layout: PresentedLayout, slot: string, id: string) =>
-  layout.slots[slot]?.find((section) => section.id === id);
+const sectionIn = (layout: PresentedLayout, place: string, id: string) =>
+  layout.places[place]?.find((section) => section.id === id);
 
 const layoutFrom = async (agent: Agent, tool: string, args: JsonObject) =>
   presentedLayoutOf.parse(await callOk(agent, tool, args));
@@ -747,20 +747,20 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
   const page = { object: made.object, surface: "record" };
   const fresh = await layoutFrom(owner, "layouts_get", page);
   assert.deepEqual(fresh.customized, { everyone: false, me: false }, "an untouched page");
-  assert.deepEqual(idsIn(fresh, "record.sidebar"), [FIELDS_SECTION, RELATED_SECTION]);
+  assert.deepEqual(idsIn(fresh, "record.side"), [FIELDS_SECTION, RELATED_SECTION]);
   assert.deepEqual(idsIn(fresh, "record.tabs"), [ACTIVITY_SECTION]);
 
   const changed = await layoutFrom(owner, "layouts_save_for_everyone", {
     ...page,
     ops: [
       { id: RELATED_SECTION, op: "hide" },
-      { after: FIELDS_SECTION, id: ACTIVITY_SECTION, op: "move", slot: "record.sidebar" },
+      { after: FIELDS_SECTION, id: ACTIVITY_SECTION, op: "move", place: "record.side" },
     ],
   });
 
   assert.deepEqual(changed.customized, { everyone: true, me: false });
-  assert.equal(sectionIn(changed, "record.sidebar", RELATED_SECTION)?.hiddenBy, "everyone");
-  assert.deepEqual(idsIn(changed, "record.sidebar"), [
+  assert.equal(sectionIn(changed, "record.side", RELATED_SECTION)?.hiddenBy, "everyone");
+  assert.deepEqual(idsIn(changed, "record.side"), [
     FIELDS_SECTION,
     ACTIVITY_SECTION,
     RELATED_SECTION,
@@ -775,23 +775,22 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
   });
 
   assert.deepEqual(
-    sectionIn(mine, "record.sidebar", FIELDS_SECTION)?.options,
+    sectionIn(mine, "record.side", FIELDS_SECTION)?.options,
     { fields },
     "options read back by slug",
   );
 
   const fieldsOf = async (agent: Agent) =>
-    sectionIn(await layoutFrom(agent, "layouts_get", page), "record.sidebar", FIELDS_SECTION)
-      ?.options;
+    sectionIn(await layoutFrom(agent, "layouts_get", page), "record.side", FIELDS_SECTION)?.options;
 
   const theirs = await layoutFrom(leg.adminKey.agent, "layouts_get", page);
   assert.deepEqual(
-    sectionIn(theirs, "record.sidebar", FIELDS_SECTION)?.options,
+    sectionIn(theirs, "record.side", FIELDS_SECTION)?.options,
     { fields: [] },
     "a change of one's own stays with its person",
   );
   assert.equal(
-    sectionIn(theirs, "record.sidebar", RELATED_SECTION)?.hiddenBy,
+    sectionIn(theirs, "record.side", RELATED_SECTION)?.hiddenBy,
     "everyone",
     "a change for everyone doesn't",
   );
@@ -814,7 +813,7 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
   });
 
   assert.deepEqual(reset.customized, { everyone: false, me: false });
-  assert.equal(sectionIn(reset, "record.sidebar", RELATED_SECTION)?.hiddenBy, undefined);
+  assert.equal(sectionIn(reset, "record.side", RELATED_SECTION)?.hiddenBy, undefined);
   assert.deepEqual(await fieldsOf(leg.adminKey.agent), { fields: [] }, "a reset is everyone's");
 
   const sidebar = await layoutFrom(owner, "layouts_update", {
@@ -822,7 +821,7 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
     surface: "shell",
   });
 
-  assert.equal(sectionIn(sidebar, "shell.sidebar", SETTINGS_SECTION)?.hiddenBy, "me");
+  assert.equal(sectionIn(sidebar, "sidebar", SETTINGS_SECTION)?.hiddenBy, "me");
 
   const listed = objectListOf.parse(await callOk(owner, "objects_list"));
   const order = listed.objects.map((object) => object.slug);
@@ -1055,7 +1054,7 @@ const workspacePluginShowing = (title: string, body: JsonObject) =>
     id: "ws-e2e",
     name: "E2E board",
     panels: [
-      { body, default: { order: 50 }, icon: "chart-line", id: "board", slot: "home.main", title },
+      { body, default: { order: 50 }, icon: "chart-line", id: "board", place: "home", title },
     ],
   }) satisfies JsonObject;
 

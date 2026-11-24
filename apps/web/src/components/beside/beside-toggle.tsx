@@ -12,24 +12,24 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
 
-import { sidePanelOccupantOf } from "./side-panel";
-import type { SidePanelState } from "./side-panel-provider";
-import { useSidePanel } from "./side-panel-provider";
+import { besideOccupantOf } from "./beside";
+import type { BesideState } from "./beside-provider";
+import { useBeside } from "./beside-provider";
 
-const SidePanelToggleButton = ({
-  sidePanel: { isDesktop, open: docked, openMobile, toggle },
+const BesideToggleButton = ({
+  beside: { isDesktop, open: docked, openMobile, toggle },
 }: {
-  sidePanel: SidePanelState;
+  beside: BesideState;
 }) => {
   const workspace = useWorkspaceSlug();
   const open = isDesktop ? docked : openMobile;
   const hydrated = useIsHydrated();
-  const hint = useHotkeyLabel(SHORTCUTS.sidePanel.defaultHotkey);
+  const hint = useHotkeyLabel(SHORTCUTS.beside.defaultHotkey);
 
   const layout = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }))
     .data?.layout;
 
-  const occupant = hydrated && layout ? sidePanelOccupantOf(layout) : undefined;
+  const occupant = hydrated && layout ? besideOccupantOf(layout) : undefined;
 
   if (occupant === null) {
     return null;
@@ -62,11 +62,11 @@ const SidePanelToggleButton = ({
 };
 
 /**
- * The title bar's side-panel button (the top bar's on a phone): opens and closes the panel (also the `sidePanel` shortcut,
+ * The title bar's beside button (the top bar's on a phone): opens and closes the panel (also the `beside` shortcut,
  * ⌘J or Ctrl+J). Nothing outside a workspace's shell, which alone has the panel.
  */
-export const SidePanelToggle = () => {
-  const sidePanel = useSidePanel();
+export const BesideToggle = () => {
+  const beside = useBeside();
 
-  return sidePanel ? <SidePanelToggleButton sidePanel={sidePanel} /> : null;
+  return beside ? <BesideToggleButton beside={beside} /> : null;
 };

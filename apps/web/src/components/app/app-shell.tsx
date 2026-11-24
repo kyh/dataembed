@@ -9,7 +9,7 @@ import { MenuIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
-import { SidePanelToggle } from "@/components/side-panel/side-panel-toggle";
+import { BesideToggle } from "@/components/beside/beside-toggle";
 import { SHORTCUTS } from "@/lib/shortcuts";
 
 import {
@@ -82,13 +82,13 @@ const TitleBar = ({ workspace }: { workspace: ReactNode }) => (
     <div className="flex min-w-0 flex-1 justify-center">
       <SearchField />
     </div>
-    <SidePanelToggle />
+    <BesideToggle />
   </div>
 );
 
 interface AppShellProps {
   children: ReactNode;
-  sidePanel: ReactNode;
+  beside: ReactNode;
   sidebar: SidebarSlots;
 }
 
@@ -96,7 +96,7 @@ interface AppShellProps {
  * The window: a title bar across the frame, the sidebar joined to the page's card, and the side
  * panel as a card of its own. Below `md` the frame goes: a top bar, the sidebar in a sheet.
  */
-export const AppShell = ({ children, sidePanel, sidebar }: AppShellProps) => {
+export const AppShell = ({ children, beside, sidebar }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const name = useWorkspaceName();
   const closeMenu = () => setMenuOpen(false);
@@ -121,11 +121,11 @@ export const AppShell = ({ children, sidePanel, sidebar }: AppShellProps) => {
               </Button>
               <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
               <SearchIconButton />
-              <SidePanelToggle />
+              <BesideToggle />
             </div>
             <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
           </div>
-          {sidePanel}
+          {beside}
         </div>
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetContent side="left" className="w-72 gap-0 p-0" showCloseButton={false}>

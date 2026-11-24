@@ -23,8 +23,8 @@ import {
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import { resolveLayout, UNPLACED_ORDER } from "@repo/contract/layout/resolve-layout";
 import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
-import type { LayoutSurface } from "@repo/contract/plugin/slots";
-import { slotsOf } from "@repo/contract/plugin/slots";
+import type { LayoutSurface } from "@repo/contract/plugin/places";
+import { placesOf } from "@repo/contract/plugin/places";
 import type { WhenFacts } from "@repo/contract/plugin/when";
 import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
@@ -92,10 +92,10 @@ const pageOf = async (workspace: WorkspaceContext, input: LayoutTarget) => {
   return { object: row, surface: page.surface };
 };
 
-const defaultOf = (declaration: Pick<PanelDeclaration, "default" | "slot">) => ({
+const defaultOf = (declaration: Pick<PanelDeclaration, "default" | "place">) => ({
   order: declaration.default?.order ?? UNPLACED_ORDER,
   placed: declaration.default !== undefined,
-  slot: declaration.slot,
+  place: declaration.place,
 });
 
 interface ContributionReads {
@@ -104,13 +104,13 @@ interface ContributionReads {
 }
 
 const bundledContributionsOf = (
-  slots: ReadonlySet<string>,
+  places: ReadonlySet<string>,
   facts: WhenFacts,
   registry: PluginRegistry,
   availability: PluginAvailability,
 ) =>
   [...registry.panels.values()].flatMap((panel) =>
-    slots.has(panel.declaration.slot)
+    places.has(panel.declaration.place)
       ? [
           {
             default: defaultOf(panel.declaration),
@@ -136,14 +136,14 @@ const bundledContributionsOf = (
   );
 
 const workspaceContributionsOf = (
-  slots: ReadonlySet<string>,
+  places: ReadonlySet<string>,
   facts: WhenFacts,
   registry: PluginRegistry,
   plugins: readonly ResolvedWorkspacePlugin[],
 ) =>
   plugins.flatMap((plugin, index) =>
     plugin.manifest.panels
-      .filter((panel) => slots.has(panel.slot))
+      .filter((panel) => places.has(panel.place))
       .map(
         (panel) =>
           ({
@@ -169,12 +169,12 @@ const contributionsOf = (
   registry: PluginRegistry,
   { availability, plugins }: ContributionReads,
 ) => {
-  const slots: ReadonlySet<string> = new Set(slotsOf(target.surface));
+  const places: ReadonlySet<string> = new Set(placesOf(target.surface));
   const facts = whenFactsOf(target.object, target.fields);
 
   return [
-    ...bundledContributionsOf(slots, facts, registry, availability),
-    ...workspaceContributionsOf(slots, facts, registry, plugins),
+    ...bundledContributionsOf(places, facts, registry, availability),
+    ...workspaceContributionsOf(places, facts, registry, plugins),
   ];
 };
 
@@ -221,7 +221,7 @@ const toLayout = (
             slug: target.object.slug,
           },
     offered: resolved.offered,
-    slots: resolved.slots,
+    places: resolved.places,
     surface: target.surface,
   };
 };

@@ -5,7 +5,7 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { objectHref, recordHref } from "@repo/contract/workspace/workspace-paths";
 import { NO_PAGE } from "@repo/plugin-sdk/app";
-import type { RecordSlotContext } from "@repo/plugin-sdk/contributions/panels";
+import type { RecordPlaceContext } from "@repo/plugin-sdk/contributions/panels";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { Skeleton } from "@repo/ui/components/skeleton";
@@ -26,7 +26,7 @@ import {
   LayoutEditorToolbar,
   useLayoutEditor,
 } from "@/components/layout/layout-editor";
-import { LayoutSlot, shownSectionIds } from "@/components/layout/layout-slot";
+import { LayoutPlace, shownSectionIds } from "@/components/layout/layout-place";
 import { panelOptionsParser } from "@/components/layout/panel-options";
 import { orpc } from "@/orpc/client";
 
@@ -111,7 +111,7 @@ const RecordContent = ({ fields, object, recordId, slug, variant }: RecordConten
   const { record: row } = record.data;
   const title = recordTitle(object, fields, row.values, formatFieldValue);
 
-  const context: RecordSlotContext = {
+  const context: RecordPlaceContext = {
     fields,
     object,
     record: row,
@@ -168,10 +168,10 @@ const RecordContent = ({ fields, object, recordId, slug, variant }: RecordConten
             <RecordTitleCard object={object} title={title} />
           </div>
           <aside className="min-w-0 border-y px-2 py-3 [grid-area:side] @[900px]:overflow-y-auto @[900px]:border-y-0 @[900px]:border-l @[900px]:px-3 @[900px]:py-4">
-            <LayoutSlot slot="record.sidebar" context={context} />
+            <LayoutPlace place="record.side" context={context} />
           </aside>
           <div className="flex min-w-0 flex-col px-4 pt-4 pb-10 md:px-8 [grid-area:main] @[900px]:overflow-y-auto">
-            <LayoutSlot slot="record.tabs" context={context} />
+            <LayoutPlace place="record.tabs" context={context} />
           </div>
         </div>
       </div>

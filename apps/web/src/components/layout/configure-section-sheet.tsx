@@ -2,9 +2,9 @@
 
 import type { Field } from "@repo/contract/field/field-schema";
 import type { ResolvedSection } from "@repo/contract/layout/layout-schema";
-import type { AdditiveSlotId } from "@repo/contract/plugin/slots";
+import type { AdditivePlaceId } from "@repo/contract/plugin/places";
 import type { JsonObject } from "@repo/contract/value/value-schema";
-import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";
+import type { PlaceContexts } from "@repo/plugin-sdk/contributions/panels";
 import { Button } from "@repo/ui/components/button";
 import {
   Sheet,
@@ -31,14 +31,14 @@ const mergedOptions = (current: JsonObject, changes: JsonObject) =>
  * field offers the record's fields). Apply saves a `configure` op to the viewer's own layer;
  * the page shows it at once.
  */
-export const ConfigureSectionSheet = <S extends AdditiveSlotId>({
+export const ConfigureSectionSheet = <S extends AdditivePlaceId>({
   fields,
   context,
   onClose,
   section,
 }: {
   fields: readonly Field[];
-  context: SlotContexts[S];
+  context: PlaceContexts[S];
   onClose: () => void;
   section: ResolvedSection;
 }) => {

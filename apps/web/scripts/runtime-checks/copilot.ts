@@ -90,7 +90,7 @@ export const ai: Check = {
     const { slug } = await ownWorkspace(run, "Copilot");
     const plugins = settingsHref(slug, "plugins");
     const { page } = await open(run, run.owner, plugins);
-    const dock = page.locator("[data-side-panel]");
+    const dock = page.locator("[data-beside]");
     const toggle = page.getByRole("button", { name: /^(?:Open|Close) Copilot/u });
 
     await toggle.click();
@@ -98,7 +98,7 @@ export const ai: Check = {
     await eventually(async () => {
       const answer = await page.request.get(page.url());
       const html = await answer.text();
-      assert.ok(html.includes("data-side-panel"), "the server renders the copilot docked");
+      assert.ok(html.includes("data-beside"), "the server renders the copilot docked");
     });
 
     if (mockModelOn(run)) {

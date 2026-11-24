@@ -9,7 +9,7 @@ import { approvalRefInput, approveInput } from "@repo/contract/approval/approval
 import type { Field } from "@repo/contract/field/field-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { SlotId } from "@repo/contract/plugin/slots";
+import type { PlaceId } from "@repo/contract/plugin/places";
 import { mayCall } from "@repo/contract/procedure-access";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { mergeReferenceLabels, referenceLabelOf } from "@repo/contract/record/record-schema";
@@ -58,7 +58,7 @@ type ViewTypeBindings<M> = [LocalIdsOf<M, "viewTypes">] extends [never]
       };
     };
 
-type PanelBindingOf<D> = D extends { slot: infer S extends SlotId }
+type PanelBindingOf<D> = D extends { place: infer S extends PlaceId }
   ? PanelAppBinding<S, OptionsOf<D>>
   : never;
 
@@ -108,7 +108,7 @@ export const definePluginApp = <const M extends PluginManifest>(
   manifest: M,
   bindings: AppBindings<M>,
 ) => ({
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- the host renders a panel only in its own slot, with options its own schema parsed, and a view type with options its schema parsed: exactly the props each binding was typed with
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- the host renders a panel only in its own place, with options its own schema parsed, and a view type with options its schema parsed: exactly the props each binding was typed with
   bindings: bindings as PluginAppDefinition["bindings"],
   manifest,
 });

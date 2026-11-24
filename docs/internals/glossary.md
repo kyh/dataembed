@@ -61,7 +61,7 @@ outside one.
 _Avoid_: assistant, bot
 
 **Copilot**:
-The side panel where a person talks to dataembed's agent.
+The panel beside every page where a person talks to dataembed's agent.
 _Avoid_: chat, assistant
 
 **Thread**:
@@ -104,19 +104,19 @@ A sparse set of changes over a view's, a page layout's or a workspace plugin's d
 or one person's Just me. Defaults, then Everyone, then Just me.
 _Avoid_: override, fork, preference
 
-**Slot**:
+**Place**:
 A named place in a page layout that sections fill (`record.tabs`), from a closed catalog. An
-additive slot shows every shown section, an exclusive one only its first.
+additive place shows every shown section, an exclusive one only its first.
 _Avoid_: region, zone, aside
 
 **Section**:
-A panel as a page layout places it: shown or hidden, in a slot, in order, with options. People
+A panel as a page layout places it: shown or hidden, in a place, in order, with options. People
 move, hide and configure sections.
 _Avoid_: widget, block, card
 
-**Side panel**:
-The shell's exclusive slot, docked on the right of every page; the copilot fills it.
-_Avoid_: aside, drawer, sidebar (the shell's left column)
+**Beside**:
+The shell's exclusive place, a column docked on the right of every page; the copilot fills it.
+_Avoid_: side panel, aside, drawer, sidebar (the shell's left column)
 
 **Record sheet**:
 A record's page in a sheet over the current page, opened by a plain click on a link to it. Back or
@@ -142,7 +142,7 @@ What a plugin's manifest adds, by kind: view types, panels, data source types an
 _Avoid_: extension, feature
 
 **Panel**:
-A contribution to a slot: a title, an icon, where it goes by default, and what it draws. A workspace
+A contribution to a place: a title, an icon, where it goes by default, and what it draws. A workspace
 plugin's panel draws a spec or a frame.
 _Avoid_: widget, section (for the declaration)
 

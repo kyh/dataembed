@@ -15,10 +15,10 @@ import { ACTIVITY, doc, FIELDS, NOTES, RELATED } from "./layout.fixture";
 const ARRANGED = doc({
   items: {
     [FIELDS]: { options: { fields: ["name"] } },
-    [NOTES]: { hidden: false, slot: "record.tabs" },
+    [NOTES]: { hidden: false, place: "record.tabs" },
     [RELATED]: { hidden: true },
   },
-  order: { "record.sidebar": [RELATED, FIELDS], "record.tabs": [NOTES, ACTIVITY] },
+  order: { "record.side": [RELATED, FIELDS], "record.tabs": [NOTES, ACTIVITY] },
 });
 
 describe("layout layer values", () => {
@@ -30,10 +30,10 @@ describe("layout layer values", () => {
   test("an item is a section path, a pinned order an order path", () => {
     assert.deepEqual(
       layoutValuesOf(
-        doc({ items: { [RELATED]: { hidden: true } }, order: { "record.sidebar": [FIELDS] } }),
+        doc({ items: { [RELATED]: { hidden: true } }, order: { "record.side": [FIELDS] } }),
       ),
       {
-        [orderPath("record.sidebar")]: [FIELDS],
+        [orderPath("record.side")]: [FIELDS],
         [sectionPath(RELATED)]: { hidden: true },
       },
     );
@@ -42,7 +42,7 @@ describe("layout layer values", () => {
   test("paths whose key or value no longer parse are left out", () => {
     assert.deepEqual(
       layoutDocOf({
-        [orderPath("record.sidebar")]: "fields",
+        [orderPath("record.side")]: "fields",
         [sectionPath("fields")]: { hidden: true },
         [sectionPath(FIELDS)]: { hidden: "yes" },
         [sectionPath(RELATED)]: { hidden: true },
@@ -59,7 +59,7 @@ describe("promotablePaths", () => {
 
   test("a section's item, and every pinned order that names it", () => {
     assert.deepEqual(promotablePaths(me, [FIELDS]), [
-      orderPath("record.sidebar"),
+      orderPath("record.side"),
       sectionPath(FIELDS),
     ]);
     assert.deepEqual(promotablePaths(me, [ACTIVITY]), [orderPath("record.tabs")]);
@@ -72,7 +72,7 @@ describe("promotablePaths", () => {
       layoutDocOf(valuesOf(promoted.everyone)),
       doc({
         items: { [RELATED]: { hidden: true } },
-        order: { "record.sidebar": [RELATED, FIELDS] },
+        order: { "record.side": [RELATED, FIELDS] },
       }),
     );
     assert.deepEqual(Object.keys(promoted.me).toSorted(), [

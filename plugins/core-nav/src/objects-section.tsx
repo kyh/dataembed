@@ -9,7 +9,7 @@ import type { ObjectsOptions } from "./manifest";
 import { SectionLabel } from "./section-label";
 import { visibleObjects } from "./visible-objects";
 
-export const ObjectsSection = ({ options }: PanelProps<"shell.sidebar", ObjectsOptions>) => {
+export const ObjectsSection = ({ options }: PanelProps<"sidebar", ObjectsOptions>) => {
   const { slug } = useHost();
   const objects = useObjects();
 

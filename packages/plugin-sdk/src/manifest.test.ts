@@ -37,7 +37,7 @@ describe("definePluginManifest", () => {
         definePluginManifest({
           ...base,
           contributes: {
-            panels: [{ icon: "table", id: "tab", slot: "record.tabs", title: "Tab", when }],
+            panels: [{ icon: "table", id: "tab", place: "record.tabs", title: "Tab", when }],
           },
           id: "test",
         }),
@@ -50,7 +50,7 @@ describe("definePluginManifest", () => {
   });
 
   test("a local id declared twice within a kind is duplicate_id; across kinds it isn't", () => {
-    const panel = { icon: "table", id: "board", slot: "home.main", title: "Board" } as const;
+    const panel = { icon: "table", id: "board", place: "home", title: "Board" } as const;
     throwsCode("duplicate_id", () =>
       definePluginManifest({ ...base, contributes: { panels: [panel, panel] }, id: "test" }),
     );
@@ -81,7 +81,7 @@ describe("definePluginManifest", () => {
     const manifest = definePluginManifest({
       ...base,
       contributes: {
-        panels: [{ icon: "table", id: "panel", options, slot: "home.main", title: "Panel" }],
+        panels: [{ icon: "table", id: "panel", options, place: "home", title: "Panel" }],
       },
       id: "test",
       settings,

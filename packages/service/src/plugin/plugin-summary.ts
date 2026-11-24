@@ -48,7 +48,7 @@ const contributionsOf = (plugin: LoadedPlugin, registry: PluginRegistry) => {
           id,
           kind: "panels",
           options: optionsSchema,
-          slot: declaration.slot,
+          place: declaration.place,
           title: declaration.title,
         }) satisfies PluginContributionSummary,
     ),

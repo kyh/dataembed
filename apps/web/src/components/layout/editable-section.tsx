@@ -6,8 +6,8 @@ import type {
   LayoutOp,
   ResolvedSection,
 } from "@repo/contract/layout/layout-schema";
-import type { AdditiveSlotId } from "@repo/contract/plugin/slots";
-import { isAdditiveSlot, SLOTS, slotsOf } from "@repo/contract/plugin/slots";
+import type { AdditivePlaceId } from "@repo/contract/plugin/places";
+import { isAdditivePlace, PLACES, placesOf } from "@repo/contract/plugin/places";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { HostPanelOptionsFormProps } from "@repo/plugin-sdk/contributions/panels";
 import { Badge } from "@repo/ui/components/badge";
@@ -59,7 +59,7 @@ interface EditableSectionProps {
   onConfigure: () => void;
   section: ResolvedSection;
   siblings: readonly ResolvedSection[];
-  slot: AdditiveSlotId;
+  place: AdditivePlaceId;
 }
 
 type OptionsEditor =
@@ -97,7 +97,7 @@ export const EditableSection = ({
   onConfigure,
   section,
   siblings,
-  slot,
+  place,
 }: EditableSectionProps) => {
   const { dispatch, layout, moveFocus, resetForEveryone, saveForEveryone } =
     useLayoutEditorContext();
@@ -108,14 +108,14 @@ export const EditableSection = ({
     moveFocus.mounted(section.id, menu.current);
   }, [moveFocus, section.id]);
   const op = (next: LayoutOp) => dispatch({ op: next, type: "op" });
-  const tabs = slot === "record.tabs";
+  const tabs = place === "record.tabs";
   const previous = siblings[index - 1];
   const next = siblings[index + 1];
   const contribution = layout.contributions.find((candidate) => candidate.id === section.id);
 
-  const destinations = slotsOf(layout.surface)
-    .filter(isAdditiveSlot)
-    .filter((other) => other !== slot);
+  const destinations = placesOf(layout.surface)
+    .filter(isAdditivePlace)
+    .filter((other) => other !== place);
 
   const configurable = optionsEditorOf(contribution) !== null;
   const hidden = section.hiddenBy !== null;
@@ -171,10 +171,10 @@ export const EditableSection = ({
                 key={destination}
                 onClick={() => {
                   moveFocus.follow(section.id);
-                  op({ id: section.id, op: "move", slot: destination });
+                  op({ id: section.id, op: "move", place: destination });
                 }}
               >
-                Move to {SLOTS[destination].title}
+                Move to {PLACES[destination].title}
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
@@ -204,7 +204,7 @@ export const EditableSection = ({
         </DropdownMenu>
       </div>
       {children === undefined ? null : (
-        <div inert className="pointer-events-none select-none" aria-label={SLOTS[slot].title}>
+        <div inert className="pointer-events-none select-none" aria-label={PLACES[place].title}>
           {children}
         </div>
       )}

@@ -1,7 +1,7 @@
 import type { Audience, LayerSource } from "../layer/layer-schema";
 import { AUDIENCES } from "../layer/layer-schema";
-import type { LayoutSurface, SlotId } from "../plugin/slots";
-import { isAdditiveSlot, SLOTS, slotsOf } from "../plugin/slots";
+import type { LayoutSurface, PlaceId } from "../plugin/places";
+import { isAdditivePlace, PLACES, placesOf } from "../plugin/places";
 import type { JsonObject } from "../value/value-schema";
 import type {
   LayoutContributionSummary,
@@ -31,12 +31,12 @@ interface Placement {
   optionsFrom: LayerSource;
   placed: boolean;
   setBy: LayerSource;
-  slot: SlotId;
+  place: PlaceId;
 }
 
 export interface Arrangement {
   diagnostics: LayoutDiagnostic[];
-  order: ReadonlyMap<SlotId, readonly string[]>;
+  order: ReadonlyMap<PlaceId, readonly string[]>;
   sections: ReadonlyMap<string, Readonly<Placement>>;
 }
 
@@ -45,7 +45,7 @@ export const UNPLACED_ORDER = 100;
 export const SURFACE_NAMES: Record<LayoutSurface, string> = {
   home: "the home page",
   record: "the record page",
-  shell: "the sidebar and side panel",
+  shell: "the sidebar and the column beside the page",
 };
 
 const layersThrough = (through: Audience | undefined) =>
@@ -67,23 +67,25 @@ const stateMessage = (contribution: LayoutContributionSummary) =>
     ? `${contribution.title} is from ${contribution.plugin.name}, which is off: it shows again once the plugin is on.`
     : `${contribution.title} doesn't apply here: this object has no field it shows.`;
 
-export const moveRefusal = (section: LayoutContributionSummary, to: SlotId, on: LayoutSurface) => {
-  if (SLOTS[to].surface !== on) {
-    return `${SLOTS[to].title} isn't part of ${SURFACE_NAMES[on]}.`;
+export const moveRefusal = (section: LayoutContributionSummary, to: PlaceId, on: LayoutSurface) => {
+  if (PLACES[to].surface !== on) {
+    return `${PLACES[to].title} isn't part of ${SURFACE_NAMES[on]}.`;
   }
 
-  if (!isAdditiveSlot(section.default.slot)) {
-    return `${section.title} is the ${SLOTS[section.default.slot].title.toLowerCase()}, which holds one section: hide or show it instead.`;
+  if (!isAdditivePlace(section.default.place)) {
+    return `${section.title} is the ${PLACES[section.default.place].title.toLowerCase()}, which holds one section: hide or show it instead.`;
   }
 
-  return isAdditiveSlot(to) ? null : `${SLOTS[to].title} holds one section: nothing moves into it.`;
+  return isAdditivePlace(to)
+    ? null
+    : `${PLACES[to].title} holds one section: nothing moves into it.`;
 };
 
 const arranger = (input: ResolveLayoutInput) => {
   const { contributions, parseOptions, surface } = input;
-  const slots = slotsOf(surface);
+  const places = placesOf(surface);
   const sections = new Map<string, Placement>();
-  const order = new Map<SlotId, string[]>(slots.map((slot) => [slot, []]));
+  const order = new Map<PlaceId, string[]>(places.map((place) => [place, []]));
 
   for (const contribution of contributions.toSorted(byDefaultPlace)) {
     const parsed = parseOptions(contribution.id);
@@ -94,9 +96,9 @@ const arranger = (input: ResolveLayoutInput) => {
       optionsFrom: "default",
       placed: contribution.default.placed,
       setBy: "default",
-      slot: contribution.default.slot,
+      place: contribution.default.place,
     });
-    order.get(contribution.default.slot)?.push(contribution.id);
+    order.get(contribution.default.place)?.push(contribution.id);
   }
 
   const diagnostics: LayoutDiagnostic[] = [];
@@ -134,25 +136,30 @@ const arranger = (input: ResolveLayoutInput) => {
     return placement;
   };
 
-  const applySlot = (layer: Audience, placement: Placement, slot: SlotId) => {
-    if (slot === placement.slot) {
+  const applyPlace = (layer: Audience, placement: Placement, place: PlaceId) => {
+    if (place === placement.place) {
       return;
     }
 
     const { id, title } = placement.contribution;
 
-    if (moveRefusal(placement.contribution, slot, surface) !== null) {
-      report(layer, "WRONG_SLOT", id, `${title} can't be in ${SLOTS[slot].title} here (ignored).`);
+    if (moveRefusal(placement.contribution, place, surface) !== null) {
+      report(
+        layer,
+        "WRONG_PLACE",
+        id,
+        `${title} can't be in ${PLACES[place].title} here (ignored).`,
+      );
 
       return;
     }
 
     order.set(
-      placement.slot,
-      (order.get(placement.slot) ?? []).filter((other) => other !== id),
+      placement.place,
+      (order.get(placement.place) ?? []).filter((other) => other !== id),
     );
-    order.get(slot)?.push(id);
-    placement.slot = slot;
+    order.get(place)?.push(id);
+    placement.place = place;
   };
 
   const applyOptions = (layer: Audience, placement: Placement, options: JsonObject) => {
@@ -181,8 +188,8 @@ const arranger = (input: ResolveLayoutInput) => {
 
     placement.setBy = layer;
 
-    if (item.slot !== undefined) {
-      applySlot(layer, placement, item.slot);
+    if (item.place !== undefined) {
+      applyPlace(layer, placement, item.place);
     }
 
     if (item.hidden !== undefined) {
@@ -195,8 +202,8 @@ const arranger = (input: ResolveLayoutInput) => {
     }
   };
 
-  const applyOrder = (layer: Audience, slot: SlotId, pinned: readonly string[]) => {
-    const current = order.get(slot) ?? [];
+  const applyOrder = (layer: Audience, place: PlaceId, pinned: readonly string[]) => {
+    const current = order.get(place) ?? [];
 
     const first = [...new Set(pinned)].filter(
       (id) => referenced(layer, id) !== null && current.includes(id),
@@ -210,7 +217,7 @@ const arranger = (input: ResolveLayoutInput) => {
       }
     }
 
-    order.set(slot, [...first, ...current.filter((id) => !first.includes(id))]);
+    order.set(place, [...first, ...current.filter((id) => !first.includes(id))]);
   };
 
   const applyLayer = (layer: Audience, doc: LayoutDoc) => {
@@ -218,11 +225,11 @@ const arranger = (input: ResolveLayoutInput) => {
       applyItem(layer, id, item);
     }
 
-    for (const slot of slots) {
-      const pinned = doc.order[slot];
+    for (const place of places) {
+      const pinned = doc.order[place];
 
       if (pinned !== undefined) {
-        applyOrder(layer, slot, pinned);
+        applyOrder(layer, place, pinned);
       }
     }
   };
@@ -243,8 +250,8 @@ export const arrangeSections = (input: ResolveLayoutInput) => {
 const isShown = (placement: Readonly<Placement>) =>
   placement.placed && placement.hiddenBy === null && placement.contribution.state === "available";
 
-export const placementsIn = (arrangement: Arrangement, slot: SlotId) =>
-  (arrangement.order.get(slot) ?? []).flatMap((id) => {
+export const placementsIn = (arrangement: Arrangement, place: PlaceId) =>
+  (arrangement.order.get(place) ?? []).flatMap((id) => {
     const placement = arrangement.sections.get(id);
 
     return placement ? [placement] : [];
@@ -265,24 +272,24 @@ const toResolvedSection = (placement: Readonly<Placement>) => ({
 
 export const resolveLayout = (input: ResolveLayoutInput) => {
   const arrangement = arrangeSections(input);
-  const slotIds = slotsOf(input.surface);
+  const placeIds = placesOf(input.surface);
 
   return {
     diagnostics: arrangement.diagnostics,
-    offered: slotIds.flatMap((slot) =>
-      placementsIn(arrangement, slot)
+    offered: placeIds.flatMap((place) =>
+      placementsIn(arrangement, place)
         .filter(
           (placement) => !placement.placed && placement.contribution.state !== "not_applicable",
         )
         .map((placement) => placement.contribution.id),
     ),
-    slots: slotIds.map((slot) => {
-      const placed = placementsIn(arrangement, slot).filter((placement) => placement.placed);
+    places: placeIds.map((place) => {
+      const placed = placementsIn(arrangement, place).filter((placement) => placement.placed);
 
       return {
-        occupant: isAdditiveSlot(slot) ? null : (placed.find(isShown)?.contribution.id ?? null),
+        occupant: isAdditivePlace(place) ? null : (placed.find(isShown)?.contribution.id ?? null),
         sections: placed.map(toResolvedSection),
-        slot,
+        place,
       };
     }),
   };

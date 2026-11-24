@@ -102,7 +102,7 @@ describe("plugin load errors", () => {
   });
 
   test("bad_options_schema: panel options that don't parse {}; a nested or defaulted reference", () => {
-    const panel = { icon: "box", id: "panel", slot: "home.main", title: "Panel" } as const;
+    const panel = { icon: "box", id: "panel", place: "home", title: "Panel" } as const;
     refuses("bad_options_schema", () =>
       registryWith([
         {
@@ -208,7 +208,7 @@ describe("plugin load errors", () => {
   });
 
   test("unknown_field_type: a `when` or a reference naming no registered type", () => {
-    const tab = { icon: "box", id: "tab", slot: "record.tabs", title: "Tab" } as const;
+    const tab = { icon: "box", id: "tab", place: "record.tabs", title: "Tab" } as const;
     refuses("unknown_field_type", () =>
       registryWith([
         {

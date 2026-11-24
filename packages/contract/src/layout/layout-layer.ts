@@ -1,14 +1,14 @@
 import type { LayerEntries, LayerValues } from "../layer/layer-schema";
 import { keyedPath, keyOf } from "../layer/layers";
-import type { SlotId } from "../plugin/slots";
-import { slotIdSchema } from "../plugin/slots";
+import type { PlaceId } from "../plugin/places";
+import { placeIdSchema } from "../plugin/places";
 import type { JsonValue } from "../value/value-schema";
 import { isText } from "../value/value-schema";
 import type { LayoutDoc } from "./layout-schema";
 import { compactItem, layoutDocSchema } from "./layout-schema";
 
 export const sectionPath = (sectionId: string) => keyedPath("section", sectionId);
-export const orderPath = (slot: SlotId) => keyedPath("order", slot);
+export const orderPath = (place: PlaceId) => keyedPath("order", place);
 
 const { items: itemsSchema, order: orderSchema } = layoutDocSchema.shape;
 
@@ -18,11 +18,11 @@ export const layoutValuesOf = (doc: LayoutDoc) => {
     compactItem(item),
   ]);
 
-  for (const slot of slotIdSchema.options) {
-    const pinned = doc.order[slot];
+  for (const place of placeIdSchema.options) {
+    const pinned = doc.order[place];
 
     if (pinned !== undefined) {
-      values.push([orderPath(slot), pinned]);
+      values.push([orderPath(place), pinned]);
     }
   }
 
@@ -35,7 +35,7 @@ export const layoutDocOf = (values: Readonly<LayerValues>) => {
 
   for (const [path, value] of Object.entries(values)) {
     const section = keyOf(path, "section");
-    const slot = keyOf(path, "order");
+    const place = keyOf(path, "order");
 
     if (section !== null) {
       const id = itemsSchema.keyType.safeParse(section);
@@ -44,8 +44,8 @@ export const layoutDocOf = (values: Readonly<LayerValues>) => {
       if (id.success && item.success) {
         doc.items[id.data] = item.data;
       }
-    } else if (slot !== null) {
-      const id = slotIdSchema.safeParse(slot);
+    } else if (place !== null) {
+      const id = placeIdSchema.safeParse(place);
       const pinned = orderSchema.valueType.safeParse(value);
 
       if (id.success && pinned.success) {

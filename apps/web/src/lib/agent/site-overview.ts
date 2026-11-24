@@ -7,7 +7,7 @@ import type { ProseListItem } from "./markdown";
 
 /** `/llms.txt`, the Markdown home page and the JSON-LD graph all read this, so none drift. */
 
-export const siteSummary = `${siteConfig.name} is an AI-native CRM that is a view on your Postgres: every table is browsable, editable and queryable in place, one agent can do anything a person can (the side-panel copilot, AI fill, web-search imports, building plugins), and views, layouts and plugins are config that people, or the agent when asked, change for themselves or for everyone. External agents get the same tools over MCP.`;
+export const siteSummary = `${siteConfig.name} is an AI-native CRM that is a view on your Postgres: every table is browsable, editable and queryable in place, one agent can do anything a person can (the beside copilot, AI fill, web-search imports, building plugins), and views, layouts and plugins are config that people, or the agent when asked, change for themselves or for everyone. External agents get the same tools over MCP.`;
 
 export const siteIntroParagraphs: string[] = [
   `Connect a PostgreSQL database over verified TLS and every table is an object at once: rows are read and written in place, never copied, read-write by default, and schema changes (adding a column, creating a table) need their own grant. ${siteConfig.name}'s own database keeps only config (views, layouts, plugins, settings) and an activity log of the writes made through it, whose before and after values, kept for 90 days, power one-click undo.`,

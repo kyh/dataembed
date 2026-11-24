@@ -9,7 +9,7 @@ import type {
   SaveLayoutForEveryoneInput,
   UpdateLayoutInput,
 } from "@repo/contract/layout/layout-schema";
-import { LAYOUT_SURFACES } from "@repo/contract/plugin/slots";
+import { LAYOUT_SURFACES } from "@repo/contract/plugin/places";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -48,25 +48,25 @@ const pages = definePluginManifest({
         icon: "list",
         id: "fields",
         options: z.object({ fields: z.array(fieldRef()).default([]) }),
-        slot: "record.sidebar",
+        place: "record.side",
         title: "Fields",
       },
       {
         default: { order: 20 },
         icon: "link",
         id: "related",
-        slot: "record.sidebar",
+        place: "record.side",
         title: "Related",
       },
       {
         default: { order: 10 },
         icon: "activity",
         id: "activity",
-        slot: "record.tabs",
+        place: "record.tabs",
         title: "Activity",
       },
-      { default: { order: 10 }, icon: "house", id: "home", slot: "shell.sidebar", title: "Home" },
-      { default: { order: 10 }, icon: "list", id: "objects", slot: "home.main", title: "Objects" },
+      { default: { order: 10 }, icon: "house", id: "home", place: "sidebar", title: "Home" },
+      { default: { order: 10 }, icon: "list", id: "objects", place: "home", title: "Objects" },
     ],
   },
   description: "Test sections.",
@@ -84,13 +84,13 @@ const extras = definePluginManifest({
         default: { order: 30 },
         icon: "star",
         id: "summary",
-        slot: "record.sidebar",
+        place: "record.side",
         title: "Summary",
       },
       {
         icon: "chart-line",
         id: "revenue",
-        slot: "record.tabs",
+        place: "record.tabs",
         title: "Revenue",
         when: { fieldTypes: ["currency"] },
       },
@@ -116,15 +116,15 @@ const ACTIVITY = "test-pages/activity";
 const SUMMARY = "test-extras/summary";
 const REVENUE = "test-extras/revenue";
 
-const sectionsIn = (resolved: Layout, slot: string) =>
-  resolved.slots.find((candidate) => candidate.slot === slot)?.sections ?? [];
+const sectionsIn = (resolved: Layout, place: string) =>
+  resolved.places.find((candidate) => candidate.place === place)?.sections ?? [];
 
-const idsIn = (resolved: Layout, slot: string) =>
-  sectionsIn(resolved, slot).map((section) => section.id);
+const idsIn = (resolved: Layout, place: string) =>
+  sectionsIn(resolved, place).map((section) => section.id);
 
 const sectionOf = (resolved: Layout, id: string) => {
-  const found = resolved.slots
-    .flatMap((slot) => slot.sections)
+  const found = resolved.places
+    .flatMap((place) => place.sections)
     .find((section) => section.id === id);
 
   assert.ok(found, id);
@@ -181,7 +181,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     }
 
     const companies = await read(fixture.workspace);
-    assert.deepEqual(idsIn(companies, "record.sidebar"), [FIELDS, RELATED, SUMMARY]);
+    assert.deepEqual(idsIn(companies, "record.side"), [FIELDS, RELATED, SUMMARY]);
     assert.deepEqual(idsIn(companies, "record.tabs"), [ACTIVITY]);
     assert.deepEqual(companies.offered, [REVENUE]);
     const people = await read(fixture.workspace, "people");
@@ -204,18 +204,18 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
           default: { order: 15 },
           icon: "chart-line",
           id: "glance",
-          slot: "record.sidebar",
+          place: "record.side",
           title: "Glance",
           when: { objects: ["companies"] },
         },
-        { body: heading("Later"), icon: "star", id: "later", slot: "record.tabs", title: "Later" },
+        { body: heading("Later"), icon: "star", id: "later", place: "record.tabs", title: "Later" },
       ],
     };
 
     await createWorkspacePlugin(member, { manifest });
     const GLANCE = "ws-glance/glance";
     const mine = await read(member);
-    assert.deepEqual(idsIn(mine, "record.sidebar"), [FIELDS, GLANCE, RELATED, SUMMARY]);
+    assert.deepEqual(idsIn(mine, "record.side"), [FIELDS, GLANCE, RELATED, SUMMARY]);
     const glance = mine.contributions.find((contribution) => contribution.id === GLANCE);
     assert.ok(glance);
     assert.deepEqual(glance.plugin, {
@@ -229,7 +229,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     const onPeople = sectionOf(await read(member, "people"), GLANCE);
     assert.equal(onPeople.state, "not_applicable");
     assert.equal(onPeople.shown, false);
-    assert.deepEqual(idsIn(await read(fixture.workspace), "record.sidebar"), [
+    assert.deepEqual(idsIn(await read(fixture.workspace), "record.side"), [
       FIELDS,
       RELATED,
       SUMMARY,
@@ -252,7 +252,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
 
     await update(member, { ...record("companies"), ops: [{ op: "reset" }] });
     await resetWorkspacePlugin(member, { pluginId: "ws-glance" });
-    assert.equal(idsIn(await read(member), "record.sidebar").includes(GLANCE), false);
+    assert.equal(idsIn(await read(member), "record.side").includes(GLANCE), false);
   });
 
   test("a record layout is the same read by slug or id, and names its object's slug", async () => {
@@ -368,7 +368,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       ops: [{ id: SUMMARY, op: "reset" }],
     });
 
-    assert.deepEqual(idsIn(one.layout, "record.sidebar"), [FIELDS, RELATED, SUMMARY]);
+    assert.deepEqual(idsIn(one.layout, "record.side"), [FIELDS, RELATED, SUMMARY]);
     assert.equal(sectionOf(one.layout, RELATED).hiddenBy, "everyone");
     const all = await saveForEveryone(fixture.workspace, { ...target, ops: [{ op: "reset" }] });
     assert.deepEqual(all.layout.layers.everyone, empty);
@@ -387,7 +387,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     const off = await read(fixture.workspace);
     assert.equal(sectionOf(off, SUMMARY).state, "plugin_off");
     assert.equal(sectionOf(off, SUMMARY).shown, false);
-    assert.deepEqual(off.layers.everyone.doc.order["record.sidebar"]?.[0], SUMMARY);
+    assert.deepEqual(off.layers.everyone.doc.order["record.side"]?.[0], SUMMARY);
     assert.deepEqual(
       off.diagnostics.map(({ code, id }) => [code, id]),
       [["PLUGIN_OFF", SUMMARY]],
@@ -395,7 +395,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(off.offered, [REVENUE]);
     await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "test-extras" }, options);
     const on = await read(fixture.workspace);
-    assert.deepEqual(idsIn(on, "record.sidebar").slice(0, 2), [SUMMARY, FIELDS]);
+    assert.deepEqual(idsIn(on, "record.side").slice(0, 2), [SUMMARY, FIELDS]);
     assert.equal(sectionOf(on, SUMMARY).shown, true);
   });
 

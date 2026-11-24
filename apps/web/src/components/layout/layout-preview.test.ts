@@ -11,8 +11,8 @@ const ACTIVITY = "core-home/activity";
 
 const LAYOUT: Layout = {
   contributions: [
-    section(OBJECTS, { order: 10, slot: "home.main", title: "Objects" }),
-    section(ACTIVITY, { order: 30, slot: "home.main", title: "Recent activity" }),
+    section(OBJECTS, { order: 10, place: "home", title: "Objects" }),
+    section(ACTIVITY, { order: 30, place: "home", title: "Recent activity" }),
   ],
   diagnostics: [],
   layers: {
@@ -21,12 +21,12 @@ const LAYOUT: Layout = {
   },
   object: null,
   offered: [],
-  slots: [],
+  places: [],
   surface: "home",
 };
 
 const shownIn = (layout: Layout) =>
-  layout.slots.flatMap((slot) => slot.sections.filter((s) => s.shown).map((s) => s.id));
+  layout.places.flatMap((place) => place.sections.filter((s) => s.shown).map((s) => s.id));
 
 describe("a layout's preview", () => {
   test("changes on their way apply to the viewer's own layer, over everyone's", () => {

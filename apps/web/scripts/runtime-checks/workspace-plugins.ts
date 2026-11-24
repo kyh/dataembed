@@ -29,9 +29,7 @@ const homePlugin = (id: string, title: string, body: JsonObject) =>
     icon: "chart-line",
     id,
     name: title,
-    panels: [
-      { body, default: { order: 0 }, icon: "chart-line", id: "main", slot: "home.main", title },
-    ],
+    panels: [{ body, default: { order: 0 }, icon: "chart-line", id: "main", place: "home", title }],
   }) satisfies JsonObject;
 
 const section = (page: Page, title: string) =>

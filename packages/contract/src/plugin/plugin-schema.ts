@@ -3,7 +3,7 @@ import { z } from "zod";
 import { pluginActionSummarySchema } from "../action/action-schema";
 import { iconNameSchema } from "../icon";
 import { jsonObjectSchema } from "../value/value-schema";
-import { slotIdSchema } from "./slots";
+import { placeIdSchema } from "./places";
 import { pluginIdSchema, pluginTierSchema, workspacePluginIdSchema } from "./type-id";
 import {
   workspacePluginDetailSchema,
@@ -70,7 +70,7 @@ const pluginContributionSummarySchema = z.discriminatedUnion("kind", [
     default: z.object({ order: z.number() }).nullable(),
     kind: z.literal("panels"),
     options: jsonObjectSchema.nullable(),
-    slot: slotIdSchema,
+    place: placeIdSchema,
   }),
   z.object({ ...contributionSummaryBase, kind: z.literal("dataSourceTypes") }),
   z.object({ ...contributionSummaryBase, kind: z.literal("samples"), tables: z.array(z.string()) }),

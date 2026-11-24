@@ -21,7 +21,7 @@ import { useRef, useState } from "react";
 import type { RefObject } from "react";
 
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { useAskCopilot } from "@/components/side-panel/use-ask-copilot";
+import { useAskCopilot } from "@/components/beside/use-ask-copilot";
 import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
 

@@ -231,7 +231,7 @@ export const homeAndSidebar: Check = {
     await sheet.getByRole("checkbox", { name: "Deals" }).click();
     await sheet.getByRole("button", { exact: true, name: "Apply" }).click();
     await gone(sheet);
-    await page.getByRole("switch", { name: "Show side panel" }).click();
+    await page.getByRole("switch", { name: "Show the column beside the page" }).click();
     await doneCustomizing(page);
 
     await gone(nav(page).getByText("Settings", { exact: true }));
@@ -241,7 +241,7 @@ export const homeAndSidebar: Check = {
     await gone(toggle);
     await absent(nav(page).getByRole("link", { name: "Deals" }));
     await page.keyboard.press("ControlOrMeta+J");
-    await staysAbsent(page.locator("[data-side-panel]"));
+    await staysAbsent(page.locator("[data-beside]"));
 
     await page.getByRole("button", { name: /Olive Owner/u }).click();
     await page.getByRole("menuitem", { exact: true, name: "Settings" }).click();

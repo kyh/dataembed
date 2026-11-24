@@ -2,7 +2,7 @@ import type { AgentAccess, Scope } from "@repo/contract/access";
 import { SCOPE_INFOS, SCOPES } from "@repo/contract/access";
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentCatalog, excludedOperations } from "@repo/contract/agent-catalog";
-import { SLOT_IDS, SLOTS } from "@repo/contract/plugin/slots";
+import { PLACE_IDS, PLACES } from "@repo/contract/plugin/places";
 import { uiNodeSchema } from "@repo/contract/plugin/ui-spec";
 import { procedureNameOf } from "@repo/contract/procedure-path";
 import type { PlaceholderData } from "fumadocs-core/mdx-plugins/remark-llms.runtime";
@@ -76,14 +76,14 @@ export const excludedTable = () =>
     ]),
   }) satisfies DocTable;
 
-export const slotsTable = () =>
+export const placesTable = () =>
   ({
-    columns: ["Slot", "Surface", "Name", "What it is", "Shows"],
-    rows: SLOT_IDS.map((slot) => {
-      const { cardinality, description, surface, title } = SLOTS[slot];
+    columns: ["Place", "Surface", "Name", "What it is", "Shows"],
+    rows: PLACE_IDS.map((place) => {
+      const { cardinality, description, surface, title } = PLACES[place];
 
       return [
-        code(slot),
+        code(place),
         code(surface),
         prose(title),
         prose(description),
@@ -133,7 +133,7 @@ const MARKDOWN: Record<CatalogComponent, (data: PlaceholderData) => string> = {
     tableMarkdown(agentToolTable(toolsAttributes.parse(attributes).naming)),
   ExcludedOperations: plainTable(excludedTable),
   Scopes: plainTable(scopeTable),
-  Slots: plainTable(slotsTable),
+  Places: plainTable(placesTable),
   UiSpecCatalog: plainTable(uiSpecTable),
 };
 

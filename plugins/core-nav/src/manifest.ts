@@ -20,7 +20,7 @@ export const manifest = definePluginManifest({
         description: "A link to the workspace's home page.",
         icon: "house",
         id: "home",
-        slot: "shell.sidebar",
+        place: "sidebar",
         title: "Home",
       },
       {
@@ -30,7 +30,7 @@ export const manifest = definePluginManifest({
         icon: "layers",
         id: "objects",
         options: objectsOptions,
-        slot: "shell.sidebar",
+        place: "sidebar",
         title: "Objects",
       },
       {
@@ -39,7 +39,7 @@ export const manifest = definePluginManifest({
           "A link to the SQL console: read-only queries against the workspace's data sources.",
         icon: "square-terminal",
         id: "query",
-        slot: "shell.sidebar",
+        place: "sidebar",
         title: "SQL console",
       },
       {
@@ -48,7 +48,7 @@ export const manifest = definePluginManifest({
           "A link to the workspace's settings (the user menu keeps one when this is hidden).",
         icon: "settings",
         id: "settings",
-        slot: "shell.sidebar",
+        place: "sidebar",
         title: "Settings",
       },
     ],

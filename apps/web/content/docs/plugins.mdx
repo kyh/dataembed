@@ -1,7 +1,7 @@
 ---
 title: Plugins
 description: The plugins Dataembed ships, and building your own by asking — panels as a UI spec or a sandboxed frame.
-modified: 2026-11-22
+modified: 2026-11-24
 ---
 
 The [field types](./objects-and-fields.mdx#field-types) are built in; every other feature ships as a plugin: view types, the sections of each page, actions, agent instructions, data source types. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
@@ -24,7 +24,7 @@ The other bundled plugins are on by default; owners and admins can turn each off
 | Plugin               | Adds                                                                                                                  |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | Board views          | The board view: cards in columns by a select field                                                                    |
-| Copilot              | The [copilot](./agents.mdx#the-copilot) in the side panel                                                             |
+| Copilot              | The [copilot](./agents.mdx#the-copilot) beside the page                                                               |
 | AI fields            | **Fill with AI**: write a prompt once and the agent fills a field for every record, on the web if needed              |
 | Web search           | **Find records**: the agent searches the web and adds what it finds to an object (**Max results**, 1–100, default 25) |
 | Copilot instructions | **Workspace instructions** (up to 4,000 characters) every agent reads: "Deals are in USD."                            |
@@ -43,11 +43,11 @@ Ask the copilot, or [your own agent](./agents.mdx#bring-your-own-agent), for a s
 - **It changes by asking** (`plugins_update`), and each change can be undone.
 - **Its page lists problems**, each where it is in the manifest ("Ask the copilot to fix them"). A manifest that can't work is refused with the same list.
 
-### Panels and slots
+### Panels and places
 
-A workspace plugin is up to 10 **panels**, each a section in one slot: `home.main`, `shell.sidebar`, `record.sidebar` or `record.tabs`. A record page's panel can name the objects it shows on (`"when": { "objects": ["companies"] }`). `default.order` places it; without one it's only offered in **Add section**. Then it's [placed like any section](./customize.mdx#page-layouts).
+A workspace plugin is up to 10 **panels**, each a section in one place: `home`, `sidebar`, `record.side` or `record.tabs`. A record page's panel can name the objects it shows on (`"when": { "objects": ["companies"] }`). `default.order` places it; without one it's only offered in **Add section**. Then it's [placed like any section](./customize.mdx#page-layouts).
 
-<Slots />
+<Places />
 
 ### Specs
 
@@ -74,7 +74,7 @@ Everything runs as the viewer: a panel never shows what its viewer can't read.
       "id": "deals",
       "title": "Deals",
       "icon": "handshake",
-      "slot": "record.sidebar",
+      "place": "record.side",
       "when": { "objects": ["companies"] },
       "default": { "order": 20 },
       "body": {

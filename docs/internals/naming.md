@@ -75,7 +75,7 @@ How a thing is spelled, from a table to a component. The words are the
     (`logActivity`), `toX(row)` builds a DTO (`toApproval`). A product noun is never a verb:
     `logActivity`, not `recordActivity`.
 22. **One word, one meaning.** `frame` is a workspace plugin's HTML panel body, `spec` its JSON
-    one, `slot` a layout slot (or Next's), `view` a saved view, `target` a layer's target,
+    one, `place` a layout place (`slot` only Next's), `view` a saved view, `target` a layer's target,
     `connection` a data source's connection details. `session` is qualified unless it is
     better-auth's: `eveSessionId`.
 23. **Constants are SCREAMING_SNAKE.** A number carries its unit (`APPROVAL_TTL_MS`,

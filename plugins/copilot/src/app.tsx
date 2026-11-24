@@ -2,7 +2,7 @@ import { definePluginApp } from "@repo/plugin-sdk/app";
 
 import { manifest } from "./manifest";
 
-/** The dock loads on its first render, out of every page's bundle: the side panel starts closed. */
+/** The dock loads on its first render, out of every page's bundle: the column beside starts closed. */
 export default definePluginApp(manifest, {
   panels: {
     dock: {

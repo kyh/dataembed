@@ -27,7 +27,7 @@ apps/web/                  Next.js 16 (cacheComponents): the app, docs, marketin
                            agent, served at `/eve/v1`
 apps/desktop/              the Mac app: a Tauri 2 shell in Rust around the deployed web app
 packages/contract/         the oRPC contract: zod inputs and outputs, access meta, the agent
-                           catalog, CRM schemas, layers, layouts, slots, UI specs
+                           catalog, CRM schemas, layers, layouts, places, UI specs
 packages/service/          implements it, one folder per contract domain with its router beside
                            its service code; postgres/ the source-database layer, agent/,
                            agent-tools/, mcp/, auth/
@@ -295,8 +295,8 @@ and each answers what it changed, for undo.
   service checks the rest: a target table or field gone refuses the view's reads.
   `views.update` changes Just-me; create, rename, reorder, delete and `views.saveForEveryone` are
   admin.
-- **Layouts.** Surfaces `shell`, `home`, `record`; a closed slot catalog
-  (`@repo/contract/plugin/slots.ts`); plugins declare the panels. `resolveLayout`
+- **Layouts.** Surfaces `shell`, `home`, `record`; a closed place catalog
+  (`@repo/contract/plugin/places.ts`); plugins declare the panels. `resolveLayout`
   (`@repo/contract/layout`) places them, then applies both layers. `layouts.update` applies ops
   (hide, show, move, configure, reset) to Just-me; `layouts.saveForEveryone` is admin.
 - **In the app** a click saves to Just-me, best effort; a chip
@@ -334,7 +334,7 @@ crash, and `useHost()` gives plugin UI the oRPC utils, host components, navigati
 over MCP. One is a manifest stored as a `plugin` layer, so it is written, logged and undone as any
 layer: `plugins.create` and `plugins.update` write the author's Just-me version, `plugins.reset`
 drops it, `plugins.saveForEveryone` and `plugins.delete` are admin. It has no server code: each
-panel, in an additive slot, is a spec or a frame. The runtime's `workspace-plugins.ts` checks a
+panel, in an additive place, is a spec or a frame. The runtime's `workspace-plugins.ts` checks a
 manifest when written and again before everyone gets it; agents read the catalog with
 `plugins.manifestSchema`.
 

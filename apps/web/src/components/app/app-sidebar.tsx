@@ -17,7 +17,7 @@ import {
   useLayoutEditor,
   useLayoutEditorContext,
 } from "@/components/layout/layout-editor";
-import { LayoutSlot } from "@/components/layout/layout-slot";
+import { LayoutPlace } from "@/components/layout/layout-place";
 import { panelOptionsParser } from "@/components/layout/panel-options";
 import { WorkspaceSwitcher } from "@/components/workspace/workspace-switcher";
 import { orpc } from "@/orpc/client";
@@ -63,31 +63,31 @@ const SHELL: LayoutTarget = { surface: "shell" };
 
 const parseOptions = panelOptionsParser([]);
 
-const sidePanelCandidates = (layout: Layout) =>
+const besideCandidates = (layout: Layout) =>
   layout.contributions
     .filter(
       (contribution) =>
-        contribution.default.slot === "shell.sidePanel" && contribution.state === "available",
+        contribution.default.place === "beside" && contribution.state === "available",
     )
     .toSorted(byDefaultPlace);
 
-const SidePanelSwitch = () => {
+const BesideSwitch = () => {
   const { dispatch, layout, mode } = useLayoutEditorContext();
   const id = useId();
-  const [first] = sidePanelCandidates(layout);
+  const [first] = besideCandidates(layout);
 
   if (mode.kind !== "editing" || !first) {
     return null;
   }
 
-  const sidePanel = layout.slots.find((slot) => slot.slot === "shell.sidePanel");
+  const beside = layout.places.find((place) => place.place === "beside");
 
   return (
     <Field orientation="horizontal" className="mt-4 px-2">
       <Switch
         id={id}
         size="sm"
-        checked={(sidePanel?.occupant ?? null) !== null}
+        checked={(beside?.occupant ?? null) !== null}
         onCheckedChange={(checked) => {
           if (checked) {
             dispatch({ op: { id: first.id, op: "show" }, type: "op" });
@@ -95,7 +95,7 @@ const SidePanelSwitch = () => {
             return;
           }
 
-          for (const section of sidePanel?.sections ?? []) {
+          for (const section of beside?.sections ?? []) {
             if (section.hiddenBy === null) {
               dispatch({ op: { id: section.id, op: "hide" }, type: "op" });
             }
@@ -103,7 +103,7 @@ const SidePanelSwitch = () => {
         }}
       />
       <FieldLabel htmlFor={id} className="font-normal">
-        Show side panel
+        Show the column beside the page
       </FieldLabel>
     </Field>
   );
@@ -118,8 +118,8 @@ const ShellSections = () => {
       <div className="px-2 pb-2 empty:hidden">
         <LayoutJustMeChip />
       </div>
-      <LayoutSlot slot="shell.sidebar" context={{}} />
-      <SidePanelSwitch />
+      <LayoutPlace place="sidebar" context={{}} />
+      <BesideSwitch />
       <div className="sticky bottom-0 mt-auto hidden bg-sidebar pt-4 md:block">
         <CustomizeButton label="Customize sidebar" />
       </div>

@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 
 import { SCOPE_INFOS, SCOPES, scopeSchema } from "@repo/contract/access";
 import { agentCatalog, excludedOperations } from "@repo/contract/agent-catalog";
-import { SLOT_IDS, SLOTS } from "@repo/contract/plugin/slots";
+import { PLACE_IDS, PLACES } from "@repo/contract/plugin/places";
 import { uiNodeSchema } from "@repo/contract/plugin/ui-spec";
 import { procedureNameOf } from "@repo/contract/procedure-path";
 
@@ -12,9 +12,9 @@ import { CATALOG_COMPONENTS } from "./catalog-components";
 import {
   agentToolTable,
   excludedTable,
+  placesTable,
   renderCatalogPlaceholders,
   scopeTable,
-  slotsTable,
   tableMarkdown,
   uiSpecTable,
 } from "./catalog-tables";
@@ -111,19 +111,19 @@ describe("docs tables from the contract", () => {
     );
   });
 
-  test("the slot table has every slot once, in catalog order, with what it shows", () => {
-    const { rows } = slotsTable();
-    assert.deepEqual(texts(rows, 0), [...SLOT_IDS]);
+  test("the place table has every place once, in catalog order, with what it shows", () => {
+    const { rows } = placesTable();
+    assert.deepEqual(texts(rows, 0), [...PLACE_IDS]);
 
-    for (const slot of SLOT_IDS) {
-      const row = rows.find((cells) => cells[0]?.text === slot);
-      assert.equal(row?.[1]?.text, SLOTS[slot].surface);
-      assert.equal(row?.[2]?.text, SLOTS[slot].title);
-      assert.equal(row?.[3]?.text, SLOTS[slot].description);
+    for (const place of PLACE_IDS) {
+      const row = rows.find((cells) => cells[0]?.text === place);
+      assert.equal(row?.[1]?.text, PLACES[place].surface);
+      assert.equal(row?.[2]?.text, PLACES[place].title);
+      assert.equal(row?.[3]?.text, PLACES[place].description);
     }
 
-    const shows = (slot: string) => rows.find((cells) => cells[0]?.text === slot)?.[4]?.text;
-    assert.equal(shows("shell.sidePanel"), "Its first shown section");
+    const shows = (place: string) => rows.find((cells) => cells[0]?.text === place)?.[4]?.text;
+    assert.equal(shows("beside"), "Its first shown section");
     assert.equal(shows("record.tabs"), "Every shown section");
   });
 
@@ -163,7 +163,7 @@ describe("docs tables from the contract", () => {
         placeholder("Scopes"),
         placeholder("AgentTools", { naming: "operations" }),
         placeholder("ExcludedOperations"),
-        placeholder("Slots"),
+        placeholder("Places"),
         placeholder("UiSpecCatalog"),
         "Outro.",
       ].join("\n\n"),
@@ -174,7 +174,7 @@ describe("docs tables from the contract", () => {
     assert.match(markdown, /\| `admin` \| Admin \| .* \| Owners and admins \|$/mu);
     assert.match(markdown, /\| `views\.saveForEveryone` \| /u);
     assert.match(markdown, /\| `workspaces\.create` \| /u);
-    assert.match(markdown, /\| `shell\.sidePanel` \| `shell` \| /u);
+    assert.match(markdown, /\| `beside` \| `shell` \| /u);
     assert.match(markdown, /\| `recordTable` \| .* \| `columns, data, empty\?` \|$/mu);
     assert.ok(markdown.endsWith("Outro."));
   });
@@ -184,7 +184,7 @@ describe("docs tables from the contract", () => {
       placeholder("Scopes", { group: "admin" }),
       placeholder("AgentTools", { nameing: "tools" }),
       placeholder("ExcludedOperations", { naming: "tools" }),
-      placeholder("Slots", { group: "shell" }),
+      placeholder("Places", { group: "shell" }),
       placeholder("UiSpecCatalog", { node: "chart" }),
     ]) {
       assert.equal(await renderCatalogPlaceholders(unknown), unknown);

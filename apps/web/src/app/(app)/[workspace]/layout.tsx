@@ -13,9 +13,9 @@ import { FollowActivity } from "@/components/app/follow-activity";
 import { PageContextProvider } from "@/components/app/page-context";
 import { UserMenu } from "@/components/app/user-menu";
 import { WorkspaceProvider } from "@/components/app/workspace-provider";
-import { SidePanel } from "@/components/side-panel/side-panel";
-import { SIDE_PANEL_COOKIE } from "@/components/side-panel/side-panel-cookie";
-import { SidePanelProvider } from "@/components/side-panel/side-panel-provider";
+import { Beside } from "@/components/beside/beside";
+import { BESIDE_COOKIE } from "@/components/beside/beside-cookie";
+import { BesideProvider } from "@/components/beside/beside-provider";
 import { noIndex } from "@/lib/page-metadata";
 import { HydrateClient, orpc, prefetchLayoutSettled, prefetchSettled } from "@/orpc/server";
 import { PluginHostProvider } from "@/plugin-host/plugin-host-provider";
@@ -39,7 +39,7 @@ const WorkspaceLayoutBody = async ({ children, modal, params }: LayoutProps<"/[w
   ]);
 
   const requestCookies = await cookies();
-  const sidePanelOpen = requestCookies.get(SIDE_PANEL_COOKIE)?.value === "true";
+  const besideOpen = requestCookies.get(BESIDE_COOKIE)?.value === "true";
 
   const snapshot = [
     orpc.workspaces.get.queryKey({ input: { workspace } }),
@@ -50,14 +50,14 @@ const WorkspaceLayoutBody = async ({ children, modal, params }: LayoutProps<"/[w
   return (
     <WorkspaceProvider slug={workspace}>
       <PageContextProvider>
-        <SidePanelProvider defaultOpen={sidePanelOpen}>
+        <BesideProvider defaultOpen={besideOpen}>
           <PluginHostProvider>
             <HydrateClient queries={snapshot}>
               <FollowActivity />
               <DesktopNotifications />
               <DesktopConnectionLink />
               <AppShell
-                sidePanel={<SidePanel />}
+                beside={<Beside />}
                 sidebar={{
                   sections: <SidebarSections />,
                   user: <UserMenu email={session.user.email} name={session.user.name} />,
@@ -69,7 +69,7 @@ const WorkspaceLayoutBody = async ({ children, modal, params }: LayoutProps<"/[w
               {modal}
             </HydrateClient>
           </PluginHostProvider>
-        </SidePanelProvider>
+        </BesideProvider>
       </PageContextProvider>
     </WorkspaceProvider>
   );

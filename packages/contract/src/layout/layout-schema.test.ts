@@ -52,7 +52,7 @@ describe("layout inputs", () => {
   test("ops are strict, take before or after (not both), and a reset takes an optional id", () => {
     assert.equal(parses(layoutOpSchema, { id: "core-record/fields", op: "hide" }), true);
     assert.equal(
-      parses(layoutOpSchema, { id: "core-record/fields", op: "hide", slot: "x" }),
+      parses(layoutOpSchema, { id: "core-record/fields", op: "hide", place: "x" }),
       false,
     );
     assert.equal(parses(layoutOpSchema, { id: "fields", op: "hide" }), false);
@@ -88,7 +88,7 @@ describe("layout inputs", () => {
       }),
       false,
     );
-    assert.equal(parses(layoutDocSchema, { items: {}, order: { "nowhere.slot": [] } }), false);
+    assert.equal(parses(layoutDocSchema, { items: {}, order: { "nowhere.place": [] } }), false);
 
     const items = Object.fromEntries(
       Array.from({ length: MAX_LAYOUT_SECTIONS + 1 }, (_, index) => [

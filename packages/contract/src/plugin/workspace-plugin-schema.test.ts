@@ -26,7 +26,7 @@ const SPEC_PANEL = {
   default: { order: 30 },
   icon: "chart-line",
   id: "deals",
-  slot: "record.sidebar",
+  place: "record.side",
   title: "Open deals",
   when: { objects: ["companies"] },
 };
@@ -35,7 +35,7 @@ const FRAME_PANEL = {
   body: { calls: ["records.list"], html: "<p>Hi</p>", kind: "frame" },
   icon: "layers",
   id: "board",
-  slot: "home.main",
+  place: "home",
   title: "Board",
 };
 
@@ -57,11 +57,11 @@ const issuesOf = (manifest: ReturnType<typeof manifestOf>) => {
 };
 
 describe("a workspace plugin's manifest", () => {
-  test("takes spec and frame panels in the additive slots", () => {
+  test("takes spec and frame panels in the additive places", () => {
     assert.deepEqual(issuesOf(manifestOf([SPEC_PANEL, FRAME_PANEL])), []);
   });
 
-  test("is named ws-, holds 1 to 10 panels with unique ids, and no side panel", () => {
+  test("is named ws-, holds 1 to 10 panels with unique ids, and nothing beside", () => {
     assert.equal(issuesOf(manifestOf([SPEC_PANEL], { id: "pipeline" })).length, 1);
     assert.equal(issuesOf(manifestOf([])).length, 1);
 
@@ -74,12 +74,12 @@ describe("a workspace plugin's manifest", () => {
     assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL, FRAME_PANEL])), [
       "panels.1.id: Panel ids are unique: board is used twice",
     ]);
-    assert.notDeepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, slot: "shell.sidePanel" }])), []);
+    assert.notDeepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, place: "beside" }])), []);
   });
 
   test("keeps when to a record page's panels, and a body to its kinds", () => {
     assert.deepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, when: { objects: ["deals"] } }])), [
-      "panels.0.when: Only a record page's panels (record.sidebar, record.tabs) take a when",
+      "panels.0.when: Only a record page's panels (record.side, record.tabs) take a when",
     ]);
     assert.notDeepEqual(
       issuesOf(manifestOf([{ ...FRAME_PANEL, body: { html: "<p></p>", kind: "script" } }])),
@@ -108,7 +108,7 @@ describe("a workspace plugin's manifest", () => {
     assert.deepEqual(
       checkWorkspacePluginManifest(
         jsonValueSchema.parse(
-          manifestOf([FRAME_PANEL, { ...FRAME_PANEL, id: "other", slot: "side" }], { name: 7 }),
+          manifestOf([FRAME_PANEL, { ...FRAME_PANEL, id: "other", place: "side" }], { name: 7 }),
         ),
         accessAt,
       ),
@@ -116,9 +116,8 @@ describe("a workspace plugin's manifest", () => {
         diagnostics: [
           { message: "Invalid input: expected string, received number", path: "name" },
           {
-            message:
-              'Invalid option: expected one of "home.main"|"shell.sidebar"|"record.sidebar"|"record.tabs"',
-            path: "panels[1].slot",
+            message: 'Invalid option: expected one of "home"|"sidebar"|"record.side"|"record.tabs"',
+            path: "panels[1].place",
           },
         ],
         ok: false,
@@ -151,8 +150,8 @@ describe("a workspace plugin's manifest", () => {
     assert.deepEqual(manifestSummaryOf(manifest), {
       name: "Pipeline",
       panels: [
-        { id: "deals", kind: "spec", slot: "record.sidebar", title: "Open deals" },
-        { id: "board", kind: "frame", slot: "home.main", title: "Board" },
+        { id: "deals", kind: "spec", place: "record.side", title: "Open deals" },
+        { id: "board", kind: "frame", place: "home", title: "Board" },
       ],
     });
     assert.equal(manifestSummaryOf({ name: "Pipeline" }), null);
@@ -236,7 +235,7 @@ describe("workspacePluginDiagnostics", () => {
     const calls = ["records.list", "dataSources.testConnection", "views.create", "plugins.create"];
 
     const diagnostics = workspacePluginDiagnostics(
-      [{ body: { calls, html: "<p></p>", kind: "frame" }, slot: "home.main" }],
+      [{ body: { calls, html: "<p></p>", kind: "frame" }, place: "home" }],
       accessAt,
     );
 
@@ -256,7 +255,7 @@ describe("workspacePluginDiagnostics", () => {
 
     assert.deepEqual(
       workspacePluginDiagnostics(
-        [{ body: { kind: "spec", spec: { root: button } }, slot: "home.main" }],
+        [{ body: { kind: "spec", spec: { root: button } }, place: "home" }],
         accessAt,
       ),
       [
@@ -268,7 +267,7 @@ describe("workspacePluginDiagnostics", () => {
     );
 
     const stored = workspacePluginDiagnostics(
-      [{ body: { kind: "spec", spec: { root: { type: "sparkline" } } }, slot: "home.main" }],
+      [{ body: { kind: "spec", spec: { root: { type: "sparkline" } } }, place: "home" }],
       accessAt,
     );
 

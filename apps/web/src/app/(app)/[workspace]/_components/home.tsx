@@ -17,7 +17,7 @@ import {
   LayoutEditorToolbar,
   useLayoutEditor,
 } from "@/components/layout/layout-editor";
-import { LayoutSlot, shownSectionIds } from "@/components/layout/layout-slot";
+import { LayoutPlace, shownSectionIds } from "@/components/layout/layout-place";
 import { panelOptionsParser } from "@/components/layout/panel-options";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { orpc } from "@/orpc/client";
@@ -108,7 +108,7 @@ export const Home = () => {
             </AdminOnlyNote>
           ) : null}
         </div>
-        <LayoutSlot slot="home.main" context={{}} />
+        <LayoutPlace place="home" context={{}} />
       </div>
     </LayoutEditorProvider>
   );

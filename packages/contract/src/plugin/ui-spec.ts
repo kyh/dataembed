@@ -13,8 +13,8 @@ import type { JsonObject, JsonValue } from "../value/value-schema";
 import { isJsonObject, isText, jsonObjectSchema } from "../value/value-schema";
 import type { PanelAccessAt } from "./frame-bridge";
 import { panelCallVerdict } from "./frame-bridge";
-import type { SlotId } from "./slots";
-import { isRecordSlot } from "./slots";
+import type { PlaceId } from "./places";
+import { isRecordPlace } from "./places";
 
 export const UI_SPEC_LIMITS = {
   bindings: 20,
@@ -523,8 +523,8 @@ const laidOutDiagnostics = (node: UiNode, path: string, key: string, binding: Da
 };
 
 /** Empty when it renders as written; every message says what to change. */
-export const validateUiSpec = (spec: UiSpec, accessAt: PanelAccessAt, slot: SlotId) => {
-  const recordPanel = isRecordSlot(slot);
+export const validateUiSpec = (spec: UiSpec, accessAt: PanelAccessAt, place: PlaceId) => {
+  const recordPanel = isRecordPlace(place);
   const bindings = new Map(Object.entries(spec.data ?? {}));
   const diagnostics: UiSpecDiagnostic[] = [];
 

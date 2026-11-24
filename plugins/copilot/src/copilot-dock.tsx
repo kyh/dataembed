@@ -133,7 +133,7 @@ const NewThread = ({
   );
 };
 
-export const CopilotDock = ({ context }: PanelProps<"shell.sidePanel">) => {
+export const CopilotDock = ({ context }: PanelProps<"beside">) => {
   const { orpc, slug } = useHost();
   const [view, setView] = useState<"chat" | "history">("chat");
   const [draft, setDraft] = useState(context.asked);

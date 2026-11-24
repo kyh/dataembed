@@ -51,7 +51,7 @@ const sessionIntro = (
   switch (kind) {
     case "thread": {
       return [
-        `This session is a copilot conversation in dataembed's side panel, with ${forWhom}. You act for them, with what their role allows.`,
+        `This session is a copilot conversation beside dataembed's pages, with ${forWhom}. You act for them, with what their role allows.`,
       ];
     }
 

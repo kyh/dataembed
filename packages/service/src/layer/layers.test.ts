@@ -55,22 +55,22 @@ describe("layers", { skip: dbSuiteSkip }, () => {
     const shell = { kind: "shell" } as const;
     await writeLayers(fixture.workspace, shell, ["everyone"], (layers) => ({
       ...layers,
-      everyone: withEveryone(layers.everyone, { set: { "order:shell.sidebar": ["x"] } }),
+      everyone: withEveryone(layers.everyone, { set: { "order:sidebar": ["x"] } }),
     }));
 
     const { after: mine } = await writeLayers(fixture.workspace, shell, ["me"], (layers) => ({
       ...layers,
-      me: withMine(layers, { set: { "order:shell.sidebar": ["y"] } }),
+      me: withMine(layers, { set: { "order:sidebar": ["y"] } }),
     }));
 
-    assert.deepEqual(mine.me, { "order:shell.sidebar": { base: ["x"], value: ["y"] } });
+    assert.deepEqual(mine.me, { "order:sidebar": { base: ["x"], value: ["y"] } });
 
     const { after: overtaken } = await writeLayers(
       fixture.workspace,
       shell,
       ["everyone", "me"],
       (layers) => {
-        const everyone = withEveryone(layers.everyone, { set: { "order:shell.sidebar": ["z"] } });
+        const everyone = withEveryone(layers.everyone, { set: { "order:sidebar": ["z"] } });
 
         return { everyone, me: withMine({ everyone, me: layers.me }, {}) };
       },
@@ -148,14 +148,14 @@ describe("layers", { skip: dbSuiteSkip }, () => {
 
     const first = await writeLayers(fixture.workspace, shell, ["everyone"], (layers) => ({
       ...layers,
-      everyone: withEveryone(layers.everyone, { set: { "order:shell.sidebar": ["first"] } }),
+      everyone: withEveryone(layers.everyone, { set: { "order:sidebar": ["first"] } }),
     }));
 
     const [firstId = ""] = first.activityIds;
     await assert.rejects(undoActivity(member, { activityIds: [firstId] }), hasCode("FORBIDDEN"));
     await writeLayers(fixture.workspace, shell, ["everyone"], (layers) => ({
       ...layers,
-      everyone: withEveryone(layers.everyone, { set: { "order:shell.sidebar": ["second"] } }),
+      everyone: withEveryone(layers.everyone, { set: { "order:sidebar": ["second"] } }),
     }));
     await assert.rejects(
       undoActivity(fixture.workspace, { activityIds: [firstId] }),
