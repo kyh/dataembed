@@ -26,7 +26,8 @@ const checkFeed = async () => {
 
 /**
  * The update session: the shell checks once as it launches, a page reads what it found, and the
- * download and the restart each wait for a click. A failed check changes nothing, since the state is
+ * download and the restart each wait for a click, and a downloaded update also installs when the
+ * app quits, as electron-updater does by default. A failed check changes nothing, since the state is
  * only what a page shows.
  */
 export const createUpdater = (
