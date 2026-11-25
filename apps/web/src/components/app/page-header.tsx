@@ -42,7 +42,7 @@ export const PageHeader = ({
     <div
       className={cn(
         "flex min-w-0 items-center gap-1.5 text-[13px]",
-        children ? "shrink-0" : "flex-1",
+        children ? "max-w-[40%]" : "flex-1",
       )}
     >
       {breadcrumbs.map((crumb) => (
