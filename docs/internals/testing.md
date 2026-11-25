@@ -19,23 +19,20 @@ pnpm verify           # typecheck · lint · format · knip · test
   `pnpm exec turbo run test --continue`.
 - **Route types.** `apps/web`'s typecheck runs `next typegen` first. A bare `tsc` there caches
   `PageProps` errors in `apps/web/.cache/tsbuildinfo.json` that outlive typegen: delete the file.
-- **Rust.** In `apps/desktop`, `typecheck` is clippy (pedantic, `-D warnings`), `format` is
-  `cargo fmt --check` and `test` is `cargo test`; `pnpm build` runs `tauri build --no-bundle`, a
-  compile with nothing signed or bundled. They run on the toolchain `rust-toolchain.toml` pins
-  (rustup installs it on first use, or `rustup toolchain install` there, as CI does) and need
-  WebKitGTK on Linux (`libwebkit2gtk-4.1-dev`).
+- **The Mac app.** `apps/desktop` is TypeScript like the rest: `tsc`, `node:test` over its main
+  process, and `pnpm build` bundles it with electron-vite, nothing signed or packed. Electron's own
+  binary isn't needed for any of them.
 - **CI** (`.github/workflows/ci.yml`) adds a frozen-lockfile install, a schema push that a second
   must leave unchanged (`pnpm -F db push:check`) and `pnpm build`, which type-checks
   `apps/web/scripts/**`. `pnpm ci:local` runs its three jobs here, step for step
   (`scripts/ci-local.ts`, kept in step with the workflow) and at once, as CI does: each in a fresh
   worktree of HEAD with no `.env`, on throwaway databases on the local Postgres and a port of its
-  own, counting up from `CI_LOCAL_PORT` (default 3100). Its gate job compiles the Rust too, so it
-  needs the same toolchain.
+  own, counting up from `CI_LOCAL_PORT` (default 3100).
 
 Runtime: `apps/web` is the only runtime surface; drive it with Playwright's Chromium or
 `agent-browser`. Don't stop at typecheck: open the flow and look at it. The Mac app's window can't
 be driven headless. What it shows is the web app, covered here; the shell's own logic (which
-navigations stay in the window, the update state's wire shape) is unit-tested beside it in Rust,
+navigations stay in the window, links, notices, the password vault, the bridge's states) is unit-tested beside it under node,
 and `pnpm dev:desktop` opens it for a person to look at.
 
 **The runtime suite.** `apps/web/scripts/runtime-checks.ts` runs 30 Playwright checks: plugins and

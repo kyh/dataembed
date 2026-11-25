@@ -6,10 +6,9 @@ import type { TestContext } from "node:test";
 
 import { toast, Toaster } from "@repo/ui/components/sonner";
 import { buttonNamed, click, mount, settled, settledUntil } from "@repo/ui/test/client-render";
-import { emit } from "@tauri-apps/api/event";
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 
 import type { DesktopUpdateState } from "@/lib/desktop-bridge";
+import { emitFromShell, standInShell } from "@/lib/desktop-shell.test-utils";
 
 import { DesktopUpdates } from "./desktop-updates";
 
@@ -18,21 +17,8 @@ const AVAILABLE: DesktopUpdateState = { status: "available", version: "1.2.0" };
 type Answer = (command: string) => DesktopUpdateState | Promise<DesktopUpdateState>;
 
 const openPage = async (t: TestContext, where: "app" | "tab", answer: Answer) => {
-  const sent: string[] = [];
-  // oxlint-disable-next-line landmines-testing/no-test-doubles -- the Mac app's IPC exists only inside its native shell; Tauri's own mocks stand in for it here
-  mockIPC(
-    (command) => {
-      sent.push(command);
-
-      return answer(command);
-    },
-    { shouldMockEvents: where === "app" },
-  );
-
-  if (where === "app") {
-    // oxlint-disable-next-line landmines-testing/no-test-doubles -- isTauri is set by the native shell, which a test page has none of
-    Object.assign(globalThis, { isTauri: true });
-  }
+  const shell = where === "app" ? standInShell(answer) : null;
+  const sent = shell?.sent ?? [];
 
   const toaster = await mount(<Toaster />);
   const updates = await mount(<DesktopUpdates />);
@@ -40,9 +26,7 @@ const openPage = async (t: TestContext, where: "app" | "tab", answer: Answer) =>
     await updates.unmount();
     toast.dismiss();
     await toaster.unmount();
-    clearMocks();
-    // oxlint-disable-next-line landmines-testing/no-test-doubles -- undoes the stand-in for the native shell's isTauri flag
-    Reflect.deleteProperty(globalThis, "isTauri");
+    shell?.restore();
   });
 
   return {
@@ -59,7 +43,7 @@ const openPage = async (t: TestContext, where: "app" | "tab", answer: Answer) =>
 
 const report = (state: Record<string, string | number>) =>
   settled(() => {
-    void emit("update-state", state);
+    emitFromShell("update-state", state);
   });
 
 describe("the Mac app's updates", () => {

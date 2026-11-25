@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
 import type { Approval } from "@repo/contract/approval/approval-schema";
@@ -92,16 +91,5 @@ describe("what the Mac app is asked to notify", () => {
     assert.deepEqual(freshSince(undefined, items), []);
     assert.deepEqual(freshSince(["a"], items), [{ id: "b" }]);
     assert.deepEqual(freshSince(["a", "b"], items), []);
-  });
-
-  test("the limits are the shell's", () => {
-    const shell = readFileSync(
-      new URL("../../../../desktop/src-tauri/src/notify.rs", import.meta.url),
-      "utf-8",
-    );
-
-    assert.ok(shell.includes(`const TITLE_MAX: usize = ${NOTICE_LIMITS.title};`));
-    assert.ok(shell.includes(`const BODY_MAX: usize = ${NOTICE_LIMITS.body};`));
-    assert.ok(shell.includes(`const TAG_MAX: usize = ${NOTICE_LIMITS.tag};`));
   });
 });

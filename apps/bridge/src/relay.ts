@@ -16,6 +16,13 @@ const MAX_BACKOFF_S = 30;
 
 export type RelayLog = (line: string) => void;
 
+/** What the relay is doing, for a host that shows it: the Mac app's Settings. */
+export type RelayStatus =
+  | { kind: "running"; tunnels: number }
+  | { kind: "reconnecting"; message: string };
+
+const FINAL_STATUSES = new Set([401, 403, 426]);
+
 /** How the relay reaches the server: the CLI's HTTPS calls, or a test's calls of the endpoints. */
 export interface Transport {
   poll: (
@@ -56,6 +63,8 @@ const inBodies = (frames: readonly Frame[]) => {
 
 export interface RelayOptions {
   allowPrivateRemote?: boolean;
+  /** Told each time the server answers a poll, and each time it can't be reached. */
+  onStatus?: (status: RelayStatus) => void;
   passwords?: PasswordVault;
   transport?: Transport;
 }
@@ -129,6 +138,7 @@ export const runRelay = async (
     }
 
     reach.failures = 0;
+    options.onStatus?.({ kind: "running", tunnels: sessions.open() });
   };
 
   const onFrames = (frames: readonly Frame[]) => {
@@ -146,7 +156,7 @@ export const runRelay = async (
           break;
         }
 
-        if (error instanceof BridgeRefusedError && (error.status === 401 || error.status === 403)) {
+        if (error instanceof BridgeRefusedError && FINAL_STATUSES.has(error.status)) {
           throw error;
         }
 
@@ -154,6 +164,10 @@ export const runRelay = async (
         const wait = Math.min(MAX_BACKOFF_S, 2 ** Math.min(reach.failures, 5));
         const message = error instanceof Error ? error.message : String(error);
         log(`can't reach ${pairing.url} (${message}); trying again in ${wait}s`);
+        options.onStatus?.({
+          kind: "reconnecting",
+          message: `${message}; trying again in ${wait}s`,
+        });
         await sleep(wait * 1000, undefined, { signal }).catch(() => null);
       }
     }

@@ -6,6 +6,10 @@
   "type": "module",
   "exports": {
     ".": "./src/cli.ts",
+    "./client": "./src/client.ts",
+    "./config": "./src/config.ts",
+    "./discover": "./src/discover/discover.ts",
+    "./passwords": "./src/passwords.ts",
     "./relay": "./src/relay.ts"
   },
   "scripts": {

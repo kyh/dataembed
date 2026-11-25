@@ -11,9 +11,7 @@ pnpm bootstrap        # .env, a local Postgres (no Docker), the schema, the seed
 pnpm dev:web          # → http://localhost:3000
 ```
 
-`pnpm verify` and `pnpm build` also compile the Mac app's Rust, so they need
-[rustup](https://rustup.rs): it installs the toolchain `apps/desktop/rust-toolchain.toml` pins on
-first use. `pnpm bootstrap` is safe to re-run. It writes `.env` (a fresh `BETTER_AUTH_SECRET`)
+`pnpm bootstrap` is safe to re-run. It writes `.env` (a fresh `BETTER_AUTH_SECRET`)
 when there is none. `pnpm db:start` runs local Supabase as a native process, Postgres alone
 (`packages/db/supabase/config.toml`), and writes `POSTGRES_URL` and `SAMPLE_DATABASE_URL` (a
 `sample` database on the same server) into the gitignored `.env.local`, which wins over `.env`.
@@ -45,10 +43,8 @@ without one. Four things a cloud sandbox gets wrong, and their fixes:
   that runs turbo fails (`pnpm typecheck`, `pnpm test`, `pnpm verify`). Finish pnpm's own install
   once, `node ~/.local/share/pnpm/.tools/pnpm/*/node_modules/pnpm/install.js`, or run turbo
   through npx: `npx turbo run <task>`.
-- **Rust.** `pnpm verify` and `pnpm build` compile the Mac app's Rust, so without rustup they
-  fail in `@repo/desktop`. Install [rustup](https://rustup.rs), then run `rustup toolchain install`
-  in `apps/desktop` for the pinned toolchain, as CI does. On Linux the compile links against
-  WebKitGTK too: `sudo apt-get install -y libwebkit2gtk-4.1-dev`.
+- **Electron.** Its binary downloads from GitHub's release assets, which a cloud sandbox may
+  refuse. Nothing in `pnpm verify` or `pnpm build` runs it, so only `pnpm dev:desktop` needs it.
 
 Headless auth: trade the seeded login for a session cookie for Playwright, agent-browser or curl.
 
@@ -100,7 +96,7 @@ tools, a rename held as an approval, the owner's approve, the rename stored.
 | Web (Next.js, :3000)                  | `pnpm dev:web`             | **Yes** — Playwright / agent-browser                    |
 | MCP + OpenAPI (`/api/mcp`, `/api/v1`) | runs inside `pnpm dev:web` | **Yes** — any MCP client, or `curl` with an API key     |
 | AI (eve, AI Gateway)                  | runs inside `pnpm dev:web` | On the mock model only; for real, the owner's smoke run |
-| Mac app (Tauri, `apps/desktop`)       | `pnpm dev:desktop`         | No — a native window; its Rust is unit-tested           |
+| Mac app (Electron, `apps/desktop`)    | `pnpm dev:desktop`         | No — a native window; its main process is unit-tested   |
 
 `pnpm dev:desktop` starts the web app and opens the window on it, at `http://localhost:$PORT`
 (3000 when unset), signed in apart from any browser. It waits for that port. Updates are off under
@@ -113,14 +109,14 @@ pnpm bootstrap        # first run: .env, local Postgres, schema, seeded dev user
 pnpm dev              # start everything but the Mac app (pnpm dev:desktop opens it)
 pnpm dev:web          # web only
 pnpm dev:desktop      # the Mac app's window, and the web app it opens
-pnpm build            # build all (the Mac app: tauri build --no-bundle, nothing signed)
+pnpm build            # build all (the Mac app: electron-vite build, nothing signed or packed)
 pnpm verify           # typecheck · lint · format · knip · test (the gate)
 pnpm ci:local         # CI's three jobs here, on a worktree of HEAD and throwaway databases
 pnpm deploy:check     # after a push to main: waits for Vercel, then probes production
 pnpm lint             # oxlint (ultracite presets + landmines, every rule an error)
-pnpm typecheck        # tsc (apps/web generates Next's route types first: next typegen), clippy
-pnpm test             # node:test, cargo test
-pnpm format:fix       # oxfmt --write, cargo fmt
+pnpm typecheck        # tsc (apps/web generates Next's route types first: next typegen)
+pnpm test             # node:test
+pnpm format:fix       # oxfmt --write
 pnpm knip             # exports, files and dependencies nothing uses
 pnpm agent:smoke      # one real agent thread (owner only: real tokens, never CI or an agent)
 pnpm desktop:release  # build, sign, notarize a Mac release (owner only; agents run --check alone)

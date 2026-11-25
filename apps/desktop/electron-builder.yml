@@ -1,0 +1,37 @@
+appId: com.dataembed.desktop
+productName: Dataembed
+copyright: Dataembed
+directories:
+  buildResources: resources
+  output: .output/bin
+files:
+  - .output/app/**
+  - package.json
+protocols:
+  - name: Dataembed link
+    schemes: [dataembed]
+  - name: Postgres connection
+    role: Viewer
+    schemes: [postgres, postgresql]
+mac:
+  category: public.app-category.business
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  hardenedRuntime: true
+  minimumSystemVersion: "13.3"
+  target:
+    - target: dmg
+      arch: universal
+    - target: zip
+      arch: universal
+win:
+  target: [nsis]
+nsis:
+  perMachine: false
+linux:
+  category: Development
+  target: [deb, AppImage]
+# The feed electron-updater reads: the web app serves latest-mac.yml from desktop-release.json
+# (docs/operations/desktop-release.md), and the zip it names is in Blob.
+publish:
+  provider: generic
+  url: https://www.dataembed.com/desktop

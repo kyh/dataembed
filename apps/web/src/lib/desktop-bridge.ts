@@ -1,57 +1,28 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import type { UnlistenFn } from "@tauri-apps/api/event";
+import { DESKTOP_COMMANDS, DESKTOP_EVENTS } from "@repo/contract/bridge/desktop-shell";
+import type { DesktopCommand, DesktopEvent } from "@repo/contract/bridge/desktop-shell";
+import {
+  desktopBridgeStateSchema,
+  desktopDiscoveredSchema,
+  desktopMenuActionSchema,
+  desktopNotifyOutcomeSchema,
+  desktopUpdateStateSchema,
+} from "@repo/contract/bridge/desktop-shell-schema";
+import type {
+  DesktopBridgeState,
+  DesktopDiscovered,
+  DesktopMenuAction,
+  DesktopNotifyOutcome,
+  DesktopUpdateState,
+} from "@repo/contract/bridge/desktop-shell-schema";
 import { z } from "zod";
 
-const updateStateSchema = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("idle") }),
-  z.object({ status: z.literal("available"), version: z.string() }),
-  z.object({ downloadPercent: z.number(), status: z.literal("downloading") }),
-  z.object({ status: z.literal("downloaded"), version: z.string() }),
-  z.object({ message: z.string(), status: z.literal("error") }),
-]);
+export type {
+  DesktopBridgeState,
+  DesktopDiscovered,
+  DesktopUpdateState,
+} from "@repo/contract/bridge/desktop-shell-schema";
 
-export type DesktopUpdateState = z.infer<typeof updateStateSchema>;
-
-const bridgeStateSchema = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("unpaired") }),
-  z.object({
-    bridge: z.string(),
-    name: z.string(),
-    status: z.literal("running"),
-    tunnels: z.number(),
-    workspace: z.string(),
-  }),
-  z.object({
-    bridge: z.string(),
-    message: z.string(),
-    name: z.string(),
-    status: z.literal("reconnecting"),
-  }),
-  z.object({ bridge: z.string().nullable(), message: z.string(), status: z.literal("error") }),
-]);
-
-export type DesktopBridgeState = z.infer<typeof bridgeStateSchema>;
-
-const discoveredSchema = z.object({
-  computer: z.string(),
-  found: z.array(
-    z.object({
-      database: z.string().nullable(),
-      hasPassword: z.boolean(),
-      host: z.string(),
-      name: z.string(),
-      port: z.number(),
-      source: z.string(),
-      user: z.string().nullable(),
-    }),
-  ),
-});
-
-export type DesktopDiscovered = z.infer<typeof discoveredSchema>;
-
-/** The shell's limits (`notify.rs`): it refuses a notice past them. */
-export const NOTICE_LIMITS = { body: 400, tag: 200, title: 120 } as const;
+export { NOTICE_LIMITS } from "@repo/contract/bridge/desktop-shell";
 
 export interface DesktopNotice {
   body: string;
@@ -61,43 +32,6 @@ export interface DesktopNotice {
   tag: string;
   title: string;
 }
-
-const notifyOutcomeSchema = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("shown") }),
-  z.object({ status: z.literal("in-focus") }),
-  z.object({ status: z.literal("duplicate") }),
-  z.object({ status: z.literal("throttled") }),
-  z.object({ message: z.string(), status: z.literal("refused") }),
-]);
-
-type DesktopNotifyOutcome = z.infer<typeof notifyOutcomeSchema>;
-
-/** The shell's names for what the web app invokes and hears: Rust declares the same strings. */
-export const DESKTOP_COMMANDS = {
-  bridgeState: "bridge_state",
-  checkForUpdates: "check_for_updates",
-  discoverDatabases: "discover_databases",
-  downloadUpdate: "download_update",
-  installUpdate: "install_update",
-  notify: "notify",
-  pairBridge: "pair_bridge",
-  takeConnection: "take_connection",
-  unpairBridge: "unpair_bridge",
-  updateState: "update_state",
-} as const;
-
-export const DESKTOP_EVENTS = {
-  bridgeState: "bridge-state",
-  connectionLink: "connection-link",
-  menuAction: "menu-action",
-  updateState: "update-state",
-} as const;
-
-export const DESKTOP_MENU_ACTIONS = ["open-settings", "open-bridges"] as const;
-
-const menuActionSchema = z.enum(DESKTOP_MENU_ACTIONS);
-
-type DesktopMenuAction = z.infer<typeof menuActionSchema>;
 
 export interface DesktopBridge {
   onMenuAction: (listener: (action: DesktopMenuAction) => void) => () => void;
@@ -126,113 +60,110 @@ export interface DesktopBridge {
   onConnectionLink: (listener: () => void) => () => void;
 }
 
-const register = async <T>(event: string, schema: z.ZodType<T>, listener: (value: T) => void) => {
-  try {
-    return await listen<unknown>(event, ({ payload }) => {
-      const parsed = schema.safeParse(payload);
+type CommandArgument = { code: string } | { notice: DesktopNotice };
 
-      if (parsed.success) {
-        listener(parsed.data);
-      }
-    });
-  } catch {
-    return null;
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- what the shell sends crosses the preload unparsed, and each listener's schema parses it
+type ShellListener = (payload: unknown) => void;
+
+interface NativeBridge {
+  // oxlint-disable-next-line anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns -- the shell's answers and arguments cross the preload as structured clones, parsed on each side
+  invoke: (command: DesktopCommand, argument?: unknown) => Promise<unknown>;
+  on: (event: DesktopEvent, listener: ShellListener) => () => void;
+}
+
+declare global {
+  interface Window {
+    /** The Mac app's preload sets it, on the web app's origin only (`apps/desktop/src/preload`). */
+    desktopBridge?: unknown;
   }
-};
+}
 
-const detach = async (registration: Promise<UnlistenFn | null>) => {
-  const stop = await registration;
-  stop?.();
-};
+const nativeBridgeSchema = z.object({ invoke: z.function(), on: z.function() });
 
-const subscribe = <T>(event: string, schema: z.ZodType<T>, listener: (value: T) => void) => {
-  const registration = register(event, schema, listener);
+const isNative = (value: unknown): value is NativeBridge =>
+  nativeBridgeSchema.safeParse(value).success;
 
-  return () => {
-    void detach(registration);
+const subscribe =
+  (native: NativeBridge) =>
+  <T>(event: DesktopEvent, schema: z.ZodType<T>, listener: (value: T) => void) => {
+    try {
+      return native.on(event, (payload) => {
+        const parsed = schema.safeParse(payload);
+
+        if (parsed.success) {
+          listener(parsed.data);
+        }
+      });
+    } catch {
+      return () => null;
+    }
   };
-};
 
-type UpdateCommand = Exclude<
-  (typeof DESKTOP_COMMANDS)[keyof typeof DESKTOP_COMMANDS],
-  | "bridge_state"
-  | "discover_databases"
-  | "notify"
-  | "pair_bridge"
-  | "take_connection"
-  | "unpair_bridge"
->;
+const bridgeOf = (native: NativeBridge) => {
+  const listen = subscribe(native);
 
-const ask = async (command: UpdateCommand) => {
-  try {
-    return updateStateSchema.parse(await invoke<unknown>(command));
-  } catch {
-    return {
+  const read = async <T>(
+    command: DesktopCommand,
+    schema: z.ZodType<T>,
+    argument?: CommandArgument,
+  ) => {
+    try {
+      return schema.parse(await native.invoke(command, argument));
+    } catch {
+      return null;
+    }
+  };
+
+  const ask = async (command: DesktopCommand) =>
+    (await read(command, desktopUpdateStateSchema)) ??
+    ({
       message: "The app couldn't reach its updater.",
       status: "error",
-    } satisfies DesktopUpdateState;
-  }
-};
+    } satisfies DesktopUpdateState);
 
-const askBridge = async (
-  command: "pair_bridge" | "unpair_bridge",
-  args: Record<string, string> = {},
-) => {
-  try {
-    return bridgeStateSchema.parse(await invoke<unknown>(command, args));
-  } catch (error) {
-    return {
-      bridge: null,
-      message: error instanceof Error ? error.message : String(error),
-      status: "error",
-    } satisfies DesktopBridgeState;
-  }
-};
+  const askBridge = async (command: DesktopCommand, argument?: CommandArgument) => {
+    try {
+      return desktopBridgeStateSchema.parse(await native.invoke(command, argument));
+    } catch (error) {
+      return {
+        bridge: null,
+        message: error instanceof Error ? error.message : String(error),
+        status: "error",
+      } satisfies DesktopBridgeState;
+    }
+  };
 
-const tauriBridge: DesktopBridge = {
-  bridgeState: async () => {
-    try {
-      return bridgeStateSchema.parse(await invoke<unknown>(DESKTOP_COMMANDS.bridgeState));
-    } catch {
-      return null;
-    }
-  },
-  checkForUpdates: async () => await ask(DESKTOP_COMMANDS.checkForUpdates),
-  discoverDatabases: async () => {
-    try {
-      return discoveredSchema.parse(await invoke<unknown>(DESKTOP_COMMANDS.discoverDatabases));
-    } catch {
-      return null;
-    }
-  },
-  downloadUpdate: async () => await ask(DESKTOP_COMMANDS.downloadUpdate),
-  installUpdate: async () => await ask(DESKTOP_COMMANDS.installUpdate),
-  notify: async (notice) => {
-    try {
-      return notifyOutcomeSchema.parse(await invoke<unknown>(DESKTOP_COMMANDS.notify, { notice }));
-    } catch {
-      return null;
-    }
-  },
-  onConnectionLink: (listener) =>
-    subscribe(DESKTOP_EVENTS.connectionLink, z.unknown(), () => listener()),
-  onMenuAction: (listener) => subscribe(DESKTOP_EVENTS.menuAction, menuActionSchema, listener),
-  onBridgeState: (listener) => subscribe(DESKTOP_EVENTS.bridgeState, bridgeStateSchema, listener),
-  onUpdateState: (listener) => subscribe(DESKTOP_EVENTS.updateState, updateStateSchema, listener),
-  pairBridge: async (code) => await askBridge(DESKTOP_COMMANDS.pairBridge, { code }),
-  takeConnection: async () => {
-    try {
-      return z
-        .string()
-        .nullable()
-        .parse(await invoke<unknown>(DESKTOP_COMMANDS.takeConnection));
-    } catch {
-      return null;
-    }
-  },
-  unpairBridge: async () => await askBridge(DESKTOP_COMMANDS.unpairBridge),
-  updateState: async () => await ask(DESKTOP_COMMANDS.updateState),
+  return {
+    bridgeState: async () => await read(DESKTOP_COMMANDS.bridgeState, desktopBridgeStateSchema),
+    checkForUpdates: async () => await ask(DESKTOP_COMMANDS.checkForUpdates),
+    discoverDatabases: async () =>
+      await read(DESKTOP_COMMANDS.discoverDatabases, desktopDiscoveredSchema),
+    downloadUpdate: async () => await ask(DESKTOP_COMMANDS.downloadUpdate),
+    installUpdate: async () => await ask(DESKTOP_COMMANDS.installUpdate),
+    notify: async (notice) =>
+      await read(DESKTOP_COMMANDS.notify, desktopNotifyOutcomeSchema, { notice }),
+    onBridgeState: (listener) =>
+      listen(DESKTOP_EVENTS.bridgeState, desktopBridgeStateSchema, listener),
+    onConnectionLink: (listener) =>
+      listen(DESKTOP_EVENTS.connectionLink, z.unknown(), () => listener()),
+    onMenuAction: (listener) =>
+      listen(DESKTOP_EVENTS.menuAction, desktopMenuActionSchema, listener),
+    onUpdateState: (listener) =>
+      listen(DESKTOP_EVENTS.updateState, desktopUpdateStateSchema, listener),
+    pairBridge: async (code) => await askBridge(DESKTOP_COMMANDS.pairBridge, { code }),
+    takeConnection: async () => await read(DESKTOP_COMMANDS.takeConnection, z.string().nullable()),
+    unpairBridge: async () => await askBridge(DESKTOP_COMMANDS.unpairBridge),
+    updateState: async () => await ask(DESKTOP_COMMANDS.updateState),
+  } satisfies DesktopBridge;
 };
 
 /** The Mac app, or null in a browser tab. */
-export const desktopBridge = () => (isTauri() ? tauriBridge : null);
+export const desktopBridge = () => {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  const native = window.desktopBridge;
+
+  return isNative(native) ? bridgeOf(native) : null;
+};

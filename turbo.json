@@ -56,9 +56,6 @@
     "SAMPLE_DATABASE_CA"
   ],
   "globalPassThroughEnv": [
-    "CARGO_HOME",
-    "CARGO_TARGET_DIR",
-    "RUSTUP_HOME",
     "NODE_ENV",
     "CI",
     "VERCEL",

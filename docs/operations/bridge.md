@@ -10,7 +10,7 @@ is a computer, not a target" and "A local source's password is kept on its compu
 
 One bridge per computer serves every local source on it. Each source names its own host, port,
 database and user, as that computer reaches them. Its password is kept on the computer only: the
-CLI's 0600 file, or the Mac app's Keychain, or a `~/.pgpass` line there. When the database asks
+CLI's 0600 file, or the Mac app's sealed file, or a `~/.pgpass` line there. When the database asks
 for one the computer lacks, dataembed asks for it in the browser and hands it to that bridge to
 keep.
 
@@ -103,7 +103,7 @@ is `postgres://app@localhost:6543/crm`; a Tailscale machine is `postgres://app@d
 - Two sources at two URLs on one computer both work, through one bridge.
 - A database that wants a password the computer lacks: its reads say so, with **Enter the
   password** (agents get `PRECONDITION_FAILED` and `data_sources_set_password`). Once given, it
-  is in the CLI's file or the Keychain, and in no table of ours.
+  is in the CLI's file or the Mac app's, and in no table of ours.
 - Stop it (Ctrl-C, or quit the Mac app): the source's page says "<source> is on <computer>, which
   is offline", and reads and writes fail at once with that sentence; an automation on it waits,
   its changes queued. Run it again: they work, after a page refocus or **Test again**.

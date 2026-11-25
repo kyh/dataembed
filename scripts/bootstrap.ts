@@ -94,39 +94,6 @@ const runSeed = () => {
   console.log("  ✓ Seeded the dev user and their workspace");
 };
 
-const installRust = () => {
-  console.log("\nRust (the Mac app, which `pnpm verify` and `pnpm build` compile)...");
-
-  if (!commandExists("rustup")) {
-    console.log(
-      `  ${styleText("dim", "○ rustup not found")} ` +
-        "(apps/desktop/rust-toolchain.toml pins the toolchain, and only rustup reads it)",
-    );
-    console.log("    Install: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh");
-
-    return;
-  }
-
-  try {
-    exec("pnpm -F @repo/desktop exec rustup toolchain install");
-  } catch {
-    console.log(
-      `  ${styleText("dim", "✗ The pinned toolchain didn't install.")} ` +
-        "Run `rustup toolchain install` in apps/desktop before `pnpm verify`.",
-    );
-
-    return;
-  }
-
-  console.log("  ✓ The pinned Rust toolchain is installed");
-
-  if (process.platform === "linux") {
-    console.log(
-      "    On Linux the build also needs WebKitGTK: apt-get install libwebkit2gtk-4.1-dev",
-    );
-  }
-};
-
 const checkAgentTooling = () => {
   console.log("\nAgent tooling...");
 
@@ -149,7 +116,6 @@ const main = () => {
   startPostgres();
   pushSchema();
   runSeed();
-  installRust();
   checkAgentTooling();
 
   console.log(`\n  ${styleText("green", "Setup complete!")}\n`);

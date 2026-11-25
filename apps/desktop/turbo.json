@@ -2,15 +2,12 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
-    // cargo keeps its own incremental cache in src-tauri/target, keyed on what turbo cannot
-    // see (the toolchain, ~/.cargo); a turbo hit would only skip a no-op compile
     "build": {
-      "cache": false,
-      "outputs": []
+      "outputs": [".output/app/**"]
     },
-    "typecheck": {
+    "dev": {
       "cache": false,
-      "outputs": []
+      "persistent": true
     }
   }
 }

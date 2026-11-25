@@ -16,9 +16,11 @@ export const desktopReleaseSchema = z.strictObject({
   dmg: httpsUrl,
   notes: z.string(),
   pubDate: z.iso.datetime(),
-  updater: z.strictObject({
-    /** The `.sig` file `tauri build` writes beside the archive, as it is. */
-    signature: z.string().min(1),
+  update: z.strictObject({
+    /** The zip's SHA-512, base64, which the updater checks the download against. */
+    sha512: z.base64().min(1),
+    size: z.int().positive(),
+    /** The universal zip of the .app, which electron-updater installs on both Mac architectures. */
     url: httpsUrl,
   }),
   version: z.string().regex(SEMVER),
@@ -28,24 +30,35 @@ type DesktopRelease = z.infer<typeof desktopReleaseSchema>;
 
 export const desktopRelease = desktopReleaseSchema.nullable().parse(release);
 
+const yamlText = (text: string) => JSON.stringify(text);
+
 /**
- * What every shipped app's updater reads at /desktop/latest.json: no content while there is
- * nothing to install, else Tauri v2's static manifest
- * (https://v2.tauri.app/plugin/updater/#static-json-file). The archive is universal, so both Mac
- * architectures get the same one.
+ * What every shipped app's updater reads at /desktop/latest-mac.yml: no content while there is
+ * nothing to install, else electron-updater's update info for its generic provider, naming the one
+ * universal zip for both Mac architectures. Every string is written as a JSON string, which YAML
+ * reads as a double-quoted scalar.
  */
 export const feedResponse = (latest: DesktopRelease | null) => {
   if (latest === null) {
     return new Response(null, { status: 204 });
   }
 
-  const archive = { signature: latest.updater.signature, url: latest.updater.url };
+  const { sha512, size, url } = latest.update;
 
-  return Response.json({
-    notes: latest.notes,
-    platforms: { "darwin-aarch64": archive, "darwin-x86_64": archive },
-    pub_date: latest.pubDate,
-    version: latest.version,
+  const lines = [
+    `version: ${yamlText(latest.version)}`,
+    "files:",
+    `  - url: ${yamlText(url)}`,
+    `    sha512: ${yamlText(sha512)}`,
+    `    size: ${size}`,
+    `path: ${yamlText(url)}`,
+    `sha512: ${yamlText(sha512)}`,
+    `releaseDate: ${yamlText(latest.pubDate)}`,
+    `releaseNotes: ${yamlText(latest.notes)}`,
+  ];
+
+  return new Response(`${lines.join("\n")}\n`, {
+    headers: { "Content-Type": "text/yaml; charset=utf-8" },
   });
 };
 

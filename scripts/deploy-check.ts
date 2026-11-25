@@ -14,7 +14,7 @@ const PROBES = [
   { path: "/auth/login", status: 200 },
   { path: "/eve/v1/health", status: 200 },
   { path: "/api/cron/agent-sweep", status: 401 },
-  { path: "/desktop/latest.json", status: desktopRelease === null ? 204 : 200 },
+  { path: "/desktop/latest-mac.yml", status: desktopRelease === null ? 204 : 200 },
   { path: "/download/mac", status: desktopRelease === null ? 404 : 307 },
 ];
 

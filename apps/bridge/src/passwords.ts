@@ -23,13 +23,24 @@ const pgpassEntries = async () => {
   }
 };
 
+/** `kept`, and `.pgpass` for a login it keeps nothing for, read again each time. */
+export const withPgpass = (kept: PasswordVault) =>
+  ({
+    keep: kept.keep,
+    lookup: async (login) => {
+      const password = await kept.lookup(login);
+
+      return password ?? pgpassPasswordFor(await pgpassEntries(), login);
+    },
+  }) satisfies PasswordVault;
+
 /**
  * The bridge's own 0600 file (`file`), and `.pgpass` for a login it keeps nothing for: the first
- * line for its host, port, database and user, a `*` in any of them matching any, as libpq reads it. Read again each time, so a
- * password kept while the bridge runs counts at once.
+ * line for its host, port, database and user, a `*` in any of them matching any, as libpq reads it.
+ * Read again each time, so a password kept while the bridge runs counts at once.
  */
 export const fileVault = (file = configPath()) =>
-  ({
+  withPgpass({
     keep: async (login, password) => {
       const store = await readStore(file);
 
@@ -40,12 +51,7 @@ export const fileVault = (file = configPath()) =>
     },
     lookup: async (login) => {
       const { passwords } = await readStore(file);
-      const saved = savedPasswordFor(passwords, login);
 
-      if (saved !== null) {
-        return saved;
-      }
-
-      return pgpassPasswordFor(await pgpassEntries(), login);
+      return savedPasswordFor(passwords, login);
     },
-  }) satisfies PasswordVault;
+  });
