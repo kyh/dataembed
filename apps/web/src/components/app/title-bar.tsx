@@ -86,6 +86,8 @@ const TitleBarTab = ({
   </div>
 );
 
+const pathOf = (tab: OpenTab) => tab.href.split("?")[0];
+
 const TitleBarTabs = () => {
   const workspace = useWorkspaceSlug();
   const pathname = usePathname();
@@ -95,7 +97,7 @@ const TitleBarTabs = () => {
   const close = (tab: OpenTab) => {
     const next = closeTab(workspace, tab.id);
 
-    if (tab.href === pathname) {
+    if (pathOf(tab) === pathname) {
       router.push(next?.href ?? workspacePath(workspace));
     }
   };
@@ -109,7 +111,7 @@ const TitleBarTabs = () => {
         <TitleBarTab
           key={tab.id}
           tab={tab}
-          active={tab.href === pathname}
+          active={pathOf(tab) === pathname}
           onClose={() => close(tab)}
         />
       ))}
@@ -129,8 +131,8 @@ export const TitleBar = () => {
     <div className="hidden h-11 shrink-0 items-stretch pr-2.5 md:flex">
       <div
         className={cn(
-          "flex min-w-fit shrink-0 items-center gap-0.5 pl-3",
-          collapsed ? "w-[52px]" : "w-[calc(52px+15rem)]",
+          "flex shrink-0 items-center gap-0.5 pl-3",
+          !collapsed && "w-[calc(52px+15rem)]",
         )}
       >
         <HeaderButton label="Back" onClick={() => router.back()}>

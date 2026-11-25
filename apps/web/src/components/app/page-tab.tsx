@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 
 import { openTab } from "./open-tabs";
@@ -16,13 +16,15 @@ interface PageTabProps {
 export const PageTab = ({ section, title }: PageTabProps) => {
   const workspace = useWorkspaceSlug();
   const pathname = usePathname();
+  const search = useSearchParams().toString();
+  const href = search === "" ? pathname : `${pathname}?${search}`;
   const root = section === undefined ? null : `/${workspace}/${section}`;
   const id = root !== null && pathname.startsWith(root) ? root : pathname;
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the open tabs live in this browser's storage, outside React: the page shown writes its tab there
   useEffect(() => {
-    openTab(workspace, { href: pathname, id, title });
-  }, [workspace, pathname, id, title]);
+    openTab(workspace, { href, id, title });
+  }, [workspace, href, id, title]);
 
   return null;
 };
