@@ -37,9 +37,9 @@ export const sealedVault = (file: string, sealer: Sealer) => {
 
       return keptSchema.parse(JSON.parse(text));
     } catch (error) {
-      console.error("[desktop] could not read the kept passwords", error);
-
-      return {};
+      throw new Error("This Mac's kept passwords can't be read, so none was replaced.", {
+        cause: error,
+      });
     }
   };
 
@@ -61,9 +61,15 @@ export const sealedVault = (file: string, sealer: Sealer) => {
       await kept;
     },
     lookup: async (login) => {
-      const kept = await read();
+      try {
+        const kept = await read();
 
-      return kept[keyOf(login)] ?? null;
+        return kept[keyOf(login)] ?? null;
+      } catch (error) {
+        console.error("[desktop] could not read the kept passwords", error);
+
+        return null;
+      }
     },
   }) satisfies PasswordVault;
 

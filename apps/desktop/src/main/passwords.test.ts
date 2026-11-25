@@ -86,4 +86,16 @@ describe("the Mac app's passwords", () => {
     await sealedVault(file, reversed).keep(crm, "kept");
     assert.equal(await sealedVault(file, broken).lookup(crm), null);
   });
+
+  test("keeps nothing over a file it can't open, which stays as it was", async () => {
+    const file = path.join(folder, "unopened.json");
+    const broken = { ...reversed, open: () => "not json" };
+
+    await sealedVault(file, reversed).keep(crm, "kept");
+    await assert.rejects(
+      sealedVault(file, broken).keep({ ...crm, user: "lee" }, "new"),
+      /can't be read/u,
+    );
+    assert.equal(await sealedVault(file, reversed).lookup(crm), "kept");
+  });
 });

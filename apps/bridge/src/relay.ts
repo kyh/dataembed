@@ -137,7 +137,7 @@ export const runRelay = async (
   };
 
   const showIfMoved = () => {
-    if (sessions.open() !== reach.tunnels) {
+    if (reach.failures === 0 && sessions.open() !== reach.tunnels) {
       showRunning();
     }
   };
