@@ -9,7 +9,7 @@ export const manifest = definePluginManifest({
         description: "The workspace's objects and their sizes, each opening its records.",
         icon: "layers",
         id: "objects",
-        slot: "home.main",
+        place: "home",
         title: "Objects",
       },
       {
@@ -18,7 +18,7 @@ export const manifest = definePluginManifest({
           "First steps for the viewer's role: setting the workspace up, or finding their way around it.",
         icon: "rocket",
         id: "get-started",
-        slot: "home.main",
+        place: "home",
         title: "Get started",
       },
       {
@@ -26,7 +26,7 @@ export const manifest = definePluginManifest({
         description: "The latest record activity: who created, edited, deleted or noted what.",
         icon: "activity",
         id: "activity",
-        slot: "home.main",
+        place: "home",
         title: "Recent activity",
       },
     ],

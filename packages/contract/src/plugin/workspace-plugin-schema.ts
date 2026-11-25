@@ -10,8 +10,8 @@ import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema";
 import type { PanelAccessAt } from "./frame-bridge";
 import { frameBodySchema, panelCallVerdict } from "./frame-bridge";
 import { pluginIdentitySchema, recordPanelDeclarationSchema } from "./manifest-schema";
-import type { SlotId } from "./slots";
-import { isRecordSlot, slotIdSchema, WHEN_NEEDS_RECORD_SLOT } from "./slots";
+import type { PlaceId } from "./places";
+import { isRecordPlace, placeIdSchema, WHEN_NEEDS_RECORD_PLACE } from "./places";
 import { workspacePluginIdSchema } from "./type-id";
 import type { UiSpec } from "./ui-spec";
 import { uiSpecSchema, validateUiSpec } from "./ui-spec";
@@ -32,10 +32,10 @@ const panelBodySchema = z.discriminatedUnion("kind", [specBodySchema, frameBodyS
 const workspacePanelSchema = recordPanelDeclarationSchema
   .extend({
     body: panelBodySchema,
-    slot: slotIdSchema.extract(["home.main", "shell.sidebar", "record.sidebar", "record.tabs"]),
+    place: placeIdSchema.extract(["home", "sidebar", "record.side", "record.tabs"]),
   })
-  .refine((panel) => panel.when === undefined || isRecordSlot(panel.slot), {
-    message: WHEN_NEEDS_RECORD_SLOT,
+  .refine((panel) => panel.when === undefined || isRecordPlace(panel.place), {
+    message: WHEN_NEEDS_RECORD_PLACE,
     path: ["when"],
   });
 
@@ -83,7 +83,7 @@ const panelDeclarationFields = {
   description: z.string().optional(),
   icon: iconNameSchema,
   id: z.string(),
-  slot: slotIdSchema,
+  place: placeIdSchema,
   title: z.string(),
   when: storedWhenSchema.optional(),
 };
@@ -111,7 +111,7 @@ const manifestSummarySchema = z.object({
       .object({
         body: z.object({ kind: z.string() }),
         id: z.string(),
-        slot: z.string(),
+        place: z.string(),
         title: z.string(),
       })
       .transform(({ body, ...panel }) => ({ ...panel, kind: body.kind })),
@@ -237,7 +237,7 @@ interface CheckedPanel {
   body:
     | { kind: "spec"; spec: JsonValue | UiSpec }
     | { calls: readonly string[]; html: string; kind: "frame" };
-  slot: SlotId;
+  place: PlaceId;
 }
 
 const frameDiagnostics = (calls: readonly string[], at: string, accessAt: PanelAccessAt) =>
@@ -258,7 +258,7 @@ const issueDiagnostics = (error: z.ZodError, at: string) =>
 
 const specDiagnostics = (
   spec: JsonValue | UiSpec,
-  slot: SlotId,
+  place: PlaceId,
   at: string,
   accessAt: PanelAccessAt,
 ) => {
@@ -266,7 +266,7 @@ const specDiagnostics = (
 
   return (
     parsed.success
-      ? validateUiSpec(parsed.data, accessAt, slot).map(({ message, path }) => ({
+      ? validateUiSpec(parsed.data, accessAt, place).map(({ message, path }) => ({
           message,
           path: `${at}.${path}`,
         }))
@@ -279,11 +279,11 @@ export const workspacePluginDiagnostics = (
   panels: readonly CheckedPanel[],
   accessAt: PanelAccessAt,
 ) =>
-  panels.flatMap(({ body, slot }, index) => {
+  panels.flatMap(({ body, place }, index) => {
     const at = `panels[${index}].body`;
 
     return body.kind === "spec"
-      ? specDiagnostics(body.spec, slot, `${at}.spec`, accessAt)
+      ? specDiagnostics(body.spec, place, `${at}.spec`, accessAt)
       : frameDiagnostics(body.calls, at, accessAt);
   });
 

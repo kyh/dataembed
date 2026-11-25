@@ -51,7 +51,8 @@ export const csvImport: Check = {
     };
 
     const { page } = await open(run, person, `/${slug}/objects/companies`);
-    await page.getByRole("main").getByRole("button", { exact: true, name: "Import" }).click();
+    await page.getByRole("main").getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { exact: true, name: "Import" }).click();
     const dialog = page.getByRole("dialog", { name: "Import companies" });
     await dialog.locator('input[type="file"]').setInputFiles({
       buffer: Buffer.from(IMPORTED),

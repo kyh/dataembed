@@ -1,9 +1,9 @@
+import type { PlaceId } from "@repo/contract/plugin/places";
 import type {
   BundledPluginSummary,
   PluginContributionSummary,
   PluginSummary,
 } from "@repo/contract/plugin/plugin-schema";
-import type { SlotId } from "@repo/contract/plugin/slots";
 import { pluralize } from "@repo/contract/text";
 
 import { parseObjectSchema } from "@/components/forms/json-schema";
@@ -17,22 +17,23 @@ const KIND_LABELS = {
 } as const satisfies Record<Exclude<ContributionKind, "panels">, string>;
 
 const PANEL_LABELS = {
-  "home.main": "Home section",
-  "record.sidebar": "Record section",
+  home: "Home section",
+  "record.side": "Record section",
   "record.tabs": "Record section",
-  "shell.sidePanel": "Side panel",
-  "shell.sidebar": "Sidebar section",
-} as const satisfies Record<SlotId, string>;
+  beside: "Beside",
+  rail: "Rail button",
+  sidebar: "Sidebar",
+} as const satisfies Record<PlaceId, string>;
 
-/** What a panel in `slot` is, as a plugin's page names it. */
-export const panelLabel = (slot: SlotId) => PANEL_LABELS[slot];
+/** What a panel in `place` is, as a plugin's page names it. */
+export const panelLabel = (place: PlaceId) => PANEL_LABELS[place];
 
 export const contributionLabel = (contribution: PluginContributionSummary) =>
-  contribution.kind === "panels" ? panelLabel(contribution.slot) : KIND_LABELS[contribution.kind];
+  contribution.kind === "panels" ? panelLabel(contribution.place) : KIND_LABELS[contribution.kind];
 
 const nounOf = (contribution: PluginContributionSummary) => {
   if (contribution.kind === "panels") {
-    return contribution.slot === "shell.sidePanel" ? "side panel" : "section";
+    return contribution.place === "beside" ? "panel beside the page" : "section";
   }
 
   return KIND_LABELS[contribution.kind].toLowerCase();

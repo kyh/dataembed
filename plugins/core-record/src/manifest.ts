@@ -22,7 +22,7 @@ export const manifest = definePluginManifest({
         icon: "list",
         id: "fields",
         options: fieldsOptions,
-        slot: "record.sidebar",
+        place: "record.side",
         title: "Fields",
       },
       {
@@ -30,7 +30,7 @@ export const manifest = definePluginManifest({
         description: "Records on other objects that link to this one, by the field that links.",
         icon: "link",
         id: "related",
-        slot: "record.sidebar",
+        place: "record.side",
         title: "Related records",
       },
       {
@@ -38,7 +38,7 @@ export const manifest = definePluginManifest({
         description: "The record's history (created, changed, filled, noted) and a box for notes.",
         icon: "activity",
         id: "activity",
-        slot: "record.tabs",
+        place: "record.tabs",
         title: "Activity",
       },
     ],

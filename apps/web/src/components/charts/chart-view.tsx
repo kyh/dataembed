@@ -122,7 +122,6 @@ const Chart = ({
   onOptionsChange,
   options,
   query,
-  Toolbar,
 }: ChartViewProps & { groupBy: Field; options: ChartOptions }) => {
   const change = (patch: Partial<ChartOptions>) => onOptionsChange({ ...options, ...patch });
   const dated = groupBy.filterVariant === "date";
@@ -131,8 +130,7 @@ const Chart = ({
 
   return (
     <>
-      <Header />
-      <Toolbar>
+      <Header>
         <Picker
           choices={CHART_KINDS.map((kind) => ({ label: KIND_LABELS[kind], value: kind }))}
           label="Chart"
@@ -180,7 +178,7 @@ const Chart = ({
             value={measure.field}
           />
         )}
-      </Toolbar>
+      </Header>
       <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
         <AggregateChart
           className="aspect-auto h-[min(28rem,60vh)] w-full"

@@ -30,7 +30,7 @@ const manifestOf = (title: string, id = "ws-pipeline") =>
         default: { order: 50 },
         icon: "chart-line",
         id: "board",
-        slot: "home.main",
+        place: "home",
         title,
       },
     ],
@@ -38,7 +38,7 @@ const manifestOf = (title: string, id = "ws-pipeline") =>
 
 const summaryOf = (title: string) => ({
   name: "Pipeline",
-  panels: [{ id: "board", kind: "spec", slot: "home.main", title }],
+  panels: [{ id: "board", kind: "spec", place: "home", title }],
 });
 
 describe("workspace plugins", { skip: dbSuiteSkip }, () => {
@@ -169,7 +169,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
           body: { calls: ["records.list", "views.create"], html: "<p>Hi</p>", kind: "frame" },
           icon: "layers",
           id: "frame",
-          slot: "home.main",
+          place: "home",
           title: "Frame",
         },
       ],
@@ -186,10 +186,10 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
       owner().plugins.update({ ...workspace(), manifest }),
       hasCode("NOT_FOUND", /No plugin ws-frame/u),
     );
-    const misplaced = { ...manifestOf("Board"), panels: [{ ...frame.panels[0], slot: "side" }] };
+    const misplaced = { ...manifestOf("Board"), panels: [{ ...frame.panels[0], place: "side" }] };
     await assert.rejects(
       owner().plugins.update({ ...workspace(), manifest: misplaced }),
-      hasCode("BAD_REQUEST", /Pipeline can't work as written:\n- panels\[0\]\.slot: /u),
+      hasCode("BAD_REQUEST", /Pipeline can't work as written:\n- panels\[0\]\.place: /u),
     );
     assert.deepEqual(await workspaceIdsFor(owner()), ["ws-pipeline"]);
   });
@@ -233,7 +233,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
             default: { order: 50 },
             icon: "chart-line",
             id: "board",
-            slot: "home.main",
+            place: "home",
             title: "Framed",
           },
         ],
@@ -278,7 +278,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
           body: { calls: ["views.create"], html: "<p>Hi</p>", kind: "frame" },
           icon: "layers",
           id: "board",
-          slot: "home.main",
+          place: "home",
           title: "Stale",
         },
       ],

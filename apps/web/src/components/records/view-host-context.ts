@@ -35,7 +35,7 @@ export interface TableGrid {
 export interface ViewHostValue {
   clearSearch: () => void;
   grid: TableGrid;
-  header: Omit<ViewHeaderProps, "add" | "count">;
+  header: Omit<ViewHeaderProps, "add" | "children" | "count">;
   props: HostViewTypeProps;
   runAction: ActionRunner["run"];
   toolbar: Omit<ViewToolbarProps, "children">;

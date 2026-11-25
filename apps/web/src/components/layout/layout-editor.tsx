@@ -3,7 +3,7 @@
 import type { Layout, LayoutOp, LayoutTarget } from "@repo/contract/layout/layout-schema";
 import { placesSection, updateLayoutInput } from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
-import { SLOTS } from "@repo/contract/plugin/slots";
+import { PLACES } from "@repo/contract/plugin/places";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
@@ -98,18 +98,18 @@ const announcementOf = (op: LayoutOp, layout: Layout) => {
 
     case "move":
     case "show": {
-      const slot = layout.slots.find((candidate) =>
+      const place = layout.places.find((candidate) =>
         candidate.sections.some((section) => section.id === op.id),
       );
 
-      const index = slot?.sections.findIndex((section) => section.id === op.id) ?? -1;
+      const index = place?.sections.findIndex((section) => section.id === op.id) ?? -1;
 
       if (op.op === "show" && !placesSection(op)) {
         return `${title} shown`;
       }
 
-      return slot && index !== -1
-        ? `${title} moved to position ${index + 1} of ${slot.sections.length} in ${SLOTS[slot.slot].title}`
+      return place && index !== -1
+        ? `${title} moved to position ${index + 1} of ${place.sections.length} in ${PLACES[place.place].title}`
         : `${title} moved`;
     }
 
@@ -266,7 +266,7 @@ const useEscapeToLeave = (owned: boolean, leave: () => void) => {
         event.key === "Escape" &&
         !event.defaultPrevented &&
         !target?.closest(
-          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-side-panel]',
+          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-beside]',
         )
       ) {
         onEscape();
@@ -394,7 +394,7 @@ export const LayoutEditorToolbar = () => {
       ) : (
         <p className="text-sm text-muted-foreground">{PAUSED[mode.reason]}</p>
       )}
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center gap-2">
         {editable ? <SaveForEveryoneButton /> : null}
         <Button size="sm" onClick={leave}>
           Done

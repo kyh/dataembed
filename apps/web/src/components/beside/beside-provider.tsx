@@ -5,9 +5,9 @@ import type { ReactNode } from "react";
 
 import { isDesktopNow, useIsDesktop } from "@/hooks/use-is-desktop";
 
-import { SIDE_PANEL_COOKIE } from "./side-panel-cookie";
+import { BESIDE_COOKIE } from "./beside-cookie";
 
-const SIDE_PANEL_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const BESIDE_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const saveDocked = async (docked: boolean) => {
   if (!("cookieStore" in window)) {
@@ -16,8 +16,8 @@ const saveDocked = async (docked: boolean) => {
 
   await cookieStore
     .set({
-      expires: Date.now() + SIDE_PANEL_COOKIE_MAX_AGE_MS,
-      name: SIDE_PANEL_COOKIE,
+      expires: Date.now() + BESIDE_COOKIE_MAX_AGE_MS,
+      name: BESIDE_COOKIE,
       path: "/",
       sameSite: "lax",
       value: String(docked),
@@ -25,7 +25,7 @@ const saveDocked = async (docked: boolean) => {
     .catch(() => null);
 };
 
-export interface SidePanelState {
+export interface BesideState {
   /** Opens whichever the screen shows with `message` for the copilot; stable across renders. */
   ask: (message: string) => void;
   /** The last ask's message, until the panel closes; `asks` counts them, to mount the dock afresh. */
@@ -41,16 +41,16 @@ export interface SidePanelState {
   toggle: () => void;
 }
 
-const SidePanelContext = createContext<SidePanelState | null>(null);
+const BesideContext = createContext<BesideState | null>(null);
 
 /** Null outside a workspace's shell, the only place with a side panel. */
-export const useSidePanel = () => use(SidePanelContext);
+export const useBeside = () => use(BesideContext);
 
 /**
  * shadcn's SidebarProvider, for the side panel. `defaultOpen` is the cookie the request carried, so
  * the server renders the panel docked as the person left it, and hydration agrees.
  */
-export const SidePanelProvider = ({
+export const BesideProvider = ({
   children,
   defaultOpen,
 }: {
@@ -60,7 +60,7 @@ export const SidePanelProvider = ({
   const isDesktop = useIsDesktop();
   const [docked, setDocked] = useState(defaultOpen);
   const [openMobile, setOpenMobile] = useState(false);
-  const [asked, setAsked] = useState<SidePanelState["asked"]>({ asks: 0, message: null });
+  const [asked, setAsked] = useState<BesideState["asked"]>({ asks: 0, message: null });
 
   const ask = useCallback((message: string) => {
     setAsked((before) => ({ asks: before.asks + 1, message }));
@@ -73,7 +73,7 @@ export const SidePanelProvider = ({
     }
   }, []);
 
-  const sidePanel = useMemo(() => {
+  const beside = useMemo(() => {
     const dropAsked = (open: boolean) => {
       if (!open) {
         setAsked((before) => ({ ...before, message: null }));
@@ -108,8 +108,8 @@ export const SidePanelProvider = ({
       setOpen,
       setOpenMobile: setSheetOpen,
       toggle,
-    } satisfies SidePanelState;
+    } satisfies BesideState;
   }, [ask, asked, isDesktop, docked, openMobile]);
 
-  return <SidePanelContext value={sidePanel}>{children}</SidePanelContext>;
+  return <BesideContext value={beside}>{children}</BesideContext>;
 };

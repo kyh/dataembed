@@ -48,6 +48,12 @@ export const viewHref = (workspace: string, objectSlug: string, viewId: string) 
 
 export const sqlHref = (workspace: string) => workspacePath(workspace, "/sql");
 
+export const SAVED_QUERY_PARAM = "saved";
+
+/** The SQL console, opening a saved query in a tab (or going to the tab that has it). */
+export const savedQueryHref = (workspace: string, queryId: string) =>
+  `${sqlHref(workspace)}?${new URLSearchParams({ [SAVED_QUERY_PARAM]: queryId }).toString()}` satisfies `/${string}`;
+
 /** The schema diagram: every object, its fields and keys, and the references between them. */
 export const schemaHref = (workspace: string) => workspacePath(workspace, "/schema");
 

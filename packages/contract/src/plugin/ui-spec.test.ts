@@ -83,7 +83,7 @@ describe("the fixture", () => {
 
   test("needs a record page: elsewhere its $context refs have nothing to stand for", () => {
     assert.deepEqual(
-      validateUiSpec(fixture, accessAt, "home.main").map(({ path }) => path),
+      validateUiSpec(fixture, accessAt, "home").map(({ path }) => path),
       [
         "data.dealsByStage.input.filter.conditions[0].value",
         "data.openDeals.input.filter.conditions[0].value",

@@ -15,13 +15,13 @@ import { orpc } from "@/orpc/client";
 export const ObjectPageSkeleton = () => (
   <>
     <PageHeader title={<Skeleton className="h-4 w-32" />} />
-    <div className="flex items-center gap-2 border-b px-4 py-2">
+    <div className="px-4 py-2">
+      <Skeleton className="h-8 w-80" />
+    </div>
+    <Skeleton className="min-h-0 flex-1 rounded-none" />
+    <div className="flex h-10 shrink-0 items-center gap-2 border-t bg-shell-frame px-2">
       <Skeleton className="h-6 w-24" />
       <Skeleton className="h-6 w-20" />
-    </div>
-    <div className="flex flex-col gap-2 p-4">
-      <Skeleton className="h-8 w-80" />
-      <Skeleton className="h-96 w-full" />
     </div>
   </>
 );
@@ -64,7 +64,10 @@ export const ObjectPage = ({ slug }: { slug: string }) => {
   if (!view) {
     return (
       <>
-        <PageHeader title={detail.data.object.labelPlural} />
+        <PageHeader
+          title={detail.data.object.labelPlural}
+          tab={{ title: detail.data.object.labelPlural }}
+        />
         <p className="p-4 text-sm text-muted-foreground">This object has no view you can see.</p>
       </>
     );

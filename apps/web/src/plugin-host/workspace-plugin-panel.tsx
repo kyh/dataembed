@@ -1,9 +1,9 @@
 "use client";
 
-import type { AdditiveSlotId } from "@repo/contract/plugin/slots";
+import type { AdditivePlaceId } from "@repo/contract/plugin/places";
 import type { SpecContext } from "@repo/contract/plugin/ui-spec";
 import type { JsonValue } from "@repo/contract/value/value-schema";
-import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";
+import type { PlaceContexts } from "@repo/plugin-sdk/contributions/panels";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
@@ -15,7 +15,7 @@ import { FramePanel } from "./frame/frame-panel";
 import { salvageSpec } from "./ui-spec/salvage-spec";
 import { SpecPanel } from "./ui-spec/spec-panel";
 
-const specContextOf = (context: SlotContexts[AdditiveSlotId]) =>
+const specContextOf = (context: PlaceContexts[AdditivePlaceId]) =>
   "recordId" in context ? { object: context.object.slug, recordId: context.recordId } : null;
 
 const SpecSection = ({
@@ -47,7 +47,7 @@ export const WorkspacePluginPanel = ({
   sectionId,
   title,
 }: {
-  context: SlotContexts[AdditiveSlotId];
+  context: PlaceContexts[AdditivePlaceId];
   pluginId: string;
   sectionId: string;
   title: string;

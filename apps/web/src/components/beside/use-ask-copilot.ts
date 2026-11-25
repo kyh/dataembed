@@ -5,8 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-import { sidePanelOccupantOf } from "./side-panel";
-import { useSidePanel } from "./side-panel-provider";
+import { besideOccupantOf } from "./beside";
+import { useBeside } from "./beside-provider";
 
 const COPILOT_DOCK = "copilot/dock";
 
@@ -16,13 +16,13 @@ const COPILOT_DOCK = "copilot/dock";
  * occupant), so a page offers it only where it would work.
  */
 export const useAskCopilot = () => {
-  const sidePanel = useSidePanel();
+  const beside = useBeside();
   const workspace = useWorkspaceSlug();
 
   const layout = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }))
     .data?.layout;
 
-  const occupant = layout ? sidePanelOccupantOf(layout) : null;
+  const occupant = layout ? besideOccupantOf(layout) : null;
 
-  return sidePanel && occupant?.id === COPILOT_DOCK ? sidePanel.ask : null;
+  return beside && occupant?.id === COPILOT_DOCK ? beside.ask : null;
 };

@@ -3,7 +3,7 @@ import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { SidePanelToggle } from "@/components/side-panel/side-panel-toggle";
+import { PageTab } from "./page-tab";
 
 interface Crumb {
   href: string;
@@ -16,24 +16,35 @@ interface PageHeaderProps {
   actions?: ReactNode;
   /** Links shown before the title, e.g. the object on a record page. */
   breadcrumbs?: Crumb[];
+  /** Controls between the title and the actions, scrolled sideways when the row is too narrow. */
+  children?: ReactNode;
   className?: string;
   icon?: ReactNode;
+  /** The page's tab in the title bar; `section` names a section whose pages share one (Settings). */
+  tab?: { section?: string; title: string };
   title: ReactNode;
 }
 
 /**
- * The bar at the top of every app page: breadcrumbs, icon and title on the left, actions right,
- * then the side panel's toggle.
+ * The row at the top of every app page's card: breadcrumbs, icon and title, controls, then actions. A page
+ * that names its tab keeps it open in the title bar.
  */
 export const PageHeader = ({
   actions,
   breadcrumbs = NO_CRUMBS,
+  children,
   className,
   icon,
+  tab,
   title,
 }: PageHeaderProps) => (
   <header className={cn("flex h-12 shrink-0 items-center gap-2 border-b px-4", className)}>
-    <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
+    <div
+      className={cn(
+        "flex min-w-0 items-center gap-1.5 text-[13px]",
+        children ? "max-w-[40%]" : "flex-1",
+      )}
+    >
       {breadcrumbs.map((crumb) => (
         <span key={crumb.href} className="flex min-w-0 shrink-0 items-center gap-1.5">
           <Link
@@ -46,9 +57,14 @@ export const PageHeader = ({
         </span>
       ))}
       {icon ? <span className="flex shrink-0 items-center [&_svg]:size-4">{icon}</span> : null}
-      <h1 className="truncate font-semibold">{title}</h1>
+      <h1 className="truncate font-medium">{title}</h1>
     </div>
+    {children ? (
+      <div className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]">
+        {children}
+      </div>
+    ) : null}
     {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
-    <SidePanelToggle />
+    {tab ? <PageTab section={tab.section} title={tab.title} /> : null}
   </header>
 );

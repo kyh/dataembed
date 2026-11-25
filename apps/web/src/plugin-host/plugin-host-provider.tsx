@@ -18,15 +18,16 @@ import type { ReactNode } from "react";
 
 import { ActivityUndo } from "@/components/activity/activity-undo";
 import { useUndo } from "@/components/activity/use-undo";
-import { NavLink as SidebarNavLink } from "@/components/app/nav-link";
+import { railLinkClassName, NavLink as SidebarNavLink } from "@/components/app/nav-link";
+import { RailContext } from "@/components/app/rail-context";
 import { ReadFallback } from "@/components/app/read-fallback";
 import { SidebarNavigateContext } from "@/components/app/sidebar-navigate-context";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { useBeside } from "@/components/beside/beside-provider";
 import { FieldInput } from "@/components/fields/field-input";
 import { formatFieldValue } from "@/components/fields/format-field-value";
 import { HostFieldValue } from "@/components/fields/host-field-value";
-import { useSidePanel } from "@/components/side-panel/side-panel-provider";
 import { showError } from "@/lib/show-error";
 import { applyAgentCalls } from "@/orpc/agent-calls";
 import { orpc } from "@/orpc/client";
@@ -40,7 +41,12 @@ const Link = ({ children, className, href }: LinkProps) => (
 );
 
 const NavLink = ({ children, href, matchPrefix }: NavLinkProps) => (
-  <SidebarNavLink href={href} matchPrefix={matchPrefix} onNavigate={use(SidebarNavigateContext)}>
+  <SidebarNavLink
+    href={href}
+    matchPrefix={matchPrefix}
+    onNavigate={use(SidebarNavigateContext)}
+    className={use(RailContext) ? railLinkClassName : undefined}
+  >
     {children}
   </SidebarNavLink>
 );
@@ -92,7 +98,7 @@ export const PluginHostProvider = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const offerUndo = useUndo();
-  const askCopilot = useSidePanel()?.ask ?? ignoreAsk;
+  const askCopilot = useBeside()?.ask ?? ignoreAsk;
 
   const host = useMemo<PluginHost>(
     () => ({

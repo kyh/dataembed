@@ -13,7 +13,7 @@ import type { FieldsOptions } from "./manifest";
 export const FieldsPanel = ({
   context,
   options,
-}: PanelProps<"record.sidebar" | "record.tabs", FieldsOptions>) => {
+}: PanelProps<"record.side" | "record.tabs", FieldsOptions>) => {
   const { fields, object, record, recordId, referenceLabels, save } = context;
   const host = useHost();
   const objects = useObjects();
@@ -32,7 +32,7 @@ export const FieldsPanel = ({
     <div className="flex flex-col gap-4">
       <dl className="flex flex-col gap-0.5">
         {fieldsToShow(fields, options.fields).map((field) => (
-          <div key={field.id} className="grid grid-cols-[8.5rem_1fr] items-start gap-2">
+          <div key={field.id} className="grid grid-cols-[6.5rem_1fr] items-start gap-2.5">
             <dt
               className="flex h-8 items-center gap-1.5 truncate text-xs text-muted-foreground"
               title={field.description ?? field.label}

@@ -2,9 +2,9 @@ import type { ComponentProps } from "react";
 
 import type { EditableSection } from "./editable-section";
 
-type SectionSlot = ComponentProps<typeof EditableSection>["slot"];
+type SectionPlace = ComponentProps<typeof EditableSection>["place"];
 
-export const sidebar: SectionSlot = "shell.sidebar";
+export const sidebar: SectionPlace = "sidebar";
 
 // @ts-expect-error -- the side panel shows its occupant, never an editable section
-export const sidePanel: SectionSlot = "shell.sidePanel";
+export const beside: SectionPlace = "beside";

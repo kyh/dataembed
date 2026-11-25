@@ -4,8 +4,8 @@ import type { MDXComponents } from "mdx/types";
 import {
   AgentTools,
   ExcludedOperations,
+  Places,
   Scopes,
-  Slots,
   UiSpecCatalog,
 } from "@/components/docs/catalog-tables";
 import type { CatalogComponent } from "@/lib/docs/catalog-components";
@@ -14,7 +14,7 @@ const catalogComponents: Record<CatalogComponent, MDXComponents[string]> = {
   AgentTools,
   ExcludedOperations,
   Scopes,
-  Slots,
+  Places,
   UiSpecCatalog,
 };
 

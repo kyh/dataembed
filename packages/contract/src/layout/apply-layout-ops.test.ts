@@ -53,34 +53,34 @@ describe("applyLayoutOps", () => {
     });
   });
 
-  test("move writes the slot's whole sequence: before, after, or at the end", () => {
+  test("move writes the place's whole sequence: before, after, or at the end", () => {
     assert.deepEqual(applied(apply([{ before: FIELDS, id: RELATED, op: "move" }])).order, {
-      "record.sidebar": [RELATED, FIELDS],
+      "record.side": [RELATED, FIELDS],
     });
     assert.deepEqual(applied(apply([{ after: RELATED, id: FIELDS, op: "move" }])).order, {
-      "record.sidebar": [RELATED, FIELDS],
+      "record.side": [RELATED, FIELDS],
     });
     assert.deepEqual(applied(apply([{ id: FIELDS, op: "move" }])).order, {
-      "record.sidebar": [RELATED, FIELDS],
+      "record.side": [RELATED, FIELDS],
     });
   });
 
-  test("a move to another slot updates both order lists and the item's slot", () => {
+  test("a move to another place updates both order lists and the item's place", () => {
     const moved = applied(
-      apply([{ after: FIELDS, id: ACTIVITY, op: "move", slot: "record.sidebar" }], {
+      apply([{ after: FIELDS, id: ACTIVITY, op: "move", place: "record.side" }], {
         layers: { everyone: doc({ order: { "record.tabs": [ACTIVITY] } }), me: doc() },
       }),
     );
 
     assert.deepEqual(moved, {
-      items: { [ACTIVITY]: { slot: "record.sidebar" } },
-      order: { "record.sidebar": [FIELDS, ACTIVITY, RELATED] },
+      items: { [ACTIVITY]: { place: "record.side" } },
+      order: { "record.side": [FIELDS, ACTIVITY, RELATED] },
     });
   });
 
   test("show with a place shows the section and moves it there", () => {
     assert.deepEqual(
-      applied(apply([{ before: ACTIVITY, id: NOTES, op: "show", slot: "record.tabs" }])),
+      applied(apply([{ before: ACTIVITY, id: NOTES, op: "show", place: "record.tabs" }])),
       {
         items: { [NOTES]: { hidden: false } },
         order: { "record.tabs": [NOTES, ACTIVITY] },
@@ -91,14 +91,14 @@ describe("applyLayoutOps", () => {
   test("a reset empties the layer, or forgets one section; later ops apply on top", () => {
     const everyone = doc({
       items: { [FIELDS]: { options: { fields: ["a1"] } }, [RELATED]: { hidden: true } },
-      order: { "record.sidebar": [RELATED, FIELDS], "record.tabs": [RELATED] },
+      order: { "record.side": [RELATED, FIELDS], "record.tabs": [RELATED] },
     });
 
     const layers = { everyone, me: doc() };
     assert.deepEqual(applied(apply([{ op: "reset" }], { layers })), EMPTY_LAYOUT_DOC);
     assert.deepEqual(applied(apply([{ id: RELATED, op: "reset" }], { layers })), {
       items: { [FIELDS]: { options: { fields: ["a1"] } } },
-      order: { "record.sidebar": [FIELDS] },
+      order: { "record.side": [FIELDS] },
     });
     assert.deepEqual(applied(apply([{ op: "reset" }, { id: ACTIVITY, op: "hide" }], { layers })), {
       items: { [ACTIVITY]: { hidden: true } },
@@ -114,13 +114,13 @@ describe("applyLayoutOps", () => {
   });
 
   test("the me layer reads where everyone's put the sections", () => {
-    const everyone = doc({ order: { "record.sidebar": [RELATED, FIELDS] } });
+    const everyone = doc({ order: { "record.side": [RELATED, FIELDS] } });
 
     const mine = applied(
       apply([{ id: RELATED, op: "move" }], { audience: "me", layers: { everyone, me: doc() } }),
     );
 
-    assert.deepEqual(mine.order, { "record.sidebar": [FIELDS, RELATED] });
+    assert.deepEqual(mine.order, { "record.side": [FIELDS, RELATED] });
   });
 
   test("an op that can't apply is refused, named by its index", () => {
@@ -131,7 +131,7 @@ describe("applyLayoutOps", () => {
       ]),
     );
 
-    assert.match(outside, /^ops\[1\] \(move\): Activity isn't in Record sidebar/u);
+    assert.match(outside, /^ops\[1\] \(move\): Activity isn't in Record side/u);
     const unknown = refused(apply([{ id: "core-record/activty", op: "move" }]));
     assert.equal(
       unknown,
@@ -139,7 +139,7 @@ describe("applyLayoutOps", () => {
     );
 
     const exclusive = refused(
-      apply([{ id: DOCK, op: "move", slot: "shell.sidebar" }], {
+      apply([{ id: DOCK, op: "move", place: "sidebar" }], {
         contributions: SHELL_SECTIONS,
         surface: "shell",
       }),
@@ -148,7 +148,7 @@ describe("applyLayoutOps", () => {
     assert.match(exclusive, /holds one section/u);
     const empty = refused(apply([{ id: FIELDS, op: "hide" }], { contributions: [] }));
     assert.match(empty, /isn't a section of the record page\. Its sections: none\.$/u);
-    const elsewhere = refused(apply([{ id: FIELDS, op: "move", slot: "home.main" }]));
+    const elsewhere = refused(apply([{ id: FIELDS, op: "move", place: "home" }]));
     assert.match(elsewhere, /Home isn't part of the record page/u);
   });
 
@@ -181,7 +181,7 @@ describe("applyLayoutOps", () => {
 
     const contributions = [
       ...RECORD_SECTIONS,
-      section(chart, { order: 30, rank: 20, slot: "record.sidebar", title: "Pipeline" }),
+      section(chart, { order: 30, rank: 20, place: "record.side", title: "Pipeline" }),
     ];
 
     const configure = refused(
@@ -201,14 +201,14 @@ describe("applyLayoutOps", () => {
       ),
       {
         items: { [chart]: { hidden: true } },
-        order: { "record.sidebar": [chart, FIELDS, RELATED] },
+        order: { "record.side": [chart, FIELDS, RELATED] },
       },
     );
   });
 
   test("a layer changes at most 100 sections", () => {
     const many = Array.from({ length: MAX_LAYOUT_SECTIONS + 1 }, (_, index) =>
-      section(`bulk/s${index}`, { order: index, slot: "record.sidebar", title: `S${index}` }),
+      section(`bulk/s${index}`, { order: index, place: "record.side", title: `S${index}` }),
     );
 
     const full = doc({

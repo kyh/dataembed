@@ -119,7 +119,7 @@ const ROWS: Row[] = [
   },
   {
     description:
-      "The side-panel copilot, AI fill over a column, records found on the web and plugin building all run on one agent, on the model your workspace picks, with web search, web fetch and a sandbox for code.",
+      "The beside copilot, AI fill over a column, records found on the web and plugin building all run on one agent, on the model your workspace picks, with web search, web fetch and a sandbox for code.",
     still: <FillStill />,
     subtitle: "On the model you pick",
     title: "One agent for every AI job",

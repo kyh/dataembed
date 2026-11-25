@@ -28,7 +28,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Builds a plugin whose panels add sections to pages: home.main, shell.sidebar, record.sidebar or record.tabs (record panels take when: { objects }). The manifest follows plugins_manifest_schema: read it first. It is the person's own (Just me, version mine) until an owner or admin saves it for everyone. Prefer a spec body: nodes of the app's catalog showing data its bindings read through read tools (records.list), a node showing one with { $data: key, path }, a record panel's input naming its record with { $context: \"recordId\" } or \"object\". A frame body (HTML with inline scripts calling its declared procedures through window.dataembed) is only for what the catalog can't draw. Give default.order to place a panel. A manifest that can't work is refused, naming each problem and where: fix them and call again.",
+          "Builds a plugin whose panels add sections to pages: home, sidebar, record.side or record.tabs (record panels take when: { objects }). The manifest follows plugins_manifest_schema: read it first. It is the person's own (Just me, version mine) until an owner or admin saves it for everyone. Prefer a spec body: nodes of the app's catalog showing data its bindings read through read tools (records.list), a node showing one with { $data: key, path }, a record panel's input naming its record with { $context: \"recordId\" } or \"object\". A frame body (HTML with inline scripts calling its declared procedures through window.dataembed) is only for what the catalog can't draw. Give default.order to place a panel. A manifest that can't work is refused, naming each problem and where: fix them and call again.",
         summary: "Build a plugin",
       }),
       access({
@@ -88,7 +88,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "The JSON Schema of a workspace plugin's manifest, which plugins_create and plugins_update take: its identity, panels and their slots, and bodies, a spec's catalog of nodes with their props, bindings and actions included.",
+          "The JSON Schema of a workspace plugin's manifest, which plugins_create and plugins_update take: its identity, panels and their places, and bodies, a spec's catalog of nodes with their props, bindings and actions included.",
         summary: "Get the plugin manifest schema",
       }),
       access(AGENT_READ),

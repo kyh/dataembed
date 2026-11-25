@@ -24,7 +24,7 @@ const manifest = definePluginManifest({
         icon: "list",
         id: "fields",
         options: fieldsOptions,
-        slot: "record.sidebar",
+        place: "record.side",
         title: "Fields",
       },
     ],
@@ -51,7 +51,7 @@ type Bindings = AppBindings<typeof manifest>;
 
 const Board = ({ options }: ViewTypeProps<typeof boardOptions>) => options?.groupBy ?? null;
 
-const FieldsPanel = ({ options }: PanelProps<"record.sidebar", { fields: string[] }>) =>
+const FieldsPanel = ({ options }: PanelProps<"record.side", { fields: string[] }>) =>
   options.fields.join(", ");
 
 const WrongBoard = ({ options }: { options: { groupBy: number } | null }) =>
@@ -231,20 +231,20 @@ export const actionTwice = definePluginServer(bare, {
   actions: { noop, noop }, // oxlint-disable-line no-dupe-keys -- the duplicate is the case refused
 });
 
-// @ts-expect-error -- `when` exists only on record-slot panels
+// @ts-expect-error -- `when` exists only on record-place panels
 export const homePanelWithWhen: PanelContribution = {
   icon: "house",
   id: "home-only",
-  slot: "home.main",
+  place: "home",
   title: "Home only",
   when: { fieldTypes: ["select"] },
 };
 
-export const unknownSlot: PanelContribution = {
+export const unknownPlace: PanelContribution = {
   icon: "house",
   id: "footer",
-  // @ts-expect-error -- "home.footer" isn't a slot
-  slot: "home.footer",
+  // @ts-expect-error -- "home.footer" isn't a place
+  place: "home.footer",
   title: "Footer",
 };
 
@@ -252,7 +252,7 @@ export const unknownIcon: PanelContribution = {
   // @ts-expect-error -- "not-an-icon" isn't a shipped icon
   icon: "not-an-icon",
   id: "plain",
-  slot: "home.main",
+  place: "home",
   title: "Plain",
 };
 

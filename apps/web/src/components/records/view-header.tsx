@@ -10,11 +10,24 @@ import {
 import { useMayCall } from "@repo/plugin-sdk/app";
 import type { ViewHeaderProps as ViewTypeHeaderProps } from "@repo/plugin-sdk/contributions/view-types";
 import { Button, buttonVariants } from "@repo/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@repo/ui/components/dropdown-menu";
 import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
-import { DicesIcon, KeyRoundIcon, LockIcon, PlusIcon, UploadIcon } from "lucide-react";
+import {
+  DicesIcon,
+  EllipsisIcon,
+  KeyRoundIcon,
+  LockIcon,
+  PlusIcon,
+  UploadIcon,
+} from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/app/page-header";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -109,73 +122,94 @@ export interface ViewHeaderProps extends ViewTypeHeaderProps {
   onRunAction: (action: PluginActionSummary) => void;
   /** Opens Seed test records; null when the viewer may not, or records can't be added. */
   onSeed: (() => void) | null;
-  /** The row of the object's views under the header. */
-  switcher: ReactNode;
 }
 
+const MoreMenu = ({
+  objectActions,
+  onImport,
+  onRunAction,
+  onSeed,
+}: Pick<ViewHeaderProps, "objectActions" | "onImport" | "onRunAction" | "onSeed">) =>
+  objectActions.length > 0 || onImport || onSeed ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<Button variant="ghost" size="icon-sm" aria-label="More actions" />}
+      >
+        <EllipsisIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        {objectActions.map((action) => (
+          <DropdownMenuItem
+            key={`${action.pluginId}:${action.id}`}
+            onClick={() => onRunAction(action)}
+          >
+            <Icon name={action.icon} />
+            {action.title}
+          </DropdownMenuItem>
+        ))}
+        {objectActions.length > 0 && (onImport || onSeed) ? <DropdownMenuSeparator /> : null}
+        {onImport ? (
+          <DropdownMenuItem onClick={onImport}>
+            <UploadIcon />
+            Import
+          </DropdownMenuItem>
+        ) : null}
+        {onSeed ? (
+          <DropdownMenuItem onClick={onSeed}>
+            <DicesIcon />
+            Seed
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null;
+
 /**
- * A records page's header: the object, the count its view type gives, plugin actions, Import and
- * the view type's "Add"; under it, the object's views.
+ * A records page's header in one row: the object and the count its view type gives, the view's
+ * controls (the children), then plugin actions, Import and Seed under More, and the type's "Add".
  */
 export const ViewHeader = ({
   add,
+  children,
   count,
   object,
   objectActions,
   onImport,
   onRunAction,
   onSeed,
-  switcher,
 }: ViewHeaderProps) => (
-  <>
-    <PageHeader
-      icon={<Icon name={object.icon} />}
-      title={
-        <span className="flex items-center gap-2">
-          {object.labelPlural}
-          {count ? (
-            <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
-              {count}
-            </span>
-          ) : null}
-          <ReadOnlyBadge object={object} />
-        </span>
-      }
-      actions={
-        <>
-          <SetKeyLink object={object} />
-          {objectActions.map((action) => (
-            <Button
-              key={`${action.pluginId}:${action.id}`}
-              variant="outline"
-              size="sm"
-              onClick={() => onRunAction(action)}
-            >
-              <Icon name={action.icon} />
-              <span className="max-sm:sr-only">{action.title}</span>
-            </Button>
-          ))}
-          {onImport ? (
-            <Button variant="outline" size="sm" onClick={onImport}>
-              <UploadIcon />
-              <span className="max-sm:sr-only">Import</span>
-            </Button>
-          ) : null}
-          {onSeed ? (
-            <Button variant="outline" size="sm" onClick={onSeed}>
-              <DicesIcon />
-              <span className="max-sm:sr-only">Seed</span>
-            </Button>
-          ) : null}
-          {add ? (
-            <Button size="sm" loading={add.pending} onClick={() => add.onClick()}>
-              <PlusIcon />
-              <span className="max-sm:sr-only">Add {object.labelSingular.toLowerCase()}</span>
-            </Button>
-          ) : null}
-        </>
-      }
-    />
-    <div className="flex shrink-0 items-center border-b px-4 py-1.5">{switcher}</div>
-  </>
+  <PageHeader
+    icon={<Icon name={object.icon} />}
+    tab={{ title: object.labelPlural }}
+    title={
+      <span className="flex items-center gap-2">
+        {object.labelPlural}
+        {count ? (
+          <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+            {count}
+          </span>
+        ) : null}
+        <ReadOnlyBadge object={object} />
+      </span>
+    }
+    actions={
+      <>
+        <SetKeyLink object={object} />
+        <MoreMenu
+          objectActions={objectActions}
+          onImport={onImport}
+          onRunAction={onRunAction}
+          onSeed={onSeed}
+        />
+        {add ? (
+          <Button size="sm" loading={add.pending} onClick={() => add.onClick()}>
+            <PlusIcon />
+            <span className="max-sm:sr-only">Add {object.labelSingular.toLowerCase()}</span>
+          </Button>
+        ) : null}
+      </>
+    }
+  >
+    {children}
+  </PageHeader>
 );

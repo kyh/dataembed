@@ -1,7 +1,7 @@
 import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
-import type { SlotId } from "@repo/contract/plugin/slots";
+import type { PlaceId } from "@repo/contract/plugin/places";
 import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import type { ComponentType } from "react";
@@ -20,7 +20,7 @@ export type FieldSaveResult =
   | { readonly kind: "saved" }
   | { readonly kind: "refused"; readonly reason: string };
 
-export interface RecordSlotContext {
+export interface RecordPlaceContext {
   fields: readonly Field[];
   object: CrmObject;
   record: CrmRecord;
@@ -34,40 +34,46 @@ export interface RecordSlotContext {
   save: (field: Field, value: JsonValue) => Promise<FieldSaveResult>;
 }
 
-/** A section may move only between additive slots of one surface, so a moved section's context type never changes. */
-export interface SlotContexts {
-  "home.main": Record<never, never>;
-  "record.sidebar": RecordSlotContext;
-  "record.tabs": RecordSlotContext;
-  "shell.sidePanel": {
+/** A section may move only between additive places of one surface, so a moved section's context type never changes. */
+export interface PlaceContexts {
+  home: Record<never, never>;
+  "record.side": RecordPlaceContext;
+  "record.tabs": RecordPlaceContext;
+  beside: {
     /** What `askCopilot` put in a new thread's box, or null; each ask mounts the dock afresh. */
     asked: string | null;
-    /** The dock closes itself through this (the host's side-panel store). */
+    /** The dock closes itself through this (the host's beside store). */
     close: () => void;
   };
-  "shell.sidebar": Record<never, never>;
+  rail: Record<never, never>;
+  sidebar: Record<never, never>;
 }
 
-export interface PanelProps<S extends SlotId, O extends JsonObject = JsonObject> {
-  context: SlotContexts[S];
+export interface PanelProps<S extends PlaceId, O extends JsonObject = JsonObject> {
+  context: PlaceContexts[S];
   options: O;
 }
 
-export interface PanelOptionsFormProps<S extends SlotId, O extends JsonObject> {
-  context: SlotContexts[S];
+export interface PanelOptionsFormProps<S extends PlaceId, O extends JsonObject> {
+  context: PlaceContexts[S];
   onChange: (next: O) => void;
   options: O;
 }
 
-export type PanelAppBinding<S extends SlotId, O extends JsonObject> = ComponentBinding<
+export type PanelAppBinding<S extends PlaceId, O extends JsonObject> = ComponentBinding<
   PanelProps<S, O>
 > & {
   /** The Configure sheet's form; without it the options' JSON Schema form renders. */
   readonly OptionsForm?: ComponentType<PanelOptionsFormProps<S, O>>;
+  /**
+   * In the sidebar place, the pages its sidebar opens by itself on (Settings on the settings
+   * pages); a rail button opens it anywhere.
+   */
+  readonly opensAt?: (page: { pathname: string; slug: string }) => boolean;
 };
 
-export type HostPanelProps = { [S in SlotId]: PanelProps<S> }[SlotId];
+export type HostPanelProps = { [S in PlaceId]: PanelProps<S> }[PlaceId];
 
 export type HostPanelOptionsFormProps = {
-  [S in SlotId]: PanelOptionsFormProps<S, JsonObject>;
-}[SlotId];
+  [S in PlaceId]: PanelOptionsFormProps<S, JsonObject>;
+}[PlaceId];

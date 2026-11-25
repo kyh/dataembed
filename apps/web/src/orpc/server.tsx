@@ -122,8 +122,8 @@ export const prefetchLayoutSettled = async (input: LayoutTarget & { workspace: s
     .catch(() => null);
 
   const pluginIds =
-    resolved?.layout.slots.flatMap((slot) =>
-      slot.sections.flatMap(({ pluginId }) => (isWorkspacePluginId(pluginId) ? [pluginId] : [])),
+    resolved?.layout.places.flatMap((place) =>
+      place.sections.flatMap(({ pluginId }) => (isWorkspacePluginId(pluginId) ? [pluginId] : [])),
     ) ?? [];
 
   const plugins = [...new Set(pluginIds)].map((pluginId) =>

@@ -975,10 +975,10 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     await ok(copilot, "views_delete", { object: "people", view: "Undoable" });
 
     const home = z
-      .object({ slots: z.record(z.string(), z.array(z.object({ id: z.string() }))) })
+      .object({ places: z.record(z.string(), z.array(z.object({ id: z.string() }))) })
       .parse(await ok(copilot, "layouts_get", { surface: "home" }));
 
-    const [first] = Object.values(home.slots).flat();
+    const [first] = Object.values(home.places).flat();
     assert.ok(first, "the home page has a section");
 
     const hidden = written.extend({ customized: z.object({ me: z.boolean() }) }).parse(

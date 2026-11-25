@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import type { JsonObject } from "../value/value-schema";
 import { pluginIdentitySchema, recordPanelDeclarationSchema } from "./manifest-schema";
-import { recordSlotIdSchema, slotsOf } from "./slots";
+import { placesOf, recordPlaceIdSchema } from "./places";
 
 const identity = {
   description: "The open deals by stage.",
@@ -33,10 +33,10 @@ describe("plugin identity", () => {
 });
 
 describe("record panel declarations", () => {
-  const panel = { icon: "chart-line", id: "chart", slot: "record.tabs", title: "Pipeline" };
+  const panel = { icon: "chart-line", id: "chart", place: "record.tabs", title: "Pipeline" };
 
-  test("the record slots are the record surface's", () => {
-    assert.deepEqual(recordSlotIdSchema.options, slotsOf("record"));
+  test("the record places are the record surface's", () => {
+    assert.deepEqual(recordPlaceIdSchema.options, placesOf("record"));
   });
 
   test("may say where they show", () => {
@@ -53,7 +53,7 @@ describe("record panel declarations", () => {
     const bads: JsonObject[] = [
       { default: { order: 1.5 } },
       { id: "Chart" },
-      { slot: "home.main" },
+      { place: "home" },
       { title: "x".repeat(61) },
       { options: {} },
     ];

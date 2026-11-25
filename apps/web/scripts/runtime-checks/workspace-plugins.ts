@@ -29,9 +29,7 @@ const homePlugin = (id: string, title: string, body: JsonObject) =>
     icon: "chart-line",
     id,
     name: title,
-    panels: [
-      { body, default: { order: 0 }, icon: "chart-line", id: "main", slot: "home.main", title },
-    ],
+    panels: [{ body, default: { order: 0 }, icon: "chart-line", id: "main", place: "home", title }],
   }) satisfies JsonObject;
 
 const section = (page: Page, title: string) =>
@@ -178,7 +176,7 @@ export const pluginFrame: Check = {
 
       await frame.getByRole("button", { exact: true, name: "Mark" }).click();
       await page
-        .getByRole("navigation", { name: "Workspace" })
+        .locator("[data-shell-nav]")
         .getByRole("link", { exact: true, name: "Companies" })
         .click();
       await page.waitForURL(new RegExp(`/${slug}/objects/companies$`, "u"));

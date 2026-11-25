@@ -56,8 +56,8 @@ export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>
         contribution.optionsSchema === null ? [] : [[contribution.id, contribution.optionsSchema]],
       ),
     ),
-    slots: Object.fromEntries(
-      layout.slots.map((slot) => [slot.slot, slot.sections.map(presentSection)]),
+    places: Object.fromEntries(
+      layout.places.map((place) => [place.place, place.sections.map(presentSection)]),
     ),
     surface: layout.surface,
   };

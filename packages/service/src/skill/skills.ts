@@ -62,7 +62,7 @@ const buildingPlugins: Skill = {
   body: lines(
     "# Building a workspace plugin",
     "",
-    "A workspace plugin adds sections to pages: home.main (the home page), shell.sidebar, and on a record page record.sidebar or record.tabs (with when: { objects } naming the objects it shows on).",
+    "A workspace plugin adds sections to pages: home (the home page), sidebar, and on a record page record.side or record.tabs (with when: { objects } naming the objects it shows on).",
     "",
     "1. Read plugins_manifest_schema first: the manifest's identity, panels and bodies.",
     "2. Read what the panel will show with the read tools it will bind to (records_list, objects_get, records_aggregate for a chart or a total), so its bindings name real fields.",

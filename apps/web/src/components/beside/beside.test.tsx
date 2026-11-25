@@ -11,15 +11,13 @@ import { prerender } from "react-dom/static";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-import { SidePanel } from "./side-panel";
-import { SidePanelProvider } from "./side-panel-provider";
+import { Beside } from "./beside";
+import { BesideProvider } from "./beside-provider";
 
 const workspace = "acme-k3x9q0";
 
 const shellWithPanel = () => {
-  const contributions = [
-    section("test/panel", { order: 10, slot: "shell.sidePanel", title: "Notes" }),
-  ];
+  const contributions = [section("test/panel", { order: 10, place: "beside", title: "Notes" })];
 
   const layers = { everyone: EMPTY_LAYOUT_DOC, me: EMPTY_LAYOUT_DOC };
 
@@ -41,10 +39,10 @@ const renderBesidePage = async (queryClient: QueryClient, docked: boolean) => {
   const { prelude } = await prerender(
     <QueryClientProvider client={queryClient}>
       <WorkspaceSlug value={workspace}>
-        <SidePanelProvider defaultOpen={docked}>
+        <BesideProvider defaultOpen={docked}>
           <main>The page</main>
-          <SidePanel />
-        </SidePanelProvider>
+          <Beside />
+        </BesideProvider>
       </WorkspaceSlug>
     </QueryClientProvider>,
     {
@@ -77,14 +75,14 @@ describe("side panel", () => {
   test("left docked, the server renders it beside the page", async () => {
     const { errors, html } = await renderBesidePage(prefetched(), true);
     assert.deepEqual(errors, []);
-    assert.match(html, /<aside aria-label="Notes" data-side-panel=""/u);
+    assert.match(html, /<aside aria-label="Notes" data-beside=""/u);
     assert.match(html, /class="hidden [^"]*md:flex/u, "a phone doesn't paint the dock");
   });
 
   test("left closed, the server renders the page alone", async () => {
     const { errors, html } = await renderBesidePage(prefetched(), false);
     assert.deepEqual(errors, []);
-    assert.doesNotMatch(html, /data-side-panel/u);
+    assert.doesNotMatch(html, /data-beside/u);
   });
 
   test("docked while the server couldn't read the layout, its width is kept", async () => {

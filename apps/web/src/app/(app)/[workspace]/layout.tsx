@@ -6,16 +6,16 @@ import { Suspense } from "react";
 import { getSession } from "@/auth/auth-server";
 import { requireMember } from "@/auth/require-member";
 import { AppShell, AppShellSkeleton } from "@/components/app/app-shell";
-import { SidebarSections, WorkspaceName } from "@/components/app/app-sidebar";
 import { DesktopConnectionLink } from "@/components/app/desktop-connection-link";
 import { DesktopNotifications } from "@/components/app/desktop-notifications";
 import { FollowActivity } from "@/components/app/follow-activity";
 import { PageContextProvider } from "@/components/app/page-context";
-import { UserMenu } from "@/components/app/user-menu";
+import { SidebarProvider } from "@/components/app/sidebar-provider";
+import { WorkspaceMenu } from "@/components/app/workspace-menu";
 import { WorkspaceProvider } from "@/components/app/workspace-provider";
-import { SidePanel } from "@/components/side-panel/side-panel";
-import { SIDE_PANEL_COOKIE } from "@/components/side-panel/side-panel-cookie";
-import { SidePanelProvider } from "@/components/side-panel/side-panel-provider";
+import { Beside } from "@/components/beside/beside";
+import { BESIDE_COOKIE } from "@/components/beside/beside-cookie";
+import { BesideProvider } from "@/components/beside/beside-provider";
 import { noIndex } from "@/lib/page-metadata";
 import { HydrateClient, orpc, prefetchLayoutSettled, prefetchSettled } from "@/orpc/server";
 import { PluginHostProvider } from "@/plugin-host/plugin-host-provider";
@@ -39,7 +39,7 @@ const WorkspaceLayoutBody = async ({ children, modal, params }: LayoutProps<"/[w
   ]);
 
   const requestCookies = await cookies();
-  const sidePanelOpen = requestCookies.get(SIDE_PANEL_COOKIE)?.value === "true";
+  const besideOpen = requestCookies.get(BESIDE_COOKIE)?.value === "true";
 
   const snapshot = [
     orpc.workspaces.get.queryKey({ input: { workspace } }),
@@ -50,26 +50,24 @@ const WorkspaceLayoutBody = async ({ children, modal, params }: LayoutProps<"/[w
   return (
     <WorkspaceProvider slug={workspace}>
       <PageContextProvider>
-        <SidePanelProvider defaultOpen={sidePanelOpen}>
-          <PluginHostProvider>
-            <HydrateClient queries={snapshot}>
-              <FollowActivity />
-              <DesktopNotifications />
-              <DesktopConnectionLink />
-              <AppShell
-                sidePanel={<SidePanel />}
-                sidebar={{
-                  sections: <SidebarSections />,
-                  user: <UserMenu email={session.user.email} name={session.user.name} />,
-                  workspace: <WorkspaceName />,
-                }}
-              >
-                {children}
-              </AppShell>
-              {modal}
-            </HydrateClient>
-          </PluginHostProvider>
-        </SidePanelProvider>
+        <BesideProvider defaultOpen={besideOpen}>
+          <SidebarProvider>
+            <PluginHostProvider>
+              <HydrateClient queries={snapshot}>
+                <FollowActivity />
+                <DesktopNotifications />
+                <DesktopConnectionLink />
+                <AppShell
+                  beside={<Beside />}
+                  user={<WorkspaceMenu email={session.user.email} name={session.user.name} />}
+                >
+                  {children}
+                </AppShell>
+                {modal}
+              </HydrateClient>
+            </PluginHostProvider>
+          </SidebarProvider>
+        </BesideProvider>
       </PageContextProvider>
     </WorkspaceProvider>
   );

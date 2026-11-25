@@ -97,7 +97,7 @@ const PanelRow = ({ panel }: { panel: StoredPanel }) => (
     title={panel.title}
     badges={
       <>
-        <Badge variant="secondary">{panelLabel(panel.slot)}</Badge>
+        <Badge variant="secondary">{panelLabel(panel.place)}</Badge>
         {panel.body.kind === "spec" ? (
           <Badge variant="outline">
             <LayoutTemplateIcon data-icon="inline-start" />

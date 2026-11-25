@@ -4,8 +4,8 @@ import type { DocCell, DocTable, Naming } from "@/lib/docs/catalog-tables";
 import {
   agentToolTable,
   excludedTable,
+  placesTable,
   scopeTable,
-  slotsTable,
   uiSpecTable,
 } from "@/lib/docs/catalog-tables";
 
@@ -51,8 +51,8 @@ export const AgentTools = ({ naming = "tools" }: { naming?: Naming }) => (
 /** `<ExcludedOperations />`: what only people signed in do, and why. */
 export const ExcludedOperations = () => <CatalogTable table={excludedTable()} />;
 
-/** `<Slots />`: every slot a panel can fill, from `SLOTS`. */
-export const Slots = () => <CatalogTable table={slotsTable()} />;
+/** `<Places />`: every place a panel can fill, from `PLACES`. */
+export const Places = () => <CatalogTable table={placesTable()} />;
 
 /** `<UiSpecCatalog />`: every node a workspace plugin's spec may hold, from `uiNodeSchema`. */
 export const UiSpecCatalog = () => <CatalogTable table={uiSpecTable()} />;

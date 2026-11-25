@@ -10,26 +10,26 @@ import { SHORTCUTS } from "@/lib/shortcuts";
 import { ContributionBoundary, UnknownContribution } from "@/plugin-host/contribution-boundary";
 import { appRegistry } from "@/plugin-host/registry";
 
-import type { SidePanelState } from "./side-panel-provider";
-import { useSidePanel } from "./side-panel-provider";
+import type { BesideState } from "./beside-provider";
+import { useBeside } from "./beside-provider";
 
-export const sidePanelOccupantOf = (layout: Layout) => {
-  const slot = layout.slots.find((candidate) => candidate.slot === "shell.sidePanel");
+export const besideOccupantOf = (layout: Layout) => {
+  const place = layout.places.find((candidate) => candidate.place === "beside");
 
-  return slot?.sections.find((section) => section.id === slot.occupant) ?? null;
+  return place?.sections.find((section) => section.id === place.occupant) ?? null;
 };
 
 const DOCK =
-  "hidden w-[22rem] shrink-0 flex-col border-l border-sidebar-border md:flex lg:w-[26rem]";
+  "hidden w-[22rem] shrink-0 flex-col overflow-hidden rounded-[10px] border bg-background md:mr-1.5 md:mb-1.5 md:flex lg:w-[26rem]";
 
-const SidePanelOccupant = ({
-  sidePanel: { asked, isDesktop, open, openMobile, setOpen, setOpenMobile, toggle },
+const BesideOccupant = ({
+  beside: { asked, isDesktop, open, openMobile, setOpen, setOpenMobile, toggle },
 }: {
-  sidePanel: SidePanelState;
+  beside: BesideState;
 }) => {
   const layout = useLayout({ surface: "shell" });
-  const occupant = sidePanelOccupantOf(layout);
-  useHotkey(SHORTCUTS.sidePanel, toggle, { enabled: occupant !== null });
+  const occupant = besideOccupantOf(layout);
+  useHotkey(SHORTCUTS.beside, toggle, { enabled: occupant !== null });
 
   if (!occupant) {
     return null;
@@ -59,7 +59,7 @@ const SidePanelOccupant = ({
 
   if (isDesktop) {
     return open ? (
-      <aside aria-label={occupant.title} data-side-panel="" className={DOCK}>
+      <aside aria-label={occupant.title} data-beside="" className={DOCK}>
         {content}
       </aside>
     ) : null;
@@ -83,16 +83,16 @@ const SidePanelOccupant = ({
  * Suspends within its own boundary, so a layout the server couldn't prefetch leaves only the panel
  * to the client. Meanwhile a docked panel keeps its width, so the page doesn't reflow when it lands.
  */
-export const SidePanel = () => {
-  const sidePanel = useSidePanel();
+export const Beside = () => {
+  const beside = useBeside();
 
-  if (!sidePanel) {
+  if (!beside) {
     return null;
   }
 
   return (
-    <Suspense fallback={sidePanel.open ? <div aria-hidden className={DOCK} /> : null}>
-      <SidePanelOccupant sidePanel={sidePanel} />
+    <Suspense fallback={beside.open ? <div aria-hidden className={DOCK} /> : null}>
+      <BesideOccupant beside={beside} />
     </Suspense>
   );
 };

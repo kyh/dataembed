@@ -51,13 +51,15 @@ import { ViewToolbar } from "./view-toolbar";
 
 const viewerTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-const HostHeader = ({ add, count }: ViewTypeHeaderProps) => (
-  <ViewHeader {...useViewHost().header} add={add} count={count} />
-);
+const HostHeader = ({ add, children, count }: ViewTypeHeaderProps) => {
+  const host = useViewHost();
 
-const HostToolbar = ({ children }: { children?: ReactNode }) => (
-  <ViewToolbar {...useViewHost().toolbar}>{children}</ViewToolbar>
-);
+  return (
+    <ViewHeader {...host.header} add={add} count={count}>
+      <ViewToolbar {...host.toolbar}>{children}</ViewToolbar>
+    </ViewHeader>
+  );
+};
 
 const OriginalTable = ({ notice }: { notice?: ReactNode }) => (
   <TableView {...useViewHost().props} notice={notice} />
@@ -238,7 +240,6 @@ export const ViewHost = ({
     () => ({
       Header: HostHeader,
       Original: OriginalTable,
-      Toolbar: HostToolbar,
       fields: detail.fields,
       config,
       object,
@@ -328,20 +329,6 @@ export const ViewHost = ({
         onImport: object.writeAccess.create.allowed ? () => setImporting(true) : null,
         onRunAction: (action) => runAction(action, { object: object.id }),
         onSeed: maySeed && object.keyColumns !== null ? () => setSeeding(true) : null,
-        switcher: (
-          <ViewSwitcher
-            active={view}
-            fields={detail.fields}
-            config={config}
-            flush={flush}
-            object={object}
-            onRenamingChange={onRenamingViewChange}
-            onSelect={onSelectView}
-            plugins={plugins}
-            renamingId={renamingViewId}
-            views={views}
-          />
-        ),
       },
       props,
       runAction,
@@ -376,25 +363,34 @@ export const ViewHost = ({
       grid,
       maySeed,
       object,
-      onRenamingViewChange,
-      onSelectView,
       plugins,
       props,
-      renamingViewId,
       runAction,
       saveStatus,
-      detail.fields,
       searchText,
       sortFields,
       update,
       view,
-      views,
     ],
   );
 
   return (
     <ViewHostContext value={host}>
       <ViewBody props={props} viewType={viewType} />
+      <div className="flex h-10 shrink-0 items-center border-t bg-shell-frame px-2">
+        <ViewSwitcher
+          active={view}
+          fields={detail.fields}
+          config={config}
+          flush={flush}
+          object={object}
+          onRenamingChange={onRenamingViewChange}
+          onSelect={onSelectView}
+          plugins={plugins}
+          renamingId={renamingViewId}
+          views={views}
+        />
+      </div>
       <FieldEditorSheet
         field={editing}
         onClose={() => setEditing(null)}

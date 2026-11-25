@@ -7,12 +7,12 @@ import type { TestContext } from "node:test";
 import type {
   Layout,
   LayoutContributionSummary,
+  ResolvedPlace,
   ResolvedSection,
-  ResolvedSlot,
 } from "@repo/contract/layout/layout-schema";
 import { keepOptions, section } from "@repo/contract/layout/layout.fixture";
 import { resolveLayout } from "@repo/contract/layout/resolve-layout";
-import { SLOT_IDS } from "@repo/contract/plugin/slots";
+import { PLACE_IDS } from "@repo/contract/plugin/places";
 import type { WorkspacePluginDetail } from "@repo/contract/plugin/workspace-plugin-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
@@ -26,15 +26,15 @@ import { orpc } from "@/orpc/client";
 
 import { optionsEditorOf } from "./editable-section";
 import { LayoutEditorProvider, useLayoutEditor } from "./layout-editor";
+import { dragMoveOf, editLayoutOf, LayoutPlace, shownSectionIds } from "./layout-place";
 import { previewLayout } from "./layout-preview";
-import { dragMoveOf, editLayoutOf, LayoutSlot, shownSectionIds } from "./layout-slot";
 
 const workspace = "acme-k3x9q0";
 const HOME = { surface: "home" } as const;
 const EMPTY = { customized: false, doc: { items: {}, order: {} } };
 
 const contribution = (id: string, title: string) =>
-  section(id, { order: 10, slot: "home.main", title });
+  section(id, { order: 10, place: "home", title });
 
 const PLUGIN: WorkspacePluginDetail = {
   description: "Open deals at a glance.",
@@ -48,7 +48,7 @@ const PLUGIN: WorkspacePluginDetail = {
       body: { kind: "spec", spec: { root: { text: "Open deals", type: "heading" } } },
       icon: "chart-line",
       id: "board",
-      slot: "home.main",
+      place: "home",
       title: "Board",
     },
   ],
@@ -83,7 +83,7 @@ const Home = () => {
 
   return (
     <LayoutEditorProvider editor={editor}>
-      <LayoutSlot context={{}} slot="home.main" />
+      <LayoutPlace context={{}} place="home" />
     </LayoutEditorProvider>
   );
 };
@@ -117,7 +117,7 @@ const mountHome = async (t: TestContext, layout: Layout) => {
   return page.container;
 };
 
-describe("a slot", () => {
+describe("a place", () => {
   test("draws a workspace plugin's section from its stored panel", async (t) => {
     const container = await mountHome(t, homeOf([contribution("ws-pipeline/board", "Board")]));
     await settledUntil(() => container.textContent?.includes("Open deals") === true);
@@ -146,25 +146,25 @@ const resolved = (id: string, shown: boolean) =>
     title: id,
   }) satisfies ResolvedSection;
 
-const mainSectionsOf = ({ slots }: Layout) =>
-  slots.find((slot) => slot.slot === "home.main")?.sections ?? [];
+const mainSectionsOf = ({ places }: Layout) =>
+  places.find((place) => place.place === "home")?.sections ?? [];
 
-describe("a slot in edit mode", () => {
+describe("a place in edit mode", () => {
   test("lays the record page's tabs out as a row of chips that move left and right", () => {
     assert.equal(editLayoutOf("record.tabs").orientation, "horizontal");
     assert.doesNotMatch(editLayoutOf("record.tabs").className, /flex-col/u);
   });
 
-  test("lays every other slot out as a column that moves up and down", () => {
-    for (const slot of SLOT_IDS.filter((id) => id !== "record.tabs")) {
-      assert.equal(editLayoutOf(slot).orientation, "vertical", slot);
+  test("lays every other place out as a column that moves up and down", () => {
+    for (const place of PLACE_IDS.filter((id) => id !== "record.tabs")) {
+      assert.equal(editLayoutOf(place).orientation, "vertical", place);
     }
   });
 
   test("sends a drag as the move that leaves its section where it was dropped", () => {
     const layout = homeOf(
       ["one", "two", "three", "four"].map((title, index) =>
-        section(`test/${title}`, { order: index, slot: "home.main", title }),
+        section(`test/${title}`, { order: index, place: "home", title }),
       ),
     );
 
@@ -191,17 +191,17 @@ describe("a slot in edit mode", () => {
 });
 
 describe("the sections a layout shows", () => {
-  test("lists the shown ones in page order, slot by slot, and leaves out the hidden", () => {
-    const slots: ResolvedSlot[] = [
+  test("lists the shown ones in page order, place by place, and leaves out the hidden", () => {
+    const places: ResolvedPlace[] = [
       {
         occupant: null,
         sections: [resolved("core-record/fields", true), resolved("core-record/related", false)],
-        slot: "record.sidebar",
+        place: "record.side",
       },
-      { occupant: null, sections: [resolved("core-record/activity", true)], slot: "record.tabs" },
+      { occupant: null, sections: [resolved("core-record/activity", true)], place: "record.tabs" },
     ];
 
-    assert.deepEqual(shownSectionIds({ slots }), ["core-record/fields", "core-record/activity"]);
+    assert.deepEqual(shownSectionIds({ places }), ["core-record/fields", "core-record/activity"]);
   });
 });
 

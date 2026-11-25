@@ -57,6 +57,7 @@ interface ClientPanel {
   Component: ComponentType<HostPanelProps>;
   id: string;
   OptionsForm: ComponentType<HostPanelOptionsFormProps> | null;
+  opensAt: ((page: { pathname: string; slug: string }) => boolean) | null;
   optionsSchema: z.ZodObject | null;
 }
 
@@ -113,6 +114,7 @@ const panelsOf = (manifest: PluginManifest, bindings: AppBindingsOf) =>
     Component: componentOf(binding),
     OptionsForm: binding.OptionsForm ?? null,
     id: contributionId(manifest, "panels", declaration.id),
+    opensAt: binding.opensAt ?? null,
     optionsSchema: declaration.options ?? null,
   }));
 

@@ -1,5 +1,5 @@
 import type { Audience } from "../layer/layer-schema";
-import { SLOT_IDS, SLOTS } from "../plugin/slots";
+import { PLACE_IDS, PLACES } from "../plugin/places";
 import type { LayoutContributionSummary, LayoutDoc, LayoutItem, LayoutOp } from "./layout-schema";
 import {
   compactItem,
@@ -33,11 +33,11 @@ const normalized = (doc: LayoutDoc) => {
 
   const order: LayoutDoc["order"] = {};
 
-  for (const slot of SLOT_IDS) {
-    const ids = doc.order[slot];
+  for (const place of PLACE_IDS) {
+    const ids = doc.order[place];
 
     if (ids !== undefined && ids.length > 0) {
-      order[slot] = ids;
+      order[place] = ids;
     }
   }
 
@@ -47,8 +47,8 @@ const normalized = (doc: LayoutDoc) => {
 const withoutSection = (doc: LayoutDoc, id: string) => {
   const order: LayoutDoc["order"] = {};
 
-  for (const slot of SLOT_IDS) {
-    order[slot] = doc.order[slot]?.filter((other) => other !== id);
+  for (const place of PLACE_IDS) {
+    order[place] = doc.order[place]?.filter((other) => other !== id);
   }
 
   return normalized({
@@ -80,7 +80,7 @@ const moveSection = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: Position) =
   }
 
   const { title } = placement.contribution;
-  const target = op.slot ?? placement.slot;
+  const target = op.place ?? placement.place;
   const refusal = moveRefusal(placement.contribution, target, surface);
 
   if (refusal !== null) {
@@ -101,7 +101,7 @@ const moveSection = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: Position) =
       const anchorTitle = arrangement.sections.get(anchor)?.contribution.title ?? `"${anchor}"`;
 
       return refused(
-        `${anchorTitle} isn't in ${SLOTS[target].title}, so ${title} can't go next to it.`,
+        `${anchorTitle} isn't in ${PLACES[target].title}, so ${title} can't go next to it.`,
       );
     }
 
@@ -111,7 +111,7 @@ const moveSection = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: Position) =
   sequence.splice(at, 0, op.id);
   const moved: LayoutDoc = { ...doc, order: { ...doc.order, [target]: sequence } };
 
-  if (target === placement.slot) {
+  if (target === placement.place) {
     return { doc: moved, ok: true } satisfies AppliedOps;
   }
 
@@ -121,11 +121,11 @@ const moveSection = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: Position) =
         ...moved,
         order: {
           ...moved.order,
-          [placement.slot]: doc.order[placement.slot]?.filter((id) => id !== op.id),
+          [placement.place]: doc.order[placement.place]?.filter((id) => id !== op.id),
         },
       },
       op.id,
-      { slot: target },
+      { place: target },
     ),
     ok: true,
   } satisfies AppliedOps;
@@ -162,7 +162,7 @@ const sectionIdsOf = (contributions: readonly LayoutContributionSummary[]) =>
   contributions
     .toSorted(
       (a, b) =>
-        SLOT_IDS.indexOf(a.default.slot) - SLOT_IDS.indexOf(b.default.slot) ||
+        PLACE_IDS.indexOf(a.default.place) - PLACE_IDS.indexOf(b.default.place) ||
         a.default.order - b.default.order ||
         a.rank - b.rank,
     )
@@ -176,7 +176,7 @@ const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp) => {
 
     if (
       doc.items[op.id] !== undefined ||
-      SLOT_IDS.some((slot) => doc.order[slot]?.includes(op.id ?? ""))
+      PLACE_IDS.some((place) => doc.order[place]?.includes(op.id ?? ""))
     ) {
       return { doc: withoutSection(doc, op.id), ok: true } satisfies AppliedOps;
     }

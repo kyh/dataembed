@@ -5,7 +5,7 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { objectHref, recordHref } from "@repo/contract/workspace/workspace-paths";
 import { NO_PAGE } from "@repo/plugin-sdk/app";
-import type { RecordSlotContext } from "@repo/plugin-sdk/contributions/panels";
+import type { RecordPlaceContext } from "@repo/plugin-sdk/contributions/panels";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { Skeleton } from "@repo/ui/components/skeleton";
@@ -26,7 +26,7 @@ import {
   LayoutEditorToolbar,
   useLayoutEditor,
 } from "@/components/layout/layout-editor";
-import { LayoutSlot, shownSectionIds } from "@/components/layout/layout-slot";
+import { LayoutPlace, shownSectionIds } from "@/components/layout/layout-place";
 import { panelOptionsParser } from "@/components/layout/panel-options";
 import { orpc } from "@/orpc/client";
 
@@ -111,7 +111,7 @@ const RecordContent = ({ fields, object, recordId, slug, variant }: RecordConten
   const { record: row } = record.data;
   const title = recordTitle(object, fields, row.values, formatFieldValue);
 
-  const context: RecordSlotContext = {
+  const context: RecordPlaceContext = {
     fields,
     object,
     record: row,
@@ -144,6 +144,7 @@ const RecordContent = ({ fields, object, recordId, slug, variant }: RecordConten
           <PageHeader
             breadcrumbs={[crumb]}
             title={title}
+            tab={{ title }}
             actions={
               <>
                 {deleteButton}
@@ -163,13 +164,15 @@ const RecordContent = ({ fields, object, recordId, slug, variant }: RecordConten
         />
       )}
       <div className="@container flex min-h-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col @3xl:flex-row">
-          <aside className="shrink-0 border-b p-4 @3xl:w-[400px] @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0">
+        <div className="grid min-h-0 flex-1 content-start grid-cols-1 overflow-y-auto [grid-template-areas:'title'_'side'_'main'] @[900px]:grid-cols-[minmax(0,1fr)_372px] @[900px]:grid-rows-[auto_minmax(0,1fr)] @[900px]:overflow-hidden @[900px]:[grid-template-areas:'title_side'_'main_side']">
+          <div className="min-w-0 px-4 pt-5 md:px-8 [grid-area:title]">
             <RecordTitleCard object={object} title={title} />
-            <LayoutSlot slot="record.sidebar" context={context} />
+          </div>
+          <aside className="min-w-0 border-y px-2 py-3 [grid-area:side] @[900px]:overflow-y-auto @[900px]:border-y-0 @[900px]:border-l @[900px]:px-3 @[900px]:py-4">
+            <LayoutPlace place="record.side" context={context} />
           </aside>
-          <div className="flex min-w-0 flex-1 flex-col p-4 md:p-6 @3xl:overflow-y-auto">
-            <LayoutSlot slot="record.tabs" context={context} />
+          <div className="flex min-w-0 flex-col px-4 pt-4 pb-10 md:px-8 [grid-area:main] @[900px]:overflow-y-auto">
+            <LayoutPlace place="record.tabs" context={context} />
           </div>
         </div>
       </div>

@@ -3,8 +3,8 @@ import { z } from "zod";
 import { iconNameSchema } from "../icon";
 import { audienceSchema, layerSourceSchema } from "../layer/layer-schema";
 import { objectRefSchema } from "../object/object-ref";
-import type { LayoutSurface, SlotId } from "../plugin/slots";
-import { layoutSurfaceSchema, slotIdSchema } from "../plugin/slots";
+import type { LayoutSurface, PlaceId } from "../plugin/places";
+import { layoutSurfaceSchema, placeIdSchema } from "../plugin/places";
 import { pluginTierSchema, qualifiedIdSchema } from "../plugin/type-id";
 import { contributionStateSchema } from "../plugin/when";
 import { jsonObjectSchema } from "../value/value-schema";
@@ -18,23 +18,23 @@ const sectionIdSchema = qualifiedIdSchema.describe("A section id, <pluginId>/<id
 const layoutItemSchema = z.strictObject({
   hidden: z.boolean().optional(),
   options: jsonObjectSchema.optional(),
-  slot: slotIdSchema.optional(),
+  place: placeIdSchema.optional(),
 });
 
 export type LayoutItem = z.infer<typeof layoutItemSchema>;
 
 /** Unset keys dropped, so documents compare equal whatever wrote them. */
-export const compactItem = ({ hidden, options, slot }: LayoutItem) => ({
+export const compactItem = ({ hidden, options, place }: LayoutItem) => ({
   ...(hidden !== undefined && { hidden }),
   ...(options !== undefined && { options }),
-  ...(slot !== undefined && { slot }),
+  ...(place !== undefined && { place }),
 });
 
 export const layoutDocSchema = z
   .strictObject({
     items: z.record(sectionIdSchema, layoutItemSchema),
     /** Sections it doesn't name keep their places, after. */
-    order: z.partialRecord(slotIdSchema, z.array(sectionIdSchema).max(MAX_LAYOUT_SECTIONS)),
+    order: z.partialRecord(placeIdSchema, z.array(sectionIdSchema).max(MAX_LAYOUT_SECTIONS)),
   })
   .refine((doc) => Object.keys(doc.items).length <= MAX_LAYOUT_SECTIONS, {
     message: `A layout changes at most ${MAX_LAYOUT_SECTIONS} sections`,
@@ -50,12 +50,14 @@ export const isCustomized = (doc: LayoutDoc) =>
 const position = {
   after: sectionIdSchema.optional().describe("Place it right after this section"),
   before: sectionIdSchema.optional().describe("Place it right before this section"),
-  slot: slotIdSchema.optional().describe("Move it to this slot of the page (default: where it is)"),
+  place: placeIdSchema
+    .optional()
+    .describe("Move it to this place of the page (default: where it is)"),
 };
 
 /** Whether a show or move says where the section goes; a show that doesn't leaves it in place. */
-export const placesSection = (op: { after?: string; before?: string; slot?: SlotId }) =>
-  op.slot !== undefined || op.before !== undefined || op.after !== undefined;
+export const placesSection = (op: { after?: string; before?: string; place?: PlaceId }) =>
+  op.place !== undefined || op.before !== undefined || op.after !== undefined;
 
 const notBoth = (op: { after?: string; before?: string }) =>
   op.after === undefined || op.before === undefined;
@@ -88,7 +90,7 @@ export const layoutOpSchema = z.discriminatedUnion("op", [
 export type LayoutOp = z.infer<typeof layoutOpSchema>;
 
 const surfaceField = layoutSurfaceSchema.describe(
-  "shell: the sidebar and the side panel; home: the home page; record: an object's record page (give object)",
+  "shell: the sidebar and the column beside the page; home: the home page; record: an object's record page (give object)",
 );
 
 const objectField = objectRefSchema
@@ -150,7 +152,7 @@ const layoutDiagnosticCodeSchema = z.enum([
   "UNKNOWN_SECTION",
   "PLUGIN_OFF",
   "NOT_APPLICABLE",
-  "WRONG_SLOT",
+  "WRONG_PLACE",
   "OPTIONS_INVALID",
 ]);
 
@@ -166,7 +168,7 @@ const layoutDiagnosticSchema = z.object({
 export type LayoutDiagnostic = z.infer<typeof layoutDiagnosticSchema>;
 
 const layoutContributionSummarySchema = z.object({
-  default: z.object({ order: z.number(), placed: z.boolean(), slot: slotIdSchema }),
+  default: z.object({ order: z.number(), placed: z.boolean(), place: placeIdSchema }),
   description: z.string().nullable(),
   icon: iconNameSchema,
   id: z.string(),
@@ -206,13 +208,13 @@ const resolvedSectionSchema = z.object({
 
 export type ResolvedSection = z.infer<typeof resolvedSectionSchema>;
 
-const resolvedSlotSchema = z.object({
+const resolvedPlaceSchema = z.object({
   occupant: z.string().nullable(),
   sections: z.array(resolvedSectionSchema),
-  slot: slotIdSchema,
+  place: placeIdSchema,
 });
 
-export type ResolvedSlot = z.infer<typeof resolvedSlotSchema>;
+export type ResolvedPlace = z.infer<typeof resolvedPlaceSchema>;
 
 const layoutLayerSchema = z.object({
   customized: z.boolean(),
@@ -225,7 +227,7 @@ export const layoutSchema = z.object({
   layers: z.record(audienceSchema, layoutLayerSchema),
   object: z.object({ id: z.string(), labelPlural: z.string(), slug: z.string() }).nullable(),
   offered: z.array(z.string()),
-  slots: z.array(resolvedSlotSchema),
+  places: z.array(resolvedPlaceSchema),
   surface: layoutSurfaceSchema,
 });
 

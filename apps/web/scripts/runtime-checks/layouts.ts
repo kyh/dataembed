@@ -178,16 +178,23 @@ export const homeObjects = async (page: Page) => {
   return links.map((link) => link.split("\n")[0]);
 };
 
-const nav = (page: Page) => page.getByRole("navigation", { name: "Workspace" });
+const nav = (page: Page) => page.locator("[data-shell-nav]");
 
-export const sidebarObjects = (page: Page) =>
-  nav(page)
+export const sidebarObjects = async (page: Page) => {
+  const objects = nav(page).getByRole("button", { exact: true, name: "Objects" });
+
+  if ((await objects.getAttribute("aria-pressed")) !== "true") {
+    await objects.click();
+  }
+
+  return await nav(page)
     .getByRole("link")
     .evaluateAll((links) =>
       links
         .filter((link) => link.getAttribute("href")?.includes("/objects/"))
         .map((link) => link.textContent.trim()),
     );
+};
 
 export const homeAndSidebar: Check = {
   id: 9,
@@ -231,19 +238,19 @@ export const homeAndSidebar: Check = {
     await sheet.getByRole("checkbox", { name: "Deals" }).click();
     await sheet.getByRole("button", { exact: true, name: "Apply" }).click();
     await gone(sheet);
-    await page.getByRole("switch", { name: "Show side panel" }).click();
+    await page.getByRole("switch", { name: "Show the column beside the page" }).click();
     await doneCustomizing(page);
 
-    await gone(nav(page).getByText("Settings", { exact: true }));
+    await gone(nav(page).getByRole("button", { exact: true, name: "Settings" }));
     await gone(nav(page).getByRole("link", { name: "Deals" }));
     await gone(toggle);
     await reload(page);
     await gone(toggle);
     await absent(nav(page).getByRole("link", { name: "Deals" }));
     await page.keyboard.press("ControlOrMeta+J");
-    await staysAbsent(page.locator("[data-side-panel]"));
+    await staysAbsent(page.locator("[data-beside]"));
 
-    await page.getByRole("button", { name: /Olive Owner/u }).click();
+    await page.getByRole("button", { name: /Olive Owner/u }).press("Enter");
     await page.getByRole("menuitem", { exact: true, name: "Settings" }).click();
     await page.waitForURL(new RegExp(`/${slug}/settings`, "u"));
     await settled(page);

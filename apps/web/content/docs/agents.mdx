@@ -8,7 +8,7 @@ Every agent works on a workspace the same way: through Dataembed's **MCP server*
 
 ## The copilot
 
-**⌘J** / **Ctrl+J** opens it in the side panel. It sees what's on the page (the object, the view, the selected records, the open record), and answers from tool results only.
+**⌘J** / **Ctrl+J** opens it beside the page. It sees what's on the page (the object, the view, the selected records, the open record), and answers from tool results only.
 
 - It runs on **Claude Opus 5.5** through the Vercel AI Gateway, unless an admin picks another model in **Settings → AI & agents** (`ai_set_model`): the copilot and every job switch at their next step. It fetches pages, keeps a sandbox for code and files, and searches the web when its model has its own search (Anthropic's, OpenAI's, Gemini 3 and later). It reaches Dataembed only through the tools any MCP client gets, as you: your role, now.
 - **Undo first.** It makes the change you asked for at once rather than asking first; every change to records, views, layouts, plugins, objects and fields is in the activity, ready to [undo](./customize.mdx#undo).

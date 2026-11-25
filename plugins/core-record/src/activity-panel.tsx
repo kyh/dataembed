@@ -390,7 +390,7 @@ const Timeline = ({
   );
 };
 
-export const ActivityPanel = ({ context }: PanelProps<"record.sidebar" | "record.tabs">) => {
+export const ActivityPanel = ({ context }: PanelProps<"record.side" | "record.tabs">) => {
   const { fields, object, recordId } = context;
   const fieldsById = new Map(fields.map((field) => [field.id, field]));
 

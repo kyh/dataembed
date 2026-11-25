@@ -6,16 +6,14 @@ import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import { Icon } from "@repo/ui/components/icon";
 
 import type { ObjectsOptions } from "./manifest";
-import { SectionLabel } from "./section-label";
 import { visibleObjects } from "./visible-objects";
 
-export const ObjectsSection = ({ options }: PanelProps<"shell.sidebar", ObjectsOptions>) => {
+export const ObjectsSection = ({ options }: PanelProps<"sidebar", ObjectsOptions>) => {
   const { slug } = useHost();
   const objects = useObjects();
 
   return (
     <div className="flex flex-col gap-px">
-      <SectionLabel>Objects</SectionLabel>
       {visibleObjects(objects, options.hidden).map((object) => (
         <NavLink key={object.id} href={objectHref(slug, object.slug)} matchPrefix>
           <Icon name={object.icon} />

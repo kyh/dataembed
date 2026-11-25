@@ -1,7 +1,7 @@
 ---
 title: Customize
 description: Change views, page layouts and plugins for yourself or for everyone, by hand or by asking, and undo any of it.
-modified: 2026-11-22
+modified: 2026-11-25
 ---
 
 Three things are yours to change: an object's **views**, the **layout** of a page (the sidebar, home, a record page) and the **workspace plugins**. Each has layers:
@@ -18,7 +18,7 @@ The fastest way is to ask the copilot (**⌘J** / **Ctrl+J**): _"group this boar
 
 ## Views
 
-Change a view's filters (in the filter menu, or with a cell's **Filter by this value** and a column's **Values**), sorts, columns or type and it changes for you only: the tab's tooltip says "You changed this view: only you see your changes", the toolbar marks each part you changed **Yours** (click it to see everyone's), and its **Just me · Save for everyone · Reset** chip saves your changes for everyone (owners and admins) or drops them.
+An object's views are tabs along the bottom of its page, as sheets are in a spreadsheet. Change a view's filters (in the filter menu, or with a cell's **Filter by this value** and a column's **Values**), sorts, columns or type and it changes for you only: the tab's tooltip says "You changed this view: only you see your changes", the toolbar marks each part you changed **Yours** (click it to see everyone's), and its **Just me · Save for everyone · Reset** chip saves your changes for everyone (owners and admins) or drops them.
 
 **Ask AI**, at the top of the filter menu, takes a description of the rows you want ("won deals over $10k, biggest first") and sets the view's filters, and a sort if you asked for one, for you only, with **Undo**. It is one call to the workspace's model that reads the object's fields and their options, never its records; it counts in the workspace's AI use under **Ask AI filters**, and is refused while AI isn't set up or the Copilot plugin is off. **Write a SQL condition**, in the same menu, takes a Postgres expression instead ([SQL conditions](./query.mdx#sql-conditions)).
 
@@ -27,7 +27,7 @@ The tab's menu:
 - **Change to** another type (table, board, chart, documents: each record a card that expands to its fields as JSON), for you;
 - **Rename**, **Duplicate**, **Move left** / **Move right**, **Delete view** (owners and admins; the last view can't be deleted).
 
-**New view** after the tabs adds one with no filters or sorts (owners and admins); **Duplicate** copies the open view. A type whose plugin is off offers **Turn on**; a type that needs a field the object lacks (a board needs a select) says so.
+**+** after the tabs (New view) adds one with no filters or sorts (owners and admins); **Duplicate** copies the open view. A type whose plugin is off offers **Turn on**; a type that needs a field the object lacks (a board needs a select) says so.
 
 ### Public links
 
@@ -46,7 +46,7 @@ Owners and admins can publish a view as a read-only page anyone with its link ca
 
 Each section's menu, or its drag handle:
 
-- **Move up** / **Move down** (**Move left** / **Move right** for tabs), and on a record page **Move to Record sidebar** / **Move to Record tabs**;
+- **Move up** / **Move down** (**Move left** / **Move right** for tabs), and on a record page **Move to Record side** / **Move to Record tabs**;
 - **Hide** / **Show**, **Configure…** when it has options (which fields, which objects);
 - **Reset this section** (one you changed), and for owners and admins **Save for everyone** / **Reset for everyone** of that section.
 
@@ -59,7 +59,7 @@ Outside edit mode, a page or a sidebar you changed shows **Just me · Save for e
 | Sidebar     | Home, Objects, SQL console, Settings            |
 | Home        | Objects, Get started, Recent activity           |
 | Record page | Fields and Related records beside; Activity tab |
-| Side panel  | Copilot                                         |
+| Beside      | Copilot                                         |
 
 ## Plugins
 

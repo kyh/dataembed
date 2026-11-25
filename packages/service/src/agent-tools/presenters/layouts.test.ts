@@ -20,7 +20,7 @@ const contribution = (
   optionsSchema: LayoutContributionSummary["optionsSchema"] = null,
 ) =>
   ({
-    default: { order: 10, placed: true, slot: "record.sidebar" },
+    default: { order: 10, placed: true, place: "record.side" },
     description: null,
     icon: "list",
     id,
@@ -44,7 +44,7 @@ const LAYOUT: Layout = {
   },
   object: { id: "o1", labelPlural: "Companies", slug: "companies" },
   offered: ["example/notes"],
-  slots: [
+  places: [
     {
       occupant: null,
       sections: [
@@ -73,9 +73,9 @@ const LAYOUT: Layout = {
           title: "Related records",
         },
       ],
-      slot: "record.sidebar",
+      place: "record.side",
     },
-    { occupant: null, sections: [], slot: "record.tabs" },
+    { occupant: null, sections: [], place: "record.tabs" },
   ],
   surface: "record",
 };
@@ -93,8 +93,8 @@ describe("presenters", () => {
       object: "companies",
       offered: [{ id: "example/notes", title: "Notes" }],
       optionsSchemas: { "core-record/fields": fieldsSchema },
-      slots: {
-        "record.sidebar": [
+      places: {
+        "record.side": [
           {
             id: "core-record/fields",
             options: { fields: ["name", "stage", "gone"] },

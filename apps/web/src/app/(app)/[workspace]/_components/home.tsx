@@ -17,7 +17,7 @@ import {
   LayoutEditorToolbar,
   useLayoutEditor,
 } from "@/components/layout/layout-editor";
-import { LayoutSlot, shownSectionIds } from "@/components/layout/layout-slot";
+import { LayoutPlace, shownSectionIds } from "@/components/layout/layout-place";
 import { panelOptionsParser } from "@/components/layout/panel-options";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { orpc } from "@/orpc/client";
@@ -25,6 +25,8 @@ import { orpc } from "@/orpc/client";
 const HOME: LayoutTarget = { surface: "home" };
 
 const parseOptions = panelOptionsParser([]);
+
+const HOME_TAB = { title: "Home" };
 
 const SectionSkeleton = ({ children }: { children: ReactNode }) => (
   <div className="flex flex-col gap-2">
@@ -37,7 +39,7 @@ const FEED_ROWS = [1, 2, 3, 4, 5];
 
 export const HomeSkeleton = () => (
   <>
-    <PageHeader title="Home" />
+    <PageHeader title="Home" tab={HOME_TAB} />
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-8">
       <div className="flex flex-col gap-2">
         <Skeleton className="h-8 w-48" />
@@ -88,6 +90,7 @@ export const Home = () => {
     <LayoutEditorProvider editor={editor}>
       <PageHeader
         title="Home"
+        tab={HOME_TAB}
         actions={
           <>
             <LayoutJustMeChip />
@@ -108,7 +111,7 @@ export const Home = () => {
             </AdminOnlyNote>
           ) : null}
         </div>
-        <LayoutSlot slot="home.main" context={{}} />
+        <LayoutPlace place="home" context={{}} />
       </div>
     </LayoutEditorProvider>
   );

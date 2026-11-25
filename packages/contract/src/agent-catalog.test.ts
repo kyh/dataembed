@@ -107,7 +107,7 @@ describe("agent catalog", () => {
         object: "companies",
         ops: [
           { id: "core-record/related", op: "hide" },
-          { id: "core-record/activity", op: "move", slot: "record.sidebar" },
+          { id: "core-record/activity", op: "move", place: "record.side" },
         ],
         surface: "record",
       }),

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { SlotId } from "../plugin/slots";
+import type { PlaceId } from "../plugin/places";
 import type { ContributionState } from "../plugin/when";
 import { isWorkspacePluginId } from "../plugin/workspace-plugin-schema";
 import type { LayoutContributionSummary, LayoutDoc } from "./layout-schema";
@@ -11,7 +11,7 @@ interface SectionSpec {
   /** Null: offered, not placed. */
   order: number | null;
   rank?: number;
-  slot: SlotId;
+  place: PlaceId;
   state?: ContributionState;
   title: string;
 }
@@ -20,7 +20,11 @@ export const section = (id: string, spec: SectionSpec) => {
   const [pluginId = ""] = id.split("/");
 
   return {
-    default: { order: spec.order ?? UNPLACED_ORDER, placed: spec.order !== null, slot: spec.slot },
+    default: {
+      order: spec.order ?? UNPLACED_ORDER,
+      placed: spec.order !== null,
+      place: spec.place,
+    },
     description: null,
     icon: "list",
     id,
@@ -40,10 +44,10 @@ export const ACTIVITY = "core-record/activity";
 export const NOTES = "example/notes";
 
 export const RECORD_SECTIONS = [
-  section(ACTIVITY, { order: 10, slot: "record.tabs", title: "Activity" }),
-  section(RELATED, { order: 20, slot: "record.sidebar", title: "Related records" }),
-  section(FIELDS, { order: 10, slot: "record.sidebar", title: "Fields" }),
-  section(NOTES, { order: null, rank: 10, slot: "record.tabs", title: "Notes" }),
+  section(ACTIVITY, { order: 10, place: "record.tabs", title: "Activity" }),
+  section(RELATED, { order: 20, place: "record.side", title: "Related records" }),
+  section(FIELDS, { order: 10, place: "record.side", title: "Fields" }),
+  section(NOTES, { order: null, rank: 10, place: "record.tabs", title: "Notes" }),
 ];
 
 export const NAV_HOME = "core-nav/home";
@@ -52,10 +56,10 @@ export const NAV_SETTINGS = "core-nav/settings";
 export const DOCK = "copilot/dock";
 
 export const SHELL_SECTIONS = [
-  section(NAV_HOME, { order: 10, rank: 4, slot: "shell.sidebar", title: "Home" }),
-  section(NAV_OBJECTS, { order: 20, rank: 4, slot: "shell.sidebar", title: "Objects" }),
-  section(NAV_SETTINGS, { order: 30, rank: 4, slot: "shell.sidebar", title: "Settings" }),
-  section(DOCK, { order: 10, rank: 9, slot: "shell.sidePanel", title: "Copilot" }),
+  section(NAV_HOME, { order: 10, rank: 4, place: "sidebar", title: "Home" }),
+  section(NAV_OBJECTS, { order: 20, rank: 4, place: "sidebar", title: "Objects" }),
+  section(NAV_SETTINGS, { order: 30, rank: 4, place: "sidebar", title: "Settings" }),
+  section(DOCK, { order: 10, rank: 9, place: "beside", title: "Copilot" }),
 ];
 
 const fieldsOptions = z.strictObject({ fields: z.array(z.string()).default([]) });

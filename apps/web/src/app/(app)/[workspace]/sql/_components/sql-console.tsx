@@ -3,7 +3,7 @@
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { SavedQuery } from "@repo/contract/saved-query/saved-query-schema";
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { SAVED_QUERY_PARAM, settingsHref, sqlHref } from "@repo/contract/workspace/workspace-paths";
 import { buttonVariants } from "@repo/ui/components/button";
 import { Label } from "@repo/ui/components/label";
 import { Skeleton } from "@repo/ui/components/skeleton";
@@ -14,7 +14,8 @@ import { useHotkey } from "@tanstack/react-hotkeys";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { SquareTerminalIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { PageHeader } from "@/components/app/page-header";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -31,6 +32,8 @@ import type { SqlTab } from "./use-sql-tabs";
 import { useSqlTabs } from "./use-sql-tabs";
 
 const TITLE = "SQL console";
+
+const TAB = { title: TITLE };
 const ICON = <SquareTerminalIcon />;
 const GHOST_KEY = "dataembed:sql-ghost-text";
 
@@ -109,6 +112,33 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
         sql: query.sql,
       },
     });
+
+  const router = useRouter();
+
+  const linkedId = useSearchParams().get(SAVED_QUERY_PARAM);
+
+  const savedQueries = useQuery(orpc.savedQueries.list.queryOptions({ input: { workspace } })).data
+    ?.queries;
+
+  const openLinked = useEffectEvent((id: string, queries: readonly SavedQuery[]) => {
+    const linked = queries.find((query) => query.id === id);
+    const tab = linked ? state.tabs.find((each) => each.savedQueryId === linked.id) : undefined;
+
+    if (tab) {
+      dispatch({ id: tab.id, kind: "select" });
+    } else if (linked) {
+      openSaved(linked);
+    }
+
+    router.replace(sqlHref(workspace));
+  });
+
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the address: a saved query's link (the SQL sidebar's) opens it in a tab or goes to the tab that has it, then leaves the URL so a reload doesn't open it again
+  useEffect(() => {
+    if (linkedId !== null && savedQueries !== undefined) {
+      openLinked(linkedId, savedQueries);
+    }
+  }, [linkedId, savedQueries]);
 
   const openHistory = (entry: SqlHistoryEntry) =>
     dispatch({
@@ -198,7 +228,7 @@ export const SqlConsole = () => {
 
   return (
     <>
-      <PageHeader icon={ICON} title={TITLE} />
+      <PageHeader icon={ICON} tab={TAB} title={TITLE} />
       {first ? <ConsoleBody sources={[first, ...rest]} /> : <NoSources workspace={workspace} />}
     </>
   );
@@ -206,7 +236,7 @@ export const SqlConsole = () => {
 
 export const SqlConsoleSkeleton = () => (
   <>
-    <PageHeader icon={ICON} title={TITLE} />
+    <PageHeader icon={ICON} tab={TAB} title={TITLE} />
     <div className="flex flex-col gap-2 px-4 py-3">
       <Skeleton className="h-9 w-56" />
       <Skeleton className={`${EDITOR_HEIGHT} w-full`} />
