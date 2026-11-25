@@ -27,19 +27,21 @@ export interface ViewQuery {
 
 export interface ViewHeaderProps {
   add?: { onClick: () => void; pending: boolean };
+  /** The type's own controls, after the host's search, filter and sort. */
+  children?: ReactNode;
   count?: string | null;
 }
 
 export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject> {
   fields: readonly Field[];
   config: ViewConfig;
-  /** The page header. */
+  /** The page header: the object, the host's search, filter and sort, then the children. */
   Header: ComponentType<ViewHeaderProps>;
   object: CrmObject;
   objects: ReadonlyMap<string, CrmObject>;
   /**
    * Shows at once; saved, best effort, to the viewer's own (Just me) layer after a short pause; one
-   * that fails shows Not saved, with Retry and Discard, in the host's `Toolbar`.
+   * that fails shows Not saved, with Retry and Discard, in the host's `Header`.
    */
   onConfigChange: (change: (previous: ViewCommonConfig) => ViewCommonConfig) => void;
   onEditField: (field: Field) => void;
@@ -51,8 +53,6 @@ export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject> {
   /** The host's table bound to these props, to delegate to, with a notice above it. */
   Original: ComponentType<{ notice?: ReactNode }>;
   query: ViewQuery;
-  /** The host's toolbar row (search, filter, sort, notices). Children go at its end. */
-  Toolbar: ComponentType<{ children?: ReactNode }>;
   view: View;
 }
 

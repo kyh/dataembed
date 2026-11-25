@@ -62,7 +62,6 @@ const RESULT: AggregateResult = {
 };
 
 const Pass = ({ children }: { children?: ReactNode }) => children;
-const Header = () => null;
 const Table = ({ notice }: { notice?: ReactNode }) => <div data-table="">{notice}</div>;
 
 type Answer = AggregateResult | ORPCError<string, unknown> | null;
@@ -111,7 +110,7 @@ const render = (options: ChartOptions | null, result: Answer = RESULT) => {
             <ChartView
               fields={FIELDS}
               config={emptyViewConfig()}
-              Header={Header}
+              Header={Pass}
               object={OBJECT}
               objects={new Map()}
               onConfigChange={() => null}
@@ -121,7 +120,6 @@ const render = (options: ChartOptions | null, result: Answer = RESULT) => {
               options={options}
               Original={Table}
               query={QUERY}
-              Toolbar={Pass}
               view={{
                 config: emptyViewConfig(),
                 id: "value",

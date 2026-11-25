@@ -10,9 +10,23 @@ import {
 import { useMayCall } from "@repo/plugin-sdk/app";
 import type { ViewHeaderProps as ViewTypeHeaderProps } from "@repo/plugin-sdk/contributions/view-types";
 import { Button, buttonVariants } from "@repo/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@repo/ui/components/dropdown-menu";
 import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
-import { DicesIcon, KeyRoundIcon, LockIcon, PlusIcon, UploadIcon } from "lucide-react";
+import {
+  DicesIcon,
+  EllipsisIcon,
+  KeyRoundIcon,
+  LockIcon,
+  PlusIcon,
+  UploadIcon,
+} from "lucide-react";
 import Link from "next/link";
 
 import { PageHeader } from "@/components/app/page-header";
@@ -110,12 +124,53 @@ export interface ViewHeaderProps extends ViewTypeHeaderProps {
   onSeed: (() => void) | null;
 }
 
+const MoreMenu = ({
+  objectActions,
+  onImport,
+  onRunAction,
+  onSeed,
+}: Pick<ViewHeaderProps, "objectActions" | "onImport" | "onRunAction" | "onSeed">) =>
+  objectActions.length > 0 || onImport || onSeed ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<Button variant="ghost" size="icon-sm" aria-label="More actions" />}
+      >
+        <EllipsisIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        {objectActions.map((action) => (
+          <DropdownMenuItem
+            key={`${action.pluginId}:${action.id}`}
+            onClick={() => onRunAction(action)}
+          >
+            <Icon name={action.icon} />
+            {action.title}
+          </DropdownMenuItem>
+        ))}
+        {objectActions.length > 0 && (onImport || onSeed) ? <DropdownMenuSeparator /> : null}
+        {onImport ? (
+          <DropdownMenuItem onClick={onImport}>
+            <UploadIcon />
+            Import
+          </DropdownMenuItem>
+        ) : null}
+        {onSeed ? (
+          <DropdownMenuItem onClick={onSeed}>
+            <DicesIcon />
+            Seed
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null;
+
 /**
- * A records page's header: the object, the count its view type gives, plugin actions, Import and
- * the view type's "Add".
+ * A records page's header in one row: the object and the count its view type gives, the view's
+ * controls (the children), then plugin actions, Import and Seed under More, and the type's "Add".
  */
 export const ViewHeader = ({
   add,
+  children,
   count,
   object,
   objectActions,
@@ -140,29 +195,12 @@ export const ViewHeader = ({
     actions={
       <>
         <SetKeyLink object={object} />
-        {objectActions.map((action) => (
-          <Button
-            key={`${action.pluginId}:${action.id}`}
-            variant="outline"
-            size="sm"
-            onClick={() => onRunAction(action)}
-          >
-            <Icon name={action.icon} />
-            <span className="max-sm:sr-only">{action.title}</span>
-          </Button>
-        ))}
-        {onImport ? (
-          <Button variant="outline" size="sm" onClick={onImport}>
-            <UploadIcon />
-            <span className="max-sm:sr-only">Import</span>
-          </Button>
-        ) : null}
-        {onSeed ? (
-          <Button variant="outline" size="sm" onClick={onSeed}>
-            <DicesIcon />
-            <span className="max-sm:sr-only">Seed</span>
-          </Button>
-        ) : null}
+        <MoreMenu
+          objectActions={objectActions}
+          onImport={onImport}
+          onRunAction={onRunAction}
+          onSeed={onSeed}
+        />
         {add ? (
           <Button size="sm" loading={add.pending} onClick={() => add.onClick()}>
             <PlusIcon />
@@ -171,5 +209,7 @@ export const ViewHeader = ({
         ) : null}
       </>
     }
-  />
+  >
+    {children}
+  </PageHeader>
 );

@@ -51,13 +51,15 @@ import { ViewToolbar } from "./view-toolbar";
 
 const viewerTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-const HostHeader = ({ add, count }: ViewTypeHeaderProps) => (
-  <ViewHeader {...useViewHost().header} add={add} count={count} />
-);
+const HostHeader = ({ add, children, count }: ViewTypeHeaderProps) => {
+  const host = useViewHost();
 
-const HostToolbar = ({ children }: { children?: ReactNode }) => (
-  <ViewToolbar {...useViewHost().toolbar}>{children}</ViewToolbar>
-);
+  return (
+    <ViewHeader {...host.header} add={add} count={count}>
+      <ViewToolbar {...host.toolbar}>{children}</ViewToolbar>
+    </ViewHeader>
+  );
+};
 
 const OriginalTable = ({ notice }: { notice?: ReactNode }) => (
   <TableView {...useViewHost().props} notice={notice} />
@@ -238,7 +240,6 @@ export const ViewHost = ({
     () => ({
       Header: HostHeader,
       Original: OriginalTable,
-      Toolbar: HostToolbar,
       fields: detail.fields,
       config,
       object,

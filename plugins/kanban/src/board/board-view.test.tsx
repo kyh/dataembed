@@ -72,7 +72,7 @@ const orpc = new Proxy(fakeHost().orpc, {
 });
 
 const Pass = ({ children }: { children?: ReactNode }) => children;
-const Header = () => null;
+
 const Table = ({ notice }: { notice?: ReactNode }) => <div data-table="">{notice}</div>;
 
 const render = (queryClient: QueryClient, fields: readonly Field[], options: BoardOptions | null) =>
@@ -82,7 +82,7 @@ const render = (queryClient: QueryClient, fields: readonly Field[], options: Boa
         <BoardView
           fields={fields}
           config={emptyViewConfig()}
-          Header={Header}
+          Header={Pass}
           object={makeObject()}
           objects={new Map()}
           onConfigChange={() => null}
@@ -97,7 +97,6 @@ const render = (queryClient: QueryClient, fields: readonly Field[], options: Boa
             sorts: [],
             timeZone: "UTC",
           }}
-          Toolbar={Pass}
           view={{
             config: emptyViewConfig(),
             id: "pipeline",

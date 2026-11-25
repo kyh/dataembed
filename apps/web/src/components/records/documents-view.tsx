@@ -58,7 +58,7 @@ const DocumentCard = ({
 );
 
 /** Each record as an expandable JSON document of its fields, filtered and sorted like the view. */
-export const DocumentsView = ({ fields, Header, object, query, Toolbar }: DocumentsViewProps) => {
+export const DocumentsView = ({ fields, Header, object, query }: DocumentsViewProps) => {
   const list = useRecordList({ ...query, object: object.id }, object);
   const [expanded, setExpanded] = useState(false);
   const shown = fields.filter(isVisibleField);
@@ -105,13 +105,12 @@ export const DocumentsView = ({ fields, Header, object, query, Toolbar }: Docume
 
   return (
     <>
-      <Header count={list.total ? countLabel(list.total) : null} />
-      <Toolbar>
+      <Header count={list.total ? countLabel(list.total) : null}>
         <Button variant="outline" size="sm" onClick={() => setExpanded((previous) => !previous)}>
           {expanded ? <ChevronsDownUpIcon /> : <ChevronsUpDownIcon />}
           {expanded ? "Collapse all" : "Expand all"}
         </Button>
-      </Toolbar>
+      </Header>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         {body()}
         {more?.kind === "available" ? (

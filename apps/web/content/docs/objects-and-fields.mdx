@@ -1,7 +1,7 @@
 ---
 title: Objects and fields
 description: Tables as objects, columns as fields, rows as records. Field types, adding tables and columns, views, import, test records.
-modified: 2026-11-22
+modified: 2026-11-25
 ---
 
 An **object** is a table of a [data source](./data-sources.mdx), a **field** one of its columns, a **record** one of its rows. Every value lives in your database; Dataembed keeps only each object's and field's settings.
@@ -91,7 +91,7 @@ The row count is exact up to 10,000 records. Past that it is an estimate (**~1,2
 
 ## Import
 
-**Import** on an object's toolbar takes a CSV file with a header row (the object must take new records and have a key):
+**Import**, under **⋯** in an object's header, takes a CSV file with a header row (the object must take new records and have a key):
 
 1. Map each column to a field, or **Don't import**.
 2. **Find existing records by**: the key or one field, and **When a row matches one**: **Skip the row**, **Update the record** or **Stop the import**.
@@ -101,7 +101,7 @@ Rows go in batches of 500, each all or none. Updated records can be undone; adde
 
 ## Seed test records
 
-**Seed** on an object's toolbar fills its table with made-up records, up to 10,000 at a time, to try a view, a board or an automation on something that looks real. It needs a key, and the same right to add records as **Import**.
+**Seed**, under **⋯** in an object's header, fills its table with made-up records, up to 10,000 at a time, to try a view, a board or an automation on something that looks real. It needs a key, and the same right to add records as **Import**.
 
 - Each value fits its field: names, emails and companies by the field's name, numbers within the column's precision, dates in the last two years, a select's or enum's options, and a reference to one of the target's existing records (seed the target first). A key without a default counts on from the largest there.
 - A key with a default (a serial, a generated id) the table fills itself; an optional column a `CHECK` constraint names is left empty rather than guessed at.

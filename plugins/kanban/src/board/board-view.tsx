@@ -303,7 +303,6 @@ const Board = ({
   onOptionsChange,
   options,
   query,
-  Toolbar,
 }: BoardViewProps & { groupBy: Field; options: BoardOptions }) => {
   const host = useHost();
   const hideEmptyId = useId();
@@ -452,8 +451,7 @@ const Board = ({
             ? { onClick: () => setAddingTo(firstKey), pending: addCard.pending }
             : undefined
         }
-      />
-      <Toolbar>
+      >
         <GroupBySelect
           fields={fields}
           onPick={(groupById) => onOptionsChange(withGroupBy(options, groupById))}
@@ -524,7 +522,7 @@ const Board = ({
             </TooltipContent>
           </Tooltip>
         )}
-      </Toolbar>
+      </Header>
       {asked.length > 0 ? (
         <p className="px-4 pb-2 text-xs text-muted-foreground">
           No new cards: a new {object.labelSingular.toLowerCase()} needs{" "}

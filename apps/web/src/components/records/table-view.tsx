@@ -69,7 +69,6 @@ export const TableView = ({
   onConfigChange,
   onSelectionChange,
   query,
-  Toolbar,
 }: TableViewProps) => {
   const workspace = useWorkspaceSlug();
   const { clearSearch, grid: hostGrid, runAction, toolbar } = useViewHost();
@@ -239,8 +238,7 @@ export const TableView = ({
               }
         }
         count={total ? countLabel(total) : null}
-      />
-      <Toolbar>
+      >
         <DataGridRowHeightMenu table={grid.table} />
         {toolbar.customization.mine.includes("rowHeight") ? (
           <YoursMarker
@@ -265,7 +263,7 @@ export const TableView = ({
           onCancel={handleCancelExport}
           onExport={(format) => startExport(format, shownFields())}
         />
-      </Toolbar>
+      </Header>
       {notice ? (
         <output className="mx-4 mb-2 flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
           <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
