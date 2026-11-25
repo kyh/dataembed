@@ -32,9 +32,10 @@ const checkFeed = async () => {
 export const createUpdater = (
   enabled: boolean,
   announce: (state: DesktopUpdateState) => void,
-  beforeInstall: () => Promise<void>,
+  installing: (quitting: boolean) => Promise<void>,
 ) => {
   let state: DesktopUpdateState = { status: "idle" };
+  let quitting = false;
 
   const publish = (next: DesktopUpdateState) => {
     state = next;
@@ -44,10 +45,14 @@ export const createUpdater = (
   };
 
   autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.logger = null;
 
   if (enabled) {
+    autoUpdater.on("error", (error) => {
+      if (quitting) {
+        void installFailed(error.message);
+      }
+    });
     autoUpdater.on("download-progress", ({ percent }) => {
       const now = percentOf(percent, 100);
 
@@ -57,15 +62,22 @@ export const createUpdater = (
     });
   }
 
+  const installFailed = async (message: string) => {
+    publish({ message, status: "error" });
+
+    if (quitting) {
+      quitting = false;
+      await installing(false);
+    }
+  };
+
   const installNow = async () => {
     try {
-      await beforeInstall();
+      quitting = true;
+      await installing(true);
       autoUpdater.quitAndInstall();
     } catch (error) {
-      publish({
-        message: error instanceof Error ? error.message : String(error),
-        status: "error",
-      });
+      await installFailed(error instanceof Error ? error.message : String(error));
     }
   };
 

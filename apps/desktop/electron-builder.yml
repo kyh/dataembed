@@ -7,6 +7,14 @@ directories:
 files:
   - .output/app/**
   - package.json
+# Electron's security checklist: no launch runs other code as the app.
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
 protocols:
   - name: Dataembed link
     schemes: [dataembed]
