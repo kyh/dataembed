@@ -129,8 +129,18 @@ export const runRelay = async (
     },
   });
 
-  const sweep = setInterval(sessions.sweep, SWEEP_MS);
-  const reach = { failures: 0 };
+  const reach = { failures: 0, tunnels: 0 };
+
+  const showRunning = () => {
+    reach.tunnels = sessions.open();
+    options.onStatus?.({ kind: "running", tunnels: reach.tunnels });
+  };
+
+  const showIfMoved = () => {
+    if (sessions.open() !== reach.tunnels) {
+      showRunning();
+    }
+  };
 
   const onReached = () => {
     if (reach.failures > 0) {
@@ -138,14 +148,21 @@ export const runRelay = async (
     }
 
     reach.failures = 0;
-    options.onStatus?.({ kind: "running", tunnels: sessions.open() });
+    showRunning();
   };
 
   const onFrames = (frames: readonly Frame[]) => {
     for (const frame of frames) {
       sessions.route(frame);
     }
+
+    showIfMoved();
   };
+
+  const sweep = setInterval(() => {
+    sessions.sweep();
+    showIfMoved();
+  }, SWEEP_MS);
 
   try {
     while (!signal.aborted) {

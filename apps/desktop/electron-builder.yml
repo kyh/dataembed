@@ -23,6 +23,11 @@ mac:
       arch: universal
     - target: zip
       arch: universal
+  # The feed electron-updater reads, the Mac's alone: the web app serves latest-mac.yml from
+  # desktop-release.json (docs/operations/desktop-release.md), and the zip it names is in Blob.
+  publish:
+    provider: generic
+    url: https://www.dataembed.com/desktop
 win:
   target: [nsis]
 nsis:
@@ -30,8 +35,3 @@ nsis:
 linux:
   category: Development
   target: [deb, AppImage]
-# The feed electron-updater reads: the web app serves latest-mac.yml from desktop-release.json
-# (docs/operations/desktop-release.md), and the zip it names is in Blob.
-publish:
-  provider: generic
-  url: https://www.dataembed.com/desktop

@@ -30,9 +30,17 @@ export const sealedVault = (file: string, sealer: Sealer) => {
       return {};
     }
 
-    const text = sealer.available() ? sealer.open(bytes) : bytes.toString("utf-8");
+    try {
+      const text = bytes.toString("utf-8").startsWith("{")
+        ? bytes.toString("utf-8")
+        : sealer.open(bytes);
 
-    return keptSchema.parse(JSON.parse(text));
+      return keptSchema.parse(JSON.parse(text));
+    } catch (error) {
+      console.error("[desktop] could not read the kept passwords", error);
+
+      return {};
+    }
   };
 
   const write = async (kept: Record<string, string>) => {
@@ -41,9 +49,16 @@ export const sealedVault = (file: string, sealer: Sealer) => {
     await writePrivate(file, sealer.available() ? sealer.seal(text) : text);
   };
 
+  let writing: Promise<unknown> = Promise.resolve();
+
   const vault = withPgpass({
     keep: async (login, password) => {
-      await write({ ...(await read()), [keyOf(login)]: password });
+      const kept = writing.then(
+        async () => await write({ ...(await read()), [keyOf(login)]: password }),
+      );
+
+      writing = kept.catch(() => null);
+      await kept;
     },
     lookup: async (login) => {
       const kept = await read();

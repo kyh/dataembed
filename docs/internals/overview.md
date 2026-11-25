@@ -491,7 +491,7 @@ electron-builder. Its windows load `https://www.dataembed.com`, or `http://local
 next page load; the shell changes only with a release. Paths here are in `apps/desktop/src/main`.
 
 - **The windows** (`windows.ts`, `navigation.ts`). `main` opens on `/workspaces`; File → New Window
-  (⌘N, macOS only: Windows and Linux have no menu) opens another on the front window's page,
+  (⌘N, macOS only: Windows and Linux have no menu) opens another on the front window's page (on `/workspaces` when that page isn't ours),
   labelled `window-N` with the lowest N free, and each label comes back where it was
   (`window-place.ts`, kept in the app's data folder). A menu item, a link or a notification acts on
   the front window: the focused one, else `main`, else any. Every web contents is pinned as it is

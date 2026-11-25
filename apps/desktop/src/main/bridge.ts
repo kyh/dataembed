@@ -46,7 +46,11 @@ export const claimMessage = (error: unknown) => {
     return messageOf(error);
   }
 
-  return error.status === 426 ? error.message || OUTDATED : BAD_CODE;
+  if (error.status === 426) {
+    return error.message || OUTDATED;
+  }
+
+  return error.status === 400 ? BAD_CODE : error.message || BAD_CODE;
 };
 
 /** The state a relay's status shows, for the pairing it relays. */
@@ -211,12 +215,23 @@ export const createBridge = ({ folder, publish, sealer }: BridgeOptions) => {
     }
   };
 
+  let queue: Promise<unknown> = Promise.resolve();
+
+  const inTurn =
+    <A extends unknown[], T>(operation: (...args: A) => Promise<T>) =>
+    async (...args: A) => {
+      const turn = queue.then(async () => await operation(...args));
+      queue = turn.catch(() => null);
+
+      return await turn;
+    };
+
   return {
     discover: discoverDatabases,
-    forget,
-    pair,
-    resume,
+    forget: inTurn(forget),
+    pair: inTurn(pair),
+    resume: inTurn(resume),
     state: () => state,
-    stop: halt,
+    stop: inTurn(halt),
   };
 };

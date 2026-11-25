@@ -5,6 +5,25 @@ import { holdsUpdate, percentOf } from "./update-state";
 
 const { autoUpdater } = electronUpdater;
 
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- a caught error is whatever was thrown
+const isEmptyFeed = (error: unknown) =>
+  error instanceof Error &&
+  "code" in error &&
+  error.code === "ERR_UPDATER_INVALID_UPDATE_INFO" &&
+  error.message.endsWith("rawData: null");
+
+const checkFeed = async () => {
+  try {
+    return await autoUpdater.checkForUpdates();
+  } catch (error) {
+    if (isEmptyFeed(error)) {
+      return null;
+    }
+
+    throw error;
+  }
+};
+
 /**
  * The update session: the shell checks once as it launches, a page reads what it found, and the
  * download and the restart each wait for a click. A failed check changes nothing, since the state is
@@ -13,7 +32,7 @@ const { autoUpdater } = electronUpdater;
 export const createUpdater = (
   enabled: boolean,
   announce: (state: DesktopUpdateState) => void,
-  beforeInstall: () => void,
+  beforeInstall: () => Promise<void>,
 ) => {
   let state: DesktopUpdateState = { status: "idle" };
 
@@ -38,12 +57,24 @@ export const createUpdater = (
     });
   }
 
+  const installNow = async () => {
+    try {
+      await beforeInstall();
+      autoUpdater.quitAndInstall();
+    } catch (error) {
+      publish({
+        message: error instanceof Error ? error.message : String(error),
+        status: "error",
+      });
+    }
+  };
+
   const check = async () => {
     if (!enabled || holdsUpdate(state)) {
       return state;
     }
 
-    const found = await autoUpdater.checkForUpdates();
+    const found = await checkFeed();
 
     if (holdsUpdate(state)) {
       return state;
@@ -82,15 +113,7 @@ export const createUpdater = (
     const shown = state;
 
     setImmediate(() => {
-      try {
-        beforeInstall();
-        autoUpdater.quitAndInstall();
-      } catch (error) {
-        publish({
-          message: error instanceof Error ? error.message : String(error),
-          status: "error",
-        });
-      }
+      void installNow();
     });
 
     return shown;

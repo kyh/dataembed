@@ -44,7 +44,8 @@ without one. Four things a cloud sandbox gets wrong, and their fixes:
   once, `node ~/.local/share/pnpm/.tools/pnpm/*/node_modules/pnpm/install.js`, or run turbo
   through npx: `npx turbo run <task>`.
 - **Electron.** Its binary downloads from GitHub's release assets, which a cloud sandbox may
-  refuse. Nothing in `pnpm verify` or `pnpm build` runs it, so only `pnpm dev:desktop` needs it.
+  refuse. Nothing in `pnpm verify` or `pnpm build` runs it; `pnpm dev:desktop`, a pack and a release
+  need it.
 
 Headless auth: trade the seeded login for a session cookie for Playwright, agent-browser or curl.
 

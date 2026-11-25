@@ -8,12 +8,14 @@ on:
     paths:
       - apps/desktop/**
       - apps/bridge/**
+      - packages/contract/**
       - .github/workflows/desktop.yml
   push:
     branches: [main]
     paths:
       - apps/desktop/**
       - apps/bridge/**
+      - packages/contract/**
       - .github/workflows/desktop.yml
   workflow_dispatch:
 

@@ -88,8 +88,8 @@ calling work done, walk this list and say which entries applied.
   budgeted in tokens (`agent-surface.test.ts`).
 - **The Mac app.** It shows the deployed web app, so a web change reaches it with the deploy, while
   the shell (`apps/desktop`) changes only with a release and installed copies lag. What may load in
-  any of its windows, frames included, is `apps/desktop/src/main/navigation.ts`: our origin and
-  GitHub's sign-in. Anything else is refused in place, and reaches the browser (or Mail) only as a
+  any of its windows, frames included, is `apps/desktop/src/main/navigation.ts`: our origin, GitHub's
+  sign-in and its redirect back through `https://dataembed.com`. Anything else is refused in place, and reaches the browser (or Mail) only as a
   new-window request, so an off-site link opens in a new tab. The web app reaches the shell only through
   `apps/web/src/lib/desktop-bridge.ts`, its ten commands, events and shapes in
   `@repo/contract/bridge/desktop-shell(-schema)`, which the shell imports too. Never drop or rename

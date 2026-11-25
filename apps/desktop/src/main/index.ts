@@ -78,8 +78,8 @@ const updater = createUpdater(
   (state: DesktopUpdateState) => {
     sendAll(DESKTOP_EVENTS.updateState, state);
   },
-  () => {
-    void bridge.stop();
+  async () => {
+    await bridge.stop();
   },
 );
 

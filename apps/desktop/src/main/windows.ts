@@ -117,6 +117,8 @@ export const createWindows = ({ allowed, appUrl, development, title }: WindowsOp
     }
   };
 
+  const guarded = new WeakSet<Electron.Session>();
+
   const pin = () => {
     app.on("web-contents-created", (_event, contents) => {
       contents.setWindowOpenHandler(({ url }) => {
@@ -133,11 +135,15 @@ export const createWindows = ({ allowed, appUrl, development, title }: WindowsOp
         answer(false);
       });
       contents.session.setPermissionCheckHandler(() => false);
-      contents.session.on("will-download", (event, item) => {
-        if (!mayDownload(item.getURL(), appUrl)) {
-          event.preventDefault();
-        }
-      });
+
+      if (!guarded.has(contents.session)) {
+        guarded.add(contents.session);
+        contents.session.on("will-download", (event, item) => {
+          if (!mayDownload(item.getURL(), appUrl)) {
+            event.preventDefault();
+          }
+        });
+      }
     });
   };
 

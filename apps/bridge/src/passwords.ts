@@ -26,7 +26,9 @@ const pgpassEntries = async () => {
 /** `kept`, and `.pgpass` for a login it keeps nothing for, read again each time. */
 export const withPgpass = (kept: PasswordVault) =>
   ({
-    keep: kept.keep,
+    keep: async (login, password) => {
+      await kept.keep(login, password);
+    },
     lookup: async (login) => {
       const password = await kept.lookup(login);
 

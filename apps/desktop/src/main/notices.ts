@@ -10,7 +10,10 @@ const refused = (message: string) =>
   ({ message, status: "refused" }) satisfies DesktopNotifyOutcome;
 
 const plain = (text: string, max: number) =>
-  text.trim() !== "" && [...text].length <= max && !/[\p{Cc}--\n]/v.test(text);
+  text.trim() !== "" &&
+  text.length <= max * 2 &&
+  [...text].length <= max &&
+  !/[\p{Cc}--\n]/v.test(text);
 
 /** Null when a notice's text is plain and in the shell's limits, else why not. */
 export const checkNotice = (notice: { body: string; tag: string; title: string }) => {

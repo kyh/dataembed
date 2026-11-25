@@ -21,6 +21,8 @@ const reversed: Sealer = {
 
 const crm = { database: "crm", host: "localhost", port: 54_522, user: "kim" };
 
+const PRIVATE_MODE = process.platform === "win32" ? "666" : "600";
+
 const modeOf = async (file: string) => {
   const { mode } = await stat(file);
 
@@ -41,7 +43,7 @@ describe("the Mac app's passwords", () => {
     assert.equal(await vault.lookup({ ...crm, database: "warehouse" }), "other");
     assert.equal(await vault.lookup({ ...crm, port: 5432 }), null, "another port is another login");
     assert.doesNotMatch(await readFile(file, "utf-8"), /second-password/u);
-    assert.equal(await modeOf(file), "600");
+    assert.equal(await modeOf(file), PRIVATE_MODE);
 
     await vault.forget();
     assert.equal(await vault.lookup(crm), null);
@@ -53,6 +55,35 @@ describe("the Mac app's passwords", () => {
 
     await vault.keep(crm, "kept");
     assert.equal(await vault.lookup(crm), "kept");
-    assert.equal(await modeOf(file), "600");
+    assert.equal(await modeOf(file), PRIVATE_MODE);
+  });
+
+  test("keeps every one of several kept at once", async () => {
+    const vault = sealedVault(path.join(folder, "together.json"), reversed);
+    const logins = ["a", "b", "c", "d"].map((database) => ({ ...crm, database }));
+
+    await Promise.all(logins.map(async (login) => await vault.keep(login, login.database)));
+
+    for (const login of logins) {
+      assert.equal(await vault.lookup(login), login.database);
+    }
+  });
+
+  test("reads a file by how it was written, whatever the key offers now", async () => {
+    const file = path.join(folder, "switched.json");
+
+    await sealedVault(file, reversed).keep(crm, "sealed");
+    assert.equal(
+      await sealedVault(file, { ...reversed, available: () => false }).lookup(crm),
+      "sealed",
+    );
+  });
+
+  test("a file it can't open is a miss, not a failure", async () => {
+    const file = path.join(folder, "broken.json");
+    const broken = { ...reversed, open: () => "not json" };
+
+    await sealedVault(file, reversed).keep(crm, "kept");
+    assert.equal(await sealedVault(file, broken).lookup(crm), null);
   });
 });
