@@ -33,7 +33,7 @@ export interface ViewHeaderProps {
 export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject> {
   fields: readonly Field[];
   config: ViewConfig;
-  /** The page header and the view switcher. */
+  /** The page header. */
   Header: ComponentType<ViewHeaderProps>;
   object: CrmObject;
   objects: ReadonlyMap<string, CrmObject>;

@@ -49,6 +49,8 @@ type GridRows<TData extends RowData> = ReturnType<GridTable<TData>["getRowModel"
 type GridVirtualItems = ReturnType<GridVirtualizer["getVirtualItems"]>;
 
 export interface DataGridProps<TData extends RowData> extends UseDataGridReturn<TData> {
+  /** Edge to edge, as a sheet fills its page: no frame but the line above the header. */
+  bleed?: boolean;
   /** Rendered in the body once every row is loaded and none came back; dimmed while replaced. */
   emptyState?: React.ReactNode;
   /** What a failed read offers beside its message, as a way past it (give a password, …). */
@@ -587,6 +589,7 @@ const BodySlot = ({
 
 const DataGridViewport = <TData extends RowData>({
   adjustLayout,
+  bleed = false,
   columnVirtualizerRef,
   completePendingFocus,
   dataGridBodyProps,
@@ -681,7 +684,10 @@ const DataGridViewport = <TData extends RowData>({
       data-slot="data-grid"
       tabIndex={0}
       ref={dataGridRef}
-      className="relative isolate grid overflow-auto rounded-md border select-none focus:outline-none"
+      className={cn(
+        "relative isolate grid overflow-auto select-none focus:outline-none",
+        bleed ? "border-t" : "rounded-md border",
+      )}
       style={{ maxHeight: `${height}px` }}
       onContextMenu={preventDefault}
     >

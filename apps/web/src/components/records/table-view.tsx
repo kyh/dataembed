@@ -272,9 +272,10 @@ export const TableView = ({
           <span className="min-w-0 flex-1">{notice}</span>
         </output>
       ) : null}
-      <div ref={gridAreaRef} className="min-h-0 flex-1 px-4 pb-4">
+      <div ref={gridAreaRef} className="min-h-0 flex-1">
         <DataGrid
           {...grid}
+          bleed
           height={height}
           status={list.status}
           renderColumnMenuItems={hostGrid.renderColumnMenuItems}

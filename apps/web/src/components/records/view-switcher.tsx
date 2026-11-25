@@ -306,8 +306,10 @@ export const ViewSwitcher = ({
     return (
       <div
         className={cn(
-          "group/tab flex h-7 shrink-0 items-center rounded-md text-sm",
-          isActive ? "bg-accent text-accent-foreground" : "text-muted-foreground",
+          "group/tab flex h-7 shrink-0 items-center rounded-md text-xs",
+          isActive
+            ? "bg-shell-tab-selected text-foreground ring-1 ring-input"
+            : "text-muted-foreground hover:bg-fill-hover hover:text-foreground",
         )}
       >
         {mayReorder ? (
@@ -321,7 +323,7 @@ export const ViewSwitcher = ({
         <TabsTrigger
           value={view.id}
           onDoubleClick={mayShare ? () => setRenamingId(view.id) : undefined}
-          className="h-full flex-none border-0 py-0"
+          className="h-full flex-none border-0 py-0 text-xs after:hidden"
         >
           <Icon name={viewType?.declaration.icon ?? "table"} className="size-3.5" />
           <span className="max-w-40 truncate">{name}</span>
@@ -424,7 +426,7 @@ export const ViewSwitcher = ({
     <Tabs
       value={active.id}
       onValueChange={(next: string) => onSelect(next)}
-      className="min-w-0 items-center gap-0.5"
+      className="min-w-0 items-center gap-1 data-horizontal:flex-row"
     >
       <Sortable
         orientation="horizontal"
@@ -459,14 +461,14 @@ export const ViewSwitcher = ({
             render={
               <Button
                 variant="ghost"
-                size="xs"
+                size="icon-xs"
+                aria-label="New view"
                 className="shrink-0 text-muted-foreground"
                 loading={create.isPending}
               />
             }
           >
             <PlusIcon />
-            New view
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-60">
             {appRegistry.viewTypes.map((viewType) => {

@@ -328,20 +328,6 @@ export const ViewHost = ({
         onImport: object.writeAccess.create.allowed ? () => setImporting(true) : null,
         onRunAction: (action) => runAction(action, { object: object.id }),
         onSeed: maySeed && object.keyColumns !== null ? () => setSeeding(true) : null,
-        switcher: (
-          <ViewSwitcher
-            active={view}
-            fields={detail.fields}
-            config={config}
-            flush={flush}
-            object={object}
-            onRenamingChange={onRenamingViewChange}
-            onSelect={onSelectView}
-            plugins={plugins}
-            renamingId={renamingViewId}
-            views={views}
-          />
-        ),
       },
       props,
       runAction,
@@ -376,25 +362,34 @@ export const ViewHost = ({
       grid,
       maySeed,
       object,
-      onRenamingViewChange,
-      onSelectView,
       plugins,
       props,
-      renamingViewId,
       runAction,
       saveStatus,
-      detail.fields,
       searchText,
       sortFields,
       update,
       view,
-      views,
     ],
   );
 
   return (
     <ViewHostContext value={host}>
       <ViewBody props={props} viewType={viewType} />
+      <div className="flex h-10 shrink-0 items-center border-t bg-shell-frame px-2">
+        <ViewSwitcher
+          active={view}
+          fields={detail.fields}
+          config={config}
+          flush={flush}
+          object={object}
+          onRenamingChange={onRenamingViewChange}
+          onSelect={onSelectView}
+          plugins={plugins}
+          renamingId={renamingViewId}
+          views={views}
+        />
+      </div>
       <FieldEditorSheet
         field={editing}
         onClose={() => setEditing(null)}
