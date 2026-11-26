@@ -93,7 +93,7 @@ const Switcher = ({
       active={active}
       fields={FIELDS}
       config={active.config}
-      flush={() => Promise.resolve("saved")}
+      flush={async () => await Promise.resolve("saved")}
       object={DEALS}
       onRenamingChange={setRenamingId}
       onSelect={onSelect}
@@ -121,11 +121,13 @@ const mountSwitcher = async (
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => {
-    await settled(() => root.unmount());
+    await settled(() => {
+      root.unmount();
+    });
     container.remove();
     queryClient.clear();
   });
-  await settled(() =>
+  await settled(() => {
     root.render(
       <QueryClientProvider client={queryClient}>
         <WorkspaceSlug value={workspace}>
@@ -134,8 +136,8 @@ const mountSwitcher = async (
           </PluginHostContext>
         </WorkspaceSlug>
       </QueryClientProvider>,
-    ),
-  );
+    );
+  });
 
   return container;
 };
@@ -208,8 +210,10 @@ describe("the view switcher", () => {
   });
 
   test("moving a view offers Undo of the move", async (t) => {
-    t.mock.method(globalThis, "fetch", () =>
-      Promise.resolve(Response.json({ json: { activityIds: ["e1"], ok: true } })),
+    t.mock.method(
+      globalThis,
+      "fetch",
+      async () => await Promise.resolve(Response.json({ json: { activityIds: ["e1"], ok: true } })),
     );
     const pipeline = viewOf("table", "available");
     const mine = { ...pipeline, id: "v2", name: "Mine", position: 1 };
@@ -223,32 +227,34 @@ describe("the view switcher", () => {
 
   test("a rename shows the new name while it saves, and the stored one if it's refused", async (t) => {
     const save = Promise.withResolvers<Response>();
-    t.mock.method(globalThis, "fetch", () => save.promise);
+    t.mock.method(globalThis, "fetch", async () => await save.promise);
     const container = await mountSwitcher(t, READ, viewOf("table", "available"));
     const tabName = () => container.querySelector('[role="tab"]')?.textContent;
     await openMenu(button(container, "Pipeline view options"));
     await click(menuItems().find((item) => item.textContent === "Rename"));
     const input = container.querySelector('input[aria-label="View name"]');
     assert.ok(input instanceof HTMLInputElement, "the name input");
-    await settled(() => typeInto(input, "Forecast"));
-    await settled(() =>
-      input.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" })),
-    );
+    await settled(() => {
+      typeInto(input, "Forecast");
+    });
+    await settled(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
+    });
     assert.equal(tabName(), "Forecast");
 
-    await settled(() =>
+    await settled(() => {
       save.resolve(
         Response.json(
           { json: { code: "FORBIDDEN", defined: false, message: "Only admins rename a view." } },
           { status: 403 },
         ),
-      ),
-    );
+      );
+    });
     await settledUntil(() => tabName() === "Pipeline");
   });
 
   test("a view changing type shows the type it's becoming, and offers no other meanwhile", async (t) => {
-    t.mock.method(globalThis, "fetch", () => Promise.withResolvers<Response>().promise);
+    t.mock.method(globalThis, "fetch", async () => await Promise.withResolvers<Response>().promise);
     const container = await mountSwitcher(t, ON, viewOf("kanban/board", "available"));
     const tabIcon = () => container.querySelector('[role="tab"] svg')?.getAttribute("class");
     const board = tabIcon();

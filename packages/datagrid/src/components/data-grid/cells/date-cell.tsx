@@ -36,8 +36,9 @@ const DateEditor = ({ current, onDraft, onPick, onTimeKeyDown, withTime }: DateE
   const timeInputRef = React.useRef<HTMLInputElement>(null);
   const timeInputId = React.useId();
 
-  const reportDraft = (day: Date | null, nextTime: string) =>
+  const reportDraft = (day: Date | null, nextTime: string) => {
     onDraft(getTimestampDraft({ current, day, initialTime, now: new Date(), time: nextTime }));
+  };
 
   const onSelect = (date: Date | undefined) => {
     if (!withTime) {

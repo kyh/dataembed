@@ -27,7 +27,8 @@ export const invitationStatusAt = (row: StoredInvitation, now: Date) => {
     }
 
     default: {
-      throw row.status satisfies never;
+      const exhaustive: never = row.status;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

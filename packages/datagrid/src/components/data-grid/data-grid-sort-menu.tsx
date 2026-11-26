@@ -46,13 +46,17 @@ const SortRow = ({ fields, menuId, onRemove, onSortChange, sort, sortedIds }: So
       id={`${menuId}-${sort.field}`}
       label={`${label} sort`}
       className="flex items-center gap-2"
-      onRemove={() => onRemove(sort.field)}
+      onRemove={() => {
+        onRemove(sort.field);
+      }}
     >
       <FieldPicker
         className="w-44"
         fields={fields.filter((field) => field.id === sort.field || !sortedIds.has(field.id))}
         selectedId={sort.field}
-        onSelect={(field) => onSortChange(sort.field, { ...sort, field: field.id })}
+        onSelect={(field) => {
+          onSortChange(sort.field, { ...sort, field: field.id });
+        }}
       />
       <ItemSelect
         size="sm"
@@ -61,7 +65,9 @@ const SortRow = ({ fields, menuId, onRemove, onSortChange, sort, sortedIds }: So
         className="w-32"
         items={DIRECTION_ITEMS}
         value={sort.direction}
-        onValueChange={(direction) => onSortChange(sort.field, { ...sort, direction })}
+        onValueChange={(direction) => {
+          onSortChange(sort.field, { ...sort, direction });
+        }}
       />
     </MenuRow>
   );
@@ -85,7 +91,13 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
   const sortedIds = new Set(value.map(getSortKey));
   const unsortedFields = fields.filter((field) => !sortedIds.has(field.id));
 
-  useHotkey("Mod+Shift+S", () => setOpen((previous) => !previous), { ignoreInputs: true });
+  useHotkey(
+    "Mod+Shift+S",
+    () => {
+      setOpen((previous) => !previous);
+    },
+    { ignoreInputs: true },
+  );
 
   const onAdd = () => {
     const [field] = unsortedFields;
@@ -95,10 +107,13 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
     }
   };
 
-  const onRemove = (fieldId: string) => onChange(value.filter((sort) => sort.field !== fieldId));
+  const onRemove = (fieldId: string) => {
+    onChange(value.filter((sort) => sort.field !== fieldId));
+  };
 
-  const onSortChange = (fieldId: string, next: SortItem) =>
+  const onSortChange = (fieldId: string, next: SortItem) => {
     onChange(value.map((sort) => (sort.field === fieldId ? next : sort)));
+  };
 
   const onTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (getIsRemoveKey(event) && value.length > 0) {
@@ -110,7 +125,13 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
   const hasSorts = value.length > 0;
 
   return (
-    <Sortable value={value} getItemValue={getSortKey} onValueChange={(next) => onChange(next)}>
+    <Sortable
+      value={value}
+      getItemValue={getSortKey}
+      onValueChange={(next) => {
+        onChange(next);
+      }}
+    >
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger render={<Button variant="outline" onKeyDown={onTriggerKeyDown} />}>
           <ArrowDownUpIcon className="text-muted-foreground" />
@@ -160,7 +181,13 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
               Add sort
             </Button>
             {hasSorts && (
-              <Button variant="outline" size="sm" onClick={() => onChange([])}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  onChange([]);
+                }}
+              >
                 Reset sorting
               </Button>
             )}

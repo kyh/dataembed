@@ -269,8 +269,9 @@ const textCondition = (context: FilterContext, column: PgColumn, condition: Sour
 
   const { cast, expression } = textComparable(context, column);
 
-  const checkUuids = (texts: readonly string[]) =>
+  const checkUuids = (texts: readonly string[]) => {
     requireValid(column, cast !== "uuid" || texts.every(isUuidText));
+  };
 
   if (operator === "eq" || operator === "ne") {
     const text = scalarValue(condition.value, column);

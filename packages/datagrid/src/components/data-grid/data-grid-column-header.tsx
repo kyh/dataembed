@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
+import { hasContent } from "@repo/ui/lib/has-content";
 import type { Column, Header, RowData, Table } from "@tanstack/react-table";
 import { cn } from "cn";
 import {
@@ -154,7 +155,9 @@ const ColumnSortItems = <TData extends RowData>({ column }: ColumnMenuItemsProps
       <DropdownMenuCheckboxItem
         checked={sorted === "asc"}
         disabled={!canSort}
-        onClick={() => column.toggleSorting(false, true)}
+        onClick={() => {
+          column.toggleSorting(false, true);
+        }}
       >
         <ChevronUpIcon className="text-muted-foreground" />
         Sort ascending
@@ -162,13 +165,19 @@ const ColumnSortItems = <TData extends RowData>({ column }: ColumnMenuItemsProps
       <DropdownMenuCheckboxItem
         checked={sorted === "desc"}
         disabled={!canSort}
-        onClick={() => column.toggleSorting(true, true)}
+        onClick={() => {
+          column.toggleSorting(true, true);
+        }}
       >
         <ChevronDownIcon className="text-muted-foreground" />
         Sort descending
       </DropdownMenuCheckboxItem>
-      {sorted && (
-        <DropdownMenuItem onClick={() => column.clearSorting()}>
+      {sorted !== false && (
+        <DropdownMenuItem
+          onClick={() => {
+            column.clearSorting();
+          }}
+        >
           <XIcon className="text-muted-foreground" />
           Remove sort
         </DropdownMenuItem>
@@ -186,7 +195,11 @@ const ColumnPinItem = <TData extends RowData>({ column, side }: ColumnPinItemPro
   const edge = side === "start" ? "left" : "right";
 
   return (
-    <DropdownMenuItem onClick={() => column.pin(isPinned ? false : side)}>
+    <DropdownMenuItem
+      onClick={() => {
+        column.pin(isPinned ? false : side);
+      }}
+    >
       {isPinned ? <PinOffIcon /> : <PinIcon />}
       {isPinned ? `Unpin from ${edge}` : `Pin to ${edge}`}
     </DropdownMenuItem>
@@ -259,14 +272,18 @@ export const DataGridColumnHeader = <TData extends RowData>({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 disabled={getColumnMoveTarget(table, column.id, -1) === null}
-                onClick={() => moveColumnBy(table, column.id, -1)}
+                onClick={() => {
+                  moveColumnBy(table, column.id, -1);
+                }}
               >
                 <ArrowLeftIcon className="text-muted-foreground" />
                 Move left
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={getColumnMoveTarget(table, column.id, 1) === null}
-                onClick={() => moveColumnBy(table, column.id, 1)}
+                onClick={() => {
+                  moveColumnBy(table, column.id, 1);
+                }}
               >
                 <ArrowRightIcon className="text-muted-foreground" />
                 Move right
@@ -276,13 +293,17 @@ export const DataGridColumnHeader = <TData extends RowData>({
           {column.getCanHide() && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => column.toggleVisibility(false)}>
+              <DropdownMenuItem
+                onClick={() => {
+                  column.toggleVisibility(false);
+                }}
+              >
                 <EyeOffIcon className="text-muted-foreground" />
                 Hide column
               </DropdownMenuItem>
             </>
           )}
-          {extraItems ? (
+          {hasContent(extraItems) ? (
             <>
               <DropdownMenuSeparator />
               {extraItems}

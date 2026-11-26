@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { withEventMeta } from "@orpc/server";
+import { pollWhile } from "@repo/contract/poll-while";
 import type { ThreadEvent, ThreadStreamEvent } from "@repo/contract/thread/thread-event-schema";
 import { db } from "@repo/db/drizzle-client";
 
@@ -105,9 +106,12 @@ export const relayThread = async function* relayThread(
     yield withEventMeta({ kind: "caughtUp" } satisfies ThreadStreamEvent, { retry: RECONNECT_MS });
     let followed: string | null = null;
 
-    while (!stop.aborted) {
-      const row = await readThread(agentSessionId);
+    const rows = pollWhile(
+      () => !stop.aborted,
+      async () => await readThread(agentSessionId),
+    );
 
+    for await (const row of rows) {
       if (!row || row.deletedAt !== null) {
         return;
       }

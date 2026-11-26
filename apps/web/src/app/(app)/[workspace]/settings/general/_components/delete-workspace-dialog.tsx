@@ -8,7 +8,7 @@ import { Button } from "@repo/ui/components/button";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { useAppForm } from "@repo/ui/lib/form";
-import { useStore } from "@tanstack/react-form";
+import { useSelector } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
@@ -53,7 +53,9 @@ export const DeleteWorkspaceDialog = ({
           showError(error);
         }
       },
-      onSettled: (_answer, error) => focusHeadingOnRefusal(headingRef, error),
+      onSettled: (_answer, error) => {
+        focusHeadingOnRefusal(headingRef, error);
+      },
       onSuccess: () => {
         router.replace(APP_ENTRY_PATH);
       },
@@ -70,7 +72,7 @@ export const DeleteWorkspaceDialog = ({
     validators: { onSubmit: deleteWorkspaceInput },
   });
 
-  const confirmed = useStore(form.store, (state) =>
+  const confirmed = useSelector(form.store, (state) =>
     confirmsWorkspaceName(state.values.confirmName, workspace.name),
   );
 
@@ -84,7 +86,9 @@ export const DeleteWorkspaceDialog = ({
         form.reset();
         remove.reset();
       }}
-      onSubmit={() => form.handleSubmit()}
+      onSubmit={async () => {
+        await form.handleSubmit();
+      }}
       title={`Delete ${workspace.name}?`}
       description="Everyone loses access. Its members, invitations, objects, views, layouts, plugins, API keys, activity and sample database are deleted; connected databases aren't touched. This can't be undone."
       submit={

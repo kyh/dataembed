@@ -69,7 +69,7 @@ describe("first-party plugins without the deployment's agent", { skip: dbSuiteSk
           pluginId: "web-search",
           target: { object: "companies" },
         },
-        { startJob: () => Promise.reject(new Error("unused")) },
+        { startJob: async () => await Promise.reject(new Error("unused")) },
       ),
       hasCode("PRECONDITION_FAILED", AGENT_UNAVAILABLE_MESSAGE),
     );

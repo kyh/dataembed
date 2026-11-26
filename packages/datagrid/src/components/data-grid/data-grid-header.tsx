@@ -10,6 +10,7 @@ import { getHasCustomHeader } from "../../lib/data-grid-columns";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import { getWindowedColumns } from "../../lib/data-grid-layout";
 import type { ColumnWindow } from "../../lib/data-grid-types";
+import { memoGeneric } from "../../lib/memo-generic";
 import { ColumnSpacer, getColumnCellLayout } from "./data-grid-column-cell";
 import { DataGridColumnHeader } from "./data-grid-column-header";
 import type { ColumnMenuItemsRenderer } from "./data-grid-column-header";
@@ -34,14 +35,12 @@ const onHeaderCellMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
   }
 };
 
+const directionOf = (desc: boolean) => (desc ? "descending" : "ascending");
+
 const getAriaSort = (sorting: TableState<DataGridFeatures>["sorting"], columnId: string) => {
   const [primary] = sorting;
 
-  if (primary?.id !== columnId) {
-    return;
-  }
-
-  return primary.desc ? "descending" : "ascending";
+  return primary?.id === columnId ? directionOf(primary.desc) : undefined;
 };
 
 interface HeaderCellContentProps<TData extends RowData> {
@@ -171,8 +170,4 @@ const getIsSameHeader = <TData extends RowData>(
   previous.headerRef === next.headerRef &&
   previous.renderColumnMenuItems === next.renderColumnMenuItems;
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- React.memo erases the generic parameter; the memoized component renders exactly the inner one, so its generic signature is sound
-export const DataGridHeader = React.memo(
-  DataGridHeaderImpl,
-  getIsSameHeader,
-) as typeof DataGridHeaderImpl;
+export const DataGridHeader = memoGeneric(DataGridHeaderImpl, getIsSameHeader);

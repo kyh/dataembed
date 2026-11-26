@@ -91,7 +91,7 @@ export class ActionRefusalError extends Error {
 
 /** `execute` refuses what its caller asked wrong with `ActionRefusalError`. */
 interface ActionDefinition<
-  TInput extends z.ZodObject = z.ZodObject,
+  TInput extends z.ZodObject = z.ZodObject<Record<string, z.ZodType>>,
   TSettings extends object = UntypedSettings,
   K extends ActionTargetKind = ActionTargetKind,
 > {
@@ -142,12 +142,12 @@ export interface PluginServerDefinition {
 
 export const definePluginServer = <
   const M extends PluginManifest,
-  A extends Record<string, z.ZodObject> = Record<never, never>,
+  A extends Record<string, z.ZodObject> = Record<string, never>,
 >(
   manifest: M,
   parts: PluginServerParts<M, A>,
 ) => ({
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- the one erasure: the registry parses each action's input with its own schema, checks its target's kind before execute, and builds contexts whose settings were parsed with the manifest's
+  // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion, anti-slop/require-safety-comment-for-type-assertion -- the one erasure: the registry parses each action's input with its own schema, checks its target's kind before execute, and builds contexts whose settings were parsed with the manifest's
   ...(parts as Omit<PluginServerDefinition, "manifest">),
   manifest,
 });

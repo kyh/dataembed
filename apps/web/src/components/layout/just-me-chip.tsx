@@ -52,7 +52,12 @@ export const LayoutJustMeChip = () => {
   return (
     <JustMeChip
       onReset={resetMine}
-      onSaveForEveryone={saveForEveryone && (() => saveForEveryone())}
+      onSaveForEveryone={
+        saveForEveryone &&
+        (() => {
+          saveForEveryone();
+        })
+      }
       pending={saving || sharing}
     />
   );

@@ -1,5 +1,6 @@
 import { pipeline } from "node:stream/promises";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { z } from "zod";
 
 import { toDataSourceError } from "./driver-error";
@@ -18,8 +19,6 @@ export interface CopyTable {
 export const COPY_STATEMENT_TIMEOUT_MS = 15 * 60 * 1000;
 
 const IDENTITY_TYPES: ReadonlySet<string> = new Set(["smallint", "integer", "bigint"]);
-
-const NEXTVAL = /^nextval\(/u;
 
 const columnSchema = z.object({
   default_expr: z.string().nullable(),
@@ -256,7 +255,7 @@ const typeOf = (column: SourceColumn, schema: string) => {
 const isIdentity = (column: SourceColumn) =>
   column.identity !== "" ||
   (column.default_expr !== null &&
-    NEXTVAL.test(column.default_expr) &&
+    column.default_expr.startsWith("nextval(") &&
     IDENTITY_TYPES.has(column.formatted));
 
 const ENUM_DEFAULT = /^'(?<label>(?:[^']|'')*)'::/u;
@@ -264,7 +263,7 @@ const ENUM_DEFAULT = /^'(?<label>(?:[^']|'')*)'::/u;
 const defaultOf = (column: SourceColumn, type: string) => {
   const expression = column.default_expr;
 
-  if (expression === null || NEXTVAL.test(expression)) {
+  if (expression === null || expression.startsWith("nextval(")) {
     return null;
   }
 
@@ -444,7 +443,7 @@ type Reader = <T>(work: (tx: ReadScope) => Promise<T>) => Promise<T>;
 
 /** A side connection's statements as a reader: in the snapshot `inSnapshot` holds open. */
 export const sideReader = (sql: DataSourceSql) => {
-  const reader: Reader = (work) => work(sideScope(sql));
+  const reader: Reader = async (work) => await work(sideScope(sql));
 
   return reader;
 };
@@ -459,7 +458,7 @@ export const readCopyPlan = async (
   tables: readonly CopyTable[],
   targetSchema: string,
 ) => {
-  const definitions = await read.source((tx) => readTableDefinitions(tx, tables));
+  const definitions = await read.source(async (tx) => await readTableDefinitions(tx, tables));
 
   const mappings = definitions.map(
     (definition) =>
@@ -507,24 +506,26 @@ export const runCopy = async (
     await target.begin(async (tx) => {
       await tx.unsafe(`SET LOCAL statement_timeout = ${COPY_STATEMENT_TIMEOUT_MS}`);
 
-      for (const statement of run.statements.before) {
+      await runInOrder(run.statements.before, async (statement) => {
         await tx.unsafe(statement);
-      }
+      });
 
-      for (const [index, { into, out }] of run.plan.commands.entries()) {
+      await runInOrder(run.plan.commands.entries(), async ([index, { into, out }]) => {
         const reading = await source.unsafe(out).readable();
         const writing = await tx.unsafe(into).writable();
         await run.onRows(index, 0);
         await pipeline(
           reading,
-          counted((rows) => run.onRows(index, rows)),
+          counted(async (rows) => {
+            await run.onRows(index, rows);
+          }),
           writing,
         );
-      }
+      });
 
-      for (const statement of run.statements.after) {
+      await runInOrder(run.statements.after, async (statement) => {
         await tx.unsafe(statement);
-      }
+      });
     });
   } catch (error) {
     throw toDataSourceError(error);

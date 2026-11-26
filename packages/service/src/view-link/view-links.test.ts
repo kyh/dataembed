@@ -5,6 +5,7 @@ import { after, before, describe, test } from "node:test";
 
 import { createRouterClient } from "@orpc/server";
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
+import { valueText } from "@repo/contract/value/value-text";
 import { publishViewLinkInput } from "@repo/contract/view-link/view-link-schema";
 import type { PublishViewLinkInput } from "@repo/contract/view-link/view-link-schema";
 import { eq } from "@repo/db";
@@ -56,10 +57,10 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
 
   const workspace = () => fixture.owner.workspace;
 
-  const visit = (token: string, proof: string | null = null) => {
+  const visit = async (token: string, proof: string | null = null) => {
     client += 1;
 
-    return readViewLink({ client: `198.51.100.${client % 250}`, proof, token });
+    return await readViewLink({ client: `198.51.100.${client % 250}`, proof, token });
   };
 
   const kindAt = async (token: string, proof: string | null = null) => {
@@ -68,8 +69,8 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
     return shown.kind;
   };
 
-  const publish = (overrides: Partial<PublishViewLinkInput> = {}) =>
-    publishViewLink(
+  const publish = async (overrides: Partial<PublishViewLinkInput> = {}) =>
+    await publishViewLink(
       workspace(),
       publishViewLinkInput.parse({ name: "Big deals", object: "deals", view: "Big", ...overrides }),
     );
@@ -157,12 +158,18 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
     assert.equal(await unlockViewLink({ password: "wrong password", token }), null);
 
     const proof = await unlockViewLink({ password: "correct horse", token });
-    assert.ok(proof);
+    assert.ok(proof !== null && proof !== "");
     assert.equal(await kindAt(token, proof), "open");
     assert.equal(await kindAt(token, `${proof}x`), "locked");
 
     const [stored] = await db.select().from(viewLinks).where(eq(viewLinks.id, link.id));
-    assert.ok(stored?.passwordHash && !stored.passwordHash.includes("correct horse"));
+    assert.ok(
+      stored !== undefined &&
+        stored.passwordHash !== undefined &&
+        stored.passwordHash !== null &&
+        stored.passwordHash !== "" &&
+        !stored.passwordHash.includes("correct horse"),
+    );
   });
 
   test("unlocking sets the proof as an httpOnly cookie for the link's page alone, and answers only whether it did", async () => {
@@ -289,7 +296,7 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
     const shown = await visit(tokenOf(link.url));
     assert.ok(shown.kind === "open");
     assert.deepEqual(
-      shown.rows.map((row) => row[title]).toSorted(),
+      shown.rows.map((row) => valueText(row[title])).toSorted(),
       ["Deal 001", "Deal 002"],
       "a SQL condition saved for everyone runs on the link too",
     );

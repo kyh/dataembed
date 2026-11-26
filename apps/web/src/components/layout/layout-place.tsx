@@ -53,11 +53,11 @@ const WorkspacePluginPanel = lazy(async () => {
 });
 
 /** One section's panel, contained, as the host draws it in any place. */
-export const SectionPanel = <S extends AdditivePlaceId>({
+export const SectionPanel = ({
   context,
   section,
 }: {
-  context: PlaceContexts[S];
+  context: PlaceContexts[AdditivePlaceId];
   section: ResolvedSection;
 }) => {
   if (isWorkspacePluginId(section.pluginId)) {
@@ -148,7 +148,9 @@ const EditLayoutPlace = <S extends AdditivePlaceId>({
               section={section}
               siblings={resolved.sections}
               place={place}
-              onConfigure={() => setConfiguringId(section.id)}
+              onConfigure={() => {
+                setConfiguringId(section.id);
+              }}
             >
               {PLACE_PRESENTATION[place] === "tabs" || !section.shown ? undefined : (
                 <SectionPanel context={context} section={section} />
@@ -163,7 +165,9 @@ const EditLayoutPlace = <S extends AdditivePlaceId>({
           fields={fieldsOf(context)}
           context={context}
           section={configuring}
-          onClose={() => setConfiguringId(null)}
+          onClose={() => {
+            setConfiguringId(null);
+          }}
         />
       ) : null}
     </div>
@@ -189,7 +193,12 @@ const LayoutPlaceTabs = <S extends AdditivePlaceId>({ context, place }: LayoutPl
   const value = shown.some((section) => section.id === tab) ? tab : first.id;
 
   return (
-    <Tabs value={value} onValueChange={(next: string) => selectTab(next)}>
+    <Tabs
+      value={value}
+      onValueChange={(next: string) => {
+        selectTab(next);
+      }}
+    >
       <TabsList variant="line" className="max-w-full justify-start overflow-x-auto">
         {shown.map((section) => (
           <TabsTrigger key={section.id} value={section.id} className="flex-none">

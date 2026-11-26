@@ -1,19 +1,21 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { runInOrder } from "@repo/contract/run-in-order";
+
 import { connectionFailureOf, normalizeHost, resolveHost, tlsOptionsFor } from "./connect";
 import { connectionKindOf } from "./errors";
 import { isBlockedAddress } from "./ip-address";
 
 const hasConnectionKind = (kind: string) => (thrown: Error) => connectionKindOf(thrown) === kind;
 
-const lookupTo = (addresses: string[]) => () => Promise.resolve(addresses);
+const lookupTo = (addresses: string[]) => async () => await Promise.resolve(addresses);
 
 const READER = { database: "crm", username: "reader" };
 
 const loginTo = (host: string, login = READER) => ({ ...login, host });
 
-const refusedAsPrivate = () => resolveHost(loginTo("127.0.0.1"), { trust: "public" });
+const refusedAsPrivate = async () => await resolveHost(loginTo("127.0.0.1"), { trust: "public" });
 
 const hasMessage = (pattern: RegExp) => (thrown: Error) => pattern.test(thrown.message);
 
@@ -201,14 +203,14 @@ describe("resolveHost", () => {
   });
 
   test("allows private addresses to a private or the deployment's own host", async () => {
-    for (const trust of ["private", "deployment"] as const) {
+    await runInOrder(["private", "deployment"] as const, async (trust) => {
       const resolved = await resolveHost(loginTo("localhost"), {
         lookup: lookupTo(["127.0.0.1"]),
         trust,
       });
 
       assert.equal(resolved.address, "127.0.0.1", trust);
-    }
+    });
   });
 
   describe("a private address", () => {
@@ -257,13 +259,16 @@ describe("resolveHost", () => {
 
     test("another tenant of a shared pooler's host isn't ours", async () => {
       await withEnvironment("POSTGRES_URL", OURS, async () => {
-        for (const login of [
-          { database: "postgres", username: "postgres.theirs" },
-          { database: "theirs", username: "postgres.ours" },
-        ]) {
-          const resolved = await resolveHost(loginTo(POOLER, login), options);
-          assert.equal(resolved.address, "8.8.8.8", login.username);
-        }
+        await runInOrder(
+          [
+            { database: "postgres", username: "postgres.theirs" },
+            { database: "theirs", username: "postgres.ours" },
+          ],
+          async (login) => {
+            const resolved = await resolveHost(loginTo(POOLER, login), options);
+            assert.equal(resolved.address, "8.8.8.8", login.username);
+          },
+        );
       });
     });
 
@@ -290,20 +295,20 @@ describe("resolveHost", () => {
     });
 
     test("a URL that can't be read refuses nothing", async () => {
-      for (const url of ["not a url", ""]) {
+      await runInOrder(["not a url", ""], async (url) => {
         await withEnvironment("POSTGRES_URL", url, async () => {
           const resolved = await resolveHost(loginTo("db.example.com"), options);
           assert.equal(resolved.address, "8.8.8.8");
         });
-      }
+      });
     });
 
     test("development's setting lifts it, as does the deployment's own host", async () => {
       await withEnvironment("POSTGRES_URL", OURS, async () => {
-        for (const trust of ["private", "deployment"] as const) {
+        await runInOrder(["private", "deployment"] as const, async (trust) => {
           const resolved = await resolveHost(loginTo(POOLER, ownLogin), { ...options, trust });
           assert.equal(resolved.address, "8.8.8.8", trust);
-        }
+        });
       });
     });
   });
@@ -311,7 +316,7 @@ describe("resolveHost", () => {
   test("reports resolution failures as unreachable", async () => {
     await assert.rejects(
       resolveHost(loginTo("missing.example.com"), {
-        lookup: () => Promise.reject(withCode("ENOTFOUND")),
+        lookup: async () => await Promise.reject(withCode("ENOTFOUND")),
         trust: "public",
       }),
       hasConnectionKind("unreachable"),

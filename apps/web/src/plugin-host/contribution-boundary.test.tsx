@@ -28,14 +28,18 @@ describe("a section's boundary", () => {
   test("Retry reads a failed query again, which a re-render alone leaves failed", async (t) => {
     t.mock.method(console, "error", () => null);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    t.after(() => queryClient.clear());
+    t.after(() => {
+      queryClient.clear();
+    });
     let healthy = false;
     let fetches = 0;
 
-    const read = () => {
+    const read = async () => {
       fetches += 1;
 
-      return healthy ? Promise.resolve("loaded") : Promise.reject(new Error("unavailable"));
+      return healthy
+        ? await Promise.resolve("loaded")
+        : await Promise.reject(new Error("unavailable"));
     };
 
     const shown: string[] = [];
@@ -51,7 +55,12 @@ describe("a section's boundary", () => {
             return null;
           }}
         >
-          <Section read={read} onShown={(value) => shown.push(value)} />
+          <Section
+            read={read}
+            onShown={(value) => {
+              shown.push(value);
+            }}
+          />
         </ContributionBoundary>
       </QueryClientProvider>,
     );

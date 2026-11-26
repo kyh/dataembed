@@ -62,7 +62,11 @@ export const waitForClaim = async <T>(
 ) => {
   const deadline = Date.now() + timing.waitMs;
 
-  while (Date.now() < deadline) {
+  const claimFrom: () => Promise<T> = async () => {
+    if (Date.now() >= deadline) {
+      throw new Error("No one confirmed the pairing in time: run pnpm bridge again.");
+    }
+
     try {
       return await claim(secret);
     } catch (error) {
@@ -72,7 +76,9 @@ export const waitForClaim = async <T>(
     }
 
     await sleep(timing.everyMs);
-  }
 
-  throw new Error("No one confirmed the pairing in time: run pnpm bridge again.");
+    return await claimFrom();
+  };
+
+  return await claimFrom();
 };

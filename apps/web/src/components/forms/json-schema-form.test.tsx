@@ -25,7 +25,9 @@ const mountForm = async (values?: JsonObject) => {
       schema={SCHEMA}
       submitLabel="Save"
       values={values}
-      onSubmit={(changes) => submitted.push(changes)}
+      onSubmit={(changes) => {
+        submitted.push(changes);
+      }}
     />,
   );
 
@@ -55,12 +57,20 @@ describe("JsonSchemaForm", () => {
     assert.deepEqual(form.submitted, []);
     assert.deepEqual(form.errors(), ["Query is required."]);
 
-    await settled(() => typeInto(form.input("query"), "ab"));
+    await settled(() => {
+      typeInto(form.input("query"), "ab");
+    });
     assert.deepEqual(form.errors(), ["Query needs at least 3 characters."]);
-    await settled(() => typeInto(form.input("query"), "acme"));
-    await settled(() => typeInto(form.input("limit"), "2.5"));
+    await settled(() => {
+      typeInto(form.input("query"), "acme");
+    });
+    await settled(() => {
+      typeInto(form.input("limit"), "2.5");
+    });
     assert.deepEqual(form.errors(), ["Limit must be a whole number."]);
-    await settled(() => typeInto(form.input("limit"), "4"));
+    await settled(() => {
+      typeInto(form.input("limit"), "4");
+    });
     assert.deepEqual(form.errors(), []);
 
     await click(form.button("Save"));
@@ -71,17 +81,25 @@ describe("JsonSchemaForm", () => {
     const form = await mountForm({ limit: 3, query: "acme" });
     assert.equal(form.button("Save")?.disabled, true);
 
-    await settled(() => typeInto(form.input("limit"), ""));
+    await settled(() => {
+      typeInto(form.input("limit"), "");
+    });
     assert.equal(form.button("Save")?.disabled, false);
     await click(form.button("Discard"));
     assert.equal(form.input("limit").value, "3");
     assert.equal(form.button("Save")?.disabled, true);
 
-    await settled(() => typeInto(form.input("query"), "globex"));
-    await settled(() => typeInto(form.input("query"), "acme"));
+    await settled(() => {
+      typeInto(form.input("query"), "globex");
+    });
+    await settled(() => {
+      typeInto(form.input("query"), "acme");
+    });
     assert.equal(form.button("Save")?.disabled, true);
 
-    await settled(() => typeInto(form.input("limit"), ""));
+    await settled(() => {
+      typeInto(form.input("limit"), "");
+    });
     await click(form.button("Save"));
     assert.deepEqual(form.submitted, [{ limit: null }]);
   });

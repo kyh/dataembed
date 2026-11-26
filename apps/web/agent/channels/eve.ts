@@ -21,7 +21,7 @@ const operationIdOf = async (request: Request) => {
   }
 };
 
-const appToken: AuthFn<Request> = withAuthChallenges(
+const appToken: AuthFn = withAuthChallenges(
   async (request) => {
     const { pathname } = new URL(request.url);
 

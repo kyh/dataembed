@@ -153,7 +153,7 @@ const LOOKUP = new Map<string, LucideIcon>(Object.entries(ICONS));
  * component type, `SvgIcon`) never remount.
  */
 export const iconComponent = (name: string | null | undefined) =>
-  (name ? LOOKUP.get(name) : undefined) ?? BoxIcon;
+  (name !== undefined && name !== null && name !== "" ? LOOKUP.get(name) : undefined) ?? BoxIcon;
 
 /** Renders an icon by name, on the server and the client alike; `aria-hidden` unless labelled. */
 export const Icon = ({ name, ...props }: LucideProps & { name: string | null | undefined }) =>

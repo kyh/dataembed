@@ -1,3 +1,4 @@
+import { NOOP } from "@base-ui/utils/empty";
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
@@ -29,7 +30,7 @@ const useFocusOnEnter = <TData extends RowData>(controller: DataGridController<T
     const container = controller.dataGridRef.current;
 
     if (!container) {
-      return;
+      return NOOP;
     }
 
     let isPointerFocus = false;
@@ -71,7 +72,12 @@ const useFocusOnEnter = <TData extends RowData>(controller: DataGridController<T
       const firstVisibleRowId =
         rows[getFirstVisibleRowIndex(controller, rows.length, table.getRowSize())]?.id;
 
-      if (firstColumnId && firstVisibleRowId) {
+      if (
+        firstColumnId !== undefined &&
+        firstColumnId !== "" &&
+        firstVisibleRowId !== undefined &&
+        firstVisibleRowId !== ""
+      ) {
         controller.focusCell(firstVisibleRowId, firstColumnId);
       }
     };
@@ -94,7 +100,7 @@ const useFocusRecovery = <TData extends RowData>(controller: DataGridController<
     const container = controller.dataGridRef.current;
 
     if (!container) {
-      return;
+      return NOOP;
     }
 
     let frame = 0;
@@ -166,7 +172,7 @@ const useFocusFollowsState = <TData extends RowData>(controller: DataGridControl
       previousEdgeKey = edgeKey;
 
       if (isFocusChanged && focusedCell) {
-        if (controller.dataGridRef.current?.contains(document.activeElement)) {
+        if (controller.dataGridRef.current?.contains(document.activeElement) === true) {
           controller.focusCellElement(focusedCell);
         }
 

@@ -173,9 +173,11 @@ export const listPendingInvitations: (
 
 const maskEmail = (email: string) => {
   const at = email.lastIndexOf("@");
-  const first = [...email][0] ?? "";
+  const [first] = new Intl.Segmenter().segment(email);
 
-  return at === -1 ? `${first}•••` : `${first}•••@${email.slice(at + 1)}`;
+  const initial = first?.segment ?? "";
+
+  return at === -1 ? `${initial}•••` : `${initial}•••@${email.slice(at + 1)}`;
 };
 
 export const getInvitation: (
@@ -234,16 +236,28 @@ export const getInvitation: (
 const SLUG_ATTEMPTS = 3;
 
 const insertWorkspace = async (tx: DbTransaction, values: { createdAt: Date; name: string }) => {
-  for (let attempt = 1; attempt <= SLUG_ATTEMPTS; attempt += 1) {
+  const insertOnce = async () => {
     const [created] = await tx
       .insert(workspaces)
       .values({ ...values, slug: workspaceSlug(values.name, randomSlugSuffix()) })
       .onConflictDoNothing({ target: workspaces.slug })
       .returning({ id: workspaces.id, name: workspaces.name, slug: workspaces.slug });
 
-    if (created) {
-      return created;
-    }
+    return created;
+  };
+
+  const insertFrom: (attempt: number) => ReturnType<typeof insertOnce> = async (attempt) => {
+    const created = await insertOnce();
+
+    return created !== undefined || attempt === SLUG_ATTEMPTS
+      ? created
+      : await insertFrom(attempt + 1);
+  };
+
+  const created = await insertFrom(1);
+
+  if (created) {
+    return created;
   }
 
   throw new Error("No free slug was found for the workspace.");
@@ -271,8 +285,8 @@ const personalWorkspaceName = (personName: string) => {
   return hasVisibleText(name) ? `${name}${PERSONAL_SUFFIX}` : "My workspace";
 };
 
-export const createPersonalWorkspace = (person: Pick<SignedInPerson, "id" | "name">) =>
-  createWorkspace(person, personalWorkspaceName(person.name));
+export const createPersonalWorkspace = async (person: Pick<SignedInPerson, "id" | "name">) =>
+  await createWorkspace(person, personalWorkspaceName(person.name));
 
 export const createOwnWorkspace = async (person: SignedInPerson, name: string) => ({
   workspace: toWorkspace(await createWorkspace(person, name), "owner"),
@@ -375,7 +389,7 @@ const endMembership = async (tx: DbTransaction, workspaceId: string, ending: Fou
   await revokeMemberConnectedApps(tx, workspaceId, ending.userId);
   await closeInvitations(tx, { email: ending.email, workspaceId }, "revoked");
 
-  return tombstoneSessions(tx, { userId: ending.userId, workspaceId });
+  return await tombstoneSessions(tx, { userId: ending.userId, workspaceId });
 };
 
 export const setMemberRole = async (workspace: WorkspaceContext, input: SetMemberRoleInput) => {
@@ -408,7 +422,7 @@ export const removeMember = async (
     const target = await memberByEmail(tx, workspace.workspaceId, email);
     assertMemberChange(roster, { kind: "remove", target });
 
-    return endMembership(tx, workspace.workspaceId, target);
+    return await endMembership(tx, workspace.workspaceId, target);
   });
 
   purgeRetired(agents, retired);
@@ -425,7 +439,7 @@ export const leaveWorkspace = async (
     const roster = await lockedRoster(tx, workspace);
     assertMemberChange(roster, { kind: "leave" });
 
-    return endMembership(tx, workspace.workspaceId, roster.viewer);
+    return await endMembership(tx, workspace.workspaceId, roster.viewer);
   });
 
   purgeRetired(agents, retired);

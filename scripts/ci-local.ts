@@ -23,14 +23,14 @@ const workdir = fs.mkdtempSync(path.join(os.tmpdir(), "dataembed-ci-"));
 const artifacts = path.join(workdir, "artifacts");
 
 const serverUrl = () => {
-  if (process.env.CI_LOCAL_POSTGRES_URL) {
+  if (process.env.CI_LOCAL_POSTGRES_URL !== undefined && process.env.CI_LOCAL_POSTGRES_URL !== "") {
     return process.env.CI_LOCAL_POSTGRES_URL;
   }
 
   const local = path.join(ROOT_DIR, ".env.local");
   const url = fs.existsSync(local) ? parseEnv(fs.readFileSync(local, "utf-8")).POSTGRES_URL : null;
 
-  if (!url) {
+  if (url === undefined || url === null || url === "") {
     throw new Error("No local Postgres: run `pnpm db:start`, or set CI_LOCAL_POSTGRES_URL.");
   }
 
@@ -38,7 +38,7 @@ const serverUrl = () => {
 };
 
 const server = serverUrl();
-const admin = postgres(server, { max: 1, onnotice: () => null });
+const admin = postgres(server, { max: 1, connection: { client_min_messages: "error" } });
 const created: string[] = [];
 const worktrees: string[] = [];
 
@@ -72,13 +72,16 @@ const databaseUrl = (name: string, query = "") => {
   return url.toString();
 };
 
+const createDatabase = async (database: string) => {
+  await admin.unsafe(`CREATE DATABASE "${database}"`);
+  created.push(database);
+};
+
 const databasesFor = async ({ job }: Runner) => {
   const name = `${run}_${job.replaceAll("-", "_")}`;
 
-  for (const database of [name, `${name}_samples`]) {
-    await admin.unsafe(`CREATE DATABASE "${database}"`);
-    created.push(database);
-  }
+  await createDatabase(name);
+  await createDatabase(`${name}_samples`);
 
   return {
     database: databaseUrl(name),
@@ -125,7 +128,9 @@ const spawnIn = (runner: Runner, args: string[], env: Record<string, string>) =>
 
   fs.closeSync(fd);
   running.add(child);
-  child.once("close", () => running.delete(child));
+  child.once("close", () => {
+    running.delete(child);
+  });
 
   return child;
 };
@@ -173,15 +178,20 @@ const waitFor = async (runner: Runner, urlPath: string) => {
   const url = `${runner.origin}${urlPath}`;
   console.log(`  ${runner.job} ▸ ${url} answers`);
 
-  for (let attempt = 0; attempt < 180 && !interrupted.signal.aborted; attempt += 1) {
+  const waitFrom = async (attempt: number) => {
+    if (attempt >= 180 || interrupted.signal.aborted) {
+      throw new Error(`${url} never answered (see ${runner.log})`);
+    }
+
     if (await answers(url)) {
       return;
     }
 
     await sleep(1000);
-  }
+    await waitFrom(attempt + 1);
+  };
 
-  throw new Error(`${url} never answered (see ${runner.log})`);
+  await waitFrom(0);
 };
 
 const serve = (runner: Runner, args: string[], env: Record<string, string>) => {
@@ -199,10 +209,14 @@ const stopServing = async (runner: Runner) => {
 
   signalGroup(serving, "SIGTERM");
 
-  for (let attempt = 0; attempt < 30 && (await listening(runner.origin)); attempt += 1) {
-    await sleep(1000);
-  }
+  const waitFrom = async (attempt: number) => {
+    if (attempt < 30 && (await listening(runner.origin))) {
+      await sleep(1000);
+      await waitFrom(attempt + 1);
+    }
+  };
 
+  await waitFrom(0);
   signalGroup(serving, "SIGKILL");
 };
 
@@ -250,13 +264,14 @@ const runtimeEnv = async (runner: Runner) => {
   };
 };
 
-const installChromium = (runner: Runner) =>
-  step(
+const installChromium = async (runner: Runner) => {
+  await step(
     runner,
     "Install Chromium",
     ["-F", "@repo/web", "exec", "playwright", "install", "chromium"],
     BASE_ENV,
   );
+};
 
 const runtimeJob = async (runner: Runner) => {
   const env = {
@@ -334,9 +349,16 @@ const cleanUp = async (runners: Runner[]) => {
   await Promise.all(runners.map(stopServing));
 
   if (!keep) {
-    for (const database of created) {
-      await admin.unsafe(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
-    }
+    const dropFrom = async (index: number) => {
+      const database = created[index];
+
+      if (database !== undefined) {
+        await admin.unsafe(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
+        await dropFrom(index + 1);
+      }
+    };
+
+    await dropFrom(0);
 
     for (const worktree of worktrees) {
       execFileSync("git", ["worktree", "remove", "--force", worktree], { cwd: ROOT_DIR });
@@ -349,10 +371,14 @@ const cleanUp = async (runners: Runner[]) => {
 const main = async () => {
   const runners = jobs.map(runnerFor);
 
-  for (const { origin } of runners) {
-    if (await listening(origin)) {
-      throw new Error(`Something already answers at ${origin}: set CI_LOCAL_PORT to a free port.`);
-    }
+  const taken = await Promise.all(
+    runners.map(async ({ origin }) => ((await listening(origin)) ? origin : null)),
+  );
+
+  const busy = taken.find((origin) => origin !== null);
+
+  if (busy !== undefined) {
+    throw new Error(`Something already answers at ${busy}: set CI_LOCAL_PORT to a free port.`);
   }
 
   fs.mkdirSync(artifacts, { recursive: true });

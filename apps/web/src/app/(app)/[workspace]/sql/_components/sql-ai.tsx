@@ -82,7 +82,9 @@ export const AiPrompt = ({
         disabled={busy}
         placeholder={placeholderOf(target)}
         value={instruction}
-        onChange={(event) => setInstruction(event.target.value)}
+        onChange={(event) => {
+          setInstruction(event.target.value);
+        }}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             event.preventDefault();

@@ -27,9 +27,9 @@ export const ObjectsOptionsForm = ({
             <Checkbox
               id={`${id}-${object.slug}`}
               checked={!options.hidden.includes(object.slug)}
-              onCheckedChange={(checked) =>
-                onChange({ hidden: withObjectShown(options.hidden, object.slug, checked) })
-              }
+              onCheckedChange={(checked) => {
+                onChange({ hidden: withObjectShown(options.hidden, object.slug, checked) });
+              }}
             />
             <FieldLabel htmlFor={`${id}-${object.slug}`} className="font-normal">
               <Icon name={object.icon} className="size-4 text-muted-foreground" />

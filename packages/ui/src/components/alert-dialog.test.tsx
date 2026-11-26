@@ -24,13 +24,14 @@ const holdAction: () => HeldAction = () => {
   const runs: HeldRun[] = [];
 
   return {
-    onClick: () =>
-      // oxlint-disable-next-line promise/avoid-new -- an action the test settles when it chooses
-      new Promise<void>((resolve, reject) => {
+    onClick: async () => {
+      // oxlint-disable-next-line promise/avoid-new -- an action the test settles when it chooses; this package types to ES2023, its browsers', which has no Promise.withResolvers
+      await new Promise<void>((resolve, reject) => {
         runs.push({ reject, resolve });
-      }),
-    release: (failure) =>
-      settled(() => {
+      });
+    },
+    release: async (failure) => {
+      await settled(() => {
         for (const run of runs) {
           if (failure) {
             run.reject(failure);
@@ -38,7 +39,8 @@ const holdAction: () => HeldAction = () => {
             run.resolve();
           }
         }
-      }),
+      });
+    },
     runs: () => runs.length,
   };
 };
@@ -50,7 +52,9 @@ const mountRoot = async (t: TestContext) => {
 
 const open = async (t: TestContext, title: string, options: AlertOptions) => {
   const opened: AlertHandle[] = [];
-  await settled(() => opened.push(alertDialog.open(title, options)));
+  await settled(() => {
+    opened.push(alertDialog.open(title, options));
+  });
   const [handle] = opened;
   assert.ok(handle);
   t.after(handle.close);
@@ -60,16 +64,18 @@ const open = async (t: TestContext, title: string, options: AlertOptions) => {
 
 const shownTitle = () => shownAlert()?.querySelector("h2")?.textContent ?? null;
 
-const press = (name: string) =>
-  settled(() => {
+const press = async (name: string) => {
+  await settled(() => {
     const button = buttonNamed(name);
     assert.ok(button, `a ${name} button`);
     button.click();
   });
+};
 
 const isRunning = (label: string) => buttonNamed(label)?.dataset.disabled !== undefined;
 
-const peek = (handle: AlertHandle) => Promise.race([handle.outcome, setImmediate("pending")]);
+const peek = async (handle: AlertHandle) =>
+  await Promise.race([handle.outcome, setImmediate("pending")]);
 
 describe("alertDialog", () => {
   test("runs a confirmed action once, showing it running, then closes confirmed", async (t) => {
@@ -154,7 +160,9 @@ describe("alertDialog", () => {
     await press("Delete");
     assert.equal(action.runs(), 0);
 
-    await settled(() => exit.finish());
+    await settled(() => {
+      exit.finish();
+    });
     assert.equal(shownAlert(), null);
   });
 
@@ -209,7 +217,9 @@ describe("alertDialog", () => {
     });
 
     observer.observe(document.body, { attributeFilter: ["data-disabled"], subtree: true });
-    t.after(() => observer.disconnect());
+    t.after(() => {
+      observer.disconnect();
+    });
     const handle = await open(t, "Allow?", { action: { label: "Allow" } });
     await press("Allow");
     assert.equal(await handle.outcome, "confirmed");

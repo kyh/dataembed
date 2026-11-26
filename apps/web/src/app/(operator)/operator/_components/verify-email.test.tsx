@@ -10,10 +10,10 @@ const EMAIL = "operator@example.com";
 
 test("a resend that fails still shows the link already sent", async (t) => {
   let sends = 0;
-  t.mock.method(globalThis, "fetch", () => {
+  t.mock.method(globalThis, "fetch", async () => {
     sends += 1;
 
-    return Promise.resolve(
+    return await Promise.resolve(
       sends === 1
         ? Response.json({ status: true })
         : Response.json({ code: "TOO_MANY_REQUESTS", message: "Slow down" }, { status: 429 }),
@@ -38,7 +38,7 @@ test("a resend that fails still shows the link already sent", async (t) => {
     client.clear();
   });
 
-  const sentShown = () => page.container.textContent?.includes(`Sent to ${EMAIL}`) === true;
+  const sentShown = () => page.container.textContent?.includes(`Sent to ${EMAIL}`);
 
   await settled(() => buttonNamed("Email me a verification link", page.container)?.click());
   await settledUntil(sentShown);

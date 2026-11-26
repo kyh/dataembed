@@ -74,14 +74,16 @@ const InvitationRow = ({ invitation }: { invitation: PendingInvitation }) => {
             size="xs"
             disabled={busy}
             loading={resend.isPending}
-            onClick={() =>
+            onClick={() => {
               resend.mutate(
                 { email: invitation.email, role: invitation.role, workspace },
                 {
-                  onSuccess: ({ emailDelivery }) => toastResent(invitation, emailDelivery),
+                  onSuccess: ({ emailDelivery }) => {
+                    toastResent(invitation, emailDelivery);
+                  },
                 },
-              )
-            }
+              );
+            }}
           >
             Resend<span className="sr-only"> the invitation to {invitation.email}</span>
           </Button>
@@ -91,14 +93,16 @@ const InvitationRow = ({ invitation }: { invitation: PendingInvitation }) => {
             size="xs"
             disabled={busy}
             loading={revoke.isPending}
-            onClick={() =>
+            onClick={() => {
               revoke.mutate(
                 { email: invitation.email, workspace },
                 {
-                  onSuccess: () => toast.success(`Invitation to ${invitation.email} revoked`),
+                  onSuccess: () => {
+                    toast.success(`Invitation to ${invitation.email} revoked`);
+                  },
                 },
-              )
-            }
+              );
+            }}
           >
             Revoke<span className="sr-only"> the invitation to {invitation.email}</span>
           </Button>

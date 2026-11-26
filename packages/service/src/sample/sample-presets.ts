@@ -1,5 +1,6 @@
 import type { FieldConfig, FieldType } from "@repo/contract/field/field-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { and, eq } from "@repo/db";
 import type { DbExecutor, DbTransaction } from "@repo/db/drizzle-client";
 import { fields as fieldTable, objects } from "@repo/db/drizzle-schema";
@@ -52,7 +53,7 @@ export const applyFieldDisplays = async (
     sourceObjects.map((object) => object.id),
   );
 
-  for (const [key, display] of Object.entries(fields)) {
+  await runInOrder(Object.entries(fields), async ([key, display]) => {
     const [table = "", column = ""] = key.split(".");
     const object = byTable.get(table);
 
@@ -62,7 +63,7 @@ export const applyFieldDisplays = async (
     if (row) {
       await executor.update(fieldTable).set(displayOf(display)).where(eq(fieldTable.id, row.id));
     }
-  }
+  });
 };
 
 /** In the caller's transaction: every read and write goes through `executor`. */
@@ -78,7 +79,7 @@ export const applySamplePresets = async (
   const ordered = [...declared, ...sourceObjects.filter((object) => !declared.includes(object))];
   const positions = sourceObjects.map((object) => object.position).toSorted((a, b) => a - b);
 
-  for (const [index, object] of ordered.entries()) {
+  await runInOrder(ordered.entries(), async ([index, object]) => {
     await executor
       .update(objects)
       .set({
@@ -86,7 +87,7 @@ export const applySamplePresets = async (
         position: positions[index] ?? object.position,
       })
       .where(eq(objects.id, object.id));
-  }
+  });
 
   await applyFieldDisplays(executor, source, binding.fields ?? {});
 
@@ -96,7 +97,7 @@ export const applySamplePresets = async (
     sourceObjects.map((object) => object.id),
   );
 
-  for (const view of binding.views ?? []) {
+  await runInOrder(binding.views ?? [], async (view) => {
     const object = byTable.get(view.table);
 
     if (object) {
@@ -115,7 +116,7 @@ export const applySamplePresets = async (
         },
       );
     }
-  }
+  });
 };
 
 /**

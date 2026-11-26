@@ -67,7 +67,8 @@ export const agentPlatformClientError = (cause: AgentPlatformError) => {
     }
 
     default: {
-      throw cause.failure satisfies never;
+      const exhaustive: never = cause.failure;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -176,7 +177,7 @@ const bypassHeaders = () => {
 
 const clientFor = (caller: AgentCaller, eveSessionId: string | null) =>
   new Client({
-    auth: { bearer: () => mintEveToken({ ...caller, eveSessionId }) },
+    auth: { bearer: async () => await mintEveToken({ ...caller, eveSessionId }) },
     baseUrl: APP_URL,
     headers: bypassHeaders(),
   });
@@ -194,18 +195,20 @@ const pageContextOf = ({ pageContext }: AgentMessage) =>
 
 export const deploymentAgentPlatform = () =>
   ({
-    cancel: (caller, sessionId) =>
-      calling(async () => {
+    cancel: async (caller, sessionId) => {
+      await calling(async () => {
         await clientFor(caller, sessionId).sessions.attach(sessionId).cancel();
-      }),
+      });
+    },
 
-    compact: (caller, sessionId) =>
-      calling(async () => {
+    compact: async (caller, sessionId) => {
+      await calling(async () => {
         await clientFor(caller, sessionId).sessions.attach(sessionId).compact();
-      }),
+      });
+    },
 
-    createEveSession: (caller, message) =>
-      calling(async () => {
+    createEveSession: async (caller, message) =>
+      await calling(async () => {
         const response = await clientFor(caller, null).fetch("/eve/v1/session", {
           body: JSON.stringify({
             ...pageContextOf(message),
@@ -241,16 +244,16 @@ export const deploymentAgentPlatform = () =>
       }
     },
 
-    send: (caller, sessionId, message) =>
-      calling(async () => {
+    send: async (caller, sessionId, message) =>
+      await calling(async () => {
         const session = clientFor(caller, sessionId).sessions.attach(sessionId);
         const { deliveryId } = await session.send(message.text, pageContextOf(message));
 
         return deliveryId;
       }),
 
-    snapshot: (caller, sessionId) =>
-      calling(async () => {
+    snapshot: async (caller, sessionId) =>
+      await calling(async () => {
         const { events } = await clientFor(caller, sessionId).sessions.attach(sessionId).snapshot();
 
         return events;

@@ -112,7 +112,9 @@ const TitleBarTabs = () => {
           key={tab.id}
           tab={tab}
           active={pathOf(tab) === pathname}
-          onClose={() => close(tab)}
+          onClose={() => {
+            close(tab);
+          }}
         />
       ))}
     </nav>
@@ -135,10 +137,20 @@ export const TitleBar = () => {
           !collapsed && "w-[calc(52px+15rem)]",
         )}
       >
-        <HeaderButton label="Back" onClick={() => router.back()}>
+        <HeaderButton
+          label="Back"
+          onClick={() => {
+            router.back();
+          }}
+        >
           <ArrowLeftIcon strokeWidth={1.75} />
         </HeaderButton>
-        <HeaderButton label="Forward" onClick={() => router.forward()}>
+        <HeaderButton
+          label="Forward"
+          onClick={() => {
+            router.forward();
+          }}
+        >
           <ArrowRightIcon strokeWidth={1.75} />
         </HeaderButton>
         <HeaderButton

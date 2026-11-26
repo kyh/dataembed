@@ -109,7 +109,7 @@ export const loadedViewType: Bindings = {
   viewTypes: {
     board: {
       // @ts-expect-error -- a view type renders the page's tabs, so it binds as `Component`
-      load: () => Promise.resolve(Board),
+      load: async () => await Promise.resolve(Board),
     },
   },
 };
@@ -120,7 +120,7 @@ export const lazyViewType: Bindings = {
   viewTypes: {
     board: {
       // @ts-expect-error -- `lazy` loads on its first render too, whatever its type passes for
-      Component: lazy(() => Promise.resolve({ default: Board })),
+      Component: lazy(async () => await Promise.resolve({ default: Board })),
     },
   },
 };
@@ -145,12 +145,12 @@ export const server = definePluginServer(manifest, {
   actions: {
     echo: {
       description: "Echoes its input.",
-      execute: ({ input }) => {
+      execute: async ({ input }) => {
         const text: string = input.text;
         // @ts-expect-error -- its input has no count
-        const count: number = input.count;
+        void input.count;
 
-        return Promise.resolve({ data: `${text} ${count}`, kind: "result" });
+        return await Promise.resolve({ data: text, kind: "result" });
       },
       icon: "list",
       input: z.object({ text: z.string() }),
@@ -159,11 +159,11 @@ export const server = definePluginServer(manifest, {
     },
     object: {
       description: "Runs on an object.",
-      execute: ({ target }) => {
+      execute: async ({ target }) => {
         // @ts-expect-error -- an object action has no records
         const recordIds: unknown = target.recordIds;
 
-        return Promise.resolve({ data: String(recordIds), kind: "result" });
+        return await Promise.resolve({ data: String(recordIds), kind: "result" });
       },
       icon: "box",
       input: z.object({}),
@@ -172,10 +172,10 @@ export const server = definePluginServer(manifest, {
     },
     records: {
       description: "Reads its target.",
-      execute: ({ target }) => {
+      execute: async ({ target }) => {
         const first: string = target.recordIds[0];
 
-        return Promise.resolve({ data: `${first} ${target.object.id}`, kind: "result" });
+        return await Promise.resolve({ data: `${first} ${target.object.id}`, kind: "result" });
       },
       icon: "list",
       input: z.object({}),
@@ -184,11 +184,11 @@ export const server = definePluginServer(manifest, {
     },
     workspace: {
       description: "Runs on the workspace.",
-      execute: ({ target }) => {
+      execute: async ({ target }) => {
         // @ts-expect-error -- a workspace action has no object
         const object: unknown = target.object;
 
-        return Promise.resolve({ data: String(object), kind: "result" });
+        return await Promise.resolve({ data: String(object), kind: "result" });
       },
       icon: "house",
       input: z.object({}),
@@ -196,12 +196,12 @@ export const server = definePluginServer(manifest, {
       title: "Workspace",
     },
   },
-  instructions: ({ ctx }) => {
+  instructions: async ({ ctx }) => {
     const limit: number = ctx.settings.maxResults;
     // @ts-expect-error -- maxResults is a number
     const label: string = ctx.settings.maxResults;
 
-    return Promise.resolve(`${label} ${limit}`);
+    return await Promise.resolve(`${label} ${limit}`);
   },
   samples: { sales },
 });
@@ -219,7 +219,7 @@ export const samplesOnBare = definePluginServer(bare, { samples: {} });
 
 const noop = {
   description: "Does nothing.",
-  execute: () => Promise.resolve({ kind: "result" as const }),
+  execute: async () => await Promise.resolve({ kind: "result" as const }),
   icon: "box" as const,
   input: z.object({}),
   target: "workspace" as const,
@@ -264,9 +264,11 @@ export const useMisspeltMeta = () =>
   });
 
 /** A raw call would bypass the mutation cache, so the host's utils have none. */
-export const useRawCall = () =>
+export const useRawCall = () => {
+  const { update } = useHost().orpc.records;
   // @ts-expect-error -- a procedure's utils carry no `call`: a write is `mutationOptions()`
-  useHost().orpc.records.update.call;
+  void update.call;
+};
 
 /** A stream has no query to bypass, so its `call` stays. */
 export const useStreamCall = () => useHost().orpc.threads.events.call;

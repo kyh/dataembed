@@ -19,6 +19,7 @@ import {
   NEEDS_SECRETS,
 } from "@repo/contract/bridge/bridge-protocol";
 import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source-schema";
+import { pollWhile } from "@repo/contract/poll-while";
 import postgres from "postgres";
 
 import { connectionError, DataSourceError, passwordAsked } from "../postgres/errors";
@@ -210,9 +211,12 @@ export const openBridgeSession = async (route: BridgeRoute) => {
 
   const pump = async (wakeup: Wakeup) => {
     try {
-      while (!state.closed) {
-        const frames = await takeFrames(route.bridge, "to_server", id);
+      const batches = pollWhile(
+        () => !state.closed,
+        async () => await takeFrames(route.bridge, "to_server", id),
+      );
 
+      for await (const frames of batches) {
         for (const frame of frames.flatMap(order)) {
           receive(frame);
         }
@@ -303,6 +307,8 @@ export const openBridgeSession = async (route: BridgeRoute) => {
 
       return await reply.promise;
     },
-    tell: (message) => send([message]),
+    tell: async (message) => {
+      await send([message]);
+    },
   } satisfies BridgeSession;
 };

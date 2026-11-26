@@ -102,8 +102,11 @@ export const PluginHostProvider = ({ children }: { children: ReactNode }) => {
 
   const host = useMemo<PluginHost>(
     () => ({
-      applyAgentCalls: (calls) =>
-        applyAgentCalls(queryClient, calls, () => router.replace(APP_ENTRY_PATH)),
+      applyAgentCalls: async (calls) => {
+        await applyAgentCalls(queryClient, calls, () => {
+          router.replace(APP_ENTRY_PATH);
+        });
+      },
       askCopilot,
       components: COMPONENTS,
       fields: { format: formatFieldValue, type: fieldTypeOf },

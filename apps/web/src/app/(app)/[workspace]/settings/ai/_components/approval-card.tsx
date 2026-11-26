@@ -84,7 +84,8 @@ const Decision = ({ approval }: { approval: Approval }) => {
     }
 
     default: {
-      throw approval satisfies never;
+      const exhaustive: never = approval;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -114,7 +115,8 @@ const RunOutcome = ({ run }: { run: ApprovalRun }) => {
     }
 
     default: {
-      throw run satisfies never;
+      const exhaustive: never = run;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -150,7 +152,7 @@ const CallDetails = ({ approval }: { approval: Approval }) => {
 
   return (
     <>
-      {change?.success ? <SchemaChangePreview change={change.data} /> : null}
+      {change?.success === true ? <SchemaChangePreview change={change.data} /> : null}
       <InputDetails input={approval.input} procedure={approval.procedure} />
     </>
   );

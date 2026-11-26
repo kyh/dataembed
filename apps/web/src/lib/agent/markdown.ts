@@ -29,9 +29,12 @@ const renderListItem = (item: ProseListItem) => {
     return `- ${item.text}`;
   }
 
-  const label = item.href ? `[${item.label}](${item.href})` : `**${item.label}**`;
+  const label =
+    item.href !== undefined && item.href !== ""
+      ? `[${item.label}](${item.href})`
+      : `**${item.label}**`;
 
-  return item.text ? `- ${label}: ${item.text}` : `- ${label}`;
+  return item.text !== undefined && item.text !== "" ? `- ${label}: ${item.text}` : `- ${label}`;
 };
 
 export const renderList = (items: ProseListItem[], origin: string) =>
@@ -70,7 +73,9 @@ export const renderDocMarkdown = (doc: Omit<DocPage, "url">, body: string, origi
     [
       `# ${doc.title}`,
       "",
-      ...(doc.description ? [`> ${doc.description}`, ""] : []),
+      ...(doc.description !== undefined && doc.description !== ""
+        ? [`> ${doc.description}`, ""]
+        : []),
       body.trim(),
       "",
       "---",
@@ -92,7 +97,7 @@ export const renderSitePageMarkdown = (
   origin: string,
 ) => {
   const lead = dateline
-    ? `${dateline.label ? `**${dateline.label}** ` : ""}${dateline.text}\n\n`
+    ? `${dateline.label !== undefined && dateline.label !== "" ? `**${dateline.label}** ` : ""}${dateline.text}\n\n`
     : "";
 
   return renderDocMarkdown(

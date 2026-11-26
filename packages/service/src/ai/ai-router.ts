@@ -5,9 +5,12 @@ import { aiUsage } from "./usage";
 const ai = os.ai.use(requireWorkspace);
 
 export const aiRouter = {
-  models: ai.models.handler(({ context }) => listAgentModels(context.workspace, gatewayCatalog)),
-  setModel: ai.setModel.handler(({ context, input }) =>
-    setAgentModel(context.workspace, input.model, gatewayCatalog),
+  models: ai.models.handler(
+    async ({ context }) => await listAgentModels(context.workspace, gatewayCatalog),
   ),
-  usage: ai.usage.handler(({ context }) => aiUsage(context.workspace)),
+  setModel: ai.setModel.handler(
+    async ({ context, input }) =>
+      await setAgentModel(context.workspace, input.model, gatewayCatalog),
+  ),
+  usage: ai.usage.handler(async ({ context }) => await aiUsage(context.workspace)),
 };

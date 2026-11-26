@@ -210,7 +210,7 @@ export const parseConnectionString = (text: string) => {
   for (const [keyword, field] of FIELD_OF_KEYWORD) {
     const value = settings.get(keyword)?.trim();
 
-    if (value) {
+    if (value !== undefined && value !== "") {
       fill[field] = value;
     }
   }

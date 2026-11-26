@@ -87,7 +87,9 @@ const useCommandMenuControl = () => {
 
 export const CommandMenuProvider = ({ children }: { children: ReactNode }) => {
   const [state, dispatch] = useReducer(afterAction, CLOSED);
-  useHotkey(SHORTCUTS.commandMenu, () => dispatch("toggle"));
+  useHotkey(SHORTCUTS.commandMenu, () => {
+    dispatch("toggle");
+  });
   const control = useMemo(() => ({ ...state, dispatch }), [state]);
 
   return <CommandMenuContext value={control}>{children}</CommandMenuContext>;
@@ -96,7 +98,9 @@ export const CommandMenuProvider = ({ children }: { children: ReactNode }) => {
 export const useOpenCommandMenu = () => {
   const { dispatch } = useCommandMenuControl();
 
-  return useCallback(() => dispatch("open"), [dispatch]);
+  return useCallback(() => {
+    dispatch("open");
+  }, [dispatch]);
 };
 
 const SearchOutcome = ({
@@ -219,10 +223,16 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
         {groups.map((group) => (
           <CommandGroup key={group.heading} heading={group.heading}>
             {group.items.map((item) => (
-              <CommandItem key={item.id} value={item.id} onSelect={() => onPick(item.run)}>
+              <CommandItem
+                key={item.id}
+                value={item.id}
+                onSelect={() => {
+                  onPick(item.run);
+                }}
+              >
                 <Icon name={item.icon} />
                 <span className="truncate">{item.label}</span>
-                {item.hint ? (
+                {item.hint !== null && item.hint !== "" ? (
                   <CommandShortcut className="tracking-normal">{item.hint}</CommandShortcut>
                 ) : null}
               </CommandItem>
@@ -273,7 +283,9 @@ export const CommandMenu = () => {
     <>
       <CommandDialog
         open={open}
-        onOpenChange={(next) => dispatch(next ? "open" : "close")}
+        onOpenChange={(next) => {
+          dispatch(next ? "open" : "close");
+        }}
         title="Command menu"
         description="Go to a page, find a record or run an action"
         className="sm:max-w-lg max-sm:inset-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:rounded-none!"

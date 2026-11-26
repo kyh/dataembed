@@ -65,10 +65,7 @@ export const isSyncDue = (
   now = new Date(),
 ) => isDue(source, new Date(now.getTime() - WINDOWS[trigger]));
 
-type SyncMoment =
-  | typeof dataSources.introspectedAt
-  | typeof dataSources.syncClaimedAt
-  | typeof dataSources.syncFailedAt;
+type SyncMoment = typeof dataSources.introspectedAt;
 
 type SyncFailure = typeof dataSources.syncError | typeof dataSources.syncFailedAt;
 
@@ -136,7 +133,8 @@ const columnsOf = (event: HealthEvent, now: Date) => {
     }
 
     default: {
-      throw event satisfies never;
+      const exhaustive: never = event;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

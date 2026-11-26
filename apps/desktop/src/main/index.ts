@@ -28,7 +28,7 @@ const PACKAGED_URL = "https://www.dataembed.com";
 const DEV_PORT = 3000;
 
 const development = !app.isPackaged;
-const appUrl = development ? `http://localhost:${process.env["PORT"] ?? DEV_PORT}` : PACKAGED_URL;
+const appUrl = development ? `http://localhost:${process.env.PORT ?? DEV_PORT}` : PACKAGED_URL;
 const appOrigin = new URL(appUrl).origin;
 
 if (development) {
@@ -89,9 +89,13 @@ const bridge = createBridge({
     sendAll(DESKTOP_EVENTS.bridgeState, state);
   },
   sealer: {
-    available: () => safeStorage.isEncryptionAvailable(),
-    open: (sealed) => safeStorage.decryptString(sealed),
-    seal: (text) => safeStorage.encryptString(text),
+    available: async () => await safeStorage.isAsyncEncryptionAvailable(),
+    open: async (sealed) => {
+      const opened = await safeStorage.decryptStringAsync(sealed);
+
+      return opened.result;
+    },
+    seal: async (text) => await safeStorage.encryptStringAsync(text),
   },
 });
 

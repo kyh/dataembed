@@ -10,6 +10,8 @@ import type { CredentialKind } from "@repo/contract/access";
 import { agentCatalog, WRITE_ONLY_MASK } from "@repo/contract/agent-catalog";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import { APPROVAL_STATUSES, hasRun } from "@repo/contract/approval/approval-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { approvals } from "@repo/db/drizzle-schema";
@@ -59,13 +61,13 @@ describe("the approvals gate's lookups", () => {
   });
 
   test("an input hashes alike whatever the order of its keys, and apart from any other", () => {
-    const reordered = Object.fromEntries([
+    const reordered = Object.fromEntries<JsonValue>([
       [
         "b",
         {
           c: [
             1,
-            Object.fromEntries([
+            Object.fromEntries<JsonValue>([
               ["e", 3],
               ["d", 2],
             ]),
@@ -175,7 +177,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       { kind: "agent_session", label: "Copilot via Rae", principal: copilot },
     ];
 
-    for (const { kind, label, principal } of askers) {
+    await runInOrder(askers, async ({ kind, label, principal }) => {
       const name = `Renamed by ${kind}`;
 
       const held = await heldAs(
@@ -205,7 +207,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
         kind === "connected_app" ? "admin" : null,
         "an app's scope as it asked",
       );
-    }
+    });
 
     assert.equal(await workspaceName(), "Rae's renamed", "nothing an agent asked for ran");
     await app.remove();
@@ -457,8 +459,8 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
 
     const { principal } = await ownersKey("Cleanup script");
 
-    const deleting = (recordIds: string[]) =>
-      routerClientFor(principal).records.delete({
+    const deleting = async (recordIds: string[]) =>
+      await routerClientFor(principal).records.delete({
         object: "companies",
         recordIds,
         workspace: fixture.slug,
@@ -549,14 +551,14 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       count: listed.filter((one) => one.status === "pending").length,
     });
 
-    for (const status of APPROVAL_STATUSES) {
+    await runInOrder(APPROVAL_STATUSES, async (status) => {
       const filtered = await client.approvals.list({ status, workspace: fixture.slug });
       assert.deepEqual(
         filtered.approvals.map((one) => one.id),
         listed.filter((one) => one.status === status).map((one) => one.id),
         status,
       );
-    }
+    });
 
     const expired = {
       code: "CONFLICT",
@@ -589,10 +591,10 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       ["requester", { userId: fixture.userId }],
     ];
 
-    for (const [purpose, fields] of refused) {
+    await runInOrder(refused, async ([purpose, fields]) => {
       const constraint = checkNameOf(approvals, purpose);
       await assert.rejects(heldAndStored("Refused", fields), violatesCheck(constraint), constraint);
-    }
+    });
   });
 
   test("two people deciding at once: one wins, the other hears what won", async () => {

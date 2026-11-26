@@ -16,6 +16,8 @@
     "apps/desktop": {
       // electron-vite bundles each process from its entry, and electron-builder packs them.
       "entry": ["src/main/index.ts", "src/preload/index.ts"],
+      // macOS's own: the computer's name comes from scutil, which no package provides.
+      "ignoreBinaries": ["scutil"],
     },
     "apps/bridge": {
       // Run by path: `pnpm bridge` and its bundle.

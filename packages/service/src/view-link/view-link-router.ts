@@ -14,9 +14,15 @@ const UNKNOWN_ADDRESS = "unknown";
 const links = os.viewLinks.use(requireWorkspace);
 
 export const viewLinkRouter = {
-  list: links.list.handler(({ context, input }) => listViewLinks(context.workspace, input)),
-  publish: links.publish.handler(({ context, input }) => publishViewLink(context.workspace, input)),
-  revoke: links.revoke.handler(({ context, input }) => revokeViewLink(context.workspace, input)),
+  list: links.list.handler(
+    async ({ context, input }) => await listViewLinks(context.workspace, input),
+  ),
+  publish: links.publish.handler(
+    async ({ context, input }) => await publishViewLink(context.workspace, input),
+  ),
+  revoke: links.revoke.handler(
+    async ({ context, input }) => await revokeViewLink(context.workspace, input),
+  ),
   unlock: os.viewLinks.unlock.use(allowAnyone).handler(async ({ context, input }) => {
     await takeClientRateLimit(
       RATE_LIMITS.viewLinkUnlock,

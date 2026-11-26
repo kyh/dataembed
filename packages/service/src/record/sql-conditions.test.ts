@@ -6,6 +6,8 @@ import { after, before, describe, test } from "node:test";
 import type { FilterGroup } from "@repo/contract/filter/filter-schema";
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
+import { valueText } from "@repo/contract/value/value-text";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
@@ -49,7 +51,7 @@ describe("SQL conditions on a connected Postgres", { skip: dbSuiteSkip }, () => 
     const page = await listRecords(workspace(), { filter, object: "deals" });
 
     return {
-      titles: page.records.map((row) => row.values[title()]).toSorted(),
+      titles: page.records.map((row) => valueText(row.values[title()])).toSorted(),
       total: page.total,
     };
   };
@@ -181,15 +183,18 @@ describe("SQL conditions on a connected Postgres", { skip: dbSuiteSkip }, () => 
   });
 
   test("what the schema refuses never reaches the database", async () => {
-    for (const sql of ["true; DELETE FROM deals", "amount > $1", "amount > ?", "true) OR (true"]) {
-      await assert.rejects(
-        listRecords(workspace(), {
-          filter: sqlFilter(sql),
-          object: "deals",
-        }),
-        hasCode("BAD_REQUEST"),
-        sql,
-      );
-    }
+    await runInOrder(
+      ["true; DELETE FROM deals", "amount > $1", "amount > ?", "true) OR (true"],
+      async (sql) => {
+        await assert.rejects(
+          listRecords(workspace(), {
+            filter: sqlFilter(sql),
+            object: "deals",
+          }),
+          hasCode("BAD_REQUEST"),
+          sql,
+        );
+      },
+    );
   });
 });

@@ -38,11 +38,16 @@ const COMPANY = makeField({
 const FAILED = /This couldn't load\. Trying again usually fixes it\./u;
 
 const serverAnswering = (t: TestContext, json: JsonValue, status = 200) => {
-  t.mock.method(globalThis, "fetch", () => Promise.resolve(Response.json({ json }, { status })));
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () => await Promise.resolve(Response.json({ json }, { status })),
+  );
 };
 
-const serverFailing = (t: TestContext) =>
+const serverFailing = (t: TestContext) => {
   serverAnswering(t, { code: "INTERNAL_SERVER_ERROR", defined: false, message: "It broke" }, 500);
+};
 
 const mountField = async (t: TestContext, ui: ReactNode) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -90,12 +95,14 @@ const openPicker = async (t: TestContext) => {
         labelOf: () => "Acme",
         object: PEOPLE,
         objects: new Map([[COMPANIES.id, COMPANIES]]),
-        remember: (...label) => heard.remembered.push(label),
+        remember: (...label) => {
+          heard.remembered.push(label);
+        },
       }}
-      onCommit={(...committed) => {
+      onCommit={async (...committed) => {
         heard.committed.push(committed);
 
-        return Promise.resolve({ kind: "saved" });
+        return await Promise.resolve({ kind: "saved" });
       }}
       recordId="1"
       value="7"
@@ -145,7 +152,7 @@ describe("a reference's settings", () => {
         fields={[]}
         disabled={false}
         object={PEOPLE}
-        onChange={() => null}
+        onChange={() => {}}
         value={{}}
       />,
     );

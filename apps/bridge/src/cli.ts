@@ -41,12 +41,16 @@ const stamp = () => new Date().toISOString().slice(11, 19);
 
 const computerName = () => hostname().replace(/\.local$/u, "") || "This computer";
 
+const namedOrComputer = (name: string) => (name === "" ? computerName() : name);
+
 const openBrowser = (url: string) => {
   const { args, file } = browserCommand(process.platform, url);
 
   try {
     const opened = spawn(file, args, { detached: true, shell: false, stdio: "ignore" });
-    opened.once("error", () => null);
+    opened.once("error", () => {
+      say("Open that link in your browser.");
+    });
     opened.unref();
   } catch {
     say("Open that link in your browser.");
@@ -66,10 +70,14 @@ const pair = async (options: PairOptions) => {
   say("Check that the page shows the same code before you confirm.");
   openBrowser(link);
 
-  const pairing = await waitForClaim((typed) => claim(options.url, typed, options.bypass), secret, {
-    everyMs: CLAIM_EVERY_MS,
-    waitMs: PAIRING_WAIT_MS,
-  });
+  const pairing = await waitForClaim(
+    async (typed) => await claim(options.url, typed, options.bypass),
+    secret,
+    {
+      everyMs: CLAIM_EVERY_MS,
+      waitMs: PAIRING_WAIT_MS,
+    },
+  );
 
   const store = await readStore();
   await writeStore({ ...store, pairings: withPairing(store.pairings, pairing) });
@@ -85,26 +93,33 @@ const status = async () => {
     return;
   }
 
-  for (const pairing of pairings) {
-    say(`${pairing.bridge.name} (${pairing.url}, ${pairing.workspace.name})`);
+  const reports = await Promise.all(
+    pairings.map(async (pairing) => {
+      const lines = [`${pairing.bridge.name} (${pairing.url}, ${pairing.workspace.name})`];
 
-    try {
-      const answer = await standing(pairing);
+      try {
+        const answer = await standing(pairing);
 
-      say(
-        answer.dataSources.length === 0
-          ? "  paired; serves no data source yet"
-          : "  paired; serves:",
-      );
-
-      for (const source of answer.dataSources) {
-        say(`    ${source.name}: ${source.database} at ${source.host}:${source.port}`);
+        lines.push(
+          answer.dataSources.length === 0
+            ? "  paired; serves no data source yet"
+            : "  paired; serves:",
+          ...answer.dataSources.map(
+            (source) => `    ${source.name}: ${source.database} at ${source.host}:${source.port}`,
+          ),
+        );
+      } catch (error) {
+        lines.push(
+          `  ${error instanceof BridgeRefusedError ? error.message : `server unreachable: ${String(error)}`}`,
+        );
       }
-    } catch (error) {
-      say(
-        `  ${error instanceof BridgeRefusedError ? error.message : `server unreachable: ${String(error)}`}`,
-      );
-    }
+
+      return lines;
+    }),
+  );
+
+  for (const line of reports.flat()) {
+    say(line);
   }
 };
 
@@ -148,7 +163,10 @@ const relayAll = async () => {
 
   await Promise.all(
     pairings.map(async (pairing) => {
-      const log = (line: string) => say(`[${stamp()}] ${pairing.bridge.name}: ${line}`);
+      const log = (line: string) => {
+        say(`[${stamp()}] ${pairing.bridge.name}: ${line}`);
+      };
+
       log(`serving ${pairing.workspace.name}'s local sources for ${pairing.url}`);
 
       try {
@@ -203,7 +221,7 @@ const main = async () => {
 
   const pairOptions = {
     bypass: values.bypass ?? null,
-    name: values.name?.trim() || computerName(),
+    name: namedOrComputer(values.name?.trim() ?? ""),
     url: appOrigin(values.url ?? process.env.DATAEMBED_URL ?? DEFAULT_URL),
     workspace: values.workspace,
   } satisfies PairOptions;

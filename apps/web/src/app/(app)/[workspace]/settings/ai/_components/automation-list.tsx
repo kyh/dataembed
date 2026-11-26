@@ -202,7 +202,13 @@ export const AutomationList = () => {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex justify-end">
-        <Button type="button" size="sm" onClick={() => setOpened({})}>
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => {
+            setOpened({});
+          }}
+        >
           <PlusIcon />
           New automation
         </Button>
@@ -219,9 +225,15 @@ export const AutomationList = () => {
               key={automation.id}
               automation={automation}
               busy={pendingOn(pause) === automation.id || pendingOn(resume) === automation.id}
-              onDelete={() => confirmDelete(automation)}
-              onEdit={() => setOpened({ automation })}
-              onToggle={() => toggle(automation)}
+              onDelete={() => {
+                confirmDelete(automation);
+              }}
+              onEdit={() => {
+                setOpened({ automation });
+              }}
+              onToggle={() => {
+                toggle(automation);
+              }}
             />
           ))}
         </SettingsTable>

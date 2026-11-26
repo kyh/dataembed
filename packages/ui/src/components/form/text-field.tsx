@@ -42,7 +42,9 @@ export const TextField = ({
           name={field.name}
           value={field.state.value}
           onBlur={field.handleBlur}
-          onChange={(event) => field.handleChange(event.target.value)}
+          onChange={(event) => {
+            field.handleChange(event.target.value);
+          }}
           {...inputProps}
         />
       )}

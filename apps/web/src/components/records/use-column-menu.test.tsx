@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
 import { click, menuItems, settled } from "@repo/ui/test/client-render";
+import { noop } from "@tanstack/react-query";
 import { useTable } from "@tanstack/react-table";
 import { createRoot } from "react-dom/client";
 
@@ -24,8 +25,6 @@ import { useColumnMenu } from "./use-column-menu";
 
 const NAME = makeField({ label: "Name", slug: "name" });
 const COMPANIES = makeObject();
-
-const ignore = () => null;
 
 const QUERY: ViewQuery = {
   filter: { conditions: [], join: "and" },
@@ -57,9 +56,9 @@ const NameColumnMenu = ({
     customization: { mine, reset },
     filterFields,
     object: COMPANIES,
-    onEditField: ignore,
-    onFilterAdd: ignore,
-    onRunAction: ignore,
+    onEditField: noop,
+    onFilterAdd: noop,
+    onRunAction: noop,
     query: QUERY,
   });
 
@@ -81,20 +80,22 @@ interface MenuOptions {
 
 const openMenu = async (
   t: TestContext,
-  { filterFields = [], mine = [], reset = ignore }: MenuOptions,
+  { filterFields = [], mine = [], reset = noop }: MenuOptions,
 ) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => {
-    await settled(() => root.unmount());
+    await settled(() => {
+      root.unmount();
+    });
     container.remove();
   });
-  await settled(() =>
+  await settled(() => {
     root.render(
       <NameColumnMenu field={NAME} filterFields={filterFields} mine={mine} reset={reset} />,
-    ),
-  );
+    );
+  });
 
   return menuItems();
 };

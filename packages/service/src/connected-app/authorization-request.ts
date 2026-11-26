@@ -30,7 +30,7 @@ export const readAuthorizationRequest = async (query: string) => {
   const clientId = params.get("client_id");
   const redirectUri = params.get("redirect_uri");
 
-  if (!clientId || !redirectUri) {
+  if (clientId === null || clientId === "" || redirectUri === null || redirectUri === "") {
     return null;
   }
 

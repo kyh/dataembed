@@ -87,7 +87,8 @@ const servingOf = (procedure: AnyProcedure) => {
     }
 
     default: {
-      throw access satisfies never;
+      const exhaustive: never = access;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -143,11 +144,11 @@ export const requireSession = base.middleware(({ context, next, procedure }) => 
 
 const resolvedWorkspaces = new WeakMap<RequestPrincipal, Map<string, Promise<WorkspaceContext>>>();
 
-const workspaceOf = (context: ORPCContext, requested: string | null) => {
+const workspaceOf = async (context: ORPCContext, requested: string | null) => {
   const { principal } = context;
 
   if (requested === null) {
-    return resolveWorkspace(principal, requested);
+    return await resolveWorkspace(principal, requested);
   }
 
   let known = resolvedWorkspaces.get(principal);
@@ -164,7 +165,7 @@ const workspaceOf = (context: ORPCContext, requested: string | null) => {
     known.set(requested, workspace);
   }
 
-  return workspace;
+  return await workspace;
 };
 
 /**
@@ -189,7 +190,7 @@ export const requireWorkspace = base.middleware(async ({ context, next, procedur
   const workspace = await workspaceOf(context, requested);
   assertProcedureAccess(workspace, declared);
 
-  return holdForApproval({ access: declared, context, input, workspace }, async () => {
+  return await holdForApproval({ access: declared, context, input, workspace }, async () => {
     try {
       return await next({ context: { workspace } });
     } catch (error) {

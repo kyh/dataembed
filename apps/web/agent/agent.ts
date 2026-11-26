@@ -60,6 +60,6 @@ export default defineAgent({
       };
     }
 
-    return workspaceModel(eveCallerOf(ctx.session.auth.current).workspaceId);
+    return await workspaceModel(eveCallerOf(ctx.session.auth.current).workspaceId);
   }),
 });

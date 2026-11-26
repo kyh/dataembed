@@ -6,13 +6,25 @@ import type { ReactNode } from "react";
 const nowhere = () => null;
 
 const ROUTER: AppRouterInstance = {
-  back: nowhere,
+  back: () => {
+    nowhere();
+  },
   bfcacheId: "test",
-  forward: nowhere,
-  prefetch: nowhere,
-  push: nowhere,
-  refresh: nowhere,
-  replace: nowhere,
+  forward: () => {
+    nowhere();
+  },
+  prefetch: () => {
+    nowhere();
+  },
+  push: () => {
+    nowhere();
+  },
+  refresh: () => {
+    nowhere();
+  },
+  replace: () => {
+    nowhere();
+  },
 };
 
 const NO_SEARCH = new URLSearchParams();

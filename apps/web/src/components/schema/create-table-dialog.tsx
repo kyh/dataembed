@@ -24,7 +24,7 @@ import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { toast } from "@repo/ui/components/sonner";
 import { busyClose } from "@repo/ui/lib/busy-close";
 import { useAppForm } from "@repo/ui/lib/form";
-import { useStore } from "@tanstack/react-form";
+import { useSelector } from "@tanstack/react-form";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -51,7 +51,7 @@ interface NewTableDraft {
 }
 
 const defaultSchemaOf = (source: DataSource | undefined) =>
-  source?.schemas.includes("public") ? "public" : (source?.schemas[0] ?? "public");
+  source?.schemas.includes("public") === true ? "public" : (source?.schemas[0] ?? "public");
 
 const columnsOf = (csv: CsvFile | null) => (csv ? inferColumns(csv.table) : [NAME_COLUMN]);
 
@@ -117,7 +117,8 @@ const announceImport = (object: CrmObject, total: number, done: SettledImportRun
     }
 
     default: {
-      return done satisfies never;
+      const exhaustive: never = done;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -163,7 +164,8 @@ const useCreateTable = (close: () => void) => {
       }
 
       default: {
-        return outcome satisfies never;
+        const exhaustive: never = outcome;
+        throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
       }
     }
 
@@ -236,7 +238,7 @@ const CreateTableForm = ({
     onSubmitMeta: NOTHING_PREVIEWED,
   });
 
-  const draft = useStore(form.store, (state) => state.values);
+  const draft = useSelector(form.store, (state) => state.values);
   const source = sources.find((candidate) => candidate.id === draft.dataSource);
   const preview = useSchemaPreview(changeOf(draft, columns));
 
@@ -268,7 +270,9 @@ const CreateTableForm = ({
               variant="ghost"
               size="sm"
               disabled={creating.busy}
-              onClick={() => setCsv(null)}
+              onClick={() => {
+                setCsv(null);
+              }}
             >
               Remove
             </Button>
@@ -334,11 +338,12 @@ const CreateTableForm = ({
           <form.AppField
             name="dataSource"
             listeners={{
-              onChange: ({ value }) =>
+              onChange: ({ value }) => {
                 form.setFieldValue(
                   "schema",
                   defaultSchemaOf(sources.find((candidate) => candidate.id === value)),
-                ),
+                );
+              },
             }}
           >
             {(field) => (
@@ -373,7 +378,9 @@ const CreateTableForm = ({
             type="button"
             variant="ghost"
             disabled={run.stopping}
-            onClick={() => creating.stop()}
+            onClick={() => {
+              creating.stop();
+            }}
           >
             {run.stopping ? "Stopping…" : "Stop"}
           </Button>
@@ -382,7 +389,9 @@ const CreateTableForm = ({
             type="button"
             variant="ghost"
             disabled={creating.applying}
-            onClick={() => creating.finish()}
+            onClick={() => {
+              creating.finish();
+            }}
           >
             Cancel
           </Button>
@@ -427,7 +436,10 @@ interface CreateTableDialogProps {
  * in the preview.
  */
 export const CreateTableDialog = ({ onOpenChange, open, sources }: CreateTableDialogProps) => {
-  const creating = useCreateTable(() => onOpenChange(false));
+  const creating = useCreateTable(() => {
+    onOpenChange(false);
+  });
+
   const close = busyClose({ busy: creating.busy, onClose: creating.finish });
 
   return (

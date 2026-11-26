@@ -4,13 +4,20 @@ import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import postgres from "postgres";
+import { z } from "zod";
 
 import type { PgProxy } from "./pg-proxy";
 import { COMMIT, startPgProxy, targetOf } from "./pg-proxy";
 import { until } from "./timing";
 
+const backendSchema = z.object({
+  pid: z.coerce.number(),
+  state: z.string().nullable(),
+  wait_event: z.string().nullable(),
+});
+
 const databaseUrl = process.env.TEST_POSTGRES_URL;
-const skip = databaseUrl ? false : "TEST_POSTGRES_URL is unset";
+const skip = databaseUrl !== undefined && databaseUrl !== "" ? false : "TEST_POSTGRES_URL is unset";
 
 interface Watched {
   error: Error | null;
@@ -41,7 +48,7 @@ describe("pg-proxy stall, blackhole and lost replies", { skip }, () => {
 
   before(async () => {
     proxy = await startPgProxy(targetOf(databaseUrl ?? ""));
-    direct = postgres(databaseUrl ?? "", { max: 1, onnotice: () => null });
+    direct = postgres(databaseUrl ?? "", { max: 1, onnotice: () => {} });
   });
 
   after(async () => {
@@ -55,7 +62,11 @@ describe("pg-proxy stall, blackhole and lost replies", { skip }, () => {
       [name],
     );
 
-    return row ? { pid: Number(row.pid), state: row.state, waitEvent: row.wait_event } : null;
+    const backend = backendSchema.nullable().parse(row ?? null);
+
+    return backend === null
+      ? null
+      : { pid: backend.pid, state: backend.state, waitEvent: backend.wait_event };
   };
 
   test("a stalled reply blocks the backend in ClientWrite until tcp_user_timeout ends it, where the server has it", async () => {
@@ -64,7 +75,7 @@ describe("pg-proxy stall, blackhole and lost replies", { skip }, () => {
     const client = postgres(proxy.urlFor(databaseUrl ?? ""), {
       connection: { application_name: name },
       max: 1,
-      onnotice: () => null,
+      onnotice: () => {},
     });
 
     try {
@@ -125,7 +136,7 @@ describe("pg-proxy stall, blackhole and lost replies", { skip }, () => {
     const client = postgres(proxy.urlFor(databaseUrl ?? ""), {
       connection: { application_name: name },
       max: 1,
-      onnotice: () => null,
+      onnotice: () => {},
     });
 
     try {
@@ -152,7 +163,7 @@ describe("pg-proxy stall, blackhole and lost replies", { skip }, () => {
 
   test("a lost reply: the statement takes effect before the client is cut", async () => {
     const table = `lost_${randomBytes(4).toString("hex")}`;
-    const client = postgres(proxy.urlFor(databaseUrl ?? ""), { max: 1, onnotice: () => null });
+    const client = postgres(proxy.urlFor(databaseUrl ?? ""), { max: 1, onnotice: () => {} });
 
     try {
       await direct.unsafe(`CREATE TABLE ${table} (id int)`);

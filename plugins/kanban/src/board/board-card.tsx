@@ -95,7 +95,9 @@ const BoardCardBody = ({
                     {others.map((column) => (
                       <DropdownMenuItem
                         key={columnKeyOf(column)}
-                        onClick={() => onMove(card.id, column)}
+                        onClick={() => {
+                          onMove(card.id, column);
+                        }}
                       >
                         {column.label}
                       </DropdownMenuItem>
@@ -104,7 +106,9 @@ const BoardCardBody = ({
                 </DropdownMenuSub>
                 {canOpen ? (
                   <DropdownMenuItem
-                    onClick={() => navigate(recordHref(slug, object.slug, card.id))}
+                    onClick={() => {
+                      navigate(recordHref(slug, object.slug, card.id));
+                    }}
                   >
                     Open
                   </DropdownMenuItem>

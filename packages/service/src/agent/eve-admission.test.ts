@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
@@ -87,27 +88,33 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
   test("a session token sends to, streams, compacts, cancels and ends only its session", async () => {
     const sessionToken = await mintEveToken(acting);
 
-    for (const [method, pathname] of [
-      ["POST", session()],
-      ["POST", session("/")],
-      ["GET", session("/stream")],
-      ["POST", session("/compact")],
-      ["POST", session("/cancel")],
-      ["POST", session("/end")],
-    ] as const) {
-      await admitted(request(method, pathname, sessionToken));
-    }
+    await runInOrder(
+      [
+        ["POST", session()],
+        ["POST", session("/")],
+        ["GET", session("/stream")],
+        ["POST", session("/compact")],
+        ["POST", session("/cancel")],
+        ["POST", session("/end")],
+      ] as const,
+      async ([method, pathname]) => {
+        await admitted(request(method, pathname, sessionToken));
+      },
+    );
 
-    for (const [method, pathname] of [
-      ["POST", "/eve/v1/session/wrun_B"],
-      ["GET", session()],
-      ["POST", session("/stream")],
-      ["POST", session("/clear")],
-      ["GET", "/eve/v1/info"],
-      ["POST", "/eve/v1/session"],
-    ] as const) {
-      assert.equal(await refusal(request(method, pathname, sessionToken)), 403, pathname);
-    }
+    await runInOrder(
+      [
+        ["POST", "/eve/v1/session/wrun_B"],
+        ["GET", session()],
+        ["POST", session("/stream")],
+        ["POST", session("/clear")],
+        ["GET", "/eve/v1/info"],
+        ["POST", "/eve/v1/session"],
+      ] as const,
+      async ([method, pathname]) => {
+        assert.equal(await refusal(request(method, pathname, sessionToken)), 403, pathname);
+      },
+    );
   });
 
   test("without a valid token, a request is unauthenticated", async (context) => {
@@ -116,31 +123,29 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
     const expired = await mintEveToken(acting);
     context.mock.timers.reset();
 
-    for (const presented of [null, "", "not-a-token", expired]) {
+    await runInOrder([null, "", "not-a-token", expired], async (presented) => {
       assert.equal(await refusal(request("POST", session(), presented)), 401);
-    }
+    });
   });
 
   test("a creation token opens no session, and creates only its own numbered one", async () => {
     const creationToken = await mintEveToken(creating);
     assert.equal(await refusal(request("POST", session(), creationToken)), 403);
 
-    for (const operationId of [
-      null,
-      randomUUID(),
-      creating.agentSessionId,
-      eveOperationId(creating.agentSessionId, 2),
-    ]) {
-      assert.equal(
-        await refusal({
-          method: "POST",
-          operationId,
-          pathname: "/eve/v1/session",
-          token: creationToken,
-        }),
-        403,
-      );
-    }
+    await runInOrder(
+      [null, randomUUID(), creating.agentSessionId, eveOperationId(creating.agentSessionId, 2)],
+      async (operationId) => {
+        assert.equal(
+          await refusal({
+            method: "POST",
+            operationId,
+            pathname: "/eve/v1/session",
+            token: creationToken,
+          }),
+          403,
+        );
+      },
+    );
   });
 
   test("another person's agent session is refused", async () => {
@@ -165,9 +170,9 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
     assert.equal(await refusal(request("POST", session(), removedToken)), 403);
     assert.equal(await refusal(request("GET", session("/stream"), removedToken)), 403);
 
-    for (const action of ["/cancel", "/end"]) {
+    await runInOrder(["/cancel", "/end"], async (action) => {
       await admitted(request("POST", session(action), removedToken));
-    }
+    });
   });
 
   test("a deleted thread's session can't act but still ends", async () => {

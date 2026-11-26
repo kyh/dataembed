@@ -42,7 +42,7 @@ export const proxy = (request: NextRequest) => {
     });
   }
 
-  if (isProtectedPath(pathname) && !getSessionCookie(request)) {
+  if (isProtectedPath(pathname) && (getSessionCookie(request) ?? "") === "") {
     return NextResponse.redirect(
       new URL(authPageHref("/auth/login", `${pathname}${request.nextUrl.search}`), request.url),
     );

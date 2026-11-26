@@ -5,7 +5,7 @@ import { relations } from "./drizzle-relations";
 
 const connectionString = process.env.POSTGRES_URL;
 
-if (!connectionString) {
+if (connectionString === undefined || connectionString === "") {
   throw new Error("POSTGRES_URL must be set");
 }
 

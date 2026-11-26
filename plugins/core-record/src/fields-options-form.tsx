@@ -27,11 +27,13 @@ export const FieldsOptionsForm = ({
     ...context.fields.filter((field) => isVisibleField(field) && !shown.includes(field.id)),
   ];
 
-  const write = (ids: readonly string[]) =>
+  const write = (ids: readonly string[]) => {
     onChange({ ...options, fields: fieldsOption(context.fields, ids) });
+  };
 
-  const toggle = (fieldId: string, checked: boolean) =>
+  const toggle = (fieldId: string, checked: boolean) => {
     write(checked ? [...shown, fieldId] : shown.filter((candidate) => candidate !== fieldId));
+  };
 
   const move = (at: number, by: -1 | 1) => {
     const next = [...shown];
@@ -58,7 +60,9 @@ export const FieldsOptionsForm = ({
                 id={checkboxId}
                 checked={at !== -1}
                 disabled={onlyOneShown}
-                onCheckedChange={(checked) => toggle(field.id, checked)}
+                onCheckedChange={(checked) => {
+                  toggle(field.id, checked);
+                }}
               />
               <label htmlFor={checkboxId} className="flex min-w-0 flex-1 items-center gap-1.5">
                 <Icon
@@ -74,7 +78,9 @@ export const FieldsOptionsForm = ({
                     size="icon-xs"
                     aria-label={`Move ${field.label} up`}
                     disabled={at === 0}
-                    onClick={() => move(at, -1)}
+                    onClick={() => {
+                      move(at, -1);
+                    }}
                   >
                     <ArrowUpIcon />
                   </Button>
@@ -83,7 +89,9 @@ export const FieldsOptionsForm = ({
                     size="icon-xs"
                     aria-label={`Move ${field.label} down`}
                     disabled={at === shown.length - 1}
-                    onClick={() => move(at, 1)}
+                    onClick={() => {
+                      move(at, 1);
+                    }}
                   >
                     <ArrowDownIcon />
                   </Button>

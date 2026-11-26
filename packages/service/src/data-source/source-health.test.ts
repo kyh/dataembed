@@ -101,7 +101,15 @@ describe("a source's health verdict", () => {
     ];
 
     const verdicts = await Promise.all(
-      causes.map((_, index) => healthOf(rowOf(Object.assign({}, ...causes.slice(index))), NOW)),
+      causes.map(async (_, index) => {
+        const merged: Partial<DataSourceRow> = {};
+
+        for (const cause of causes.slice(index)) {
+          Object.assign(merged, cause);
+        }
+
+        return await healthOf(rowOf(merged), NOW);
+      }),
     );
 
     assert.deepEqual(
@@ -230,7 +238,11 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
   test("of the requests that find a source due at once, one claims it", async () => {
     await reset(STALE_SYNC_MS + 60_000);
     const due = await stored();
-    const attempts = await Promise.all(Array.from({ length: 5 }, () => startSync(due, "listed")));
+
+    const attempts = await Promise.all(
+      Array.from({ length: 5 }, async () => await startSync(due, "listed")),
+    );
+
     assert.equal(attempts.filter((attempt) => attempt !== null).length, 1);
     assert.equal(await startSync(await stored(), "listed"), null, "claimed is not due");
 
@@ -313,8 +325,8 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
     const first = await claim();
     const second = await claim();
 
-    const failed = (attempt: typeof first, reason: string) =>
-      saveHealth(attempt.source, {
+    const failed = async (attempt: typeof first, reason: string) =>
+      await saveHealth(attempt.source, {
         cause: new ORPCError("BAD_GATEWAY", { message: reason }),
         kind: "syncFailed",
         startedAt: attempt.startedAt,

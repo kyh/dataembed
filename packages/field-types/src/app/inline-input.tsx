@@ -23,7 +23,9 @@ export const EDITOR_SURFACE =
 
 type TextElement = HTMLInputElement | HTMLTextAreaElement;
 
-const keepFocus = (event: MouseEvent) => event.preventDefault();
+const keepFocus = (event: MouseEvent) => {
+  event.preventDefault();
+};
 
 const NoticeButton = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
   <Button variant="link" size="xs" className="h-auto p-0" onMouseDown={keepFocus} onClick={onClick}>
@@ -86,12 +88,15 @@ const InlineInput = ({
   const { notice, text } = viewOf(session, edit);
 
   const element = () => inputRef.current ?? areaRef.current;
-  const dispatch = (action: EditAction) => setSession((current) => step(current, action, edit));
+
+  const dispatch = (action: EditAction) => {
+    setSession((current) => step(current, action, edit));
+  };
 
   const clearPartTyped = () => {
     const node = element();
 
-    if (node?.validity.badInput) {
+    if (node?.validity.badInput === true) {
       node.value = "";
     }
   };
@@ -150,13 +155,16 @@ const InlineInput = ({
     "aria-describedby": notice.kind === "none" ? undefined : noticeId,
     "aria-invalid": notice.kind === "invalid" || undefined,
     "aria-label": field.label,
-    onChange: (event: ChangeEvent<TextElement>) =>
+    onChange: (event: ChangeEvent<TextElement>) => {
       dispatch({
         badInput: event.currentTarget.validity.badInput,
         kind: "type",
         text: event.currentTarget.value,
-      }),
-    onFocus: () => dispatch({ kind: "focus" }),
+      });
+    },
+    onFocus: () => {
+      dispatch({ kind: "focus" });
+    },
     onKeyDown,
     placeholder: "Empty",
     value: text,

@@ -11,8 +11,8 @@ import type {
   RejectedApproval,
   StoredApprovalStatus,
 } from "@repo/contract/approval/approval-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
-import { jsonObjectSchema } from "@repo/contract/value/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
 import type { SQL } from "@repo/db";
 import { and, desc, eq, gt, lt, lte, not, or, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -128,7 +128,8 @@ export const requesterOf = (row: StoredApproval) => {
     }
 
     default: {
-      throw row.requesterKind satisfies never;
+      const exhaustive: never = row.requesterKind;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -155,7 +156,8 @@ export const allowanceAgentOf = (requester: Exclude<StoredRequester, { kind: "go
     }
 
     default: {
-      throw requester satisfies never;
+      const exhaustive: never = requester;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -200,7 +202,8 @@ export const approvalStateAt = (row: StoredApproval, now: Date) => {
     }
 
     default: {
-      throw row.status satisfies never;
+      const exhaustive: never = row.status;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -368,7 +371,8 @@ const askedBy = ({ actor, agentSession }: WorkspaceContext, row: StoredApproval)
     }
 
     default: {
-      throw requester satisfies never;
+      const exhaustive: never = requester;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -383,8 +387,8 @@ const succeeded = async (
   }
 
   try {
-    const result: JsonValue = JSON.parse(
-      await openSecret(sealed, approvalResultAad(row.workspaceId, row.id)),
+    const result = jsonValueSchema.parse(
+      JSON.parse(await openSecret(sealed, approvalResultAad(row.workspaceId, row.id))),
     );
 
     return { outcome, result, state: "succeeded" } satisfies Extract<
@@ -485,7 +489,8 @@ export const toApproval = async (
     }
 
     default: {
-      throw state satisfies never;
+      const exhaustive: never = state;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

@@ -149,7 +149,7 @@ const optionsJsonSchema = (pluginId: string, what: string, options: z.ZodObject)
 
   const problem = fieldRefProblem(json);
 
-  if (problem) {
+  if (problem !== null && problem !== "") {
     throw loadError("bad_options_schema", pluginId, `${what} options: ${problem}`);
   }
 
@@ -213,14 +213,14 @@ const loadPlugin = (
             throw invalidActionInput(action.title, parsed.error);
           }
 
-          return ({ ctx, target }) => {
+          return async ({ ctx, target }) => {
             if (target.kind !== action.target) {
               throw new Error(
                 `"${action.title}" runs on a ${action.target} target, not a ${target.kind} one.`,
               );
             }
 
-            return action.execute({ ctx, input: parsed.data, target });
+            return await action.execute({ ctx, input: parsed.data, target });
           };
         },
         requires: action.requires ?? [],

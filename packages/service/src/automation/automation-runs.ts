@@ -14,6 +14,7 @@ import {
   queuedChangeSchema,
   storedTriggerSchema,
 } from "@repo/contract/automation/automation-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { SQL } from "@repo/db";
 import { and, eq, inArray, isNotNull, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -85,8 +86,8 @@ const wakes = (trigger: StoredTrigger, change: QueuedChange) => {
   );
 };
 
-const append = (automationId: string, changes: readonly QueuedChange[]) =>
-  db.transaction(async (tx) => {
+const append = async (automationId: string, changes: readonly QueuedChange[]) =>
+  await db.transaction(async (tx) => {
     const [row] = await tx
       .select()
       .from(automations)
@@ -138,8 +139,8 @@ const giveBackClaim = async (tx: DbTransaction, automationId: string, claim: Aut
 };
 
 /** Gives each retired session's claim back to its automation's queue, once. */
-export const releaseClaims = (sessions: SQL | undefined) =>
-  db.transaction(async (tx) => {
+export const releaseClaims = async (sessions: SQL | undefined) =>
+  await db.transaction(async (tx) => {
     const rows = await tx
       .select({
         automationClaim: agentSessions.automationClaim,
@@ -166,13 +167,13 @@ export const releaseClaims = (sessions: SQL | undefined) =>
         ),
       );
 
-    for (const row of rows) {
+    await runInOrder(rows, async (row) => {
       const claim = automationClaimSchema.safeParse(row.automationClaim);
 
       if (row.automationId !== null && claim.success) {
         await giveBackClaim(tx, row.automationId, claim.data);
       }
-    }
+    });
 
     return rows.length;
   });
@@ -222,14 +223,14 @@ export const queueRecordChanges = async (
       ),
     );
 
-  for (const row of rows) {
+  await runInOrder(rows, async (row) => {
     const trigger = triggerOf(row);
     await queueAndDrain(
       runtime,
       row.id,
       changes.filter((change) => wakes(trigger, change)),
     );
-  }
+  });
 };
 
 /** After a record write is logged: the write has answered, so this never slows or fails it. */
@@ -242,10 +243,9 @@ export const automateAfterWrite = (
     return;
   }
 
-  scheduleBackground(
-    () => queueRecordChanges(deploymentAgentRuntime(), workspace.workspaceId, objectId, logged),
-    "queue the changes automations watch",
-  );
+  scheduleBackground(async () => {
+    await queueRecordChanges(deploymentAgentRuntime(), workspace.workspaceId, objectId, logged);
+  }, "queue the changes automations watch");
 };
 
 const runIsLive = async (executor: Pick<typeof db, "select">, automationId: string) => {
@@ -433,8 +433,8 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
   }
 };
 
-const tickIfDue = (automationId: string, now: Date) =>
-  db.transaction(async (tx) => {
+const tickIfDue = async (automationId: string, now: Date) => {
+  await db.transaction(async (tx) => {
     const [row] = await tx
       .select()
       .from(automations)
@@ -469,6 +469,7 @@ const tickIfDue = (automationId: string, now: Date) =>
       })
       .where(eq(automations.id, automationId));
   });
+};
 
 /** Due schedules get a tick, then every queue that waits is drained: what a hook or a drain missed. */
 export const sweepAutomations = async (
@@ -485,9 +486,9 @@ export const sweepAutomations = async (
       and(inScope, isNull(automations.pausedAt), sql`${automations.trigger}->>'kind' = 'schedule'`),
     );
 
-  for (const row of schedules) {
+  await runInOrder(schedules, async (row) => {
     await tickIfDue(row.id, now);
-  }
+  });
 
   if (runtime === null) {
     return 0;
@@ -506,11 +507,11 @@ export const sweepAutomations = async (
 
   let started = 0;
 
-  for (const { id } of waiting) {
+  await runInOrder(waiting, async ({ id }) => {
     if ((await drainAutomation(runtime, id)) !== null) {
       started += 1;
     }
-  }
+  });
 
   return started;
 };

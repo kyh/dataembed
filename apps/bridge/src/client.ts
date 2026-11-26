@@ -52,12 +52,10 @@ export const appOrigin = (url: string) => {
 };
 
 const headersOf = (bypass: string | null) =>
-  Object.fromEntries(
-    [
-      [BRIDGE_PROTOCOL_HEADER, String(BRIDGE_PROTOCOL)],
-      ["x-vercel-protection-bypass", bypass],
-    ].filter((entry): entry is [string, string] => entry[1] !== null),
-  );
+  [
+    [BRIDGE_PROTOCOL_HEADER, String(BRIDGE_PROTOCOL)],
+    ["x-vercel-protection-bypass", bypass],
+  ].filter((entry): entry is [string, string] => entry[1] !== null);
 
 const call = async (
   pairing: Pick<Pairing, "bypass" | "token" | "url">,
@@ -66,11 +64,11 @@ const call = async (
 ) => {
   const response = await fetch(`${pairing.url}/api/bridge/${path}`, {
     ...init,
-    headers: {
-      ...init.headers,
+    headers: new Headers([
+      ...new Headers(init.headers),
       ...headersOf(pairing.bypass),
-      authorization: `Bearer ${pairing.token}`,
-    },
+      ["authorization", `Bearer ${pairing.token}`],
+    ]),
   });
 
   if (!response.ok) {
@@ -83,7 +81,7 @@ const call = async (
 export const claim = async (url: string, code: string, bypass: string | null) => {
   const response = await fetch(`${url}/api/bridge/pair`, {
     body: JSON.stringify({ code }),
-    headers: { "content-type": "application/json", ...headersOf(bypass) },
+    headers: new Headers([["content-type", "application/json"], ...headersOf(bypass)]),
     method: "POST",
     signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
   });
@@ -127,8 +125,9 @@ export const poll = async (
   }
 
   const read = frameReader();
+  const chunks: AsyncIterable<Uint8Array> = response.body;
 
-  for await (const chunk of response.body) {
+  for await (const chunk of chunks) {
     receive(read(chunk));
   }
 };

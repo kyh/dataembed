@@ -101,7 +101,9 @@ export const SchemaAlterDialog = ({
       open
       onOpenChange={onOpenChange}
       busy={alter.isPending}
-      onClose={() => alter.reset()}
+      onClose={() => {
+        alter.reset();
+      }}
       onSubmit={run}
       title={title}
       description={description}
@@ -149,7 +151,9 @@ export const AlterButton = ({ label, ...dialog }: AlterButtonProps) => {
         size="xs"
         variant={dialog.destructive === true ? "ghost" : "outline"}
         className={dialog.destructive === true ? "text-destructive" : undefined}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setOpen(true);
+        }}
       >
         {label}
       </Button>

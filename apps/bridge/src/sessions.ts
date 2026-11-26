@@ -51,7 +51,7 @@ interface Tunnel {
   next: number;
   openedAt: number;
   order: ReturnType<typeof frameOrder>;
-  queue: Promise<void>;
+  queue: Promise<unknown>;
   read: ReturnType<typeof messageReader>;
   running: { cancel: () => void } | null;
   statements: number;
@@ -119,20 +119,21 @@ const readToCap = async (
   const rows: (string | null)[][] = [];
   let truncated = false;
 
-  await track(sql.unsafe(statement.text, statement.params, EXTENDED).raw()).cursor(
+  const batches = track(sql.unsafe(statement.text, statement.params, EXTENDED).raw()).cursor(
     Math.min(cap, CURSOR_BATCH),
-    (batch: readonly (readonly (Buffer | null)[])[]) => {
-      for (const row of batch) {
-        if (rows.length < cap) {
-          const { cells, wasCut } = cellsOf(row, statement.cellChars);
-          truncated ||= wasCut;
-          rows.push(cells);
-        }
-      }
-
-      return rows.length >= cap ? sql.CLOSE : undefined;
-    },
   );
+
+  for await (const batch of batches) {
+    for (const row of batch.slice(0, cap - rows.length)) {
+      const { cells, wasCut } = cellsOf(row, statement.cellChars);
+      truncated ||= wasCut;
+      rows.push(cells);
+    }
+
+    if (rows.length >= cap) {
+      break;
+    }
+  }
 
   return { rows, truncated: truncated || rows.length >= cap };
 };
@@ -196,7 +197,7 @@ export const createSessions = (options: SessionsOptions) => {
   const { log } = options;
   const tunnels = new Map<string, Tunnel>();
   const idle = new Map<string, { since: number; pooled: Pooled }[]>();
-  let posting = Promise.resolve();
+  let posting: Promise<unknown> = Promise.resolve();
 
   const sendOne = async (frames: Frame[]) => {
     try {
@@ -207,7 +208,11 @@ export const createSessions = (options: SessionsOptions) => {
   };
 
   const post = (frames: Frame[]) => {
-    posting = posting.then(() => sendOne(frames));
+    posting = posting.then(async () => {
+      await sendOne(frames);
+
+      return null;
+    });
   };
 
   const reply = (tunnel: Tunnel, message: BridgeMessage) => {
@@ -255,7 +260,11 @@ export const createSessions = (options: SessionsOptions) => {
     log(
       `closed ${short(tunnel.id)} after ${seconds}s, ${tunnel.statements} statements${reason === null ? "" : `: ${reason.message}`}`,
     );
-    tunnel.queue = tunnel.queue.then(() => release(tunnel));
+    tunnel.queue = tunnel.queue.then(async () => {
+      await release(tunnel);
+
+      return null;
+    });
   };
 
   const connectionFor = async (login: BridgedLogin, readOnly: boolean) => {
@@ -336,14 +345,22 @@ export const createSessions = (options: SessionsOptions) => {
   ) => {
     const results: StatementResult[] = [];
 
-    for (const statement of message.statements) {
+    const runFrom: (index: number) => Promise<boolean> = async (index) => {
+      const statement = message.statements[index];
+
+      if (statement === undefined) {
+        return false;
+      }
+
       const { result, stop } = await execute(sql, statement, tracking(tunnel));
       tunnel.statements += 1;
       results.push(result);
 
-      if (stop) {
-        return results;
-      }
+      return stop || (await runFrom(index + 1));
+    };
+
+    if (await runFrom(0)) {
+      return results;
     }
 
     if (message.end !== null) {
@@ -470,7 +487,11 @@ export const createSessions = (options: SessionsOptions) => {
       if (message.type === "cancel") {
         tunnel.running?.cancel();
       } else {
-        tunnel.queue = tunnel.queue.then(() => handle(tunnel, message));
+        tunnel.queue = tunnel.queue.then(async () => {
+          await handle(tunnel, message);
+
+          return null;
+        });
       }
     }
   };
@@ -549,11 +570,11 @@ export const createSessions = (options: SessionsOptions) => {
     }
 
     await posting;
-    await Promise.all(open.map((tunnel) => tunnel.queue));
+    await Promise.all(open.map(async (tunnel) => await tunnel.queue));
     await Promise.all(
       [...idle.values()]
         .flat()
-        .map((entry) => entry.pooled.sql.end({ timeout: 1 }).catch(() => null)),
+        .map(async (entry) => await entry.pooled.sql.end({ timeout: 1 }).catch(() => null)),
     );
     idle.clear();
   };

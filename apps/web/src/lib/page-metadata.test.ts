@@ -57,8 +57,8 @@ describe("cards", () => {
 });
 
 const labelOf = ({ label }: { label: string }) => label;
-const answered = () => Promise.resolve({ label: "Globex" });
-const refused = () => Promise.reject(new Error("Not a member of this workspace"));
+const answered = async () => await Promise.resolve({ label: "Globex" });
+const refused = async () => await Promise.reject(new Error("Not a member of this workspace"));
 
 describe("titleFromRead", () => {
   test("titles the page by what its read answers", async () => {

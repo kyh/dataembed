@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { waitlist } from "@repo/db/drizzle-schema";
@@ -98,9 +99,10 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
   test("joining is limited per client address", async () => {
     const client = visitor(ADDRESSES.limited);
 
-    for (let call = 0; call < RATE_LIMITS.waitlistJoin.max; call += 1) {
-      await client.waitlist.join({ email: newAddress() });
-    }
+    await runInOrder(
+      Array.from({ length: RATE_LIMITS.waitlistJoin.max }, () => newAddress()),
+      async (email) => await client.waitlist.join({ email }),
+    );
 
     await assert.rejects(client.waitlist.join({ email: newAddress() }), {
       code: "TOO_MANY_REQUESTS",
@@ -117,13 +119,16 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
     const someone = signedInAs(randomUUID(), `${randomUUID()}@example.com`, true);
     const unverified = signedInAs(operatorId, operatorEmail.toUpperCase(), false);
 
-    for (const { client, message } of [
-      { client: someone, message: OPERATOR_REFUSALS.unlisted },
-      { client: unverified, message: OPERATOR_REFUSALS.unverified },
-    ]) {
-      await assert.rejects(client.waitlist.list({}), { code: "FORBIDDEN", message });
-      await assert.rejects(client.waitlist.approve({ email }), { code: "FORBIDDEN", message });
-    }
+    await runInOrder(
+      [
+        { client: someone, message: OPERATOR_REFUSALS.unlisted },
+        { client: unverified, message: OPERATOR_REFUSALS.unverified },
+      ],
+      async ({ client, message }) => {
+        await assert.rejects(client.waitlist.list({}), { code: "FORBIDDEN", message });
+        await assert.rejects(client.waitlist.approve({ email }), { code: "FORBIDDEN", message });
+      },
+    );
 
     assert.equal(await rowOf(email), undefined);
   });

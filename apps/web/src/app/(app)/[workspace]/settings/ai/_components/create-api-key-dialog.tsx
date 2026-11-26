@@ -100,7 +100,9 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
         form.reset();
         create.reset();
       }}
-      onSubmit={() => form.handleSubmit()}
+      onSubmit={async () => {
+        await form.handleSubmit();
+      }}
       title="Create an API key"
       description="For an external agent or script. Everything it changes is recorded under the key's name."
       submit={

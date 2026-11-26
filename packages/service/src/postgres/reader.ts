@@ -138,7 +138,9 @@ export const createPostgresReader = (operations: Operations) => {
 
   const count: SourceReader["count"] = async (query: CountQuery, { cap, timeoutMs }) => {
     const capped = compileCappedCount(query, cap);
-    const unfiltered = (query.filter?.conditions.length ?? 0) === 0 && !query.search?.text.trim();
+
+    const unfiltered =
+      (query.filter?.conditions.length ?? 0) === 0 && (query.search?.text.trim() ?? "") === "";
 
     return await read(
       async (tx) => {
@@ -157,7 +159,11 @@ export const createPostgresReader = (operations: Operations) => {
             : { count: counted, kind: "exact" };
         }
 
-        const counted = await withSqlConditions(tx, query, () => firstNumber(tx, capped, "n", 0));
+        const counted = await withSqlConditions(
+          tx,
+          query,
+          async () => await firstNumber(tx, capped, "n", 0),
+        );
 
         return counted > cap ? { count: cap, kind: "at_least" } : { count: counted, kind: "exact" };
       },
@@ -167,14 +173,17 @@ export const createPostgresReader = (operations: Operations) => {
 
   const aggregate = async (query: AggregateQuery) => {
     const compiled = compileAggregate(query);
-    const rows = await read((tx) => withSqlConditions(tx, query, () => tx.query(compiled)));
+
+    const rows = await read(
+      async (tx) => await withSqlConditions(tx, query, async () => await tx.query(compiled)),
+    );
 
     return readAggregate(compiled, rows);
   };
 
   const checkKey = async (object: ObjectBinding, columns: string[]) => {
     const compiled = compileKeyCheck(object, columns);
-    const row = await read((tx) => firstRow(tx, compiled));
+    const row = await read(async (tx) => await firstRow(tx, compiled));
 
     return { duplicates: Number(row?.duplicates ?? 0), nulls: Number(row?.nulls ?? 0) };
   };
@@ -202,7 +211,7 @@ export const createPostgresReader = (operations: Operations) => {
         warnings,
       };
     } catch (error) {
-      target.forget();
+      target.forget?.();
 
       return failedTest(error);
     }
@@ -218,14 +227,17 @@ export const createPostgresReader = (operations: Operations) => {
       }
 
       const compiled = compileGetMany(object, recordIds, select);
-      const rows = await read((tx) => tx.query(compiled));
+      const rows = await read(async (tx) => await tx.query(compiled));
 
       return rows.map((row) => readRow(compiled.plan, row));
     },
-    introspect: (schemas) => read((tx) => introspectSchemas(tx, schemas)),
+    introspect: async (schemas) => await read(async (tx) => await introspectSchemas(tx, schemas)),
     list: async (query: ListQuery) => {
       const compiled = compileList(query);
-      const rows = await read((tx) => withSqlConditions(tx, query, () => tx.query(compiled)));
+
+      const rows = await read(
+        async (tx) => await withSqlConditions(tx, query, async () => await tx.query(compiled)),
+      );
 
       return {
         nextCursor: nextCursorOf(compiled, rows),
@@ -238,7 +250,7 @@ export const createPostgresReader = (operations: Operations) => {
         return [];
       }
 
-      return await read((tx) => matchIn(tx, object, recordIds, select));
+      return await read(async (tx) => await matchIn(tx, object, recordIds, select));
     },
     matchValues: async (object, column, values, select) => {
       if (values.length === 0) {
@@ -246,14 +258,15 @@ export const createPostgresReader = (operations: Operations) => {
       }
 
       const compiled = compileMatchValues(object, column, values, select);
-      const rows = await read((tx) => tx.query(compiled));
+      const rows = await read(async (tx) => await tx.query(compiled));
 
       return rows.map((row) => ({
         at: Number(row[MATCHED_AT_ALIAS]),
         row: readRow(compiled.plan, row),
       }));
     },
-    structure: (schema, table) => read((tx) => readTableStructure(tx, schema, table)),
+    structure: async (schema, table) =>
+      await read(async (tx) => await readTableStructure(tx, schema, table)),
     test,
   } satisfies SourceReader;
 };

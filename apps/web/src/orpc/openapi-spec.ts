@@ -40,8 +40,10 @@ const accessOf = (path: string) => {
   return declared;
 };
 
-const generate = () =>
-  generator.generate(appRouter, {
+const isRoutePath = (key: string): key is `/${string}` => key.startsWith("/");
+
+const generate = async () =>
+  await generator.generate(appRouter, {
     base: {
       components: {
         securitySchemes: {
@@ -76,10 +78,10 @@ const generate = () =>
 export const generateOpenAPISpec = async () => {
   const spec = await generate();
 
-  for (const [path, item] of Object.entries(spec.paths ?? {})) {
-    const operation = item?.post;
+  for (const path of Object.keys(spec.paths ?? {}).filter(isRoutePath)) {
+    const operation = spec.paths?.[path]?.post;
 
-    if (operation) {
+    if (operation !== undefined) {
       const declared = accessOf(path);
       const irreversible = isIrreversible(declared);
 

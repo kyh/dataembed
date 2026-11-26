@@ -85,7 +85,7 @@ const gridOf = (view: GridView) => {
 describe("a grid laid out by a saved view", () => {
   it("orders, pins, sizes, hides and sorts by the view, utility columns first", () => {
     const { table } = gridOf(VIEW);
-    const { state } = table.store;
+    const { state } = table;
     assert.deepEqual(state.columnOrder, ["select", "open", "name", "domain", "arr"]);
     assert.deepEqual(state.columnPinning, { end: ["arr"], start: ["select", "open", "name"] });
     assert.deepEqual(state.columnVisibility, { domain: false });

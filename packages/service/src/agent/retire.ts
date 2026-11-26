@@ -70,10 +70,9 @@ export const purgeRetired = (runtime: AgentRuntime | null, rows: readonly Retire
   }
 
   for (const row of rows) {
-    runtime.background(
-      () => purgeAgentSession(runtime.platform, row),
-      `delete agent session ${row.id}`,
-    );
+    runtime.background(async () => {
+      await purgeAgentSession(runtime.platform, row);
+    }, `delete agent session ${row.id}`);
   }
 };
 

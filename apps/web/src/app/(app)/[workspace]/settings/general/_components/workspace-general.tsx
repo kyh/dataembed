@@ -35,7 +35,9 @@ const RenameForm = ({
 
   const rename = useMutation(
     orpc.workspaces.setName.mutationOptions({
-      onSettled: (_answer, error) => focusHeadingOnRefusal(headingRef, error),
+      onSettled: (_answer, error) => {
+        focusHeadingOnRefusal(headingRef, error);
+      },
     }),
   );
 
@@ -130,7 +132,14 @@ const DangerZone = ({
           Deletes {workspace.name} for everyone. Connected databases aren&apos;t touched.
         </p>
       </div>
-      <Button type="button" variant="destructive" size="sm" onClick={() => setDeleting(true)}>
+      <Button
+        type="button"
+        variant="destructive"
+        size="sm"
+        onClick={() => {
+          setDeleting(true);
+        }}
+      >
         Delete workspace
       </Button>
       <DeleteWorkspaceDialog

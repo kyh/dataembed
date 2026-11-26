@@ -59,6 +59,7 @@ export const skillsToolResult = (skills: readonly Skill[], args: AgentToolInput)
 };
 
 /** Declares MCP's skills extension and serves each skill's SKILL.md as a resource, with skills/list and skills/get. */
+// oxlint-disable-next-line typescript/no-deprecated -- the low-level Server, which the SDK keeps for what McpServer doesn't do: our own capabilities (the skills extension) and request handlers
 export const registerSkills = (server: Server, skills: readonly Skill[]) => {
   server.registerCapabilities({ extensions: { [SKILLS_EXTENSION]: {} }, resources: {} });
 

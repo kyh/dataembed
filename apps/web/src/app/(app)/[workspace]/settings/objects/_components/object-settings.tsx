@@ -28,7 +28,7 @@ import { Input } from "@repo/ui/components/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
 import { toFieldErrors } from "@repo/ui/lib/field-errors";
 import { useAppForm } from "@repo/ui/lib/form";
-import { useStore } from "@tanstack/react-form";
+import { useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { PencilIcon } from "lucide-react";
@@ -157,7 +157,7 @@ const GeneralForm = ({ fields, object }: { fields: Field[]; object: CrmObject })
     )
     .map((field) => ({ label: candidateLabel(field), value: field.id }));
 
-  const plural = useStore(form.store, (state) => state.values.plural);
+  const plural = useSelector(form.store, (state) => state.values.plural);
 
   const taken = objects.data?.objects.find(
     (other) => other.id !== object.id && nameKey(other.labelPlural) === nameKey(plural),
@@ -185,7 +185,9 @@ const GeneralForm = ({ fields, object }: { fields: Field[]; object: CrmObject })
                       {(iconField) => (
                         <IconPicker
                           value={iconField.state.value}
-                          onChange={(icon) => iconField.handleChange(icon)}
+                          onChange={(icon) => {
+                            iconField.handleChange(icon);
+                          }}
                         />
                       )}
                     </form.Field>
@@ -196,7 +198,9 @@ const GeneralForm = ({ fields, object }: { fields: Field[]; object: CrmObject })
                       maxLength={80}
                       aria-invalid={isInvalid}
                       onBlur={field.handleBlur}
-                      onChange={(event) => field.handleChange(event.target.value)}
+                      onChange={(event) => {
+                        field.handleChange(event.target.value);
+                      }}
                     />
                   </div>
                   {taken ? (
@@ -287,8 +291,7 @@ const FieldsTable = ({ fields, object }: { fields: Field[]; object: CrmObject })
   const reorder = useMutation(orpc.fields.reorder.mutationOptions());
   const stored = fields.toSorted((a, b) => a.position - b.position);
 
-  const ordered =
-    reorder.isPending && reorder.variables ? inOrder(stored, reorder.variables.fields) : stored;
+  const ordered = reorder.isPending ? inOrder(stored, reorder.variables.fields) : stored;
 
   const ids = ordered.map((field) => field.id);
 
@@ -323,15 +326,16 @@ const FieldsTable = ({ fields, object }: { fields: Field[]; object: CrmObject })
                     ids={ids}
                     index={index}
                     label={field.label}
-                    onMove={(order) =>
+                    onMove={(order) => {
                       reorder.mutate(
                         { fields: order, object: object.id, workspace },
                         {
-                          onSuccess: ({ activityIds }) =>
-                            offerUndo("Fields reordered", activityIds),
+                          onSuccess: ({ activityIds }) => {
+                            offerUndo("Fields reordered", activityIds);
+                          },
                         },
-                      )
-                    }
+                      );
+                    }}
                     pending={reorder.isPending}
                   />
                 </td>
@@ -344,7 +348,7 @@ const FieldsTable = ({ fields, object }: { fields: Field[]; object: CrmObject })
                     {field.hidden ? <Flag>Hidden</Flag> : null}
                     {field.missing ? <Flag tone="warn">Missing in source</Flag> : null}
                   </div>
-                  {field.description ? (
+                  {field.description !== null && field.description !== "" ? (
                     <p className="max-w-md truncate text-xs text-muted-foreground">
                       {field.description}
                     </p>
@@ -364,7 +368,9 @@ const FieldsTable = ({ fields, object }: { fields: Field[]; object: CrmObject })
                     variant="ghost"
                     size="xs"
                     aria-label={`Edit ${field.label}`}
-                    onClick={() => setEditing(field)}
+                    onClick={() => {
+                      setEditing(field);
+                    }}
                   >
                     <PencilIcon />
                     Edit
@@ -377,7 +383,9 @@ const FieldsTable = ({ fields, object }: { fields: Field[]; object: CrmObject })
       </div>
       <FieldEditorSheet
         field={editing}
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          setEditing(null);
+        }}
         fields={fields}
         object={object}
       />
@@ -428,7 +436,13 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
       {!maySetKey && object.keyColumns === null ? (
         <AdminOnlyNote>{keylessMessage(object)}</AdminOnlyNote>
       ) : null}
-      <Tabs value={tab} onValueChange={(next: string) => showTab(next)} className="min-w-0 gap-4">
+      <Tabs
+        value={tab}
+        onValueChange={(next: string) => {
+          showTab(next);
+        }}
+        className="min-w-0 gap-4"
+      >
         <TabsList variant="line" className="max-w-full justify-start overflow-x-auto">
           {OBJECT_TABS.map(({ id, label }) => (
             <TabsTrigger key={id} value={id} className="flex-none">

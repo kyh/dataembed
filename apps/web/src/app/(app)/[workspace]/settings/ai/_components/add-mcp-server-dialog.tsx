@@ -108,7 +108,9 @@ export const AddMcpServerDialog = ({ onChecked, onOpenChange, open }: AddMcpServ
   const create = useMutation(
     orpc.mcpServers.create.mutationOptions({
       meta: { errorToast: false },
-      onSuccess: ({ check, server }) => onChecked(server.id, check),
+      onSuccess: ({ check, server }) => {
+        onChecked(server.id, check);
+      },
     }),
   );
 
@@ -139,7 +141,9 @@ export const AddMcpServerDialog = ({ onChecked, onOpenChange, open }: AddMcpServ
         form.reset();
         create.reset();
       }}
-      onSubmit={() => form.handleSubmit()}
+      onSubmit={async () => {
+        await form.handleSubmit();
+      }}
       title="Add an MCP server"
       description="The copilot and AI jobs get its tools; an automation only when it names it. Its headers are sealed and never shown again."
       submit={
@@ -249,7 +253,9 @@ export const AddMcpServerDialog = ({ onChecked, onOpenChange, open }: AddMcpServ
                       size="icon"
                       aria-label={`Remove header ${index + 1}`}
                       disabled={busy}
-                      onClick={() => headers.removeValue(index)}
+                      onClick={() => {
+                        headers.removeValue(index);
+                      }}
                     >
                       <XIcon />
                     </Button>
@@ -261,7 +267,9 @@ export const AddMcpServerDialog = ({ onChecked, onOpenChange, open }: AddMcpServ
                   size="sm"
                   className="w-fit"
                   disabled={busy || headers.state.value.length >= 10}
-                  onClick={() => headers.pushValue({ name: "", value: "" })}
+                  onClick={() => {
+                    headers.pushValue({ name: "", value: "" });
+                  }}
                 >
                   <PlusIcon />
                   Add header

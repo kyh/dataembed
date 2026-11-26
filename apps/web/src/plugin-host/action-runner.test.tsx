@@ -6,6 +6,8 @@ import type { TestContext } from "node:test";
 
 import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
@@ -19,11 +21,14 @@ import {
   settledUntil,
 } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { z } from "zod";
 
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 import { useActionRunner } from "./action-runner";
+
+const rpcBodySchema = z.object({ json: jsonValueSchema });
 
 const WORKSPACE = "workspace";
 
@@ -47,10 +52,20 @@ const Runner = () => {
 
   return (
     <>
-      <button type="button" onClick={() => run(PING, {})}>
+      <button
+        type="button"
+        onClick={() => {
+          run(PING, {});
+        }}
+      >
         Run ping
       </button>
-      <button type="button" onClick={() => run(OTHER, {})}>
+      <button
+        type="button"
+        onClick={() => {
+          run(OTHER, {});
+        }}
+      >
         Run other
       </button>
       {dialog}
@@ -58,22 +73,27 @@ const Runner = () => {
   );
 };
 
-const click = (name: string) =>
-  settled(() => {
+const click = async (name: string) => {
+  await settled(() => {
     const button = buttonNamed(name);
     assert.ok(button, `a ${name} button`);
     button.click();
   });
+};
 
 const isRunning = (name: string) => buttonNamed(name)?.getAttribute("aria-disabled") === "true";
 
 const holdRequests = (t: TestContext) => {
-  const sent: { answer: (response: Response) => void; body: string; url: string }[] = [];
-  t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
+  const sent: { answer: (response: Response) => void; body: JsonValue; url: string }[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const { promise, resolve } = Promise.withResolvers<Response>();
-    sent.push({ answer: resolve, body: String(init.body), url });
+    sent.push({
+      answer: resolve,
+      body: rpcBodySchema.parse(await new Response(init.body).json()).json,
+      url,
+    });
 
-    return promise;
+    return await promise;
   });
 
   return sent;
@@ -118,7 +138,7 @@ describe("useActionRunner", () => {
     await click("Ping");
     await settledUntil(() => sent.length > 0);
     assert.match(sent[0]?.url ?? "", /\/api\/orpc\/actions\/run$/u);
-    assert.deepEqual(JSON.parse(sent[0]?.body ?? "null").json, {
+    assert.deepEqual(sent[0]?.body, {
       actionId: "ping",
       input: {},
       pluginId: "runner-kit",
@@ -148,8 +168,8 @@ describe("useActionRunner", () => {
     await click("Ping");
     await settledUntil(() => sent.length === 1);
 
-    const refuse = (index: number) =>
-      settled(() =>
+    const refuse = async (index: number) => {
+      await settled(() =>
         sent[index]?.answer(
           Response.json(
             {
@@ -164,6 +184,7 @@ describe("useActionRunner", () => {
           ),
         ),
       );
+    };
 
     await refuse(0);
     await settledUntil(() => buttonNamed("Ping") !== undefined && !isRunning("Ping"));
@@ -264,7 +285,12 @@ const FillRunner = ({
 
   return (
     <>
-      <button type="button" onClick={() => run(action, { field: fieldId, object: object.slug })}>
+      <button
+        type="button"
+        onClick={() => {
+          run(action, { field: fieldId, object: object.slug });
+        }}
+      >
         Fill
       </button>
       {dialog}

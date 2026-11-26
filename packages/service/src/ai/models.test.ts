@@ -3,8 +3,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { ORPCError } from "@orpc/server";
-
+import { isORPCError } from "../error-status";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { sessionClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace.fixture";
@@ -23,16 +22,19 @@ const LISTED = [
 ];
 
 const SERVED = LISTED.map((model) => ({ ...model, contextWindowTokens: 1_000_000 }));
-const catalog = () => Promise.resolve(SERVED);
-const noGateway = () => Promise.resolve(null);
-const failing = () => Promise.reject(new Error("The AI Gateway didn't list its models."));
-const withoutGpt = () => Promise.resolve(SERVED.slice(0, 1));
+const catalog = async () => await Promise.resolve(SERVED);
+const noGateway = async () => await Promise.resolve(null);
+
+const failing = async () =>
+  await Promise.reject(new Error("The AI Gateway didn't list its models."));
+
+const withoutGpt = async () => await Promise.resolve(SERVED.slice(0, 1));
 
 const refusalOf = async (call: Promise<unknown>) => {
   try {
     await call;
   } catch (error) {
-    assert.ok(error instanceof ORPCError, String(error));
+    assert.ok(isORPCError(error), String(error));
 
     return error.code;
   }

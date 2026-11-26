@@ -50,10 +50,10 @@ const APP = "http://bridge.test";
 
 let claims = 0;
 
-const claim = (code: string, protocol: number | null = BRIDGE_PROTOCOL) => {
+const claim = async (code: string, protocol: number | null = BRIDGE_PROTOCOL) => {
   claims += 1;
 
-  return serveClaim(
+  return await serveClaim(
     new Request(`${APP}/api/bridge/pair`, {
       body: JSON.stringify({ code }),
       headers: {
@@ -80,7 +80,7 @@ const statusCode = async (response: Promise<Response>) => {
   return status;
 };
 
-const statusOf = (token: string) => serveStatus(bridgeRequest(token, "status"));
+const statusOf = async (token: string) => await serveStatus(bridgeRequest(token, "status"));
 
 const TUNNEL = "1f0e2d3c-4b5a-4968-8776-655443322110";
 
@@ -120,7 +120,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     await db.delete(rateLimits).where(like(rateLimits.key, "%|bridge.claim"));
     fixture = await createTestWorkspace();
     tls = await startTlsServer(targetOf(sourceDatabaseUrl()));
-    customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
+    customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => {} });
     await customer.unsafe(`CREATE SCHEMA ${S}`);
     await customer.unsafe(DEALS(S));
   });
@@ -149,7 +149,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await standing.json(), {
       bridge: { id: made.bridge.id, name: "Kim's laptop" },
       dataSources: [],
-      workspace: { name: `${"Test User"}'s workspace`, slug: fixture.slug },
+      workspace: { name: `Test User's workspace`, slug: fixture.slug },
     });
     assert.equal(await statusCode(statusOf("deb_not-a-token")), 401);
 
@@ -158,7 +158,13 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(found?.status, { lastSeenAt: null, state: "offline" });
     assert.equal(found?.owner?.name, "Test User");
     const stored = await db.query.bridges.findFirst({ where: { id: made.bridge.id } });
-    assert.ok(stored?.tokenHash && !stored.tokenHash.includes(token));
+    assert.ok(
+      stored !== undefined &&
+        stored.tokenHash !== undefined &&
+        stored.tokenHash !== null &&
+        stored.tokenHash !== "" &&
+        !stored.tokenHash.includes(token),
+    );
   });
 
   test("a computer pairs with the secret it keeps, once an admin confirms the code its key shows", async () => {
@@ -241,7 +247,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
       const stored = await db.query.dataSources.findFirst({ where: { id: created.id } });
       assert.equal(stored?.secrets, null);
-      assert.ok(stored && !("password" in stored.connection));
+      assert.ok(!("password" in stored.connection));
 
       const [{ left } = { left: -1 }] = await db
         .select({ left: sql<number>`count(*)::int` })
@@ -485,7 +491,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
     const other = postgres(sourceDatabaseUrl().replace(/\/[^/?]*(?=\?|$)/u, `/${second}`), {
       max: 1,
-      onnotice: () => null,
+      onnotice: () => {},
     });
 
     await other.unsafe(`CREATE SCHEMA ${S}; ${DEALS(S)}`);
@@ -542,8 +548,9 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       assert.ok(one && two);
 
       const pages = await Promise.all(
-        [one, two].map((object) =>
-          owner().records.list({ limit: 1, object: object.slug, workspace: fixture.slug }),
+        [one, two].map(
+          async (object) =>
+            await owner().records.list({ limit: 1, object: object.slug, workspace: fixture.slug }),
         ),
       );
 
@@ -606,7 +613,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
         const stored = await db.query.dataSources.findFirst({ where: { id: secondSource.id } });
         assert.equal(stored?.secrets, null);
-        assert.ok(stored && !("password" in stored.connection));
+        assert.ok(!("password" in stored.connection));
       } finally {
         await again.stop();
       }

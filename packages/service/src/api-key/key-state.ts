@@ -47,7 +47,8 @@ const whereOf = (lookup: KeyLookup) => {
     }
 
     default: {
-      throw lookup satisfies never;
+      const exhaustive: never = lookup;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -119,7 +120,8 @@ export const keyStateOf = ({ creator, issuance, key }: KeyRow, now: Date) => {
     }
 
     default: {
-      throw standing satisfies never;
+      const exhaustive: never = standing;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -164,7 +166,8 @@ const toApiKey = ({ creator, issuance, key }: KeyRow, state: KeyState) => {
     }
 
     default: {
-      throw state satisfies never;
+      const exhaustive: never = state;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

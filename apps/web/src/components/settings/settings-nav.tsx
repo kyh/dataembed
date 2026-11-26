@@ -29,7 +29,7 @@ const WaitingApprovals = () => {
     select: ({ count }) => count,
   }).data;
 
-  return mayApprove && waiting ? (
+  return mayApprove && waiting !== undefined && waiting !== 0 ? (
     <Badge className="h-4 px-1.5 tabular-nums">
       {waiting}
       <span className="sr-only"> waiting for approval</span>

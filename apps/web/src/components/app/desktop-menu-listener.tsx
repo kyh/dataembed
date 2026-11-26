@@ -5,6 +5,7 @@ import {
   settingsRootHref,
   workspaceOfPath,
 } from "@repo/contract/workspace/workspace-paths";
+import { noop } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
@@ -23,7 +24,7 @@ export const DesktopMenuListener = () => {
     const bridge = desktopBridge();
 
     if (bridge === null) {
-      return;
+      return noop;
     }
 
     return bridge.onMenuAction((action) => {
@@ -49,7 +50,8 @@ export const DesktopMenuListener = () => {
         }
 
         default: {
-          return action satisfies never;
+          const exhaustive: never = action;
+          throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
         }
       }
     });

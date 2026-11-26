@@ -85,11 +85,11 @@ const Button = ({
   <ButtonPrimitive
     data-slot="button"
     className={buttonVariants({ className, loading, size, variant })}
-    disabled={loading || disabled}
-    focusableWhenDisabled={loading || focusableWhenDisabled}
+    disabled={loading === true || disabled}
+    focusableWhenDisabled={loading === true || focusableWhenDisabled}
     {...props}
   >
-    {loading && (
+    {loading === true && (
       <span className="pointer-events-none absolute inset-0 grid place-items-center rounded-md">
         <Spinner className="size-4" />
       </span>

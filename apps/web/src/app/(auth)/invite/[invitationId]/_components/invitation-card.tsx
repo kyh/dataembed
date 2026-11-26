@@ -1,6 +1,7 @@
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { buttonVariants } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { hasContent } from "@repo/ui/lib/has-content";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -30,13 +31,13 @@ export const InvitationCard = ({
   <div className="flex flex-col gap-6">
     <div className="flex flex-col gap-2">
       <h1 className="text-2xl font-medium tracking-tight text-balance">{title}</h1>
-      {children ? (
+      {hasContent(children) ? (
         <div className="flex flex-col gap-1 text-sm text-balance text-muted-foreground">
           {children}
         </div>
       ) : null}
     </div>
-    {actions ? <div className="flex flex-col gap-2">{actions}</div> : null}
+    {hasContent(actions) ? <div className="flex flex-col gap-2">{actions}</div> : null}
   </div>
 );
 

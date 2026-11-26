@@ -34,7 +34,12 @@ const show = async (t: TestContext, submitOnModEnter: boolean) => {
   const submits: string[] = [];
 
   const { container, unmount } = await mount(
-    <NoteForm submitOnModEnter={submitOnModEnter} onSubmit={() => submits.push("submit")} />,
+    <NoteForm
+      submitOnModEnter={submitOnModEnter}
+      onSubmit={() => {
+        submits.push("submit");
+      }}
+    />,
   );
 
   document.body.replaceChildren(container);
@@ -43,10 +48,10 @@ const show = async (t: TestContext, submitOnModEnter: boolean) => {
   const textarea = container.querySelector("textarea");
   assert.ok(textarea instanceof HTMLTextAreaElement, "the textarea");
 
-  const press = (modifier: boolean) => {
+  const press = async (modifier: boolean) => {
     const mac = /Mac/u.test(navigator.platform);
 
-    return settled(() =>
+    await settled(() => {
       textarea.dispatchEvent(
         new KeyboardEvent("keydown", {
           bubbles: true,
@@ -55,8 +60,8 @@ const show = async (t: TestContext, submitOnModEnter: boolean) => {
           key: "Enter",
           metaKey: modifier && mac,
         }),
-      ),
-    );
+      );
+    });
   };
 
   return { press, submits };

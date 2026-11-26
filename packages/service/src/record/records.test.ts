@@ -5,7 +5,9 @@ import { after, before, describe, test } from "node:test";
 
 import type { FilterGroup } from "@repo/contract/filter/filter-schema";
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { JsonValue } from "@repo/contract/value/value-schema";
+import { valueText } from "@repo/contract/value/value-text";
 
 import { addNote } from "../activity/activity";
 import { getObject } from "../object/objects";
@@ -89,7 +91,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     assert.ok(
       events[0]?.changes.some(
         (change) => change.fieldId === company("name") && change.after === "Zeta Labs",
-      ),
+      ) === true,
     );
   });
 
@@ -107,26 +109,29 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       { "00000000-0000-4000-8000-000000000000": "x" },
     ];
 
-    for (const values of cases) {
+    await runInOrder(cases, async (values) => {
       const object = fieldId(people, "email") in values ? "people" : "companies";
       await assert.rejects(
         createRecord(fixture.workspace, { object, values }),
         hasCode("BAD_REQUEST"),
       );
-    }
+    });
   });
 
   test("filters, sorts and pages with keyset cursors", async () => {
-    for (const [name, employees] of [
-      ["Alpha Co", 5],
-      ["Beta Co", 15],
-      ["Gamma Co", 25],
-    ] as const) {
-      await createRecord(fixture.workspace, {
-        object: "companies",
-        values: companyValues({ employees, industry: "retail", name }),
-      });
-    }
+    await runInOrder(
+      [
+        ["Alpha Co", 5],
+        ["Beta Co", 15],
+        ["Gamma Co", 25],
+      ] as const,
+      async ([name, employees]) => {
+        await createRecord(fixture.workspace, {
+          object: "companies",
+          values: companyValues({ employees, industry: "retail", name }),
+        });
+      },
+    );
 
     const filter = {
       conditions: [{ field: company("name"), operator: "endsWith" as const, value: " co" }],
@@ -143,7 +148,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     });
 
     assert.deepEqual(first.total, { count: 3, kind: "exact" });
-    assert.ok(first.nextCursor);
+    assert.ok(first.nextCursor !== null && first.nextCursor !== "");
 
     const second = await listRecords(fixture.workspace, {
       cursor: first.nextCursor,
@@ -171,7 +176,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       object: "companies",
     });
 
-    assert.deepEqual(big.records.map((row) => row.values[company("name")]).toSorted(), [
+    assert.deepEqual(big.records.map((row) => valueText(row.values[company("name")])).toSorted(), [
       "Acme Corp",
       "Cirrus Cloud",
       "Copperleaf Imports",
@@ -538,7 +543,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       });
 
       return {
-        names: page.records.map((row) => row.values[deal("name")]).toSorted(),
+        names: page.records.map((row) => valueText(row.values[deal("name")])).toSorted(),
         total: page.total?.count,
       };
     };

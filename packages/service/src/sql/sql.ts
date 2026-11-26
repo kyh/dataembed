@@ -130,7 +130,8 @@ const reachRefusal = (workspace: WorkspaceContext, row: DataSourceRow, reach: St
     }
 
     default: {
-      throw reach satisfies never;
+      const exhaustive: never = reach;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

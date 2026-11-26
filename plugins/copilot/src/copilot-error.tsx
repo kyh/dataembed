@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@repo/ui/components/button";
+import { hasContent } from "@repo/ui/lib/has-content";
 import { RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -21,7 +22,7 @@ export const CopilotError = ({
       <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span className="min-w-0 wrap-break-word">{message}</span>
     </p>
-    {children || onRetry ? (
+    {hasContent(children) || onRetry !== undefined ? (
       <div className="flex flex-wrap gap-2">
         {children}
         {onRetry ? (

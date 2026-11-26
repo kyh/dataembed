@@ -5,14 +5,16 @@ import { applySchemaChange, previewSchemaChange } from "./schema-ops";
 const schema = os.schema.use(requireWorkspace);
 
 export const schemaRouter = {
-  alter: schema.alter.handler(({ context, input }) => applySchemaAlter(context.workspace, input)),
-  change: schema.change.handler(({ context, input }) =>
-    applySchemaChange(context.workspace, input),
+  alter: schema.alter.handler(
+    async ({ context, input }) => await applySchemaAlter(context.workspace, input),
   ),
-  preview: schema.preview.handler(({ context, input }) =>
-    previewSchemaChange(context.workspace, input),
+  change: schema.change.handler(
+    async ({ context, input }) => await applySchemaChange(context.workspace, input),
   ),
-  previewAlter: schema.previewAlter.handler(({ context, input }) =>
-    previewSchemaAlter(context.workspace, input),
+  preview: schema.preview.handler(
+    async ({ context, input }) => await previewSchemaChange(context.workspace, input),
+  ),
+  previewAlter: schema.previewAlter.handler(
+    async ({ context, input }) => await previewSchemaAlter(context.workspace, input),
   ),
 };

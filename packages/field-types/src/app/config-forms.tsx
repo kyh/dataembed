@@ -32,9 +32,9 @@ export const CurrencyConfig = ({ disabled, onChange, value }: FieldConfigFormPro
         maxLength={3}
         value={value.currency ?? DEFAULT_CURRENCY}
         disabled={disabled}
-        onChange={(event) =>
-          onChange({ ...value, currency: event.target.value.trim().toUpperCase() })
-        }
+        onChange={(event) => {
+          onChange({ ...value, currency: event.target.value.trim().toUpperCase() });
+        }}
       />
       <FieldDescription>An ISO 4217 code: USD, EUR, GBP, JPY…</FieldDescription>
     </Field>
@@ -55,7 +55,9 @@ export const RatingConfig = ({ disabled, onChange, value }: FieldConfigFormProps
         max={10}
         value={value.max ?? DEFAULT_RATING_MAX}
         disabled={disabled}
-        onChange={(event) => onChange({ ...value, max: Number(event.target.value) })}
+        onChange={(event) => {
+          onChange({ ...value, max: Number(event.target.value) });
+        }}
       />
     </Field>
   );
@@ -67,7 +69,9 @@ export const SelectOptionsConfig = ({ disabled, onChange, value }: FieldConfigFo
     <SelectOptionsEditor
       defaultValue={value.options ?? []}
       disabled={disabled}
-      onChange={(options) => onChange({ ...value, options })}
+      onChange={(options) => {
+        onChange({ ...value, options });
+      }}
     />
   </Field>
 );

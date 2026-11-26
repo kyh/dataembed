@@ -4,8 +4,9 @@ export default defineDynamic(async (ctx) => {
   const { connectionHeaders, sessionConnections } = await import("@repo/service/agent/eve-agent");
   const auth = ctx.session.auth.current;
 
-  const servers = await ctx.memo(["connections", ctx.turn?.id ?? null], () =>
-    sessionConnections(auth),
+  const servers = await ctx.memo(
+    ["connections", ctx.turn?.id ?? null],
+    async () => await sessionConnections(auth),
   );
 
   if (servers.length === 0) {
@@ -16,7 +17,7 @@ export default defineDynamic(async (ctx) => {
     servers.map((server) => {
       const shared = {
         description: server.description,
-        headers: () => connectionHeaders(auth, server.id),
+        headers: async () => await connectionHeaders(auth, server.id),
         instanceKey: server.instanceKey,
         url: server.url,
       };

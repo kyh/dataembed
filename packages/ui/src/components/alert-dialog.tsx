@@ -2,6 +2,7 @@
 
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import { Button } from "@repo/ui/components/button";
+import { hasContent } from "@repo/ui/lib/has-content";
 import * as React from "react";
 
 const AlertDialog = <Payload,>({ ...props }: AlertDialogPrimitive.Root.Props<Payload>) => (
@@ -167,12 +168,17 @@ export const alertDialog = {
       current.settle("dismissed");
     }
 
-    // oxlint-disable-next-line promise/avoid-new -- settled by whichever choice or call ends the dialog
+    // oxlint-disable-next-line promise/avoid-new -- settled by whichever choice or call ends the dialog, and Promise.withResolvers is newer than Next's browser targets (and not in its polyfills)
     const outcome = new Promise<AlertOutcome>((resolve) => {
       show({ prompt, running: false, settle: resolve });
     });
 
-    return { close: () => hide(prompt), outcome };
+    return {
+      close: () => {
+        hide(prompt);
+      },
+      outcome,
+    };
   },
 };
 
@@ -196,12 +202,26 @@ const AlertBody = ({ prompt, running }: Shown) => (
     <AlertDialogHeader>
       <AlertDialogTitle>{prompt.title}</AlertDialogTitle>
     </AlertDialogHeader>
-    {prompt.description && <AlertDialogDescription>{prompt.description}</AlertDialogDescription>}
+    {hasContent(prompt.description) && (
+      <AlertDialogDescription>{prompt.description}</AlertDialogDescription>
+    )}
     <AlertDialogFooter>
-      <Button variant="ghost" onClick={() => hide(prompt)} disabled={running}>
+      <Button
+        variant="ghost"
+        onClick={() => {
+          hide(prompt);
+        }}
+        disabled={running}
+      >
         {prompt.cancel?.label ?? "Cancel"}
       </Button>
-      <Button variant={prompt.action.variant} onClick={() => confirm(prompt)} loading={running}>
+      <Button
+        variant={prompt.action.variant}
+        onClick={() => {
+          void confirm(prompt);
+        }}
+        loading={running}
+      >
         {prompt.action.label}
       </Button>
     </AlertDialogFooter>

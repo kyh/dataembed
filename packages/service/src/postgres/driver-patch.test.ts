@@ -6,6 +6,7 @@ import { pipeline } from "node:stream/promises";
 import { after, afterEach, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import postgres from "postgres";
 
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -56,7 +57,7 @@ for (const [whose, url = ""] of databases) {
       postgres(proxy.urlFor(url), {
         connection: { application_name: name },
         max: 1,
-        onnotice: () => null,
+        onnotice: () => {},
         ...options,
       });
 
@@ -126,7 +127,7 @@ for (const [whose, url = ""] of databases) {
 
     before(async () => {
       proxy = await startPgProxy(targetOf(url));
-      direct = postgres(url, { max: 1, onnotice: () => null });
+      direct = postgres(url, { max: 1, onnotice: () => {} });
     });
 
     afterEach(() => {
@@ -371,7 +372,7 @@ for (const [whose, url = ""] of databases) {
         const sql = proxied(sessionName());
 
         try {
-          for (const rows of ["1\nnot a number\n", `1\n${"2\n".repeat(20_000)}x\n`]) {
+          await runInOrder(["1\nnot a number\n", `1\n${"2\n".repeat(20_000)}x\n`], async (rows) => {
             const copied = await timed(
               Promise.race([
                 sql.begin(async (tx) => {
@@ -383,7 +384,7 @@ for (const [whose, url = ""] of databases) {
             );
 
             assert.match(String(copied.error), /invalid input syntax for type integer/u);
-          }
+          });
 
           assert.deepEqual(await valuesIn(table), []);
           const [row] = await sql.unsafe("SELECT 4 AS four");

@@ -17,7 +17,7 @@ const presentProvenance = ({ actor, evidence, model, reasoning, sources }: Prove
     told.by = `${actor.name} (${actor.kind})`;
   }
 
-  if (model) {
+  if (model !== undefined && model !== "") {
     told.model = model;
   }
 
@@ -25,7 +25,7 @@ const presentProvenance = ({ actor, evidence, model, reasoning, sources }: Prove
     told.sources = sources.map((source) => {
       const ref: JsonObject = { url: source.url };
 
-      if (source.title) {
+      if (source.title !== undefined && source.title !== "") {
         ref.title = source.title;
       }
 
@@ -33,11 +33,11 @@ const presentProvenance = ({ actor, evidence, model, reasoning, sources }: Prove
     });
   }
 
-  if (evidence) {
+  if (evidence !== undefined && evidence !== "") {
     told.evidence = evidence;
   }
 
-  if (reasoning) {
+  if (reasoning !== undefined && reasoning !== "") {
     told.reasoning = reasoning;
   }
 
@@ -279,23 +279,23 @@ const presentEntry = (
     undo: toJson(entry.undo),
   };
 
-  if (entry.objectId) {
+  if (entry.objectId !== null && entry.objectId !== "") {
     presented.object = objects.get(entry.objectId) ?? entry.objectId;
   }
 
-  if (entry.recordId) {
+  if (entry.recordId !== null && entry.recordId !== "") {
     presented.recordId = entry.recordId;
   }
 
-  if (entry.viewName) {
+  if (entry.viewName !== null && entry.viewName !== "") {
     presented.view = entry.viewName;
   }
 
-  if (entry.revertsActivityId) {
+  if (entry.revertsActivityId !== null && entry.revertsActivityId !== "") {
     presented.reverts = entry.revertsActivityId;
   }
 
-  if (entry.agentSessionId) {
+  if (entry.agentSessionId !== null && entry.agentSessionId !== "") {
     presented.agentSession = entry.agentSessionId;
   }
 
@@ -310,7 +310,9 @@ const presentActivity = async (
 
   const changed = new Set(
     page.entries.flatMap((entry) =>
-      (entry.kind === "record_created" || entry.kind === "record_updated") && entry.objectId
+      (entry.kind === "record_created" || entry.kind === "record_updated") &&
+      entry.objectId !== null &&
+      entry.objectId !== ""
         ? [entry.objectId]
         : [],
     ),
@@ -318,7 +320,9 @@ const presentActivity = async (
 
   const [objects, indexes] = await Promise.all([
     objectSlugs(links.workspaceId),
-    Promise.all([...changed].map((objectId) => openObjectIndex(links.workspaceId, objectId))),
+    Promise.all(
+      [...changed].map(async (objectId) => await openObjectIndex(links.workspaceId, objectId)),
+    ),
   ]);
 
   const slugs = new Map(indexes.flatMap((index) => [...index.slugs]));

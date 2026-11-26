@@ -40,7 +40,7 @@ const ContextChip = ({ context }: { context: PageContext }) => {
 
   const label = describeTurnContext(context, objects.data?.objects ?? []);
 
-  if (!label) {
+  if (label === null || label === "") {
     return null;
   }
 
@@ -100,7 +100,9 @@ export const CopilotComposer = ({ draft = "", inputRef, onSend, status }: Copilo
           disabled={off}
           placeholder={off ? status.reason : "Ask about your workspace…"}
           rows={1}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) => {
+            setValue(event.target.value);
+          }}
           onKeyDown={onKeyDown}
           className="max-h-48 min-h-11 px-3 disabled:cursor-not-allowed"
         />
@@ -113,7 +115,9 @@ export const CopilotComposer = ({ draft = "", inputRef, onSend, status }: Copilo
               aria-label={status.stopping ? "Stopping" : "Stop"}
               className="ml-auto rounded-full"
               loading={status.stopping}
-              onClick={() => status.onStop()}
+              onClick={() => {
+                status.onStop();
+              }}
             >
               <SquareIcon className="size-3 fill-current" />
             </InputGroupButton>

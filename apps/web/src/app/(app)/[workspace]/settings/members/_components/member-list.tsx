@@ -41,7 +41,9 @@ const RemoveButton = ({
 
   const remove = useMutation(
     orpc.members.remove.mutationOptions({
-      onSettled: (_answer, error) => focusHeadingOnRefusal(headingRef, error),
+      onSettled: (_answer, error) => {
+        focusHeadingOnRefusal(headingRef, error);
+      },
     }),
   );
 
@@ -67,7 +69,9 @@ const RemoveButton = ({
       size="xs"
       loading={remove.isPending}
       aria-label={`Remove ${member.name}`}
-      onClick={confirmRemove}
+      onClick={() => {
+        confirmRemove();
+      }}
     >
       Remove
     </Button>
@@ -204,7 +208,13 @@ export const MemberList = () => {
       description={`Everyone in ${workspace.name}. Owners and admins invite people and manage their roles.`}
       actions={
         manages ? (
-          <Button type="button" size="sm" onClick={() => setInviting(true)}>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              setInviting(true);
+            }}
+          >
             <UserPlusIcon />
             Invite people
           </Button>

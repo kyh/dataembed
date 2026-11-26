@@ -32,7 +32,8 @@ export const healthProblem = (health: SourceHealth) => {
     }
 
     default: {
-      throw health satisfies never;
+      const exhaustive: never = health;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

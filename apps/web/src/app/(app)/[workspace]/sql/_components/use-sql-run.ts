@@ -216,13 +216,13 @@ interface Sent<T> {
 
 const queryMutationOptions = mutationOptions<SqlResult, Error, Sent<SqlQueryInput>>({
   meta: { errorToast: false },
-  mutationFn: ({ input, signal }) => orpc.sql.query.call(input, { signal }),
+  mutationFn: async ({ input, signal }) => await orpc.sql.query.call(input, { signal }),
   mutationKey: orpc.sql.query.mutationKey(),
 });
 
 const executeMutationOptions = mutationOptions<SqlExecuteResult, Error, Sent<SqlExecuteInput>>({
   meta: { errorToast: false },
-  mutationFn: ({ input, signal }) => orpc.sql.execute.call(input, { signal }),
+  mutationFn: async ({ input, signal }) => await orpc.sql.execute.call(input, { signal }),
   mutationKey: orpc.sql.execute.mutationKey(),
 });
 
@@ -266,8 +266,9 @@ export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent
   ) => {
     const started = performance.now();
 
-    const sent = (outcome: SqlSent["outcome"], rows: number | null) =>
+    const sent = (outcome: SqlSent["outcome"], rows: number | null) => {
       onSent({ durationMs: Math.round(performance.now() - started), outcome, rows, sql, via });
+    };
 
     try {
       const answer = await call();
@@ -280,7 +281,7 @@ export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent
     }
   };
 
-  const executed = (sql: string, signal: AbortSignal) => {
+  const executed = async (sql: string, signal: AbortSignal) => {
     const input: SqlExecuteInput & { workspace: string } = {
       dataSource: source.id,
       limit: MAX_SQL_ROWS,
@@ -288,11 +289,11 @@ export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent
       workspace,
     };
 
-    return timed<SqlExecuteResult>(
+    return await timed<SqlExecuteResult>(
       sql,
       "execute",
       signal,
-      () => execute.mutateAsync({ input, signal }),
+      async () => await execute.mutateAsync({ input, signal }),
       ({ statements }) =>
         statements.reduce((total, each) => total + (each.rowCount ?? each.rows.length), 0),
     );
@@ -310,8 +311,8 @@ export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent
         statement.sql,
         "query",
         signal,
-        () =>
-          query.mutateAsync({
+        async () =>
+          await query.mutateAsync({
             input: { dataSource: source.id, limit: MAX_SQL_ROWS, sql: statement.sql, workspace },
             signal,
           }),
@@ -347,19 +348,24 @@ export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent
     }
   };
 
-  const settle = async (running: SqlRun, controller: AbortController) => {
-    let current = running;
+  const settledFrom: (current: SqlRun, signal: AbortSignal) => Promise<SqlRun> = async (
+    current,
+    signal,
+  ) => {
+    const statement = statementRunning(current);
 
-    for (
-      let statement = statementRunning(current);
-      statement !== undefined;
-      statement = statementRunning(current)
-    ) {
-      const settled = current;
-      const next = nextRun(settled, await eventOf(settled, statement, controller.signal));
-      setRun((shown) => (shown === settled ? next : shown));
-      current = next;
+    if (statement === undefined) {
+      return current;
     }
+
+    const next = nextRun(current, await eventOf(current, statement, signal));
+    setRun((shown) => (shown === current ? next : shown));
+
+    return await settledFrom(next, signal);
+  };
+
+  const settle = async (running: SqlRun, controller: AbortController) => {
+    const current = await settledFrom(running, controller.signal);
 
     if (going.current === controller) {
       going.current = null;
@@ -368,7 +374,7 @@ export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent
     return current;
   };
 
-  const start = (target: Omit<SqlRunTarget, "source">) => {
+  const start = async (target: Omit<SqlRunTarget, "source">) => {
     const running = nextRun(run, { kind: "start", target: { ...target, source } });
 
     if (running === run) {
@@ -379,7 +385,7 @@ export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent
     going.current = controller;
     setRun(running);
 
-    return settle(running, controller);
+    return await settle(running, controller);
   };
 
   const stop = () => going.current?.abort();

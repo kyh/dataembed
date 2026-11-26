@@ -128,7 +128,9 @@ export const connectSalesSample = async (workspaceId: string) => {
     throw new Error("The Sales sample's data source is gone.");
   }
 
-  await db.transaction((tx) => applySamplePresets(tx, row, sample));
+  await db.transaction(async (tx) => {
+    await applySamplePresets(tx, row, sample);
+  });
 
   return row;
 };

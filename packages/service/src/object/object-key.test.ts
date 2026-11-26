@@ -164,8 +164,8 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
     const pairs = await getObject(fixture.owner.workspace, "pairs");
     assert.equal(pairs.object.keyColumns, null);
 
-    const designate = (keyColumns: string[]) =>
-      setObjectKey(fixture.owner.workspace, { object: pairs.object.id, keyColumns });
+    const designate = async (keyColumns: string[]) =>
+      await setObjectKey(fixture.owner.workspace, { object: pairs.object.id, keyColumns });
 
     const attempts = [designate(["id"]), designate(["handle"])];
     const settled = await Promise.allSettled(attempts);

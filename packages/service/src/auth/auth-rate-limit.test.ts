@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomInt, randomUUID } from "node:crypto";
 import { after, describe, test } from "node:test";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { eq, inArray, like, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { oauthClients, rateLimits, users } from "@repo/db/drizzle-schema-auth";
@@ -34,7 +35,7 @@ interface AuthRequest {
 const send = async (path: string, request: AuthRequest) => {
   const headers = new Headers({ origin, "x-forwarded-for": request.forwardedFor });
 
-  if (request.cookie) {
+  if (request.cookie !== undefined && request.cookie !== "") {
     headers.set("cookie", request.cookie);
   }
 
@@ -54,10 +55,13 @@ const send = async (path: string, request: AuthRequest) => {
 const statuses = async (count: number, path: string, request: AuthRequest) => {
   const seen: number[] = [];
 
-  for (let index = 0; index < count; index += 1) {
-    const response = await send(path, request);
-    seen.push(response.status);
-  }
+  await runInOrder(
+    Array.from({ length: count }, (_, index) => index),
+    async () => {
+      const response = await send(path, request);
+      seen.push(response.status);
+    },
+  );
 
   return seen;
 };
@@ -142,8 +146,8 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
   test("an address registers at most 10 OAuth clients an hour, and asks for tokens 60 times a minute", async () => {
     const ip = freshIp();
 
-    const register = () =>
-      getAuth().handler(
+    const register = async () =>
+      await getAuth().handler(
         new Request(`${origin}/api/auth/oauth2/register`, {
           body: JSON.stringify({
             client_name: "Rate limited client",
@@ -157,10 +161,13 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
 
     const registered: number[] = [];
 
-    for (let attempt = 0; attempt < 11; attempt += 1) {
-      const response = await register();
-      registered.push(response.status);
-    }
+    await runInOrder(
+      Array.from({ length: 11 }, (_, attempt) => attempt),
+      async () => {
+        const response = await register();
+        registered.push(response.status);
+      },
+    );
 
     assert.deepEqual(registered.slice(10), [429]);
     assert.ok(registered.slice(0, 10).every((status) => status < 300));
@@ -168,8 +175,8 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
 
     const tokenIp = freshIp();
 
-    const token = () =>
-      getAuth().handler(
+    const token = async () =>
+      await getAuth().handler(
         new Request(`${origin}/api/auth/oauth2/token`, {
           body: new URLSearchParams({ client_id: "nobody", grant_type: "refresh_token" }),
           headers: {
@@ -182,10 +189,13 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
 
     const exchanged: number[] = [];
 
-    for (let attempt = 0; attempt < 61; attempt += 1) {
-      const response = await token();
-      exchanged.push(response.status);
-    }
+    await runInOrder(
+      Array.from({ length: 61 }, (_, attempt) => attempt),
+      async () => {
+        const response = await token();
+        exchanged.push(response.status);
+      },
+    );
 
     assert.ok(exchanged.slice(0, 60).every((status) => status !== 429));
     assert.equal(exchanged[60], 429);
@@ -201,14 +211,17 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
     const seen: number[] = [];
     const real = freshIp();
 
-    for (let attempt = 0; attempt < 11; attempt += 1) {
-      const response = await send("/sign-in/email", {
-        body: { email, password: "wrong-password" },
-        forwardedFor: `${freshIp()}, ${real}, 10.0.0.5`,
-      });
+    await runInOrder(
+      Array.from({ length: 11 }, (_, attempt) => attempt),
+      async () => {
+        const response = await send("/sign-in/email", {
+          body: { email, password: "wrong-password" },
+          forwardedFor: `${freshIp()}, ${real}, 10.0.0.5`,
+        });
 
-      seen.push(response.status);
-    }
+        seen.push(response.status);
+      },
+    );
 
     assert.deepEqual(seen, [...Array.from({ length: 10 }, () => 401), 429]);
 

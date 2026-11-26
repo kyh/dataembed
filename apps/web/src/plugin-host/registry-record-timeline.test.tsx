@@ -5,15 +5,18 @@ import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 
 import type { JsonObject } from "@repo/contract/value/value-schema";
-import { isText } from "@repo/contract/value/value-schema";
+import { isText, jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { buttonNamed, click, mount, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { z } from "zod";
 
 import { orpc } from "@/orpc/client";
 
 import { appRegistry } from "./registry";
+
+const rpcBodySchema = z.object({ json: jsonObjectSchema });
 
 const COMPANIES = makeObject();
 const NAME = makeField({ label: "Name", slug: "name" });
@@ -47,12 +50,12 @@ const SCRIPT_URL = "javascript:alert(1)";
 
 const timelineServer = (t: TestContext, pageAfter: (cursor: string | null) => JsonObject) => {
   const asked: JsonObject[] = [];
-  t.mock.method(globalThis, "fetch", (_url: string, init: RequestInit) => {
-    const input: JsonObject = JSON.parse(String(init.body)).json;
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    const input = rpcBodySchema.parse(await new Response(init.body).json()).json;
     asked.push(input);
     const { cursor = null } = input;
 
-    return Promise.resolve(
+    return await Promise.resolve(
       Response.json({ json: pageAfter(cursor !== null && isText(cursor) ? cursor : null) }),
     );
   });
@@ -75,7 +78,7 @@ const mountTimeline = async (t: TestContext) => {
             record: { id: RECORD_ID, values: {} },
             recordId: RECORD_ID,
             referenceLabels: {},
-            save: () => Promise.resolve({ kind: "saved" }),
+            save: async () => await Promise.resolve({ kind: "saved" }),
           }}
           options={{}}
         />

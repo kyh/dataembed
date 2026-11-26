@@ -48,7 +48,7 @@ const slowServer = (start: ViewConfig = short) => {
     requests.push(request);
     await once(request, "answered");
 
-    if (!saved[index]) {
+    if (saved[index] !== true) {
       throw new Error("offline");
     }
 
@@ -63,14 +63,18 @@ const slowServer = (start: ViewConfig = short) => {
   };
 
   return {
-    answer: (index: number) => reply(index, true),
+    answer: (index: number) => {
+      reply(index, true);
+    },
     elsewhere: (change: Partial<ViewConfig>) => {
       stored = { ...stored, ...change };
 
       return stored;
     },
     heights: () => sent.map((save) => save.config?.rowHeight),
-    refuse: (index: number) => reply(index, false),
+    refuse: (index: number) => {
+      reply(index, false);
+    },
     send,
     sent,
     stored: () => stored,
@@ -84,10 +88,10 @@ const editsOn = (server: Server, delayMs = 60_000) =>
 
 type Edits = ReturnType<typeof editsOn>;
 
-const save = (edits: Edits, next: ViewConfig) => {
+const save = async (edits: Edits, next: ViewConfig) => {
   edits.change(() => next);
 
-  return edits.flush();
+  return await edits.flush();
 };
 
 const countChanges = (edits: Edits) => {

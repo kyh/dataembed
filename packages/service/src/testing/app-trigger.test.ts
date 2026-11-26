@@ -48,10 +48,10 @@ describe("the app-trigger harness", { skip: dbSuiteSkip }, () => {
         activity,
         randomUUID(),
         `PERFORM '${marker}';`,
-        () => {
+        async () => {
           ran = true;
 
-          return Promise.resolve();
+          await Promise.resolve();
         },
         { when: "NEW.no_such_column = 1" },
       ),

@@ -94,7 +94,7 @@ const longPartsOf = (field: Field, detail: DetailLevel) => {
   const short = detail === "overview";
   const { description } = field;
 
-  if (description) {
+  if (description !== null && description !== "") {
     parts.description = short ? truncate(description, TEXT_LIMIT) : description;
 
     if (parts.description !== description) {
@@ -154,7 +154,7 @@ export const describeField = (
     described.references = slugsById.get(reference.targetObjectId) ?? reference.targetObjectId;
   }
 
-  if (currency) {
+  if (currency !== undefined && currency !== "") {
     described.currency = currency;
   }
 
@@ -205,7 +205,7 @@ const describeObject = (
     writes: allowedWritesOf(object.writeAccess),
   };
 
-  if (object.description) {
+  if (object.description !== null && object.description !== "") {
     described.description = object.description;
   }
 
@@ -247,7 +247,7 @@ const describeActions = (
     const key = `${action.pluginId}/${action.id}`;
     const entry = byKey.get(key) ?? { action, objects: [] };
 
-    if (object) {
+    if (object !== null && object !== "") {
       entry.objects.push(object);
     }
 
@@ -316,7 +316,7 @@ export const describeWorkspace = async (
 
   const [{ dataSources }, one, viewTypes] = await Promise.all([
     listDataSources(workspace),
-    input.object ? getObject(workspace, input.object) : null,
+    input.object !== undefined && input.object !== "" ? getObject(workspace, input.object) : null,
     describeViewTypes(workspace.workspaceId),
   ]);
 
@@ -349,7 +349,7 @@ export const describeWorkspace = async (
     objects: details.map((objectDetail) =>
       describeObject(objectDetail, {
         dataSourceNames,
-        detail: input.object ? "full" : "overview",
+        detail: input.object !== undefined && input.object !== "" ? "full" : "overview",
         slugsById,
       }),
     ),
@@ -360,7 +360,7 @@ export const describeWorkspace = async (
     described.actions = actions;
   }
 
-  if (!input.object && objects.length > MAX_OBJECTS) {
+  if ((input.object === undefined || input.object === "") && objects.length > MAX_OBJECTS) {
     described.moreObjects = `${objects.length - MAX_OBJECTS} more objects not shown; describe one by its slug (objects_list names them all).`;
   }
 

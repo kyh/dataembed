@@ -134,7 +134,7 @@ describe("plugin app registry", () => {
 
   test("binds the Postgres data source type", () => {
     assert.equal(appRegistry.dataSourceType?.title, "PostgreSQL");
-    assert.ok(appRegistry.dataSourceType.binding.DataSourceForm);
+    assert.ok("DataSourceForm" in appRegistry.dataSourceType.binding);
   });
 
   test("never throws: a declared id without a binding is simply absent", () => {

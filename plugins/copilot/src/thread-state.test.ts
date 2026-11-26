@@ -463,11 +463,11 @@ describe("a thread as the panel shows it", () => {
       ...sendLifecycle((action) => {
         state = threadReducer(state, action);
       }),
-      mutationFn: (_sent: { context: JsonObject; message: string }) => {
+      mutationFn: async (_sent: { context: JsonObject; message: string }) => {
         const answer = Promise.withResolvers<{ messageId: string }>();
         answers.push(answer);
 
-        return answer.promise;
+        return await answer.promise;
       },
     });
 

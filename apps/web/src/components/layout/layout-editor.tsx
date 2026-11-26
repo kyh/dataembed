@@ -15,7 +15,7 @@ import {
 } from "@repo/ui/components/dropdown-menu";
 import type { MoveFocus } from "@repo/ui/lib/move-focus";
 import { createMoveFocus } from "@repo/ui/lib/move-focus";
-import { useMutation, useMutationState, useSuspenseQuery } from "@tanstack/react-query";
+import { noop, useMutation, useMutationState, useSuspenseQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, Undo2Icon, UsersIcon } from "lucide-react";
 import { createContext, use, useEffect, useEffectEvent, useState } from "react";
 import type { ReactNode } from "react";
@@ -114,7 +114,8 @@ const announcementOf = (op: LayoutOp, layout: Layout) => {
     }
 
     default: {
-      return op satisfies never;
+      const exhaustive: never = op;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -193,16 +194,18 @@ export const useLayoutEditor = (target: LayoutTarget, parseOptions: OptionsParse
     mode,
     moveFocus,
     previewError: preview.ok ? null : preview.error,
-    resetMine: () =>
+    resetMine: () => {
       change.mutate(
         { ...target, ops: [{ op: "reset" }], workspace },
         {
-          onSuccess: ({ activityIds }) =>
-            offerUndo("Layout reset", activityIds, () =>
-              setUndoable((stack) => stack.filter((ids) => ids !== activityIds)),
-            ),
+          onSuccess: ({ activityIds }) => {
+            offerUndo("Layout reset", activityIds, () => {
+              setUndoable((stack) => stack.filter((ids) => ids !== activityIds));
+            });
+          },
         },
-      ),
+      );
+    },
     ...(mayShare && {
       resetForEveryone: (sectionId?: string) => {
         const op: LayoutOp =
@@ -210,14 +213,23 @@ export const useLayoutEditor = (target: LayoutTarget, parseOptions: OptionsParse
 
         forEveryone.mutate(
           { ...target, ops: [op], workspace },
-          { onSuccess: ({ activityIds }) => offerUndo(announcementOf(op, layout), activityIds) },
+          {
+            onSuccess: ({ activityIds }) => {
+              offerUndo(announcementOf(op, layout), activityIds);
+            },
+          },
         );
       },
-      saveForEveryone: (sectionId?: string) =>
+      saveForEveryone: (sectionId?: string) => {
         forEveryone.mutate(
           { ...target, promote: sectionId === undefined ? true : [sectionId], workspace },
-          { onSuccess: ({ activityIds }) => offerUndo("Saved for everyone", activityIds) },
-        ),
+          {
+            onSuccess: ({ activityIds }) => {
+              offerUndo("Saved for everyone", activityIds);
+            },
+          },
+        );
+      },
     }),
     saving: change.isPending,
     sharing: forEveryone.isPending,
@@ -246,7 +258,8 @@ const pageNameOf = (layout: Layout) => {
     }
 
     default: {
-      return layout.surface satisfies never;
+      const exhaustive: never = layout.surface;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -256,7 +269,7 @@ const useEscapeToLeave = (owned: boolean, leave: () => void) => {
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the window's keydown listener, while this layout holds edit mode
   useEffect(() => {
     if (!owned) {
-      return;
+      return noop;
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
@@ -275,7 +288,9 @@ const useEscapeToLeave = (owned: boolean, leave: () => void) => {
 
     window.addEventListener("keydown", onKeyDown);
 
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [owned]);
 };
 
@@ -289,18 +304,20 @@ const ResetForEveryoneItem = () => {
   return (
     <DropdownMenuItem
       disabled={!layout.layers.everyone.customized}
-      onClick={() =>
+      onClick={() => {
         alertDialog.open(`Reset the ${pageNameOf(layout)} for everyone?`, {
           action: {
             label: "Reset for everyone",
-            onClick: () => resetForEveryone(),
+            onClick: () => {
+              resetForEveryone();
+            },
             variant: "destructive",
           },
           cancel: { label: "Keep it" },
           description:
             "Everyone's layout goes back to the default. Changes people made over everyone's layout go back to it; what they changed elsewhere stays theirs.",
-        })
-      }
+        });
+      }}
     >
       Reset for everyone
     </DropdownMenuItem>
@@ -350,7 +367,9 @@ const SaveForEveryoneButton = () => {
       size="sm"
       disabled={!layout.layers.me.customized}
       loading={sharing}
-      onClick={() => saveForEveryone()}
+      onClick={() => {
+        saveForEveryone();
+      }}
     >
       <UsersIcon />
       Save for everyone
@@ -366,7 +385,11 @@ const PAUSED: Record<EditBlock, string> = {
 /** While another layout holds edit mode, Escape belongs to that one. */
 export const LayoutEditorToolbar = () => {
   const { announcement, dispatch, layout, mode, previewError } = useLayoutEditorContext();
-  const leave = () => dispatch({ type: "stop" });
+
+  const leave = () => {
+    dispatch({ type: "stop" });
+  };
+
   useEscapeToLeave(ownsEditMode(mode), leave);
 
   if (mode.kind === "viewing") {
@@ -385,7 +408,7 @@ export const LayoutEditorToolbar = () => {
         <>
           <UndoButton />
           <ResetMenu />
-          {previewError ? (
+          {previewError !== null && previewError !== "" ? (
             <output className="block text-sm text-destructive">{previewError}</output>
           ) : (
             <p className="text-sm text-muted-foreground">Changes save to Just me</p>

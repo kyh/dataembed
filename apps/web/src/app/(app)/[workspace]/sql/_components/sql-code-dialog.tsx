@@ -39,7 +39,8 @@ const noteOf = (target: CodeTarget, builder: boolean) => {
     }
 
     default: {
-      throw target satisfies never;
+      const exhaustive: never = target;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -71,7 +72,12 @@ export const SqlCodeDialog = ({
           <DialogTitle>Query as code</DialogTitle>
           <DialogDescription>{noteOf(target, builder)}</DialogDescription>
         </DialogHeader>
-        <Tabs value={target} onValueChange={(value: CodeTarget) => setTarget(value)}>
+        <Tabs
+          value={target}
+          onValueChange={(value: CodeTarget) => {
+            setTarget(value);
+          }}
+        >
           <TabsList>
             {CODE_TARGETS.map((each) => (
               <TabsTrigger key={each} value={each}>
@@ -87,7 +93,12 @@ export const SqlCodeDialog = ({
           {code}
         </pre>
         <div className="flex justify-end">
-          <Button variant="outline" onClick={copy}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              void copy();
+            }}
+          >
             <CopyIcon />
             Copy
           </Button>

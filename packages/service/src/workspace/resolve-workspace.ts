@@ -89,11 +89,11 @@ export const slugOf = async (workspaceId: string) => {
 const ownSlugs = new WeakMap<CredentialPrincipal, Promise<string>>();
 
 /** Read once per principal: an agent tool call's view and its procedure's check share it. */
-export const ownSlugOf = (principal: CredentialPrincipal) => {
+export const ownSlugOf = async (principal: CredentialPrincipal) => {
   const known = ownSlugs.get(principal) ?? slugOf(credentialWorkspace(principal).workspaceId);
   ownSlugs.set(principal, known);
 
-  return known;
+  return await known;
 };
 
 const boundTo = async (principal: CredentialPrincipal, requested: string) => {

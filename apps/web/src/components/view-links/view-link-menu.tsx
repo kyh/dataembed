@@ -28,25 +28,42 @@ export const useViewLinkMenu = (objectId: string, view: Pick<View, "id" | "name"
 
   const items = mayPublish ? (
     <>
-      <DropdownMenuItem onClick={() => setOpened("publish")}>
+      <DropdownMenuItem
+        onClick={() => {
+          setOpened("publish");
+        }}
+      >
         <GlobeIcon />
         Publish link
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => setOpened("links")}>
+      <DropdownMenuItem
+        onClick={() => {
+          setOpened("links");
+        }}
+      >
         <LinkIcon />
         Public links
       </DropdownMenuItem>
     </>
   ) : null;
 
-  const close = () => setOpened(null);
+  const close = () => {
+    setOpened(null);
+  };
 
   const dialogs = (
     <>
       {opened === "publish" ? (
         <PublishViewLinkDialog objectId={objectId} view={view} onClose={close} />
       ) : null}
-      <Dialog open={opened === "links"} onOpenChange={(open) => (open ? null : close())}>
+      <Dialog
+        open={opened === "links"}
+        onOpenChange={(open) => {
+          if (!open) {
+            close();
+          }
+        }}
+      >
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Public links to “{view.name}”</DialogTitle>

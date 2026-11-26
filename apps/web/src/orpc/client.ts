@@ -23,9 +23,8 @@ export const onNotAMember = (listener: () => void) => {
 
 const link = new RPCLink<RetryLinkPluginContext>({
   interceptors: [
-    // oxlint-disable-next-line promise/prefer-await-to-callbacks -- an oRPC interceptor, not an error-first callback
-    onError((error) => {
-      if (refusalReasonOf(error) === "not-a-member") {
+    onError((failure) => {
+      if (refusalReasonOf(failure) === "not-a-member") {
         for (const listener of notAMemberListeners) {
           listener();
         }
@@ -33,12 +32,12 @@ const link = new RPCLink<RetryLinkPluginContext>({
 
       if (
         process.env.NODE_ENV === "development" &&
-        error instanceof Error &&
-        !(error instanceof ORPCError) &&
-        !(error instanceof TypeError) &&
-        error.name !== "AbortError"
+        failure instanceof Error &&
+        !(failure instanceof ORPCError) &&
+        !(failure instanceof TypeError) &&
+        failure.name !== "AbortError"
       ) {
-        console.error(error);
+        console.error(failure);
       }
     }),
   ],
@@ -67,7 +66,7 @@ export const orpc = createTanstackQueryUtils(client);
 export const procedureUtilsAt = ([namespace, procedure]: ProcedurePath) => {
   const path = [namespace, procedure];
 
-  const call: Client<Record<never, never>, JsonObject, JsonValue, Error> = async (input, options) =>
+  const call: Client<object, JsonObject, JsonValue, Error> = async (input, options) =>
     jsonValueSchema.parse(await link.call(path, input, { ...options, context: {} }));
 
   return new ProcedureUtils(path, call);

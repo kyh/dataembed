@@ -298,7 +298,7 @@ const resolveViewOptions = (
   }
 
   for (const [key, ref] of viewType.fieldRefs) {
-    const required = !declaration.options.shape[key]?.safeParse().success;
+    const required = declaration.options.shape[key]?.safeParse(undefined).success !== true;
 
     if (required && resolved.options[key] === undefined) {
       const eligible = eligibleFields(ref.types, fields);
@@ -436,19 +436,19 @@ const lockObjectViews = async (tx: DbExecutor, workspaceId: string, objectId: st
     .where(and(eq(objects.workspaceId, workspaceId), eq(objects.id, objectId)))
     .for("no key update");
 
-  return loadViewRows(tx, workspaceId, [objectId]);
+  return await loadViewRows(tx, workspaceId, [objectId]);
 };
 
 const toViewOf = async (workspaceId: string, row: ViewRow, resolved: ResolvedView) =>
   toView(row, resolved, viewTypeStateOf(await loadPluginAvailability(workspaceId), resolved.type));
 
-const logViewActivity = (
+const logViewActivity = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
   objectId: string,
   body: NewActivity<ConfigActivityBody>["body"],
   revertsActivityId?: string,
-) => insertActivity(tx, workspace, [{ body, objectId, recordId: null, revertsActivityId }]);
+) => await insertActivity(tx, workspace, [{ body, objectId, recordId: null, revertsActivityId }]);
 
 export const createView = async (workspace: WorkspaceContext, input: CreateViewInput) => {
   const { fields, object } = await loadObjectSchema(db, workspace.workspaceId, input.object);

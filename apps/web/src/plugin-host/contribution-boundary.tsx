@@ -4,7 +4,7 @@ import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { RotateCwIcon, TriangleAlertIcon } from "lucide-react";
-import { createContext, Suspense, use, useMemo } from "react";
+import { createContext, createElement, Fragment, Suspense, use, useMemo } from "react";
 import type { ReactNode } from "react";
 import { ErrorBoundary } from "react-error-boundary";
 import type { FallbackProps, OnErrorCallback } from "react-error-boundary";
@@ -46,10 +46,14 @@ const Crashed = ({ error, resetErrorBoundary }: FallbackProps) => {
   const { fallback, title } = use(BoundaryContext);
 
   if (fallback) {
-    return fallback({
-      error: error instanceof Error ? error : new Error(String(error)),
-      retry: resetErrorBoundary,
-    });
+    return createElement(
+      Fragment,
+      null,
+      fallback({
+        error: error instanceof Error ? error : new Error(String(error)),
+        retry: resetErrorBoundary,
+      }),
+    );
   }
 
   return <ContributionCrashed title={title} onRetry={resetErrorBoundary} />;

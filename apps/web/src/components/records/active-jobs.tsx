@@ -52,7 +52,8 @@ const statusText = (job: Job) => {
     }
 
     default: {
-      throw job satisfies never;
+      const exhaustive: never = job;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -90,7 +91,9 @@ const JobRow = ({ job, onDismiss }: { job: Job; onDismiss: () => void }) => {
             variant="ghost"
             size="xs"
             loading={cancel.isPending}
-            onClick={() => cancel.mutate({ jobId: job.id, workspace })}
+            onClick={() => {
+              cancel.mutate({ jobId: job.id, workspace });
+            }}
           >
             Cancel
           </Button>
@@ -126,7 +129,8 @@ export const ActiveJobs = ({ object }: { object: CrmObject }) => {
 
   const { data, dataUpdatedAt } = useQuery({
     ...orpc.jobs.list.queryOptions({ input: { object: object.id, workspace } }),
-    refetchInterval: (query) => (query.state.data?.jobs.some(isJobActive) ? POLL_MS : false),
+    refetchInterval: (query) =>
+      query.state.data?.jobs.some(isJobActive) === true ? POLL_MS : false,
   });
 
   const jobs = data?.jobs ?? [];
@@ -177,12 +181,12 @@ export const ActiveJobs = ({ object }: { object: CrmObject }) => {
             <JobRow
               key={job.id}
               job={job}
-              onDismiss={() =>
+              onDismiss={() => {
                 dismiss(
                   job.id,
                   jobs.map((listed) => listed.id),
-                )
-              }
+                );
+              }}
             />
           ))}
         </ul>

@@ -11,11 +11,15 @@ export const ERROR_STATUS_MAP = {
   [PENDING_APPROVAL]: 403,
 } as const satisfies Readonly<Record<string, number>>;
 
+/** `instanceof ORPCError` types a code and data as `any`; this types them as what they are. */
+export const isORPCError = (cause: unknown): cause is ORPCError<string, unknown> =>
+  cause instanceof ORPCError;
+
 const STATUS_BY_CODE = new Map<string, number>(Object.entries(ERROR_STATUS_MAP));
 
 /** As a handler picks it: a code outside the map is oRPC's default; anything else, our fault. */
 export const errorStatusOf = (cause: unknown) =>
-  cause instanceof ORPCError ? (STATUS_BY_CODE.get(cause.code) ?? DEFAULT_ERROR_STATUS) : 500;
+  isORPCError(cause) ? (STATUS_BY_CODE.get(cause.code) ?? DEFAULT_ERROR_STATUS) : 500;
 
 /**
  * A route's own refusal, in oRPC's error body so callers parse one shape whether a route or a

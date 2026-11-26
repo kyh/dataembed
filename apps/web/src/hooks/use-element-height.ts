@@ -1,5 +1,6 @@
 "use client";
 
+import { noop } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 /** Measures an element's height so a grid can fill whatever space the page leaves it. */
@@ -11,7 +12,7 @@ export const useElementHeight = () => {
     const element = ref.current;
 
     if (!element) {
-      return;
+      return noop;
     }
 
     const observer = new ResizeObserver(([entry]) => {
@@ -22,7 +23,9 @@ export const useElementHeight = () => {
 
     observer.observe(element);
 
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, []);
 
   return { height, ref };

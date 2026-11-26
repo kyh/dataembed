@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomInt, randomUUID } from "node:crypto";
 import { after, describe, test } from "node:test";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { eq, inArray, like } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { rateLimits } from "@repo/db/drizzle-schema-auth";
@@ -34,9 +35,12 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
     const person = randomUUID();
     const start = Date.now();
 
-    for (let call = 0; call < 3; call += 1) {
-      await takeRateLimit(limit, person, start + call * 1000);
-    }
+    await runInOrder(
+      Array.from({ length: 3 }, (_, call) => call),
+      async (call) => {
+        await takeRateLimit(limit, person, start + call * 1000);
+      },
+    );
 
     await assert.rejects(takeRateLimit(limit, person, start + 30_000), tooMany);
     await assert.rejects(takeRateLimit(limit, person, start + 59_999), tooMany);
@@ -49,7 +53,9 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
     const now = Date.now();
 
     const outcomes = await Promise.allSettled(
-      Array.from({ length: 8 }, () => takeRateLimit(limit, person, now)),
+      Array.from({ length: 8 }, async () => {
+        await takeRateLimit(limit, person, now);
+      }),
     );
 
     assert.equal(outcomes.filter((outcome) => outcome.status === "fulfilled").length, 3);
@@ -60,9 +66,12 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
     const ip = "203.0.113.7";
     const now = Date.now();
 
-    for (let call = 0; call < 3; call += 1) {
-      await takeClientRateLimit(limit, ip, now);
-    }
+    await runInOrder(
+      Array.from({ length: 3 }, (_, call) => call),
+      async () => {
+        await takeClientRateLimit(limit, ip, now);
+      },
+    );
 
     await assert.rejects(takeClientRateLimit(limit, ip, now), tooMany);
     await takeRateLimit(limit, ip, now);

@@ -36,8 +36,6 @@ const CLOSE_TIMEOUT_S = 2;
 const RESOLVE_TTL_MS = 5 * 60_000;
 const APPLICATION_NAME = "dataembed";
 
-const ignore = () => null;
-
 const reconnectBackoff = (attempt: number) =>
   (0.5 + Math.random() / 2) * Math.min(3 ** attempt / 100, 20);
 
@@ -72,7 +70,9 @@ const createSourceSql = (
       ? 1
       : Math.min(Math.max(1, Math.trunc(connection.maxConnections)), MAX_POOL_CONNECTIONS),
     max_lifetime: MAX_LIFETIME_S,
-    onnotice: ignore,
+    onnotice: (notice) => {
+      void notice;
+    },
     // WARNING: `pass` stays a function, so an empty password never falls back to PGPASSWORD.
     pass: connection.password,
     prepare: false,
@@ -114,16 +114,16 @@ const pools = new LRUCache<string, PoolEntry>({
   max: MAX_EXTERNAL_POOLS,
 });
 
-const removeEntry = (cacheKey: string, entry: PoolEntry, timeout = entry.drainS) => {
+const removeEntry = async (cacheKey: string, entry: PoolEntry, timeout = entry.drainS) => {
   if (pools.peek(cacheKey) === entry) {
     pools.delete(cacheKey);
   }
 
-  return endEntry(entry, timeout);
+  await endEntry(entry, timeout);
 };
 
-const resolveTarget = (connection: SourceConnection) =>
-  resolveHost(connection, { trust: connection.trust });
+const resolveTarget = async (connection: SourceConnection) =>
+  await resolveHost(connection, { trust: connection.trust });
 
 const openPool = async (connection: SourceConnection) => {
   const target = await resolveTarget(connection);
@@ -197,7 +197,11 @@ export const evictSourcePool = async (cacheKey: string) => {
 export const closeSourcePools = async () => {
   const entries = [...pools.values()];
   pools.clear();
-  await Promise.all(entries.map((entry) => endEntry(entry, CLOSE_TIMEOUT_S)));
+  await Promise.all(
+    entries.map(async (entry) => {
+      await endEntry(entry, CLOSE_TIMEOUT_S);
+    }),
+  );
 };
 
 const sideAddressOf = async (connection: SourceConnection) => {

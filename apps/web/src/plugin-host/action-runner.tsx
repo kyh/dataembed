@@ -50,13 +50,16 @@ export const useActionRunner = (object: CrmObject | null) => {
     }),
   );
 
-  const run = useCallback(
-    (action: PluginActionSummary, target: ActionTarget) =>
-      setRequest((current) => current ?? { action, target }),
-    [],
-  );
+  const run = useCallback((action: PluginActionSummary, target: ActionTarget) => {
+    setRequest((current) => current ?? { action, target });
+  }, []);
 
-  const close = busyClose({ busy: isPending, onClose: () => setRequest(null) });
+  const close = busyClose({
+    busy: isPending,
+    onClose: () => {
+      setRequest(null);
+    },
+  });
 
   const submit = (input: JsonObject) => {
     if (!request || isPending) {
@@ -71,7 +74,11 @@ export const useActionRunner = (object: CrmObject | null) => {
         target: request.target,
         workspace,
       },
-      { onSuccess: () => setRequest(null) },
+      {
+        onSuccess: () => {
+          setRequest(null);
+        },
+      },
     );
   };
 
@@ -96,7 +103,9 @@ export const useActionRunner = (object: CrmObject | null) => {
         schema={request.action.input}
         submitLabel={request.action.title}
         submitting={isPending}
-        onCancel={() => close.cancel()}
+        onCancel={() => {
+          close.cancel();
+        }}
         onSubmit={submit}
       />
     );

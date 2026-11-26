@@ -29,7 +29,9 @@ export const CheckboxEditor = ({ field, onCommit, value }: FieldEditorProps) => 
     <Checkbox
       aria-label={field.label}
       checked={value === true}
-      onCheckedChange={(checked) => onCommit(checked)}
+      onCheckedChange={(checked) => {
+        void onCommit(checked);
+      }}
     />
   </div>
 );
@@ -52,7 +54,12 @@ export const SelectEditor = ({ field, onCommit, value }: FieldEditorProps) => {
         <ChevronDownIcon className="size-3.5 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
-        <DropdownMenuRadioGroup value={current} onValueChange={(next) => onCommit(next)}>
+        <DropdownMenuRadioGroup
+          value={current}
+          onValueChange={(next: string) => {
+            void onCommit(next);
+          }}
+        >
           {options.map((candidate) => (
             <DropdownMenuRadioItem key={candidate.value} value={candidate.value}>
               <SelectOptionBadge color={candidate.color}>{candidate.label}</SelectOptionBadge>
@@ -62,7 +69,13 @@ export const SelectEditor = ({ field, onCommit, value }: FieldEditorProps) => {
         {current === "" ? null : (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => onCommit(null)}>Clear</DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                void onCommit(null);
+              }}
+            >
+              Clear
+            </DropdownMenuItem>
           </>
         )}
       </DropdownMenuContent>
@@ -95,19 +108,20 @@ export const MultiSelectEditor = ({ field, onCommit, value }: FieldEditorProps) 
     const next = draft === null ? undefined : draftToCommit(field.config, draft, saved);
 
     if (next !== undefined) {
-      onCommit(next);
+      void onCommit(next);
     }
 
     setDraft(null);
   };
 
-  const toggle = (optionValue: string, checked: boolean) =>
+  const toggle = (optionValue: string, checked: boolean) => {
     setDraft((previous) => {
       const base = previous ?? saved;
       const without = base.filter((candidate) => candidate !== optionValue);
 
       return checked ? [...without, optionValue] : without;
     });
+  };
 
   return (
     <DropdownMenu onOpenChange={onOpenChange}>
@@ -133,7 +147,9 @@ export const MultiSelectEditor = ({ field, onCommit, value }: FieldEditorProps) 
           <DropdownMenuCheckboxItem
             key={item.value}
             checked={selected.includes(item.value)}
-            onCheckedChange={(checked) => toggle(item.value, checked)}
+            onCheckedChange={(checked) => {
+              toggle(item.value, checked);
+            }}
             closeOnClick={false}
           >
             <SelectOptionBadge color={item.color}>{item.label}</SelectOptionBadge>

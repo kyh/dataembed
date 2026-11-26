@@ -199,7 +199,8 @@ export const assertCan = (
     }
 
     default: {
-      throw access.reason satisfies never;
+      const exhaustive: never = access.reason;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

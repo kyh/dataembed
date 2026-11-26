@@ -29,7 +29,9 @@ export const useBufferedValue = <T>(value: T, onChange: (next: T) => void, delay
   };
 
   const debouncer = useDebouncer(send, {
-    onUnmount: (held) => held.flush(),
+    onUnmount: (held) => {
+      held.flush();
+    },
     wait: delayMs,
   });
 

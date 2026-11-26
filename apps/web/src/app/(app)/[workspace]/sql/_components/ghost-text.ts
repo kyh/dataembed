@@ -158,7 +158,12 @@ const asking = (complete: CompleteAt, isWord: (word: string) => boolean) =>
       }
     };
 
-    const debouncer = new Debouncer(() => ask(false), { wait: TYPING_PAUSE_MS });
+    const debouncer = new Debouncer(
+      async () => {
+        await ask(false);
+      },
+      { wait: TYPING_PAUSE_MS },
+    );
 
     return {
       askNow: () => {

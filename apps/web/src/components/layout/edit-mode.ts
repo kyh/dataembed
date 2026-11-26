@@ -1,5 +1,6 @@
 "use client";
 
+import { noop } from "@tanstack/react-query";
 import { createAtom, useSelector } from "@tanstack/react-store";
 import { useEffect, useId, useState } from "react";
 
@@ -78,7 +79,8 @@ export const editModeStep = (facts: EditFacts, event: EditEvent) => {
     }
 
     default: {
-      return event satisfies never;
+      const exhaustive: never = event;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -130,10 +132,12 @@ export const useEditMode = () => {
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the app's one edit-mode claim (the store above): held while this editor owns edit mode and is shown, released when it unmounts or its page is hidden, which only a cleanup sees
   useEffect(() => {
     if (!owns || !claim(editorId)) {
-      return;
+      return noop;
     }
 
-    return () => release(editorId);
+    return () => {
+      release(editorId);
+    };
   }, [owns, editorId]);
 
   const send = (event: EditEvent) => {

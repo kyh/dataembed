@@ -51,7 +51,9 @@ export const DataGridViewMenu = <TData extends RowData>({
                       value={column.id}
                       keywords={[label]}
                       checked={columnVisibility[column.id] !== false}
-                      onSelect={() => column.toggleVisibility()}
+                      onSelect={() => {
+                        column.toggleVisibility();
+                      }}
                     >
                       <span className="truncate">{label}</span>
                       <FacetedItemIndicator />

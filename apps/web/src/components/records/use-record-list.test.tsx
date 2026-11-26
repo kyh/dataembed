@@ -42,14 +42,14 @@ const serve = (t: TestContext) => {
   const saves: PromiseWithResolvers<Response>[] = [];
   const table = new Map([ada, bob].map((stored) => [stored.id, stored] as const));
 
-  t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const procedure = new URL(url).pathname.split("/").slice(-2).join(".");
-    const input = rpcBody.parse(JSON.parse(String(init.body))).json;
+    const input = rpcBody.parse(await new Response(init.body).json()).json;
 
     if (procedure === "records.list") {
       const { search } = listInput.parse(input);
 
-      return Promise.resolve(
+      return await Promise.resolve(
         Response.json({
           json: pageOf([...table.values()].filter((listed) => listed.id === "1" || !search)),
         }),
@@ -60,10 +60,10 @@ const serve = (t: TestContext) => {
       const save = Promise.withResolvers<Response>();
       saves.push(save);
 
-      return save.promise;
+      return await save.promise;
     }
 
-    return Promise.resolve(Response.json({ json: {} }));
+    return await Promise.resolve(Response.json({ json: {} }));
   });
 
   const answerOf = (index: number) => {
@@ -74,13 +74,14 @@ const serve = (t: TestContext) => {
   };
 
   return {
-    refuse: (index: number) =>
+    refuse: (index: number) => {
       answerOf(index).resolve(
         Response.json(
           { json: { code: "BAD_REQUEST", defined: false, message: "Refused", status: 400 } },
           { status: 400 },
         ),
-      ),
+      );
+    },
     store: (index: number, records: CrmRecord[]) => {
       for (const record of records) {
         table.set(record.id, record);
@@ -130,10 +131,14 @@ const openList = async (t: TestContext) => {
   await settledUntil(() => list().rows.length > 0);
 
   return {
-    idle: () => settledUntil(() => queryClient.isMutating() === 0),
+    idle: async () => {
+      await settledUntil(() => queryClient.isMutating() === 0);
+    },
     list,
     queryClient,
-    show: (params: ObjectViewQuery) => page.render(ui(params)),
+    show: async (params: ObjectViewQuery) => {
+      await page.render(ui(params));
+    },
   };
 };
 
@@ -142,19 +147,27 @@ describe("the grid's saves", () => {
     const server = serve(t);
     const grid = await openList(t);
 
-    await settled(() => grid.list().update([{ recordId: "1", values: { name: "Ada L" } }]));
-    await settled(() => grid.list().update([{ recordId: "2", values: { name: "Bob B" } }]));
+    await settled(() => {
+      grid.list().update([{ recordId: "1", values: { name: "Ada L" } }]);
+    });
+    await settled(() => {
+      grid.list().update([{ recordId: "2", values: { name: "Bob B" } }]);
+    });
     assert.deepEqual(grid.list().rows, [
       row("1", { ...ada.values, name: "Ada L" }),
       row("2", { ...bob.values, name: "Bob B" }),
     ]);
 
-    await settled(() => server.refuse(1));
+    await settled(() => {
+      server.refuse(1);
+    });
     await settledUntil(() => grid.list().rows[1]?.values.name === "Bob");
     assert.deepEqual(grid.list().rows, [row("1", { ...ada.values, name: "Ada L" }), bob]);
 
     const stored = row("1", { ...ada.values, name: "Ada L (stored)" });
-    await settled(() => server.store(0, [stored]));
+    await settled(() => {
+      server.store(0, [stored]);
+    });
     await grid.idle();
     assert.deepEqual(grid.list().rows, [stored, bob]);
   });
@@ -163,13 +176,17 @@ describe("the grid's saves", () => {
     const server = serve(t);
     const grid = await openList(t);
 
-    await settled(() => grid.list().update([{ recordId: "1", values: { name: "Ada L" } }]));
+    await settled(() => {
+      grid.list().update([{ recordId: "1", values: { name: "Ada L" } }]);
+    });
     await grid.show({ ...ALL, search: "a" });
     await settledUntil(() => grid.list().rows.length === 1);
     assert.deepEqual(grid.list().rows, [row("1", { ...ada.values, name: "Ada L" })]);
 
     const stored = row("1", { ...ada.values, name: "Ada L" });
-    await settled(() => server.store(0, [stored]));
+    await settled(() => {
+      server.store(0, [stored]);
+    });
     await grid.idle();
 
     const reads = grid.queryClient

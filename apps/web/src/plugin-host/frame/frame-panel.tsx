@@ -119,8 +119,9 @@ const FrameDocument = ({
   const object = context?.object;
   const recordId = context?.recordId;
 
-  const confirm = useEffectEvent((call: string, input: JsonObject, signal: AbortSignal) =>
-    confirmWrite(title, call, input, signal),
+  const confirm = useEffectEvent(
+    async (call: string, input: JsonObject, signal: AbortSignal) =>
+      await confirmWrite(title, call, input, signal),
   );
 
   const contextMessage = useEffectEvent(() => contextMessageOf(context));
@@ -137,12 +138,18 @@ const FrameDocument = ({
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the bridge's MessagePort and a MutationObserver on the root element: the frame is told the record it sits on and the theme again when either changes (the theme switches by the root's class and inline style)
   useEffect(() => {
     const now = object === undefined || recordId === undefined ? null : { object, recordId };
-    const send = () => connection.post(contextMessageOf(now));
+
+    const send = () => {
+      connection.post(contextMessageOf(now));
+    };
+
     send();
     const theme = new MutationObserver(send);
     theme.observe(document.documentElement, { attributeFilter: ["class", "style"] });
 
-    return () => theme.disconnect();
+    return () => {
+      theme.disconnect();
+    };
   }, [connection, object, recordId]);
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- answering the frame while the page shows it, which hiding the page (Suspense, an Activity) stops; at commit, since the frame's document can connect before passive effects run
@@ -150,13 +157,19 @@ const FrameDocument = ({
     () =>
       connection.serve({
         calls: declared.current,
-        confirm: (call, input, signal) => confirm(call, input, signal),
+        confirm: async (call, input, signal) => await confirm(call, input, signal),
         context: () => contextMessage(),
         frame: () => iframeRef.current?.contentWindow ?? null,
-        navigate: (to) => host.navigate(hrefOf(host.slug, to)),
+        navigate: (to) => {
+          host.navigate(hrefOf(host.slug, to));
+        },
         queryClient,
-        resize: (next) => setHeight(clampHeight(next)),
-        toast: (message, tone) => toast[tone](message),
+        resize: (next) => {
+          setHeight(clampHeight(next));
+        },
+        toast: (message, tone) => {
+          toast[tone](message);
+        },
         viewerActing: () =>
           navigator.userActivation.isActive && document.activeElement === iframeRef.current,
         workspace: host.slug,

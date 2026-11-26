@@ -99,13 +99,13 @@ const OperatorPicker = ({ condition, field, onConditionChange }: OperatorPickerP
       value: operator,
     }))}
     value={condition.operator}
-    onValueChange={(operator) =>
+    onValueChange={(operator) => {
       onConditionChange({
         ...condition,
         operator,
         value: coerceFilterValue(operator, condition.value),
-      })
-    }
+      });
+    }}
   />
 );
 
@@ -144,7 +144,9 @@ const ConditionRow = ({
       id={rowId}
       label={`${field?.label ?? "field"} filter`}
       className="col-span-full grid grid-cols-subgrid items-center"
-      onRemove={() => onRemove(index)}
+      onRemove={() => {
+        onRemove(index);
+      }}
     >
       <JoinCell index={index} join={join} onJoinChange={onJoinChange} />
       <FieldPicker
@@ -152,19 +154,23 @@ const ConditionRow = ({
         fields={fields}
         getKey={getFilterFieldKey}
         selectedId={fieldKey}
-        onSelect={(next) => onConditionChange(index, getDefaultFilterCondition(next))}
+        onSelect={(next) => {
+          onConditionChange(index, getDefaultFilterCondition(next));
+        }}
       />
       {field ? (
         <OperatorPicker
           condition={condition}
           field={field}
-          onConditionChange={(next) => onConditionChange(index, next)}
+          onConditionChange={(next) => {
+            onConditionChange(index, next);
+          }}
         />
       ) : (
         <span />
       )}
       <div className="flex min-w-0 items-center gap-2">
-        {field?.takesPath ? (
+        {field?.takesPath === true ? (
           <Input
             key={fieldKey}
             id={`${rowId}-path`}
@@ -172,9 +178,9 @@ const ConditionRow = ({
             placeholder="Path, e.g. address.city"
             defaultValue={condition.path?.join(".") ?? ""}
             className="h-8 w-36 shrink-0"
-            onChange={(event) =>
-              onConditionInput(index, withFilterPath(field, condition, event.target.value))
-            }
+            onChange={(event) => {
+              onConditionInput(index, withFilterPath(field, condition, event.target.value));
+            }}
           />
         ) : null}
         {field ? (
@@ -183,8 +189,12 @@ const ConditionRow = ({
             condition={condition}
             field={field}
             inputId={`${rowId}-value`}
-            onValueChange={(value) => onConditionChange(index, { ...condition, value })}
-            onValueInput={(value) => onConditionInput(index, { ...condition, value })}
+            onValueChange={(value) => {
+              onConditionChange(index, { ...condition, value });
+            }}
+            onValueInput={(value) => {
+              onConditionInput(index, { ...condition, value });
+            }}
           />
         ) : null}
       </div>
@@ -247,7 +257,9 @@ const SqlConditionRow = ({
       id={rowId}
       label="SQL condition"
       className="col-span-full grid grid-cols-subgrid items-center"
-      onRemove={() => onRemove(index)}
+      onRemove={() => {
+        onRemove(index);
+      }}
     >
       <JoinCell index={index} join={join} onJoinChange={onJoinChange} />
       <Input
@@ -257,7 +269,9 @@ const SqlConditionRow = ({
         defaultValue={condition.sql}
         spellCheck={false}
         className="col-span-3 h-8 font-mono text-xs"
-        onChange={(event) => onConditionInput(index, { sql: event.target.value })}
+        onChange={(event) => {
+          onConditionInput(index, { sql: event.target.value });
+        }}
       />
       {reason === null ? null : (
         <p className="col-start-2 col-end-5 row-start-2 text-xs text-muted-foreground">
@@ -339,20 +353,26 @@ export const DataGridFilterMenu = ({
     addButtonRef.current?.focus();
   };
 
-  const onConditionChange = (index: number, condition: FilterEntry) =>
+  const onConditionChange = (index: number, condition: FilterEntry) => {
     filter.commit(withCondition(index, condition));
+  };
 
-  const onConditionInput = (index: number, condition: FilterEntry) =>
+  const onConditionInput = (index: number, condition: FilterEntry) => {
     filter.input(withCondition(index, condition));
+  };
 
-  const onJoinChange = (nextJoin: FilterJoin) => filter.commit({ conditions, join: nextJoin });
+  const onJoinChange = (nextJoin: FilterJoin) => {
+    filter.commit({ conditions, join: nextJoin });
+  };
 
   const onReorder = (next: KeyedCondition[]) => {
     listKeys.reorder(next.map(getItemKey));
     filter.commit(withConditions(next.map((item) => item.condition)));
   };
 
-  const onReset = () => filter.commit({ conditions: [], join: "and" });
+  const onReset = () => {
+    filter.commit({ conditions: [], join: "and" });
+  };
 
   const onOpenChange = (next: boolean) => {
     filter.flush();

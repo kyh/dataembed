@@ -7,6 +7,7 @@ import type { ImportResult } from "@repo/contract/record/import-schema";
 import { toast } from "@repo/ui/components/sonner";
 import { MutationObserver, QueryObserver } from "@tanstack/react-query";
 import type { MutationOptions, QueryClient, QueryKey } from "@tanstack/react-query";
+import { z } from "zod";
 
 import { orpc } from "./client";
 import { createQueryClient, shouldRetryQuery } from "./query-client";
@@ -31,19 +32,19 @@ describe("dehydrate/hydrate", () => {
       url: new URL("https://example.com/path?q=1"),
     };
 
-    // oxlint-disable-next-line unicorn/prefer-structured-clone -- the hydration payload is a JSON hop; structuredClone would carry Map/Set/URL through intact and prove nothing
-    const wire: unknown = JSON.parse(JSON.stringify({ wire: serializeData(data) })).wire;
-    const revived: typeof data = deserializeData(wire);
+    const sent = JSON.stringify(serializeData(data));
+    const wire: unknown = JSON.parse(sent);
+    const revived: unknown = deserializeData(wire);
 
     assert.deepStrictEqual(revived, data);
-    assert.strictEqual(revived.url.href, data.url.href);
+    assert.strictEqual(z.object({ url: z.instanceof(URL) }).parse(revived).url.href, data.url.href);
   });
 
   test("survives a pending query, whose dehydrated data is undefined", () => {
     assert.ok(serializeData, "dehydrate.serializeData must be configured");
     assert.ok(deserializeData, "hydrate.deserializeData must be configured");
 
-    const revived: undefined = deserializeData(serializeData(undefined));
+    const revived: unknown = deserializeData(serializeData(undefined));
 
     assert.strictEqual(revived, undefined);
   });
@@ -99,7 +100,7 @@ const firstLoading = async (queryClient: QueryClient, queryKey: QueryKey) => {
     queryKey,
   });
 
-  observer.subscribe(() => null);
+  observer.subscribe(() => {});
   await settle();
 
   return {
@@ -112,16 +113,16 @@ const firstLoading = async (queryClient: QueryClient, queryKey: QueryKey) => {
   };
 };
 
-const run = <TData, TVariables>(
+const run = async <TData, TVariables>(
   queryClient: QueryClient,
-  mutation: MutationOptions<TData, Error, TVariables, unknown>,
+  mutation: MutationOptions<TData, Error, TVariables>,
   variables: TVariables,
-) => new MutationObserver(queryClient, mutation).mutate(variables);
+) => await new MutationObserver(queryClient, mutation).mutate(variables);
 
 const heldCall = <TData>() => {
   const call = Promise.withResolvers<TData>();
 
-  return { call: () => call.promise, refuse: call.reject, resolve: call.resolve };
+  return { call: async () => await call.promise, refuse: call.reject, resolve: call.resolve };
 };
 
 const toastsSince = (before: number) =>
@@ -130,8 +131,8 @@ const toastsSince = (before: number) =>
     .slice(before)
     .flatMap((shown) => ("type" in shown ? [{ title: shown.title, type: shown.type }] : []));
 
-const refusedName = () =>
-  Promise.reject(new ORPCError("BAD_REQUEST", { message: "Names can't be empty." }));
+const refusedName = async () =>
+  await Promise.reject(new ORPCError("BAD_REQUEST", { message: "Names can't be empty." }));
 
 const workspace = "acme-k3x9q0";
 const recordInput = { object: "companies", recordId: "7", workspace };
@@ -156,7 +157,7 @@ describe("a mutation's invalidations", () => {
     const saved = run(
       queryClient,
       orpc.fields.reorder.mutationOptions({
-        mutationFn: () => Promise.resolve({ activityIds: [], ok: true }),
+        mutationFn: async () => await Promise.resolve({ activityIds: [], ok: true }),
       }),
       { fields: ["a1"], object: "deals", workspace },
     );
@@ -189,7 +190,7 @@ describe("a mutation's invalidations", () => {
       queryClient,
       orpc.records.update.mutationOptions({
         meta: { updated: [gridKey] },
-        mutationFn: () => Promise.resolve({ activityIds: [], records: [] }),
+        mutationFn: async () => await Promise.resolve({ activityIds: [], records: [] }),
       }),
       cellEdit,
     );
@@ -217,7 +218,7 @@ describe("a mutation's invalidations", () => {
       run(
         queryClient,
         orpc.members.setRole.mutationOptions({
-          mutationFn: () => Promise.reject(new ORPCError("FORBIDDEN")),
+          mutationFn: async () => await Promise.reject(new ORPCError("FORBIDDEN")),
         }),
         { email: "ada@acme.com", role: "admin", workspace },
       ),
@@ -238,7 +239,7 @@ describe("a mutation's invalidations", () => {
       run(
         queryClient,
         orpc.fields.reorder.mutationOptions({
-          mutationFn: () => Promise.reject(new ORPCError("FORBIDDEN")),
+          mutationFn: async () => await Promise.reject(new ORPCError("FORBIDDEN")),
         }),
         { fields: ["a1"], object: "deals", workspace },
       ),
@@ -260,12 +261,12 @@ describe("a mutation's invalidations", () => {
       orpc.members.list.queryKey({ input: { workspace } }),
     );
 
-    const leave = (mutationFn: () => Promise<{ left: true }>) =>
-      run(queryClient, orpc.workspaces.leave.mutationOptions({ mutationFn }), { workspace });
+    const leave = async (mutationFn: () => Promise<{ left: true }>) =>
+      await run(queryClient, orpc.workspaces.leave.mutationOptions({ mutationFn }), { workspace });
 
-    await leave(() => Promise.resolve({ left: true }));
+    await leave(async () => await Promise.resolve({ left: true }));
     assert.equal(members.fetches(), 0);
-    await assert.rejects(leave(() => Promise.reject(new ORPCError("FORBIDDEN"))));
+    await assert.rejects(leave(async () => await Promise.reject(new ORPCError("FORBIDDEN"))));
     assert.equal(members.fetches(), 1);
   });
 
@@ -282,16 +283,16 @@ describe("a mutation's invalidations", () => {
       updated: 0,
     };
 
-    const check = (mutationFn: () => Promise<ImportResult>) =>
-      run(
+    const check = async (mutationFn: () => Promise<ImportResult>) =>
+      await run(
         queryClient,
         orpc.records.import.mutationOptions({ meta: { writesNothing: true }, mutationFn }),
         { dryRun: true, object: "companies", rows: [{ name: "Acme" }], workspace },
       );
 
-    await check(() => Promise.resolve(counted));
+    await check(async () => await Promise.resolve(counted));
     assert.equal(grid.fetches(), 0);
-    await assert.rejects(check(() => Promise.reject(new ORPCError("FORBIDDEN"))));
+    await assert.rejects(check(async () => await Promise.reject(new ORPCError("FORBIDDEN"))));
     assert.equal(grid.fetches(), 1);
   });
 
@@ -337,8 +338,8 @@ describe("a mutation's invalidations", () => {
     const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
     const saved = { activityIds: [], records: [{ id: "7", values: { name: "Acme" } }] };
 
-    const save = (mutationFn: () => Promise<typeof saved>) =>
-      run(queryClient, orpc.records.update.mutationOptions({ mutationFn }), cellEdit);
+    const save = async (mutationFn: () => Promise<typeof saved>) =>
+      await run(queryClient, orpc.records.update.mutationOptions({ mutationFn }), cellEdit);
 
     const [firstCall, secondCall] = [heldCall<typeof saved>(), heldCall<typeof saved>()];
     const first = save(firstCall.call);
@@ -359,7 +360,7 @@ describe("a mutation's invalidations", () => {
       queryClient,
       orpc.records.update.mutationOptions({
         meta: { updated: [gridKey] },
-        mutationFn: () => Promise.resolve({ activityIds: [], records: [] }),
+        mutationFn: async () => await Promise.resolve({ activityIds: [], records: [] }),
       }),
       cellEdit,
     );
@@ -377,7 +378,7 @@ describe("a mutation's invalidations", () => {
         queryClient,
         orpc.records.update.mutationOptions({
           meta: { errorToast: false, updated: [gridKey] },
-          mutationFn: () => Promise.reject(new ORPCError("SERVICE_UNAVAILABLE")),
+          mutationFn: async () => await Promise.reject(new ORPCError("SERVICE_UNAVAILABLE")),
         }),
         cellEdit,
       ),
@@ -394,8 +395,8 @@ describe("a mutation's invalidations", () => {
     const column = await firstLoading(queryClient, gridKey);
     const nothingWritten = { activityIds: [], records: [] };
 
-    const save = (mutationFn: () => Promise<typeof nothingWritten>) =>
-      run(
+    const save = async (mutationFn: () => Promise<typeof nothingWritten>) =>
+      await run(
         queryClient,
         orpc.records.update.mutationOptions({ meta: { updated: [gridKey] }, mutationFn }),
         cellEdit,
@@ -422,8 +423,8 @@ describe("a mutation's invalidations", () => {
     const grid = await showRead(queryClient, gridKey);
     const nothingWritten = { activityIds: [], records: [] };
 
-    const save = (mutationFn: () => Promise<typeof nothingWritten>) =>
-      run(
+    const save = async (mutationFn: () => Promise<typeof nothingWritten>) =>
+      await run(
         queryClient,
         orpc.records.update.mutationOptions({ meta: { updated: [gridKey] }, mutationFn }),
         cellEdit,
@@ -462,8 +463,8 @@ describe("a mutation's invalidations", () => {
   });
 });
 
-const tableGone = () =>
-  Promise.reject(
+const tableGone = async () =>
+  await Promise.reject(
     new ORPCError("PRECONDITION_FAILED", {
       data: { reason: "table-changed" },
       message: "The table is gone from its database.",
@@ -480,7 +481,7 @@ describe("a table gone from its database", () => {
     );
 
     await queryClient
-      .fetchQuery({ queryFn: tableGone, queryKey: gridKey, retry: false })
+      .query({ queryFn: tableGone, queryKey: gridKey, retry: false })
       .catch(() => null);
     await settle();
     assert.equal(objects.fetches(), 1);
@@ -494,8 +495,8 @@ describe("a table gone from its database", () => {
       orpc.objects.list.queryKey({ input: { workspace } }),
     );
 
-    const write = (mutationFn: () => Promise<never>) =>
-      run(
+    const write = async (mutationFn: () => Promise<never>) =>
+      await run(
         queryClient,
         orpc.records.update.mutationOptions({ meta: { errorToast: false }, mutationFn }),
         cellEdit,
@@ -510,8 +511,8 @@ describe("a table gone from its database", () => {
   });
 });
 
-const ranButNotSetUp = () =>
-  Promise.reject(
+const ranButNotSetUp = async () =>
+  await Promise.reject(
     new ORPCError("PRECONDITION_FAILED", {
       data: { reason: "schema-ran" },
       message: "Added notes to public.deals, but its fields weren't set up.",

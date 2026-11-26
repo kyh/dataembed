@@ -10,15 +10,16 @@ import { applyAgentCalls } from "@/orpc/agent-calls";
  * A deleted workspace is gone for the approver too. An approved leave took out whoever asked, not
  * the approver, whose page only refreshes.
  */
-export const applyApprovedCall = (
+export const applyApprovedCall = async (
   queryClient: QueryClient,
   call: AgentCall,
   router: Pick<ReturnType<typeof useRouter>, "refresh" | "replace">,
-) =>
-  applyAgentCalls(queryClient, [call], () => {
+) => {
+  await applyAgentCalls(queryClient, [call], () => {
     if (procedureNameOf(call.path) === "workspaces.delete") {
       router.replace(APP_ENTRY_PATH);
     } else {
       router.refresh();
     }
   });
+};

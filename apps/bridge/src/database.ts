@@ -13,8 +13,6 @@ import { TargetRefusedError } from "./host-check";
 const CONNECT_TIMEOUT_S = 8;
 const APPLICATION_NAME = "dataembed-bridge";
 
-const ignore = () => null;
-
 const where = (login: BridgedLogin) =>
   `${login.user} on ${login.database} at ${login.host}:${login.port}`;
 
@@ -67,7 +65,9 @@ export const connectTo = (
     host: address,
     idle_timeout: 0,
     max: 1,
-    onnotice: ignore,
+    onnotice: (notice) => {
+      void notice;
+    },
     // WARNING: postgres.js calls `pass` in a promise it never awaits: it must not throw.
     pass: () => password ?? "",
     port: login.port,
@@ -79,7 +79,9 @@ export const connectTo = (
   const socket = async () => {
     const made = connect({ host: address, port: login.port });
     opened.add(made);
-    made.once("close", () => opened.delete(made));
+    made.once("close", () => {
+      opened.delete(made);
+    });
 
     try {
       await once(made, "connect", { signal: AbortSignal.timeout(CONNECT_TIMEOUT_S * 1000) });

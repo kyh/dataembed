@@ -56,8 +56,8 @@ describe("objects.structure and objects.diagram", { skip: dbSuiteSkip }, () => {
 
   const client = () => sessionClientFor(owner.userId);
 
-  const structureOf = (object: string) =>
-    client().objects.structure({ object, workspace: owner.slug });
+  const structureOf = async (object: string) =>
+    await client().objects.structure({ object, workspace: owner.slug });
 
   before(async () => {
     owner = await createTestWorkspace("Structure");

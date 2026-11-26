@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { isCalendarDate } from "@repo/contract/value/value-schema";
-import { isEmailText, isIsoTimestamp } from "@repo/contract/value/value-text";
+import { isEmailText, isIsoTimestamp, valueText } from "@repo/contract/value/value-text";
 
 import type { SeedContext, SeedField } from "./seed-values";
 import { seedValueFor } from "./seed-values";
@@ -30,13 +30,17 @@ const values = (seeded: SeedField, count = 50) =>
 describe("a seed's values", () => {
   test("fit the field's type and the column's limits", () => {
     assert.ok(
-      values(field({ slug: "email", type: "email" })).every((value) => isEmailText(String(value))),
+      values(field({ slug: "email", type: "email" })).every((value) =>
+        isEmailText(valueText(value)),
+      ),
     );
-    assert.ok(values(field({ type: "date" })).every((value) => isCalendarDate(String(value))));
-    assert.ok(values(field({ type: "timestamp" })).every((value) => isIsoTimestamp(String(value))));
+    assert.ok(values(field({ type: "date" })).every((value) => isCalendarDate(valueText(value))));
+    assert.ok(
+      values(field({ type: "timestamp" })).every((value) => isIsoTimestamp(valueText(value))),
+    );
     assert.ok(
       values(field({ sourceType: "character varying(4)" })).every(
-        (value) => String(value).length <= 4,
+        (value) => valueText(value).length <= 4,
       ),
     );
 

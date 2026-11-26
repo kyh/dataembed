@@ -12,9 +12,9 @@ export const generateMetadata = async ({
 }: PageProps<"/[workspace]/settings/data-sources/[dataSourceId]">) => {
   const { dataSourceId, workspace } = await params;
 
-  return titleFromRead(
-    () =>
-      fetchQuery(
+  return await titleFromRead(
+    async () =>
+      await fetchQuery(
         orpc.dataSources.get.queryOptions({ input: { dataSource: dataSourceId, workspace } }),
       ),
     ({ dataSource }) => dataSource.name,

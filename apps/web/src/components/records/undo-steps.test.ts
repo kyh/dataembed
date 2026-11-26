@@ -2,22 +2,24 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { setImmediate as settled } from "node:timers/promises";
 
+import { runInOrder } from "@repo/contract/run-in-order";
+
 import { MAX_UNDO_STEPS, undoSteps } from "./undo-steps";
 import type { ActivityIds, TakeBack } from "./undo-steps";
 
 const fakeUndo = () => {
   const asked: ActivityIds[] = [];
 
-  const takeBack: TakeBack = (entries) => {
+  const takeBack: TakeBack = async (entries) => {
     asked.push(entries);
 
-    return Promise.resolve([`u${asked.length}`]);
+    return await Promise.resolve([`u${asked.length}`]);
   };
 
   return { asked, takeBack };
 };
 
-const refusing: TakeBack = () => Promise.reject(new Error("CONFLICT"));
+const refusing: TakeBack = async () => await Promise.reject(new Error("CONFLICT"));
 
 describe("the grid's undo steps", () => {
   test("an undo's own entries redo it, and a redo's undo it again", async () => {
@@ -130,9 +132,10 @@ describe("the grid's undo steps", () => {
       steps.wrote(Promise.resolve([`w${index}`]));
     }
 
-    for (let index = 0; index < MAX_UNDO_STEPS; index += 1) {
-      await steps.take("undo", activity.takeBack);
-    }
+    await runInOrder(
+      Array.from({ length: MAX_UNDO_STEPS }, (_, index) => index),
+      async () => await steps.take("undo", activity.takeBack),
+    );
 
     assert.deepEqual(activity.asked.at(-1), ["w1"]);
     assert.deepEqual(await steps.take("undo", activity.takeBack), { kind: "none" });

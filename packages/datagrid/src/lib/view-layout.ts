@@ -136,28 +136,31 @@ export const getViewHandlers = (
 ) => {
   const onLayoutChange =
     <K extends keyof GridColumnLayout>(key: K) =>
-    (updater: Updater<GridColumnLayout[K]>) =>
+    (updater: Updater<GridColumnLayout[K]>) => {
       onViewChange((previous) => {
         const layout = getGridColumnLayout(previous.columns, leadingColumnIds);
         const next = { ...layout, [key]: functionalUpdate(updater, layout[key]) };
 
         return { ...previous, columns: getViewColumns(next, fieldIds) };
       });
+    };
 
   return {
     onColumnOrderChange: onLayoutChange("columnOrder"),
     onColumnPinningChange: onLayoutChange("columnPinning"),
     onColumnSizingChange: onLayoutChange("columnSizing"),
     onColumnVisibilityChange: onLayoutChange("columnVisibility"),
-    onRowHeightChange: (updater) =>
+    onRowHeightChange: (updater) => {
       onViewChange((previous) => ({
         ...previous,
         rowHeight: functionalUpdate(updater, previous.rowHeight),
-      })),
-    onSortingChange: (updater) =>
+      }));
+    },
+    onSortingChange: (updater) => {
       onViewChange((previous) => ({
         ...previous,
         sorts: getSortItems(functionalUpdate(updater, getSortingState(previous.sorts))),
-      })),
+      }));
+    },
   } satisfies ViewHandlers;
 };

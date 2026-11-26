@@ -214,8 +214,8 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
   const insertOnTop = useMutation(insertAt("top"));
   const insertAtEnd = useMutation(insertAt("end"));
 
-  const create = ({ at, records }: RecordCreate) =>
-    (at === "top" ? insertOnTop : insertAtEnd).mutateAsync({
+  const create = async ({ at, records }: RecordCreate) =>
+    await (at === "top" ? insertOnTop : insertAtEnd).mutateAsync({
       object: params.object,
       records,
       workspace,

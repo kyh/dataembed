@@ -139,7 +139,7 @@ interface WorkspaceMenuProps {
  */
 export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
   const signOut = useMutation({
-    mutationFn: () => authClient.signOut({ fetchOptions: { throw: true } }),
+    mutationFn: async () => await authClient.signOut({ fetchOptions: { throw: true } }),
     onSuccess: () => {
       window.location.assign("/");
     },
@@ -214,7 +214,11 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
                   <WorkspaceItems onNavigate={onNavigate} />
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => setCreating(true)}>
+                <DropdownMenuItem
+                  onClick={() => {
+                    setCreating(true);
+                  }}
+                >
                   <PlusIcon />
                   Create workspace…
                 </DropdownMenuItem>
@@ -239,7 +243,12 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DesktopNotificationsToggle />
-          <DropdownMenuItem disabled={signingOut} onClick={() => signOut.mutate()}>
+          <DropdownMenuItem
+            disabled={signingOut}
+            onClick={() => {
+              signOut.mutate();
+            }}
+          >
             <LogOutIcon />
             {signingOut ? "Signing out…" : "Sign out"}
           </DropdownMenuItem>

@@ -115,7 +115,9 @@ const RenameInput = ({
       className="h-7 w-36 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       value={name}
       maxLength={80}
-      onChange={(event) => setName(event.target.value)}
+      onChange={(event) => {
+        setName(event.target.value);
+      }}
       onBlur={commit}
       onKeyDown={onKeyDown}
     />
@@ -157,16 +159,20 @@ export const ViewSwitcher = ({
   const remove = useMutation(orpc.views.delete.mutationOptions());
   const reorder = useMutation(orpc.views.reorder.mutationOptions({ scope: { id: object.id } }));
 
-  const shown =
-    reorder.isPending && reorder.variables ? inOrder(views, reorder.variables.views) : views;
+  const shown = reorder.isPending ? inOrder(views, reorder.variables.views) : views;
 
   const ids = shown.map((view) => view.id);
 
-  const sendOrder = (order: readonly string[]) =>
+  const sendOrder = (order: readonly string[]) => {
     reorder.mutate(
       { object: object.id, views: [...order], workspace: slug },
-      { onSuccess: ({ activityIds }) => offerUndo("Views reordered", activityIds) },
+      {
+        onSuccess: ({ activityIds }) => {
+          offerUndo("Views reordered", activityIds);
+        },
+      },
     );
+  };
 
   const facts = whenFactsOf(object, fields);
 
@@ -205,8 +211,9 @@ export const ViewSwitcher = ({
     );
   };
 
-  const offerShownAs = (viewType: ClientViewType, { activityIds }: { activityIds: string[] }) =>
+  const offerShownAs = (viewType: ClientViewType, { activityIds }: { activityIds: string[] }) => {
     offerUndo(`Shown as ${viewType.declaration.title}`, activityIds);
+  };
 
   const changeTo = async (view: View, viewType: ClientViewType) => {
     if (!hasOptionsFor(config, viewType)) {
@@ -221,11 +228,15 @@ export const ViewSwitcher = ({
 
     update.mutate(
       { object: object.id, type: viewType.type, view: view.id, workspace: slug },
-      { onSuccess: (changed) => offerShownAs(viewType, changed) },
+      {
+        onSuccess: (changed) => {
+          offerShownAs(viewType, changed);
+        },
+      },
     );
   };
 
-  const duplicate = (view: View) =>
+  const duplicate = (view: View) => {
     create.mutate(
       {
         config: newViewConfigOf(config),
@@ -237,6 +248,7 @@ export const ViewSwitcher = ({
       },
       { onSuccess: openCreated },
     );
+  };
 
   const confirmDelete = (view: View) => {
     alertDialog.open(`Delete the “${view.name}” view?`, {
@@ -282,12 +294,18 @@ export const ViewSwitcher = ({
       return (
         <RenameInput
           initial={view.name}
-          onCancel={() => setRenamingId(null)}
+          onCancel={() => {
+            setRenamingId(null);
+          }}
           onCommit={(name) => {
             setRenamingId(null);
             saveForEveryone.mutate(
               { name, object: object.id, view: view.id, workspace: slug },
-              { onSuccess: ({ activityIds }) => offerUndo(`Renamed to “${name}”`, activityIds) },
+              {
+                onSuccess: ({ activityIds }) => {
+                  offerUndo(`Renamed to “${name}”`, activityIds);
+                },
+              },
             );
           }}
         />
@@ -322,7 +340,13 @@ export const ViewSwitcher = ({
         ) : null}
         <TabsTrigger
           value={view.id}
-          onDoubleClick={mayShare ? () => setRenamingId(view.id) : undefined}
+          onDoubleClick={
+            mayShare
+              ? () => {
+                  setRenamingId(view.id);
+                }
+              : undefined
+          }
           className="h-full flex-none border-0 py-0 text-xs after:hidden"
         >
           <Icon name={viewType?.declaration.icon ?? "table"} className="size-3.5" />
@@ -350,13 +374,21 @@ export const ViewSwitcher = ({
             </DropdownMenuTrigger>
             <DropdownMenuContent className="w-48">
               {mayShare ? (
-                <DropdownMenuItem onClick={() => setRenamingId(view.id)}>
+                <DropdownMenuItem
+                  onClick={() => {
+                    setRenamingId(view.id);
+                  }}
+                >
                   <PencilIcon />
                   Rename
                 </DropdownMenuItem>
               ) : null}
               {mayMake && view.typeState === "available" ? (
-                <DropdownMenuItem onClick={() => duplicate(view)}>
+                <DropdownMenuItem
+                  onClick={() => {
+                    duplicate(view);
+                  }}
+                >
                   <CopyIcon />
                   Duplicate
                 </DropdownMenuItem>
@@ -365,14 +397,18 @@ export const ViewSwitcher = ({
                 <>
                   <DropdownMenuItem
                     disabled={index === 0}
-                    onClick={() => sendOrder(arrayMove(ids, index, index - 1))}
+                    onClick={() => {
+                      sendOrder(arrayMove(ids, index, index - 1));
+                    }}
                   >
                     <ArrowLeftIcon />
                     Move left
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={index === shown.length - 1}
-                    onClick={() => sendOrder(arrayMove(ids, index, index + 1))}
+                    onClick={() => {
+                      sendOrder(arrayMove(ids, index, index + 1));
+                    }}
                   >
                     <ArrowRightIcon />
                     Move right
@@ -408,7 +444,9 @@ export const ViewSwitcher = ({
                   <DropdownMenuItem
                     variant="destructive"
                     disabled={lastView}
-                    onClick={() => confirmDelete(view)}
+                    onClick={() => {
+                      confirmDelete(view);
+                    }}
                   >
                     <Trash2Icon />
                     Delete view
@@ -425,7 +463,9 @@ export const ViewSwitcher = ({
   return (
     <Tabs
       value={active.id}
-      onValueChange={(next: string) => onSelect(next)}
+      onValueChange={(next: string) => {
+        onSelect(next);
+      }}
       className="min-w-0 items-center gap-1 data-horizontal:flex-row"
     >
       <Sortable
@@ -505,7 +545,12 @@ export const ViewSwitcher = ({
 
                 case "available": {
                   return (
-                    <DropdownMenuItem key={viewType.type} onClick={() => newView(viewType)}>
+                    <DropdownMenuItem
+                      key={viewType.type}
+                      onClick={() => {
+                        newView(viewType);
+                      }}
+                    >
                       <Icon name={declaration.icon} />
                       {declaration.title}
                     </DropdownMenuItem>
@@ -527,8 +572,12 @@ export const ViewSwitcher = ({
           fields={fields}
           flush={flush}
           object={object}
-          onChanged={(changed) => offerShownAs(dialog.viewType, changed)}
-          onClose={() => setDialog(null)}
+          onChanged={(changed) => {
+            offerShownAs(dialog.viewType, changed);
+          }}
+          onClose={() => {
+            setDialog(null);
+          }}
           onDone={onSelect}
           target={dialog}
         />

@@ -87,7 +87,9 @@ const ChangeProvenance = ({ provenance }: { provenance: ShownProvenance }) => {
           size="xs"
           className="h-auto p-0"
           aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
+          onClick={() => {
+            setExpanded(!expanded);
+          }}
         >
           {expanded ? "Show less" : "Show more"}
         </Button>
@@ -254,7 +256,11 @@ const NoteForm = ({ object, recordId }: { object: CrmObject; recordId: string })
     onSubmit: ({ formApi, value }) => {
       addNote.mutate(
         { message: value.message.trim(), object: object.id, recordId, workspace: slug },
-        { onSuccess: () => formApi.reset() },
+        {
+          onSuccess: () => {
+            formApi.reset();
+          },
+        },
       );
     },
     validators: { onSubmit: addNoteInput.pick({ message: true }) },

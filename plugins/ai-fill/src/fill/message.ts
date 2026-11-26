@@ -37,7 +37,8 @@ const recordsLine = ({ field, object, selection }: FillRequest) => {
     }
 
     default: {
-      throw selection satisfies never;
+      const exhaustive: never = selection;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

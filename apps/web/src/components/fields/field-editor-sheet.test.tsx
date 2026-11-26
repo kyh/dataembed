@@ -38,9 +38,9 @@ const ADMIN: WorkspaceSummary = {
   workspace: { id: "w1", name: "Acme", role: "admin", slug: WORKSPACE },
 };
 
-const answered = (url: string, answers: Record<string, () => Promise<Response>>) =>
-  Object.entries(answers).find(([path]) => url.endsWith(path))?.[1]() ??
-  Promise.resolve(Response.json({ json: null }));
+const answered = async (url: string, answers: Record<string, () => Promise<Response>>) =>
+  await (Object.entries(answers).find(([path]) => url.endsWith(path))?.[1]() ??
+    Promise.resolve(Response.json({ json: null })));
 
 const mountSheet = async (t: TestContext, sheet: ReactNode) => {
   const client = createQueryClient();
@@ -69,8 +69,11 @@ const sheetTitle = () => document.body.querySelector('[role="dialog"] h2')?.text
 describe("the field sheets", () => {
   test("an edit can't be dismissed while it saves, then offers Undo", async (t) => {
     const saved = Promise.withResolvers<Response>();
-    t.mock.method(globalThis, "fetch", (url: string) =>
-      answered(url, { "/fields/update": () => saved.promise }),
+    t.mock.method(
+      globalThis,
+      "fetch",
+      async (url: string) =>
+        await answered(url, { "/fields/update": async () => await saved.promise }),
     );
     const closes: string[] = [];
     await mountSheet(
@@ -79,7 +82,9 @@ describe("the field sheets", () => {
         field={NAME}
         fields={[NAME]}
         object={DEALS}
-        onClose={() => closes.push("closed")}
+        onClose={() => {
+          closes.push("closed");
+        }}
       />,
     );
     assert.equal(sheetTitle(), "Edit Name");
@@ -89,9 +94,9 @@ describe("the field sheets", () => {
     assert.deepEqual(closes, [], "Escape doesn't dismiss it while the edit is out");
     assert.equal(buttonNamed("Close"), undefined, "nor does a close button show");
 
-    await settled(() =>
-      saved.resolve(Response.json({ json: { activityIds: ["e1"], field: NAME } })),
-    );
+    await settled(() => {
+      saved.resolve(Response.json({ json: { activityIds: ["e1"], field: NAME } }));
+    });
     await settledUntil(() => closes.length > 0);
     assert.ok(
       toast.getHistory().some((entry) => "title" in entry && entry.title === "Name saved"),
@@ -102,13 +107,13 @@ describe("the field sheets", () => {
   test("a new column can't be dismissed while it runs, and its refusal shows in the sheet", async (t) => {
     const changed = Promise.withResolvers<Response>();
     const sent: string[] = [];
-    t.mock.method(globalThis, "fetch", (url: string) => {
+    t.mock.method(globalThis, "fetch", async (url: string) => {
       sent.push(url);
 
-      return answered(url, {
-        "/schema/change": () => changed.promise,
-        "/schema/preview": () =>
-          Promise.resolve(
+      return await answered(url, {
+        "/schema/change": async () => await changed.promise,
+        "/schema/preview": async () =>
+          await Promise.resolve(
             Response.json({
               json: { refusal: null, statements: ['ALTER TABLE "deals" ADD COLUMN "stage" text'] },
             }),
@@ -122,22 +127,26 @@ describe("the field sheets", () => {
         fields={[NAME]}
         object={DEALS}
         open
-        onOpenChange={(open) => openChanges.push(open)}
+        onOpenChange={(open) => {
+          openChanges.push(open);
+        }}
       />,
     );
     assert.equal(sheetTitle(), "New field");
 
     const label = document.body.querySelector('[role="dialog"] input');
     assert.ok(label instanceof HTMLInputElement);
-    await settled(() => typeInto(label, "Stage"));
-    await settledUntil(() => Boolean(document.body.textContent?.includes("Runs on the database")));
+    await settled(() => {
+      typeInto(label, "Stage");
+    });
+    await settledUntil(() => document.body.textContent.includes("Runs on the database"));
     await click(buttonNamed("Add column"));
     await settledUntil(() => sent.some((url) => url.endsWith("/schema/change")));
 
     await pressEscape();
     assert.deepEqual(openChanges, [], "Escape doesn't dismiss it while the column is added");
 
-    await settled(() =>
+    await settled(() => {
       changed.resolve(
         Response.json(
           {
@@ -149,11 +158,9 @@ describe("the field sheets", () => {
           },
           { status: 403 },
         ),
-      ),
-    );
-    await settledUntil(() =>
-      Boolean(document.body.textContent?.includes("The role may not alter deals.")),
-    );
+      );
+    });
+    await settledUntil(() => document.body.textContent.includes("The role may not alter deals."));
     assert.equal(sheetTitle(), "New field");
     assert.deepEqual(openChanges, []);
   });

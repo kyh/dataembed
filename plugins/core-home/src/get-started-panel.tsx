@@ -18,7 +18,7 @@ const StepCard = ({ step }: { step: Step }) => (
       <span className="flex size-8 items-center justify-center rounded-md bg-card text-muted-foreground">
         <Icon name={step.icon} className="size-4" />
       </span>
-      {step.done ? (
+      {step.done === true ? (
         <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
           <CheckIcon className="size-3.5" />
           Done

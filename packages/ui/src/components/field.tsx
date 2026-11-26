@@ -2,10 +2,11 @@
 
 import { Label } from "@repo/ui/components/label";
 import { Separator } from "@repo/ui/components/separator";
+import { hasContent } from "@repo/ui/lib/has-content";
 import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";
 import { cn } from "cn";
-import { useMemo } from "react";
+import { createElement, Fragment, useMemo } from "react";
 
 const FieldSet = ({ className, ...props }: React.ComponentProps<"fieldset">) => (
   <fieldset
@@ -130,7 +131,7 @@ const FieldSeparator = ({
 }) => (
   <div
     data-slot="field-separator"
-    data-content={!!children}
+    data-content={hasContent(children)}
     className={cn(
       "relative -my-2 h-5 text-sm group-data-[variant=outline]/field-group:-mb-2",
       className,
@@ -138,7 +139,7 @@ const FieldSeparator = ({
     {...props}
   >
     <Separator className="absolute inset-0 top-1/2" />
-    {children && (
+    {hasContent(children) && (
       <span
         className="relative mx-auto block w-fit bg-background px-2 text-muted-foreground"
         data-slot="field-separator-content"
@@ -158,11 +159,11 @@ const FieldError = ({
   errors?: ({ message?: string } | undefined)[];
 }) => {
   const content = useMemo(() => {
-    if (children) {
-      return children;
+    if (hasContent(children)) {
+      return createElement(Fragment, null, children);
     }
 
-    if (!errors?.length) {
+    if (errors === undefined || errors.length === 0) {
       return null;
     }
 
@@ -175,13 +176,16 @@ const FieldError = ({
     return (
       <ul className="ml-4 flex list-disc flex-col gap-1">
         {uniqueErrors.map(
-          (error) => error?.message && <li key={error.message}>{error.message}</li>,
+          (error) =>
+            error !== undefined &&
+            error.message !== undefined &&
+            error.message !== "" && <li key={error.message}>{error.message}</li>,
         )}
       </ul>
     );
   }, [children, errors]);
 
-  if (!content) {
+  if (!hasContent(content)) {
     return null;
   }
 

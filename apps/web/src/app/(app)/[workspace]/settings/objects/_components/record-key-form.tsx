@@ -100,7 +100,9 @@ export const RecordKeyForm = ({ fields, object }: { fields: Field[]; object: Crm
                     <Checkbox
                       id={checkboxId}
                       checked={position !== -1}
-                      onCheckedChange={(checked) => toggle(columnName, checked)}
+                      onCheckedChange={(checked) => {
+                        toggle(columnName, checked);
+                      }}
                     />
                     <label htmlFor={checkboxId} className="flex min-w-0 items-center gap-2">
                       <span className="font-medium">{column.label}</span>

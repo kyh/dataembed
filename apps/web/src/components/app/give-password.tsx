@@ -55,7 +55,14 @@ export const GivePasswordButton = ({ dataSource }: { dataSource: string }) => {
 
   return (
     <>
-      <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
         <KeyRoundIcon />
         Enter the password
       </Button>
@@ -68,7 +75,9 @@ export const GivePasswordButton = ({ dataSource }: { dataSource: string }) => {
           form.reset();
           save.reset();
         }}
-        onSubmit={() => form.handleSubmit()}
+        onSubmit={async () => {
+          await form.handleSubmit();
+        }}
         title="Enter the database's password"
         description="It goes to the computer this database is on, and is kept there alone: in the Mac app's Keychain, or pnpm bridge's own file. dataembed's server stores none."
         submit={

@@ -4,11 +4,11 @@ import { listMembers, removeMember, setMemberRole } from "./members";
 const inWorkspace = os.members.use(requireWorkspace);
 
 export const memberRouter = {
-  list: inWorkspace.list.handler(({ context }) => listMembers(context.workspace)),
-  remove: inWorkspace.remove.handler(({ context, input }) =>
-    removeMember(context.workspace, input.email),
+  list: inWorkspace.list.handler(async ({ context }) => await listMembers(context.workspace)),
+  remove: inWorkspace.remove.handler(
+    async ({ context, input }) => await removeMember(context.workspace, input.email),
   ),
-  setRole: inWorkspace.setRole.handler(({ context, input }) =>
-    setMemberRole(context.workspace, input),
+  setRole: inWorkspace.setRole.handler(
+    async ({ context, input }) => await setMemberRole(context.workspace, input),
   ),
 };

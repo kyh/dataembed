@@ -25,7 +25,8 @@ import { deliverEmail, EMAIL_MODE, emailModeWarning } from "./send-email";
 import { assertSignUpAllowed } from "./sign-up-gate";
 
 // WARNING: only proxy OAuth callbacks on Vercel deployments that know their production URL; never fall back to a foreign domain.
-const oAuthProxyProductionUrl = process.env.VERCEL ? VERCEL_PRODUCTION_URL : null;
+const oAuthProxyProductionUrl =
+  process.env.VERCEL !== undefined && process.env.VERCEL !== "" ? VERCEL_PRODUCTION_URL : null;
 
 /** Off, the provider map stays undefined, so better-auth doesn't advertise GitHub at all. */
 export const githubSignInEnabled = Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
@@ -50,7 +51,11 @@ if (emailWarning) {
   console.warn(`[auth] ${emailWarning}`);
 }
 
-if (process.env.VERCEL && env.OPERATOR_EMAILS.size === 0) {
+if (
+  process.env.VERCEL !== undefined &&
+  process.env.VERCEL !== "" &&
+  env.OPERATOR_EMAILS.size === 0
+) {
   console.warn(
     "[auth] OPERATOR_EMAILS is unset: sign-up is invite-only and nobody can let people in from the waitlist, so only invitations get in",
   );
@@ -71,7 +76,8 @@ const sendVerificationLink = async (message: EmailMessage) => {
     }
 
     default: {
-      throw delivery satisfies never;
+      const exhaustive: never = delivery;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -147,9 +153,9 @@ export const createAuth = ({ verifyAddresses = EMAIL_MODE.kind === "resend" } = 
           },
         },
         update: {
-          before: (user) => {
+          before: async (user) => {
             if (user.name === undefined) {
-              return Promise.resolve();
+              return await Promise.resolve({ data: user });
             }
 
             const name = displayName(user.name, PERSON_NAME_MAX_LENGTH);
@@ -160,7 +166,7 @@ export const createAuth = ({ verifyAddresses = EMAIL_MODE.kind === "resend" } = 
               });
             }
 
-            return Promise.resolve({ data: { ...user, name } });
+            return await Promise.resolve({ data: { ...user, name } });
           },
         },
       },
@@ -209,7 +215,7 @@ export const createAuth = ({ verifyAddresses = EMAIL_MODE.kind === "resend" } = 
       : undefined,
     onAPIError: { errorURL: "/auth/register" },
     plugins: [
-      ...(oAuthProxyProductionUrl
+      ...(oAuthProxyProductionUrl !== null && oAuthProxyProductionUrl !== ""
         ? ([oAuthProxy({ currentURL: APP_URL, productionURL: oAuthProxyProductionUrl })] as const)
         : ([] as const)),
       workspacePlugin,

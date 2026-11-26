@@ -63,8 +63,13 @@ const RecordContent = ({ fields, object, recordId, slug, variant }: RecordConten
 
   const { confirmDelete, deleted, deleting, record, referenceLabels, save } = useRecordEditor({
     object,
-    onDeleted: () =>
-      variant === "page" ? router.replace(objectHref(workspace, object.slug)) : router.back(),
+    onDeleted: () => {
+      if (variant === "page") {
+        router.replace(objectHref(workspace, object.slug));
+      } else {
+        router.back();
+      }
+    },
     recordId,
   });
 

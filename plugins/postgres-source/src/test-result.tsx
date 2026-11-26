@@ -50,7 +50,11 @@ export const TestResultPanel = ({
           <p className="font-medium">{ERROR_TITLES[result.kind]}</p>
           <p className="text-xs text-muted-foreground">{result.message}</p>
         </div>
-        <AskCopilot onAsk={() => onAsk(result)} />
+        <AskCopilot
+          onAsk={() => {
+            onAsk(result);
+          }}
+        />
       </div>
     )}
   </output>

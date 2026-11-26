@@ -1,3 +1,4 @@
+import { runInOrder } from "@repo/contract/run-in-order";
 import { truncate } from "@repo/contract/text";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { sameJson } from "@repo/contract/value/value-text";
@@ -162,8 +163,8 @@ type WriteStep<T> =
   | { index: number; kind: "row" }
   | { kind: "batch"; members: readonly Indexed<T>[]; statement: PlannedQuery };
 
-const rowSteps = <T>(indexes: Iterable<number>) =>
-  Array.from(indexes, (index) => ({ index, kind: "row" }) satisfies WriteStep<T>);
+const rowSteps = (indexes: Iterable<number>) =>
+  Array.from(indexes, (index) => ({ index, kind: "row" }) satisfies WriteStep<never>);
 
 const columnsOf = (values: Readonly<Record<string, JsonValue>>) =>
   JSON.stringify(Object.keys(values).toSorted());
@@ -229,7 +230,7 @@ const writeStepsOf = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
     },
   );
 
-  const byRecord = rowSteps<RowUpdate>(
+  const byRecord = rowSteps(
     [...updates.keys()].toSorted((a, b) => {
       const left = updates[a]?.recordId ?? "";
       const right = updates[b]?.recordId ?? "";
@@ -244,7 +245,7 @@ const writeStepsOf = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
 
   const steps = {
     batched,
-    locked: rowSteps<RowUpdate>(updates.keys()),
+    locked: rowSteps(updates.keys()),
     unlocked: byRecord,
   } satisfies Record<WriteMode, readonly WriteStep<RowUpdate>[]>;
 
@@ -260,7 +261,7 @@ const writeSteps = async (
 ) => {
   const rows: SourceRow[] = [];
 
-  for (const step of steps) {
+  await runInOrder(steps, async (step) => {
     if (step.kind === "row") {
       const compiled = statements[step.index];
       const result = compiled ? await tx.query(compiled) : [];
@@ -275,13 +276,17 @@ const writeSteps = async (
       }
 
       rows[step.index] = readRow(compiled.plan, row);
-      continue;
+
+      return;
     }
 
     const { members, statement } = step;
 
-    const result = await steppingDown(stepDown, "locked", isBatchRefused, () =>
-      tx.query(statement),
+    const result = await steppingDown(
+      stepDown,
+      "locked",
+      isBatchRefused,
+      async () => await tx.query(statement),
     );
 
     const byRequested = new Map<string, SourceRow>();
@@ -307,7 +312,7 @@ const writeSteps = async (
 
       rows[index] = row;
     }
-  }
+  });
 
   return rows;
 };
@@ -370,7 +375,12 @@ const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
     const read =
       mode === "unlocked"
         ? await readBefore(tx, false)
-        : await steppingDown(stepDown, "unlocked", isLockUnsupported, () => readBefore(tx, true));
+        : await steppingDown(
+            stepDown,
+            "unlocked",
+            isLockUnsupported,
+            async () => await readBefore(tx, true),
+          );
 
     assertExpected(read.updates, read.before);
     const { statements, steps } = writeStepsOf(object, read.updates);
@@ -384,11 +394,6 @@ const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
 };
 
 type InsertRow = Readonly<Record<string, JsonValue>>;
-
-interface PlannedInsert {
-  id: string | null;
-  values: InsertRow;
-}
 
 const unmatchedBatch = (stepDown: StepDown) => {
   stepDown.next = "locked";
@@ -424,7 +429,7 @@ const planInsert = (object: ObjectBinding, rows: readonly InsertRow[]) => {
       ),
   );
 
-  const oneByOne = rowSteps<PlannedInsert>(rows.keys());
+  const oneByOne = rowSteps(rows.keys());
 
   const insertedRow = (plan: RowPlan, text: TextRow) => {
     const row = readRow(plan, text);
@@ -468,17 +473,23 @@ const planInsert = (object: ObjectBinding, rows: readonly InsertRow[]) => {
       await Promise.all(indexes.map(insertOne));
     };
 
-    for (const step of mode === "batched" ? batched : oneByOne) {
+    const steps: readonly (typeof batched)[number][] = mode === "batched" ? batched : oneByOne;
+
+    await runInOrder(steps, async (step) => {
       if (step.kind === "row") {
         queued.push(step.index);
-        continue;
+
+        return;
       }
 
       await insertQueued();
       const { members, statement } = step;
 
-      const result = await steppingDown(stepDown, "locked", isBatchRefused, () =>
-        tx.query(statement),
+      const result = await steppingDown(
+        stepDown,
+        "locked",
+        isBatchRefused,
+        async () => await tx.query(statement),
       );
 
       const waiting = new Map(members.map(({ index, item }) => [item.id, index]));
@@ -498,7 +509,7 @@ const planInsert = (object: ObjectBinding, rows: readonly InsertRow[]) => {
       if (waiting.size > 0) {
         throw unmatchedBatch(stepDown);
       }
-    }
+    });
 
     await insertQueued();
 
@@ -516,7 +527,7 @@ export const createPostgresWriter = (operations: Operations) => {
       const stepDown: StepDown = { next: null };
 
       try {
-        return await run((tx) => work(tx, mode, stepDown));
+        return await run(async (tx) => await work(tx, mode, stepDown));
       } catch (error) {
         const { next } = stepDown;
 
@@ -556,8 +567,11 @@ export const createPostgresWriter = (operations: Operations) => {
 
       try {
         return await run(async (tx) => {
-          const rows = await steppingDown(stepDown, "unlocked", isLockUnsupported, () =>
-            tx.query(lockRows),
+          const rows = await steppingDown(
+            stepDown,
+            "unlocked",
+            isLockUnsupported,
+            async () => await tx.query(lockRows),
           );
 
           const locked = keysOf(lockRows.plan, rows);

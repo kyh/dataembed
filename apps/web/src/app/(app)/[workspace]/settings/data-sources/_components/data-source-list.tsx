@@ -78,12 +78,17 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
       title="Data sources"
       description="Where your records live: connect your own database to work on its tables in place — rows are read live, never copied."
       actions={
-        offersSample || connectsMore || !empty ? (
+        offersSample || connectsMore === true || !empty ? (
           <>
             {empty ? null : <CopyTablesButton from={null} openAtFirst={copyAsked} />}
             {offersSample ? <UseSampleButton size="sm" /> : null}
-            {connectsMore ? (
-              <Button size="sm" onClick={() => setConnecting(true)}>
+            {connectsMore === true ? (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setConnecting(true);
+                }}
+              >
                 <PlusIcon />
                 Connect {form.title}
               </Button>
@@ -125,7 +130,9 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
           ))}
         </ul>
       )}
-      {connectsMore ? <ConnectSourceDialog open={connecting} onOpenChange={setConnecting} /> : null}
+      {connectsMore === true ? (
+        <ConnectSourceDialog open={connecting} onOpenChange={setConnecting} />
+      ) : null}
       {mayConnect && form ? <PastedConnectionDialog /> : null}
       {maySeeBridges ? <BridgeList origin={origin} /> : null}
     </SettingsPage>

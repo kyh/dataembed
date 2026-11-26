@@ -56,12 +56,12 @@ describe("CreateApiKeyDialog", () => {
   test("it can't be dismissed while the key is being made, then shows its token", async (t) => {
     const created = Promise.withResolvers<Response>();
     const sent: string[] = [];
-    t.mock.method(globalThis, "fetch", (url: string) => {
+    t.mock.method(globalThis, "fetch", async (url: string) => {
       sent.push(url);
 
       return url.endsWith("/apiKeys/create")
-        ? created.promise
-        : Promise.resolve(Response.json({ json: SUMMARY }));
+        ? await created.promise
+        : await Promise.resolve(Response.json({ json: SUMMARY }));
     });
     const openChanges: boolean[] = [];
 
@@ -77,7 +77,9 @@ describe("CreateApiKeyDialog", () => {
               <CreateApiKeyDialog
                 open
                 origin="https://example.com"
-                onOpenChange={(next) => openChanges.push(next)}
+                onOpenChange={(next) => {
+                  openChanges.push(next);
+                }}
               />
             </Suspense>
           </PluginHostContext>
@@ -97,7 +99,9 @@ describe("CreateApiKeyDialog", () => {
 
     const name = document.body.querySelector('[role="dialog"] input');
     assert.ok(name instanceof HTMLInputElement);
-    await settled(() => typeInto(name, "Script"));
+    await settled(() => {
+      typeInto(name, "Script");
+    });
     await click(buttonNamed("Create key"));
     await settledUntil(() => sent.some((url) => url.endsWith("/apiKeys/create")));
 
@@ -112,7 +116,9 @@ describe("CreateApiKeyDialog", () => {
       "the scope is locked while the key is being made",
     );
 
-    await settled(() => created.resolve(Response.json({ json: CREATED })));
+    await settled(() => {
+      created.resolve(Response.json({ json: CREATED }));
+    });
     await settledUntil(() => dialogTitle() === "“Script” is ready");
     assert.ok(document.body.textContent?.includes(TOKEN));
 

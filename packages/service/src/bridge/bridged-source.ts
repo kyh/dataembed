@@ -15,8 +15,6 @@ import { openBridgeSession, serverErrorOf } from "./bridge-session";
 import type { BridgedBegin } from "./bridged-transaction";
 import { bridgedConsole, bridgedDriver } from "./bridged-transaction";
 
-const ignore = () => null;
-
 type BridgedSettings = Pick<PostgresConnection, "ca" | "database" | "sslMode" | "username">;
 
 const loginKeyOf = (route: BridgeRoute, settings: BridgedSettings) =>
@@ -73,15 +71,17 @@ export const createBridgedSource = (
   const driver = bridgedDriver(route, begin);
 
   const operations = operationsOf(
-    { driver: () => Promise.resolve(driver), forget: ignore },
+    { driver: () => driver },
     { accessMode, statementTimeoutMs: STATEMENT_TIMEOUT_MS },
   );
 
   return {
-    applySchema: (statements) => runSchemaStatements(operations, statements),
+    applySchema: async (statements) => {
+      await runSchemaStatements(operations, statements);
+    },
     begin,
     kind: "bridged",
-    read: (work) => operations.read(work),
+    read: async (work) => await operations.read(work),
     reader: createPostgresReader(operations),
     route,
     runCopy: async (job) => {
@@ -101,9 +101,9 @@ export const createBridgedSource = (
         await session.close();
       }
     },
-    sql: (text, options) => runReadOnlySql(sqlConsole, text, options),
-    sqlPlan: (text, options) => explainSql(sqlConsole, text, options),
-    sqlScript: (script, options) => runSqlScript(sqlConsole, script, options),
+    sql: async (text, options) => await runReadOnlySql(sqlConsole, text, options),
+    sqlPlan: async (text, options) => await explainSql(sqlConsole, text, options),
+    sqlScript: async (script, options) => await runSqlScript(sqlConsole, script, options),
     writer: createPostgresWriter(operations),
   } satisfies SourceHandle;
 };

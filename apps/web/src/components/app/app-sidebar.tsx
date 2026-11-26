@@ -213,7 +213,9 @@ const ShellNavigationBody = ({ user, variant }: ShellNavigationProps) => {
           key={section.id}
           section={section}
           open={section.id === open?.id && (variant === "sheet" || !collapsed)}
-          onSelect={() => select(section.id)}
+          onSelect={() => {
+            select(section.id);
+          }}
         />
       ))}
     </RailContext>

@@ -8,8 +8,8 @@ import type { Transaction, TransactionDriver, TransactionOptions } from "./trans
 import { runTransaction } from "./transaction";
 
 export interface SourceTarget {
-  driver: () => Promise<TransactionDriver>;
-  forget: () => void;
+  driver: () => Promise<TransactionDriver> | TransactionDriver;
+  forget?: () => void;
 }
 
 export interface OperationOptions {
@@ -35,7 +35,7 @@ export const operationsOf = (target: SourceTarget, options: OperationOptions) =>
       return await runTransaction(await target.driver(), transactionOptions, work);
     } catch (error) {
       if (connectionKindOf(error) !== null) {
-        target.forget();
+        target.forget?.();
       }
 
       throw error;
@@ -44,8 +44,8 @@ export const operationsOf = (target: SourceTarget, options: OperationOptions) =>
 
   return {
     options,
-    read: (work, statementTimeoutMs = options.statementTimeoutMs) =>
-      run(work, { accessMode: "read_only", statementTimeoutMs }),
+    read: async (work, statementTimeoutMs = options.statementTimeoutMs) =>
+      await run(work, { accessMode: "read_only", statementTimeoutMs }),
     run,
     target,
   } satisfies Operations;

@@ -25,7 +25,7 @@ import {
   Field as FormField,
 } from "@repo/ui/components/field";
 import { useAppForm } from "@repo/ui/lib/form";
-import { useStore } from "@tanstack/react-form";
+import { useSelector } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
@@ -91,9 +91,11 @@ const ColumnPicker = ({
             <Checkbox
               id={`${id}-${column}`}
               checked={value.includes(column)}
-              onCheckedChange={(checked) =>
-                onChange(checked ? [...value, column] : value.filter((chosen) => chosen !== column))
-              }
+              onCheckedChange={(checked) => {
+                onChange(
+                  checked ? [...value, column] : value.filter((chosen) => chosen !== column),
+                );
+              }}
             />
             <FieldLabel htmlFor={`${id}-${column}`} className="font-mono text-xs font-normal">
               {column}
@@ -135,7 +137,7 @@ const AddIndexDialog = ({
 
   const form = useAppForm({ defaultValues: NO_INDEX });
 
-  const draft = useStore(form.store, (state) => state.values);
+  const draft = useSelector(form.store, (state) => state.values);
   const name = optionalName(draft.name);
   const where = draft.where.trim();
 
@@ -299,7 +301,7 @@ const AddConstraintDialog = ({
 
   const form = useAppForm({ defaultValues: NO_CONSTRAINT });
 
-  const draft = useStore(form.store, (state) => state.values);
+  const draft = useSelector(form.store, (state) => state.values);
 
   const targets = (objects.data?.objects ?? []).filter(
     (candidate) =>
@@ -405,7 +407,7 @@ const RenameColumnDialog = ({
   onOpenChange,
 }: DialogProps & { column: string }) => {
   const form = useAppForm({ defaultValues: { to: column } });
-  const to = useStore(form.store, (state) => renamed(columnNameSchema, state.values.to, column));
+  const to = useSelector(form.store, (state) => renamed(columnNameSchema, state.values.to, column));
 
   return (
     <SchemaAlterDialog
@@ -446,7 +448,7 @@ const RetypeColumnDialog = ({
   const defaults: RetypeDraft = { array: retyped.isArray, type: null };
   const form = useAppForm({ defaultValues: defaults });
 
-  const draft = useStore(form.store, (state) => state.values);
+  const draft = useSelector(form.store, (state) => state.values);
   const column = retyped.sourceColumn;
 
   return (
@@ -484,7 +486,7 @@ const RetypeColumnDialog = ({
 const RenameTableDialog = ({ object, onDone, onOpenChange }: DialogProps) => {
   const form = useAppForm({ defaultValues: { to: object.sourceTable } });
 
-  const to = useStore(form.store, (state) =>
+  const to = useSelector(form.store, (state) =>
     renamed(sqlNameSchema, state.values.to, object.sourceTable),
   );
 
@@ -526,7 +528,12 @@ export const AddIndexButton = (props: Opened<Parameters<typeof AddIndexDialog>[0
 
   return (
     <>
-      <TriggerButton label="Add index" onClick={() => setOpen(true)} />
+      <TriggerButton
+        label="Add index"
+        onClick={() => {
+          setOpen(true);
+        }}
+      />
       {open ? <AddIndexDialog {...props} onOpenChange={setOpen} /> : null}
     </>
   );
@@ -537,7 +544,12 @@ export const AddConstraintButton = (props: Opened<Parameters<typeof AddConstrain
 
   return (
     <>
-      <TriggerButton label="Add constraint" onClick={() => setOpen(true)} />
+      <TriggerButton
+        label="Add constraint"
+        onClick={() => {
+          setOpen(true);
+        }}
+      />
       {open ? <AddConstraintDialog {...props} onOpenChange={setOpen} /> : null}
     </>
   );
@@ -548,7 +560,12 @@ export const RenameColumnButton = (props: Opened<Parameters<typeof RenameColumnD
 
   return (
     <>
-      <TriggerButton label="Rename column" onClick={() => setOpen(true)} />
+      <TriggerButton
+        label="Rename column"
+        onClick={() => {
+          setOpen(true);
+        }}
+      />
       {open ? <RenameColumnDialog {...props} onOpenChange={setOpen} /> : null}
     </>
   );
@@ -559,7 +576,12 @@ export const RetypeColumnButton = (props: Opened<Parameters<typeof RetypeColumnD
 
   return (
     <>
-      <TriggerButton label="Change type" onClick={() => setOpen(true)} />
+      <TriggerButton
+        label="Change type"
+        onClick={() => {
+          setOpen(true);
+        }}
+      />
       {open ? <RetypeColumnDialog {...props} onOpenChange={setOpen} /> : null}
     </>
   );
@@ -570,7 +592,12 @@ export const RenameTableButton = (props: Opened<Parameters<typeof RenameTableDia
 
   return (
     <>
-      <TriggerButton label="Rename table" onClick={() => setOpen(true)} />
+      <TriggerButton
+        label="Rename table"
+        onClick={() => {
+          setOpen(true);
+        }}
+      />
       {open ? <RenameTableDialog {...props} onOpenChange={setOpen} /> : null}
     </>
   );

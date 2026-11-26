@@ -1,11 +1,14 @@
 "use client";
 
+import { hasContent } from "@repo/ui/lib/has-content";
 import { cn } from "cn";
 import { createContext, useContext, useId } from "react";
 import * as RechartsPrimitive from "recharts";
 import { z } from "zod";
 
 const INITIAL_DIMENSION = { height: 200, width: 320 } as const;
+
+const filledSchema = z.object({ fill: z.string() });
 
 const tooltipNumber = z.number();
 
@@ -71,13 +74,13 @@ const ChartTooltipContent = ({
 }) => {
   const config = useChart();
 
-  if (!active || !payload?.length) {
+  if (active !== true || payload === undefined || payload.length === 0) {
     return null;
   }
 
   return (
     <div className="grid min-w-32 items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
-      {hideLabel || !label ? null : <div className="font-medium">{label}</div>}
+      {hideLabel || !hasContent(label) ? null : <div className="font-medium">{label}</div>}
       <div className="grid gap-1.5">
         {payload
           .filter((item) => item.type !== "none")
@@ -88,7 +91,9 @@ const ChartTooltipContent = ({
               <div key={index} className="flex w-full flex-wrap items-center gap-2">
                 <div
                   className="size-2.5 shrink-0 rounded-[2px]"
-                  style={{ backgroundColor: item.payload?.fill ?? item.color }}
+                  style={{
+                    backgroundColor: filledSchema.safeParse(item.payload).data?.fill ?? item.color,
+                  }}
                 />
                 <div className="flex flex-1 items-center justify-between gap-4 leading-none">
                   <span className="text-muted-foreground">
@@ -112,25 +117,19 @@ const ChartLegend = RechartsPrimitive.Legend;
 
 const ChartLegendContent = ({
   payload,
-  verticalAlign = "bottom",
-}: Pick<RechartsPrimitive.DefaultLegendContentProps, "payload" | "verticalAlign">) => {
+}: Pick<RechartsPrimitive.DefaultLegendContentProps, "payload">) => {
   const config = useChart();
 
-  if (!payload?.length) {
+  if (payload === undefined || payload.length === 0) {
     return null;
   }
 
   return (
-    <div
-      className={cn(
-        "flex items-center justify-center gap-4",
-        verticalAlign === "top" ? "pb-3" : "pt-3",
-      )}
-    >
+    <div className="flex items-center justify-center gap-4 pt-3">
       {payload
         .filter((item) => item.type !== "none")
         .map((item) => {
-          const key = `${item.dataKey ?? "value"}`;
+          const key = String(item.dataKey ?? "value");
 
           return (
             <div key={item.value ?? key} className="flex items-center gap-1.5">

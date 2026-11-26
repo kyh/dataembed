@@ -19,16 +19,16 @@ export const workspaceRouter = {
 
     return await createOwnWorkspace(context.session.user, input.name);
   }),
-  delete: inWorkspace.delete.handler(({ context, input }) =>
-    deleteWorkspace(context.workspace, input.confirmName),
+  delete: inWorkspace.delete.handler(
+    async ({ context, input }) => await deleteWorkspace(context.workspace, input.confirmName),
   ),
-  describe: inWorkspace.describe.handler(({ context, input }) =>
-    describeWorkspace(context.workspace, input),
+  describe: inWorkspace.describe.handler(
+    async ({ context, input }) => await describeWorkspace(context.workspace, input),
   ),
-  get: inWorkspace.get.handler(({ context }) => getWorkspaceSummary(context.workspace)),
-  leave: inWorkspace.leave.handler(({ context }) => leaveWorkspace(context.workspace)),
-  list: signedIn.list.handler(({ context }) => listWorkspaces(context.session.user.id)),
-  setName: inWorkspace.setName.handler(({ context, input }) =>
-    setWorkspaceName(context.workspace, input.name),
+  get: inWorkspace.get.handler(async ({ context }) => await getWorkspaceSummary(context.workspace)),
+  leave: inWorkspace.leave.handler(async ({ context }) => await leaveWorkspace(context.workspace)),
+  list: signedIn.list.handler(async ({ context }) => await listWorkspaces(context.session.user.id)),
+  setName: inWorkspace.setName.handler(
+    async ({ context, input }) => await setWorkspaceName(context.workspace, input.name),
   ),
 };

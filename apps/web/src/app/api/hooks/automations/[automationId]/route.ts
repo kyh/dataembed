@@ -6,7 +6,7 @@ export const POST = async (
 ) => {
   const { automationId } = await params;
 
-  return serveAutomationHook(request, automationId);
+  return await serveAutomationHook(request, automationId);
 };
 
 /** A call may start the automation's run before it answers. */

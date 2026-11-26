@@ -181,7 +181,11 @@ describe("legal pages", () => {
     for (const page of legalPages) {
       for (const match of page.content.matchAll(LINK)) {
         const [path, anchor] = (match.groups?.href ?? "").split("#");
-        const target = path ? pages.find((candidate) => candidate.path === path) : page;
+
+        const target =
+          path !== undefined && path !== ""
+            ? pages.find((candidate) => candidate.path === path)
+            : page;
 
         if (anchor !== undefined && target !== undefined) {
           assert.ok(target.anchors.includes(`#${anchor}`), `${page.path} links ${match[0]}`);
@@ -276,7 +280,7 @@ describe("terms of use", () => {
     for (const block of paragraphs(terms.content)) {
       const heading = /^## (?<text>.+)$/u.exec(block)?.groups?.text;
 
-      if (heading) {
+      if (heading !== undefined && heading !== "") {
         section += 1;
         subsection = 0;
         assert.ok(heading.startsWith(`${section}. `), heading);

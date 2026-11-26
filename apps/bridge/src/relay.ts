@@ -3,6 +3,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { Frame } from "@repo/contract/bridge/bridge-frames";
 import { MAX_BODY_BYTES } from "@repo/contract/bridge/bridge-frames";
 import type { CopyJob, CopyReport, RemoteLogin } from "@repo/contract/bridge/bridge-protocol";
+import { pollWhile } from "@repo/contract/poll-while";
+import { runInOrder } from "@repo/contract/run-in-order";
 
 import { BridgeRefusedError, poll, post, report, stop } from "./client";
 import type { Pairing } from "./config";
@@ -38,10 +40,16 @@ export interface Transport {
 
 const httpsTransport = (pairing: Pairing) =>
   ({
-    poll: (signal, receive, reached) => poll(pairing, signal, receive, reached),
-    post: (frames) => post(pairing, frames),
-    report: (sent, signal) => report(pairing, sent, signal),
-    stop: () => stop(pairing),
+    poll: async (signal, receive, reached) => {
+      await poll(pairing, signal, receive, reached);
+    },
+    post: async (frames) => {
+      await post(pairing, frames);
+    },
+    report: async (sent, signal) => await report(pairing, sent, signal),
+    stop: async () => {
+      await stop(pairing);
+    },
   }) satisfies Transport;
 
 const inBodies = (frames: readonly Frame[]) => {
@@ -101,21 +109,30 @@ export const runRelay = async (
 
     const owned = { controller, running: started.running };
     copies.add(owned);
-    void started.running.finally(() => copies.delete(owned));
+    void started.running.finally(() => {
+      copies.delete(owned);
+    });
 
     return await started.accepted;
   };
 
   const stopCopies = async () => {
-    while (copies.size > 0) {
-      const running = [...copies];
-
-      for (const owned of running) {
-        owned.controller.abort();
-      }
-
-      await Promise.all(running.map((owned) => owned.running));
+    if (copies.size === 0) {
+      return;
     }
+
+    const running = [...copies];
+
+    for (const owned of running) {
+      owned.controller.abort();
+    }
+
+    await Promise.all(
+      running.map(async (owned) => {
+        await owned.running;
+      }),
+    );
+    await stopCopies();
   };
 
   const sessions = createSessions({
@@ -123,9 +140,9 @@ export const runRelay = async (
     log,
     passwords,
     post: async (frames) => {
-      for (const body of inBodies(frames)) {
+      await runInOrder(inBodies(frames), async (body) => {
         await transport.post(body);
-      }
+      });
     },
   });
 
@@ -164,11 +181,24 @@ export const runRelay = async (
     showIfMoved();
   }, SWEEP_MS);
 
-  try {
-    while (!signal.aborted) {
+  const failures = pollWhile(
+    () => !signal.aborted,
+    async () => {
       try {
         await transport.poll(signal, onFrames, onReached);
+
+        return null;
       } catch (error) {
+        return { error };
+      }
+    },
+  );
+
+  try {
+    for await (const failure of failures) {
+      if (failure !== null) {
+        const { error } = failure;
+
         if (signal.aborted) {
           break;
         }

@@ -20,7 +20,7 @@ export const pluginStatusOf = (
   const byDefault = manifest.tier === "core" || enabled === null;
 
   return (
-    manifest.requiresAi && aiUnavailable !== null
+    manifest.requiresAi === true && aiUnavailable !== null
       ? { byDefault, reason: aiUnavailable, state: "needs_configuration" }
       : { byDefault, state: "enabled" }
   ) satisfies PluginStatus;

@@ -38,7 +38,7 @@ export const SelectCell = <TData extends RowData>(props: DataGridCellProps<TData
   const onFinalFocus = React.useCallback(() => {
     const wrapper = wrapperRef.current;
 
-    if (wrapper?.closest('[role="grid"]')?.contains(document.activeElement)) {
+    if (wrapper?.closest('[role="grid"]')?.contains(document.activeElement) === true) {
       return false;
     }
 

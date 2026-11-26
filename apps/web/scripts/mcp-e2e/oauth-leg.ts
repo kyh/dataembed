@@ -117,9 +117,9 @@ const authorizeInBrowser = async (
 
   try {
     const page = await context.newPage();
-    await page.route(`${REDIRECT_URI}**`, (route) =>
-      route.fulfill({ body: "Connected", contentType: "text/plain" }),
-    );
+    await page.route(`${REDIRECT_URI}**`, async (route) => {
+      await route.fulfill({ body: "Connected", contentType: "text/plain" });
+    });
     await page.goto(url.toString());
     await page.waitForURL(/\/oauth\/workspace/u);
     await page.getByRole("radio", { exact: true, name: `${workspaceName} Owner` }).check();
@@ -130,9 +130,13 @@ const authorizeInBrowser = async (
     const radioOf = (scope: Scope) =>
       page.getByRole("radio", { exact: true, name: `${scopeInfo(scope).label} ${scope}` });
 
-    for (const scope of SCOPES) {
+    const checked = await Promise.all(
+      SCOPES.map(async (scope) => ({ isChecked: await radioOf(scope).isChecked(), scope })),
+    );
+
+    for (const { isChecked, scope } of checked) {
       assert.equal(
-        await radioOf(scope).isChecked(),
+        isChecked,
         scope === "write",
         `${scope} ${scope === "write" ? "is" : "isn't"} picked to start on the consent page`,
       );
@@ -149,7 +153,7 @@ const authorizeInBrowser = async (
 
     const { searchParams } = new URL(callback.url());
     const code = searchParams.get("code");
-    assert.ok(code, "the callback carries a code");
+    assert.ok(code !== null && code !== "", "the callback carries a code");
 
     return { code, iss: searchParams.get("iss") ?? undefined };
   } finally {
@@ -186,7 +190,7 @@ const signIn = async (
 
   assert.equal(result, "AUTHORIZED");
 
-  return connectAgent(origin, "OAuth app", { provider }, era);
+  return await connectAgent(origin, "OAuth app", { provider }, era);
 };
 
 const toolSet = (scope: Scope) =>
@@ -270,8 +274,8 @@ export const runOAuthLeg = async ({
 
   const client = memoryOAuthClient();
 
-  const sign = (pick: Scope) => (url: URL) =>
-    authorizeInBrowser(browser, owner, url, { pick, workspaceName: workspace.name });
+  const sign = (pick: Scope) => async (url: URL) =>
+    await authorizeInBrowser(browser, owner, url, { pick, workspaceName: workspace.name });
 
   console.log("  sign in as a 2025-era client, allowing write: a Bearer token");
   let app = await signIn(origin, client, sign("write"), "legacy");

@@ -7,11 +7,13 @@ import { runTransaction } from "./transaction";
 
 const withCode = (code: string, message: string) => Object.assign(new Error(message), { code });
 
-const refusingBegin = (cause: Error) => ({ begin: () => Promise.reject(cause) });
+const refusingBegin = (cause: Error) => ({ begin: async () => await Promise.reject(cause) });
 
-const attempt = (accessMode: AccessMode, cause: Error) =>
-  runTransaction(refusingBegin(cause), { accessMode, statementTimeoutMs: 5000 }, () =>
-    Promise.resolve(null),
+const attempt = async (accessMode: AccessMode, cause: Error) =>
+  await runTransaction(
+    refusingBegin(cause),
+    { accessMode, statementTimeoutMs: 5000 },
+    async () => await Promise.resolve(null),
   );
 
 describe("runTransaction", () => {

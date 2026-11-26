@@ -67,7 +67,7 @@ export default defineConfig({
   extends: [core, react, antiSlop, landmines],
   ignorePatterns: [...(core.ignorePatterns ?? []), ".claude", ".codex"],
   jsPlugins: [...landmines.jsPlugins, "./packages/lint/src/index.ts"],
-  options: { denyWarnings: true, reportUnusedDisableDirectives: "error" },
+  options: { denyWarnings: true, reportUnusedDisableDirectives: "error", typeAware: true },
   overrides: [
     pluginApiBoundary,
     eveToolSlots,
@@ -76,7 +76,6 @@ export default defineConfig({
   rules: {
     "dataembed/no-unexplained-effect": "error",
     "dataembed/require-suppression-reason": "error",
-    "anti-slop/require-safety-comment-for-type-assertion": "off",
     "landmines-testing/no-fixed-sleep": [
       "error",
       {
@@ -97,8 +96,19 @@ export default defineConfig({
         },
       },
     ],
-    "no-await-in-loop": "off",
+    "typescript/no-floating-promises": [
+      "error",
+      {
+        allowForKnownSafeCalls: [
+          { from: "package", name: ["describe", "it", "suite", "test"], package: "node:test" },
+        ],
+      },
+    ],
     "sort-imports": ["error", { ignoreCase: true, ignoreDeclarationSort: true }],
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      { considerDefaultExhaustiveForUnions: true },
+    ],
     "typescript/consistent-type-assertions": ["error", { assertionStyle: "never" }],
   },
 });

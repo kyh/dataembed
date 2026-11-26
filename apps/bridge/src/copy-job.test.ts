@@ -36,7 +36,9 @@ const LOGIN = {
 } satisfies BridgedLogin;
 
 const vaultOf = (lookup: () => Promise<string | null>) => ({
-  keep: () => Promise.resolve(),
+  keep: async () => {
+    await Promise.resolve();
+  },
   lookup,
 });
 
@@ -64,8 +66,8 @@ describe("a copy stopped before it runs", () => {
     const started = startCopy(
       {
         allowPrivateRemote: false,
-        log: () => null,
-        passwords: vaultOf(() => Promise.resolve(null)),
+        log: () => {},
+        passwords: vaultOf(async () => await Promise.resolve(null)),
         report: async (report, signal) => {
           reports.push(report);
 
@@ -102,16 +104,16 @@ describe("a copy stopped before it runs", () => {
     const started = startCopy(
       {
         allowPrivateRemote: false,
-        log: () => null,
-        passwords: vaultOf(() => {
+        log: () => {},
+        passwords: vaultOf(async () => {
           passwordsAsked += 1;
 
-          return Promise.resolve(null);
+          return await Promise.resolve(null);
         }),
-        report: (report) => {
+        report: async (report) => {
           reports.push(report);
 
-          return Promise.resolve(null);
+          return await Promise.resolve(null);
         },
       },
       jobOf({ kind: "bridge", login: LOGIN }),
@@ -133,7 +135,7 @@ describe("a copy the bridge runs", { skip: databaseUrl === undefined }, () => {
   let admin: postgres.Sql;
 
   before(async () => {
-    admin = postgres(databaseUrl ?? "", { max: 1, onnotice: () => null });
+    admin = postgres(databaseUrl ?? "", { max: 1, onnotice: () => {} });
     await admin.unsafe(`CREATE SCHEMA "${schema}"`);
   });
 
@@ -167,16 +169,16 @@ describe("a copy the bridge runs", { skip: databaseUrl === undefined }, () => {
     const started = startCopy(
       {
         allowPrivateRemote: true,
-        log: () => null,
-        passwords: vaultOf(() => Promise.resolve(password)),
-        report: (report) => {
+        log: () => {},
+        passwords: vaultOf(async () => await Promise.resolve(password)),
+        report: async (report) => {
           reports.push(report);
 
           if (report.kind === "progress" && (report.rows[0] ?? 0) > 0) {
             reported.dispatchEvent(new Event("progress"));
           }
 
-          return Promise.resolve(null);
+          return await Promise.resolve(null);
         },
       },
       job,

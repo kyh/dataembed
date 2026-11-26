@@ -47,8 +47,12 @@ const TabName = ({
       className="h-7 w-32 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       maxLength={80}
       value={name}
-      onBlur={() => onDone(name)}
-      onChange={(event) => setName(event.target.value)}
+      onBlur={() => {
+        onDone(name);
+      }}
+      onChange={(event) => {
+        setName(event.target.value);
+      }}
       onKeyDown={onKeyDown}
     />
   );
@@ -108,7 +112,9 @@ export const SqlTabBar = ({
         <TabsTrigger
           value={each.id}
           className="h-full flex-none border-0 py-0"
-          onDoubleClick={() => setRenaming(each.id)}
+          onDoubleClick={() => {
+            setRenaming(each.id);
+          }}
         >
           <span className="max-w-40 truncate">{each.name}</span>
           {busy.has(each.id) ? (
@@ -119,7 +125,9 @@ export const SqlTabBar = ({
           type="button"
           aria-label={`Close ${each.name}`}
           className="me-1 flex size-5 items-center justify-center rounded opacity-60 outline-none hover:bg-muted hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
-          onClick={() => onClose(each)}
+          onClick={() => {
+            onClose(each);
+          }}
         >
           <XIcon className="size-3" />
         </button>
@@ -129,12 +137,19 @@ export const SqlTabBar = ({
 
   return (
     <div className="flex min-w-0 items-center gap-1 px-4 pt-2">
-      <Tabs value={state.active} onValueChange={(id: string) => dispatch({ id, kind: "select" })}>
+      <Tabs
+        value={state.active}
+        onValueChange={(id: string) => {
+          dispatch({ id, kind: "select" });
+        }}
+      >
         <Sortable
           orientation="horizontal"
           value={state.tabs.map((each) => each.id)}
           getItemValue={(id) => id}
-          onValueChange={(_order, { from, to }) => dispatch({ from, kind: "move", to })}
+          onValueChange={(_order, { from, to }) => {
+            dispatch({ from, kind: "move", to });
+          }}
         >
           <SortableContent
             render={

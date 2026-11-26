@@ -163,7 +163,7 @@ const checkStored = async (row: McpServerRow) => {
     return { message: "Its headers can't be opened: enter them again.", ok: false as const };
   }
 
-  return checkServer(row.url, headers);
+  return await checkServer(row.url, headers);
 };
 
 export const listMcpServers = async (workspace: WorkspaceContext) => {
@@ -173,20 +173,20 @@ export const listMcpServers = async (workspace: WorkspaceContext) => {
     .where(eq(mcpServers.workspaceId, workspace.workspaceId))
     .orderBy(asc(mcpServers.name));
 
-  return present(rows);
+  return await present(rows);
 };
 
 export const checkMcpServer = async (workspace: WorkspaceContext, ref: string) => {
   assertAdmin(workspace, MANAGE);
   const row = await requireServer(workspace, ref);
 
-  return checkStored(row);
+  return await checkStored(row);
 };
 
-const sealedHeaders = (row: McpServerRow, headers: Record<string, string>) =>
+const sealedHeaders = async (row: McpServerRow, headers: Record<string, string>) =>
   Object.keys(headers).length === 0
-    ? Promise.resolve(null)
-    : sealSecret(JSON.stringify(headers), mcpServerSecretAad(row));
+    ? await Promise.resolve(null)
+    : await sealSecret(JSON.stringify(headers), mcpServerSecretAad(row));
 
 export const createMcpServer = async (workspace: WorkspaceContext, input: CreateInput) => {
   assertAdmin(workspace, MANAGE);
@@ -310,12 +310,12 @@ export const deleteMcpServer = async (workspace: WorkspaceContext, ref: string) 
 };
 
 /** The servers a session may use: all that are on, or for an automation's run only those it names. */
-export const sessionServers = (workspaceId: string, only: readonly string[] | null) => {
+export const sessionServers = async (workspaceId: string, only: readonly string[] | null) => {
   if (only !== null && only.length === 0) {
-    return Promise.resolve([]);
+    return await Promise.resolve([]);
   }
 
-  return db
+  return await db
     .select()
     .from(mcpServers)
     .where(

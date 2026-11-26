@@ -20,10 +20,10 @@ interface ClientIpConfig {
 }
 
 export const clientIpConfig = ({ header, trustedProxies, vercel }: ClientIpSettings) => {
-  if (header || trustedProxies.length > 0) {
+  if ((header !== undefined && header !== "") || trustedProxies.length > 0) {
     const ipAddress: IpAddressOptions = {};
 
-    if (header) {
+    if (header !== undefined && header !== "") {
       ipAddress.ipAddressHeaders = [header];
     }
 

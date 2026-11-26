@@ -31,7 +31,9 @@ export const ObjectPage = ({ slug }: { slug: string }) => {
   const workspace = useWorkspaceSlug();
 
   const selectView = useCallback(
-    (viewId: string) => window.history.replaceState(null, "", viewHref(workspace, slug, viewId)),
+    (viewId: string) => {
+      window.history.replaceState(null, "", viewHref(workspace, slug, viewId));
+    },
     [slug, workspace],
   );
 

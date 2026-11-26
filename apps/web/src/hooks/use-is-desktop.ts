@@ -11,7 +11,9 @@ const subscribe = (onChange: () => void) => {
   const query = window.matchMedia(DESKTOP_QUERY);
   query.addEventListener("change", onChange);
 
-  return () => query.removeEventListener("change", onChange);
+  return () => {
+    query.removeEventListener("change", onChange);
+  };
 };
 
 /** The server renders as desktop; what a phone mustn't show, CSS hides below `md`. */

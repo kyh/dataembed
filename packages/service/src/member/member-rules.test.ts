@@ -118,10 +118,14 @@ describe("member rules", () => {
             const refusal = memberChangeRefusal(roster, change);
 
             if (refusal === null) {
-              assert.doesNotThrow(() => assertMemberChange(roster, change));
+              assert.doesNotThrow(() => {
+                assertMemberChange(roster, change);
+              });
             } else {
               assert.throws(
-                () => assertMemberChange(roster, change),
+                () => {
+                  assertMemberChange(roster, change);
+                },
                 hasCode(refusal.code, refusal.reason),
               );
             }

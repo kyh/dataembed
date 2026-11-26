@@ -319,13 +319,10 @@ export const actionProblem = (name: string, accessAt: PanelAccessAt) =>
 const isContextKey = (value: JsonValue | undefined): value is SpecContextKey =>
   SPEC_CONTEXT_KEYS.some((key) => key === value);
 
-const contextRefOf = (value: JsonValue) => {
-  if (!isJsonObject(value) || Object.keys(value).length !== 1 || !isContextKey(value.$context)) {
-    return;
-  }
-
-  return value.$context;
-};
+const contextRefOf = (value: JsonValue) =>
+  isJsonObject(value) && Object.keys(value).length === 1 && isContextKey(value.$context)
+    ? value.$context
+    : undefined;
 
 /** Null when a ref can't resolve: no record off a record page. */
 export const resolveInput = (input: JsonObject, context: SpecContext | null) => {
@@ -455,7 +452,8 @@ const dataRefsOf = (node: UiNode, path: string) => {
     }
 
     default: {
-      return node satisfies never;
+      const exhaustive: never = node;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

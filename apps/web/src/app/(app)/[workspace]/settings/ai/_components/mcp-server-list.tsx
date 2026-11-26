@@ -123,13 +123,16 @@ export const McpServerList = () => {
   const [checks, setChecks] = useState<ReadonlyMap<string, McpServerCheck>>(new Map());
   const { data } = useSuspenseQuery(orpc.mcpServers.list.queryOptions({ input: { workspace } }));
 
-  const noteCheck = (server: string, check: McpServerCheck) =>
+  const noteCheck = (server: string, check: McpServerCheck) => {
     setChecks((previous) => new Map(previous).set(server, check));
+  };
 
   const check = useMutation(
     orpc.mcpServers.check.mutationOptions({
       meta: { writesNothing: true },
-      onSuccess: ({ check: found }, { mcpServer }) => noteCheck(mcpServer, found),
+      onSuccess: ({ check: found }, { mcpServer }) => {
+        noteCheck(mcpServer, found);
+      },
     }),
   );
 
@@ -170,7 +173,13 @@ export const McpServerList = () => {
     <div className="flex flex-col gap-4">
       {mayManage ? (
         <div className="flex justify-end">
-          <Button type="button" size="sm" onClick={() => setAdding(true)}>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              setAdding(true);
+            }}
+          >
             <PlusIcon />
             Add MCP server
           </Button>
@@ -191,9 +200,15 @@ export const McpServerList = () => {
               mayManage={mayManage}
               server={server}
               toggling={pendingOn(update) === server.id}
-              onCheck={() => check.mutate({ mcpServer: server.id, workspace })}
-              onRemove={() => confirmRemove(server)}
-              onToggle={(enabled) => update.mutate({ enabled, mcpServer: server.id, workspace })}
+              onCheck={() => {
+                check.mutate({ mcpServer: server.id, workspace });
+              }}
+              onRemove={() => {
+                confirmRemove(server);
+              }}
+              onToggle={(enabled) => {
+                update.mutate({ enabled, mcpServer: server.id, workspace });
+              }}
             />
           ))}
         </SettingsTable>

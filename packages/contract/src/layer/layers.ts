@@ -45,15 +45,17 @@ const keptBy = (entries: LayerEntries, { reset = [], set = {} }: LayerChange) =>
  * inherits), and stale entries are pruned.
  */
 export const withMine = (layers: Layers, change: LayerChange) => {
-  const written = Object.entries(change.set ?? {}).flatMap(([path, value]) => {
-    const base = entryAt(layers.everyone, path)?.value;
+  const written = Object.entries(change.set ?? {}).flatMap<[string, LayerEntry]>(
+    ([path, value]) => {
+      const base = entryAt(layers.everyone, path)?.value;
 
-    if (sameJson(value, base)) {
-      return [];
-    }
+      if (sameJson(value, base)) {
+        return [];
+      }
 
-    return [[path, base === undefined ? { value } : { base, value }]];
-  });
+      return [[path, base === undefined ? { value } : { base, value }]];
+    },
+  );
 
   return Object.fromEntries([...keptBy(liveMine(layers), change), ...written]);
 };
@@ -61,7 +63,10 @@ export const withMine = (layers: Layers, change: LayerChange) => {
 export const withEveryone = (everyone: LayerEntries, change: LayerChange) =>
   Object.fromEntries([
     ...keptBy(everyone, change),
-    ...Object.entries(change.set ?? {}).map(([path, value]) => [path, { value }]),
+    ...Object.entries(change.set ?? {}).map<[string, LayerEntry]>(([path, value]) => [
+      path,
+      { value },
+    ]),
   ]);
 
 export const promote = (layers: Layers, paths?: readonly string[]) => {

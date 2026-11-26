@@ -92,7 +92,11 @@ const requesterNow = async (row: StoredApproval) => {
     }
 
     case "agent_session": {
-      return agentSessionPrincipal(requester.agentSessionId, row.workspaceId, requester.userId);
+      return await agentSessionPrincipal(
+        requester.agentSessionId,
+        row.workspaceId,
+        requester.userId,
+      );
     }
 
     case "connected_app": {
@@ -114,7 +118,8 @@ const requesterNow = async (row: StoredApproval) => {
     }
 
     default: {
-      throw requester satisfies never;
+      const exhaustive: never = requester;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -125,12 +130,12 @@ const whyGone = async (row: StoredApproval) => {
   return requester.ok ? null : requester.message;
 };
 
-const askersGone = (reader: WorkspaceContext, rows: readonly StoredApproval[], now: Date) => {
+const askersGone = async (reader: WorkspaceContext, rows: readonly StoredApproval[], now: Date) => {
   const reads = new Map<string, Promise<AskerGone>>();
   const approves = mayApprove(reader);
 
-  return Promise.all(
-    rows.map((row) => {
+  return await Promise.all(
+    rows.map(async (row) => {
       if (!approves || approvalStateAt(row, now).status !== "pending") {
         return null;
       }
@@ -146,7 +151,7 @@ const askersGone = (reader: WorkspaceContext, rows: readonly StoredApproval[], n
       const read = reads.get(asker) ?? whyGone(row);
       reads.set(asker, read);
 
-      return read;
+      return await read;
     }),
   );
 };
@@ -168,7 +173,7 @@ export const listApprovals = async (workspace: WorkspaceContext, status?: Approv
 
   return {
     approvals: await Promise.all(
-      rows.map((row, at) => toApproval(workspace, row, now, gone[at] ?? null)),
+      rows.map(async (row, at) => await toApproval(workspace, row, now, gone[at] ?? null)),
     ),
   };
 };

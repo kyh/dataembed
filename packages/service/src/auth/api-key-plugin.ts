@@ -69,7 +69,7 @@ export const apiKeyAuth = () => {
 };
 
 /** The plugin's body names the workspace `organizationId`, whatever column it maps to. */
-export const createWorkspaceApiKey = ({
+export const createWorkspaceApiKey = async ({
   expiresIn,
   name,
   userId,
@@ -80,6 +80,6 @@ export const createWorkspaceApiKey = ({
   userId: string;
   workspaceId: string;
 }) =>
-  apiKeyAuth().api.createApiKey({
+  await apiKeyAuth().api.createApiKey({
     body: { expiresIn, name, organizationId: workspaceId, userId },
   });

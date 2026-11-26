@@ -138,5 +138,5 @@ const MARKDOWN: Record<CatalogComponent, (data: PlaceholderData) => string> = {
 };
 
 /** A placeholder whose attributes don't parse stays as it is. */
-export const renderCatalogPlaceholders = (markdown: string) =>
-  renderPlaceholder(markdown, MARKDOWN);
+export const renderCatalogPlaceholders = async (markdown: string) =>
+  await renderPlaceholder(markdown, MARKDOWN);

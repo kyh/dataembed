@@ -15,7 +15,7 @@ export const MARKDOWN_CONTENT_TYPE = "text/markdown; charset=utf-8";
  * means "no constraint", so HTML (negotiator reads one with no media range as accepting nothing).
  */
 export const negotiateMediaType = (accept: string | null) => {
-  if (!accept?.includes("/")) {
+  if (accept?.includes("/") !== true) {
     return "text/html" satisfies ProducedMediaType | null;
   }
 

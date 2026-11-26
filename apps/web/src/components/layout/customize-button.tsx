@@ -39,7 +39,9 @@ export const CustomizeButton = ({ label = "Customize" }: { label?: string }) => 
       size="sm"
       className="hidden md:inline-flex"
       disabled={mode.kind !== "viewing" || mode.blocked !== null}
-      onClick={() => dispatch({ type: "start" })}
+      onClick={() => {
+        dispatch({ type: "start" });
+      }}
     >
       <SlidersHorizontalIcon />
       {label}

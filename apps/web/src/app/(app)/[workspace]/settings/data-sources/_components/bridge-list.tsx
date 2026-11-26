@@ -49,7 +49,7 @@ const useBridges = () => {
   return useQuery({
     ...orpc.bridges.list.queryOptions({ input: { workspace } }),
     refetchInterval: (query) =>
-      query.state.data?.bridges.some(({ status }) => status.state === "pairing")
+      query.state.data?.bridges.some(({ status }) => status.state === "pairing") === true
         ? WAITING_MS
         : WATCHING_MS,
   });
@@ -147,14 +147,18 @@ const ConfirmPairingDialog = ({
   const create = useMutation(
     orpc.bridges.create.mutationOptions({
       meta: { errorToast: false },
-      onSuccess: ({ bridge }) => paired(bridge.name),
+      onSuccess: ({ bridge }) => {
+        paired(bridge.name);
+      },
     }),
   );
 
   const pair = useMutation(
     orpc.bridges.pair.mutationOptions({
       meta: { errorToast: false },
-      onSuccess: ({ bridge }) => paired(bridge.name),
+      onSuccess: ({ bridge }) => {
+        paired(bridge.name);
+      },
     }),
   );
 
@@ -183,10 +187,18 @@ const ConfirmPairingDialog = ({
     <FormDialog
       className="sm:max-w-md"
       open
-      onOpenChange={(open) => (open ? null : onDone())}
+      onOpenChange={(open) => {
+        if (!open) {
+          onDone();
+        }
+      }}
       busy={busy}
-      onClose={() => form.reset()}
-      onSubmit={() => form.handleSubmit()}
+      onClose={() => {
+        form.reset();
+      }}
+      onSubmit={async () => {
+        await form.handleSubmit();
+      }}
       title="Pair this computer?"
       description="A computer ran pnpm bridge and asked to serve this workspace's databases. Pair it only if it's yours, and its terminal shows this code."
       submit={
@@ -245,7 +257,9 @@ const AskedPairing = ({ bridges }: { bridges: readonly Bridge[] }) => {
       bridges={bridges}
       computer={params.get("computer") ?? "This computer"}
       pairingKey={pairingKey}
-      onDone={() => router.replace(pathname)}
+      onDone={() => {
+        router.replace(pathname);
+      }}
     />
   );
 };
@@ -343,7 +357,9 @@ export const BridgeList = ({ origin }: { origin: string }) => {
           type="button"
           size="sm"
           variant="outline"
-          onClick={() => setAdding({ again: null })}
+          onClick={() => {
+            setAdding({ again: null });
+          }}
         >
           <PlusIcon />
           Add a computer
@@ -361,8 +377,12 @@ export const BridgeList = ({ origin }: { origin: string }) => {
             <BridgeRow
               key={bridge.id}
               bridge={bridge}
-              onPair={() => setAdding({ again: bridge })}
-              onRevoke={() => confirmRevoke(bridge)}
+              onPair={() => {
+                setAdding({ again: bridge });
+              }}
+              onRevoke={() => {
+                confirmRevoke(bridge);
+              }}
             />
           ))}
         </ul>
@@ -370,7 +390,11 @@ export const BridgeList = ({ origin }: { origin: string }) => {
       <AddComputerDialog
         again={adding?.again ?? null}
         origin={adding === null ? null : origin}
-        onOpenChange={(open) => (open ? null : setAdding(null))}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAdding(null);
+          }
+        }}
       />
       <Suspense fallback={null}>
         <AskedPairing bridges={list} />

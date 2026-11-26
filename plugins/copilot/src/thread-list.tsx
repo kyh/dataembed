@@ -74,7 +74,9 @@ export const ThreadList = ({ activeId, onDeleted, onOpen, threads: read }: Threa
           <button
             type="button"
             aria-current={thread.id === activeId ? "true" : undefined}
-            onClick={() => onOpen(thread)}
+            onClick={() => {
+              onOpen(thread);
+            }}
             className={cn(
               "flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
               thread.id === activeId && "bg-accent",
@@ -86,7 +88,9 @@ export const ThreadList = ({ activeId, onDeleted, onOpen, threads: read }: Threa
           <button
             type="button"
             aria-label={`Delete ${thread.title}`}
-            onClick={() => confirmDelete(thread)}
+            onClick={() => {
+              confirmDelete(thread);
+            }}
             className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             <Trash2Icon className="size-4" aria-hidden="true" />

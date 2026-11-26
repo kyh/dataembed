@@ -31,7 +31,7 @@ const pendingWith = (decide: Extract<Approval, { status: "pending" }>["decide"])
 
 const mutation = (options: MutationOptions = {}) => ({
   ...options,
-  mutationFn: () => Promise.resolve(null),
+  mutationFn: async () => await Promise.resolve(null),
 });
 
 const orpc = new Proxy(fakeHost().orpc, {

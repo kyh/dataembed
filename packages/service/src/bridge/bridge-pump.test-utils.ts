@@ -42,13 +42,13 @@ export const memoryVault = (kept: readonly (readonly [LoginKey, string])[] = [])
   const passwords = new Map(kept.map(([login, password]) => [keyOf(login), password]));
 
   return {
-    keep: (login: LoginKey, password: string) => {
+    keep: async (login: LoginKey, password: string) => {
       passwords.set(keyOf(login), password);
 
-      return Promise.resolve();
+      await Promise.resolve();
     },
     kept: () => [...passwords.values()],
-    lookup: (login: LoginKey) => Promise.resolve(passwords.get(keyOf(login)) ?? null),
+    lookup: async (login: LoginKey) => await Promise.resolve(passwords.get(keyOf(login)) ?? null),
   };
 };
 
@@ -90,9 +90,10 @@ export const startPump = (token: string, vault: ReturnType<typeof memoryVault>) 
 
           reached();
           const read = frameReader();
+          const chunks: AsyncIterable<Uint8Array> = response.body;
 
           try {
-            for await (const chunk of response.body) {
+            for await (const chunk of chunks) {
               receive(read(chunk));
             }
           } catch (error) {

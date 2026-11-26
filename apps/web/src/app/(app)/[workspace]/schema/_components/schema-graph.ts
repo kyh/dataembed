@@ -2,6 +2,7 @@ import { Graph, layout } from "@dagrejs/dagre";
 import type { Field } from "@repo/contract/field/field-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type { ObjectDiagram } from "@repo/contract/object/structure-schema";
+import { z } from "zod";
 
 export const TABLE_WIDTH = 248;
 export const HEADER_HEIGHT = 44;
@@ -35,6 +36,8 @@ export interface DiagramLink {
   /** The field it points at, or null for the table as a whole. */
   targetField: string | null;
 }
+
+const placedSchema = z.object({ x: z.number().optional(), y: z.number().optional() });
 
 const targetsOf = (diagram: ObjectDiagram) =>
   new Set(
@@ -136,7 +139,7 @@ export const layOut = (
 
   return new Map(
     tables.map((table) => {
-      const { x = 0, y = 0 } = graph.node(table.id);
+      const { x = 0, y = 0 } = placedSchema.parse(graph.node(table.id));
 
       return [table.id, { x: x - TABLE_WIDTH / 2, y: y - tableHeight(table) / 2 }];
     }),

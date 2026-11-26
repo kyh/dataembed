@@ -39,13 +39,9 @@ const MarkdownLink = ({ children, className, href }: MarkdownLinkProps) => {
 };
 
 const webUrl = (src: string | Blob | undefined) => {
-  if (src === undefined || src instanceof Blob || !URL.canParse(src)) {
-    return;
-  }
+  const url = src === undefined || src instanceof Blob || !URL.canParse(src) ? null : new URL(src);
 
-  const url = new URL(src);
-
-  return url.protocol === "https:" || url.protocol === "http:" ? url : undefined;
+  return url?.protocol === "https:" || url?.protocol === "http:" ? url : undefined;
 };
 
 interface MarkdownImageProps {
@@ -58,16 +54,16 @@ const MarkdownImage = ({ alt, src }: MarkdownImageProps) => {
   const url = webUrl(src);
 
   if (!url) {
-    return alt ? <span>{alt}</span> : null;
+    return alt !== undefined && alt !== "" ? <span>{alt}</span> : null;
   }
 
   if (insideLink) {
-    return <span>{alt || url.host}</span>;
+    return <span>{alt === undefined || alt === "" ? url.host : alt}</span>;
   }
 
   return (
     <a href={url.href} target="_blank" rel="noreferrer" className={LINK_CLASSES}>
-      {alt || url.host}
+      {alt === undefined || alt === "" ? url.host : alt}
     </a>
   );
 };

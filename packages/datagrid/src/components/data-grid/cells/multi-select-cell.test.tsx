@@ -58,7 +58,7 @@ const Cell = ({ onWrite }: { onWrite: (updates: CellUpdate[]) => void }) => {
   });
 
   return (
-    <Subscribe source={table.store} selector={(state) => state.editSession?.seed ?? null}>
+    <Subscribe source={table.atoms.editSession} selector={(session) => session?.seed ?? null}>
       {(seed) => {
         const cell = table.getCoreRowModel().rowsById.r1?.getAllCellsByColumnId().tags;
 
@@ -81,22 +81,32 @@ const Cell = ({ onWrite }: { onWrite: (updates: CellUpdate[]) => void }) => {
 const option = (label: string) =>
   [...document.querySelectorAll("[cmdk-item]")].find((item) => item.textContent === label);
 
-const press = (key: string, init: KeyboardEventInit = {}) =>
-  settled(() => {
+const press = async (key: string, init: KeyboardEventInit = {}) => {
+  await settled(() => {
     const target = document.activeElement ?? document.body;
     target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key, ...init }));
   });
+};
 
-const pressOutside = () =>
-  settled(() => {
+const pressOutside = async () => {
+  await settled(() => {
     for (const type of ["pointerdown", "mousedown", "click"]) {
       document.body.dispatchEvent(new MouseEvent(type, { bubbles: true }));
     }
   });
+};
 
 const openEditor = async (t: TestContext) => {
   const writes: CellUpdate[][] = [];
-  const page = await mount(<Cell onWrite={(updates) => writes.push(updates)} />);
+
+  const page = await mount(
+    <Cell
+      onWrite={(updates) => {
+        writes.push(updates);
+      }}
+    />,
+  );
+
   document.body.append(page.container);
   t.after(async () => {
     await page.unmount();

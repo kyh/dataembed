@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { members } from "@repo/db/drizzle-schema-auth";
@@ -107,13 +108,17 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
 
     const workspace = alice.slug;
 
-    for (const attempt of [
-      () => tab.records.create({ object: "companies", records: [{ values: {} }], workspace }),
-      () => tab.records.list({ object: "companies", workspace }),
-      () => tab.workspaces.get({ workspace }),
-    ]) {
-      await assert.rejects(attempt(), { code: "FORBIDDEN", message: NOT_A_MEMBER_MESSAGE });
-    }
+    await runInOrder(
+      [
+        async () =>
+          await tab.records.create({ object: "companies", records: [{ values: {} }], workspace }),
+        async () => await tab.records.list({ object: "companies", workspace }),
+        async () => await tab.workspaces.get({ workspace }),
+      ],
+      async (attempt) => {
+        await assert.rejects(attempt(), { code: "FORBIDDEN", message: NOT_A_MEMBER_MESSAGE });
+      },
+    );
 
     assert.equal(await companiesOf(alice.workspace), alices, "nothing was written there");
     assert.equal(await companiesOf(bob.workspace), bobs, "nor in his own workspace");

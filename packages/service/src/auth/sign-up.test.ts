@@ -18,8 +18,8 @@ import { closeTestPools } from "../testing/workspace.fixture";
 import { landingWorkspace } from "../workspace/resolve-workspace";
 import { createAuth, getAuth } from "./auth";
 
-const refusingWorkspaces = <T>(prefix: string, work: () => Promise<T>) =>
-  withTrigger(
+const refusingWorkspaces = async <T>(prefix: string, work: () => Promise<T>) =>
+  await withTrigger(
     workspaces,
     { body: REFUSE_FOR_GOOD, when: `${newValueOf(workspaces.name)} LIKE '${prefix}%'` },
     work,
@@ -81,11 +81,13 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
     const email = `${randomUUID()}@example.com`;
     addresses.push(email);
 
-    const response = await refusingWorkspaces(name, () =>
-      getAuth().api.signUpEmail({
-        asResponse: true,
-        body: { email, name, password: "password123" },
-      }),
+    const response = await refusingWorkspaces(
+      name,
+      async () =>
+        await getAuth().api.signUpEmail({
+          asResponse: true,
+          body: { email, name, password: "password123" },
+        }),
     );
 
     assert.equal(response.status, 200);

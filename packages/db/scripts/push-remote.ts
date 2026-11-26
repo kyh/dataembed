@@ -53,7 +53,44 @@ if (mode === "unguarded" && !values["dry-run"] && !process.stdin.isTTY) {
   ]);
 }
 
-const hintsSchema = z.array(z.looseObject({ type: z.string() }));
+const single = z.tuple([z.string()]).readonly();
+const pair = z.tuple([z.string(), z.string()]).readonly();
+const triple = z.tuple([z.string(), z.string(), z.string()]).readonly();
+
+const renamedOrCreated = <Kind extends string, Id extends z.ZodType>(kind: Kind, id: Id) =>
+  [
+    z.object({ from: id, kind: z.literal(kind), to: id, type: z.literal("rename") }),
+    z.object({ entity: id, kind: z.literal(kind), type: z.literal("create") }),
+  ] as const;
+
+const confirmed = <Kind extends string, Id extends z.ZodType>(kind: Kind, id: Id) =>
+  z.object({ entity: id, kind: z.literal(kind), type: z.literal("confirm_data_loss") });
+
+const hintsSchema = z.array(
+  z.union([
+    ...renamedOrCreated("table", pair),
+    ...renamedOrCreated("column", triple),
+    ...renamedOrCreated("default", triple),
+    ...renamedOrCreated("schema", single),
+    ...renamedOrCreated("enum", pair),
+    ...renamedOrCreated("sequence", pair),
+    ...renamedOrCreated("view", pair),
+    ...renamedOrCreated("policy", triple),
+    ...renamedOrCreated("role", single),
+    ...renamedOrCreated("check", triple),
+    ...renamedOrCreated("index", triple),
+    ...renamedOrCreated("unique", triple),
+    ...renamedOrCreated("primary_key", triple),
+    ...renamedOrCreated("foreign key", triple),
+    confirmed("table", pair),
+    confirmed("column", triple),
+    confirmed("schema", single),
+    confirmed("view", pair),
+    confirmed("primary_key", triple),
+    confirmed("add_not_null", triple),
+    confirmed("add_unique", triple),
+  ]),
+) satisfies z.ZodType<Hint[]>;
 
 const parsedHints = (text: string) => {
   try {
@@ -74,8 +111,7 @@ const given = (() => {
     return fail(["--hints confirms a data loss, which only --unguarded pushes."]);
   }
 
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- drizzle-kit parses every hint with its own strict schema before it reads one, and answers a bad one with an invalid_hints error
-  return parsed as Hint[];
+  return parsed;
 })();
 
 const config = new URL("../drizzle.config.ts", import.meta.url).pathname;
@@ -86,14 +122,23 @@ const ROUNDS = 2;
 const hints = [...given];
 const created: string[] = [];
 const losses: string[] = [];
-let plan = await dryRun(hints);
 
-for (let round = 0; round < ROUNDS && plan.kind === "answer"; round += 1) {
-  hints.push(...plan.hints);
-  created.push(...plan.created);
-  losses.push(...plan.losses);
-  plan = await dryRun(hints);
-}
+const planAnswered: (
+  round: number,
+  asked: Awaited<ReturnType<typeof dryRun>>,
+) => ReturnType<typeof dryRun> = async (round, asked) => {
+  if (round >= ROUNDS || asked.kind !== "answer") {
+    return asked;
+  }
+
+  hints.push(...asked.hints);
+  created.push(...asked.created);
+  losses.push(...asked.losses);
+
+  return await planAnswered(round + 1, await dryRun(hints));
+};
+
+const plan = await planAnswered(0, await dryRun(hints));
 
 process.stdout.write(`Production: ${new URL(drizzleConfig.dbCredentials.url).host}\n`);
 
@@ -156,7 +201,8 @@ switch (plan.kind) {
   }
 
   default: {
-    throw plan satisfies never;
+    const exhaustive: never = plan;
+    throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
   }
 }
 

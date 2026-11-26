@@ -5,12 +5,13 @@ import type { Field } from "../field/field-schema";
 import { makeField } from "../field/field.fixture";
 import { makeObject } from "../object/object.fixture";
 import type { JsonValue } from "../value/value-schema";
+import { valueText } from "../value/value-text";
 import { recordTitle } from "./record-title";
 
 const NAME = makeField({ label: "Name", slug: "name" });
 const DEALS = makeObject({ labelPlural: "Deals", labelSingular: "Deal" });
 
-const format = (_field: Field, value: JsonValue | undefined) => String(value ?? "").trim();
+const format = (_field: Field, value: JsonValue | undefined) => valueText(value).trim();
 
 describe("recordTitle", () => {
   test("the label field's value as the formatter writes it", () => {

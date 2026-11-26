@@ -118,7 +118,8 @@ const requesterOf = async (principal: CredentialPrincipal) => {
     }
 
     default: {
-      throw principal satisfies never;
+      const exhaustive: never = principal;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -214,7 +215,7 @@ const runAllowed = async <T extends { output: unknown }>(
     console.error("[approvals] an allowed change's answer couldn't be sealed", error);
   }
 
-  return running;
+  return await running;
 };
 
 /**
@@ -229,7 +230,7 @@ export const holdForApproval = async <T extends { output: unknown }>(
   const { principal } = context;
 
   if (!isCredential(principal) || !isIrreversible(access)) {
-    return run();
+    return await run();
   }
 
   const tool = toolDeclaring(access);
@@ -252,14 +253,14 @@ export const holdForApproval = async <T extends { output: unknown }>(
 
   if (context.approval !== undefined) {
     if (context.approval.procedure === procedure && context.approval.inputHash === inputHash) {
-      return run();
+      return await run();
     }
 
     throw new ORPCError("FORBIDDEN", { message: "An approval runs only the change it approved." });
   }
 
   if (!ownInputOf(procedureAt(tool.path)).safeParse(own).success) {
-    return run();
+    return await run();
   }
 
   const requester = await requesterOf(principal);
@@ -293,7 +294,7 @@ export const holdForApproval = async <T extends { output: unknown }>(
       status: "allowed",
     });
 
-    return runAllowed({ id, procedure, workspaceId }, run);
+    return await runAllowed({ id, procedure, workspaceId }, run);
   }
 
   const expiresAt = new Date(now.getTime() + APPROVAL_TTL_MS);

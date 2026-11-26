@@ -34,7 +34,9 @@ const GlobalError = ({ error, retry }: GlobalErrorProps) => {
               </Text>
               <button
                 type="button"
-                onClick={() => retry()}
+                onClick={() => {
+                  retry();
+                }}
                 className={siteButtonVariants({ className: "mt-6", size: "xs" })}
               >
                 Try again

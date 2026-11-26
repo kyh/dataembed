@@ -53,12 +53,12 @@ describe("the connect dialog", () => {
   test("a save can't be dismissed while it's out, and its failure shows in the dialog", async (t) => {
     const saved = Promise.withResolvers<Response>();
     const sent: string[] = [];
-    t.mock.method(globalThis, "fetch", (url: string) => {
+    t.mock.method(globalThis, "fetch", async (url: string) => {
       sent.push(url);
 
       return url.endsWith("/bridges/list")
-        ? Promise.resolve(Response.json({ json: { bridges: [] } }))
-        : saved.promise;
+        ? await Promise.resolve(Response.json({ json: { bridges: [] } }))
+        : await saved.promise;
     });
     const openChanges: boolean[] = [];
     const client = createQueryClient();
@@ -75,7 +75,9 @@ describe("the connect dialog", () => {
               <ConnectSourceDialog
                 open
                 source={STORED}
-                onOpenChange={(open) => openChanges.push(open)}
+                onOpenChange={(open) => {
+                  openChanges.push(open);
+                }}
               />
             </PluginHostContext>
           </WorkspaceSlug>
@@ -96,17 +98,15 @@ describe("the connect dialog", () => {
     assert.deepEqual(openChanges, [], "Escape doesn't dismiss it while the save is out");
     assert.equal(buttonNamed("Close"), undefined, "nor does a close button show");
 
-    await settled(() =>
+    await settled(() => {
       saved.resolve(
         Response.json(
           { json: { code: "BAD_REQUEST", defined: false, message: "The host didn't answer." } },
           { status: 400 },
         ),
-      ),
-    );
-    await settledUntil(() =>
-      Boolean(document.body.textContent?.includes("The host didn't answer.")),
-    );
+      );
+    });
+    await settledUntil(() => document.body.textContent.includes("The host didn't answer."));
     assert.equal(dialogTitle(), "Edit Production");
     assert.deepEqual(openChanges, []);
   });

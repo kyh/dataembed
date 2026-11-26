@@ -83,7 +83,9 @@ const fakeServer = (
 
     if (held) {
       const gate = Promise.withResolvers<null>();
-      waiting.push(() => gate.resolve(null));
+      waiting.push(() => {
+        gate.resolve(null);
+      });
       await gate.promise;
     }
 
@@ -104,14 +106,18 @@ const fakeServer = (
     },
     inputs,
     mostInFlight: () => mostInFlight,
-    run: (request: ImportRequest) =>
-      runImport(request, {
+    run: async (request: ImportRequest) =>
+      await runImport(request, {
         call,
-        onProgress: (run) => runs.push(run),
+        onProgress: (run) => {
+          runs.push(run);
+        },
         signal: controller.signal,
       }),
     runs,
-    stop: () => controller.abort(),
+    stop: () => {
+      controller.abort();
+    },
   };
 };
 

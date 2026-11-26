@@ -1,10 +1,9 @@
 import "../testing/invite-only-env";
 
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { after, describe, test } from "node:test";
-import { promisify } from "node:util";
 
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import { inArray } from "@repo/db";
@@ -29,10 +28,8 @@ import {
   signUpGateOf,
 } from "./sign-up-gate";
 
-const run = promisify(execFile);
-
-const bootLog = async (settings: Record<string, string>) => {
-  const { stderr } = await run(
+const bootLog = (settings: Record<string, string>) => {
+  const { status, stderr } = spawnSync(
     process.execPath,
     [
       "--import",
@@ -41,8 +38,10 @@ const bootLog = async (settings: Record<string, string>) => {
       "--eval",
       'await import("./auth.ts"); process.exit();',
     ],
-    { cwd: import.meta.dirname, env: { ...process.env, ...settings } },
+    { cwd: import.meta.dirname, encoding: "utf-8", env: { ...process.env, ...settings } },
   );
+
+  assert.equal(status, 0, stderr);
 
   return stderr;
 };
@@ -91,12 +90,12 @@ describe("the sign-up gate", () => {
     );
   });
 
-  test("a server on Vercel with no operator listed says so when it boots, and only then", async () => {
-    const unlisted = await bootLog({ OPERATOR_EMAILS: "", VERCEL: "1" });
+  test("a server on Vercel with no operator listed says so when it boots, and only then", () => {
+    const unlisted = bootLog({ OPERATOR_EMAILS: "", VERCEL: "1" });
     assert.ok(unlisted.includes(UNLISTED_ON_VERCEL));
-    const listed = await bootLog({ VERCEL: "1" });
+    const listed = bootLog({ VERCEL: "1" });
     assert.ok(!listed.includes(UNLISTED_ON_VERCEL));
-    const local = await bootLog({ OPERATOR_EMAILS: "" });
+    const local = bootLog({ OPERATOR_EMAILS: "" });
     assert.ok(!local.includes(UNLISTED_ON_VERCEL));
   });
 });

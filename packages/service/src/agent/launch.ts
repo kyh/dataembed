@@ -71,5 +71,5 @@ export const launchSession = async (
     throw new Error("The agent session wasn't created.");
   }
 
-  return startInsertedSession(runtime, row, message, pageContext);
+  return await startInsertedSession(runtime, row, message, pageContext);
 };

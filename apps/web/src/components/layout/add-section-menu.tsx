@@ -57,7 +57,9 @@ export const AddSectionMenu = ({ place }: { place: PlaceId }) => {
           {candidates.map((candidate) => (
             <DropdownMenuItem
               key={candidate.id}
-              onClick={() => dispatch({ op: { id: candidate.id, op: "show", place }, type: "op" })}
+              onClick={() => {
+                dispatch({ op: { id: candidate.id, op: "show", place }, type: "op" });
+              }}
             >
               <Icon name={candidate.icon} />
               {candidate.title}

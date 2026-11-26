@@ -113,7 +113,8 @@ const issuerExpiry = async (
     }
 
     default: {
-      throw kind satisfies never;
+      const exhaustive: never = kind;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -140,7 +141,10 @@ export const createApiKey = async (workspace: WorkspaceContext, input: CreateApi
   }
 
   const created = await createWorkspaceApiKey({
-    expiresIn: input.expiresInDays ? input.expiresInDays * DAY_SECONDS : null,
+    expiresIn:
+      input.expiresInDays !== undefined && input.expiresInDays !== 0
+        ? input.expiresInDays * DAY_SECONDS
+        : null,
     name: input.name,
     userId,
     workspaceId,
@@ -191,8 +195,8 @@ const lineageOf = (seed: SQL) => sql`(
   SELECT id FROM lineage
 )`;
 
-const revokeLineage = (executor: DbExecutor, seed: SQL) =>
-  executor.transaction(async (tx) => {
+const revokeLineage = async (executor: DbExecutor, seed: SQL) => {
+  await executor.transaction(async (tx) => {
     await tx
       .select({ id: apiKeyIssuances.apiKeyId })
       .from(apiKeyIssuances)
@@ -211,18 +215,26 @@ const revokeLineage = (executor: DbExecutor, seed: SQL) =>
     const revokedIds = revoked.map((row) => row.id);
     await tx.update(apiKeys).set({ enabled: false }).where(inArray(apiKeys.id, revokedIds));
   });
+};
 
 /** That covers keys issued through them: a key made with a key acts for the same person. */
-export const revokeKeysMadeBy = (executor: DbExecutor, workspaceId: string, userId: string) =>
-  revokeLineage(
+export const revokeKeysMadeBy = async (
+  executor: DbExecutor,
+  workspaceId: string,
+  userId: string,
+) => {
+  await revokeLineage(
     executor,
     sql`${apiKeyIssuances.workspaceId} = ${workspaceId} AND ${apiKeyIssuances.createdByUserId} = ${userId}`,
   );
+};
 
-export const revokeKeysIssuedThroughConnectedApps = (
+export const revokeKeysIssuedThroughConnectedApps = async (
   executor: DbExecutor,
   connectedAppIds: readonly string[],
-) => revokeLineage(executor, inArray(apiKeyIssuances.issuedByConnectedAppId, connectedAppIds));
+) => {
+  await revokeLineage(executor, inArray(apiKeyIssuances.issuedByConnectedAppId, connectedAppIds));
+};
 
 export const revokeKeysBeyondGrants = async (executor: DbExecutor, userId: string) => {
   const issued = await executor

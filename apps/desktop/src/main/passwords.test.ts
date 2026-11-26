@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
 
+import { codePointsOf } from "@repo/contract/code-points";
+import { runInOrder } from "@repo/contract/run-in-order";
+
 import type { Sealer } from "./passwords";
 import { sealedVault } from "./passwords";
 
@@ -14,9 +17,11 @@ after(async () => {
 });
 
 const reversed: Sealer = {
-  available: () => true,
-  open: (sealed) => [...sealed.toString("utf-8")].toReversed().join(""),
-  seal: (text) => Buffer.from([...text].toReversed().join("")),
+  available: async () => await Promise.resolve(true),
+  open: async (sealed) =>
+    await Promise.resolve(codePointsOf(sealed.toString("utf-8")).toReversed().join("")),
+  seal: async (text) =>
+    await Promise.resolve(Buffer.from(codePointsOf(text).toReversed().join(""))),
 };
 
 const crm = { database: "crm", host: "localhost", port: 54_522, user: "kim" };
@@ -51,7 +56,11 @@ describe("the Mac app's passwords", () => {
 
   test("with no key to seal with, keeps them readable by this user alone", async () => {
     const file = path.join(folder, "plain.json");
-    const vault = sealedVault(file, { ...reversed, available: () => false });
+
+    const vault = sealedVault(file, {
+      ...reversed,
+      available: async () => await Promise.resolve(false),
+    });
 
     await vault.keep(crm, "kept");
     assert.equal(await vault.lookup(crm), "kept");
@@ -62,11 +71,15 @@ describe("the Mac app's passwords", () => {
     const vault = sealedVault(path.join(folder, "together.json"), reversed);
     const logins = ["a", "b", "c", "d"].map((database) => ({ ...crm, database }));
 
-    await Promise.all(logins.map(async (login) => await vault.keep(login, login.database)));
+    await Promise.all(
+      logins.map(async (login) => {
+        await vault.keep(login, login.database);
+      }),
+    );
 
-    for (const login of logins) {
+    await runInOrder(logins, async (login) => {
       assert.equal(await vault.lookup(login), login.database);
-    }
+    });
   });
 
   test("reads a file by how it was written, whatever the key offers now", async () => {
@@ -74,14 +87,17 @@ describe("the Mac app's passwords", () => {
 
     await sealedVault(file, reversed).keep(crm, "sealed");
     assert.equal(
-      await sealedVault(file, { ...reversed, available: () => false }).lookup(crm),
+      await sealedVault(file, {
+        ...reversed,
+        available: async () => await Promise.resolve(false),
+      }).lookup(crm),
       "sealed",
     );
   });
 
   test("a file it can't open is a miss, not a failure", async () => {
     const file = path.join(folder, "broken.json");
-    const broken = { ...reversed, open: () => "not json" };
+    const broken = { ...reversed, open: async () => await Promise.resolve("not json") };
 
     await sealedVault(file, reversed).keep(crm, "kept");
     assert.equal(await sealedVault(file, broken).lookup(crm), null);
@@ -89,7 +105,7 @@ describe("the Mac app's passwords", () => {
 
   test("keeps nothing over a file it can't open, which stays as it was", async () => {
     const file = path.join(folder, "unopened.json");
-    const broken = { ...reversed, open: () => "not json" };
+    const broken = { ...reversed, open: async () => await Promise.resolve("not json") };
 
     await sealedVault(file, reversed).keep(crm, "kept");
     await assert.rejects(

@@ -198,8 +198,12 @@ const Column = ({
       <NewCard
         column={column}
         noun={context.object.labelSingular.toLowerCase()}
-        onAdd={(text) => newCard.add(text)}
-        onClose={() => onAddingChange(false)}
+        onAdd={async (text) => {
+          await newCard.add(text);
+        }}
+        onClose={() => {
+          onAddingChange(false);
+        }}
         pending={newCard.pending}
       />
     );
@@ -209,7 +213,9 @@ const Column = ({
         variant="ghost"
         size="xs"
         className="justify-start text-muted-foreground"
-        onClick={() => onAddingChange(true)}
+        onClick={() => {
+          onAddingChange(true);
+        }}
       >
         <PlusIcon />
         New
@@ -232,7 +238,9 @@ const Column = ({
           )}
         />
         <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{column.label}</h3>
-        {count ? <span className="text-xs text-muted-foreground tabular-nums">{count}</span> : null}
+        {count !== null && count !== "" ? (
+          <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+        ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger
             ref={moveFocus.columnMenu(columnKeyOf(column))}
@@ -276,7 +284,14 @@ const Column = ({
         ))}
       </ul>
       {more ? (
-        <Button variant="ghost" size="xs" loading={more.loading} onClick={() => more.load()}>
+        <Button
+          variant="ghost"
+          size="xs"
+          loading={more.loading}
+          onClick={() => {
+            more.load();
+          }}
+        >
           Load more
         </Button>
       ) : null}
@@ -448,13 +463,20 @@ const Board = ({
       <Header
         add={
           canAdd && firstKey !== null
-            ? { onClick: () => setAddingTo(firstKey), pending: addCard.pending }
+            ? {
+                onClick: () => {
+                  setAddingTo(firstKey);
+                },
+                pending: addCard.pending,
+              }
             : undefined
         }
       >
         <GroupBySelect
           fields={fields}
-          onPick={(groupById) => onOptionsChange(withGroupBy(options, groupById))}
+          onPick={(groupById) => {
+            onOptionsChange(withGroupBy(options, groupById));
+          }}
           value={groupBy.id}
         />
         <DropdownMenu>
@@ -467,12 +489,12 @@ const Board = ({
                 key={field.id}
                 checked={checked}
                 disabled={disabled}
-                onCheckedChange={(next) =>
+                onCheckedChange={(next) => {
                   onConfigChange((previous) => ({
                     ...previous,
                     columns: withFieldHidden(previous.columns, field.id, !next),
-                  }))
-                }
+                  }));
+                }}
               >
                 {field.label}
               </DropdownMenuCheckboxItem>
@@ -493,9 +515,9 @@ const Board = ({
               <DropdownMenuCheckboxItem
                 key={columnKeyOf(column)}
                 checked={!options.hiddenGroups.includes(column.value)}
-                onCheckedChange={(checked) =>
-                  onOptionsChange(withGroupHidden(options, column.value, !checked))
-                }
+                onCheckedChange={(checked) => {
+                  onOptionsChange(withGroupHidden(options, column.value, !checked));
+                }}
               >
                 {column.label}
               </DropdownMenuCheckboxItem>
@@ -507,7 +529,9 @@ const Board = ({
             id={hideEmptyId}
             size="sm"
             checked={options.hideEmptyGroups}
-            onCheckedChange={(checked) => onOptionsChange({ ...options, hideEmptyGroups: checked })}
+            onCheckedChange={(checked) => {
+              onOptionsChange({ ...options, hideEmptyGroups: checked });
+            }}
           />
           <label htmlFor={hideEmptyId}>Hide empty columns</label>
         </span>
@@ -544,10 +568,12 @@ const Board = ({
       <Kanban
         value={cached}
         getItemValue={cardId}
-        onCardMove={({ card, to }) => {
+        onCardMove={async ({ card, to }) => {
           const column = byKey.get(to);
 
-          return column ? move(card, column) : undefined;
+          if (column) {
+            await move(card, column);
+          }
         }}
         cardLabel={titleById}
         columnLabel={columnLabelOf}
@@ -571,15 +597,21 @@ const Board = ({
                       movable={movable}
                       moveFocus={moveFocus}
                       newCard={
-                        canAdd && label
+                        canAdd
                           ? {
-                              add: (text) => addCard.add(column, label.id, text),
+                              add: async (text) => {
+                                await addCard.add(column, label.id, text);
+                              },
                               pending: addCard.pending,
                             }
                           : null
                       }
-                      onAddingChange={(adding) => setAddingTo(adding ? key : null)}
-                      onHide={() => onOptionsChange(withGroupHidden(options, column.value, true))}
+                      onAddingChange={(adding) => {
+                        setAddingTo(adding ? key : null);
+                      }}
+                      onHide={() => {
+                        onOptionsChange(withGroupHidden(options, column.value, true));
+                      }}
                       onMove={moveTo}
                       params={params}
                       scroller={scroller}
@@ -616,7 +648,9 @@ export const BoardView = (props: BoardViewProps) => {
         notice={
           <MissingGroupBy
             fields={fields}
-            onPick={(groupById) => onOptionsChange(withGroupBy(options, groupById))}
+            onPick={(groupById) => {
+              onOptionsChange(withGroupBy(options, groupById));
+            }}
           />
         }
       />

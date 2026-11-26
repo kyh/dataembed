@@ -75,7 +75,7 @@ const FoundList = ({
   onAdd: (url: string) => void;
 }) => {
   const discovered = useQuery({
-    queryFn: () => desktop.discoverDatabases(),
+    queryFn: async () => await desktop.discoverDatabases(),
     queryKey: ["desktop", "discover-databases"],
     staleTime: 30_000,
   });
@@ -105,7 +105,9 @@ const FoundList = ({
         <FoundRow
           key={`${entry.source}:${urlOf(entry)}`}
           found={entry}
-          onAdd={() => onAdd(urlOf(entry))}
+          onAdd={() => {
+            onAdd(urlOf(entry));
+          }}
         />
       ))}
     </ul>
@@ -139,7 +141,7 @@ export const ThisMacBridge = ({ bridges }: { bridges: readonly Bridge[] }) => {
 
   const state = useQuery({
     enabled: desktop !== null,
-    queryFn: () => desktop?.bridgeState() ?? Promise.resolve(null),
+    queryFn: async () => await (desktop?.bridgeState() ?? Promise.resolve(null)),
     queryKey: ["desktop", "bridge-state"],
     refetchInterval: LOOK_MS,
   });
@@ -156,7 +158,9 @@ export const ThisMacBridge = ({ bridges }: { bridges: readonly Bridge[] }) => {
 
   const create = useMutation(
     orpc.bridges.create.mutationOptions({
-      onSuccess: ({ pairing }) => claimHere(pairing.code),
+      onSuccess: async ({ pairing }) => {
+        await claimHere(pairing.code);
+      },
     }),
   );
 
@@ -173,13 +177,17 @@ export const ThisMacBridge = ({ bridges }: { bridges: readonly Bridge[] }) => {
         alertDialog.open("Replace the computer serving it?", {
           action: {
             label: "Replace",
-            onClick: () => pair.mutate({ ...asked, replaceOnline: true }),
+            onClick: () => {
+              pair.mutate({ ...asked, replaceOnline: true });
+            },
             variant: "destructive",
           },
           description: error.message,
         });
       },
-      onSuccess: ({ pairing }) => claimHere(pairing.code),
+      onSuccess: async ({ pairing }) => {
+        await claimHere(pairing.code);
+      },
     }),
   );
 
@@ -229,7 +237,9 @@ export const ThisMacBridge = ({ bridges }: { bridges: readonly Bridge[] }) => {
             type="button"
             size="sm"
             loading={create.isPending || pair.isPending}
-            onClick={pairThisMac}
+            onClick={() => {
+              void pairThisMac();
+            }}
           >
             <LaptopIcon />
             Use this Mac
@@ -237,12 +247,21 @@ export const ThisMacBridge = ({ bridges }: { bridges: readonly Bridge[] }) => {
         )}
       </div>
       {serving && mayConnect ? (
-        <FoundList desktop={desktop} onAdd={(url) => setAdding(url)} />
+        <FoundList
+          desktop={desktop}
+          onAdd={(url) => {
+            setAdding(url);
+          }}
+        />
       ) : null}
       <ConnectSourceDialog
         open={adding !== null}
         pasted={adding ?? undefined}
-        onOpenChange={(open) => (open ? null : setAdding(null))}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAdding(null);
+          }
+        }}
       />
     </section>
   );

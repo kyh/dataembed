@@ -21,8 +21,8 @@ test("every output is one zod schema, or a stream of one, which strips what a ha
   const procedures = everyProcedure();
   const callers = new Set(procedures.map(({ procedure }) => getAccess(procedure)?.callers));
   assert.deepEqual(
-    [...callers].toSorted(),
-    ["agents", "anyone", "people"],
+    callers,
+    new Set(["agents", "anyone", "people"]),
     "the walk reaches every kind of caller",
   );
 

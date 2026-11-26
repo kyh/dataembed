@@ -61,10 +61,10 @@ const DraftField = ({
           context={fieldContext}
           recordId=""
           value={value}
-          onCommit={(next) => {
+          onCommit={async (next) => {
             onChange(next);
 
-            return Promise.resolve(KEPT);
+            return await Promise.resolve(KEPT);
           }}
         />
       </dd>
@@ -127,7 +127,9 @@ export const NewRecordDialog = ({
               key={field.id}
               field={field}
               value={draft[field.id] ?? null}
-              onChange={(value) => setDraft((before) => ({ ...before, [field.id]: value }))}
+              onChange={(value) => {
+                setDraft((before) => ({ ...before, [field.id]: value }));
+              }}
             />
           ))}
         </dl>
@@ -135,7 +137,13 @@ export const NewRecordDialog = ({
           <FieldError>Fill in {missing.map((field) => field.label).join(", ")} first.</FieldError>
         ) : null}
         <DialogFooter>
-          <Button variant="ghost" disabled={close.closeDisabled} onClick={() => close.cancel()}>
+          <Button
+            variant="ghost"
+            disabled={close.closeDisabled}
+            onClick={() => {
+              close.cancel();
+            }}
+          >
             Cancel
           </Button>
           <Button

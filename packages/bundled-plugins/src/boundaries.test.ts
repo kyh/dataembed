@@ -74,7 +74,7 @@ describe("plugin boundaries", () => {
 
     for (const id of pluginDirs) {
       const { exports } = packageOf(id);
-      assert.ok(exports["./manifest"], `${id} exports ./manifest`);
+      assert.ok((exports["./manifest"] ?? "") !== "", `${id} exports ./manifest`);
       assert.equal(
         Boolean(exports["./server"]),
         (servers.get(id) ?? null) !== null,

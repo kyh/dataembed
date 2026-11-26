@@ -18,8 +18,9 @@ const fieldType = (type: string) => {
 const parse = (type: string, value: JsonValue, config: FieldConfig = {}, nullable = true) =>
   parseFieldValue(fieldType(type), { config, id: "field", nullable, label: "Field" }, value);
 
-const rejects = (type: string, value: JsonValue, config: FieldConfig = {}) =>
+const rejects = (type: string, value: JsonValue, config: FieldConfig = {}) => {
   assert.throws(() => parse(type, value, config), { code: "BAD_REQUEST" });
+};
 
 const options: (...values: string[]) => FieldConfig = (...values: string[]) => ({
   options: values.map((value) => ({ color: "gray", label: value, value })),

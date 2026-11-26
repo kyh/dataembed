@@ -6,14 +6,21 @@ import { after, before, describe, test } from "node:test";
 import type { Scope } from "@repo/contract/access";
 import { excludedOperations } from "@repo/contract/agent-catalog";
 import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 
-const databaseUrl = process.env.TEST_POSTGRES_URL;
-const skip = databaseUrl ? false : "TEST_POSTGRES_URL is unset";
+const declaredAccess = z.object({
+  post: z.object({
+    "x-dataembed-access": z.object({ callers: z.enum(["agents", "anyone", "people"]) }),
+  }),
+});
 
-if (databaseUrl) {
+const databaseUrl = process.env.TEST_POSTGRES_URL;
+const skip = databaseUrl !== undefined && databaseUrl !== "" ? false : "TEST_POSTGRES_URL is unset";
+
+if (databaseUrl !== undefined && databaseUrl !== "") {
   process.env.POSTGRES_URL = databaseUrl;
 }
 
@@ -29,8 +36,8 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
 
   let fixture: Awaited<ReturnType<typeof fixtures.createTestWorkspace>>;
 
-  const post = (path: string, token: string, body: JsonObject = {}) =>
-    route.POST(
+  const post = async (path: string, token: string, body: JsonObject = {}) =>
+    await route.POST(
       new NextRequest(`${base}${path}`, {
         body: JSON.stringify({ ...body, workspace: fixture.slug }),
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
@@ -107,9 +114,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     const spec = await generateOpenAPISpec();
 
     const operations = Object.entries(spec.paths ?? {}).map(([path, item]) => ({
-      access: z
-        .object({ callers: z.enum(["agents", "anyone", "people"]) })
-        .parse(item?.post?.["x-dataembed-access"]),
+      access: declaredAccess.parse(item).post["x-dataembed-access"],
       path,
     }));
 
@@ -121,24 +126,27 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
 
     assert.deepEqual(new Set(people.map(({ path }) => path)), new Set(excluded.keys()));
 
-    for (const { path } of people) {
+    await runInOrder(people, async ({ path }) => {
       const response = await post(path, token);
       assert.equal(response.status, 403, path);
       assert.deepEqual(errorSchema.parse(await response.json()), {
         code: "FORBIDDEN",
         message: excluded.get(path)?.access.reason,
       });
-    }
+    });
 
-    for (const { path } of operations.filter(({ access }) => access.callers !== "people")) {
-      const response = await post(path, token);
+    await runInOrder(
+      operations.filter(({ access }) => access.callers !== "people"),
+      async ({ path }) => {
+        const response = await post(path, token);
 
-      const held =
-        response.status === 403 &&
-        errorSchema.parse(await response.json()).code === PENDING_APPROVAL;
+        const held =
+          response.status === 403 &&
+          errorSchema.parse(await response.json()).code === PENDING_APPROVAL;
 
-      assert.ok(held || ![401, 403].includes(response.status), `${path} refused the key`);
-    }
+        assert.ok(held || ![401, 403].includes(response.status), `${path} refused the key`);
+      },
+    );
   });
 
   test("a revoked key is unauthenticated", async () => {

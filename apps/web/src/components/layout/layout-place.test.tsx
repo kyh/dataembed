@@ -120,15 +120,13 @@ const mountHome = async (t: TestContext, layout: Layout) => {
 describe("a place", () => {
   test("draws a workspace plugin's section from its stored panel", async (t) => {
     const container = await mountHome(t, homeOf([contribution("ws-pipeline/board", "Board")]));
-    await settledUntil(() => container.textContent?.includes("Open deals") === true);
+    await settledUntil(() => container.textContent?.includes("Open deals"));
     assert.match(container.textContent ?? "", /Board/u);
   });
 
   test("says so where the plugin no longer has the panel", async (t) => {
     const container = await mountHome(t, homeOf([contribution("ws-pipeline/gone", "Gone")]));
-    await settledUntil(
-      () => container.textContent?.includes("Gone was removed from its plugin.") === true,
-    );
+    await settledUntil(() => container.textContent?.includes("Gone was removed from its plugin."));
   });
 });
 

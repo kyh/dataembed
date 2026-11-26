@@ -48,6 +48,8 @@ export const useSqlHistory = (workspace: string) => {
 
   return {
     history: kept ?? (hydrated ? readHistory(key) : []),
-    record: (entry: SqlHistoryEntry) => keep(withRan(readHistory(key), entry)),
+    record: (entry: SqlHistoryEntry) => {
+      keep(withRan(readHistory(key), entry));
+    },
   };
 };

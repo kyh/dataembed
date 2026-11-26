@@ -368,7 +368,7 @@ export const formatDateForDisplay = (value: CellValue, options?: { withTime?: bo
 
   const isDay = isTextValue(value) && isCalendarDate(value);
 
-  if (options?.withTime && !isDay) {
+  if (options?.withTime === true && !isDay) {
     dateTimeFormat ??= new Intl.DateTimeFormat(undefined, DATE_TIME_FORMAT);
 
     return dateTimeFormat.format(date);
@@ -578,7 +578,7 @@ const parsePastedDate = (text: string, withTime: boolean | undefined) => {
     return null;
   }
 
-  return { value: withTime ? date.toISOString() : formatDateToString(date) };
+  return { value: withTime === true ? date.toISOString() : formatDateToString(date) };
 };
 
 const parsePastedOption = (text: string, options: CellSelectOption[]) => {

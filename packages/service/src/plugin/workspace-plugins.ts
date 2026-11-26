@@ -252,16 +252,16 @@ const writeMine = async (
   return { activityIds, plugin: toWorkspacePluginSummary(await requireResolved(workspace, id)) };
 };
 
-export const createWorkspacePlugin = (
+export const createWorkspacePlugin = async (
   workspace: WorkspaceContext,
   input: { manifest: JsonObject },
-) => writeMine(workspace, input.manifest, "absent");
+) => await writeMine(workspace, input.manifest, "absent");
 
 /** Over everyone's, theirs shows instead; one equal to everyone's follows it again. */
-export const updateWorkspacePlugin = (
+export const updateWorkspacePlugin = async (
   workspace: WorkspaceContext,
   input: { manifest: JsonObject },
-) => writeMine(workspace, input.manifest, "present");
+) => await writeMine(workspace, input.manifest, "present");
 
 export const WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA: JsonObject = inputJsonSchema(
   workspacePluginManifestSchema,

@@ -1,5 +1,6 @@
 "use client";
 
+import { noop } from "@tanstack/react-query";
 import {
   motion,
   useMotionTemplate,
@@ -35,10 +36,10 @@ export const ScrollWindow = ({
   useEffect(() => {
     const tile = tileRef.current;
 
-    if (!tile || reducedMotion) {
+    if (!tile || reducedMotion === true) {
       height.set(0);
 
-      return;
+      return noop;
     }
 
     const wide = window.matchMedia("(min-width: 64rem)");

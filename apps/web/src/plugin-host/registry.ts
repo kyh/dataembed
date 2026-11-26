@@ -27,6 +27,7 @@ import type { z } from "zod";
 
 import { coreViewsApp } from "./core-views";
 
+// oxlint-disable-next-line typescript/no-generated-empty-object-type -- the table and documents views take no options: their schemas are z.object({}), whose output zod types as {}, and stored options with stray keys must keep stripping, not fail
 const IN_APP_APPS = { "core-views": coreViewsApp } satisfies Record<
   InAppPluginId,
   PluginAppDefinition
@@ -97,7 +98,7 @@ const boundEach = <D extends { id: string }, B, E>(
   (declarations ?? []).flatMap((declaration) => {
     const binding = bindings?.[declaration.id];
 
-    return binding ? [entry(declaration, binding)] : [];
+    return binding === undefined ? [] : [entry(declaration, binding)];
   });
 
 const viewTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf) =>

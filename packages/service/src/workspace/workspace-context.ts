@@ -111,7 +111,8 @@ export const credentialWorkspace = (principal: CredentialPrincipal) => {
     }
 
     default: {
-      throw principal satisfies never;
+      const exhaustive: never = principal;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

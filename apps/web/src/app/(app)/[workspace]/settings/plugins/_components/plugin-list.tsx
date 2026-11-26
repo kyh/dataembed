@@ -43,7 +43,9 @@ export const PluginEnabledSwitch = ({
       checked={on}
       disabled={toggle.shown.state === "switching" || !mayToggle}
       aria-label={`${on ? "Turn off" : "Turn on"} ${plugin.name}`}
-      onCheckedChange={(enabled) => toggle.setEnabled(enabled)}
+      onCheckedChange={(enabled) => {
+        toggle.setEnabled(enabled);
+      }}
     />
   );
 };

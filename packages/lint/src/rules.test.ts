@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-
-const run = promisify(execFile);
 
 const PLUGIN = fileURLToPath(new URL("index.ts", import.meta.url));
 
@@ -32,11 +29,11 @@ const reportsOf = async (rule: string, filename: string, source: string) => {
     );
     await writeFile(path.join(folder, filename), source);
 
-    const { stdout } = await run(
+    const { stdout } = spawnSync(
       process.execPath,
       [OXLINT, "--config", config, "--format", "unix", filename],
-      { cwd: folder },
-    ).catch((error: { stdout?: string }) => ({ stdout: error.stdout ?? "" }));
+      { cwd: folder, encoding: "utf-8" },
+    );
 
     return stdout.split("\n").filter((line) => line.includes(`dataembed(${rule})`));
   } finally {
@@ -44,11 +41,11 @@ const reportsOf = async (rule: string, filename: string, source: string) => {
   }
 };
 
-const suppressionReports = (source: string) =>
-  reportsOf("require-suppression-reason", "fixture.ts", source);
+const suppressionReports = async (source: string) =>
+  await reportsOf("require-suppression-reason", "fixture.ts", source);
 
-const effectReports = (filename: string, source: string) =>
-  reportsOf("no-unexplained-effect", filename, source);
+const effectReports = async (filename: string, source: string) =>
+  await reportsOf("no-unexplained-effect", filename, source);
 
 describe("dataembed/require-suppression-reason", () => {
   test("a directive with a reason passes; enabling a rule again needs none", async () => {

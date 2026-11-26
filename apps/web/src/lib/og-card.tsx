@@ -1,3 +1,4 @@
+import { hasContent } from "@repo/ui/lib/has-content";
 import type { ReactNode } from "react";
 
 import { siteConfig } from "@/lib/site-config";
@@ -35,7 +36,9 @@ export const OgCard = ({ title, subtitle, kicker }: OgCardProps) => (
         }}
       />
       <div style={{ color: "#fafafa", fontSize: 36, fontWeight: 600 }}>{siteConfig.name}</div>
-      {kicker ? <div style={{ color: "#737373", fontSize: 36 }}>{`/ ${kicker}`}</div> : null}
+      {kicker !== undefined && kicker !== "" ? (
+        <div style={{ color: "#737373", fontSize: 36 }}>{`/ ${kicker}`}</div>
+      ) : null}
     </div>
     <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       <div
@@ -49,7 +52,9 @@ export const OgCard = ({ title, subtitle, kicker }: OgCardProps) => (
       >
         {title}
       </div>
-      {subtitle ? <div style={{ color: "#a3a3a3", fontSize: 32 }}>{subtitle}</div> : null}
+      {hasContent(subtitle) ? (
+        <div style={{ color: "#a3a3a3", fontSize: 32 }}>{subtitle}</div>
+      ) : null}
     </div>
   </div>
 );

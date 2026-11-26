@@ -10,6 +10,7 @@ import type {
   UpdateLayoutInput,
 } from "@repo/contract/layout/layout-schema";
 import { LAYOUT_SURFACES } from "@repo/contract/plugin/places";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -134,11 +135,11 @@ const sectionOf = (resolved: Layout, id: string) => {
 
 const record = (object: string) => ({ object, surface: "record" as const });
 
-const update = (workspace: WorkspaceContext, input: UpdateLayoutInput) =>
-  updateLayout(workspace, input, options);
+const update = async (workspace: WorkspaceContext, input: UpdateLayoutInput) =>
+  await updateLayout(workspace, input, options);
 
-const saveForEveryone = (workspace: WorkspaceContext, input: SaveLayoutForEveryoneInput) =>
-  saveLayoutForEveryone(workspace, input, options);
+const saveForEveryone = async (workspace: WorkspaceContext, input: SaveLayoutForEveryoneInput) =>
+  await saveLayoutForEveryone(workspace, input, options);
 
 const read = async (workspace: WorkspaceContext, object = "companies") => {
   const answer = await getLayout(workspace, record(object), options);
@@ -172,13 +173,13 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
   });
 
   test("every surface reads its defaults", async () => {
-    for (const surface of LAYOUT_SURFACES) {
+    await runInOrder(LAYOUT_SURFACES, async (surface) => {
       const input = surface === "record" ? record("companies") : { surface };
       const { layout: resolved } = await getLayout(fixture.workspace, input, options);
       assert.equal(resolved.surface, surface);
       assert.deepEqual(resolved.layers, { everyone: empty, me: empty });
       assert.deepEqual(resolved.diagnostics, []);
-    }
+    });
 
     const companies = await read(fixture.workspace);
     assert.deepEqual(idsIn(companies, "record.side"), [FIELDS, RELATED, SUMMARY]);
@@ -300,8 +301,9 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
 
   test("two first writes at once each keep what they set", async () => {
     await Promise.all(
-      [FIELDS, RELATED].map((id) =>
-        update(fixture.workspace, { ...record("people"), ops: [{ id, op: "hide" }] }),
+      [FIELDS, RELATED].map(
+        async (id) =>
+          await update(fixture.workspace, { ...record("people"), ops: [{ id, op: "hide" }] }),
       ),
     );
     const people = await read(fixture.workspace, "people");

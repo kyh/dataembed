@@ -35,7 +35,7 @@ export const ApprovalList = () => {
   const { data } = useSuspenseQuery({
     ...orpc.approvals.list.queryOptions({ input: { workspace } }),
     refetchInterval: (query) =>
-      query.state.data?.approvals.some(isRunning) ? POLL_MS : WAITING_POLL_MS,
+      query.state.data?.approvals.some(isRunning) === true ? POLL_MS : WAITING_POLL_MS,
   });
 
   const approve = useMutation(
@@ -57,7 +57,8 @@ export const ApprovalList = () => {
           }
 
           default: {
-            throw run satisfies never;
+            const exhaustive: never = run;
+            throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
           }
         }
 
@@ -93,13 +94,15 @@ export const ApprovalList = () => {
           <ApprovalCard
             approval={approval}
             responding={responding.get(approval.id) ?? null}
-            onAllowOnce={() =>
-              approve.mutate({ always: false, approvalId: approval.id, workspace })
-            }
-            onAlwaysAllow={() =>
-              approve.mutate({ always: true, approvalId: approval.id, workspace })
-            }
-            onDeny={() => reject.mutate({ approvalId: approval.id, workspace })}
+            onAllowOnce={() => {
+              approve.mutate({ always: false, approvalId: approval.id, workspace });
+            }}
+            onAlwaysAllow={() => {
+              approve.mutate({ always: true, approvalId: approval.id, workspace });
+            }}
+            onDeny={() => {
+              reject.mutate({ approvalId: approval.id, workspace });
+            }}
           />
         </li>
       ))}

@@ -11,8 +11,8 @@ type Attempt = "first" | "again";
 /** An operator whose address isn't verified yet: sends the link that verifies it, again if asked. */
 export const VerifyEmail = ({ email }: { email: string }) => {
   const send = useMutation({
-    mutationFn: (_attempt: Attempt) =>
-      authClient.sendVerificationEmail({
+    mutationFn: async (_attempt: Attempt) =>
+      await authClient.sendVerificationEmail({
         callbackURL: OPERATOR_PATH,
         email,
         fetchOptions: { throw: true },
@@ -36,13 +36,21 @@ export const VerifyEmail = ({ email }: { email: string }) => {
             type="button"
             variant="ghost"
             loading={send.isPending}
-            onClick={() => send.mutate("again")}
+            onClick={() => {
+              send.mutate("again");
+            }}
           >
             Send another link
           </Button>
         </div>
       ) : (
-        <Button type="button" loading={send.isPending} onClick={() => send.mutate("first")}>
+        <Button
+          type="button"
+          loading={send.isPending}
+          onClick={() => {
+            send.mutate("first");
+          }}
+        >
           Email me a verification link
         </Button>
       )}

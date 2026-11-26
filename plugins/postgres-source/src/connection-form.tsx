@@ -125,7 +125,9 @@ const ChoiceGroup = <T extends string>({
       className={cn("gap-1.5", choices.length > 2 ? "sm:grid-cols-3" : "sm:grid-cols-2")}
       disabled={disabled}
       value={value}
-      onValueChange={(next) => onChange(next)}
+      onValueChange={(next) => {
+        onChange(next);
+      }}
     >
       {choices.map((choice) => (
         <label
@@ -318,7 +320,12 @@ const ConnectionFields = withForm({
         <div className="grid grid-cols-[1fr_6rem] gap-3">
           <form.AppField
             name="host"
-            listeners={{ onChange: ({ value }) => route(value), onChangeDebounceMs: 300 }}
+            listeners={{
+              onChange: ({ value }) => {
+                route(value);
+              },
+              onChangeDebounceMs: 300,
+            }}
           >
             {(field) => (
               <field.TextField label="Host" placeholder="db.example.com" {...textProps} />
@@ -459,7 +466,9 @@ export const ConnectionForm = ({ onClose, onSaved, pasted, source }: DataSourceF
     },
   } as const;
 
-  const tested = (result: TestConnectionResult) => setOutcome({ kind: "tested", result });
+  const tested = (result: TestConnectionResult) => {
+    setOutcome({ kind: "tested", result });
+  };
 
   const savedAs = (created: boolean) => (answer: { dataSource: DataSource } | undefined) => {
     if (answer) {
@@ -534,7 +543,11 @@ export const ConnectionForm = ({ onClose, onSaved, pasted, source }: DataSourceF
     defaultValues: source
       ? draftOfSource(source)
       : onlyComputer(draftOfPasted(opened.fill), listed.data?.bridges ?? NO_BRIDGES),
-    listeners: { onChange: () => setOutcome(NO_OUTCOME) },
+    listeners: {
+      onChange: () => {
+        setOutcome(NO_OUTCOME);
+      },
+    },
     onSubmit: ({ value }) => {
       const plan = savePlan(value, source);
 

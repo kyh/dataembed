@@ -72,7 +72,13 @@ const openTransaction = (route: BridgeRoute, begin: BridgedBegin, readOnly: bool
   };
 
   const cancel = () => {
-    void session?.then((opened) => opened.tell({ type: "cancel" })).catch(ignore);
+    void session
+      ?.then(async (opened) => {
+        await opened.tell({ type: "cancel" });
+
+        return null;
+      })
+      .catch(ignore);
   };
 
   const commit = async () => {
@@ -90,7 +96,13 @@ const openTransaction = (route: BridgeRoute, begin: BridgedBegin, readOnly: bool
   };
 
   const close = () => {
-    void session?.then((opened) => opened.close()).catch(ignore);
+    void session
+      ?.then(async (opened) => {
+        await opened.close();
+
+        return null;
+      })
+      .catch(ignore);
   };
 
   return { cancel, close, commit, run, started: () => session !== null };
@@ -195,7 +207,7 @@ export const bridgedConsole = (route: BridgeRoute, begin: BridgedBegin) => {
       cancel: transaction.cancel,
       close: transaction.close,
       commit: transaction.commit,
-      run: (statements) => transaction.run(statements.map(onTheWire)),
+      run: async (statements) => await transaction.run(statements.map(onTheWire)),
     };
   };
 

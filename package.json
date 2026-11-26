@@ -38,6 +38,7 @@
     "knip": "^6.47.0",
     "oxfmt": "^0.73.0",
     "oxlint": "^1.94.0",
+    "oxlint-tsgolint": "^7.0.2008",
     "postgres": "catalog:",
     "tsx": "catalog:",
     "turbo": "^2.11.13",

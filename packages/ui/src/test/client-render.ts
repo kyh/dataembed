@@ -35,11 +35,12 @@ export const settledUntil = async (
 };
 
 /** Clicks an element, as a person would, and waits for what that set off. */
-export const click = (element: Element | null | undefined) =>
-  settled(() => {
+export const click = async (element: Element | null | undefined) => {
+  await settled(() => {
     assert.ok(element instanceof HTMLElement, "the element to click");
     element.click();
   });
+};
 
 /** Types `value` as a person would: React reads it through the input's own value setter. */
 export const typeInto = (input: HTMLInputElement, value: string) => {
@@ -59,10 +60,11 @@ export const dialogTitle = () =>
 export const shownAlert = () => document.body.querySelector('[role="alertdialog"]');
 
 /** Presses Escape on the document, as a person dismissing what's open would. */
-export const pressEscape = () =>
-  settled(() =>
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })),
-  );
+export const pressEscape = async () => {
+  await settled(() => {
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }));
+  });
+};
 
 /** The items of the open menu (it portals into the document's body). */
 export const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')];
@@ -71,8 +73,22 @@ export const menuItems = () => [...document.querySelectorAll('[role="menuitem"]'
 export const mount = async (ui: ReactNode) => {
   const container = document.createElement("div");
   const root = createRoot(container);
-  const render = (next: ReactNode) => settled(() => root.render(next));
+
+  const render = async (next: ReactNode) => {
+    await settled(() => {
+      root.render(next);
+    });
+  };
+
   await render(ui);
 
-  return { container, render, unmount: () => settled(() => root.unmount()) };
+  return {
+    container,
+    render,
+    unmount: async () => {
+      await settled(() => {
+        root.unmount();
+      });
+    },
+  };
 };

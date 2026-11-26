@@ -13,12 +13,16 @@ export const mcpServerRouter = {
   check: servers.check.handler(async ({ context, input }) => ({
     check: await checkMcpServer(context.workspace, input.mcpServer),
   })),
-  create: servers.create.handler(({ context, input }) => createMcpServer(context.workspace, input)),
+  create: servers.create.handler(
+    async ({ context, input }) => await createMcpServer(context.workspace, input),
+  ),
   delete: servers.delete.handler(async ({ context, input }) => ({
     deleted: await deleteMcpServer(context.workspace, input.mcpServer),
   })),
   list: servers.list.handler(async ({ context }) => ({
     servers: await listMcpServers(context.workspace),
   })),
-  update: servers.update.handler(({ context, input }) => updateMcpServer(context.workspace, input)),
+  update: servers.update.handler(
+    async ({ context, input }) => await updateMcpServer(context.workspace, input),
+  ),
 };

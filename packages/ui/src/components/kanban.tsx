@@ -56,53 +56,34 @@ import type {
 } from "./kanban-drag";
 import { DROP_ANIMATION } from "./sortable";
 
-const DIRECTIONS = new Set<string>([
-  KeyboardCode.Down,
-  KeyboardCode.Left,
-  KeyboardCode.Right,
-  KeyboardCode.Up,
+const LIES_TOWARD = new Map<string, (from: ClientRect, rect: ClientRect) => boolean>([
+  [KeyboardCode.Down, (from, rect) => from.top < rect.top],
+  [KeyboardCode.Left, (from, rect) => from.left >= rect.left + rect.width],
+  [KeyboardCode.Right, (from, rect) => from.left + from.width <= rect.left],
+  [KeyboardCode.Up, (from, rect) => from.top > rect.top],
 ]);
 
-const liesToward = (code: string, from: ClientRect, rect: ClientRect) => {
-  switch (code) {
-    case KeyboardCode.Down: {
-      return from.top < rect.top;
-    }
+const targetRectOf = (
+  event: KeyboardEvent,
+  context: Parameters<KeyboardCoordinateGetter>[1]["context"],
+) => {
+  const liesToward = LIES_TOWARD.get(event.code);
 
-    case KeyboardCode.Up: {
-      return from.top > rect.top;
-    }
-
-    case KeyboardCode.Left: {
-      return from.left >= rect.left + rect.width;
-    }
-
-    case KeyboardCode.Right: {
-      return from.left + from.width <= rect.left;
-    }
-
-    default: {
-      return false;
-    }
-  }
-};
-
-const coordinateGetter: KeyboardCoordinateGetter = (event, { context }) => {
-  if (!DIRECTIONS.has(event.code)) {
-    return;
+  if (liesToward === undefined) {
+    return null;
   }
 
   event.preventDefault();
   const { active, collisionRect, droppableContainers, droppableRects } = context;
 
   if (!active || !collisionRect) {
-    return;
+    return null;
   }
 
   const candidates = droppableContainers.getEnabled().filter((container) => {
     const rect = droppableRects.get(container.id);
 
-    return rect !== undefined && liesToward(event.code, collisionRect, rect);
+    return rect !== undefined && liesToward(collisionRect, rect);
   });
 
   const closestId = getFirstCollision(
@@ -116,7 +97,11 @@ const coordinateGetter: KeyboardCoordinateGetter = (event, { context }) => {
     "id",
   );
 
-  const rect = closestId === null ? null : droppableContainers.get(closestId)?.rect.current;
+  return closestId === null ? null : (droppableContainers.get(closestId)?.rect.current ?? null);
+};
+
+const coordinateGetter: KeyboardCoordinateGetter = (event, { context }) => {
+  const rect = targetRectOf(event, context);
 
   return rect ? { x: rect.left, y: rect.top } : undefined;
 };
@@ -139,11 +124,7 @@ interface Labels {
   columnLabel: (column: string) => string;
 }
 
-const wordsFor = (outcome: KanbanOutcome | null, { cardLabel, columnLabel }: Labels) => {
-  if (outcome === null) {
-    return;
-  }
-
+const wordsOf = (outcome: KanbanOutcome, { cardLabel, columnLabel }: Labels) => {
   switch (outcome.kind) {
     case "picked": {
       return `Picked up ${cardLabel(outcome.card)} in ${columnLabel(outcome.column)}`;
@@ -170,10 +151,14 @@ const wordsFor = (outcome: KanbanOutcome | null, { cardLabel, columnLabel }: Lab
     }
 
     default: {
-      return outcome satisfies never;
+      const exhaustive: never = outcome;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
+
+const wordsFor = (outcome: KanbanOutcome | null, labels: Labels) =>
+  outcome === null ? undefined : wordsOf(outcome, labels);
 
 interface KanbanContextValue {
   drag: KanbanDrag;
@@ -510,7 +495,7 @@ const KanbanItemHandle = ({
         disabled,
         type: "button",
       },
-      disabled ? undefined : { ...context.attributes, ...context.listeners },
+      disabled === true ? undefined : { ...context.attributes, ...context.listeners },
       props,
     ),
     ref: [ref ?? null, context.setActivatorNodeRef],

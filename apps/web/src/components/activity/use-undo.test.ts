@@ -14,7 +14,11 @@ describe("undo toast", () => {
     const toaster = await mount(createElement(Toaster));
     t.after(toaster.unmount);
     const undone: string[][] = [];
-    await settled(() => toastUndo("Saved", ["a", "b"], (ids) => undone.push(ids)));
+    await settled(() => {
+      toastUndo("Saved", ["a", "b"], (ids) => {
+        undone.push(ids);
+      });
+    });
     const shown = toast.getHistory().at(-1);
     assert.ok(shown && "type" in shown);
     assert.equal(shown.type, "success");

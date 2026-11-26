@@ -9,7 +9,9 @@ const mockSketchSchema = z.array(z.object({ operators: z.array(z.string()), slug
 
 const jsonOf = (text: string) => {
   try {
-    return JSON.parse(text);
+    const parsed: unknown = JSON.parse(text);
+
+    return parsed;
   } catch {
     return null;
   }
@@ -59,7 +61,8 @@ const mockOneShotReply = (feature: OneShotAiFeature, prompt: string) => {
     }
 
     default: {
-      throw feature satisfies never;
+      const exhaustive: never = feature;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -83,7 +86,7 @@ const mockListing = [
  * text field the sketch lists.
  */
 export const mockOneShotRuntime: OneShotRuntime = {
-  catalog: () => Promise.resolve(mockListing),
+  catalog: async () => await Promise.resolve(mockListing),
   model: (_id, feature) =>
     mockModel({
       modelId: MOCK_MODEL_ID,

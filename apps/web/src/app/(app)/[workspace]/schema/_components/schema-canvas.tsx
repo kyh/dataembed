@@ -49,7 +49,9 @@ const TableBox = ({ data }: NodeProps<TableNode>) => {
           <Link
             href={href}
             className="truncate text-sm font-semibold outline-none hover:underline focus-visible:underline"
-            onClick={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+            }}
           >
             {table.label}
           </Link>

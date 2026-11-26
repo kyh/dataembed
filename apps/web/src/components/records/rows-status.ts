@@ -5,7 +5,7 @@ import type { InfiniteQueryObserverResult } from "@tanstack/react-query";
 
 /** What `useInfiniteQuery` answers that the grid's status reads. */
 export type ListRead = Pick<
-  InfiniteQueryObserverResult<unknown>,
+  InfiniteQueryObserverResult,
   | "data"
   | "error"
   | "fetchNextPage"

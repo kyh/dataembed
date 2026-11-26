@@ -76,7 +76,10 @@ describe("a sample's statements", () => {
     ]);
     const [analyze, reset] = statements.slice(-2);
     assert.match(analyze ?? "", /EXECUTE format\('ANALYZE %I\.%I'/u);
-    assert.ok(analyze?.includes(`WHERE schemaname = E'${name}'`), "only the sample's own tables");
+    assert.ok(
+      analyze?.includes(`WHERE schemaname = E'${name}'`) === true,
+      "only the sample's own tables",
+    );
     assert.equal(reset, "RESET ROLE");
   });
 });
@@ -118,7 +121,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       database: server.connection.database,
       host: server.connection.host,
       max: 1,
-      onnotice: () => null,
+      onnotice: () => {},
       password,
       port: server.connection.port,
       username,
@@ -146,8 +149,8 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       );
 
       const pages = await Promise.all(
-        ["companies", "people", "deals"].map((object) =>
-          listRecords(owner.workspace, { limit: 1, object }),
+        ["companies", "people", "deals"].map(
+          async (object) => await listRecords(owner.workspace, { limit: 1, object }),
         ),
       );
 
@@ -251,7 +254,10 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
         refused,
       );
       await disconnectDataSource(owner.workspace, dataSource.id);
-      await until(() => dropped(admin, name), "the sample's schema and role are dropped");
+      await until(
+        async () => await dropped(admin, name),
+        "the sample's schema and role are dropped",
+      );
     } finally {
       await admin.end({ timeout: 1 });
       await owner.remove();
@@ -266,7 +272,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       await connectSample(owner.workspace);
       await deleteWorkspace(owner.workspace, "Sampled's workspace");
       await until(
-        () => dropped(admin, sampleName(owner.workspaceId)),
+        async () => await dropped(admin, sampleName(owner.workspaceId)),
         "the sample's schema and role are dropped",
       );
     } finally {
@@ -317,7 +323,10 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       const [first, second] = await Promise.all([raced.first, raced.second]);
       assert.equal(first.dataSource.id, second.dataSource.id);
       await disconnectDataSource(owner.workspace, first.dataSource.id);
-      await until(() => dropped(admin, name), "the rebuilt sample's schema and role are dropped");
+      await until(
+        async () => await dropped(admin, name),
+        "the rebuilt sample's schema and role are dropped",
+      );
     } finally {
       await holder.end({ timeout: 1 });
       await admin.end({ timeout: 1 });

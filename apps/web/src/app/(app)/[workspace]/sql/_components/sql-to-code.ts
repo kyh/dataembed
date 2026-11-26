@@ -416,7 +416,8 @@ export const codeOf = (sql: string, target: CodeTarget) => {
     }
 
     default: {
-      throw target satisfies never;
+      const exhaustive: never = target;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

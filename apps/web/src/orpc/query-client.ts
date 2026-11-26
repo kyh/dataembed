@@ -112,24 +112,28 @@ const followTableSync = (queryClient: QueryClient) => {
     });
   }
 
-  const syncing = new Set<Query>();
-  const judged = new WeakMap<Query, number>();
-  queryClient.getQueryCache().subscribe(({ query, type }) => {
-    if (type === "removed") {
-      syncing.delete(query);
+  const syncing = new Set<string>();
+  const judged = new Map<string, number>();
+  const queryCache = queryClient.getQueryCache();
+  queryCache.subscribe(({ query: { queryHash }, type }) => {
+    const query = queryCache.get(queryHash);
+
+    if (type === "removed" || query === undefined) {
+      syncing.delete(queryHash);
+      judged.delete(queryHash);
 
       return;
     }
 
-    if (judged.get(query) === query.state.dataUpdateCount) {
+    if (judged.get(queryHash) === query.state.dataUpdateCount) {
       return;
     }
 
-    judged.set(query, query.state.dataUpdateCount);
+    judged.set(queryHash, query.state.dataUpdateCount);
 
     if (saysSyncing(query)) {
-      syncing.add(query);
-    } else if (syncing.delete(query)) {
+      syncing.add(queryHash);
+    } else if (syncing.delete(queryHash)) {
       syncing.clear();
       void invalidateReads(queryClient, SYNCED_READS, [query.queryKey]);
     }

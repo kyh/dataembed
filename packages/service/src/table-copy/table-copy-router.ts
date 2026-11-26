@@ -4,11 +4,13 @@ import { getTableCopy, planTableCopy, startTableCopy } from "./table-copies";
 const tableCopies = os.tableCopies.use(requireWorkspace);
 
 export const tableCopyRouter = {
-  create: tableCopies.create.handler(({ context, input }) =>
-    startTableCopy(context.workspace, input),
+  create: tableCopies.create.handler(
+    async ({ context, input }) => await startTableCopy(context.workspace, input),
   ),
-  get: tableCopies.get.handler(({ context, input }) =>
-    getTableCopy(context.workspace, input.tableCopyId),
+  get: tableCopies.get.handler(
+    async ({ context, input }) => await getTableCopy(context.workspace, input.tableCopyId),
   ),
-  plan: tableCopies.plan.handler(({ context, input }) => planTableCopy(context.workspace, input)),
+  plan: tableCopies.plan.handler(
+    async ({ context, input }) => await planTableCopy(context.workspace, input),
+  ),
 };

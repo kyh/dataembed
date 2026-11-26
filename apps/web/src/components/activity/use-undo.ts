@@ -13,7 +13,14 @@ export const toastUndo = (
   undo: (ids: string[]) => void,
 ) => {
   if (activityIds.length > 0) {
-    toast.success(message, { action: { label: "Undo", onClick: () => undo([...activityIds]) } });
+    toast.success(message, {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          undo([...activityIds]);
+        },
+      },
+    });
   }
 };
 
@@ -31,10 +38,11 @@ export const useUndo = () => {
   );
 
   return useCallback(
-    (message: string, activityIds: readonly string[], onUndone?: () => void) =>
-      toastUndo(message, activityIds, (ids) =>
-        mutate({ activityIds: ids, workspace }, { onSuccess: () => onUndone?.() }),
-      ),
+    (message: string, activityIds: readonly string[], onUndone?: () => void) => {
+      toastUndo(message, activityIds, (ids) => {
+        mutate({ activityIds: ids, workspace }, { onSuccess: () => onUndone?.() });
+      });
+    },
     [mutate, workspace],
   );
 };

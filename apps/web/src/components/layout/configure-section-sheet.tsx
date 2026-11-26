@@ -31,14 +31,14 @@ const mergedOptions = (current: JsonObject, changes: JsonObject) =>
  * field offers the record's fields). Apply saves a `configure` op to the viewer's own layer;
  * the page shows it at once.
  */
-export const ConfigureSectionSheet = <S extends AdditivePlaceId>({
+export const ConfigureSectionSheet = ({
   fields,
   context,
   onClose,
   section,
 }: {
   fields: readonly Field[];
-  context: PlaceContexts[S];
+  context: PlaceContexts[AdditivePlaceId];
   onClose: () => void;
   section: ResolvedSection;
 }) => {
@@ -72,7 +72,13 @@ export const ConfigureSectionSheet = <S extends AdditivePlaceId>({
               <Button variant="ghost" onClick={onClose}>
                 Cancel
               </Button>
-              <Button onClick={() => apply(options)}>Apply</Button>
+              <Button
+                onClick={() => {
+                  apply(options);
+                }}
+              >
+                Apply
+              </Button>
             </SheetFooter>
           </>
         );
@@ -87,7 +93,9 @@ export const ConfigureSectionSheet = <S extends AdditivePlaceId>({
               values={section.options}
               submitLabel="Apply"
               onCancel={onClose}
-              onSubmit={(changes) => apply(mergedOptions(section.options, changes))}
+              onSubmit={(changes) => {
+                apply(mergedOptions(section.options, changes));
+              }}
             />
           </div>
         );
@@ -100,7 +108,14 @@ export const ConfigureSectionSheet = <S extends AdditivePlaceId>({
   };
 
   return (
-    <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Sheet
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose();
+        }
+      }}
+    >
       <SheetContent side="right" className="w-full gap-0 overflow-y-auto">
         <SheetHeader>
           <SheetTitle>Configure {section.title}</SheetTitle>

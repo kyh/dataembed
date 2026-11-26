@@ -8,8 +8,8 @@ import * as route from "./route";
 
 const base = "http://localhost:3000/api/v1";
 
-const post = (path: string, body: string, headers: Record<string, string> = {}) =>
-  route.POST(
+const post = async (path: string, body: string, headers: Record<string, string> = {}) =>
+  await route.POST(
     new NextRequest(`${base}${path}`, {
       body,
       headers: { "content-type": "application/json", ...headers },

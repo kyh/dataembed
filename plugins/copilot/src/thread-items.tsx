@@ -37,7 +37,7 @@ import {
   WrenchIcon,
 } from "lucide-react";
 import { memo } from "react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactElement } from "react";
 
 import type { ToolCall } from "./thread-state";
 import {
@@ -51,7 +51,7 @@ import type { ApprovalValue, ToolIcon, ToolLabel, ToolStatus } from "./tool-disp
 
 const IRREVERSIBLE_NOTE = "It can't be undone. Allowed, it runs at once as the copilot.";
 
-const TOOL_ICONS: Record<ToolIcon, ReactNode> = {
+const TOOL_ICONS: Record<ToolIcon, ReactElement> = {
   add: <PlusIcon />,
   change: <PencilIcon />,
   outside: <GlobeIcon />,
@@ -86,7 +86,8 @@ const StatusIcon = ({ icon, status }: { icon: ToolIcon; status: ToolStatus }) =>
     }
 
     default: {
-      throw status satisfies never;
+      const exhaustive: never = status;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -143,7 +144,7 @@ const ToolRow = ({
     </TraceLine>
   );
 
-  if (!input && !result) {
+  if (!input && (result === undefined || result === "")) {
     return line;
   }
 
@@ -152,7 +153,7 @@ const ToolRow = ({
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
       <TraceCollapsibleContent className="flex flex-col gap-1.5 text-xs">
         {input ? <ToolDetail>{input}</ToolDetail> : null}
-        {result ? (
+        {result !== undefined && result !== "" ? (
           <ToolDetail className={cn(status === "error" && "text-destructive")}>{result}</ToolDetail>
         ) : null}
       </TraceCollapsibleContent>
@@ -216,7 +217,7 @@ const ProposedValues = ({ call }: { call: ToolCall }) => {
     <div className="flex min-w-0 basis-full flex-col gap-2 pl-6.5 text-xs">
       {groups.map((group, index) => (
         <div key={index} className="flex flex-col gap-1 rounded-md bg-muted/60 p-2">
-          {group.heading ? (
+          {group.heading !== null && group.heading !== "" ? (
             <p className="font-medium text-muted-foreground">{group.heading}</p>
           ) : null}
           <ApprovalRows value={{ fields: group.fields, kind: "fields" }} />
@@ -272,8 +273,9 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
   if (approval.status === "pending" && approval.decide.approve.ok) {
     const answering = responding !== null;
 
-    const decide = (always: boolean) =>
+    const decide = (always: boolean) => {
       approve.mutate({ always, approvalId: approval.id, workspace: slug });
+    };
 
     const description = [
       approval.affectedRecords === null ? null : `${approval.affectedRecords}.`,
@@ -307,7 +309,9 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
             size="sm"
             disabled={answering}
             loading={responding === "deny"}
-            onClick={() => reject.mutate({ approvalId: approval.id, workspace: slug })}
+            onClick={() => {
+              reject.mutate({ approvalId: approval.id, workspace: slug });
+            }}
           >
             Deny
           </Button>
@@ -317,7 +321,9 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
             size="sm"
             disabled={answering}
             loading={responding === "alwaysAllow"}
-            onClick={() => decide(true)}
+            onClick={() => {
+              decide(true);
+            }}
           >
             Always allow
           </Button>
@@ -327,7 +333,9 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
             size="sm"
             disabled={answering}
             loading={responding === "allowOnce"}
-            onClick={() => decide(false)}
+            onClick={() => {
+              decide(false);
+            }}
           >
             Allow once
           </Button>
@@ -350,7 +358,9 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
             size="sm"
             disabled={responding !== null}
             loading={responding === "deny"}
-            onClick={() => reject.mutate({ approvalId: approval.id, workspace: slug })}
+            onClick={() => {
+              reject.mutate({ approvalId: approval.id, workspace: slug });
+            }}
           >
             Deny
           </Button>
@@ -385,7 +395,8 @@ const CallBlockImpl = ({ call }: { call: ToolCall }) => {
     }
 
     default: {
-      throw step satisfies never;
+      const exhaustive: never = step;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

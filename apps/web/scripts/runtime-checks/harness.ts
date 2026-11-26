@@ -98,12 +98,12 @@ export const takeExpected = (run: Run, pattern: RegExp) => {
 };
 
 export const eventually = async (
-  assertion: () => Promise<void>,
+  assertion: () => Promise<void> | void,
   timeout = EVENTUALLY_TIMEOUT_MS,
 ) => {
   const deadline = Date.now() + timeout;
 
-  for (;;) {
+  const attempt = async () => {
     try {
       await assertion();
 
@@ -112,10 +112,13 @@ export const eventually = async (
       if (Date.now() > deadline) {
         throw error;
       }
-
-      await setTimeout(200, 0);
     }
-  }
+
+    await setTimeout(200, 0);
+    await attempt();
+  };
+
+  await attempt();
 };
 
 const STREAMS = new Set(["/api/orpc/threads/events"]);
@@ -132,7 +135,9 @@ const watchRequests = (page: Page) => {
   });
   page.on("requestfinished", (request) => requests.delete(request));
   page.on("requestfailed", (request) => requests.delete(request));
-  page.on("domcontentloaded", () => requests.clear());
+  page.on("domcontentloaded", () => {
+    requests.clear();
+  });
 };
 
 /**
@@ -178,7 +183,15 @@ export const open: (
   const page = await context.newPage();
   watchRequests(page);
   await page.setViewportSize(viewport);
-  const session: Session = { close: () => context.close(), context, page };
+
+  const session: Session = {
+    close: async () => {
+      await context.close();
+    },
+    context,
+    page,
+  };
+
   run.sessions.push(session);
   await visit(run, page, path);
 
@@ -192,8 +205,9 @@ export const reload = async (page: Page) => {
   await settled(page);
 };
 
-export const shown = (locator: Locator, timeout = ACTION_TIMEOUT_MS) =>
-  locator.first().waitFor({ timeout });
+export const shown = async (locator: Locator, timeout = ACTION_TIMEOUT_MS) => {
+  await locator.first().waitFor({ timeout });
+};
 
 /** A menu takes focus just after showing; a key pressed before then lands on what had it. */
 export const focused = async (locator: Locator) => {
@@ -201,19 +215,23 @@ export const focused = async (locator: Locator) => {
     assert.equal(
       await locator.evaluate((element) => element === document.activeElement),
       true,
-      `${locator} has focus`,
+      `${locator.toString()} has focus`,
     );
   });
 };
 
 export const gone = async (locator: Locator) => {
   await eventually(async () => {
-    assert.equal(await locator.filter({ visible: true }).count(), 0, `${locator} still shows`);
+    assert.equal(
+      await locator.filter({ visible: true }).count(),
+      0,
+      `${locator.toString()} still shows`,
+    );
   });
 };
 
 export const absent = async (locator: Locator) => {
-  assert.equal(await locator.filter({ visible: true }).count(), 0, `${locator} shows`);
+  assert.equal(await locator.filter({ visible: true }).count(), 0, `${locator.toString()} shows`);
 };
 
 export const toast = (page: Page, text: string | RegExp) =>
@@ -255,7 +273,7 @@ export const fieldRow = (page: Page, label: string) =>
 export const gridRowId = async (page: Page, row: string) => {
   const name = page.getByRole("gridcell").filter({ hasText: row }).first();
   const rowId = await name.getAttribute("data-row-id");
-  assert.ok(rowId, `the grid has a row ${row}`);
+  assert.ok(rowId !== null && rowId !== "", `the grid has a row ${row}`);
 
   return rowId;
 };

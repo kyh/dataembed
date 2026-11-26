@@ -12,8 +12,9 @@ export const generateMetadata = async ({
 }: PageProps<"/[workspace]/settings/objects/[slug]">) => {
   const { slug, workspace } = await params;
 
-  return titleFromRead(
-    () => fetchQuery(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
+  return await titleFromRead(
+    async () =>
+      await fetchQuery(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
     ({ object }) => `${object.labelPlural} settings`,
     "Object settings",
   );

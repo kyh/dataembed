@@ -22,7 +22,14 @@ export const AutomateObjectButton = ({ object }: { object: string }) => {
       <Tooltip>
         <TooltipTrigger
           render={
-            <Button type="button" variant="ghost" size="icon-sm" onClick={() => setOpen(true)} />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => {
+                setOpen(true);
+              }}
+            />
           }
           aria-label="Automate these records"
         >

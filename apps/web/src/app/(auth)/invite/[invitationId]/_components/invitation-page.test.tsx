@@ -9,7 +9,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { orpc } from "@/orpc/client";
 
-mock.method(globalThis, "fetch", () => Promise.resolve(Response.json({ success: true })));
+mock.method(
+  globalThis,
+  "fetch",
+  async () => await Promise.resolve(Response.json({ success: true })),
+);
 
 const { InvitationPage } = await import("./invitation-page");
 
@@ -58,7 +62,9 @@ describe("InvitationPage", () => {
     const switchAccount = buttonNamed("Sign in with another account", page.container);
     assert.ok(switchAccount, "a button to switch accounts");
 
-    await settled(() => switchAccount.click());
+    await settled(() => {
+      switchAccount.click();
+    });
     await settledUntil(() => left.length > 0);
     assert.deepEqual(left, ["/auth/login?next=%2Finvite%2Finv_1"]);
     assert.ok(spins(switchAccount), "busy while the sign-in page loads");

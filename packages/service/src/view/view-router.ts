@@ -12,11 +12,19 @@ export const viewRouter = {
 
     return await askFilter(await deploymentOneShotRuntime(), context.workspace, input, signal);
   }),
-  create: views.create.handler(({ context, input }) => createView(context.workspace, input)),
-  delete: views.delete.handler(({ context, input }) => deleteView(context.workspace, input)),
-  reorder: views.reorder.handler(({ context, input }) => reorderViews(context.workspace, input)),
-  saveForEveryone: views.saveForEveryone.handler(({ context, input }) =>
-    saveViewForEveryone(context.workspace, input),
+  create: views.create.handler(
+    async ({ context, input }) => await createView(context.workspace, input),
   ),
-  update: views.update.handler(({ context, input }) => updateView(context.workspace, input)),
+  delete: views.delete.handler(
+    async ({ context, input }) => await deleteView(context.workspace, input),
+  ),
+  reorder: views.reorder.handler(
+    async ({ context, input }) => await reorderViews(context.workspace, input),
+  ),
+  saveForEveryone: views.saveForEveryone.handler(
+    async ({ context, input }) => await saveViewForEveryone(context.workspace, input),
+  ),
+  update: views.update.handler(
+    async ({ context, input }) => await updateView(context.workspace, input),
+  ),
 };

@@ -7,7 +7,7 @@ import type { PluginHost } from "@repo/plugin-sdk/app";
 import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
 import type { NotReady, QueryRead } from "@repo/plugin-sdk/read-state";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
-import { notifyManager, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { noop, notifyManager, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { RefObject } from "react";
@@ -109,7 +109,7 @@ export const useNearScroller = (
     const element = ref.current;
 
     if (!element || near) {
-      return;
+      return noop;
     }
 
     const observer = new IntersectionObserver(
@@ -123,7 +123,9 @@ export const useNearScroller = (
 
     observer.observe(element);
 
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, [near, ref, scroller]);
 
   return near;

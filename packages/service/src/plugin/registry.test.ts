@@ -40,8 +40,9 @@ const sample = {
   title: "Sales",
 } as const;
 
-const refuses = (code: PluginLoadErrorCode, build: () => void) =>
+const refuses = (code: PluginLoadErrorCode, build: () => void) => {
   assert.throws(build, { code, name: "PluginLoadError" });
+};
 
 const board = {
   description: "A board.",
@@ -81,10 +82,12 @@ describe("plugin load errors", () => {
   test("invalid_manifest: a server entry built from another manifest, or none listed", () => {
     const listed = testManifest("zz-listed", {});
     const other = testManifest("zz-listed", {});
-    refuses("invalid_manifest", () =>
-      registryWith([{ manifest: listed, server: definePluginServer(other, {}) }]),
-    );
-    refuses("invalid_manifest", () => createPluginRegistry([listed], {}));
+    refuses("invalid_manifest", () => {
+      registryWith([{ manifest: listed, server: definePluginServer(other, {}) }]);
+    });
+    refuses("invalid_manifest", () => {
+      createPluginRegistry([listed], {});
+    });
   });
 
   test("bad_settings_schema: settings that don't parse {}", () => {
@@ -98,21 +101,23 @@ describe("plugin load errors", () => {
       tier: "default",
     });
 
-    refuses("bad_settings_schema", () => registryWith([{ manifest }]));
+    refuses("bad_settings_schema", () => {
+      registryWith([{ manifest }]);
+    });
   });
 
   test("bad_options_schema: panel options that don't parse {}; a nested or defaulted reference", () => {
     const panel = { icon: "box", id: "panel", place: "home", title: "Panel" } as const;
-    refuses("bad_options_schema", () =>
+    refuses("bad_options_schema", () => {
       registryWith([
         {
           manifest: testManifest("zz-panel", {
             panels: [{ ...panel, options: z.object({ size: z.number() }) }],
           }),
         },
-      ]),
-    );
-    refuses("bad_options_schema", () =>
+      ]);
+    });
+    refuses("bad_options_schema", () => {
       registryWith([
         {
           manifest: testManifest("zz-nested", {
@@ -124,17 +129,17 @@ describe("plugin load errors", () => {
             ],
           }),
         },
-      ]),
-    );
-    refuses("bad_options_schema", () =>
+      ]);
+    });
+    refuses("bad_options_schema", () => {
       registryWith([
         {
           manifest: testManifest("zz-defaulted", {
             panels: [{ ...panel, options: z.object({ field: fieldRef().default("name") }) }],
           }),
         },
-      ]),
-    );
+      ]);
+    });
   });
 
   test("a view type's options may require a field (no {} rule)", () => {
@@ -147,19 +152,21 @@ describe("plugin load errors", () => {
 
   test("duplicate_id: a plugin listed twice", () => {
     const plain = testManifest("zz-plain", {});
-    refuses("duplicate_id", () => registryWith([{ manifest: plain }, { manifest: plain }]));
+    refuses("duplicate_id", () => {
+      registryWith([{ manifest: plain }, { manifest: plain }]);
+    });
   });
 
   test("unbound_contribution: a declared sample of a plugin listed with no server entry", () => {
-    refuses("unbound_contribution", () =>
+    refuses("unbound_contribution", () => {
       registryWith([
         {
           manifest: testManifest("zz-sample", {
             samples: [{ ...sample, tables: [] }],
           }),
         },
-      ]),
-    );
+      ]);
+    });
   });
 
   test("bad_sample: a binding naming a table its sample doesn't declare, or an unknown view type", () => {
@@ -174,11 +181,15 @@ describe("plugin load errors", () => {
       ]);
 
     assert.doesNotThrow(() => bound({ fields: { "deals.amount": { type: "currency" } }, sql: "" }));
-    refuses("bad_sample", () => bound({ fields: { "people.email": { type: "email" } }, sql: "" }));
-    refuses("bad_sample", () => bound({ objects: { people: { icon: "user" } }, sql: "" }));
-    refuses("bad_sample", () =>
-      bound({ sql: "", views: [{ name: "Gantt", table: "deals", type: "zz-sample/gantt" }] }),
-    );
+    refuses("bad_sample", () => {
+      bound({ fields: { "people.email": { type: "email" } }, sql: "" });
+    });
+    refuses("bad_sample", () => {
+      bound({ objects: { people: { icon: "user" } }, sql: "" });
+    });
+    refuses("bad_sample", () => {
+      bound({ sql: "", views: [{ name: "Gantt", table: "deals", type: "zz-sample/gantt" }] });
+    });
   });
 
   test("bad_action_input: an action input JSON Schema can't express", () => {
@@ -192,7 +203,7 @@ describe("plugin load errors", () => {
             actions: {
               stamp: {
                 description: "Stamps a date.",
-                execute: () => Promise.resolve({ kind: "result" }),
+                execute: async () => await Promise.resolve({ kind: "result" }),
                 icon: "calendar-clock",
                 input,
                 target: "workspace",
@@ -204,21 +215,23 @@ describe("plugin load errors", () => {
       ]);
 
     assert.doesNotThrow(() => withInput(z.object({ at: z.iso.date() })));
-    refuses("bad_action_input", () => withInput(z.object({ at: z.date() })));
+    refuses("bad_action_input", () => {
+      withInput(z.object({ at: z.date() }));
+    });
   });
 
   test("unknown_field_type: a `when` or a reference naming no registered type", () => {
     const tab = { icon: "box", id: "tab", place: "record.tabs", title: "Tab" } as const;
-    refuses("unknown_field_type", () =>
+    refuses("unknown_field_type", () => {
       registryWith([
         {
           manifest: testManifest("zz-when", {
             panels: [{ ...tab, when: { fieldTypes: ["zz-missing/type"] } }],
           }),
         },
-      ]),
-    );
-    refuses("unknown_field_type", () =>
+      ]);
+    });
+    refuses("unknown_field_type", () => {
       registryWith([
         {
           manifest: testManifest("zz-ref", {
@@ -230,8 +243,8 @@ describe("plugin load errors", () => {
             ],
           }),
         },
-      ]),
-    );
+      ]);
+    });
     assert.doesNotThrow(() =>
       registryWith([
         {

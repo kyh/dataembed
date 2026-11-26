@@ -43,14 +43,14 @@ const summaryAs = (role: MemberRole) =>
 
 const show = async (t: TestContext, role: MemberRole) => {
   const revoked: unknown[] = [];
-  t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (url.endsWith("/allowances/revoke")) {
-      revoked.push(rpcSchema.parse(JSON.parse(String(init.body))).json);
+      revoked.push(rpcSchema.parse(await new Response(init.body).json()).json);
 
-      return Promise.resolve(Response.json({ json: { allowance: ALLOWANCE } }));
+      return await Promise.resolve(Response.json({ json: { allowance: ALLOWANCE } }));
     }
 
-    return Promise.resolve(Response.json({ json: summaryAs(role) }));
+    return await Promise.resolve(Response.json({ json: summaryAs(role) }));
   });
   const client = createQueryClient();
   client.setDefaultOptions({
@@ -74,7 +74,7 @@ const show = async (t: TestContext, role: MemberRole) => {
     await page.unmount();
     client.clear();
   });
-  await settledUntil(() => page.container.textContent?.includes("Always allowed") === true);
+  await settledUntil(() => page.container.textContent?.includes("Always allowed"));
 
   return { client, container: page.container, revoked };
 };

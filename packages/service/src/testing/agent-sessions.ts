@@ -54,7 +54,11 @@ const deferredRuntime = (platform: AgentPlatform) => {
   };
 
   const afterResponse = async () => {
-    await Promise.all(queued.splice(0).map((task) => task()));
+    await Promise.all(
+      queued.splice(0).map(async (task) => {
+        await task();
+      }),
+    );
   };
 
   return { afterResponse, runtime };
@@ -64,7 +68,9 @@ const deferredRuntime = (platform: AgentPlatform) => {
 export const fakeEveRuntime = () => {
   const platform = createFakeAgentPlatform();
   const deferred = deferredRuntime(platform);
-  platform.onFact((fact) => saveEveFact(fact, deferred.runtime));
+  platform.onFact(async (fact) => {
+    await saveEveFact(fact, deferred.runtime);
+  });
 
   return { ...deferred, platform };
 };

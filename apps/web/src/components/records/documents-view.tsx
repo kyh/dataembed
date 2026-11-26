@@ -106,7 +106,13 @@ export const DocumentsView = ({ fields, Header, object, query }: DocumentsViewPr
   return (
     <>
       <Header count={list.total ? countLabel(list.total) : null}>
-        <Button variant="outline" size="sm" onClick={() => setExpanded((previous) => !previous)}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setExpanded((previous) => !previous);
+          }}
+        >
           {expanded ? <ChevronsDownUpIcon /> : <ChevronsUpDownIcon />}
           {expanded ? "Collapse all" : "Expand all"}
         </Button>
@@ -115,7 +121,13 @@ export const DocumentsView = ({ fields, Header, object, query }: DocumentsViewPr
         {body()}
         {more?.kind === "available" ? (
           <div className="flex justify-center pt-3">
-            <Button variant="outline" size="sm" onClick={() => more.load()}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                more.load();
+              }}
+            >
               Load more
             </Button>
           </div>

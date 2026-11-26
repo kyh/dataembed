@@ -10,9 +10,9 @@ import { QueryClientProvider } from "@tanstack/react-query";
 
 import { createQueryClient } from "@/orpc/query-client";
 
-let respond: () => Promise<Response> = () => Promise.reject(new Error("No answer set"));
+let respond: () => Promise<Response> = async () => await Promise.reject(new Error("No answer set"));
 
-mock.method(globalThis, "fetch", () => respond());
+mock.method(globalThis, "fetch", async () => await respond());
 
 const { ConsentForm } = await import("./consent-form");
 
@@ -21,12 +21,13 @@ const spins = (button: HTMLButtonElement) => button.querySelector('[data-slot="s
 const isDisabled = (button: HTMLButtonElement) =>
   button.disabled || button.getAttribute("aria-disabled") === "true";
 
-const pageShow = (persisted: boolean) =>
-  settled(() => {
+const pageShow = async (persisted: boolean) => {
+  await settled(() => {
     const event = new Event("pageshow");
     Object.defineProperty(event, "persisted", { value: persisted });
     window.dispatchEvent(event);
   });
+};
 
 const mountForm = async (t: TestContext) => {
   const client = createQueryClient();
@@ -61,11 +62,11 @@ const mountForm = async (t: TestContext) => {
 describe("ConsentForm", () => {
   test("the pressed answer spins, the other waits, and a refusal gives both back", async (t) => {
     const answers: ((response: Response) => void)[] = [];
-    respond = () => {
+    respond = async () => {
       const { promise, resolve } = Promise.withResolvers<Response>();
       answers.push(resolve);
 
-      return promise;
+      return await promise;
     };
 
     const toasts: string[] = [];
@@ -76,7 +77,9 @@ describe("ConsentForm", () => {
     });
     const { allow, deny } = await mountForm(t);
 
-    await settled(() => deny.click());
+    await settled(() => {
+      deny.click();
+    });
     await settledUntil(() => answers.length > 0);
     assert.ok(spins(deny), "Deny spins");
     assert.ok(isDisabled(deny));
@@ -98,10 +101,12 @@ describe("ConsentForm", () => {
   });
 
   test("an answer sent stays in flight until Back restores the page from the cache", async (t) => {
-    respond = () => Promise.resolve(Response.json({}));
+    respond = async () => await Promise.resolve(Response.json({}));
     const { allow, client, deny } = await mountForm(t);
 
-    await settled(() => allow.click());
+    await settled(() => {
+      allow.click();
+    });
     await settledUntil(() => client.isMutating() === 0);
     assert.ok(spins(allow), "Allow spins while the browser leaves");
     assert.ok(isDisabled(deny));

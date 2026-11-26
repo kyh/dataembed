@@ -16,6 +16,7 @@ import { z } from "zod";
 import { callAgentTool } from "../agent-tools/call";
 import { LIST_TEXT_LIMIT, MAX_READ_RESULT_CHARS } from "../agent-tools/compact";
 import { findAgentTool } from "../agent-tools/registry";
+import { isORPCError } from "../error-status";
 import { personLimitKey, RATE_LIMITS } from "../rate-limit";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
@@ -39,7 +40,7 @@ const sqlRefusal = async (call: Promise<unknown>) => {
   try {
     await call;
   } catch (error) {
-    assert.ok(error instanceof ORPCError, String(error));
+    assert.ok(isORPCError(error), String(error));
     assert.equal(error.code, "SQL_ERROR", error.message);
     assert.equal(error.defined, true);
 
@@ -62,11 +63,11 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
       "member",
     );
 
-  const asTool = (args: JsonObject) => {
+  const asTool = async (args: JsonObject) => {
     const tool = findAgentTool("sql_query");
     assert.ok(tool);
 
-    return callAgentTool(
+    return await callAgentTool(
       keyWith("read"),
       tool,
       { dataSource: fixture.dataSourceId, ...args },
@@ -187,7 +188,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
     assert.ok(presented.rows.length > 0 && presented.rows.length < ROWS);
     assert.equal(presented.rows[0]?.[1]?.length, LIST_TEXT_LIMIT);
     assert.equal(presented.truncated, true);
-    assert.ok(presented.note);
+    assert.ok(presented.note !== undefined && presented.note !== "");
   });
 
   test("a person past the limit is refused until the minute is up", async () => {

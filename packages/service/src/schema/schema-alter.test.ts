@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/server";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { schemaAlterInput } from "@repo/contract/schema/schema-alter-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -56,10 +57,12 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
 
   const owner = () => sessionClientFor(fixture.owner.userId);
   const workspace = () => fixture.owner.slug;
-  const alter = (input: Alter) => owner().schema.alter({ ...input, workspace: workspace() });
 
-  const preview = (input: Alter) =>
-    owner().schema.previewAlter({ ...input, workspace: workspace() });
+  const alter = async (input: Alter) =>
+    await owner().schema.alter({ ...input, workspace: workspace() });
+
+  const preview = async (input: Alter) =>
+    await owner().schema.previewAlter({ ...input, workspace: workspace() });
 
   const setAccess = (accessMode: AccessMode) =>
     db.update(dataSources).set({ accessMode }).where(eq(dataSources.id, fixture.dataSourceId));
@@ -328,13 +331,16 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
       /primary key's index/u,
     );
 
-    for (const expression of ["size <> '' ); DROP TABLE companies; --", "(size", "a /* b */"]) {
-      await refusedWith(
-        preview({ object: "companies", ops: [{ expression, op: "addCheck" }] }),
-        "BAD_REQUEST",
-        /semicolon|parentheses|comment/u,
-      );
-    }
+    await runInOrder(
+      ["size <> '' ); DROP TABLE companies; --", "(size", "a /* b */"],
+      async (expression) => {
+        await refusedWith(
+          preview({ object: "companies", ops: [{ expression, op: "addCheck" }] }),
+          "BAD_REQUEST",
+          /semicolon|parentheses|comment/u,
+        );
+      },
+    );
 
     await refusedWith(
       preview({
@@ -378,7 +384,7 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
   test("a source that doesn't allow schema changes previews with its refusal and refuses the alter", async () => {
     const op = { object: "companies", ops: [{ column: "size", op: "dropColumn" as const }] };
 
-    for (const accessMode of ["read_only", "read_write"] as const) {
+    await runInOrder(["read_only", "read_write"] as const, async (accessMode) => {
       await setAccess(accessMode);
 
       try {
@@ -388,7 +394,7 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
       } finally {
         await setAccess("schema_write");
       }
-    }
+    });
 
     assert.ok(await columnOf("companies", "size"));
   });

@@ -103,7 +103,9 @@ export const ConsentForm = ({
           variant="ghost"
           loading={sending === "deny"}
           disabled={sending !== null}
-          onClick={() => send({ kind: "deny" })}
+          onClick={() => {
+            send({ kind: "deny" });
+          }}
         >
           Deny
         </Button>

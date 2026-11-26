@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { columnPath } from "@repo/contract/view/view-layer";
 import type { View, ViewColumn } from "@repo/contract/view/view-schema";
 import { and, eq, isNull } from "@repo/db";
@@ -37,6 +38,9 @@ import { describeWorkspace } from "../workspace/describe";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { createView, deleteView, reorderViews, saveViewForEveryone, updateView } from "./views";
 
+const byTextOf = (left: string | null, right: string | null) =>
+  String(left).localeCompare(String(right));
+
 const BOARD = "kanban/board";
 const STORM_ROUNDS = 40;
 
@@ -56,7 +60,7 @@ const holdLayer = async (tx: DbExecutor, viewId: string) => {
 
   assert.ok(held, "the view has everyone's layer");
 
-  return backendOf(tx);
+  return await backendOf(tx);
 };
 
 const gridColumns = (detail: ObjectDetail, shown: View, change: ViewColumn) => {
@@ -88,10 +92,13 @@ const everyonesEntries = async (viewId: string) => {
 };
 
 const keepsReading = async (viewer: Parameters<typeof getObject>[0], count: number) => {
-  for (let read = 0; read < 100; read += 1) {
-    const { views } = await getObject(viewer, "deals");
-    assert.equal(views.length, count, "a read lists every view its reader sees");
-  }
+  await runInOrder(
+    Array.from({ length: 100 }, (_, read) => read),
+    async () => {
+      const { views } = await getObject(viewer, "deals");
+      assert.equal(views.length, count, "a read lists every view its reader sees");
+    },
+  );
 };
 
 describe("views", { skip: dbSuiteSkip }, () => {
@@ -102,8 +109,8 @@ describe("views", { skip: dbSuiteSkip }, () => {
   const member = () =>
     sessionWorkspace({ id: memberId, name: "Mia" }, fixture.workspaceId, "member");
 
-  const make = (parts: Partial<Parameters<typeof createView>[1]> & { name: string }) =>
-    createView(fixture.workspace, { object: "deals", type: "table", ...parts });
+  const make = async (parts: Partial<Parameters<typeof createView>[1]> & { name: string }) =>
+    await createView(fixture.workspace, { object: "deals", type: "table", ...parts });
 
   const newObject = async (table: string, columns = "") => {
     await alterSalesSample(
@@ -119,17 +126,16 @@ describe("views", { skip: dbSuiteSkip }, () => {
     const [made] = detail.views;
     assert.ok(made, "an object starts with a view");
     const objectId = detail.object.id;
-    const created = [];
 
-    for (const name of ["First", "Second", "Third"]) {
+    const created = await runInOrder(["First", "Second", "Third"], async (name) => {
       const { view } = await createView(fixture.workspace, {
         name,
         object: objectId,
         type: "table",
       });
 
-      created.push(view.id);
-    }
+      return view.id;
+    });
 
     await deleteView(fixture.workspace, { object: objectId, view: made.id });
 
@@ -583,12 +589,15 @@ describe("views", { skip: dbSuiteSkip }, () => {
     const order = views.map(({ id }) => id);
 
     const reorders = async () => {
-      for (let turn = 0; turn < 40; turn += 1) {
-        await reorderViews(fixture.workspace, {
-          object: "deals",
-          views: turn % 2 === 0 ? order.toReversed() : order,
-        });
-      }
+      await runInOrder(
+        Array.from({ length: 40 }, (_, turn) => turn),
+        async (turn) => {
+          await reorderViews(fixture.workspace, {
+            object: "deals",
+            views: turn % 2 === 0 ? order.toReversed() : order,
+          });
+        },
+      );
     };
 
     await Promise.all([
@@ -631,7 +640,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
   test("a save for everyone and its view's deletion don't deadlock", async () => {
     const { objectId, views } = await objectOfThreeViews("saves");
     const [doomed] = views;
-    assert.ok(doomed);
+    assert.ok(doomed !== undefined && doomed !== "");
 
     const { deleting, saving } = await db.transaction(async (tx) => {
       const holder = await holdLayer(tx, doomed);
@@ -659,33 +668,39 @@ describe("views", { skip: dbSuiteSkip }, () => {
     const { objectId, views } = await objectOfThreeViews("storms");
 
     const changes = async (id: string) => {
-      for (let round = 0; round < STORM_ROUNDS; round += 1) {
-        const rowHeight = round % 2 === 0 ? "tall" : "short";
-        await (round % 3 === 0
-          ? saveViewForEveryone(fixture.workspace, {
-              config: { rowHeight },
-              name: `${id.slice(0, 8)} ${round}`,
-              object: objectId,
-              promote: true,
-              view: id,
-            })
-          : updateView(member(), { config: { rowHeight }, object: objectId, view: id }));
-      }
+      await runInOrder(
+        Array.from({ length: STORM_ROUNDS }, (_, round) => round),
+        async (round) => {
+          const rowHeight = round % 2 === 0 ? "tall" : "short";
+          await (round % 3 === 0
+            ? saveViewForEveryone(fixture.workspace, {
+                config: { rowHeight },
+                name: `${id.slice(0, 8)} ${round}`,
+                object: objectId,
+                promote: true,
+                view: id,
+              })
+            : updateView(member(), { config: { rowHeight }, object: objectId, view: id }));
+        },
+      );
     };
 
     const reorders = async (offset: number) => {
-      for (let round = 0; round < STORM_ROUNDS; round += 1) {
-        const turn = (round + offset) % views.length;
-        await reorderViews(fixture.workspace, {
-          object: objectId,
-          views: [...views.slice(turn), ...views.slice(0, turn)],
-        });
-      }
+      await runInOrder(
+        Array.from({ length: STORM_ROUNDS }, (_, round) => round),
+        async (round) => {
+          const turn = (round + offset) % views.length;
+          await reorderViews(fixture.workspace, {
+            object: objectId,
+            views: [...views.slice(turn), ...views.slice(0, turn)],
+          });
+        },
+      );
     };
 
     const outcomes = await Promise.allSettled([...views.map(changes), reorders(0), reorders(2)]);
     assert.deepEqual(
-      outcomes.flatMap((outcome) => (outcome.status === "rejected" ? [outcome.reason] : [])),
+      outcomes.filter((outcome) => outcome.status === "rejected"),
       [],
     );
   });
@@ -791,7 +806,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       hasCode("FORBIDDEN"),
     );
     await undoActivity(fixture.workspace, { activityIds: renamed.activityIds });
-    assert.ok(viewNamed(await getObject(fixture.workspace, "deals"), "Undo me"));
+    viewNamed(await getObject(fixture.workspace, "deals"), "Undo me");
 
     const { views: listed } = await getObject(fixture.workspace, "deals");
     const order = listed.map(({ id }) => id);
@@ -830,7 +845,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       "the member's own stay theirs",
     );
     const membersRead = await layersListedTo(member());
-    assert.deepEqual(membersRead.toSorted(), [memberId, null].toSorted());
+    assert.deepEqual(membersRead.toSorted(byTextOf), [memberId, null].toSorted(byTextOf));
     const undone = await undoActivity(fixture.workspace, { activityIds: deleted.activityIds });
     const restored = viewNamed(await getObject(member(), "deals"), "Undo me");
     assert.equal(restored.id, view.id);
@@ -849,8 +864,8 @@ describe("views", { skip: dbSuiteSkip }, () => {
   test("a view renamed again since keeps its name when the first rename is undone", async () => {
     const { view } = await make({ name: "First" });
 
-    const rename = (name: string) =>
-      saveViewForEveryone(fixture.workspace, { name, object: "deals", view: view.id });
+    const rename = async (name: string) =>
+      await saveViewForEveryone(fixture.workspace, { name, object: "deals", view: view.id });
 
     const second = await rename("Second");
     const third = await rename("Third");
@@ -858,9 +873,9 @@ describe("views", { skip: dbSuiteSkip }, () => {
       undoActivity(fixture.workspace, { activityIds: second.activityIds }),
       hasCode("CONFLICT", /changed again since/u),
     );
-    assert.ok(viewNamed(await getObject(fixture.workspace, "deals"), "Third"));
+    viewNamed(await getObject(fixture.workspace, "deals"), "Third");
     await undoActivity(fixture.workspace, { activityIds: third.activityIds });
-    assert.ok(viewNamed(await getObject(fixture.workspace, "deals"), "Second"));
+    viewNamed(await getObject(fixture.workspace, "deals"), "Second");
     await deleteView(fixture.workspace, { object: "deals", view: view.id });
   });
 });

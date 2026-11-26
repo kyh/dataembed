@@ -74,7 +74,13 @@ export const ConnectSourceDialog = ({
   };
 
   const saving = useSaving();
-  const close = busyClose({ busy: saving, onClose: () => onOpenChange(false) });
+
+  const close = busyClose({
+    busy: saving,
+    onClose: () => {
+      onOpenChange(false);
+    },
+  });
 
   return (
     <Dialog open={open} {...close.root}>
@@ -90,7 +96,9 @@ export const ConnectSourceDialog = ({
             {Form ? (
               <Form
                 key={pasted ?? "typed"}
-                onClose={() => onOpenChange(false)}
+                onClose={() => {
+                  onOpenChange(false);
+                }}
                 onSaved={onSaved}
                 pasted={pasted ?? null}
                 source={source ?? null}

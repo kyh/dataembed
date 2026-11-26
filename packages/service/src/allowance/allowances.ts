@@ -24,7 +24,8 @@ const agentColumns = (agent: AllowanceAgent) => {
     }
 
     default: {
-      throw agent satisfies never;
+      const exhaustive: never = agent;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -44,7 +45,8 @@ const isAgent = (agent: AllowanceAgent) => {
     }
 
     default: {
-      throw agent satisfies never;
+      const exhaustive: never = agent;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

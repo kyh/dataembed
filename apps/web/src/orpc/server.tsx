@@ -21,7 +21,7 @@ import { createQueryClient } from "./query-client";
 const createContext = cache(async () => {
   await io();
 
-  return createORPCContext({
+  return await createORPCContext({
     headers: new Headers(await headers()),
     session: await getSession(),
   });
@@ -34,7 +34,7 @@ const getQueryClient = cache(() => createQueryClient("server"));
  * components read with, so the browser finds the prefetched queries.
  */
 export const orpc = createTanstackQueryUtils(
-  createRouterClient(appRouter, { context: () => createContext() }),
+  createRouterClient(appRouter, { context: async () => await createContext() }),
 );
 
 /**
@@ -75,13 +75,15 @@ export const prefetch = <TQueryFnData, TError, TData, TQueryKey extends QueryKey
 };
 
 /** Settled, so server and browser render the same thing. Never throws. */
-export const prefetchSettled = <TQueryFnData, TError, TData, TQueryKey extends QueryKey>(
+export const prefetchSettled = async <TQueryFnData, TError, TData, TQueryKey extends QueryKey>(
   queryOptions: QueryExecuteOptions<TQueryFnData, TError, TData, TQueryFnData, TQueryKey>,
-) => settled(getQueryClient().query(queryOptions));
+) => {
+  await settled(getQueryClient().query(queryOptions));
+};
 
-export const fetchQuery = <TQueryFnData, TError, TQueryKey extends QueryKey>(
+export const fetchQuery = async <TQueryFnData, TError, TQueryKey extends QueryKey>(
   queryOptions: QueryExecuteOptions<TQueryFnData, TError, TQueryFnData, TQueryFnData, TQueryKey>,
-) => getQueryClient().query(queryOptions);
+) => await getQueryClient().query(queryOptions);
 
 /**
  * A page's primary read. A final failure (missing, forbidden, blocked, a malformed link) comes back
@@ -130,7 +132,11 @@ export const prefetchLayoutSettled = async (input: LayoutTarget & { workspace: s
     orpc.plugins.get.queryOptions({ input: { pluginId, workspace: input.workspace } }),
   );
 
-  await Promise.all(plugins.map((plugin) => prefetchSettled(plugin)));
+  await Promise.all(
+    plugins.map(async (plugin) => {
+      await prefetchSettled(plugin);
+    }),
+  );
 
   return [layout.queryKey, ...plugins.map((plugin) => plugin.queryKey)];
 };

@@ -81,7 +81,7 @@ export const resolveActionTarget = async (
     return { kind: "workspace" } satisfies ResolvedTarget;
   }
 
-  if (!target.object) {
+  if (target.object === undefined || target.object === "") {
     throw passTarget(action, "object");
   }
 
@@ -101,7 +101,7 @@ export const resolveActionTarget = async (
     }
 
     case "field": {
-      if (!target.field) {
+      if (target.field === undefined || target.field === "") {
         throw passTarget(action, "field");
       }
 
@@ -133,7 +133,8 @@ export const resolveActionTarget = async (
     }
 
     default: {
-      throw action.target satisfies never;
+      const exhaustive: never = action.target;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

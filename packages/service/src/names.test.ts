@@ -5,6 +5,7 @@ import { after, before, describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/server";
 import { refusalReasonOf } from "@repo/contract/error-data";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { nameKey } from "@repo/contract/workspace/display-name";
 
 import { connectDataSource, getDataSource, updateDataSource } from "./data-source/data-sources";
@@ -86,16 +87,16 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     const jobTitle = people.fields.find((field) => field.slug === "job_title");
     assert.ok(jobTitle);
 
-    const rename = (label: string, object = "people", field = jobTitle.id) =>
-      updateField(fixture.owner.workspace, { field, label, object });
+    const rename = async (label: string, object = "people", field = jobTitle.id) =>
+      await updateField(fixture.owner.workspace, { field, label, object });
 
-    for (const label of ["name", "NAME", " Name ", "Ｎａｍｅ"]) {
+    await runInOrder(["name", "NAME", " Name ", "Ｎａｍｅ"], async (label) => {
       await assert.rejects(
         rename(label),
         conflictSaying('People already has a field called "'),
         label,
       );
-    }
+    });
 
     const { field } = await rename("  Nick\tname  ");
     assert.equal(field.label, "Nick name", "stored on one line");
@@ -123,12 +124,13 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     );
 
     const outcomes = await Promise.allSettled(
-      ["Region", "REGION", "region"].map((label, index) =>
-        updateField(fixture.owner.workspace, {
-          field: fields[index]?.id ?? "",
-          label,
-          object: "deals",
-        }),
+      ["Region", "REGION", "region"].map(
+        async (label, index) =>
+          await updateField(fixture.owner.workspace, {
+            field: fields[index]?.id ?? "",
+            label,
+            object: "deals",
+          }),
       ),
     );
 
@@ -136,8 +138,10 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
 
     for (const outcome of outcomes) {
       if (outcome.status === "rejected") {
+        const reason: unknown = outcome.reason;
         assert.ok(
-          conflictSaying(`${deals.object.labelPlural} already has a field called`)(outcome.reason),
+          reason instanceof Error &&
+            conflictSaying(`${deals.object.labelPlural} already has a field called`)(reason),
         );
       }
     }
@@ -184,15 +188,13 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
 
     assert.equal(renamed.dataSource.name, "WAREHOUSE");
 
-    for (const ref of [
-      "warehouse",
-      " Warehouse ",
-      "Ｗａｒｅｈｏｕｓｅ",
-      `Ware${ZERO_WIDTH_JOINER}house`,
-    ]) {
-      const found = await getDataSource(workspace, ref);
-      assert.equal(found.dataSource.id, second.id, ref);
-    }
+    await runInOrder(
+      ["warehouse", " Warehouse ", "Ｗａｒｅｈｏｕｓｅ", `Ware${ZERO_WIDTH_JOINER}house`],
+      async (ref) => {
+        const found = await getDataSource(workspace, ref);
+        assert.equal(found.dataSource.id, second.id, ref);
+      },
+    );
 
     const fixtureSource = await getDataSource(workspace, fixtureName.toLowerCase());
     assert.equal(fixtureSource.dataSource.id, fixture.dataSourceId);

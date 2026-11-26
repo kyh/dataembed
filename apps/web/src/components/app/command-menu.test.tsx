@@ -39,8 +39,13 @@ const Opener = () => {
 };
 
 const searchFor = async (t: TestContext, answer: () => Response) => {
-  t.mock.method(globalThis, "fetch", (url: string) =>
-    Promise.resolve(url.endsWith("/records/search") ? answer() : Response.json({ json: null })),
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string) =>
+      await Promise.resolve(
+        url.endsWith("/records/search") ? answer() : Response.json({ json: null }),
+      ),
   );
   const client = createQueryClient();
   client.setDefaultOptions({
@@ -78,7 +83,9 @@ const searchFor = async (t: TestContext, answer: () => Response) => {
   await click(page.container.querySelector("button"));
   const input = document.body.querySelector('[role="dialog"] input');
   assert.ok(input instanceof HTMLInputElement);
-  await settled(() => typeInto(input, "zzz"));
+  await settled(() => {
+    typeInto(input, "zzz");
+  });
 };
 
 const shown = () => document.body.querySelector('[role="dialog"]')?.textContent ?? "";

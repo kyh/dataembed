@@ -130,7 +130,8 @@ const letIn: (operatorId: string, email: string) => Promise<WaitlistOutcome> = a
     }
 
     default: {
-      throw kind satisfies never;
+      const exhaustive: never = kind;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

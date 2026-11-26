@@ -11,7 +11,11 @@ export const alterSample = async (workspaceId: string, sql: string) => {
   }
 
   const name = quoteIdent(sampleName(workspaceId));
-  const admin = postgres(env.SAMPLE_DATABASE_URL, { max: 1, onnotice: () => null });
+
+  const admin = postgres(env.SAMPLE_DATABASE_URL, {
+    max: 1,
+    connection: { client_min_messages: "error" },
+  });
 
   try {
     await admin.begin(async (tx) => {

@@ -9,11 +9,12 @@ export const scratchConnection = () => ({
   sslMode: "disable" as const,
 });
 
-const dropSchema = () =>
-  db.transaction(async (tx) => {
+const dropSchema = async () => {
+  await db.transaction(async (tx) => {
     await tx.execute(sql.raw("SET LOCAL client_min_messages TO warning"));
     await tx.execute(sql.raw(`DROP SCHEMA IF EXISTS ${SCRATCH_SCHEMA} CASCADE`));
   });
+};
 
 /**
  * `measures` uses every digit its columns hold; `projects` has each column kind the agent uses;

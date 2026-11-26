@@ -103,7 +103,7 @@ export default definePluginServer(manifest, {
           };
         }
 
-        return startFill(ctx, {
+        return await startFill(ctx, {
           field,
           object,
           prompt,
@@ -119,7 +119,7 @@ export default definePluginServer(manifest, {
     "fill-records": {
       description:
         "Fills one field of the selected records with AI, from a prompt (or the one saved on the field), citing the sources behind each value. It runs as a job.",
-      execute: ({ ctx, input, target: { fields, object, recordIds } }) => {
+      execute: async ({ ctx, input, target: { fields, object, recordIds } }) => {
         const field = findRef(fields, input.field);
 
         if (!field) {
@@ -130,7 +130,7 @@ export default definePluginServer(manifest, {
           throw new ActionRefusalError(`${field.label} can't be changed, so it can't be filled.`);
         }
 
-        return startFill(ctx, {
+        return await startFill(ctx, {
           field,
           object,
           prompt: promptFor(field, input.prompt),

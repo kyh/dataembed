@@ -5,8 +5,11 @@ import { randomBytes } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
+import { z } from "zod";
 
 import { updateField } from "../field/fields";
 import { getObject, listObjects, setObjectKey } from "../object/objects";
@@ -16,7 +19,7 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { createRecord, fieldOf, recordTimeline } from "../testing/records";
 import { holdObject, waiterOn } from "../testing/row-locks";
-import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
+import { jsonRows, sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   closeTestPools,
@@ -74,7 +77,7 @@ const promptedFieldsOf = (objectId: string) =>
   });
 
 describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
-  const customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
+  const customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => {} });
   let fixture: TestWorkspace;
   let dataSourceId = "";
   let contacts: ObjectDetail;
@@ -279,12 +282,13 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       values: { [fieldOf(accounts, "name").id]: "Fabrikam" },
     });
 
-    const [inserted] = await customer.unsafe(
-      `SELECT name, tier::text AS tier FROM ${S}.accounts WHERE id = $1`,
-      [Number(record.id)],
+    const [inserted] = jsonRows(
+      await customer.unsafe(`SELECT name, tier::text AS tier FROM ${S}.accounts WHERE id = $1`, [
+        Number(record.id),
+      ]),
     );
 
-    assert.deepEqual({ ...inserted }, { name: "Fabrikam", tier: "free" });
+    assert.deepEqual(inserted, { name: "Fabrikam", tier: "free" });
   });
 
   test("a read-only source refuses writes", async () => {
@@ -344,7 +348,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
 
     try {
       const first = await listRecords(fixture.workspace, { limit: 1, object: "audit_log" });
-      assert.ok(first.nextCursor);
+      assert.ok(first.nextCursor !== null && first.nextCursor !== "");
 
       const second = await listRecords(fixture.workspace, {
         cursor: first.nextCursor,
@@ -382,7 +386,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     const page = await listRecords(fixture.workspace, { object: "audit_log" });
     const [first] = page.records;
     assert.ok(first);
-    assert.equal(JSON.parse(first.id).length, 2);
+    assert.equal(z.array(jsonValueSchema).parse(JSON.parse(first.id)).length, 2);
 
     const { record } = await getRecord(fixture.workspace, {
       object: "audit_log",
@@ -512,13 +516,13 @@ ALTER TABLE ${S}.audit_log ADD COLUMN id serial PRIMARY KEY;`,
   test("sync keeps the AI fill prompt a person saved on a reference and an enum select, unwritten", async () => {
     const prompt = { ai: { prompt: "Which plan is {{name}} on?" } };
 
-    for (const field of ["plan_code", "tier"]) {
+    await runInOrder(["plan_code", "tier"], async (field) => {
       await updateField(fixture.workspace, {
         config: prompt,
         field,
         object: "accounts",
       });
-    }
+    });
 
     const saved = await promptedFieldsOf(accounts.object.id);
     await syncDataSourceRef(fixture.workspace, dataSourceId);

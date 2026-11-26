@@ -54,7 +54,7 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
 
     event.preventDefault();
 
-    if (href) {
+    if (href !== undefined && href !== "") {
       window.open(href, "_blank", "noopener,noreferrer");
     } else if (isBlocked) {
       notifyBlocked();

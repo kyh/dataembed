@@ -47,10 +47,10 @@ const emailInput = () => {
 const mountInvite = async (t: TestContext, answer: () => Promise<Response>) => {
   const sent: string[] = [];
   const openChanges: boolean[] = [];
-  t.mock.method(globalThis, "fetch", (url: string) => {
+  t.mock.method(globalThis, "fetch", async (url: string) => {
     sent.push(url);
 
-    return answer();
+    return await answer();
   });
 
   const client = new QueryClient({
@@ -64,7 +64,12 @@ const mountInvite = async (t: TestContext, answer: () => Promise<Response>) => {
 
     return (
       <>
-        <button type="button" onClick={() => setOpen(true)}>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+          }}
+        >
           Invite
         </button>
         <InviteDialog
@@ -97,7 +102,9 @@ const mountInvite = async (t: TestContext, answer: () => Promise<Response>) => {
 };
 
 const send = async (sent: string[]) => {
-  await settled(() => typeInto(emailInput(), "ada@example.com"));
+  await settled(() => {
+    typeInto(emailInput(), "ada@example.com");
+  });
   await click(buttonNamed("Send invitation"));
   await settledUntil(() => sent.some((url) => url.endsWith("/invitations/create")));
 };
@@ -105,12 +112,14 @@ const send = async (sent: string[]) => {
 describe("InviteDialog", () => {
   test("it closes while the invitation is being sent, and opens again empty", async (t) => {
     const answered = Promise.withResolvers<Response>();
-    const invite = await mountInvite(t, () => answered.promise);
+    const invite = await mountInvite(t, async () => await answered.promise);
 
     await send(invite.sent);
     await pressEscape();
     assert.deepEqual(invite.openChanges, [false], "Escape dismisses it while sending");
-    await settled(() => answered.resolve(Response.json({ json: SENT })));
+    await settled(() => {
+      answered.resolve(Response.json({ json: SENT }));
+    });
 
     await click(buttonNamed("Invite", invite.page.container));
     await settledUntil(() => dialogTitle() === "Invite people");
@@ -118,7 +127,10 @@ describe("InviteDialog", () => {
   });
 
   test("once sent it shows the link; Invite someone else starts over and Done closes", async (t) => {
-    const invite = await mountInvite(t, () => Promise.resolve(Response.json({ json: SENT })));
+    const invite = await mountInvite(
+      t,
+      async () => await Promise.resolve(Response.json({ json: SENT })),
+    );
 
     await send(invite.sent);
     await settledUntil(() => dialogTitle() === "Invitation ready");
@@ -135,19 +147,21 @@ describe("InviteDialog", () => {
   });
 
   test("a refusal of the viewer's standing leaves only Close", async (t) => {
-    const invite = await mountInvite(t, () =>
-      Promise.resolve(
-        Response.json(
-          {
-            json: {
-              code: "FORBIDDEN",
-              defined: false,
-              message: "Only admins invite.",
+    const invite = await mountInvite(
+      t,
+      async () =>
+        await Promise.resolve(
+          Response.json(
+            {
+              json: {
+                code: "FORBIDDEN",
+                defined: false,
+                message: "Only admins invite.",
+              },
             },
-          },
-          { status: 403 },
+            { status: 403 },
+          ),
         ),
-      ),
     );
 
     await send(invite.sent);

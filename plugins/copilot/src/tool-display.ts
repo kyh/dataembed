@@ -213,7 +213,7 @@ interface HeldOutcome {
 }
 
 const byName = ({ decidedByName }: { decidedByName: string | null }) =>
-  decidedByName ? ` by ${decidedByName}` : "";
+  decidedByName !== null && decidedByName !== "" ? ` by ${decidedByName}` : "";
 
 const ranOutcome = (approval: Extract<Approval, { status: "allowed" | "approved" }>) => {
   const { run } = approval;
@@ -248,7 +248,8 @@ const ranOutcome = (approval: Extract<Approval, { status: "allowed" | "approved"
     }
 
     default: {
-      throw run satisfies never;
+      const exhaustive: never = run;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -306,7 +307,8 @@ export const heldOutcome = (approval: Approval) => {
     }
 
     default: {
-      throw approval satisfies never;
+      const exhaustive: never = approval;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

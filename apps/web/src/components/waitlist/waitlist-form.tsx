@@ -23,7 +23,11 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
   const form = useAppForm({
     defaultValues: { email: defaultEmail },
     onSubmit: ({ value }) => {
-      join.mutate(value, { onSuccess: () => setJoined(value.email.trim()) });
+      join.mutate(value, {
+        onSuccess: () => {
+          setJoined(value.email.trim());
+        },
+      });
     },
     validators: { onSubmit: joinWaitlistInput },
   });

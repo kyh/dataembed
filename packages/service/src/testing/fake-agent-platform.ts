@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { Fact, Progress } from "eve/events";
 
 import type { EvePrincipal } from "../agent/eve-admission";
@@ -172,22 +173,29 @@ export const createFakeAgentPlatform = () => {
 
     wake(state);
 
-    for (const [index, event] of facts.entries()) {
+    await runInOrder(facts.entries(), async ([index, event]) => {
       await hook?.({
         auth: eveAuthOf(state.caller),
         eveSessionId: sessionId,
         event,
         position: { index, line },
       });
-    }
+    });
 
-    while (state.turnId === null && state.compactionsQueued > 0) {
+    const compact = async () => {
+      if (state.turnId !== null || state.compactionsQueued === 0) {
+        return;
+      }
+
       state.compactionsQueued -= 1;
 
-      for (const step of compactionLines()) {
+      await runInOrder(compactionLines(), async (step) => {
         await record(sessionId, step);
-      }
-    }
+      });
+      await compact();
+    };
+
+    await compact();
   };
 
   const deliver = async (sessionId: string, message: AgentMessage) => {
@@ -209,9 +217,9 @@ export const createFakeAgentPlatform = () => {
 
     await record(sessionId, steering === null ? [started, consumed] : [consumed]);
 
-    for (const facts of script?.(message, turnId) ?? []) {
+    await runInOrder(script?.(message, turnId) ?? [], async (facts) => {
       await record(sessionId, facts);
-    }
+    });
 
     return deliveryId;
   };
@@ -243,9 +251,9 @@ export const createFakeAgentPlatform = () => {
         return;
       }
 
-      for (const step of compactionLines()) {
+      await runInOrder(compactionLines(), async (step) => {
         await record(sessionId, step);
-      }
+      });
     },
 
     createEveSession: async (caller, message) => {
@@ -337,10 +345,10 @@ export const createFakeAgentPlatform = () => {
     sessionFor: (agentSessionId, eveSessionNumber) =>
       byOperation.get(eveOperationId(agentSessionId, eveSessionNumber))?.eveSessionId,
 
-    snapshot: (_caller, sessionId) => {
+    snapshot: async (_caller, sessionId) => {
       failing();
 
-      return Promise.resolve([...stateOf(sessionId).events]);
+      return await Promise.resolve([...stateOf(sessionId).events]);
     },
 
     stream: (_caller, sessionId, { signal, startIndex = 0 } = {}) => ({
@@ -351,25 +359,51 @@ export const createFakeAgentPlatform = () => {
         let next = state.events.findIndex((event) => event.meta.position.line >= first);
         next = next === -1 ? state.events.length : next;
         let arrived = Promise.withResolvers<null>();
-        const follower: Follower = { wake: () => arrived.resolve(null) };
-        const stop = () => follower.wake();
+
+        const follower: Follower = {
+          wake: () => {
+            arrived.resolve(null);
+          },
+        };
+
+        const stop = () => {
+          follower.wake();
+        };
+
         state.followers.add(follower);
         signal?.addEventListener("abort", stop, { once: true });
 
-        try {
-          for (;;) {
-            const event = state.events[next];
+        const nextEvent: () => Promise<(typeof state.events)[number] | null> = async () => {
+          const event = state.events[next];
 
-            if (event !== undefined) {
-              next += 1;
-              yield event;
-            } else if (state.ended || signal?.aborted) {
-              return;
-            } else {
-              await arrived.promise;
-              arrived = Promise.withResolvers<null>();
-            }
+          if (event !== undefined) {
+            next += 1;
+
+            return event;
           }
+
+          if (state.ended || signal?.aborted === true) {
+            return null;
+          }
+
+          await arrived.promise;
+          arrived = Promise.withResolvers<null>();
+
+          return await nextEvent();
+        };
+
+        try {
+          yield* {
+            [Symbol.asyncIterator]: () => ({
+              next: async () => {
+                const event = await nextEvent();
+
+                return event === null
+                  ? { done: true as const, value: undefined }
+                  : { done: false as const, value: event };
+              },
+            }),
+          };
         } finally {
           state.followers.delete(follower);
           signal?.removeEventListener("abort", stop);

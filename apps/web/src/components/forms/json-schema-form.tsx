@@ -31,7 +31,7 @@ import {
 import { toFieldErrors } from "@repo/ui/lib/field-errors";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useFieldContext } from "@repo/ui/lib/form-context";
-import { revalidateLogic, useStore } from "@tanstack/react-form";
+import { revalidateLogic, useSelector } from "@tanstack/react-form";
 import { useId, useMemo } from "react";
 
 import type { FormValues, SchemaFormItem } from "./json-schema";
@@ -85,7 +85,9 @@ const FieldChecklistControl = ({ fields, disabled, item }: FieldControlProps) =>
           ))}
         </div>
       )}
-      {item.description ? <FieldDescription>{item.description}</FieldDescription> : null}
+      {item.description !== null && item.description !== "" ? (
+        <FieldDescription>{item.description}</FieldDescription>
+      ) : null}
       {invalid ? <FieldError errors={toFieldErrors(bound.state.meta.errors)} /> : null}
     </FieldSet>
   );
@@ -269,8 +271,12 @@ export const JsonSchemaForm = ({
     },
   });
 
-  const dirty = useStore(form.store, (state) => isDirty(state.values));
-  const refused = useStore(form.store, (state) => state.submissionAttempts > 0 && !state.canSubmit);
+  const dirty = useSelector(form.store, (state) => isDirty(state.values));
+
+  const refused = useSelector(
+    form.store,
+    (state) => state.submissionAttempts > 0 && !state.canSubmit,
+  );
 
   return (
     <form
@@ -303,7 +309,7 @@ export const JsonSchemaForm = ({
       ) : null}
       {readOnly ? null : (
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {error ? (
+          {error !== undefined && error !== null && error !== "" ? (
             <p role="alert" className="mr-auto text-sm text-destructive">
               {error}
             </p>
@@ -318,7 +324,9 @@ export const JsonSchemaForm = ({
               type="button"
               variant="ghost"
               disabled={!dirty || submitting}
-              onClick={() => form.reset()}
+              onClick={() => {
+                form.reset();
+              }}
             >
               Discard
             </Button>

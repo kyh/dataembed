@@ -2,17 +2,17 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/client";
+import { noop } from "@tanstack/react-query";
 
 import type { PagedRead, QueryRead, ReadState } from "./read-state";
 import { joinReads, nextPageOf, readFailureOf, readStateOf, unreadable } from "./read-state";
 
 const ROWS = ["Acme"];
-const ignore = () => null;
 
 const read = (answer: Partial<QueryRead<string[]>> = {}) => ({
   data: answer.data,
   error: answer.error ?? null,
-  refetch: answer.refetch ?? ignore,
+  refetch: answer.refetch ?? noop,
 });
 
 const transient = () => new ORPCError("SERVICE_UNAVAILABLE", { message: "Down for a moment" });
@@ -74,14 +74,14 @@ describe("readStateOf", () => {
 });
 
 test("readFailureOf retries only what may answer differently", () => {
-  assert.deepEqual(readFailureOf({ kind: "blocked", message: "Wait" }, ignore), {
+  assert.deepEqual(readFailureOf({ kind: "blocked", message: "Wait" }, noop), {
     failure: { kind: "blocked", message: "Wait" },
     kind: "unavailable",
   });
-  assert.deepEqual(readFailureOf({ kind: "stale", message: "Changed" }, ignore), {
+  assert.deepEqual(readFailureOf({ kind: "stale", message: "Changed" }, noop), {
     failure: { kind: "stale", message: "Changed" },
     kind: "failed",
-    retry: ignore,
+    retry: noop,
   });
 });
 
@@ -95,12 +95,12 @@ test("unreadable is final, in its own words", () => {
 const paged = (answer: Partial<PagedRead> = {}) =>
   ({
     error: null,
-    fetchNextPage: ignore,
+    fetchNextPage: noop,
     hasNextPage: true,
     isFetchNextPageError: false,
     isFetching: false,
     isFetchingNextPage: false,
-    refetch: ignore,
+    refetch: noop,
     ...answer,
   }) satisfies PagedRead;
 
@@ -175,8 +175,8 @@ describe("joinReads", () => {
 
   test("unavailable wins over a failure, a failure over loading", () => {
     const missing = unreadable("No object");
-    assert.deepEqual(joinReads(failed("Down", ignore), missing, both), missing);
-    assert.equal(joinReads({ kind: "loading" }, failed("Down", ignore), both).kind, "failed");
+    assert.deepEqual(joinReads(failed("Down", noop), missing, both), missing);
+    assert.equal(joinReads({ kind: "loading" }, failed("Down", noop), both).kind, "failed");
     assert.deepEqual(joinReads({ data: "a", kind: "ready" }, { kind: "loading" }, both), {
       kind: "loading",
     });
@@ -186,8 +186,12 @@ describe("joinReads", () => {
     const retried: string[] = [];
 
     const joined = joinReads(
-      failed("First", () => retried.push("a")),
-      failed("Second", () => retried.push("b")),
+      failed("First", () => {
+        retried.push("a");
+      }),
+      failed("Second", () => {
+        retried.push("b");
+      }),
       both,
     );
 

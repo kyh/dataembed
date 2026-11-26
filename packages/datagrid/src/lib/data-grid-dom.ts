@@ -81,7 +81,11 @@ export const scrollCellIntoView = <TData extends RowData>({
 }: ScrollCellIntoViewParams<TData>) => {
   const { columnId } = targetCell.dataset;
 
-  if (columnId && table.getColumn(columnId)?.getIsPinned()) {
+  if (
+    columnId !== undefined &&
+    columnId !== "" &&
+    (table.getColumn(columnId)?.getIsPinned() ?? false) !== false
+  ) {
     return;
   }
 
@@ -185,6 +189,7 @@ export const getColumnFitSize = ({
   return Math.min(maxSize, Math.max(minSize, Math.ceil(contentSize)));
 };
 
+// oxlint-disable-next-line typescript/no-deprecated -- the only way to insert text that lands on the browser's own undo stack; no standard API replaces it
 const execInsertText = (text: string) => document.execCommand("insertText", false, text);
 
 const dispatchInsertTextInput = (element: HTMLElement, text: string) => {

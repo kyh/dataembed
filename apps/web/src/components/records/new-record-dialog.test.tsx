@@ -32,18 +32,18 @@ const mountDialog = async (
             labelOf: () => "",
             object: COMPANIES,
             objects: new Map(),
-            remember: () => null,
+            remember: () => {},
           },
         }}
       >
         <NewRecordDialog
           fields={[NAME]}
           object={COMPANIES}
-          onClose={() => null}
-          onCreate={(values) => {
+          onClose={() => {}}
+          onCreate={async (values) => {
             onCreate(values);
 
-            return Promise.resolve();
+            await Promise.resolve();
           }}
         />
       </RecordsGridContext>
@@ -75,16 +75,24 @@ describe("a new record", () => {
 
   test("is added only once those fields are filled in", async (t) => {
     const created: Record<string, JsonValue>[] = [];
-    await mountDialog(t, (values) => created.push(values));
+    await mountDialog(t, (values) => {
+      created.push(values);
+    });
     await click(buttonNamed("Add company"));
     assert.match(document.body.textContent ?? "", /Fill in Name first\./u);
     assert.deepEqual(created, []);
 
     const input = document.body.querySelector('input[aria-label="Name"]');
     assert.ok(input instanceof HTMLInputElement);
-    await settled(() => input.focus());
-    await settled(() => typeInto(input, "Acme"));
-    await settled(() => input.blur());
+    await settled(() => {
+      input.focus();
+    });
+    await settled(() => {
+      typeInto(input, "Acme");
+    });
+    await settled(() => {
+      input.blur();
+    });
     await click(buttonNamed("Add company"));
     assert.deepEqual(created, [{ [NAME.id]: "Acme" }]);
   });

@@ -33,7 +33,7 @@ const useOpenConnectedSource = () => {
 
   return async (source: DataSource) => {
     const listed = await queryClient
-      .fetchQuery(orpc.objects.list.queryOptions({ input: { workspace } }))
+      .query(orpc.objects.list.queryOptions({ input: { workspace } }))
       .catch(() => null);
 
     const objects: CrmObject[] = listed?.objects ?? [];
@@ -72,7 +72,11 @@ export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Butto
 
   const connect = useMutation(
     orpc.dataSources.connectSample.mutationOptions({
-      onSettled: (connected) => (connected ? open(connected.dataSource) : undefined),
+      onSettled: async (connected) => {
+        if (connected) {
+          await open(connected.dataSource);
+        }
+      },
     }),
   );
 
@@ -82,7 +86,9 @@ export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Butto
       size={size}
       disabled={!mayUse}
       loading={connect.isPending}
-      onClick={() => connect.mutate({ workspace })}
+      onClick={() => {
+        connect.mutate({ workspace });
+      }}
     >
       Use the sample
     </Button>
@@ -108,7 +114,12 @@ export const ConnectChoice = () => {
           icon="database"
           title={`Connect ${form?.title ?? "your database"}`}
           action={
-            <Button disabled={!mayConnect || !form} onClick={() => setConnecting(true)}>
+            <Button
+              disabled={!mayConnect || !form}
+              onClick={() => {
+                setConnecting(true);
+              }}
+            >
               Connect
             </Button>
           }

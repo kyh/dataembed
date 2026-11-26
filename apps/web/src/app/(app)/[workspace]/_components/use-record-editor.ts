@@ -57,7 +57,9 @@ export const useRecordEditor = ({
 
   const update = useMutation(
     orpc.records.update.mutationOptions({
-      onMutate: () => queryClient.cancelQueries({ queryKey }),
+      onMutate: async () => {
+        await queryClient.cancelQueries({ queryKey });
+      },
       onSuccess: ({ activityIds, records }) => {
         storeRecords(queryClient, queryKey, inOneRecord, records);
         offerUndo(recordsChanged(object, records.length, "updated"), activityIds);
@@ -118,7 +120,13 @@ export const useRecordEditor = ({
     confirmDelete,
     deleted,
     deleting: remove.isPending,
-    record: readStateOf({ data: shown, error: query.error, refetch: query.refetch }),
+    record: readStateOf({
+      data: shown,
+      error: query.error,
+      refetch: () => {
+        void query.refetch();
+      },
+    }),
     referenceLabels: shown?.referenceLabels ?? NO_LABELS,
     save,
   };

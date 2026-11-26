@@ -35,11 +35,17 @@ CREATE VIEW ${S}.held_${table} AS
 
 /** The lock is its own connection's, so `customer` stays free to see them `waiting`. */
 export const holdReads = async (customer: postgres.Sql, S: string) => {
-  const holder = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
+  const holder = postgres(sourceDatabaseUrl(), {
+    max: 1,
+    connection: { client_min_messages: "error" },
+  });
+
   await holder.unsafe("SELECT pg_advisory_lock(hashtext($1))", [S]);
 
   return {
-    release: () => holder.end({ timeout: 1 }),
+    release: async () => {
+      await holder.end({ timeout: 1 });
+    },
     waiting: async () => {
       const rows = await customer.unsafe(
         "SELECT 1 FROM pg_stat_activity WHERE wait_event = 'advisory' AND query LIKE $1",
@@ -61,7 +67,12 @@ export const createConnectedFixture = async (
 ) => {
   const schema = `crm_it_${randomBytes(4).toString("hex")}`;
   const S = `"${schema}"`;
-  const customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
+
+  const customer = postgres(sourceDatabaseUrl(), {
+    max: 1,
+    connection: { client_min_messages: "error" },
+  });
+
   let owner: TestWorkspace | undefined;
 
   const remove = async () => {

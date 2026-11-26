@@ -242,16 +242,19 @@ const enumsQuery = (oids: readonly number[]) => ({
 
 const fetchTypeClosure = async (tx: Transaction, oids: readonly number[]) => {
   const types = new Map<number, TypeRow>();
-  let pending = [...new Set(oids)];
 
-  for (let round = 0; round < MAX_DOMAIN_DEPTH && pending.length > 0; round += 1) {
+  const fetchFrom = async (round: number, pending: readonly number[]) => {
+    if (round >= MAX_DOMAIN_DEPTH || pending.length === 0) {
+      return;
+    }
+
     const rows = await fetchRows(tx, typesQuery(pending), typeSchema);
 
     for (const row of rows) {
       types.set(row.oid, row);
     }
 
-    pending = [
+    await fetchFrom(round + 1, [
       ...new Set(
         rows
           .flatMap((row) => [
@@ -260,8 +263,10 @@ const fetchTypeClosure = async (tx: Transaction, oids: readonly number[]) => {
           ])
           .filter((oid) => oid !== 0 && !types.has(oid)),
       ),
-    ];
-  }
+    ]);
+  };
+
+  await fetchFrom(0, [...new Set(oids)]);
 
   return types;
 };
@@ -418,7 +423,7 @@ const introspectedTypeOf: (
 ) => {
   const { kind } = pgTypeInfo(resolved.sourceType);
 
-  if (context.references.get(column.name)?.single) {
+  if (context.references.get(column.name)?.single === true) {
     return "record_reference";
   }
 

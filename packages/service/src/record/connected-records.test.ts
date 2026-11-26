@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { postgresConnection } from "@repo/contract/data-source/postgres-connection";
 import type { FilterCondition } from "@repo/contract/filter/filter-schema";
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -25,7 +26,7 @@ import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode, tableChanged } from "../testing/errors";
 import { fieldOf } from "../testing/records";
-import { sourceEndpoint } from "../testing/source-database";
+import { jsonRows, sourceEndpoint } from "../testing/source-database";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { createView } from "../view/views";
 import { aggregateRecords } from "./record-aggregate";
@@ -80,8 +81,8 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
 
   const workspace = () => fixture.owner.workspace;
 
-  const createdOn = (day: string, timeZone: string) =>
-    listRecords(workspace(), {
+  const createdOn = async (day: string, timeZone: string) =>
+    await listRecords(workspace(), {
       filter: {
         conditions: [{ field: fieldOf(deals, "created_at").id, operator: "eq", value: day }],
         join: "and",
@@ -100,14 +101,14 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
   const account = () => fieldOf(deals, "account_id").id;
   const name = () => fieldOf(accounts, "name").id;
 
-  const city = (operator: FilterCondition["operator"], value: string) =>
-    idsWhere("accounts", [{ field: profile(), operator, path: ["address", "city"], value }]);
+  const city = async (operator: FilterCondition["operator"], value: string) =>
+    await idsWhere("accounts", [{ field: profile(), operator, path: ["address", "city"], value }]);
 
-  const tier = (operator: "isEmpty" | "isNotEmpty") =>
-    idsWhere("accounts", [{ field: profile(), operator, path: ["tier"], value: "" }]);
+  const tier = async (operator: "isEmpty" | "isNotEmpty") =>
+    await idsWhere("accounts", [{ field: profile(), operator, path: ["tier"], value: "" }]);
 
-  const byName = (operator: FilterCondition["operator"], value: string) =>
-    idsWhere("deals", [{ field: account(), operator, related: "name", value }]);
+  const byName = async (operator: FilterCondition["operator"], value: string) =>
+    await idsWhere("deals", [{ field: account(), operator, related: "name", value }]);
 
   before(async () => {
     fixture = await createConnectedFixture(FIXTURE);
@@ -256,7 +257,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       );
 
       assert.deepEqual(
-        rows.map((row) => row.amount),
+        jsonRows(rows).map((row) => row.amount),
         ["10", "20"],
       );
 
@@ -455,7 +456,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         ["ne", "false", ["1"]],
       ];
 
-      for (const [operator, value, expected] of cases) {
+      await runInOrder(cases, async ([operator, value, expected]) => {
         const page = await listRecords(workspace(), {
           filter: { conditions: [{ field: fieldId, operator, value }], join: "and" },
           object: "deals",
@@ -466,7 +467,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
           expected,
           `${operator} ${value}`,
         );
-      }
+      });
     });
   });
 
@@ -539,8 +540,8 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         records: [{ recordId: second.id, values: { [temperature.id]: "cold" } }],
       });
 
-      const column = (value: string | null) =>
-        listRecords(workspace(), {
+      const column = async (value: string | null) =>
+        await listRecords(workspace(), {
           group: { field: "temperature", value },
           object: "deals",
         });

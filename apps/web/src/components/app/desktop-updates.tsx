@@ -2,6 +2,7 @@
 
 import { Progress } from "@repo/ui/components/progress";
 import { toast } from "@repo/ui/components/sonner";
+import { noop } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import { desktopBridge } from "@/lib/desktop-bridge";
@@ -82,7 +83,8 @@ const showUpdate = (bridge: DesktopBridge, state: DesktopUpdateState) => {
     }
 
     default: {
-      return state satisfies never;
+      const exhaustive: never = state;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -98,10 +100,12 @@ export const DesktopUpdates = () => {
     const bridge = desktopBridge();
 
     if (bridge === null) {
-      return;
+      return noop;
     }
 
-    const unsubscribe = bridge.onUpdateState((state) => showUpdate(bridge, state));
+    const unsubscribe = bridge.onUpdateState((state) => {
+      showUpdate(bridge, state);
+    });
 
     const read = async () => {
       showUpdate(bridge, await bridge.updateState());

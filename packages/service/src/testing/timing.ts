@@ -25,13 +25,18 @@ export const until = async (
 ) => {
   const deadline = Date.now() + timeoutMs;
 
-  while (Date.now() < deadline) {
+  const poll = async () => {
+    if (Date.now() >= deadline) {
+      assert.fail(`never: ${what}`);
+    }
+
     if (await check()) {
       return;
     }
 
     await sleep(intervalMs);
-  }
+    await poll();
+  };
 
-  assert.fail(`never: ${what}`);
+  await poll();
 };

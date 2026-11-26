@@ -50,7 +50,7 @@ const rowOf = async (id: string) => {
 
 const eveSessionOf = async (id: string) => {
   const row = await rowOf(id);
-  assert.ok(row.eveSessionId, "the job runs on an eve session");
+  assert.ok(row.eveSessionId !== null && row.eveSessionId !== "", "the job runs on an eve session");
 
   return row.eveSessionId;
 };
@@ -118,8 +118,8 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
   const memberWorkspace = () =>
     sessionWorkspace({ id: memberId, name: "Mo" }, fixture.workspaceId, "member");
 
-  const started = (message = "Fill the industry of each company.") =>
-    startJob(runtime, fixture.workspace, {
+  const started = async (message = "Fill the industry of each company.") =>
+    await startJob(runtime, fixture.workspace, {
       kind: "fill",
       objectId: "companies",
       message,
@@ -127,8 +127,8 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       total: 40,
     });
 
-  const read = (job: { id: string }, waitSeconds = 0) =>
-    getJob(fixture.workspace, { jobId: job.id, waitSeconds });
+  const read = async (job: { id: string }, waitSeconds = 0) =>
+    await getJob(fixture.workspace, { jobId: job.id, waitSeconds });
 
   before(async () => {
     fixture = await createTestWorkspace("Jo");
@@ -412,7 +412,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     await fake.expire(await eveSessionOf(gone.id));
 
     const [outOfBudget, failed, vanished] = await Promise.all(
-      [spent, failing, gone].map((job) => read(job)),
+      [spent, failing, gone].map(async (job) => await read(job)),
     );
 
     assert.deepEqual(
@@ -463,7 +463,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
         createEveSession: async (caller, message) => {
           midStart.push(await cancelJob(runtime, fixture.workspace, caller.agentSessionId));
 
-          return fake.createEveSession(caller, message);
+          return await fake.createEveSession(caller, message);
         },
       },
     };

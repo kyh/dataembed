@@ -3,14 +3,15 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { ORPCError } from "@orpc/server";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
 import { importRecordsInput } from "@repo/contract/record/import-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
+import { isORPCError } from "../error-status";
 import { deleteField, updateField } from "../field/fields";
 import { getObject, listObjects } from "../object/objects";
 import { resolveActionTarget } from "../plugin/action-target";
@@ -140,7 +141,7 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
       id: "fill",
       input: z.object({}),
       pluginId: "test",
-      prepare: () => () => Promise.resolve({ kind: "result" }),
+      prepare: () => async () => await Promise.resolve({ kind: "result" }),
       requires: ["update"],
       target: "object",
       title: "Fill",
@@ -306,33 +307,40 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     const { workspace } = fixture.owner;
     const object = "customers";
 
-    const importing = (dryRun: boolean) =>
-      importRecords(
+    const importing = async (dryRun: boolean) =>
+      await importRecords(
         workspace,
         importRecordsInput.parse({ dryRun, object, rows: [{ name: "Bo" }] }),
       );
 
     const operations: [string, Refused][] = [
-      ["list", () => listRecords(workspace, { object })],
-      ["get", () => getRecord(workspace, { object, recordId: "1" })],
-      ["search", () => searchRecords(workspace, { limit: 5, object, query: "Ann" })],
-      ["related", () => relatedRecords(workspace, { object, recordId: "1" })],
-      ["aggregate", () => aggregateRecords(workspace, aggregateRecordsInput.parse({ object }))],
-      ["create", () => createRecords(workspace, { object, records: [{ values: {} }] })],
+      ["list", async () => await listRecords(workspace, { object })],
+      ["get", async () => await getRecord(workspace, { object, recordId: "1" })],
+      ["search", async () => await searchRecords(workspace, { limit: 5, object, query: "Ann" })],
+      ["related", async () => await relatedRecords(workspace, { object, recordId: "1" })],
+      [
+        "aggregate",
+        async () => await aggregateRecords(workspace, aggregateRecordsInput.parse({ object })),
+      ],
+      ["create", async () => await createRecords(workspace, { object, records: [{ values: {} }] })],
       [
         "update",
-        () => updateRecords(workspace, { object, records: [{ recordId: "1", values: {} }] }),
+        async () =>
+          await updateRecords(workspace, { object, records: [{ recordId: "1", values: {} }] }),
       ],
-      ["delete", () => deleteRecords(workspace, { object, recordIds: ["1"] })],
-      ["import (dry run)", () => importing(true)],
-      ["import", () => importing(false)],
-      ["note", () => addRecordNote(workspace, { message: "Hi", object, recordId: "1" })],
-      ["canonical ids", () => canonicalRecordIds(workspace, object, ["1"])],
+      ["delete", async () => await deleteRecords(workspace, { object, recordIds: ["1"] })],
+      ["import (dry run)", async () => await importing(true)],
+      ["import", async () => await importing(false)],
+      [
+        "note",
+        async () => await addRecordNote(workspace, { message: "Hi", object, recordId: "1" }),
+      ],
+      ["canonical ids", async () => await canonicalRecordIds(workspace, object, ["1"])],
     ];
 
-    for (const [name, operation] of operations) {
+    await runInOrder(operations, async ([name, operation]) => {
       await assert.rejects(operation, tableChanged(/is gone from its database/u), name);
-    }
+    });
   });
 
   test("a column flagged missing is refused wherever a statement names it", async () => {
@@ -353,65 +361,72 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
 
     const refusesScore = (error: Error) =>
       tableChanged(/^Score no longer exists in .+\.leads: it can't be filtered/u)(error) &&
-      error instanceof ORPCError &&
-      error.data?.fieldId === fieldId;
+      isORPCError(error) &&
+      z.object({ fieldId: z.string() }).safeParse(error.data).data?.fieldId === fieldId;
 
     const statements: [string, Refused][] = [
       [
         "filter",
-        () =>
-          listRecords(workspace, {
+        async () =>
+          await listRecords(workspace, {
             filter: { conditions: [{ field: fieldId, operator: "eq", value: "7" }], join: "and" },
             object,
           }),
       ],
       [
         "sort",
-        () => listRecords(workspace, { object, sorts: [{ field: fieldId, direction: "asc" }] }),
+        async () =>
+          await listRecords(workspace, { object, sorts: [{ field: fieldId, direction: "asc" }] }),
       ],
       [
         "group",
-        () =>
-          aggregateRecords(
+        async () =>
+          await aggregateRecords(
             workspace,
             aggregateRecordsInput.parse({ groupBy: [{ field: fieldId }], object }),
           ),
       ],
       [
         "measure",
-        () =>
-          aggregateRecords(
+        async () =>
+          await aggregateRecords(
             workspace,
             aggregateRecordsInput.parse({ measures: [{ field: fieldId, fn: "sum" }], object }),
           ),
       ],
       [
         "update",
-        () =>
-          updateRecords(workspace, { object, records: [{ recordId: "1", values: { score: 8 } }] }),
+        async () =>
+          await updateRecords(workspace, {
+            object,
+            records: [{ recordId: "1", values: { score: 8 } }],
+          }),
       ],
-      ["create", () => createRecords(workspace, { object, records: [{ values: { score: 8 } }] })],
+      [
+        "create",
+        async () => await createRecords(workspace, { object, records: [{ values: { score: 8 } }] }),
+      ],
       [
         "import match",
-        () =>
-          importRecords(
+        async () =>
+          await importRecords(
             workspace,
             importRecordsInput.parse({ match: ["score"], object, rows: [{ name: "Kim" }] }),
           ),
       ],
       [
         "import rows",
-        () =>
-          importRecords(
+        async () =>
+          await importRecords(
             workspace,
             importRecordsInput.parse({ dryRun: true, object, rows: [{ id: 2, score: 8 }] }),
           ),
       ],
     ];
 
-    for (const [name, statement] of statements) {
+    await runInOrder(statements, async ([name, statement]) => {
       await assert.rejects(statement, refusesScore, name);
-    }
+    });
 
     const page = await listRecords(workspace, { object });
     assert.deepEqual(
@@ -507,7 +522,7 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
 
   test("a field is deleted only once its column is gone; a sync keeps it deleted, and a column back is a new field", async () => {
     const { workspace } = fixture.owner;
-    const sync = () => syncDataSourceRef(workspace, fixture.dataSourceId);
+    const sync = async () => await syncDataSourceRef(workspace, fixture.dataSourceId);
 
     const nicknameOf = async () => {
       const { fields } = await getObject(workspace, "contacts");

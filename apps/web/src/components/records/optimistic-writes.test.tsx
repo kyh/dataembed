@@ -122,7 +122,7 @@ const open = async (t: TestContext, pages: CrmRecord[][], records: CrmRecord[] =
     const answer = Promise.withResolvers<null>();
 
     const done = new MutationObserver(queryClient, {
-      mutationFn: (_save: Save) => answer.promise,
+      mutationFn: async (_save: Save) => await answer.promise,
       mutationKey: orpc.records.update.mutationKey(),
     })
       .mutate(save)
@@ -137,22 +137,27 @@ const open = async (t: TestContext, pages: CrmRecord[][], records: CrmRecord[] =
     };
 
     return {
-      refused: () => answered(() => answer.reject(new Error("refused"))),
-      stored: (stored: CrmRecord[]) =>
-        answered(() => {
+      refused: async () => {
+        await answered(() => {
+          answer.reject(new Error("refused"));
+        });
+      },
+      stored: async (stored: CrmRecord[]) => {
+        await answered(() => {
           storeRecords(queryClient, gridKey, inRecordPages, stored);
           answer.resolve(null);
-        }),
+        });
+      },
     };
   };
 
   return {
-    edit: (recordId: string, values: Record<string, JsonValue>) =>
-      saving({ object: OBJECT, records: [{ recordId, values }], workspace: WORKSPACE }),
+    edit: async (recordId: string, values: Record<string, JsonValue>) =>
+      await saving({ object: OBJECT, records: [{ recordId, values }], workspace: WORKSPACE }),
     grid: () => grids.at(-1),
     page: () => pagesShown.at(-1),
-    paste: (updates: SavedValues[]) =>
-      saving({ object: OBJECT, records: updates, workspace: WORKSPACE }),
+    paste: async (updates: SavedValues[]) =>
+      await saving({ object: OBJECT, records: updates, workspace: WORKSPACE }),
     queryClient,
     saving,
   };
@@ -265,7 +270,9 @@ describe("a grid's pending saves", () => {
     const { edit, grid, queryClient } = await open(t, [[ada]]);
     const save = await edit("2", { name: "Bob B" });
     assert.deepEqual(grid(), [[ada]]);
-    await settled(() => queryClient.setQueryData(gridKey, pagesOf([[ada], [bob]])));
+    await settled(() => {
+      queryClient.setQueryData(gridKey, pagesOf([[ada], [bob]]));
+    });
     assert.deepEqual(grid(), [[ada], [row("2", { ...bob.values, name: "Bob B" })]]);
     const unloaded = listOptions("b").queryKey;
     storeRecords(queryClient, unloaded, inRecordPages, [bob]);
@@ -294,7 +301,9 @@ describe("a record page's pending saves", () => {
 
   test("a stored record replaces the record a page shows", (t) => {
     const queryClient = new QueryClient();
-    t.after(() => queryClient.clear());
+    t.after(() => {
+      queryClient.clear();
+    });
     const { queryKey } = recordOptions("1");
     queryClient.setQueryData(queryKey, { record: ada, referenceLabels: {} });
     const stored = row("1", { ...ada.values, name: "Ada (stored)" });

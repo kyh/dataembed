@@ -72,7 +72,7 @@ const sendThroughResend = async (
 
   try {
     const resend = new Resend(mode.apiKey);
-    const send = () => resend.emails.send(email, options);
+    const send = async () => await resend.emails.send(email, options);
     const first = await send();
     const { error } = first.error && mayHaveFailedInTransit(first.error) ? await send() : first;
 

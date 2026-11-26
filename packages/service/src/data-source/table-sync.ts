@@ -5,6 +5,7 @@ import type { FieldType } from "@repo/contract/field/field-schema";
 import { newOptionColor } from "@repo/contract/field/field-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { humanize, singularNoun } from "@repo/contract/text";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -136,7 +137,7 @@ const labelColumnOf = (object: ObjectRow, columns: readonly ImportColumn[]) => {
   );
 };
 
-const insertColumnFields = (
+const insertColumnFields = async (
   tx: DbTransaction,
   object: ObjectRow,
   columns: readonly ImportColumn[],
@@ -144,7 +145,7 @@ const insertColumnFields = (
   startPosition: number,
   byTable: ObjectsByTable,
 ) =>
-  insertFieldRows(
+  await insertFieldRows(
     tx,
     columns.map((column, index) => {
       const slug = uniqueSlug(toSlug(column.name, "field"), taken.slugs);
@@ -309,7 +310,7 @@ const syncedConfig = (row: FieldRow, column: ImportColumn, type: FieldType) => {
     };
   }
 
-  if (type === "currency" && row.config.currency) {
+  if (type === "currency" && row.config.currency !== undefined && row.config.currency !== "") {
     return { currency: row.config.currency };
   }
 
@@ -403,7 +404,7 @@ const syncFields = async (
   const columns = new Map((table?.columns ?? []).map((column) => [column.name, column]));
   let missing = 0;
 
-  for (const row of fields) {
+  await runInOrder(fields, async (row) => {
     const column = columns.get(row.sourceColumn);
 
     if (!column) {
@@ -412,7 +413,7 @@ const syncFields = async (
         await tx.update(fieldTable).set({ missing: true }).where(eq(fieldTable.id, row.id));
       }
 
-      continue;
+      return;
     }
 
     const change = typeChangeOf(row, column, byTable);
@@ -435,7 +436,7 @@ const syncFields = async (
         })
         .where(eq(fieldTable.id, row.id));
     }
-  }
+  });
 
   if (!table) {
     return { added: 0, missing };
@@ -478,28 +479,23 @@ const syncDataSource = async (
     }
 
     const existing = await lockObjectsOfSource(tx, source.workspaceId, source.id);
-    const synced: ObjectRow[] = [];
 
-    for (const object of existing) {
-      synced.push(
-        isRead(object)
-          ? await syncObjectRow(tx, object, tables.get(objectTableKey(object)))
-          : object,
-      );
-    }
+    const synced = await runInOrder(existing, async (object) =>
+      isRead(object) ? await syncObjectRow(tx, object, tables.get(objectTableKey(object))) : object,
+    );
 
     const byTable = new Map(synced.map((object) => [objectTableKey(object), object]));
     const { labelPluralKeys, nextPosition, slugs } = await objectNamesOf(tx, source.workspaceId);
     const taken = { names: labelPluralKeys, position: nextPosition, slugs };
     const created: { object: ObjectRow; table: ImportTable }[] = [];
 
-    for (const [key, table] of tables) {
+    await runInOrder(tables, async ([key, table]) => {
       if (!byTable.has(key)) {
         const object = await insertTableObject(tx, source, table, taken);
         byTable.set(key, object);
         created.push({ object, table });
       }
-    }
+    });
 
     const fieldsByObject = await loadFieldRowsByObject(
       tx,
@@ -510,7 +506,7 @@ const syncDataSource = async (
     let added = 0;
     let missing = 0;
 
-    for (const object of synced.filter(isRead)) {
+    await runInOrder(synced.filter(isRead), async (object) => {
       const result = await syncFields(
         tx,
         object,
@@ -521,11 +517,11 @@ const syncDataSource = async (
 
       added += result.added;
       missing += result.missing;
-    }
+    });
 
-    for (const { object, table } of created) {
+    await runInOrder(created, async ({ object, table }) => {
       await insertTableFields(tx, object, table, byTable);
-    }
+    });
 
     if (existing.length === 0 && created.length > 0) {
       await prepareFirstObjects(tx, source);

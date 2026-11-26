@@ -63,7 +63,9 @@ const openSidebarOf = ({
 
   return (
     chosen ??
-    sidebars.find((section) => appRegistry.panel(section.id)?.opensAt?.({ pathname, slug })) ??
+    sidebars.find(
+      (section) => appRegistry.panel(section.id)?.opensAt?.({ pathname, slug }) === true,
+    ) ??
     sidebars[0] ??
     null
   );

@@ -129,8 +129,8 @@ export const SqlEditor = ({
 
   const fixWithAi = useStableCallback(() => onFixWithAi?.() ?? false);
 
-  const complete = useStableCallback<CompleteAt>((before, after, signal) =>
-    ghost === null ? Promise.resolve("") : ghost(before, after, signal),
+  const complete = useStableCallback<CompleteAt>(async (before, after, signal) =>
+    ghost === null ? await Promise.resolve("") : await ghost(before, after, signal),
   );
 
   const ghostOn = ghost !== null;

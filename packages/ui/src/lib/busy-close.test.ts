@@ -5,7 +5,13 @@ import { busyClose } from "./busy-close";
 
 const closes = (busy: boolean) => {
   const closed: string[] = [];
-  const close = busyClose({ busy, onClose: () => closed.push("closed") });
+
+  const close = busyClose({
+    busy,
+    onClose: () => {
+      closed.push("closed");
+    },
+  });
 
   return { close, closed };
 };

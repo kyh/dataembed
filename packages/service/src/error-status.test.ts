@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { ORPCError, os } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
+import { runInOrder } from "@repo/contract/run-in-order";
 
 import { ERROR_STATUS_MAP, errorStatusOf } from "./error-status";
 
@@ -29,7 +30,7 @@ test("an error's status is what a handler answers it with, for a code outside th
     new Error("Not ours to name."),
   ];
 
-  for (const error of thrown) {
+  await runInOrder(thrown, async (error) => {
     assert.equal(errorStatusOf(error), await statusAnswered(error), error.message);
-  }
+  });
 });

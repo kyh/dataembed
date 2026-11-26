@@ -33,12 +33,12 @@ export const loadInstallations = async (workspaceId: string, executor: DbExecuto
  * Locked while `change` runs, so concurrent writes apply in turn; a throw inside it rolls back. The
  * row is created with nothing stored, so a plugin nobody turned on or off still follows its tier.
  */
-export const updateInstallation = (
+export const updateInstallation = async (
   workspaceId: string,
   pluginId: string,
   change: (state: InstallationState) => InstallationState,
 ) =>
-  db.transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     const own = and(
       eq(pluginInstallations.workspaceId, workspaceId),
       eq(pluginInstallations.pluginId, pluginId),

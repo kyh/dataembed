@@ -59,7 +59,7 @@ const HeaderButton = ({
     </TooltipTrigger>
     <TooltipContent side="bottom">
       {label}
-      {shortcut ? <Kbd>{shortcut}</Kbd> : null}
+      {shortcut !== undefined && shortcut !== "" ? <Kbd>{shortcut}</Kbd> : null}
     </TooltipContent>
   </Tooltip>
 );
@@ -88,12 +88,13 @@ const NewThread = ({
   const starting = useMutation(
     orpc.threads.start.mutationOptions({
       meta: { errorToast: false },
-      onSuccess: ({ messageId, thread }, { context, message }) =>
+      onSuccess: ({ messageId, thread }, { context, message }) => {
         onStarted(thread, {
           context: jsonObjectSchema.safeParse(context).data ?? {},
           messageId,
           text: message,
-        }),
+        });
+      },
     }),
   );
 
@@ -115,7 +116,9 @@ const NewThread = ({
             {starting.error ? (
               <CopilotError
                 message={starting.error.message}
-                onRetry={() => starting.mutate(sent)}
+                onRetry={() => {
+                  starting.mutate(sent);
+                }}
               />
             ) : null}
           </div>
@@ -157,8 +160,9 @@ export const CopilotDock = ({ context }: PanelProps<"beside">) => {
   const listed = threads.kind === "ready" ? threads.data.threads : [];
   const startedActive = started?.thread.id === activeId ? started : null;
 
-  const firstAnswered = (threadId: string) =>
+  const firstAnswered = (threadId: string) => {
     setStarted((before) => (before?.thread.id === threadId ? { ...before, first: null } : before));
+  };
 
   const active = listed.find((thread) => thread.id === activeId) ?? startedActive?.thread ?? null;
 
@@ -177,8 +181,12 @@ export const CopilotDock = ({ context }: PanelProps<"beside">) => {
           composerRef={composer}
           first={startedActive?.first ?? null}
           thread={active}
-          onNew={() => openThread(null)}
-          onSend={() => firstAnswered(active.id)}
+          onNew={() => {
+            openThread(null);
+          }}
+          onSend={() => {
+            firstAnswered(active.id);
+          }}
         />
       );
     }
@@ -220,17 +228,30 @@ export const CopilotDock = ({ context }: PanelProps<"beside">) => {
         <HeaderButton
           label="Threads"
           pressed={view === "history"}
-          onClick={() => setView(view === "history" ? "chat" : "history")}
+          onClick={() => {
+            setView(view === "history" ? "chat" : "history");
+          }}
         >
           <HistoryIcon />
         </HeaderButton>
         <h2 className="min-w-0 flex-1 truncate px-1 text-sm font-medium">
           {view === "history" ? "Threads" : (active?.title ?? "Copilot")}
         </h2>
-        <HeaderButton label="New thread" onClick={() => openThread(null)}>
+        <HeaderButton
+          label="New thread"
+          onClick={() => {
+            openThread(null);
+          }}
+        >
           <PlusIcon />
         </HeaderButton>
-        <HeaderButton label="Close copilot" shortcut={closeHint} onClick={() => context.close()}>
+        <HeaderButton
+          label="Close copilot"
+          shortcut={closeHint}
+          onClick={() => {
+            context.close();
+          }}
+        >
           <XIcon />
         </HeaderButton>
       </header>
@@ -238,7 +259,9 @@ export const CopilotDock = ({ context }: PanelProps<"beside">) => {
         <ThreadList
           threads={threads}
           activeId={activeId}
-          onOpen={(thread) => openThread(thread.id)}
+          onOpen={(thread) => {
+            openThread(thread.id);
+          }}
           onDeleted={(threadId) => {
             if (threadId === activeId) {
               openThread(null);

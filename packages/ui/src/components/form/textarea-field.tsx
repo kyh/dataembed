@@ -49,7 +49,9 @@ export const TextareaField = ({
           name={field.name}
           value={field.state.value}
           onBlur={field.handleBlur}
-          onChange={(event) => field.handleChange(event.target.value)}
+          onChange={(event) => {
+            field.handleChange(event.target.value);
+          }}
           onKeyDown={(event) => {
             if (submitOnModEnter && matchesKeyboardEvent(event.nativeEvent, "Mod+Enter")) {
               event.preventDefault();

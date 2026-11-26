@@ -90,7 +90,12 @@ describe("automations", { skip: dbSuiteSkip }, () => {
 
   const settle = async (runId: string) => {
     const row = await db.query.agentSessions.findFirst({ where: { id: runId } });
-    assert.ok(row?.eveSessionId);
+    assert.ok(
+      row !== undefined &&
+        row.eveSessionId !== undefined &&
+        row.eveSessionId !== null &&
+        row.eveSessionId !== "",
+    );
     await applyEveTransition(runtime, row, row.eveSessionId, { kind: "turnStarted" });
     const started = await db.query.agentSessions.findFirst({ where: { id: runId } });
     assert.ok(started);
@@ -100,8 +105,8 @@ describe("automations", { skip: dbSuiteSkip }, () => {
     });
   };
 
-  const watchingIndustry = () =>
-    createAutomation(fixture.workspace, {
+  const watchingIndustry = async () =>
+    await createAutomation(fixture.workspace, {
       mcpServers: [],
       name: "Tag industries",
       prompt: "Tag each company's industry.",
@@ -186,7 +191,12 @@ describe("automations", { skip: dbSuiteSkip }, () => {
 
     await queueRecordChanges(runtime, fixture.workspaceId, companies, [updated(industryId, "1")]);
     const [first] = await runsOf(made.id);
-    assert.ok(first?.eveSessionId);
+    assert.ok(
+      first !== undefined &&
+        first.eveSessionId !== undefined &&
+        first.eveSessionId !== null &&
+        first.eveSessionId !== "",
+    );
     assert.equal(first.kind, "automation");
     assert.deepEqual([first.scope, first.userId], ["write", fixture.userId]);
 
@@ -205,7 +215,12 @@ describe("automations", { skip: dbSuiteSkip }, () => {
     const runs = await runsOf(made.id);
     assert.equal(runs.length, 2);
     const [, second] = runs;
-    assert.ok(second?.eveSessionId);
+    assert.ok(
+      second !== undefined &&
+        second.eveSessionId !== undefined &&
+        second.eveSessionId !== null &&
+        second.eveSessionId !== "",
+    );
     assert.match(fake.session(second.eveSessionId).sent[0]?.text ?? "", /record "2"/u);
     assert.equal(await queuedOf(fixture.workspace, made.id), 0);
   });
@@ -245,14 +260,19 @@ describe("automations", { skip: dbSuiteSkip }, () => {
       trigger: { kind: "webhook" },
     });
 
-    assert.ok(hookSecret?.startsWith("deh_"));
+    assert.ok(hookSecret?.startsWith("deh_") === true);
     assert.equal(made.trigger.kind, "webhook");
     assert.equal(await receiveHook(runtime, made.id, "deh_wrong", "{}"), "refused");
     assert.equal(await receiveHook(runtime, made.id, null, "{}"), "refused");
     assert.equal(await receiveHook(runtime, made.id, hookSecret, '{"email":"a@b.co"}'), "accepted");
 
     const [run] = await runsOf(made.id);
-    assert.ok(run?.eveSessionId);
+    assert.ok(
+      run !== undefined &&
+        run.eveSessionId !== undefined &&
+        run.eveSessionId !== null &&
+        run.eveSessionId !== "",
+    );
     assert.match(
       fake.session(run.eveSessionId).sent[0]?.text ?? "",
       /```\n\{"email":"a@b\.co"\}\n```/u,
@@ -275,7 +295,7 @@ describe("automations", { skip: dbSuiteSkip }, () => {
       trigger: { kind: "webhook" },
     });
 
-    assert.ok(hookSecret);
+    assert.ok(hookSecret !== null && hookSecret !== "");
     const url = `http://localhost/api/hooks/automations/${made.id}`;
 
     const refused = await serveAutomationHook(
@@ -315,7 +335,12 @@ describe("automations", { skip: dbSuiteSkip }, () => {
     await sweepAutomations(runtime, new Date(now.getTime() + 60_000), fixture.workspaceId);
     const runs = await runsOf(made.id);
     assert.equal(runs.length, 1);
-    assert.ok(runs[0]?.eveSessionId);
+    assert.ok(
+      runs[0] !== undefined &&
+        runs[0].eveSessionId !== undefined &&
+        runs[0].eveSessionId !== null &&
+        runs[0].eveSessionId !== "",
+    );
     assert.match(fake.session(runs[0].eveSessionId).sent[0]?.text ?? "", /scheduled run, due/u);
   });
 
@@ -371,7 +396,12 @@ describe("automations", { skip: dbSuiteSkip }, () => {
 
     await sweepAutomations(runtime, new Date(), fixture.workspaceId);
     const [run] = await runsOf(made.id);
-    assert.ok(run?.eveSessionId);
+    assert.ok(
+      run !== undefined &&
+        run.eveSessionId !== undefined &&
+        run.eveSessionId !== null &&
+        run.eveSessionId !== "",
+    );
     assert.equal(run.objectId, null);
     assert.match(fake.session(run.eveSessionId).sent[0]?.text ?? "", /deleted since/u);
   });

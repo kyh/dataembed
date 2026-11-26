@@ -37,7 +37,9 @@ export const ReorderArrows = ({
       size="icon-xs"
       aria-label={`Move ${label} up`}
       disabled={pending || index === 0}
-      onClick={() => onMove(arrayMove(ids, index, index - 1))}
+      onClick={() => {
+        onMove(arrayMove(ids, index, index - 1));
+      }}
     >
       <ArrowUpIcon />
     </Button>
@@ -46,7 +48,9 @@ export const ReorderArrows = ({
       size="icon-xs"
       aria-label={`Move ${label} down`}
       disabled={pending || index === ids.length - 1}
-      onClick={() => onMove(arrayMove(ids, index, index + 1))}
+      onClick={() => {
+        onMove(arrayMove(ids, index, index + 1));
+      }}
     >
       <ArrowDownIcon />
     </Button>

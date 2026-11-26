@@ -10,11 +10,11 @@ const written = readFileSync(ENV_FILE, "utf-8");
 const env = parseEnv(written);
 const appUrl = env.POSTGRES_URL;
 
-if (!appUrl) {
+if (appUrl === undefined || appUrl === "") {
   throw new Error("db:start wrote no POSTGRES_URL to .env.local.");
 }
 
-const sql = postgres(appUrl, { max: 1, onnotice: () => null });
+const sql = postgres(appUrl, { max: 1, connection: { client_min_messages: "error" } });
 
 try {
   const [existing] = await sql`SELECT 1 FROM pg_database WHERE datname = ${SAMPLE_DATABASE}`;

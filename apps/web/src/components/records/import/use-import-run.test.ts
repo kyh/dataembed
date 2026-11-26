@@ -24,7 +24,7 @@ test("an import of three batches reads the grid again once, as it settles", asyn
       return {};
     },
     queryKey: orpc.records.list.queryKey({ input: { object: "companies", workspace } }),
-  }).subscribe(() => null);
+  }).subscribe(() => {});
   await settle();
 
   const batches: ImportRecordsInput[] = [];
@@ -32,10 +32,10 @@ test("an import of three batches reads the grid again once, as it settles", asyn
   const settled = await new MutationObserver(
     queryClient,
     importMutationOptions({
-      call: (input) => {
+      call: async (input) => {
         batches.push(input);
 
-        return Promise.resolve({
+        return await Promise.resolve({
           activityIds: [],
           dryRun: false,
           inserted: input.rows.length,
@@ -43,7 +43,7 @@ test("an import of three batches reads the grid again once, as it settles", asyn
           updated: 0,
         });
       },
-      onProgress: () => null,
+      onProgress: () => {},
     }),
   ).mutate({
     request: {

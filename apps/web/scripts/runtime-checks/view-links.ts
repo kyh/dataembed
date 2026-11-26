@@ -7,11 +7,12 @@ import { DESKTOP, gone, open, shown, toast } from "./harness";
 
 const PASSWORD = "correct horse battery";
 
-const openViewMenu = (page: Page) =>
-  page
+const openViewMenu = async (page: Page) => {
+  await page
     .getByRole("button", { name: /view options$/u })
     .first()
     .click();
+};
 
 const asStranger = async (run: Run, steps: (visitor: Page) => Promise<void>) => {
   const stranger = await run.browser.newContext({ baseURL: run.origin });

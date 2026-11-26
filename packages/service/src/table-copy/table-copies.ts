@@ -279,30 +279,37 @@ const copyRows = async (
   const { tables } = copy;
   const progress = progressWriter(copy.id, tables);
 
-  const statements = await handles.from.session((source) =>
-    inSnapshot(source, () =>
-      handles.to.session(async (target) => {
-        const read = await readCopyPlan(
-          { source: sideReader(source), target: sideReader(target) },
-          tablesOf(plan),
-          plan.targetSchema,
-        );
+  const statements = await handles.from.session(
+    async (source) =>
+      await inSnapshot(
+        source,
+        async () =>
+          await handles.to.session(async (target) => {
+            const read = await readCopyPlan(
+              { source: sideReader(source), target: sideReader(target) },
+              tablesOf(plan),
+              plan.targetSchema,
+            );
 
-        const planned = checkedStatements(input, plan, read);
+            const planned = checkedStatements(input, plan, read);
 
-        for (const [index, skipped] of planned.skippedForeignKeys.entries()) {
-          const table = tables[index];
+            for (const [index, skipped] of planned.skippedForeignKeys.entries()) {
+              const table = tables[index];
 
-          if (table) {
-            table.skippedForeignKeys = skipped;
-          }
-        }
+              if (table) {
+                table.skippedForeignKeys = skipped;
+              }
+            }
 
-        await runCopy(source, target, { onRows: progress.onRows, plan: read, statements: planned });
+            await runCopy(source, target, {
+              onRows: progress.onRows,
+              plan: read,
+              statements: planned,
+            });
 
-        return [...planned.before, ...planned.after];
-      }),
-    ),
+            return [...planned.before, ...planned.after];
+          }),
+      ),
   );
 
   await progress.save();
@@ -457,7 +464,9 @@ export const startTableCopy = async (workspace: WorkspaceContext, input: CreateT
     throw new Error("The copy wasn't recorded.");
   }
 
-  startBackground(() => runTableCopy(workspace, input, plan, row.id), "table copy");
+  startBackground(async () => {
+    await runTableCopy(workspace, input, plan, row.id);
+  }, "table copy");
 
   return { copy: await copyDto(row) };
 };
@@ -527,10 +536,10 @@ export const reportBridgedCopy = async (bridgeRow: BridgeRow, report: CopyReport
   });
 
   const [from, to] = await Promise.all(
-    [copy?.fromDataSourceId, copy?.toDataSourceId].map((id) =>
+    [copy?.fromDataSourceId, copy?.toDataSourceId].map(async (id) =>
       id === undefined
         ? undefined
-        : db.query.dataSources.findFirst({
+        : await db.query.dataSources.findFirst({
             where: { id, workspaceId: bridgeRow.workspaceId },
           }),
     ),
@@ -577,7 +586,8 @@ export const reportBridgedCopy = async (bridgeRow: BridgeRow, report: CopyReport
     }
 
     default: {
-      throw report satisfies never;
+      const exhaustive: never = report;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

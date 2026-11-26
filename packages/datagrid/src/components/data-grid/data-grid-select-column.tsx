@@ -23,7 +23,7 @@ const SelectCheckbox = ({ checked, className, rowNumber, ...props }: SelectCheck
           aria-hidden="true"
           className={cn(
             "pointer-events-none absolute inset-s-3 top-1.5 flex size-4 translate-y-[3.5px] items-center justify-center text-xs text-muted-foreground tabular-nums group-hover:opacity-0 group-has-focus-visible:opacity-0",
-            checked && "opacity-0",
+            checked === true && "opacity-0",
           )}
         >
           {rowNumber}
@@ -70,7 +70,9 @@ const SelectAllHeader = <TData extends RowData>({
           aria-label="Select all loaded rows"
           checked={checked}
           indeterminate={indeterminate}
-          onCheckedChange={onCheckedChange}
+          onCheckedChange={(next) => {
+            onCheckedChange(next);
+          }}
         />
       )}
     </Subscribe>
@@ -103,7 +105,9 @@ const SelectRowCell = <TData extends RowData>({
       aria-label={`Select row ${rowNumber}`}
       checked={row.getIsSelected()}
       rowNumber={rowNumber}
-      onCheckedChange={onCheckedChange}
+      onCheckedChange={() => {
+        onCheckedChange();
+      }}
       onClick={onClick}
     />
   );

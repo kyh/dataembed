@@ -2,8 +2,8 @@ import { clearOldActivityValues } from "@repo/service/activity/activity";
 import { pruneFrames } from "@repo/service/bridge/relay";
 import { serveCron } from "@repo/service/cron";
 
-export const GET = (request: Request) =>
-  serveCron(request, async () => ({
+export const GET = async (request: Request) =>
+  await serveCron(request, async () => ({
     cleared: await clearOldActivityValues(),
     framesPruned: await pruneFrames(),
   }));

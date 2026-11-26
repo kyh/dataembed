@@ -3,6 +3,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { desc, eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
@@ -136,7 +137,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
       { label: "Extra", values: { [extraId]: { "k\uDC00": 1 }, [nameId]: "Bobby" } },
     ];
 
-    for (const { label, values } of malformed) {
+    await runInOrder(malformed, async ({ label, values }) => {
       await assert.rejects(
         createRecord(workspace, { object: "people", values }),
         invalidText(label),
@@ -155,7 +156,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
         }),
         invalidText(label),
       );
-    }
+    });
 
     assert.equal(await nameOf(1), "Ann");
     assert.equal(await nameOf(2), "Bob");

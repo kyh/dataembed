@@ -16,8 +16,8 @@ export const TEST_CALL_CENTS = 4.5;
 export const CHOSEN_TEST_MODEL = "openai/gpt-5.5";
 
 /** The models a test call may run on, all at one price. */
-export const TEST_CATALOG = () =>
-  Promise.resolve(
+export const TEST_CATALOG = async () =>
+  await Promise.resolve(
     [AGENT_MODEL, quickModel().id, CHOSEN_TEST_MODEL].map((id) => ({
       contextWindowTokens: 1_000_000,
       id,

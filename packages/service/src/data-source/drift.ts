@@ -59,7 +59,7 @@ export const resyncAfterRefusal = async (workspaceId: string, causes: readonly u
       .from(dataSources)
       .where(eq(dataSources.workspaceId, workspaceId));
 
-    await Promise.all(sources.map((source) => syncSoon(source, "mismatch")));
+    await Promise.all(sources.map(async (source) => await syncSoon(source, "mismatch")));
   } catch (error) {
     console.error("[drift] the sync a table-changed refusal asks for couldn't be claimed", error);
   }

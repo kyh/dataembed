@@ -10,6 +10,8 @@ export const formatSql = (sql: string) => {
   } catch (error) {
     const [reason] = (error instanceof Error ? error.message : "").split("\n");
 
-    return { ok: false, reason: reason?.trim() || "It doesn't parse as SQL." } as const;
+    const said = reason?.trim() ?? "";
+
+    return { ok: false, reason: said === "" ? "It doesn't parse as SQL." : said } as const;
   }
 };

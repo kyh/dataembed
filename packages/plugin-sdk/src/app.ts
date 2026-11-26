@@ -109,7 +109,7 @@ export const definePluginApp = <const M extends PluginManifest>(
   manifest: M,
   bindings: AppBindings<M>,
 ) => ({
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- the host renders a panel only in its own place, with options its own schema parsed, and a view type with options its schema parsed: exactly the props each binding was typed with
+  // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion, anti-slop/require-safety-comment-for-type-assertion -- the host renders a panel only in its own place, with options its own schema parsed, and a view type with options its schema parsed: exactly the props each binding was typed with
   bindings: bindings as PluginAppDefinition["bindings"],
   manifest,
 });
@@ -307,14 +307,12 @@ export const useReferenceLabels: (
 ) => Pick<FieldValueContext, "labelOf" | "remember"> = (loaded: ReferenceLabels) => {
   const [remembered, setRemembered] = useState<ReferenceLabels>({});
 
-  const remember = useCallback(
-    (targetObjectId: string, recordId: string, label: string) =>
-      setRemembered((before) => ({
-        ...before,
-        [targetObjectId]: { ...before[targetObjectId], [recordId]: label },
-      })),
-    [],
-  );
+  const remember = useCallback((targetObjectId: string, recordId: string, label: string) => {
+    setRemembered((before) => ({
+      ...before,
+      [targetObjectId]: { ...before[targetObjectId], [recordId]: label },
+    }));
+  }, []);
 
   return useMemo(() => {
     const labels = mergeReferenceLabels([

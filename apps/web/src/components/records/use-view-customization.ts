@@ -52,23 +52,33 @@ export const useViewCustomization = (
       void run();
     };
 
-    const reset = (paths?: readonly string[]) =>
-      afterFlush(() =>
+    const reset = (paths?: readonly string[]) => {
+      afterFlush(() => {
         update(
           { ...ref, reset: paths ? [...paths] : true },
-          { onSuccess: ({ activityIds }) => offerUndo("Back to everyone's", activityIds) },
-        ),
-      );
+          {
+            onSuccess: ({ activityIds }) => {
+              offerUndo("Back to everyone's", activityIds);
+            },
+          },
+        );
+      });
+    };
 
-    const saveForEveryone = () =>
+    const saveForEveryone = () => {
       afterFlush((outcome) => {
         if (outcome === "saved") {
           share(
             { ...ref, promote: true },
-            { onSuccess: ({ activityIds }) => offerUndo("Saved for everyone", activityIds) },
+            {
+              onSuccess: ({ activityIds }) => {
+                offerUndo("Saved for everyone", activityIds);
+              },
+            },
           );
         }
       });
+    };
 
     return { reset, saveForEveryone: mayShare ? saveForEveryone : undefined };
   }, [flush, id, mayShare, objectId, offerUndo, share, update, workspace]);

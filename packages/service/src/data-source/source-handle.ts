@@ -68,5 +68,7 @@ export const openSource = async (row: DataSourceRow) => {
 /** The old pool drains after the response, so the caller never waits for its slow statements. */
 export const evictSource = (row: DataSourceRow) => {
   const draining = evictSourcePool(cacheKeyOf(row));
-  scheduleBackground(() => draining, `release the connection of data source ${row.id}`);
+  scheduleBackground(async () => {
+    await draining;
+  }, `release the connection of data source ${row.id}`);
 };

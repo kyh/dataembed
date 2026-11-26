@@ -19,9 +19,7 @@ const json = (status: number, body: Record<string, string>) => Response.json(bod
 const MAX_HOOK_BYTES = MAX_HOOK_BODY_CHARS;
 
 const boundedText = async (request: Request, limit: number) => {
-  const reader = request.body?.getReader();
-
-  if (reader === undefined) {
+  if (request.body === null) {
     return { text: "", tooLong: false };
   }
 
@@ -29,23 +27,19 @@ const boundedText = async (request: Request, limit: number) => {
   let text = "";
   let read = 0;
 
-  for (;;) {
-    const { done, value } = await reader.read();
+  const body: AsyncIterable<Uint8Array> = request.body;
 
-    if (done) {
-      return { text: text + decoder.decode(), tooLong: false };
-    }
-
+  for await (const value of body) {
     read += value.byteLength;
 
     if (read > limit) {
-      await reader.cancel();
-
       return { text, tooLong: true };
     }
 
     text += decoder.decode(value, { stream: true });
   }
+
+  return { text: text + decoder.decode(), tooLong: false };
 };
 
 /** A webhook call another service makes: 202 once its body waits for a run; any refusal reads as 404. */
@@ -92,7 +86,8 @@ export const serveAutomationHook = async (request: Request, automationId: string
     }
 
     default: {
-      throw outcome satisfies never;
+      const exhaustive: never = outcome;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
