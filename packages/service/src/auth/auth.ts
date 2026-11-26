@@ -5,7 +5,7 @@ import {
   PERSON_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware, getIP } from "better-auth/api";
+import { APIError, createAuthMiddleware, formCsrfMiddleware, getIP } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { emailOTP, oAuthProxy, organization } from "better-auth/plugins";
 import { z } from "zod";
@@ -93,8 +93,16 @@ const SEND_CODE_PATH = "/email-otp/send-verification-otp";
 
 const sendCodeBodySchema = z.object({ email: z.string(), type: z.string() });
 
-// WARNING: better-auth logs what a code's sender throws and answers success: refuse before one is minted.
-const beforeSendingACode = createAuthMiddleware(async (ctx) => {
+const SIGN_IN_CODE_PATH = "/sign-in/email-otp";
+
+// WARNING: better-auth checks no origin on a code's sign-in and answers success when its sender throws.
+const guardSignInCodes = createAuthMiddleware(async (ctx) => {
+  if (ctx.path === SIGN_IN_CODE_PATH) {
+    await formCsrfMiddleware(ctx);
+
+    return;
+  }
+
   if (ctx.path !== SEND_CODE_PATH) {
     return;
   }
@@ -196,7 +204,7 @@ const createAuth = () =>
       },
     },
     disabledPaths: [...DISABLED_WORKSPACE_PATHS, ...DISABLED_OAUTH_PATHS],
-    hooks: { before: beforeSendingACode },
+    hooks: { before: guardSignInCodes },
     onAPIError: { errorURL: "/auth/register" },
     plugins: [
       ...(oAuthProxyProductionUrl !== null && oAuthProxyProductionUrl !== ""

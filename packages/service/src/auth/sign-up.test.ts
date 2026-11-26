@@ -24,7 +24,9 @@ import {
 } from "../testing/people";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { landingWorkspace } from "../workspace/resolve-workspace";
+import { APP_URL } from "./app-url";
 import { getAuth } from "./auth";
+import { mintSignInCode } from "./sign-in-code";
 
 const refusingWorkspaces = async <T>(prefix: string, work: () => Promise<T>) =>
   await withTrigger(
@@ -92,6 +94,25 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
     assert.equal(await landingWorkspace(await sessionOf(person)), person.slug);
     const { objects } = await asPerson(person).objects.list({ workspace: person.slug });
     assert.deepEqual(objects, [], "nothing is connected until the person connects it");
+  });
+
+  test("a code's sign-in from another site is refused, and from this one goes through", async () => {
+    const person = await newPerson("Origin Check");
+
+    const signInFrom = async (origin: string) =>
+      await getAuth().handler(
+        new Request(`${APP_URL}/api/auth/sign-in/email-otp`, {
+          body: JSON.stringify({ email: person.email, otp: await mintSignInCode(person.email) }),
+          headers: { "content-type": "application/json", origin },
+          method: "POST",
+        }),
+      );
+
+    const foreign = await signInFrom("https://attacker.example");
+    assert.equal(foreign.status, 403);
+
+    const own = await signInFrom(APP_URL);
+    assert.equal(own.status, 200);
   });
 
   test("the app opens the workspace used last while the person belongs to it, else the oldest", async () => {
