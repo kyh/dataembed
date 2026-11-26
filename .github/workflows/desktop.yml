@@ -1,8 +1,8 @@
 name: Desktop
 
-# The app's shell packed on each system it ships to, unsigned, kept as artifacts: its typecheck and
-# tests run in CI with every other workspace's. Releases are the owner's (`pnpm desktop:release`);
-# nothing here signs, notarizes or publishes.
+# The app's shell packed for Linux and Windows, unsigned, kept as artifacts: its typecheck and
+# tests run in CI with every other workspace's. The Mac's pack is macos.yml's, which a PR does not
+# run. Releases are the owner's (`pnpm desktop:release`); nothing here signs, notarizes or publishes.
 on:
   pull_request:
     paths:
@@ -48,11 +48,6 @@ jobs:
             os: windows-latest
             target: --win
             artifacts: apps/desktop/.output/bin/*.exe
-          # The Mac's dmg is signed and notarized by the release alone: here, an unsigned zip.
-          - name: macOS (unsigned)
-            os: macos-latest
-            target: --mac zip
-            artifacts: apps/desktop/.output/bin/*.zip
     steps:
       - uses: actions/checkout@v6
 
