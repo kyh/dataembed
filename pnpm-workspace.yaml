@@ -86,6 +86,7 @@ linkWorkspacePackages: true
 allowBuilds:
   "@mongodb-js/zstd": false
   "@tailwindcss/oxide": true
+  electron-winstaller: false
   esbuild: true
   node-liblzma: false
   sharp: true

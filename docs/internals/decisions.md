@@ -65,8 +65,8 @@ the owner: say so before you do.
   admins', and agents' asks wait for an approval, as for API keys.
 - **A local source's password is kept on its computer, asked for when the database wants one.**
   The server stores none (`secrets` stay null), so it can't sign in, which is why writes run there
-  too. The bridge signs in with the password it keeps for that login (the Keychain in the Mac app,
-  the CLI's 0600 file), else `.pgpass`, else none; when the database asks for one it lacks, the
+  too. The bridge signs in with the password it keeps for that login (sealed with `safeStorage` in
+  the Mac app, the CLI's 0600 file), else `.pgpass`, else none; when the database asks for one it lacks, the
   tunnel closes `NEEDS_SECRETS` and any browser asks the person for it. What they type (there, or
   in the connect form's password, optional for a local host) crosses our server once, on its way
   to that bridge over the relay, a frame deleted by the read that takes it, and is kept only
@@ -162,14 +162,17 @@ the owner: say so before you do.
 - **Hosted on Vercel only** (`apps/web` is the project root, crons in `vercel.json`): one
   deployment target to keep working. The Mac app's releases too: its DMGs and update archives sit
   on a public Vercel Blob store at `desktop/<version>/<file>`, never overwritten (the feed carries
-  each archive's signature, which new bytes would fail), and `apps/web` serves the feed and the
-  download link.
+  each zip's SHA-512, which new bytes would fail), and `apps/web` serves the feed and the download
+  link.
+- **The Mac app's shell is Electron, as kyh/init's is** (owner decision): one engine, Chromium, on
+  every Mac, and one shell layout across the repos. Its bridge is `@repo/bridge`'s relay, so the
+  CLI and the app run the same code against a database.
 - **The Mac app is a shell, not a client**: windows on the deployed web app, with no screens of
   its own; what it does natively (more windows, notifications, links) the web app asks for or
   takes over the bridge. One view layer: a deploy reaches every installed copy at once, and no
   second frontend drifts from the first.
 - **The Mac app acts as the person's session**: it signs in like a browser, the better-auth
-  cookie in its own WebKit store. To the server it is a tab, so its pages need no credential kind,
+  cookie in its own Chromium profile. To the server it is a tab, so its pages need no credential kind,
   scope or approval rule of their own. Its bridge is the exception, and only a bridge: a bridge
   credential, as `pnpm bridge` holds, which runs the statements of the local sources routed to it
   and nothing else.
@@ -178,7 +181,8 @@ the owner: say so before you do.
   installed, while the web app it loads is always the latest, so the web side renaming or dropping
   one breaks every older copy.
 - **The URLs a shipped Mac app calls never change**: the origin `https://www.dataembed.com`, the
-  page it opens on `/workspaces`, the feed `/desktop/latest.json` and the download `/download/mac`.
+  page it opens on `/workspaces`, the feed `/desktop/latest-mac.yml` and the download
+  `/download/mac`.
   A build calls them for as long as it is installed, and a copy that loses its feed never updates
   again.
 - **Publishing a Mac release is the owner's alone** (`pnpm desktop:release --publish`, then the

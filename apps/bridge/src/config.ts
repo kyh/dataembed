@@ -5,7 +5,8 @@ import path from "node:path";
 import type { LoginKey } from "@repo/contract/bridge/bridge-protocol";
 import { z } from "zod";
 
-const pairingSchema = z.object({
+/** A pairing as a computer keeps it: the credential its bridge relays with, and whose it is. */
+export const pairingSchema = z.object({
   bypass: z.string().nullable().default(null),
   bridge: z.object({ id: z.string(), name: z.string() }),
   token: z.string(),

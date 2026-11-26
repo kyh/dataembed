@@ -12,9 +12,8 @@ import { desktopRelease, desktopReleaseSchema } from "../apps/web/src/lib/deskto
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
 const DESKTOP_DIR = path.join(ROOT_DIR, "apps/desktop");
 const RELEASE_FILE = "apps/web/src/lib/desktop-release.json";
-const FEED_URL = "https://www.dataembed.com/desktop/latest.json";
-const TARGET = "universal-apple-darwin";
-const ARCHES = ["aarch64-apple-darwin", "x86_64-apple-darwin"];
+const OUTPUT_DIR = path.join(DESKTOP_DIR, ".output/bin");
+const PRODUCT_NAME = "Dataembed";
 const VERSION = /^\d+\.\d+\.\d+$/u;
 
 const { values: flags } = parseArgs({
@@ -37,26 +36,7 @@ const json = z.string().transform((text, context) => {
 
 const packageSchema = json.pipe(z.object({ version: z.string() }));
 
-const tauriConfigSchema = json.pipe(
-  z.object({
-    plugins: z
-      .object({
-        updater: z
-          .object({
-            endpoints: z.array(z.string()),
-            pubkey: z.string(),
-            requireSignedVersion: z.boolean(),
-          })
-          .partial(),
-      })
-      .partial()
-      .optional(),
-    productName: z.string(),
-  }),
-);
-
 const submissionSchema = json.pipe(z.object({ id: z.string(), status: z.string() }));
-const cargoMetadataSchema = json.pipe(z.object({ target_directory: z.string() }));
 
 type Release = z.infer<typeof desktopReleaseSchema>;
 
@@ -69,16 +49,15 @@ type Notarization =
 interface Plan {
   identity: string;
   notarization: Notarization;
-  productName: string;
   publish: { notes: string; token: string } | null;
-  pubkey: string;
   version: string;
 }
 
 interface Bundle {
   app: string;
-  archive: string;
+  blockmap: string;
   dmg: string;
+  zip: string;
 }
 
 const pass = <T>(value: T) => ({ ok: true, value }) satisfies Check<T>;
@@ -122,26 +101,6 @@ const versionCheck = () => {
   return VERSION.test(version)
     ? pass(version)
     : fail(`apps/desktop/package.json's version "${version}" isn't major.minor.patch.`);
-};
-
-const updaterCheck = (config: z.infer<typeof tauriConfigSchema>) => {
-  const updater = config.plugins?.updater;
-
-  if (updater?.pubkey === undefined || updater.pubkey === "") {
-    return fail(
-      "The updater isn't configured: run `pnpm -F @repo/desktop tauri signer generate -w " +
-        "~/.tauri/dataembed.key`, then add plugins.updater { pubkey, endpoints: " +
-        `["${FEED_URL}"], requireSignedVersion: true } to apps/desktop/src-tauri/tauri.conf.json.`,
-    );
-  }
-
-  if (updater.endpoints?.length !== 1 || updater.endpoints[0] !== FEED_URL) {
-    return fail(`plugins.updater.endpoints in tauri.conf.json must be exactly ["${FEED_URL}"].`);
-  }
-
-  return updater.requireSignedVersion === true
-    ? pass(updater.pubkey)
-    : fail("plugins.updater.requireSignedVersion in tauri.conf.json must be true.");
 };
 
 const identityCheck = () => {
@@ -239,8 +198,6 @@ const gates = (version: Check<string>) => {
   const numeric = new Intl.Collator("en", { numeric: true });
   const status = output("git", ["status", "--porcelain"]);
   const branch = output("git", ["branch", "--show-current"])?.trim() ?? "";
-  const targets = output("rustup", ["target", "list", "--installed"], DESKTOP_DIR);
-  const missing = ARCHES.filter((arch) => !(targets ?? "").split("\n").includes(arch));
 
   const xcode = ["notarytool", "stapler"].every(
     (tool) => output("xcrun", ["--find", tool]) !== null,
@@ -257,55 +214,32 @@ const gates = (version: Check<string>) => {
       ? "The tree has uncommitted changes: a release builds what is committed."
       : null,
     branch === "main" ? null : `On ${branch || "a detached HEAD"}: a release builds main.`,
-    targets === null
-      ? "rustup can't list the pinned toolchain's targets: install rustup (https://rustup.rs), " +
-        "then run `rustup toolchain install` in apps/desktop."
-      : null,
-    targets !== null && missing.length > 0
-      ? `The pinned toolchain lacks ${missing.join(" and ")}: run ` +
-        `\`rustup target add ${missing.join(" ")}\` in apps/desktop.`
-      : null,
     xcode
       ? null
       : "xcrun finds no notarytool or stapler: install Xcode's command line tools " +
         "(`xcode-select --install`).",
-    env("TAURI_SIGNING_PRIVATE_KEY") === null
-      ? "Set TAURI_SIGNING_PRIVATE_KEY to the updater's private key (its path or contents), and " +
-        "TAURI_SIGNING_PRIVATE_KEY_PASSWORD to its password."
-      : null,
   ].filter((problem) => problem !== null);
 };
 
 const preflight = async () => {
-  const config = tauriConfigSchema.parse(readText("apps/desktop/src-tauri/tauri.conf.json"));
   const version = versionCheck();
-  const updater = updaterCheck(config);
   const identity = identityCheck();
   const notarization = notarizationCheck();
   const publish = await publishCheck(version);
 
   const problems = [
-    ...[version, updater, identity, notarization, publish].flatMap((check) =>
+    ...[version, identity, notarization, publish].flatMap((check) =>
       check.ok ? [] : [check.problem],
     ),
     ...gates(version),
   ];
 
-  if (
-    problems.length === 0 &&
-    version.ok &&
-    updater.ok &&
-    identity.ok &&
-    notarization.ok &&
-    publish.ok
-  ) {
+  if (problems.length === 0 && version.ok && identity.ok && notarization.ok && publish.ok) {
     return {
       kind: "ready",
       plan: {
         identity: identity.value,
         notarization: notarization.value,
-        productName: config.productName,
-        pubkey: updater.value,
         publish: publish.value,
         version: version.value,
       },
@@ -317,52 +251,52 @@ const preflight = async () => {
     | { kind: "refused"; problems: string[] };
 };
 
+const builderEnv = ({ identity, notarization }: Plan) =>
+  ({
+    CSC_IDENTITY_AUTO_DISCOVERY: "false",
+    CSC_NAME: identity,
+    ...(notarization.kind === "apple-id"
+      ? {
+          APPLE_APP_SPECIFIC_PASSWORD: notarization.password,
+          APPLE_ID: notarization.appleId,
+          APPLE_TEAM_ID: notarization.teamId,
+        }
+      : {
+          APPLE_API_ISSUER: notarization.issuer,
+          APPLE_API_KEY: notarization.keyPath,
+          APPLE_API_KEY_ID: notarization.keyId,
+        }),
+  }) satisfies NodeJS.ProcessEnv;
+
 const build = (plan: Plan) => {
-  const config = JSON.stringify({ bundle: { createUpdaterArtifacts: true } });
+  fs.rmSync(OUTPUT_DIR, { force: true, recursive: true });
+  run("Bundle the shell", "pnpm", ["-F", "@repo/desktop", "build"]);
   run(
-    `Build ${plan.productName} ${plan.version} for ${TARGET}, signed and notarized`,
+    `Pack ${PRODUCT_NAME} ${plan.version}, universal, signed and notarized`,
     "pnpm",
     [
       "-F",
       "@repo/desktop",
       "exec",
-      "tauri",
-      "build",
-      "--target",
-      TARGET,
-      "--bundles",
-      "app,dmg",
-      "--config",
-      config,
+      "electron-builder",
+      "--mac",
+      "--universal",
+      "--publish",
+      "never",
     ],
-    { APPLE_SIGNING_IDENTITY: plan.identity },
+    builderEnv(plan),
   );
 
-  const metadata = output(
-    "cargo",
-    ["metadata", "--format-version", "1", "--no-deps"],
-    path.join(DESKTOP_DIR, "src-tauri"),
-  );
-
-  if (metadata === null) {
-    throw new Error("cargo metadata failed: it says where the build went.");
-  }
-
-  const dir = path.join(
-    cargoMetadataSchema.parse(metadata).target_directory,
-    TARGET,
-    "release/bundle",
-  );
-
-  const app = path.join(dir, "macos", `${plan.productName}.app`);
+  const named = `${PRODUCT_NAME}-${plan.version}-universal`;
 
   const bundle = {
-    app,
-    archive: `${app}.tar.gz`,
-    dmg: path.join(dir, "dmg", `${plan.productName}_${plan.version}_universal.dmg`),
+    app: path.join(OUTPUT_DIR, "mac-universal", `${PRODUCT_NAME}.app`),
+    blockmap: path.join(OUTPUT_DIR, `${named}.zip.blockmap`),
+    dmg: path.join(OUTPUT_DIR, `${named}.dmg`),
+    zip: path.join(OUTPUT_DIR, `${named}.zip`),
   };
 
-  for (const file of [bundle.app, bundle.archive, `${bundle.archive}.sig`, bundle.dmg]) {
+  for (const file of Object.values(bundle)) {
     if (!fs.existsSync(file)) {
       throw new Error(`The build left no ${file}.`);
     }
@@ -417,79 +351,6 @@ const notarizeDmg = ({ dmg }: Bundle, notarization: Notarization) => {
   run(`Staple ${name}`, "xcrun", ["stapler", "staple", dmg]);
 };
 
-const TRUSTED_COMMENT = "trusted comment: ";
-
-const ANOTHER_KEY =
-  "The update's signature doesn't verify with plugins.updater.pubkey: " +
-  "TAURI_SIGNING_PRIVATE_KEY is another key.";
-
-const minisignLines = (wrapped: string) =>
-  Buffer.from(wrapped, "base64").toString("utf-8").split("\n");
-
-const decoded = (line: string | undefined) =>
-  line === undefined ? Buffer.alloc(0) : Buffer.from(line, "base64");
-
-const signedVersionOf = (comment: string) =>
-  comment
-    .split("\t")
-    .find((field) => field.startsWith("version:"))
-    ?.slice("version:".length)
-    .replace(/^v+/u, "");
-
-const updateProblem = async ({ archive }: Bundle, { pubkey, version }: Plan) => {
-  const [, keyLine] = minisignLines(pubkey);
-  const sig = fs.readFileSync(`${archive}.sig`, "utf-8").trim();
-  const [, signatureLine, commentLine = "", globalLine] = minisignLines(sig);
-  const key = decoded(keyLine);
-  const signature = decoded(signatureLine);
-
-  if (
-    key.length !== 42 ||
-    signature.length !== 74 ||
-    !key.subarray(2, 10).equals(signature.subarray(2, 10))
-  ) {
-    return ANOTHER_KEY;
-  }
-
-  const data = await fs.promises.readFile(archive);
-
-  const signed =
-    signature.subarray(0, 2).toString() === "ED"
-      ? crypto.createHash("blake2b512").update(data).digest()
-      : data;
-
-  const publicKey = crypto.createPublicKey({
-    format: "jwk",
-    key: { crv: "Ed25519", kty: "OKP", x: key.subarray(10).toString("base64url") },
-  });
-
-  if (!crypto.verify(null, signed, publicKey, signature.subarray(10))) {
-    return ANOTHER_KEY;
-  }
-
-  const comment = commentLine.slice(TRUSTED_COMMENT.length);
-  const global = decoded(globalLine);
-  const commented = Buffer.concat([signature.subarray(10), Buffer.from(comment)]);
-
-  if (
-    !commentLine.startsWith(TRUSTED_COMMENT) ||
-    global.length !== 64 ||
-    !crypto.verify(null, commented, publicKey, global)
-  ) {
-    return "The update's trusted comment doesn't verify: its .sig changed after it was signed.";
-  }
-
-  const signedVersion = signedVersionOf(comment);
-
-  if (signedVersion === undefined) {
-    return "The update's signature carries no version, and every copy requires one (requireSignedVersion).";
-  }
-
-  return signedVersion === version
-    ? null
-    : `The update is signed for version ${signedVersion}, not ${version}: no copy would install it.`;
-};
-
 const verifySigned = (what: string, file: string) => {
   run(`The ${what}'s signature holds`, "codesign", [
     "--verify",
@@ -501,7 +362,7 @@ const verifySigned = (what: string, file: string) => {
   run(`The ${what}'s notarization ticket is stapled`, "xcrun", ["stapler", "validate", file]);
 };
 
-const verify = async (bundle: Bundle, plan: Plan) => {
+const verify = (bundle: Bundle) => {
   verifySigned("app", bundle.app);
   verifySigned("DMG", bundle.dmg);
   run("Gatekeeper runs the app", "spctl", ["--assess", "--type", "execute", "-v", bundle.app]);
@@ -515,15 +376,21 @@ const verify = async (bundle: Bundle, plan: Plan) => {
     bundle.dmg,
   ]);
 
-  const problem = await updateProblem(bundle, plan);
+  const zipped = spawnSync("unzip", ["-tq", bundle.zip], { stdio: "inherit" });
 
-  if (problem !== null) {
-    throw new Error(problem);
+  if (zipped.status !== 0) {
+    throw new Error(`${path.basename(bundle.zip)}, which installed copies update from, is broken.`);
+  }
+};
+
+const digestOf = async (file: string) => {
+  const hash = crypto.createHash("sha512");
+
+  for await (const chunk of fs.createReadStream(file)) {
+    hash.update(chunk);
   }
 
-  console.log(
-    `\n✓ The update's signature verifies with plugins.updater.pubkey, for version ${plan.version}`,
-  );
+  return hash.digest("base64");
 };
 
 const megabytes = new Intl.NumberFormat("en", {
@@ -559,13 +426,16 @@ const publish = async (
   };
 
   try {
+    await upload(bundle.blockmap, "application/octet-stream");
+
     const release: Release = {
       dmg: await upload(bundle.dmg, "application/x-apple-diskimage"),
       notes,
       pubDate: new Date().toISOString(),
-      updater: {
-        signature: fs.readFileSync(`${bundle.archive}.sig`, "utf-8").trim(),
-        url: await upload(bundle.archive, "application/gzip"),
+      update: {
+        sha512: await digestOf(bundle.zip),
+        size: fs.statSync(bundle.zip).size,
+        url: await upload(bundle.zip, "application/zip"),
       },
       version: plan.version,
     };
@@ -587,7 +457,7 @@ const publish = async (
 
   console.log(
     [
-      `\n✓ Wrote ${RELEASE_FILE}. ${plan.productName} ${plan.version} ships when it is pushed:`,
+      `\n✓ Wrote ${RELEASE_FILE}. ${PRODUCT_NAME} ${plan.version} ships when it is pushed:`,
       `  git add ${RELEASE_FILE} && git commit -m "Desktop: release ${plan.version}" && git push`,
     ].join("\n"),
   );
@@ -596,10 +466,10 @@ const publish = async (
 const describePublish = (bundle: Bundle, plan: Plan) => {
   console.log(
     [
-      `\n✓ ${plan.productName} ${plan.version} is built and verified. --publish would upload, ` +
+      `\n✓ ${PRODUCT_NAME} ${plan.version} is built and verified. --publish would upload, ` +
         "public and never overwriting:",
       `  ${blobPath(plan, bundle.dmg)} (${sizeOf(bundle.dmg)})`,
-      `  ${blobPath(plan, bundle.archive)} (${sizeOf(bundle.archive)})`,
+      `  ${blobPath(plan, bundle.zip)} (${sizeOf(bundle.zip)}), and its blockmap`,
       `then write ${RELEASE_FILE} for you to commit and push.`,
     ].join("\n"),
   );
@@ -627,14 +497,14 @@ const notarizedWith =
   plan.notarization.kind === "api-key" ? "an App Store Connect API key" : "an Apple ID";
 
 console.log(
-  `✓ Ready: ${plan.productName} ${plan.version}, signed by ${plan.identity}, notarized with ` +
+  `✓ Ready: ${PRODUCT_NAME} ${plan.version}, signed by ${plan.identity}, notarized with ` +
     `${notarizedWith}.`,
 );
 
 if (!flags.check) {
   const bundle = build(plan);
   notarizeDmg(bundle, plan.notarization);
-  await verify(bundle, plan);
+  verify(bundle);
 
   if (plan.publish === null) {
     describePublish(bundle, plan);

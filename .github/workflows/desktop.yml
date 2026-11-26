@@ -1,17 +1,21 @@
 name: Desktop
 
-# The app's shell on each system it ships to: clippy and the tests on that system (each compiles
-# code the others leave out), then its bundles, unsigned, kept as artifacts. Releases are the
-# owner's (`pnpm desktop:release`); nothing here signs, notarizes or publishes.
+# The app's shell packed on each system it ships to, unsigned, kept as artifacts: its typecheck and
+# tests run in CI with every other workspace's. Releases are the owner's (`pnpm desktop:release`);
+# nothing here signs, notarizes or publishes.
 on:
   pull_request:
     paths:
       - apps/desktop/**
+      - apps/bridge/**
+      - packages/contract/**
       - .github/workflows/desktop.yml
   push:
     branches: [main]
     paths:
       - apps/desktop/**
+      - apps/bridge/**
+      - packages/contract/**
       - .github/workflows/desktop.yml
   workflow_dispatch:
 
@@ -23,6 +27,7 @@ permissions:
   contents: read
 
 env:
+  CSC_IDENTITY_AUTO_DISCOVERY: "false"
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
@@ -35,21 +40,19 @@ jobs:
         include:
           - name: Linux (deb, AppImage)
             os: ubuntu-22.04
-            build: pnpm tauri build --bundles deb,appimage
+            target: --linux
             artifacts: |
-              apps/desktop/src-tauri/target/release/bundle/deb/*.deb
-              apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
-          - name: Windows (MSI, NSIS)
+              apps/desktop/.output/bin/*.deb
+              apps/desktop/.output/bin/*.AppImage
+          - name: Windows (NSIS)
             os: windows-latest
-            build: pnpm tauri build --bundles msi,nsis
-            artifacts: |
-              apps/desktop/src-tauri/target/release/bundle/msi/*.msi
-              apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
-          # The Mac's bundle is signed and notarized by the release alone: here, only its build.
-          - name: macOS (no bundle)
+            target: --win
+            artifacts: apps/desktop/.output/bin/*.exe
+          # The Mac's dmg is signed and notarized by the release alone: here, an unsigned zip.
+          - name: macOS (unsigned)
             os: macos-latest
-            build: pnpm tauri build --no-bundle
-            artifacts: ""
+            target: --mac zip
+            artifacts: apps/desktop/.output/bin/*.zip
     steps:
       - uses: actions/checkout@v6
 
@@ -61,43 +64,15 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile --filter @repo/desktop...
 
-      # WebKitGTK for the compile; patchelf and librsvg for the AppImage.
-      - name: Linux system libraries
-        if: runner.os == 'Linux'
-        run: >-
-          sudo apt-get update && sudo apt-get install -y
-          libwebkit2gtk-4.1-dev librsvg2-dev patchelf
-
-      # The version apps/desktop/rust-toolchain.toml pins.
-      - name: Rust toolchain
-        working-directory: apps/desktop
-        run: rustup toolchain install
-
-      - name: Rust cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: apps/desktop/src-tauri
-          key: ${{ matrix.os }}
-
-      - name: Clippy
-        working-directory: apps/desktop
-        run: pnpm typecheck
-
-      - name: Format
-        if: runner.os == 'Linux'
-        working-directory: apps/desktop
-        run: pnpm format
-
       - name: Test
         working-directory: apps/desktop
         run: pnpm test
 
-      - name: Build
+      - name: Pack
         working-directory: apps/desktop
-        run: ${{ matrix.build }}
+        run: pnpm build && pnpm exec electron-builder ${{ matrix.target }} --publish never
 
       - name: Keep the bundles
-        if: matrix.artifacts != ''
         uses: actions/upload-artifact@v4
         with:
           name: dataembed-${{ runner.os }}

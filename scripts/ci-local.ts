@@ -43,7 +43,6 @@ const created: string[] = [];
 const worktrees: string[] = [];
 
 interface Runner {
-  cargoTarget: string;
   job: Job;
   log: string;
   origin: string;
@@ -56,7 +55,6 @@ const runnerFor = (job: Job) => {
   const port = String(basePort + JOBS.indexOf(job));
 
   return {
-    cargoTarget: path.join(ROOT_DIR, "apps/desktop/src-tauri/target/ci-local", job),
     job,
     log: path.join(artifacts, `${job}.log`),
     origin: `http://localhost:${port}`,
@@ -121,7 +119,7 @@ const spawnIn = (runner: Runner, args: string[], env: Record<string, string>) =>
   const child = spawn("pnpm", args, {
     cwd: runner.worktree,
     detached: true,
-    env: { ...process.env, ...env, CARGO_TARGET_DIR: runner.cargoTarget },
+    env: { ...process.env, ...env },
     stdio: ["ignore", fd, fd],
   });
 
@@ -225,12 +223,6 @@ const ciJob = async (runner: Runner) => {
     TEST_POSTGRES_URL: database,
   };
 
-  await step(
-    runner,
-    "Desktop Rust toolchain",
-    ["-F", "@repo/desktop", "exec", "rustup", "toolchain", "install"],
-    env,
-  );
   await step(runner, "Typecheck", ["typecheck"], env);
   await step(runner, "Lint", ["lint"], env);
   await step(runner, "Format", ["format"], env);

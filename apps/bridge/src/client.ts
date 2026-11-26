@@ -52,9 +52,12 @@ export const appOrigin = (url: string) => {
 };
 
 const headersOf = (bypass: string | null) =>
-  bypass === null
-    ? { [BRIDGE_PROTOCOL_HEADER]: String(BRIDGE_PROTOCOL) }
-    : { [BRIDGE_PROTOCOL_HEADER]: String(BRIDGE_PROTOCOL), "x-vercel-protection-bypass": bypass };
+  Object.fromEntries(
+    [
+      [BRIDGE_PROTOCOL_HEADER, String(BRIDGE_PROTOCOL)],
+      ["x-vercel-protection-bypass", bypass],
+    ].filter((entry): entry is [string, string] => entry[1] !== null),
+  );
 
 const call = async (
   pairing: Pick<Pairing, "bypass" | "token" | "url">,

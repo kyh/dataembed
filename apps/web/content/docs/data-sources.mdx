@@ -1,7 +1,7 @@
 ---
 title: Data sources
 description: Connect your Postgres or use the sample. What Dataembed does to your database, and what it stores.
-modified: 2026-11-22
+modified: 2026-11-25
 ---
 
 A data source is a **Postgres** database a workspace works on: your own, or the **sample**. Yours is **in the cloud**, where Dataembed connects to it, or **on a computer**: a local source, whose statements run on that computer. Every table of it is an object, its rows records and its columns fields. Connecting, changing and disconnecting are for owners and admins, in **Settings → Data sources**.
@@ -63,7 +63,7 @@ A database at a URL only one computer reaches is a **local source**: `localhost`
 
 **Connect a database it reaches**: **Connect PostgreSQL** and paste its URL as that computer reaches it (a `postgres://` URL, a `.env` line or a `psql` command). A local address picks **On a computer** by itself and says why; with more than one computer, pick the one that reaches it. **Where is the database?** stays there to choose otherwise, and a cloud host goes in the cloud as before. The **password** is optional: a password you type goes to that computer and is kept there.
 
-- **Its password, when it wants one.** If the database asks for a password the computer doesn't have, its pages say so with **Enter the password**, in any browser. It's sent to that computer and kept there: in the Mac app's Keychain, or in a file only you can read with `pnpm bridge` (a line of `~/.pgpass` works too).
+- **Its password, when it wants one.** If the database asks for a password the computer doesn't have, its pages say so with **Enter the password**, in any browser. It's sent to that computer and kept there: sealed in the Mac app with a key your Keychain holds, or in a file only you can read with `pnpm bridge` (a line of `~/.pgpass` works too).
 - **Dataembed never holds its password.** It's on the computer, which signs in: a password you enter passes through Dataembed once, on its way there. Dataembed sends the statement and its values; the computer runs it on its own connection and sends the rows back, which wait in Dataembed's database only until they're taken, a fraction of a second, and are deleted as they're read. A read-only source stays read-only there too.
 - **Away**, every read and write of its sources says so at once ("Warehouse is on Kim's MacBook, which is offline"), agents get the same sentence, and an automation on it waits, its changes queued, until the computer is back. **Settings → Data sources** shows which computer serves each local source, and whether it's online.
 - **Fast enough for a grid**: a page of records is one round trip to the computer, so about the round trip between it and Dataembed plus a little.

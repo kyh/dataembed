@@ -25,7 +25,7 @@ choices a change could quietly undo; module headers hold the detail. A bare path
 apps/web/                  Next.js 16 (cacheComponents): the app, docs, marketing, and route
                            handlers for oRPC, OpenAPI, MCP and crons; `agent/` is the eve
                            agent, served at `/eve/v1`
-apps/desktop/              the Mac app: a Tauri 2 shell in Rust around the deployed web app
+apps/desktop/              the Mac app: an Electron shell around the deployed web app
 packages/contract/         the oRPC contract: zod inputs and outputs, access meta, the agent
                            catalog, CRM schemas, layers, layouts, places, UI specs
 packages/service/          implements it, one folder per contract domain with its router beside
@@ -219,7 +219,7 @@ transaction pooler can't hold one). The bridge's computer streams its frames fro
 `outdated`. A tunnel refuses at once while `bridge-status.ts` doesn't read the bridge as online, as
 a precondition (`bridge-offline`), in the sentence "<source> is on <computer>, which is offline".
 Its clients are `apps/bridge` (`pnpm bridge`, its executor `sessions.ts` on postgres.js) and the
-Mac app (`src/bridge/sessions.rs` on its own small Postgres client, `src/bridge/pg.rs`).
+Mac app, which runs the same relay (`apps/desktop/src/main/bridge.ts`).
 
 `data-source/data-sources.ts` connects (test, seal the credentials, sync) and changes a connection,
 access mode included, only through the irreversible `dataSources.updateConnection`.
@@ -484,85 +484,84 @@ in `packages/ui/src/lib/form.ts`.
 
 ## The Mac app
 
-`apps/desktop` is a Tauri 2 shell around the deployed web app: windows on `frontendDist`
-(`https://www.dataembed.com`), or on `devUrl` under `pnpm dev:desktop`, and no screens of its own.
-A web deploy reaches every installed copy at its next page load; the shell changes only with a
-release. Paths here are in `apps/desktop/src-tauri`.
+`apps/desktop` is an Electron shell around the deployed web app, as kyh/init's is: a main process
+(`src/main`), a sandboxed preload (`src/preload`), bundled by electron-vite and packed by
+electron-builder. Its windows load `https://www.dataembed.com`, or `http://localhost:$PORT` under
+`pnpm dev:desktop`, with no screens of their own. A web deploy reaches every installed copy at its
+next page load; the shell changes only with a release. Paths here are in `apps/desktop/src/main`.
 
-- **The windows** (`src/window.rs`, `src/navigation.rs`). `main` opens on `/workspaces`; File →
-  New Window (⌘N, macOS only: Windows and Linux have no menu) builds another from the same entry
-  on the front window's page, labelled `window-N` with the lowest N free, so
-  `tauri-plugin-window-state` (size, place, maximized, never visibility) brings each label back
-  where it was. Every window is built by the one `build`, so the rules below hold in each, and the
-  capability names `main` and `window-*`. A menu item, a link or a notification acts on the front
-  window: the focused one, else `main`, else any. Our origin,
-  GitHub's (sign-in) and the apex that only redirects to www load in it, compared by origin, never
-  by prefix; anything else is refused in place. WebKit asks about a frame's navigations too, without
-  saying whose, so opening a refused one in the browser would let a plugin's frame send the person
-  anywhere unasked: only a new-window request (`target="_blank"`, `window.open`) for a web page or
-  `mailto:` reaches the system, and an off-site link must open in a new tab (`SiteLink` does). An
-  origin the web app embeds must be allowed there. No page opens a window of its own, or gets the
-  camera or the microphone. The floor is macOS 13.3, the first whose WebKit is Safari 16.4, the web app's build
-  target; the updater doesn't check it, so raising it later strands older Macs on their version.
+- **The windows** (`windows.ts`, `navigation.ts`). `main` opens on `/workspaces`; File → New Window
+  (⌘N, macOS only: Windows and Linux have no menu) opens another on the front window's page (on `/workspaces` when that page isn't ours),
+  labelled `window-N` with the lowest N free, and each label comes back where it was
+  (`window-place.ts`, kept in the app's data folder). A menu item, a link or a notification acts on
+  the front window: the focused one, else `main`, else any. Every web contents is pinned as it is
+  made: our origin, GitHub's (sign-in) and the apex that only redirects to www load in it, compared
+  by origin, never by prefix; anything else is refused in place, a frame's navigation too, so a
+  plugin's frame can't send the person anywhere unasked. Only a new-window request
+  (`target="_blank"`, `window.open`) for a web page or `mailto:` reaches the system, so an off-site
+  link must open in a new tab (`SiteLink` does). An origin the web app embeds must be allowed
+  there. No page opens a window of its own or a webview, or gets a device permission, and a download
+  is the web app's own (an export, a blob it made) or nothing. The renderer is `contextIsolation` +
+  `sandbox` with no node; Chromium is the engine on every Mac, so the floor (macOS 13.3) is
+  electron-builder's `minimumSystemVersion` alone. The updater doesn't check it, so raising it later
+  strands older Macs on their version.
 - **The session.** The app signs in like a browser: the better-auth cookie and the site's storage
-  sit in its own WebKit store, apart from any browser's. To the server it is a session like any tab,
-  on `/api/orpc` with the cookie.
+  sit in its own Chromium profile, apart from any browser's; a dev launch is "Dataembed (Dev)",
+  with a profile of its own. To the server it is a session like any tab, on `/api/orpc` with the
+  cookie.
 - **The desktop bridge.** The web app reaches the shell only through
-  `apps/web/src/lib/desktop-bridge.ts`, inert outside it: the commands `update_state`,
-  `check_for_updates`, `download_update`, `install_update`, `bridge_state`, `pair_bridge`,
-  `unpair_bridge`, `discover_databases`, `notify` and `take_connection`,
-  and the events `update-state`, `bridge-state`,
-  `connection-link` and `menu-action` (Settings…, ⌘, sends `open-settings`, which opens the
-  workspace's settings from inside one; Bridge… sends `open-bridges`). It parses every frame with
-  zod against `UpdateState` (`src/updater.rs`), `BridgeState` (`src/bridge.rs`, which serves the
-  workspace's local sources on this Mac while the app is open, its credential in a 0600 file in the
-  app's data folder and the passwords the server hands over in the Keychain (`src/bridge/secrets.rs`),
-  its tunnels each a task the relay
-  aborts on unpair, a new pairing or quit, an idle one closed after 10 minutes, a pooled
-  connection after one, and `/api/bridge/stop` told as the app quits, as the CLI does),
-  `Discovered` and
-  `NotifyOutcome` (`src/notify.rs`). A page asking an older shell for the bridge or a notification
-  finds the command missing and says so or does nothing. The commands that answer a page's origin
-  (`pair_bridge` claims from it; `notify` and `take_connection` refuse any other) read the asking
-  webview, not a window by label. `capabilities/web-app.json` grants
-  exactly those, and only to the app URL, so a sign-in provider's page gets no IPC; every command is
-  named in `build.rs`, and `removeUnusedCommands` drops the rest from the binary. Neither compiler
-  sees the other side's strings, so `desktop-bridge.test.ts` reads the Rust and the capability as
-  text and fails when a name differs. Installed copies lag the deployed web app: its side must keep
-  working with every shell still in use, and renaming a command or an event breaks them.
-- **Notifications** (`src/notify.rs`, `components/app/desktop-notifications.tsx`). The web app
-  decides what is worth one: a workspace page in the app looks every 30 s, in the background too,
-  at the pending approvals (for whoever may approve) and the automation runs that ended, and asks
-  for each new one, the first look only learning what is there. The person's switch is in the
-  user menu, in the app's storage. The shell decides whether it shows: only while no window has
-  the focus, the page's path on our origin, plain text in its limits (`NOTICE_LIMITS` mirrors
-  them), five a minute, each tag once for 25 hours (every window on a workspace asks for the same).
-  A click opens the path in the asking window. macOS's own setting wins: the OS drops what it turned
-  off, and desktop Tauri has no permission to ask for.
-- **Links** (`src/links.rs`, `tauri-plugin-deep-link`, with single-instance forwarding a second
-  launch's link on Windows and Linux). `dataembed://acme/x` opens `/acme/x` in the front window,
-  through `navigation::route`, so nothing off our origin. A `postgres://` or `postgresql://` link
-  is a connection string with a password: it never enters a URL or a log. The shell holds it (5
-  minutes, taken once by a page of ours) and sends `connection-link` with no payload; the workspace
-  layout's `DesktopConnectionLink` takes it on that event and as it mounts (a link that launched the
-  app arrives before any page listens), keeps it in memory, and opens Settings → Data sources with
-  the plugin's connection form filled from it (`DataSourceFormProps.pasted`).
-- **Bundles.** macOS ships as the owner's signed DMG. `tauri.conf.json` also bundles Windows (MSI,
-  NSIS, per-user) and Linux (deb, AppImage; `linux/dataembed.desktop` adds the `%u` Tauri's own
-  entry leaves out, without which a link never reaches the app). `.github/workflows/desktop.yml`
-  runs clippy and the tests on all three (each compiles code the others leave out) and bundles
-  Linux and Windows unsigned; nothing publishes them.
-- **Updates.** Off under `tauri dev` and until `plugins.updater` in `tauri.conf.json` holds the
-  public key (`src/lib.rs`). The shell checks once as it launches; a page reads what it found
-  (`update_state`) as it loads, so a reload never asks the feed. The state is only what a page
-  shows, and a failed check changes nothing, so the launch's failure (offline, say) shows nowhere.
-  Check for Updates… answers in a native alert, since the window may hold no page of ours (GitHub's
-  sign-in, or blank offline); an update it finds shows in the page. The download and the restart
-  each wait for a click, and the updater installs only a newer version signed with the updater key.
-  The feed, `/desktop/latest.json`, is built from `apps/web/src/lib/desktop-release.json` (parsed in
-  `desktop-release.ts`, `null` before the first release): a 204 without a release, else Tauri's
-  static JSON naming the one universal archive for both Mac architectures. `/download/mac` redirects
-  to the DMG, or is a 404. The owner publishes a release
+  `apps/web/src/lib/desktop-bridge.ts`, over `window.desktopBridge`, one function per command
+  and one `on…` per event as Electron's context-isolation guide asks, which the preload sets only when the page's origin is the web app's, and is inert outside the app. Its
+  names are `@repo/contract/bridge/desktop-shell` and its shapes
+  `@repo/contract/bridge/desktop-shell-schema`, imported by both sides: the commands
+  `update_state`, `check_for_updates`, `download_update`, `install_update`, `bridge_state`,
+  `pair_bridge`, `unpair_bridge`, `discover_databases`, `notify` and `take_connection`, and the
+  events `update-state`, `bridge-state`, `connection-link` and `menu-action` (Settings…, ⌘, sends
+  `open-settings`, which opens the workspace's settings from inside one; Bridge… sends
+  `open-bridges`). Main answers a command only from a window's top frame on our origin
+  (`index.ts`), so a sign-in provider's page or a plugin's frame gets nothing, and `pair_bridge`
+  claims from that origin. The page parses every answer and event with zod, and main parses every
+  argument. Installed copies lag the deployed web app: its side must keep working with every shell
+  still in use, and renaming a command or an event breaks them.
+- **The bridge in the app** (`bridge.ts`). It is `@repo/bridge`'s relay, the one `pnpm bridge`
+  runs, serving the workspace's local sources on this Mac while the app is open: its pairing in a
+  0600 file in the app's data folder, the passwords the server hands over in a file there sealed
+  with Electron's `safeStorage` (whose key the Keychain holds; a 0600 file where the system has
+  none), then `~/.pgpass` (`passwords.ts`). Its tunnels end on unpair, a new pairing or quit, an
+  idle one after 10 minutes and a pooled connection after one, and `/api/bridge/stop` is told as
+  the app quits, as the CLI does. A 401 or 403 ends it as revoked; a 426 says to update the app.
+- **Notifications** (`notify.ts`, `notices.ts`, `components/app/desktop-notifications.tsx`). The
+  web app decides what is worth one: a workspace page in the app looks every 30 s, in the
+  background too, at the pending approvals (for whoever may approve) and the automation runs that
+  ended, and asks for each new one, the first look only learning what is there. The person's switch
+  is in the user menu, in the app's storage. The shell decides whether it shows: only while no
+  window has the focus, the page's path on our origin, plain text in `NOTICE_LIMITS`, five a minute,
+  each tag once for 25 hours (every window on a workspace asks for the same). A click opens the path
+  in the asking window. macOS's own setting wins: the OS drops what it turned off.
+- **Links** (`links.ts`, the protocols in `electron-builder.yml`, `open-url` on macOS and a second
+  launch's arguments elsewhere, through the single-instance lock). `dataembed://acme/x` opens
+  `/acme/x` in the front window, through `navigation.ts`'s `route`, so nothing off our origin. A
+  `postgres://` or `postgresql://` link is a connection string with a password: it never enters a
+  URL or a log. The shell holds it (5 minutes, taken once by a page of ours) and sends
+  `connection-link` with no payload; the workspace layout's `DesktopConnectionLink` takes it on that
+  event and as it mounts (a link that launched the app arrives before any page listens), keeps it in
+  memory, and opens Settings → Data sources with the plugin's connection form filled from it
+  (`DataSourceFormProps.pasted`).
+- **Bundles.** macOS ships as the owner's signed and notarized universal DMG, and a zip installed
+  copies update from. `electron-builder.yml` also packs Windows (NSIS, per-user) and Linux (deb,
+  AppImage). `.github/workflows/desktop.yml` packs all three unsigned; nothing publishes them.
+- **Updates** (`updater.ts`, electron-updater). Off in a dev launch and in any build without
+  `app-update.yml`, which electron-builder writes from `publish`. The shell checks once as it
+  launches; a page reads what it found (`update_state`) as it loads, so a reload never asks the
+  feed. The state is only what a page shows, and a failed check changes nothing, so the launch's
+  failure (offline, say) shows nowhere. Check for Updates… answers in a native alert, since the
+  window may hold no page of ours (GitHub's sign-in, or blank offline); an update it finds shows in
+  the page. The download and the restart each wait for a click, and the updater installs only a
+  newer version whose zip matches the feed's SHA-512 and whose app carries the same Developer ID
+  signature as the one running. The feed, `/desktop/latest-mac.yml`, is built from
+  `apps/web/src/lib/desktop-release.json` (parsed in `desktop-release.ts`, `null` before the first
+  release): a 204 without a release, else electron-updater's update info naming the one universal
+  zip. `/download/mac` redirects to the DMG, or is a 404. The owner publishes a release
   ([desktop-release.md](../operations/desktop-release.md)).
 
 ## The sample
@@ -577,8 +576,7 @@ one per workspace, kept after the workspace connects its own; nothing rebuilds i
 ## Tests and checks
 
 - `pnpm verify`: typecheck, lint (every rule an error), format, knip (nothing exported, listed
-  or kept that nothing uses), and `node:test` in every package; in `apps/desktop`, clippy,
-  `cargo fmt --check` and `cargo test`.
+  or kept that nothing uses), and `node:test` in every package, `apps/desktop`'s too.
 - Suites needing Postgres skip without `TEST_POSTGRES_URL` (`testing/db-suite.ts`); connected
   sources use `TEST_DATASOURCE_URL`, sample suites `SAMPLE_DATABASE_URL`. Fixtures are in
   `testing/`: a throwaway workspace with the Sales tables (`testing/workspace.fixture.ts`), the
