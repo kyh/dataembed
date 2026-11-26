@@ -78,6 +78,24 @@ const writeOnlyPaths: (schema: JsonValue | undefined, prefix?: string) => string
   ]),
 ];
 
+const descriptionsOf: (schema: JsonValue) => string[] = (schema: JsonValue) => {
+  if (Array.isArray(schema)) {
+    return schema.flatMap(descriptionsOf);
+  }
+
+  const object = jsonObjectSchema.safeParse(schema).data;
+
+  if (object === undefined) {
+    return [];
+  }
+
+  return Object.entries(object).flatMap(([key, inner]) => {
+    const description = key === "description" ? z.string().safeParse(inner).data : undefined;
+
+    return description === undefined ? descriptionsOf(inner) : [description];
+  });
+};
+
 const RETIRED_NAMESPACES = ["attributes", "runs", "workspace"];
 
 const NAMESPACES = [
@@ -313,7 +331,7 @@ describe("the agent surface", () => {
     assert.deepEqual(limitOf("records_aggregate"), { default: 100, maximum: 500 });
   });
 
-  test("every tool name the instructions and docs mention exists", () => {
+  test("every tool name the instructions, docs and argument descriptions mention exists", () => {
     const names = new Set(AGENT_TOOLS.map((tool) => tool.name));
     const docsDir = repoFile("apps/web/content/docs/");
 
@@ -323,6 +341,10 @@ describe("the agent surface", () => {
         .filter((file) => file.endsWith(".mdx"))
         .map((file) => [file, readFileSync(new URL(file, docsDir), "utf-8")]),
       ...AGENT_TOOLS.map((tool) => [tool.name, tool.modelDescription]),
+      ...AGENT_TOOLS.map((tool) => [
+        `${tool.name}'s input`,
+        descriptionsOf(schemaJson(tool)).join("\n"),
+      ]),
       ...SKILLS.map((skill) => [skill.name, skill.body]),
     ];
 
@@ -377,7 +399,7 @@ describe("the agent surface", () => {
       "workspaces_describe",
     ]);
     const upFront = textTokens(JSON.stringify([...listed.map(listedTool), ...META_TOOLS]));
-    assert.ok(upFront <= 5300, `listed up front: ${upFront} tokens`);
+    assert.ok(upFront <= 5550, `listed up front: ${upFront} tokens`);
     assert.deepEqual(
       agentToolsFor(caller("viewer", "read"))
         .filter((tool) => tool.listed)

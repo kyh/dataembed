@@ -51,9 +51,7 @@ export const listRecordsInput = z.object({
     .max(4000)
     .optional()
     .describe("nextCursor from the previous page, to continue the same query"),
-  filter: filterGroupSchema
-    .optional()
-    .describe("Only the records matching it (default: all, or the view's filter with viewId)"),
+  filter: filterGroupSchema.optional().describe("Only the records matching it (default: all)"),
   group: z
     .object({
       field: fieldRefSchema.describe("A select field of the object"),
@@ -77,9 +75,7 @@ export const listRecordsInput = z.object({
     .describe("Free text matched case-insensitively across the object's text fields"),
   sorts: sortListSchema
     .optional()
-    .describe(
-      "Sort keys, the first deciding first (default: the view's sorts with viewId, else key order)",
-    ),
+    .describe("Sort keys, the first deciding first (default: key order)"),
   timeZone: z
     .string()
     .max(64)
@@ -90,7 +86,7 @@ export const listRecordsInput = z.object({
     .uuid()
     .optional()
     .describe(
-      "A view of the object, by its id as objects_get lists it: its filter and sorts apply where filter or sorts are left out",
+      "A view's id, as objects_get lists them: its filter and sorts fill in for those left out",
     ),
 });
 

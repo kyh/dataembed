@@ -29,10 +29,10 @@ const actionTargetSchema = z
 export type ActionTarget = z.infer<typeof actionTargetSchema>;
 
 export const runActionInput = z.object({
-  actionId: z.string().min(1).max(80).describe("The action's id, as plugins_list_actions gives it"),
+  actionId: z.string().min(1).max(80).describe("The action's id, as plugins_list gives it"),
   input: jsonObjectSchema.default({}).describe("The action's input, matching its JSON Schema"),
   pluginId: pluginIdSchema.describe(
-    "The id of the plugin offering the action, as plugins_list_actions gives it",
+    "The id of the plugin offering the action, as plugins_list gives it",
   ),
   target: actionTargetSchema.default({}),
 });

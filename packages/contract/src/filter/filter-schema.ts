@@ -232,7 +232,7 @@ export const filterConditionSchema = z
   .object({
     field: fieldRefSchema,
     operator: filterOperatorSchema.describe(
-      "How the field compares with value; iLike is contains, ignoring case. workspace_describe lists the ones each field takes",
+      "How the field compares with value (iLike: contains, ignoring case); workspaces_describe lists each field's",
     ),
     path: z.array(z.string().max(200)).max(16).optional().describe("json: keys into it"),
     related: z.string().trim().max(200).optional().describe("reference: its target's field"),
