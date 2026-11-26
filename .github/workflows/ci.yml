@@ -94,24 +94,21 @@ jobs:
       - name: Build
         run: pnpm build
 
-  # What only a running server shows: `next start`, production's refusals, real timing, and
-  # sign-up invite-only as on Vercel (the server reads OPERATOR_EMAILS as it starts). No check runs
-  # a model, so this job has no key.
-  runtime:
+  # The smoke a deployment must pass, against `next start`: the app and the agent answer, a new
+  # person connects the sample and reads it, a signed-in page renders, and an API key reads records
+  # over MCP (apps/web/scripts/smoke.ts). The deep browser checks and the MCP e2e run by hand
+  # (runtime.yml).
+  smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     services: *postgres-service
     env:
       POSTGRES_URL: *postgres-url
       DATA_SOURCE_ALLOW_PRIVATE_HOSTS: "true"
       SAMPLE_DATABASE_URL: *sample-url
-      # Only `next dev` runs on the mock model: the AI check expects AI off here regardless.
-      AGENT_MOCK_MODEL: "true"
-      OPERATOR_EMAILS: runtime-operator@dataembed.local
       # Not the default, which would still answer if it never reached the build.
       PORT: 3100
       RUNTIME_ORIGIN: http://localhost:3100
-      RUNTIME_ARTIFACTS: ${{ github.workspace }}/runtime-artifacts
     steps:
       - uses: actions/checkout@v6
 
@@ -122,9 +119,6 @@ jobs:
 
       - name: Install
         run: pnpm install --frozen-lockfile
-
-      - name: Install Chromium
-        run: pnpm -F @repo/web exec playwright install --with-deps chromium
 
       - name: Push schema
         run: pnpm db:push
@@ -141,9 +135,7 @@ jobs:
         run: pnpm -F @repo/web build:agent
 
       - name: Start the app
-        run: |
-          mkdir -p "$RUNTIME_ARTIFACTS"
-          pnpm -F @repo/web start > "$RUNTIME_ARTIFACTS/app.log" 2>&1 &
+        run: pnpm -F @repo/web start > /tmp/app.log 2>&1 &
 
       - name: The app answers
         run: >-
@@ -151,99 +143,9 @@ jobs:
           --retry 60 --retry-delay 1 --retry-all-errors --max-time 5
           "$RUNTIME_ORIGIN/auth/login"
 
-      - name: The agent answers
-        run: >-
-          curl --fail --silent --show-error --output /dev/null
-          --retry 60 --retry-delay 1 --retry-all-errors --max-time 5
-          "$RUNTIME_ORIGIN/eve/v1/health"
+      - name: Smoke
+        run: pnpm -F @repo/web smoke
 
-      - name: Runtime checks
-        run: pnpm -F @repo/web runtime:checks
-
-      - name: Upload what failed
+      - name: Server log
         if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: runtime-artifacts
-          path: ${{ env.RUNTIME_ARTIFACTS }}
-
-  # What only `next dev` reaches: production refuses data-source TLS Off and this Postgres has no
-  # TLS, so connecting a database runs here, and so does every agent tool. No key: no tool here
-  # runs a model. Then, restarted, the copilot and a job on the mock model, the waitlist
-  # (invite-only sign-up would refuse the e2e's people), and the main workspace pages and every
-  # settings section once, which is when `next dev` checks that navigating to each can be instant.
-  runtime-dev:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    services: *postgres-service
-    env:
-      POSTGRES_URL: *postgres-url
-      DATA_SOURCE_ALLOW_PRIVATE_HOSTS: "true"
-      SAMPLE_DATABASE_URL: *sample-url
-      PORT: 3100
-      MCP_E2E_ORIGIN: &dev-origin http://localhost:3100
-      RUNTIME_ORIGIN: *dev-origin
-      RUNTIME_ARTIFACTS: ${{ github.workspace }}/runtime-artifacts
-    steps:
-      - uses: actions/checkout@v6
-
-      - uses: pnpm/setup@v2
-        with:
-          runtime: node@24
-          cache: true
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Chromium
-        run: pnpm -F @repo/web exec playwright install --with-deps chromium
-
-      - name: Push schema
-        run: pnpm db:push
-
-      - name: Create the sample database
-        run: psql "$POSTGRES_URL" -c 'CREATE DATABASE samples'
-
-      - name: Start the dev server
-        run: |
-          mkdir -p "$RUNTIME_ARTIFACTS"
-          pnpm -F @repo/web dev > "$RUNTIME_ARTIFACTS/dev.log" 2>&1 &
-
-      - name: The app answers
-        run: >-
-          curl --fail --silent --show-error --output /dev/null
-          --retry 60 --retry-delay 1 --retry-all-errors --max-time 5
-          "$RUNTIME_ORIGIN/auth/login"
-
-      - name: The agent answers
-        run: >-
-          curl --fail --silent --show-error --output /dev/null
-          --retry 60 --retry-delay 1 --retry-all-errors --max-time 5
-          "$RUNTIME_ORIGIN/eve/v1/health"
-
-      - name: Every agent tool (MCP e2e)
-        run: pnpm -F @repo/web mcp:e2e
-
-      # A server reads these as it starts, and the e2e above expects neither: AI off, sign-up open.
-      - name: Restart the dev server invite-only, AI on the mock model
-        env: &dev-agent-invite-only
-          AGENT_MOCK_MODEL: "true"
-          OPERATOR_EMAILS: runtime-operator@dataembed.local
-        run: |
-          pkill -f "next dev" || true
-          while curl --silent --output /dev/null --max-time 2 "$RUNTIME_ORIGIN"; do sleep 1; done
-          pnpm -F @repo/web dev > "$RUNTIME_ARTIFACTS/dev-invite-only.log" 2>&1 &
-          curl --fail --silent --show-error --output /dev/null \
-            --retry 60 --retry-delay 1 --retry-all-errors --max-time 5 \
-            "$RUNTIME_ORIGIN/auth/login"
-
-      - name: Data sources (connect, edit, sync, their numbers), AI, the waitlist and the pages once
-        env: *dev-agent-invite-only
-        run: pnpm -F @repo/web runtime:checks --only=12,32,11,31,13
-
-      - name: Upload what failed
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: runtime-dev-artifacts
-          path: ${{ env.RUNTIME_ARTIFACTS }}
+        run: cat /tmp/app.log

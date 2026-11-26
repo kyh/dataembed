@@ -23,8 +23,8 @@ pnpm verify           # typecheck · lint · format · knip · test
   process, and `pnpm build` bundles it with electron-vite, nothing signed or packed. Electron's own
   binary isn't needed for any of them.
 - **CI** (`.github/workflows/ci.yml`) adds a frozen-lockfile install, a schema push that a second
-  must leave unchanged (`pnpm -F db push:check`) and `pnpm build`, which type-checks
-  `apps/web/scripts/**`. `pnpm ci:local` runs its three jobs here, step for step
+  must leave unchanged (`pnpm -F db push:check`), `pnpm build`, which type-checks
+  `apps/web/scripts/**`, and the smoke (below). `pnpm ci:local` runs its two jobs here, step for step
   (`scripts/ci-local.ts`, kept in step with the workflow) and at once, as CI does: each in a fresh
   worktree of HEAD with no `.env`, on throwaway databases on the local Postgres and a port of its
   own, counting up from `CI_LOCAL_PORT` (default 3100).
@@ -34,6 +34,19 @@ Runtime: `apps/web` is the only runtime surface; drive it with Playwright's Chro
 be driven headless. What it shows is the web app, covered here; the shell's own logic (which
 navigations stay in the window, links, notices, the password vault, the bridge's states) is unit-tested beside it under node,
 and `pnpm dev:desktop` opens it for a person to look at.
+
+**The smoke.** `apps/web/scripts/smoke.ts` is what every push runs past the gate, in CI's `smoke`
+job on `next start`, in seconds: the app and the agent answer, a new person connects the sample
+and reads its records, the workspace page renders signed in, and an API key lists the tools and
+reads records over MCP. It needs no browser. Against a running server:
+
+```sh
+RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web smoke
+```
+
+The two suites below go deeper and run by hand: `.github/workflows/runtime.yml` on
+`workflow_dispatch` (`gh workflow run runtime.yml --ref <branch>`), or `pnpm ci:local
+--only=runtime,runtime-dev`. Run them before shipping a change to what they cover.
 
 **The runtime suite.** `apps/web/scripts/runtime-checks.ts` runs 30 Playwright checks: plugins and
 workspace plugins, the command menu, views, layers and boards, layouts, fields, CSV import, the
@@ -51,7 +64,7 @@ The suite reads the server's `POSTGRES_URL`, `SAMPLE_DATABASE_URL` and `OPERATOR
 operators set, it signs up the first, verifies it in the database and lets its people in. On
 `next dev` with `AGENT_MOCK_MODEL=true`, AI runs on eve's mock model: it echoes each message,
 runs `$ <command>` in the sandbox and `fan out <n>` across n copies, and a job finishes on its
-first answer. Production refuses data-source TLS off: CI's `runtime` job runs the suite on
+first answer. Production refuses data-source TLS off: `runtime.yml`'s `runtime` job runs the suite on
 `next start` invite-only, its `runtime-dev` job runs the MCP e2e on `next dev`, then restarts it
 invite-only on the mock model for checks 12, 32, 11, 31 and 13 (data sources, the numbers a
 connected one shows, AI, the waitlist, the main workspace pages and every settings section once).

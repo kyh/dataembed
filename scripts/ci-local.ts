@@ -10,12 +10,14 @@ import { parseEnv } from "node:util";
 import postgres from "postgres";
 
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
-const JOBS = ["ci", "runtime", "runtime-dev"] as const;
+const JOBS = ["ci", "smoke", "runtime", "runtime-dev"] as const;
 
 type Job = (typeof JOBS)[number];
 
+const PER_PUSH: readonly Job[] = ["ci", "smoke"];
+
 const only = process.argv.find((arg) => arg.startsWith("--only="))?.slice("--only=".length);
-const jobs = JOBS.filter((job) => only === undefined || only.split(",").includes(job));
+const jobs = only === undefined ? PER_PUSH : JOBS.filter((job) => only.split(",").includes(job));
 const keep = process.argv.includes("--keep");
 const basePort = Number(process.env.CI_LOCAL_PORT ?? "3100");
 const run = `ci_${Date.now().toString(36)}`;
@@ -273,6 +275,17 @@ const installChromium = async (runner: Runner) => {
   );
 };
 
+const smokeJob = async (runner: Runner) => {
+  const env = await runtimeEnv(runner);
+
+  await step(runner, "Push schema", ["db:push"], env);
+  await step(runner, "Build", ["build", "--filter=@repo/web"], env);
+  await step(runner, "Build the agent", ["-F", "@repo/web", "build:agent"], env);
+  serve(runner, ["-F", "@repo/web", "start"], env);
+  await waitFor(runner, "/auth/login");
+  await step(runner, "Smoke", ["-F", "@repo/web", "smoke"], env);
+};
+
 const runtimeJob = async (runner: Runner) => {
   const env = {
     ...(await runtimeEnv(runner)),
@@ -319,6 +332,7 @@ const runtimeDevJob = async (runner: Runner) => {
 const JOB_RUNS: Record<Job, (runner: Runner) => Promise<void>> = {
   ci: ciJob,
   runtime: runtimeJob,
+  smoke: smokeJob,
   "runtime-dev": runtimeDevJob,
 };
 

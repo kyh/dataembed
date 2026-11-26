@@ -99,7 +99,8 @@ calling work done, walk this list and say which entries applied.
 ## Verifying
 
 - **The gate** is `pnpm verify`: typecheck, lint, format, knip, test. CI runs it with a schema
-  push that a second push must leave unchanged, `pnpm build`, the runtime suite and the MCP e2e.
+  push that a second push must leave unchanged, `pnpm build` and a smoke of `next start`
+  (`pnpm -F @repo/web smoke`). The runtime suite and the MCP e2e run by hand (`runtime.yml`).
 - **While you iterate**, run what you touched: `cd <package> && pnpm test`, or one file with
   `POSTGRES_URL=<url> node --import tsx --test <file>`: the database client throws on import
   without one, and a placeholder (`postgresql://placeholder@127.0.0.1:5432/placeholder`, as the
@@ -109,12 +110,14 @@ calling work done, walk this list and say which entries applied.
   changing a page or a layout.
 - **Then look at it.** `apps/web` is the only runtime surface. Start it and drive the flow with
   Playwright's Chromium; `pnpm -F @repo/web runtime:checks --only=<ids>` runs the checks that
-  cover it. A change to a procedure agents call needs its step in the MCP e2e. The Mac app's
+  cover it. A change to a procedure agents call needs its step in the MCP e2e, and a run of it
+  (`gh workflow run runtime.yml --ref <branch>`, or locally) before it ships. The Mac app's
   window can't be driven headless: its logic is unit-tested under node, and `pnpm dev:desktop` opens
   it for a person to look at.
-- **Before a push to main**, commit and run `pnpm ci:local`: CI's three jobs on this machine, at
-  once, each in a worktree of HEAD on throwaway databases. A push to main deploys;
-  `pnpm deploy:check` waits for it and asks production whether it answers.
+- **Before a push to main**, commit and run `pnpm ci:local`: CI's two jobs on this machine, at
+  once, each in a worktree of HEAD on throwaway databases (`--only=runtime,runtime-dev` runs the
+  deep ones). A push to main deploys; `pnpm deploy:check` waits for it and asks production whether
+  it answers.
 - **A schema change reaches production before its code does**: code that reads a new column fails
   until the column exists. `pnpm db:push-remote --dry-run` lists what production lacks, and
   `pnpm db:push-remote` pushes it when every statement only adds. A drop, a rename, a changed column

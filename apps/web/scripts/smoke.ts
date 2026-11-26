@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+
+import { connectAgent } from "./mcp-e2e/agents";
+import { e2eFetch } from "./mcp-e2e/client-address";
+import { api, browserFetch, firstWorkspace, giveSample, signUp } from "./mcp-e2e/people";
+import { keyTokenOf } from "./mcp-e2e/shapes";
+
+const origin = process.env.RUNTIME_ORIGIN ?? "http://localhost:3000";
+const started = Date.now();
+
+const step = async (title: string, run: () => Promise<void>) => {
+  const at = Date.now();
+  await run();
+  console.log(`PASS ${title} (${((Date.now() - at) / 1000).toFixed(1)}s)`);
+};
+
+const answers = async (path: string) => {
+  const response = await e2eFetch(`${origin}${path}`);
+  assert.equal(response.status, 200, `${path} answers ${response.status}`);
+};
+
+console.log(`Smoke against ${origin}`);
+
+await step("the app and the agent answer", async () => {
+  await answers("/auth/login");
+  await answers("/eve/v1/health");
+});
+
+const owner = await signUp(origin, `smoke-${started.toString(36)}@dataembed.local`, "Sam Smoke");
+const { slug } = await firstWorkspace(owner);
+
+await step("a new person connects the sample and reads its records", async () => {
+  await giveSample(owner, slug);
+  const { records } = await api(owner).records.list({ object: "companies", workspace: slug });
+  assert.ok(records.length > 0, "the sample has companies");
+});
+
+await step("the workspace page renders signed in", async () => {
+  const response = await browserFetch(owner, `/${slug}`);
+  assert.equal(response.status, 200, `/${slug} answers ${response.status}`);
+});
+
+await step("an agent with a key lists the tools and reads records over MCP", async () => {
+  const made = await api(owner).apiKeys.create({ name: "Smoke", scope: "read", workspace: slug });
+  const { token } = keyTokenOf.parse(made);
+  const agent = await connectAgent(origin, "smoke", { bearer: token });
+
+  try {
+    const tools = await agent.toolNames();
+    assert.ok(tools.includes("records_list"), "records_list is listed");
+
+    const read = await agent.call("records_list", { object: "companies" });
+    assert.equal(read.isError, false, `records_list: ${read.text}`);
+  } finally {
+    await agent.close();
+  }
+});
+
+console.log(`All passed (${((Date.now() - started) / 1000).toFixed(1)}s).`);

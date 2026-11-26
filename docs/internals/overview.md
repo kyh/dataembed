@@ -587,5 +587,6 @@ one per workspace, kept after the workspace connects its own; nothing rebuilds i
   (`@repo/contract/access.test.ts`, `@repo/contract/index.test.ts`).
 - `apps/web/scripts/runtime-checks` drives the built app in a browser (`next start`);
   `apps/web/scripts/mcp-e2e.ts` calls every tool over MCP (`next dev`), OAuth included.
-- CI (`.github/workflows/ci.yml`) runs the gate, a schema push with `push:check`, the build, the
-  runtime checks and the MCP e2e. `pnpm agent:smoke` runs one real thread, for the owner only.
+- CI (`.github/workflows/ci.yml`) runs the gate, a schema push with `push:check`, the build and
+  the smoke (`apps/web/scripts/smoke.ts`); `runtime.yml` runs the runtime checks and the MCP e2e
+  by hand. `pnpm agent:smoke` runs one real thread, for the owner only.
