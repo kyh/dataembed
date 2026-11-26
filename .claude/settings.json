@@ -6,14 +6,13 @@
       "Bash(pnpm verify:*)",
       "Bash(pnpm typecheck:*)",
       "Bash(pnpm lint:*)",
-      "Bash(pnpm dev:web:*)",
       "Bash(pnpm db:push)",
-      "Bash(pnpm db:push-remote)",
-      "Bash(pnpm db:push-remote --dry-run)",
-      "Bash(pnpm db:push-remote --unguarded --dry-run)",
       "Bash(pnpm db:studio)",
-      "Bash(agent-browser:*)"
-    ]
+      "Bash(agent-browser:*)",
+      "Bash(pnpm bootstrap:*)",
+      "Bash(pnpm dev:*)"
+    ],
+    "deny": ["Bash(pnpm db:push-remote:*)", "Bash(pnpm * db:push-remote:*)"]
   },
   "hooks": {
     "SessionStart": [
