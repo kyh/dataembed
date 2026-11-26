@@ -7,13 +7,27 @@ import type { SignInAttempt, SignInEvent } from "./sign-in-attempt";
 import { attemptOnLoad, inFlight, nextAttempt } from "./sign-in-attempt";
 
 const idle: SignInAttempt = { kind: "idle" };
-const failed: SignInAttempt = { kind: "failed", message: "Invalid email or password" };
+const failed: SignInAttempt = { kind: "failed", message: "Too many requests" };
 const notApproved: SignInAttempt = { email: null, kind: "notApproved" };
-const byEmail: SignInAttempt = { email: "ada@example.com", kind: "submitting", via: "email" };
+
+const byEmail: SignInAttempt = {
+  email: "ada@example.com",
+  kind: "submitting",
+  name: "Ada",
+  via: "email",
+};
+
+const enteringCode: SignInAttempt = { email: "ada@example.com", kind: "code", name: "Ada" };
 const byGithub: SignInAttempt = { kind: "submitting", via: "github" };
 const leaving: SignInAttempt = { by: "page", kind: "redirecting", via: "email" };
 
-const startEmail: SignInEvent = { email: "ada@example.com", type: "start", via: "email" };
+const startEmail: SignInEvent = {
+  email: "ada@example.com",
+  name: "Ada",
+  type: "start",
+  via: "email",
+};
+
 const startGithub: SignInEvent = { type: "start", via: "github" };
 
 const refused = (code: string, message?: string) =>
@@ -75,7 +89,7 @@ describe("nextAttempt", () => {
 
   test("any other refusal says the server's words, or its status", () => {
     assert.deepEqual(
-      nextAttempt(byEmail, refused("INVALID_EMAIL_OR_PASSWORD", "Invalid email or password")),
+      nextAttempt(byEmail, refused("TOO_MANY_REQUESTS", "Too many requests")),
       failed,
     );
     assert.match(failureOf(nextAttempt(byEmail, refused("X"))) ?? "", /403/u);
@@ -90,27 +104,38 @@ describe("nextAttempt", () => {
     }
   });
 
-  test("success leaves: by the page, or by the auth client when it hands off", () => {
-    assert.deepEqual(nextAttempt(byEmail, answered({ redirect: false, token: "t" })), leaving);
-    assert.deepEqual(nextAttempt(byEmail, answered({ redirect: true, url: "/oauth2/consent" })), {
-      by: "auth-client",
-      kind: "redirecting",
-      via: "email",
-    });
+  test("a code sent waits for it to be entered, with the name typed", () => {
+    assert.deepEqual(nextAttempt(byEmail, answered({ success: true })), enteringCode);
+    assert.equal(inFlight(enteringCode), null);
+  });
+
+  test("an accepted code leaves: by the page, or by the auth client when it hands off", () => {
+    assert.deepEqual(nextAttempt(enteringCode, answered({ token: "t" })), leaving);
+    assert.deepEqual(
+      nextAttempt(enteringCode, answered({ redirect: true, url: "/oauth2/consent" })),
+      { by: "auth-client", kind: "redirecting", via: "email" },
+    );
     assert.deepEqual(
       nextAttempt(byGithub, answered({ redirect: true, url: "https://github.com/login" })),
       { by: "auth-client", kind: "redirecting", via: "github" },
     );
   });
 
-  test("an address waiting for its verification asks to open the link sent to it", () => {
-    const verifyEmail: SignInAttempt = { email: "ada@example.com", kind: "verifyEmail" };
-    assert.deepEqual(nextAttempt(byEmail, answered({ token: null })), verifyEmail);
-    assert.deepEqual(
-      nextAttempt(byEmail, refused("EMAIL_NOT_VERIFIED", "Email not verified")),
-      verifyEmail,
-    );
-    assert.deepEqual(nextAttempt(verifyEmail, startEmail), byEmail);
+  test("a code the gate turns away offers the waitlist; any other refusal stays to try again", () => {
+    assert.deepEqual(nextAttempt(enteringCode, refused(SIGN_UP_NOT_APPROVED)), {
+      email: "ada@example.com",
+      kind: "notApproved",
+    });
+    assert.equal(nextAttempt(enteringCode, refused("INVALID_OTP")), null);
+    assert.equal(nextAttempt(enteringCode, { type: "unreachable" }), null);
+  });
+
+  test("going back from the code starts over; back from anything else does nothing", () => {
+    assert.deepEqual(nextAttempt(enteringCode, { type: "back" }), idle);
+
+    for (const other of [idle, byEmail, failed]) {
+      assert.equal(nextAttempt(other, { type: "back" }), null);
+    }
   });
 
   test("GitHub answering without handing off fails", () => {

@@ -14,7 +14,7 @@ import type { KeyAgent, McpLeg } from "./mcp-e2e/mcp-leg";
 import { checkToolLists, leaveAndDelete, runNegatives, runScenario } from "./mcp-e2e/mcp-leg";
 import { runOAuthLeg } from "./mcp-e2e/oauth-leg";
 import type { Person } from "./mcp-e2e/people";
-import { api, firstWorkspace, giveSample, join, signUp } from "./mcp-e2e/people";
+import { api, firstWorkspace, giveSample, join, signIn } from "./mcp-e2e/people";
 import { createScratchDatabase, dropScratchDatabase } from "./mcp-e2e/scratch-database";
 import { keyTokenOf } from "./mcp-e2e/shapes";
 
@@ -57,10 +57,10 @@ const keys: KeyAgent[] = [];
 
 try {
   step("Sign up an owner, an admin, a member and one more, give them the sample, build the team");
-  const owner = await signUp(origin, emailOf("owner"), "Olive Owner");
-  const admin = await signUp(origin, emailOf("admin"), "Adam Admin");
-  const member = await signUp(origin, emailOf("member"), "Mia Member");
-  const spare = await signUp(origin, emailOf("spare"), "Sam Spare");
+  const owner = await signIn(origin, emailOf("owner"), "Olive Owner");
+  const admin = await signIn(origin, emailOf("admin"), "Adam Admin");
+  const member = await signIn(origin, emailOf("member"), "Mia Member");
+  const spare = await signIn(origin, emailOf("spare"), "Sam Spare");
   const first = await firstWorkspace(owner);
   const workspace = { id: first.id, name: `E2E ${run}`, slug: first.slug };
   await api(owner).workspaces.setName({ name: workspace.name, workspace: workspace.slug });

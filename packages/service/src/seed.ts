@@ -1,13 +1,13 @@
 import { db } from "@repo/db/drizzle-client";
 
 import { getAuth } from "./auth/auth";
+import { mintSignInCode } from "./auth/sign-in-code";
 import { connectSample } from "./data-source/data-sources";
 import { sampleAvailable } from "./sample/sample-database";
 import { approveAddress } from "./waitlist/waitlist";
 import { sessionWorkspace } from "./workspace/workspace-context";
 
 const DEV_EMAIL = "dev@dataembed.local";
-const DEV_PASSWORD = "password123";
 const DEV_NAME = "Dev User";
 
 const seed = async () => {
@@ -21,12 +21,12 @@ const seed = async () => {
   } else {
     await approveAddress(DEV_EMAIL, null);
 
-    const { user } = await getAuth().api.signUpEmail({
-      body: { email: DEV_EMAIL, name: DEV_NAME, password: DEV_PASSWORD },
+    const { user } = await getAuth().api.signInEmailOTP({
+      body: { email: DEV_EMAIL, name: DEV_NAME, otp: await mintSignInCode(DEV_EMAIL) },
     });
 
     userId = user.id;
-    console.log(`  ✓ created ${DEV_EMAIL} (password: ${DEV_PASSWORD})`);
+    console.log(`  ✓ created ${DEV_EMAIL} (sign in with a code: pnpm sign-in-code)`);
   }
 
   const membership = await db.query.members.findFirst({ where: { userId } });

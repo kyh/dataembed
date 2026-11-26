@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 import { OPERATOR_PATH } from "@repo/contract/waitlist/waitlist-schema";
+import { mintSignInCode } from "@repo/service/auth/sign-in-code";
 import type { Page } from "playwright";
 
 import type { Person } from "../mcp-e2e/people";
@@ -68,8 +69,7 @@ export const waitlist: Check = {
     const register = async () => {
       await page.getByLabel("Name", { exact: true }).fill(applicant.name);
       await page.getByLabel("Email", { exact: true }).first().fill(email);
-      await page.getByLabel("Password", { exact: true }).fill("password123");
-      await page.getByRole("button", { exact: true, name: "Create account" }).click();
+      await page.getByRole("button", { exact: true, name: "Continue with email" }).click();
     };
 
     await register();
@@ -77,7 +77,11 @@ export const waitlist: Check = {
     await shown(refused);
     await refused.getByRole("button", { exact: true, name: "Join the waitlist" }).click();
     await shown(page.getByText(`You're on the list. We'll email ${email} once you're in.`));
-    assert.equal(takeExpected(run, /api\/auth\/sign-up\/email: .* 403 /u), 1, "one refusal");
+    assert.equal(
+      takeExpected(run, /api\/auth\/email-otp\/send-verification-otp: .* 403 /u),
+      1,
+      "one refusal",
+    );
 
     const operator = await open(run, run.operator, OPERATOR_PATH);
     run.visited.delete(OPERATOR_PATH);
@@ -89,6 +93,9 @@ export const waitlist: Check = {
 
     await page.reload();
     await register();
+    const code = page.getByLabel("Sign-in code", { exact: true });
+    await shown(code);
+    await code.pressSequentially(await mintSignInCode(email));
     await page.waitForURL((url) => !url.pathname.startsWith("/auth/"));
     await operator.page.reload();
     await shown(letIn.getByRole("row").filter({ hasText: email }).getByText("Signed up"));

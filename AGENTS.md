@@ -51,7 +51,7 @@ Names follow [naming.md](docs/internals/naming.md). The rules most often hit:
 
 ```sh
 pnpm install && pnpm bootstrap --yes   # .env, a local Postgres (no Docker), the schema, the dev user
-pnpm dev:web                           # → localhost:3000/auth/login (not /sign-in), as dev@dataembed.local / password123
+pnpm dev:web                           # → localhost:3000/auth/login (not /sign-in), as dev@dataembed.local with `pnpm sign-in-code`
 pnpm dev:desktop                       # the Mac app's window on the local web app, started too
 ```
 

@@ -165,10 +165,3 @@ export const revokeMemberConnectedApps = async (
     ),
   );
 };
-
-/** Whoever reset the password shouldn't inherit the apps connected before. Other keys stay. */
-export const revokePersonConnectedApps = async (userId: string) => {
-  await db.transaction(async (tx) => {
-    await revokeConnectedApps(tx, await lockConnectedApps(tx, eq(connectedApps.userId, userId)));
-  });
-};

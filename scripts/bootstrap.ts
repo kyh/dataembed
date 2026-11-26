@@ -124,8 +124,8 @@ const main = () => {
     `  Verify: ${styleText("cyan", "pnpm verify")}    (typecheck · lint · format · knip · test)`,
   );
   console.log(
-    `  Login:  ${styleText("cyan", "dev@dataembed.local")} / ` +
-      `${styleText("cyan", "password123")}  (seeded)`,
+    `  Login:  ${styleText("cyan", "dev@dataembed.local")}, code from ` +
+      `${styleText("cyan", "pnpm sign-in-code")}  (seeded)`,
   );
   console.log(`  Agents: read ${styleText("cyan", "AGENTS.md")}\n`);
 };

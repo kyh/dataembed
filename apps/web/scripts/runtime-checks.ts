@@ -2,14 +2,12 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 
 import { runInOrder } from "@repo/contract/run-in-order";
-import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { users } from "@repo/db/drizzle-schema-auth";
 import { chromium } from "playwright";
 
 import { e2eFetch } from "./mcp-e2e/client-address";
 import type { Person } from "./mcp-e2e/people";
-import { api, firstWorkspace, giveSample, join, signIn, signUp } from "./mcp-e2e/people";
+import { api, firstWorkspace, giveSample, join, signIn } from "./mcp-e2e/people";
 import { CHECKS } from "./runtime-checks/checks";
 import type { Run } from "./runtime-checks/harness";
 import { open, problemLine, settled } from "./runtime-checks/harness";
@@ -65,12 +63,7 @@ const operatorOf = async () => {
     return null;
   }
 
-  const address = email.trim();
-  const [known] = await db.select({ id: users.id }).from(users).where(eq(users.email, address));
-  const operator = await (known ? signIn : signUp)(origin, address, "Otto Operator");
-  await db.update(users).set({ emailVerified: true }).where(eq(users.email, address));
-
-  return operator;
+  return await signIn(origin, email.trim(), "Otto Operator");
 };
 
 const newPerson = async (operator: Person | null, email: string, name: string) => {
@@ -78,7 +71,7 @@ const newPerson = async (operator: Person | null, email: string, name: string) =
     await api(operator).waitlist.approve({ email });
   }
 
-  return await signUp(origin, email, name);
+  return await signIn(origin, email, name);
 };
 
 const stamp = Date.now().toString(36);

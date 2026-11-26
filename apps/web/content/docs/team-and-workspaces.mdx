@@ -1,7 +1,7 @@
 ---
 title: Team and workspaces
 description: Roles, invitations, switching workspaces, leaving and deleting.
-modified: 2026-11-22
+modified: 2026-11-26
 ---
 
 A **workspace** is what a team shares: its data sources and objects, views, page layouts, plugins, API keys and activity. You can belong to several; nothing is shared between them. Every page of one sits below its short name: `https://<your-dataembed>/<workspace>/…` (say `acme-k3x9q0`). Renaming the workspace keeps it, so links and scripts keep working.
@@ -38,7 +38,7 @@ Only an owner makes, changes or removes owners. Nobody changes their own role or
 
 A link works for **7 days**, only for the address it was sent to, and **skips the waitlist**: that address can sign up even while Dataembed is invite-only. **Pending invitations** lists those not yet answered, open or **Expired**: **Resend** gives an open one another 7 days, or an expired one a new link; **Revoke** ends it.
 
-The link opens `/invite/<id>`. Sign in or sign up with the invited address (where the deployment sends email, a new password account verifies it first, from a link sent to it); **Accept and join** opens the workspace, **Decline** turns it down. A link that expired, was revoked, or was already accepted or declined says so.
+The link opens `/invite/<id>`. Sign in or sign up with the invited address (the code emailed to it proves it's yours); **Accept and join** opens the workspace, **Decline** turns it down. A link that expired, was revoked, or was already accepted or declined says so.
 
 ## Switch and create workspaces
 

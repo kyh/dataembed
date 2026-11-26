@@ -48,7 +48,7 @@ RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks   # --only
 ```
 
 The suite reads the server's `POSTGRES_URL`, `SAMPLE_DATABASE_URL` and `OPERATOR_EMAILS`: with
-operators set, it signs up the first, verifies it in the database and lets its people in. On
+operators set, it signs in the first by a code it mints in the database, which verifies the address, and lets its people in. On
 `next dev` with `AGENT_MOCK_MODEL=true`, AI runs on eve's mock model: it echoes each message,
 runs `$ <command>` in the sandbox and `fan out <n>` across n copies, and a job finishes on its
 first answer. Production refuses data-source TLS off: CI's `runtime` job runs the suite on

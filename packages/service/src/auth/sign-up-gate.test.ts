@@ -15,7 +15,7 @@ import { z } from "zod";
 import { env } from "../env";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { newGitHubPerson, signInWithGitHub } from "../testing/github";
-import { removePeople } from "../testing/people";
+import { removePeople, signInWithCode } from "../testing/people";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { approveAddress, joinWaitlist } from "../waitlist/waitlist";
@@ -158,14 +158,17 @@ describe("who gets past an invite-only gate", { skip: dbSuiteSkip }, () => {
     assert.equal(await signUpAllowed(declined), false);
   });
 
-  test("better-auth refuses anyone else, with a password or with GitHub, and makes no account", async (t) => {
+  test("better-auth refuses anyone else, before a code goes out, with one anyway, or with GitHub, and makes no account", async (t) => {
     const address = newAddress();
 
-    const response = await getAuth().api.signUpEmail({
-      asResponse: true,
-      body: { email: address, name: "Turned Away", password: "password123" },
-    });
+    await assert.rejects(
+      getAuth().api.sendVerificationOTP({ body: { email: address, type: "sign-in" } }),
+      (error) =>
+        refusalSchema.safeParse(error instanceof Error && "body" in error ? error.body : null).data
+          ?.code === SIGN_UP_NOT_APPROVED,
+    );
 
+    const response = await signInWithCode(address, "Turned Away");
     assert.equal(response.status, 403);
     assert.deepEqual(refusalSchema.parse(await response.json()), {
       code: SIGN_UP_NOT_APPROVED,
@@ -181,17 +184,16 @@ describe("who gets past an invite-only gate", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await accountsOf([address, github.email]), []);
   });
 
-  test("an address let in signs up", async () => {
+  test("an address let in gets its code and signs up; an account gets its code however the gate stands", async () => {
     const address = newAddress();
     await approveAddress(address, null);
-
-    const response = await getAuth().api.signUpEmail({
-      asResponse: true,
-      body: { email: address, name: "Let In", password: "password123" },
-    });
-
+    await getAuth().api.sendVerificationOTP({ body: { email: address, type: "sign-in" } });
+    const response = await signInWithCode(address, "Let In");
     assert.equal(response.status, 200);
     const accounts = await accountsOf([address]);
     assert.equal(accounts.length, 1);
+    await db.delete(waitlist).where(inArray(waitlist.email, [address]));
+    assert.equal(await signUpAllowed(address), false);
+    await getAuth().api.sendVerificationOTP({ body: { email: address, type: "sign-in" } });
   });
 });

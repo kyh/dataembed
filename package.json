@@ -18,6 +18,7 @@
     "db:push-remote": "pnpm -F db push:remote",
     "db:studio": "pnpm -F db studio",
     "db:seed": "pnpm -F @repo/service seed",
+    "sign-in-code": "pnpm --silent -F @repo/service sign-in-code",
     "dev": "turbo run dev --filter=!@repo/desktop",
     "dev:desktop": "turbo run dev -F @repo/web -F @repo/desktop",
     "dev:web": "turbo run dev -F @repo/web",

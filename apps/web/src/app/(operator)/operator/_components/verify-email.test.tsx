@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const EMAIL = "operator@example.com";
 
-test("a resend that fails still shows the link already sent", async (t) => {
+test("a resend that fails still shows the code already sent, and the boxes to enter it", async (t) => {
   let sends = 0;
   t.mock.method(globalThis, "fetch", async () => {
     sends += 1;
@@ -38,15 +38,16 @@ test("a resend that fails still shows the link already sent", async (t) => {
     client.clear();
   });
 
-  const sentShown = () => page.container.textContent?.includes(`Sent to ${EMAIL}`);
+  const sentShown = () => page.container.textContent?.includes(`code to ${EMAIL}`);
 
-  await settled(() => buttonNamed("Email me a verification link", page.container)?.click());
+  await settled(() => buttonNamed("Email me a verification code", page.container)?.click());
   await settledUntil(sentShown);
 
-  await settled(() => buttonNamed("Send another link", page.container)?.click());
+  await settled(() => buttonNamed("Send another code", page.container)?.click());
   await settledUntil(() => client.getMutationCache().getAll().at(-1)?.state.status === "error");
 
   assert.equal(sends, 2);
   assert.ok(sentShown());
-  assert.equal(buttonNamed("Email me a verification link", page.container), undefined);
+  assert.ok(page.container.querySelector('input[autocomplete="one-time-code"]'));
+  assert.equal(buttonNamed("Email me a verification code", page.container), undefined);
 });

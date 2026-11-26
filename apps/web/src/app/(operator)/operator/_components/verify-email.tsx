@@ -2,36 +2,66 @@
 
 import { OPERATOR_PATH } from "@repo/contract/waitlist/waitlist-schema";
 import { Button } from "@repo/ui/components/button";
+import { Field, FieldLabel } from "@repo/ui/components/field";
+import { OTPInput } from "@repo/ui/components/otp-input";
+import { toast } from "@repo/ui/components/sonner";
 import { useMutation } from "@tanstack/react-query";
 
 import { authClient } from "@/auth/auth-client";
+import { codeErrorMessage, SIGN_IN_CODE_LENGTH } from "@/auth/sign-in-code";
 
 type Attempt = "first" | "again";
 
-/** An operator whose address isn't verified yet: sends the link that verifies it, again if asked. */
+/** An operator whose address isn't verified yet: sends the code that verifies it, again if asked. */
 export const VerifyEmail = ({ email }: { email: string }) => {
   const send = useMutation({
     mutationFn: async (_attempt: Attempt) =>
-      await authClient.sendVerificationEmail({
-        callbackURL: OPERATOR_PATH,
+      await authClient.emailOtp.sendVerificationOtp({
         email,
         fetchOptions: { throw: true },
+        type: "email-verification",
       }),
   });
 
   const sent = send.isSuccess || send.variables === "again";
 
+  const verify = async (otp: string) => {
+    const { error } = await authClient.emailOtp.verifyEmail({ email, otp });
+
+    if (error) {
+      toast.error(codeErrorMessage(error));
+    }
+
+    return error === null;
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <p className="text-muted-foreground text-sm">
         {email} is one of this deployment&apos;s operators. Verify it before you let anyone in: we
-        email a link to it.
+        email a code to it.
       </p>
       {sent ? (
-        <div className="flex flex-col items-start gap-2">
+        <div className="flex flex-col items-start gap-4">
           <output className="text-sm">
-            Sent to {email}: open the link in it to come back here.
+            Sent a {SIGN_IN_CODE_LENGTH}-digit code to {email}: enter it here.
           </output>
+          <Field className="items-start">
+            <FieldLabel className="sr-only" htmlFor="verification-code">
+              Verification code
+            </FieldLabel>
+            <OTPInput
+              id="verification-code"
+              length={SIGN_IN_CODE_LENGTH}
+              group
+              autoFocus
+              className="items-start"
+              verify={verify}
+              onSuccess={() => {
+                window.location.replace(OPERATOR_PATH);
+              }}
+            />
+          </Field>
           <Button
             type="button"
             variant="ghost"
@@ -40,7 +70,7 @@ export const VerifyEmail = ({ email }: { email: string }) => {
               send.mutate("again");
             }}
           >
-            Send another link
+            Send another code
           </Button>
         </div>
       ) : (
@@ -51,7 +81,7 @@ export const VerifyEmail = ({ email }: { email: string }) => {
             send.mutate("first");
           }}
         >
-          Email me a verification link
+          Email me a verification code
         </Button>
       )}
     </div>

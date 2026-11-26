@@ -1,4 +1,3 @@
-import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
 import {
   displayName,
   emailLocalPart,
@@ -6,21 +5,20 @@ import {
   PERSON_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
 import { betterAuth } from "better-auth";
-import { APIError, getIP } from "better-auth/api";
+import { APIError, createAuthMiddleware, getIP } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { oAuthProxy, organization } from "better-auth/plugins";
+import { emailOTP, oAuthProxy, organization } from "better-auth/plugins";
+import { z } from "zod";
 
 import { retireAgentSessions } from "../agent/retire";
 import { deploymentAgentRuntime } from "../agent/runtime";
 import { startBackground } from "../background";
-import { revokePersonConnectedApps } from "../connected-app/connected-apps";
 import { env } from "../env";
 import { createPersonalWorkspace } from "../member/members";
 import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url";
 import { advancedDatabase, authDatabase, workspaceSchema } from "./auth-schema";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";
 import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth-provider-plugin";
-import type { EmailMessage } from "./send-email";
 import { deliverEmail, EMAIL_MODE, emailModeWarning } from "./send-email";
 import { assertSignUpAllowed } from "./sign-up-gate";
 
@@ -61,32 +59,63 @@ if (
   );
 }
 
-const sendVerificationLink = async (message: EmailMessage) => {
-  const delivery = await deliverEmail(message);
+const CODE_EMAILS = new Map([
+  [
+    "sign-in",
+    (otp: string) => ({
+      label: "sign-in code",
+      subject: `${otp} is your Dataembed sign-in code`,
+      text: `Your Dataembed sign-in code is ${otp}.\n\nIt expires in 5 minutes. If you didn't ask for it, you can safely ignore this email.`,
+    }),
+  ],
+  [
+    "email-verification",
+    (otp: string) => ({
+      label: "verification code",
+      subject: `${otp} verifies your email for Dataembed`,
+      text: `Your Dataembed verification code is ${otp}.\n\nIt expires in 5 minutes. If you didn't ask for it, you can safely ignore this email.`,
+    }),
+  ],
+]);
 
-  switch (delivery) {
-    case "sent":
-    case "logged": {
-      return;
-    }
+const sendCode = async ({ email, otp, type }: { email: string; otp: string; type: string }) => {
+  const message = CODE_EMAILS.get(type);
 
-    case "off":
-    case "failed": {
-      throw new Error(`The ${message.label} email didn't go out (${delivery}).`);
-    }
-
-    default: {
-      const exhaustive: never = delivery;
-      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
-    }
+  if (message) {
+    await deliverEmail({ ...message(otp), to: email });
   }
 };
 
-/**
- * Off, better-auth gets no senders, so it refuses a reset or a verification up front rather than
- * promising a link, and the login page offers no reset.
- */
+/** Off, a code is refused up front: nobody could read it, so nobody signs in by email. */
 export const sendsEmail = EMAIL_MODE.kind !== "off";
+
+const SEND_CODE_PATH = "/email-otp/send-verification-otp";
+
+const sendCodeBodySchema = z.object({ email: z.string(), type: z.string() });
+
+// WARNING: better-auth logs what a code's sender throws and answers success: refuse before one is minted.
+const beforeSendingACode = createAuthMiddleware(async (ctx) => {
+  if (ctx.path !== SEND_CODE_PATH) {
+    return;
+  }
+
+  if (!sendsEmail) {
+    throw APIError.from("SERVICE_UNAVAILABLE", {
+      code: "EMAIL_DISABLED",
+      message: "Sign-in by email is unavailable: this deployment sends no email.",
+    });
+  }
+
+  const body = sendCodeBodySchema.safeParse(ctx.body);
+
+  if (body.success && body.data.type === "sign-in") {
+    const email = body.data.email.trim().toLowerCase();
+
+    if ((await ctx.context.internalAdapter.findUserByEmail(email)) === null) {
+      await assertSignUpAllowed(email);
+    }
+  }
+});
 
 export const clientAddressOf = (headers: Headers) =>
   getIP(headers, { advanced: { ipAddress: clientIp.ipAddress } });
@@ -97,12 +126,7 @@ export const DISABLED_WORKSPACE_PATHS = Object.values(workspacePlugin.endpoints)
   (endpoint) => endpoint.path,
 );
 
-/**
- * `verifyAddresses`: a password sign-up gets no session until its address is verified, so an
- * invitation or the sign-up gate never trusts an address nobody proved. Only a deployment that
- * delivers email can prove one, so that is the default.
- */
-export const createAuth = ({ verifyAddresses = EMAIL_MODE.kind === "resend" } = {}) =>
+const createAuth = () =>
   betterAuth({
     account: {
       encryptOAuthTokens: true,
@@ -172,67 +196,21 @@ export const createAuth = ({ verifyAddresses = EMAIL_MODE.kind === "resend" } = 
       },
     },
     disabledPaths: [...DISABLED_WORKSPACE_PATHS, ...DISABLED_OAUTH_PATHS],
-    emailAndPassword: {
-      enabled: true,
-      minPasswordLength: PASSWORD_MIN_LENGTH,
-      onPasswordReset: async ({ user }) => {
-        await revokePersonConnectedApps(user.id);
-      },
-      onExistingUserSignUp: async ({ user }) => {
-        await deliverEmail({
-          label: "existing account",
-          subject: "You already have a Dataembed account",
-          text: `Someone, maybe you, tried to create a Dataembed account with this address, which already has one. Sign in, or reset your password:\n\n${APP_URL}/auth/password-reset\n\nIf it wasn't you, you can safely ignore this email.`,
-          to: user.email,
-        });
-      },
-      requireEmailVerification: verifyAddresses,
-      revokeSessionsOnPasswordReset: true,
-      sendResetPassword: sendsEmail
-        ? async ({ user, url }) => {
-            await deliverEmail({
-              label: "password reset",
-              subject: "Reset your Dataembed password",
-              text: `Click the link below to reset your Dataembed password:\n\n${url}\n\nIf you didn't request this, you can safely ignore this email.`,
-              to: user.email,
-            });
-          }
-        : undefined,
-    },
-    emailVerification: sendsEmail
-      ? {
-          autoSignInAfterVerification: true,
-          sendOnSignIn: true,
-          sendVerificationEmail: async ({ user, url }) => {
-            await sendVerificationLink({
-              label: "verification",
-              subject: "Verify your Dataembed email address",
-              text: `Click the link below to verify your email address on Dataembed:\n\n${url}\n\nIf you didn't request this, you can safely ignore this email.`,
-              to: user.email,
-            });
-          },
-        }
-      : undefined,
+    hooks: { before: beforeSendingACode },
     onAPIError: { errorURL: "/auth/register" },
     plugins: [
       ...(oAuthProxyProductionUrl !== null && oAuthProxyProductionUrl !== ""
         ? ([oAuthProxy({ currentURL: APP_URL, productionURL: oAuthProxyProductionUrl })] as const)
         : ([] as const)),
+      emailOTP({ sendVerificationOTP: sendCode }),
       workspacePlugin,
       ...oauthPlugins(),
       nextCookies(),
     ],
     rateLimit: {
       customRules: {
-        "/change-email": { max: 3, window: 300 },
-        "/change-password": { max: 5, window: 60 },
         "/get-session": false,
-        "/request-password-reset": { max: 3, window: 300 },
-        "/reset-password": { max: 5, window: 60 },
-        "/send-verification-email": { max: 3, window: 300 },
         "/sign-in/*": { max: 10, window: 60 },
-        "/sign-up/*": { max: 5, window: 60 },
-        "/verify-password": { max: 5, window: 60 },
       },
       enabled: true,
       max: 100,

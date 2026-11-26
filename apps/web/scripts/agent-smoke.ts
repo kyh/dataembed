@@ -4,7 +4,7 @@ import { getEventMeta } from "@orpc/client";
 import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
 
 import type { Person } from "./mcp-e2e/people";
-import { api, firstWorkspace, signUp } from "./mcp-e2e/people";
+import { api, firstWorkspace, signIn } from "./mcp-e2e/people";
 
 const origin = process.env.AGENT_SMOKE_ORIGIN ?? "http://localhost:3000";
 const run = Date.now().toString(36);
@@ -116,7 +116,7 @@ const workspaceName = async (person: Person, workspace: string) => {
   return summary.workspace.name;
 };
 
-const owner = await signUp(origin, `agent-smoke-${run}@dataembed.local`, "Sky Smoke");
+const owner = await signIn(origin, `agent-smoke-${run}@dataembed.local`, "Sky Smoke");
 const { slug: workspace } = await firstWorkspace(owner);
 const named = `Smoke ${run}`;
 

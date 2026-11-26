@@ -10,7 +10,7 @@ import { db } from "@repo/db/drizzle-client";
 import { oauthClients, rateLimits, users } from "@repo/db/drizzle-schema-auth";
 
 import { dbSuiteSkip } from "../testing/db-suite";
-import { cookieOf, removePeople } from "../testing/people";
+import { cookieOf, removePeople, signInWithCode } from "../testing/people";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { APP_URL } from "./app-url";
 import { getAuth } from "./auth";
@@ -81,11 +81,7 @@ const signUp = async () => {
   const email = `${randomUUID()}@example.com`;
   emails.push(email);
 
-  const response = await send("/sign-up/email", {
-    body: { email, name: "Rate Limited", password: "password123" },
-    forwardedFor: freshIp(),
-  });
-
+  const response = await signInWithCode(email, "Rate Limited");
   assert.equal(response.status, 200);
 
   return { cookie: cookieOf(response).get("cookie") ?? "", email };
@@ -120,27 +116,30 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
     assert.equal(await counted(ip, "/get-session"), false);
   });
 
-  test("the 11th wrong password from one address within a minute is refused", async () => {
+  test("the 11th wrong code from one address within a minute is refused", async () => {
     const { email } = await signUp();
 
-    const seen = await statuses(11, "/sign-in/email", {
-      body: { email, password: "wrong-password" },
+    const seen = await statuses(11, "/sign-in/email-otp", {
+      body: { email, otp: "000000" },
       forwardedFor: freshIp(),
     });
 
-    assert.deepEqual(seen, [...Array.from({ length: 10 }, () => 401), 429]);
+    assert.ok(
+      seen.slice(0, 10).every((status) => status === 400),
+      seen.join(", "),
+    );
+    assert.equal(seen[10], 429);
   });
 
-  test("the 6th wrong password check from one address within a minute is refused", async () => {
-    const { cookie } = await signUp();
+  test("the 4th code asked for from one address within a minute is refused", async () => {
+    const { email } = await signUp();
 
-    const seen = await statuses(6, "/verify-password", {
-      body: { password: "wrong-password" },
-      cookie,
+    const seen = await statuses(4, "/email-otp/send-verification-otp", {
+      body: { email, type: "sign-in" },
       forwardedFor: freshIp(),
     });
 
-    assert.deepEqual(seen, [...Array.from({ length: 5 }, () => 400), 429]);
+    assert.deepEqual(seen, [200, 200, 200, 429]);
   });
 
   test("an address registers at most 10 OAuth clients an hour, and asks for tokens 60 times a minute", async () => {
@@ -214,8 +213,8 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
     await runInOrder(
       Array.from({ length: 11 }, (_, attempt) => attempt),
       async () => {
-        const response = await send("/sign-in/email", {
-          body: { email, password: "wrong-password" },
+        const response = await send("/sign-in/email-otp", {
+          body: { email, otp: "000000" },
           forwardedFor: `${freshIp()}, ${real}, 10.0.0.5`,
         });
 
@@ -223,7 +222,11 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
       },
     );
 
-    assert.deepEqual(seen, [...Array.from({ length: 10 }, () => 401), 429]);
+    assert.ok(
+      seen.slice(0, 10).every((status) => status === 400),
+      seen.join(", "),
+    );
+    assert.equal(seen[10], 429);
 
     const claimed = freshIp();
     await send("/list-sessions", { cookie, forwardedFor: claimed });

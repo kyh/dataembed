@@ -6,21 +6,21 @@ import { firstSearchParam } from "@/auth/next-path";
 
 type Via = "email" | "github";
 
-/** One sign-in or sign-up, from the press to the page leaving, and the notice it left. */
+/**
+ * One sign-in or sign-up, from the press to the page leaving, and the notice it left. By email
+ * it asks for a code (`submitting`), then waits for it to be entered (`code`).
+ */
 export type SignInAttempt =
   | { kind: "idle" }
-  | { kind: "submitting"; via: "email"; email: string }
+  | { kind: "submitting"; via: "email"; email: string; name: string }
   | { kind: "submitting"; via: "github" }
+  | { kind: "code"; email: string; name: string }
   | { kind: "redirecting"; via: Via; by: "page" | "auth-client" }
   | { kind: "failed"; message: string }
-  | { kind: "notApproved"; email: string | null }
-  | { kind: "verifyEmail"; email: string };
+  | { kind: "notApproved"; email: string | null };
 
 /** What a page can open on: nothing is in flight before the person presses anything. */
-export type SettledAttempt = Extract<
-  SignInAttempt,
-  { kind: "failed" | "idle" | "notApproved" | "verifyEmail" }
->;
+export type SettledAttempt = Extract<SignInAttempt, { kind: "failed" | "idle" | "notApproved" }>;
 
 /** What better-auth's client answers a sign-in or sign-up with. */
 export type AuthAnswer =
@@ -31,21 +31,20 @@ export type AuthAnswer =
     };
 
 export type SignInEvent =
-  | { type: "start"; via: "email"; email: string }
+  | { type: "start"; via: "email"; email: string; name: string }
   | { type: "start"; via: "github" }
   | { type: "answered"; answer: AuthAnswer }
   | { type: "unreachable" }
+  | { type: "back" }
   | { type: "restored" };
 
 type Submitting = Extract<SignInAttempt, { kind: "submitting" }>;
 
+type EnteringCode = Extract<SignInAttempt, { kind: "code" }>;
+
 const CODE_PATTERN = /^\w{1,64}$/u;
 
 const handedOffSchema = z.object({ redirect: z.literal(true), url: z.string() });
-
-const awaitingVerificationSchema = z.object({ token: z.null() });
-
-const EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED";
 
 const UNREACHABLE_MESSAGE = "Couldn't reach Dataembed. Check your connection and try again.";
 
@@ -77,19 +76,27 @@ export const inFlight = (attempt: SignInAttempt) =>
 
 const startOf = (event: Extract<SignInEvent, { type: "start" }>) =>
   (event.via === "email"
-    ? { email: event.email, kind: "submitting", via: "email" }
+    ? { email: event.email, kind: "submitting", name: event.name, via: "email" }
     : { kind: "submitting", via: "github" }) satisfies Submitting;
 
-const answeredOf = (attempt: Submitting, answer: AuthAnswer) => {
-  const unverified =
-    answer.error === null
-      ? awaitingVerificationSchema.safeParse(answer.data).success
-      : answer.error.code === EMAIL_NOT_VERIFIED;
+const redirectingOf = (via: Via, answer: { data: unknown }) =>
+  ({
+    by: handedOffSchema.safeParse(answer.data).success ? "auth-client" : "page",
+    kind: "redirecting",
+    via,
+  }) satisfies SignInAttempt;
 
-  if (attempt.via === "email" && unverified) {
-    return { email: attempt.email, kind: "verifyEmail" } satisfies SignInAttempt;
+const codeAnsweredOf = (attempt: EnteringCode, answer: AuthAnswer) => {
+  if (answer.error === null) {
+    return redirectingOf("email", answer);
   }
 
+  return answer.error.code === SIGN_UP_NOT_APPROVED
+    ? ({ email: attempt.email, kind: "notApproved" } satisfies SignInAttempt)
+    : null;
+};
+
+const answeredOf = (attempt: Submitting, answer: AuthAnswer) => {
   if (answer.error !== null) {
     return (
       answer.error.code === SIGN_UP_NOT_APPROVED
@@ -102,22 +109,19 @@ const answeredOf = (attempt: Submitting, answer: AuthAnswer) => {
     ) satisfies SignInAttempt;
   }
 
-  const handedOff = handedOffSchema.safeParse(answer.data).success;
-
-  if (attempt.via === "github" && !handedOff) {
-    return { kind: "failed", message: GITHUB_NOT_STARTED_MESSAGE } satisfies SignInAttempt;
+  if (attempt.via === "email") {
+    return { email: attempt.email, kind: "code", name: attempt.name } satisfies SignInAttempt;
   }
 
-  return {
-    by: handedOff ? "auth-client" : "page",
-    kind: "redirecting",
-    via: attempt.via,
-  } satisfies SignInAttempt;
+  return handedOffSchema.safeParse(answer.data).success
+    ? redirectingOf("github", answer)
+    : ({ kind: "failed", message: GITHUB_NOT_STARTED_MESSAGE } satisfies SignInAttempt);
 };
 
 /**
  * The attempt `event` moves `attempt` to, or null when it may not: a start while one is in
- * flight, an answer to nothing, a restore of a page with nothing in flight.
+ * flight, an answer to nothing, a code refused for anything but the gate, a restore of a page
+ * with nothing in flight.
  */
 export const nextAttempt = (attempt: SignInAttempt, event: SignInEvent) => {
   switch (event.type) {
@@ -126,7 +130,15 @@ export const nextAttempt = (attempt: SignInAttempt, event: SignInEvent) => {
     }
 
     case "answered": {
+      if (attempt.kind === "code") {
+        return codeAnsweredOf(attempt, event.answer);
+      }
+
       return attempt.kind === "submitting" ? answeredOf(attempt, event.answer) : null;
+    }
+
+    case "back": {
+      return (attempt.kind === "code" ? { kind: "idle" } : null) satisfies SignInAttempt | null;
     }
 
     case "unreachable": {

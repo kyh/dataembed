@@ -5,6 +5,7 @@ import { RPCLink } from "@orpc/client/fetch";
 import type { RetryLinkPluginContext } from "@orpc/client/plugins";
 import { RetryLinkPlugin } from "@orpc/client/plugins";
 import type { ContractClient } from "@repo/contract";
+import { mintSignInCode } from "@repo/service/auth/sign-in-code";
 
 import { e2eFetch } from "./client-address";
 
@@ -53,28 +54,16 @@ export const browserFetch = async (person: Person, path: string, init: RequestIn
   return response;
 };
 
-const PASSWORD = "password123";
-
-/** From the run's own address (`e2eFetch`): sign-ups are limited to 5 a minute per address. */
-export const signUp = async (origin: string, email: string, name: string) => {
-  const person: Person = { cookies: new Map(), email, name, origin };
-
-  const response = await browserFetch(person, "/api/auth/sign-up/email", {
-    body: JSON.stringify({ email, name, password: PASSWORD }),
-    headers: { "content-type": "application/json" },
-    method: "POST",
-  });
-
-  assert.equal(response.status, 200, `sign-up of ${email}: ${await response.text()}`);
-
-  return person;
-};
-
+/**
+ * Signs `email` in by its emailed code, making the account, named `name`, when it has none. The
+ * code is minted straight into the server's database (`POSTGRES_URL`), so no inbox is read; from
+ * the run's own address (`e2eFetch`): sign-ins are limited to 10 a minute per address.
+ */
 export const signIn = async (origin: string, email: string, name: string) => {
   const person: Person = { cookies: new Map(), email, name, origin };
 
-  const response = await browserFetch(person, "/api/auth/sign-in/email", {
-    body: JSON.stringify({ email, password: PASSWORD }),
+  const response = await browserFetch(person, "/api/auth/sign-in/email-otp", {
+    body: JSON.stringify({ email, name, otp: await mintSignInCode(email) }),
     headers: { "content-type": "application/json" },
     method: "POST",
   });
