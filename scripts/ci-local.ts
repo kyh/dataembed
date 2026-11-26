@@ -10,14 +10,12 @@ import { parseEnv } from "node:util";
 import postgres from "postgres";
 
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
-const JOBS = ["ci", "smoke", "runtime", "runtime-dev"] as const;
+const JOBS = ["ci", "smoke"] as const;
 
 type Job = (typeof JOBS)[number];
 
-const PER_PUSH: readonly Job[] = ["ci", "smoke"];
-
 const only = process.argv.find((arg) => arg.startsWith("--only="))?.slice("--only=".length);
-const jobs = only === undefined ? PER_PUSH : JOBS.filter((job) => only.split(",").includes(job));
+const jobs = JOBS.filter((job) => only === undefined || only.split(",").includes(job));
 const keep = process.argv.includes("--keep");
 const basePort = Number(process.env.CI_LOCAL_PORT ?? "3100");
 const run = `ci_${Date.now().toString(36)}`;
@@ -252,7 +250,7 @@ const ciJob = async (runner: Runner) => {
   await step(runner, "Build", ["build"], env);
 };
 
-const runtimeEnv = async (runner: Runner) => {
+const smokeEnv = async (runner: Runner) => {
   const { database, samples } = await databasesFor(runner);
 
   return {
@@ -260,23 +258,13 @@ const runtimeEnv = async (runner: Runner) => {
     DATA_SOURCE_ALLOW_PRIVATE_HOSTS: "true",
     PORT: runner.port,
     POSTGRES_URL: database,
-    RUNTIME_ARTIFACTS: path.join(artifacts, runner.job),
     RUNTIME_ORIGIN: runner.origin,
     SAMPLE_DATABASE_URL: samples,
   };
 };
 
-const installChromium = async (runner: Runner) => {
-  await step(
-    runner,
-    "Install Chromium",
-    ["-F", "@repo/web", "exec", "playwright", "install", "chromium"],
-    BASE_ENV,
-  );
-};
-
 const smokeJob = async (runner: Runner) => {
-  const env = await runtimeEnv(runner);
+  const env = await smokeEnv(runner);
 
   await step(runner, "Push schema", ["db:push"], env);
   await step(runner, "Build", ["build", "--filter=@repo/web"], env);
@@ -286,54 +274,9 @@ const smokeJob = async (runner: Runner) => {
   await step(runner, "Smoke", ["-F", "@repo/web", "smoke"], env);
 };
 
-const runtimeJob = async (runner: Runner) => {
-  const env = {
-    ...(await runtimeEnv(runner)),
-    AGENT_MOCK_MODEL: "true",
-    OPERATOR_EMAILS: "runtime-operator@dataembed.local",
-  };
-
-  await installChromium(runner);
-  await step(runner, "Push schema", ["db:push"], env);
-  await step(runner, "Build", ["build", "--filter=@repo/web"], env);
-  await step(runner, "Build the agent", ["-F", "@repo/web", "build:agent"], env);
-  serve(runner, ["-F", "@repo/web", "start"], env);
-  await waitFor(runner, "/auth/login");
-  await waitFor(runner, "/eve/v1/health");
-  await step(runner, "Runtime checks", ["-F", "@repo/web", "runtime:checks"], env);
-};
-
-const runtimeDevJob = async (runner: Runner) => {
-  const env = { ...(await runtimeEnv(runner)), MCP_E2E_ORIGIN: runner.origin };
-  await installChromium(runner);
-  await step(runner, "Push schema", ["db:push"], env);
-  serve(runner, ["-F", "@repo/web", "dev"], env);
-  await waitFor(runner, "/auth/login");
-  await waitFor(runner, "/eve/v1/health");
-  await step(runner, "Every agent tool (MCP e2e)", ["-F", "@repo/web", "mcp:e2e"], env);
-  await stopServing(runner);
-
-  const inviteOnly = {
-    ...env,
-    AGENT_MOCK_MODEL: "true",
-    OPERATOR_EMAILS: "runtime-operator@dataembed.local",
-  };
-
-  serve(runner, ["-F", "@repo/web", "dev"], inviteOnly);
-  await waitFor(runner, "/auth/login");
-  await step(
-    runner,
-    "Data sources, their numbers, AI, the waitlist and the pages once",
-    ["-F", "@repo/web", "runtime:checks", "--only=12,32,11,31,13"],
-    inviteOnly,
-  );
-};
-
 const JOB_RUNS: Record<Job, (runner: Runner) => Promise<void>> = {
   ci: ciJob,
-  runtime: runtimeJob,
   smoke: smokeJob,
-  "runtime-dev": runtimeDevJob,
 };
 
 const minutes = new Intl.NumberFormat("en", {

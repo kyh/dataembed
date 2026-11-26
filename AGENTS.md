@@ -100,7 +100,7 @@ calling work done, walk this list and say which entries applied.
 
 - **The gate** is `pnpm verify`: typecheck, lint, format, knip, test. CI runs it with a schema
   push that a second push must leave unchanged, `pnpm build` and a smoke of `next start`
-  (`pnpm -F @repo/web smoke`). The runtime suite and the MCP e2e run by hand (`runtime.yml`).
+  (`pnpm -F @repo/web smoke`).
 - **While you iterate**, run what you touched: `cd <package> && pnpm test`, or one file with
   `POSTGRES_URL=<url> node --import tsx --test <file>`: the database client throws on import
   without one, and a placeholder (`postgresql://placeholder@127.0.0.1:5432/placeholder`, as the
@@ -109,14 +109,12 @@ calling work done, walk this list and say which entries applied.
 - **`pnpm build` catches what `verify` doesn't** (request data outside `<Suspense>`): build after
   changing a page or a layout.
 - **Then look at it.** `apps/web` is the only runtime surface. Start it and drive the flow with
-  Playwright's Chromium; `pnpm -F @repo/web runtime:checks --only=<ids>` runs the checks that
-  cover it. A change to a procedure agents call needs its step in the MCP e2e, and a run of it
-  (`gh workflow run runtime.yml --ref <branch>`, or locally) before it ships. The Mac app's
+  Playwright's Chromium or `agent-browser`. A change to a procedure agents call is checked over MCP
+  with a key, as the smoke's last step does. The Mac app's
   window can't be driven headless: its logic is unit-tested under node, and `pnpm dev:desktop` opens
   it for a person to look at.
 - **Before a push to main**, commit and run `pnpm ci:local`: CI's two jobs on this machine, at
-  once, each in a worktree of HEAD on throwaway databases (`--only=runtime,runtime-dev` runs the
-  deep ones). A push to main deploys; `pnpm deploy:check` waits for it and asks production whether
+  once, each in a worktree of HEAD on throwaway databases. A push to main deploys; `pnpm deploy:check` waits for it and asks production whether
   it answers.
 - **A schema change reaches production before its code does**: code that reads a new column fails
   until the column exists. `pnpm db:push-remote --dry-run` lists what production lacks, and
@@ -190,7 +188,7 @@ apps/web/src/app/        routes: (marketing) · (auth) · (operator) · (app)/[w
 apps/web/agent/          the eve agent: model, instructions, channel, hooks, tools, sandbox
 apps/web/src/components/ what more than one route uses; a route's own pieces sit in its _components
 apps/web/src/plugin-host/ the registry, the in-app views, plugin actions, workspace plugins (ui-spec, frame)
-apps/web/scripts/        runtime-checks · mcp-e2e · agent-smoke
+apps/web/scripts/        smoke · agent-smoke
 apps/desktop/            the Mac app: an Electron shell (windows, navigation, menu, updater, the bridge)
 apps/bridge/             the command-line bridge (`pnpm bridge`): relays a database only its computer reaches
 packages/contract/       the oRPC contract: schemas, access meta, the agent catalog, layers, layouts

@@ -6,7 +6,7 @@ import type { RetryLinkPluginContext } from "@orpc/client/plugins";
 import { RetryLinkPlugin } from "@orpc/client/plugins";
 import type { ContractClient } from "@repo/contract";
 
-import { e2eFetch } from "./client-address";
+import { runFetch } from "./client-address";
 
 export interface Person {
   cookies: Map<string, string>;
@@ -42,7 +42,7 @@ export const browserFetch = async (person: Person, path: string, init: RequestIn
     headers.set("cookie", cookieHeader(person));
   }
 
-  const response = await e2eFetch(`${person.origin}${path}`, {
+  const response = await runFetch(`${person.origin}${path}`, {
     ...init,
     headers,
     redirect: "manual",
@@ -55,7 +55,7 @@ export const browserFetch = async (person: Person, path: string, init: RequestIn
 
 const PASSWORD = "password123";
 
-/** From the run's own address (`e2eFetch`): sign-ups are limited to 5 a minute per address. */
+/** From the run's own address (`runFetch`): sign-ups are limited to 5 a minute per address. */
 export const signUp = async (origin: string, email: string, name: string) => {
   const person: Person = { cookies: new Map(), email, name, origin };
 
@@ -66,20 +66,6 @@ export const signUp = async (origin: string, email: string, name: string) => {
   });
 
   assert.equal(response.status, 200, `sign-up of ${email}: ${await response.text()}`);
-
-  return person;
-};
-
-export const signIn = async (origin: string, email: string, name: string) => {
-  const person: Person = { cookies: new Map(), email, name, origin };
-
-  const response = await browserFetch(person, "/api/auth/sign-in/email", {
-    body: JSON.stringify({ email, password: PASSWORD }),
-    headers: { "content-type": "application/json" },
-    method: "POST",
-  });
-
-  assert.equal(response.status, 200, `sign-in of ${email}: ${await response.text()}`);
 
   return person;
 };
@@ -124,22 +110,6 @@ export const firstWorkspace = async (person: Person) => {
   assert.ok(first, `sign-up made ${person.email}'s workspace`);
 
   return first;
-};
-
-/** `workspace` is the slug. */
-export const join = async (
-  inviter: Person,
-  person: Person,
-  workspace: string,
-  role: "admin" | "member" = "member",
-) => {
-  const { invitation } = await api(inviter).invitations.create({
-    email: person.email,
-    role,
-    workspace,
-  });
-
-  await api(person).invitations.accept({ invitationId: invitation.id });
 };
 
 export const giveSample = async (person: Person, workspace: string) => {

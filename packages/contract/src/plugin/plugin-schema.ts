@@ -38,7 +38,7 @@ const pluginCategorySchema = z.enum(["agents", "ai", "data", "views"]);
 
 export type PluginCategory = z.infer<typeof pluginCategorySchema>;
 
-export const pluginStatusSchema = z.discriminatedUnion("state", [
+const pluginStatusSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("disabled") }),
   z.object({ byDefault: z.boolean(), state: z.literal("enabled") }),
   z.object({

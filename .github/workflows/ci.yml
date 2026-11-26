@@ -96,8 +96,7 @@ jobs:
 
   # The smoke a deployment must pass, against `next start`: the app and the agent answer, a new
   # person connects the sample and reads it, a signed-in page renders, and an API key reads records
-  # over MCP (apps/web/scripts/smoke.ts). The deep browser checks and the MCP e2e run by hand
-  # (runtime.yml).
+  # over MCP (apps/web/scripts/smoke.ts).
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 20

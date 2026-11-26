@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 
-import { connectAgent } from "./mcp-e2e/agents";
-import { e2eFetch } from "./mcp-e2e/client-address";
-import { api, browserFetch, firstWorkspace, giveSample, signUp } from "./mcp-e2e/people";
-import { keyTokenOf } from "./mcp-e2e/shapes";
+import { z } from "zod";
+
+import { connectAgent } from "./smoke/agent";
+import { runFetch } from "./smoke/client-address";
+import { api, browserFetch, firstWorkspace, giveSample, signUp } from "./smoke/people";
+
+const keyTokenOf = z.object({ token: z.string().startsWith("de_") });
 
 const origin = process.env.RUNTIME_ORIGIN ?? "http://localhost:3000";
 const started = Date.now();
@@ -15,7 +18,7 @@ const step = async (title: string, run: () => Promise<void>) => {
 };
 
 const answers = async (path: string) => {
-  const response = await e2eFetch(`${origin}${path}`);
+  const response = await runFetch(`${origin}${path}`);
   assert.equal(response.status, 200, `${path} answers ${response.status}`);
 };
 
@@ -43,7 +46,7 @@ await step("the workspace page renders signed in", async () => {
 await step("an agent with a key lists the tools and reads records over MCP", async () => {
   const made = await api(owner).apiKeys.create({ name: "Smoke", scope: "read", workspace: slug });
   const { token } = keyTokenOf.parse(made);
-  const agent = await connectAgent(origin, "smoke", { bearer: token });
+  const agent = await connectAgent(origin, token);
 
   try {
     const tools = await agent.toolNames();

@@ -10,8 +10,7 @@ export const sourceDatabaseUrl = () =>
   process.env.TEST_POSTGRES_URL ??
   "postgresql://placeholder@127.0.0.1:5432/placeholder";
 
-/** A Postgres URL as a data source's connection fields. */
-export const endpointOf = (postgresUrl: string) => {
+const endpointOf = (postgresUrl: string) => {
   const url = new URL(postgresUrl);
 
   return {
