@@ -1,8 +1,9 @@
 name: Desktop
 
-# The app's shell packed for Linux and Windows, unsigned, kept as artifacts: its typecheck and
-# tests run in CI with every other workspace's. The Mac's pack is macos.yml's, which a PR does not
-# run. Releases are the owner's (`pnpm desktop:release`); nothing here signs, notarizes or publishes.
+# The app's shell packed for Linux, unsigned, kept as an artifact: its typecheck and tests run in CI
+# with every other workspace's. The macOS and Windows packs are desktop-release.yml's, which a PR
+# does not run. Releases are the owner's (`pnpm desktop:release`); nothing here signs, notarizes or
+# publishes.
 on:
   pull_request:
     paths:
@@ -32,22 +33,8 @@ env:
 
 jobs:
   desktop:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Linux (deb, AppImage)
-            os: ubuntu-22.04
-            target: --linux
-            artifacts: |
-              apps/desktop/.output/bin/*.deb
-              apps/desktop/.output/bin/*.AppImage
-          - name: Windows (NSIS)
-            os: windows-latest
-            target: --win
-            artifacts: apps/desktop/.output/bin/*.exe
+    name: Linux (deb, AppImage)
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v6
 
@@ -65,11 +52,13 @@ jobs:
 
       - name: Pack
         working-directory: apps/desktop
-        run: pnpm build && pnpm exec electron-builder ${{ matrix.target }} --publish never
+        run: pnpm build && pnpm exec electron-builder --linux --publish never
 
       - name: Keep the bundles
         uses: actions/upload-artifact@v4
         with:
-          name: dataembed-${{ runner.os }}
-          path: ${{ matrix.artifacts }}
+          name: dataembed-Linux
+          path: |
+            apps/desktop/.output/bin/*.deb
+            apps/desktop/.output/bin/*.AppImage
           if-no-files-found: error
