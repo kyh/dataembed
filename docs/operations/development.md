@@ -61,6 +61,8 @@ curl -s -i -X POST localhost:3000/api/auth/sign-in/email \
 dev@dataembed.local / password123
 ```
 
+The sign-in page is `/auth/login` and sign-up `/auth/register`; there is no `/sign-in` or `/login`.
+
 `pnpm db:seed` (`packages/service/src/seed.ts`) lets the address in from the waitlist and signs it
 up, so the sign-up hook makes its workspace as it makes anyone's, then gives that workspace the
 sample (companies, people and deals). Locally, sign-up is open while `OPERATOR_EMAILS` is unset.
