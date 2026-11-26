@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 
 import { MAX_UNDO_ENTRIES } from "@repo/contract/activity/activity-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
@@ -68,7 +69,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     });
 
     const [entryId] = activityIds;
-    assert.ok(entryId, "the edit logged its entry");
+    assert.ok(entryId !== undefined && entryId !== "", "the edit logged its entry");
 
     return entryId;
   };
@@ -158,7 +159,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
       first.entries.map((entry) => entry.kind),
       ["note_added"],
     );
-    assert.ok(first.nextCursor);
+    assert.ok(first.nextCursor !== null && first.nextCursor !== "");
 
     const second = await listActivity(fixture.workspace, {
       cursor: first.nextCursor,
@@ -191,7 +192,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
     const { activityIds } = await undoActivity(fixture.workspace, { activityIds: [edited] });
     const [undone] = activityIds;
-    assert.ok(undone);
+    assert.ok(undone !== undefined && undone !== "");
     assert.equal(await nameOf(record.id), "Before");
     await assert.rejects(
       undoActivity(fixture.workspace, { activityIds: [edited] }),
@@ -271,11 +272,10 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
     const fields = new Map<string, string>();
 
-    for (const [column, type] of Object.entries(columns)) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(Object.entries(columns), async ([column, type]) => {
       const field = await addSalesColumn(fixture.workspaceId, "companies", `${column} ${type}`);
       fields.set(column, field.id);
-    }
+    });
 
     try {
       const record = await company("Typed");
@@ -329,27 +329,30 @@ describe("activity", { skip: dbSuiteSkip }, () => {
         },
       );
     } finally {
-      for (const column of Object.keys(columns)) {
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+      await runInOrder(Object.keys(columns), async (column) => {
         await dropSalesColumn(fixture.workspaceId, "companies", column);
-      }
+      });
     }
   });
 
   test(`a bulk edit of ${MAX_UNDO_ENTRIES} records is undone in one call`, async () => {
-    const records = [];
+    const starts = Array.from(
+      { length: Math.ceil(MAX_UNDO_ENTRIES / MAX_CREATE_RECORDS) },
+      (_, batch) => batch * MAX_CREATE_RECORDS,
+    );
 
-    for (let from = 0; from < MAX_UNDO_ENTRIES; from += MAX_CREATE_RECORDS) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      const created = await createRecords(fixture.workspace, {
-        object: "companies",
-        records: Array.from({ length: MAX_CREATE_RECORDS }, (_, index) => ({
-          values: { name: `Bulk ${from + index}` },
-        })),
-      });
+    const created = await runInOrder(
+      starts,
+      async (from) =>
+        await createRecords(fixture.workspace, {
+          object: "companies",
+          records: Array.from({ length: MAX_CREATE_RECORDS }, (_, index) => ({
+            values: { name: `Bulk ${from + index}` },
+          })),
+        }),
+    );
 
-      records.push(...created.records);
-    }
+    const records = created.flatMap((batch) => batch.records);
 
     const { activityIds } = await updateRecords(fixture.workspace, {
       object: "companies",
@@ -365,15 +368,14 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     const [first, last] = [records.at(0), records.at(-1)];
     assert.ok(first && last);
 
-    for (const record of [first, last]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder([first, last], async (record) => {
       const { record: read } = await getRecord(fixture.workspace, {
         object: "companies",
         recordId: record.id,
       });
 
       assert.equal(read.values[domainId], null);
-    }
+    });
 
     await deleteRecords(fixture.workspace, {
       object: "companies",

@@ -82,15 +82,22 @@ const presentLayoutWrite = async (
 });
 
 export const layoutPresenters = {
-  "layouts.get": presenter(layoutTargetInput, async (input, { context, links }) =>
-    presentLayoutOf(await call(appRouter.layouts.get, input, { context }), links),
+  "layouts.get": presenter(
+    layoutTargetInput,
+    async (input, { context, links }) =>
+      await presentLayoutOf(await call(appRouter.layouts.get, input, { context }), links),
   ),
   "layouts.saveForEveryone": presenter(
     saveLayoutForEveryoneInput,
     async (input, { context, links }) =>
-      presentLayoutWrite(await call(appRouter.layouts.saveForEveryone, input, { context }), links),
+      await presentLayoutWrite(
+        await call(appRouter.layouts.saveForEveryone, input, { context }),
+        links,
+      ),
   ),
-  "layouts.update": presenter(updateLayoutInput, async (input, { context, links }) =>
-    presentLayoutWrite(await call(appRouter.layouts.update, input, { context }), links),
+  "layouts.update": presenter(
+    updateLayoutInput,
+    async (input, { context, links }) =>
+      await presentLayoutWrite(await call(appRouter.layouts.update, input, { context }), links),
   ),
 } satisfies Presenters;

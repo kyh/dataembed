@@ -19,7 +19,11 @@ const stopAtBudget = async (ctx: HookContext) => {
 
 export default defineHook({
   events: {
-    "turn.started": (_event, ctx) => stopAtBudget(ctx),
-    "usage.recorded": (_event, ctx) => stopAtBudget(ctx),
+    "turn.started": async (_event, ctx) => {
+      await stopAtBudget(ctx);
+    },
+    "usage.recorded": async (_event, ctx) => {
+      await stopAtBudget(ctx);
+    },
   },
 });

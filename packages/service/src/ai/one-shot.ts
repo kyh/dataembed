@@ -185,7 +185,7 @@ const answered = async (
       temperature: call.temperature,
     });
   } catch (error) {
-    if (call.signal?.aborted) {
+    if (call.signal?.aborted === true) {
       throw error;
     }
 
@@ -208,12 +208,19 @@ export const callModelOnce = async (
 ) => {
   const result = await answered(runtime, workspace, call);
 
-  const pricing = await pricingOf(runtime.catalog, [result.response.modelId, call.model.id]);
+  const pricing = await pricingOf(runtime.catalog, [
+    result.finalStep.response.modelId,
+    call.model.id,
+  ]);
 
   await recordSpend(
     workspace,
     call.feature,
-    callCostCents({ pricing, providerMetadata: result.providerMetadata, usage: result.usage }),
+    callCostCents({
+      pricing,
+      providerMetadata: result.finalStep.providerMetadata,
+      usage: result.usage,
+    }),
   );
 
   return result.text;

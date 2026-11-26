@@ -10,6 +10,7 @@ import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity, dataSources } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
+import { z } from "zod";
 
 import { agentPrincipal } from "../testing/agent-sessions";
 import { answerOnceApproved, heldAs } from "../testing/approvals";
@@ -19,6 +20,8 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor, sessionClientFor } from "../testing/router-client";
 import { addMember, closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
 import { MAX_SCRIPT_STATEMENTS } from "./sql";
+
+const countSchema = z.object({ n: z.number() });
 
 const FIXTURE = (S: string) => `
   CREATE TABLE ${S}.deals (id int PRIMARY KEY, name text NOT NULL, amount int);
@@ -44,15 +47,15 @@ describe("sql.execute", { skip: dbSuiteSkip }, () => {
   const workspace = () => fixture.owner.slug;
   const owner = () => sessionClientFor(fixture.owner.userId);
 
-  const run = (client: ReturnType<typeof sessionClientFor>, sql: string) =>
-    client.sql.execute({ dataSource: fixture.dataSourceId, sql, workspace: workspace() });
+  const run = async (client: ReturnType<typeof sessionClientFor>, sql: string) =>
+    await client.sql.execute({ dataSource: fixture.dataSourceId, sql, workspace: workspace() });
 
   const countWhere = async (where: string) => {
     const [row] = await fixture.customer.unsafe(
       `SELECT count(*)::int AS n FROM ${fixture.S}.deals WHERE ${where}`,
     );
 
-    return row?.n;
+    return countSchema.parse(row).n;
   };
 
   const setAccess = (accessMode: AccessMode) =>
@@ -231,8 +234,17 @@ describe("sql.execute", { skip: dbSuiteSkip }, () => {
     assert.equal(byCopilot.length, 1);
   });
 
-  const explain = (client: ReturnType<typeof sessionClientFor>, sql: string, analyze = false) =>
-    client.sql.explain({ analyze, dataSource: fixture.dataSourceId, sql, workspace: workspace() });
+  const explain = async (
+    client: ReturnType<typeof sessionClientFor>,
+    sql: string,
+    analyze = false,
+  ) =>
+    await client.sql.explain({
+      analyze,
+      dataSource: fixture.dataSourceId,
+      sql,
+      workspace: workspace(),
+    });
 
   test("explain answers the plan's steps in order, with costs, rows and, analyzed, times", async () => {
     const plain = await explain(

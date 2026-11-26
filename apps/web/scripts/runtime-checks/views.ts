@@ -88,7 +88,9 @@ const reloadWithBoardCodeHeld = async (page: Page) => {
 
   try {
     await page.reload({ waitUntil: "commit" });
-    await eventually(() => Promise.resolve(assert.ok(asked, "the page asks for the board's code")));
+    await eventually(() => {
+      assert.ok(asked, "the page asks for the board's code");
+    });
     await shown(column(page, "Won"));
     await setTimeout(HYDRATES_MS, 0);
     assert.deepEqual(await tabNames(page), tabs, "the tabs stay while the board's code loads");
@@ -328,16 +330,20 @@ export const chooseRowHeight = async (page: Page, height: string) => {
   await page.getByRole("option", { exact: true, name: height }).click();
 };
 
-export const pickRowHeight = (page: Page, height: string) =>
-  viewSaved(page, () => chooseRowHeight(page, height));
+export const pickRowHeight = async (page: Page, height: string) => {
+  await viewSaved(page, async () => {
+    await chooseRowHeight(page, height);
+  });
+};
 
 const VIEW_SAVES = "**/api/orpc/views/update";
 
-const rowHeightIs = (page: Page, height: string) =>
-  eventually(async () => {
+const rowHeightIs = async (page: Page, height: string) => {
+  await eventually(async () => {
     const trigger = await rowHeightOf(page).textContent();
     assert.match(trigger ?? "", new RegExp(`^${height}\\W*$`, "u"), "the row height");
   });
+};
 
 const justMe = (page: Page) => page.getByRole("main").getByText(/^Just me/u);
 
@@ -388,7 +394,9 @@ export const viewLayers: Check = {
     await absent(justMe(member.page));
 
     await pickRowHeight(member.page, "Tall");
-    await viewSaved(member.page, () => yours.click());
+    await viewSaved(member.page, async () => {
+      await yours.click();
+    });
     await shown(toast(member.page, "Back to everyone's"));
     await rowHeightIs(member.page, "Medium");
     await gone(justMe(member.page));
@@ -396,7 +404,9 @@ export const viewLayers: Check = {
     await rowHeightIs(member.page, "Medium");
     await absent(justMe(member.page));
 
-    await member.page.route(VIEW_SAVES, (route) => route.abort());
+    await member.page.route(VIEW_SAVES, async (route) => {
+      await route.abort();
+    });
     await chooseRowHeight(member.page, "Tall");
     await shown(notSaved(member.page));
     assert.equal(
@@ -406,9 +416,9 @@ export const viewLayers: Check = {
     );
     await absent(justMe(member.page));
     await member.page.unroute(VIEW_SAVES);
-    await viewSaved(member.page, () =>
-      member.page.getByRole("button", { exact: true, name: "Retry" }).click(),
-    );
+    await viewSaved(member.page, async () => {
+      await member.page.getByRole("button", { exact: true, name: "Retry" }).click();
+    });
     await gone(notSaved(member.page));
     await shown(justMe(member.page));
     await rowHeightIs(member.page, "Tall");

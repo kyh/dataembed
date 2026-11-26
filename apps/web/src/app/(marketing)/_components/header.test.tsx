@@ -5,7 +5,7 @@ import { describe, mock, test } from "node:test";
 
 import { mount, pressEscape, settled, settledUntil } from "@repo/ui/test/client-render";
 
-mock.method(globalThis, "fetch", () => Promise.resolve(Response.json(null)));
+mock.method(globalThis, "fetch", async () => await Promise.resolve(Response.json(null)));
 
 const { Header } = await import("./header");
 
@@ -23,13 +23,17 @@ describe("the site header's menu", () => {
     const toggle = page.container.querySelector('button[aria-label="Open menu"]');
     assert.ok(toggle instanceof HTMLButtonElement, "the menu button");
 
-    await settled(() => toggle.click());
+    await settled(() => {
+      toggle.click();
+    });
     await settledUntil(() => menuLink("Docs") !== undefined);
     assert.equal(toggle.getAttribute("aria-expanded"), "true");
     const docs = menuLink("Docs");
     assert.ok(docs instanceof HTMLAnchorElement);
     assert.ok(docs.closest("header") !== null, "the menu opens in the header, in the site's theme");
-    await settled(() => docs.focus());
+    await settled(() => {
+      docs.focus();
+    });
     assert.ok(document.activeElement === docs, "focus is in the menu");
 
     await pressEscape();

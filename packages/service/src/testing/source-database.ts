@@ -1,4 +1,9 @@
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import postgres from "postgres";
+import { z } from "zod";
+
+/** Rows read straight from a database, as the JSON values they hold. */
+export const jsonRows = (rows: readonly postgres.Row[]) => z.array(jsonObjectSchema).parse(rows);
 
 export const sourceDatabaseUrl = () =>
   process.env.TEST_DATASOURCE_URL ??
@@ -35,7 +40,7 @@ export const sourceConnection = (schema: string, via?: { host: string; port: num
 let admin: postgres.Sql | null = null;
 
 export const sourceAdmin = () => {
-  admin ??= postgres(sourceDatabaseUrl(), { max: 2, onnotice: () => null });
+  admin ??= postgres(sourceDatabaseUrl(), { max: 2, connection: { client_min_messages: "error" } });
 
   return admin;
 };

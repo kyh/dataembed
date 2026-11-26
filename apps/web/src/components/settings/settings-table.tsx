@@ -21,7 +21,7 @@ export const SettingsTable = ({
       <thead className="border-b text-xs text-muted-foreground">
         <tr>
           {columns.map((column) =>
-            column.srOnly ? (
+            column.srOnly === true ? (
               <th key={column.label} scope="col" className="pb-2">
                 <span className="sr-only">{column.label}</span>
               </th>

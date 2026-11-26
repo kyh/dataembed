@@ -88,10 +88,12 @@ const purgeRetiredSessions = async (runtime: AgentRuntime, sweep: Sweep) => {
     .orderBy(asc(agentSessions.deletedAt))
     .limit(PURGE_BATCH);
 
-  return settleEach(
+  return await settleEach(
     rows,
     (row) => `delete agent session ${row.id}`,
-    (row) => purgeAgentSession(runtime.platform, row),
+    async (row) => {
+      await purgeAgentSession(runtime.platform, row);
+    },
   );
 };
 
@@ -111,10 +113,12 @@ const releaseEndedJobs = async (runtime: AgentRuntime, sweep: Sweep) => {
     .orderBy(asc(agentSessions.endedAt))
     .limit(RELEASE_BATCH);
 
-  return settleEach(
+  return await settleEach(
     rows,
     (row) => `release the eve session of job ${row.id}`,
-    (row) => releaseJobSession(runtime.platform, row),
+    async (row) => {
+      await releaseJobSession(runtime.platform, row);
+    },
   );
 };
 
@@ -134,10 +138,12 @@ const reconcileSilentJobs = async (runtime: AgentRuntime, sweep: Sweep) => {
     .orderBy(asc(agentSessions.updatedAt))
     .limit(RECONCILE_BATCH);
 
-  return settleEach(
+  return await settleEach(
     rows,
     (row) => `reconcile job ${row.id} with its eve session`,
-    (row) => reconcileJob(runtime, row),
+    async (row) => {
+      await reconcileJob(runtime, row);
+    },
   );
 };
 
@@ -152,11 +158,11 @@ export const runAgentCron = async (
     retiring,
     pruneApprovals(now, workspaceId),
     pruneThreadEvents(now, workspaceId),
-    retiring.then(() => sweepAutomations(runtime, now, workspaceId)),
+    retiring.then(async () => await sweepAutomations(runtime, now, workspaceId)),
     runtime === null
       ? null
       : Promise.all([
-          retiring.then(() => purgeRetiredSessions(runtime, sweep)),
+          retiring.then(async () => await purgeRetiredSessions(runtime, sweep)),
           releaseEndedJobs(runtime, sweep),
           reconcileSilentJobs(runtime, sweep),
         ]),
@@ -194,7 +200,7 @@ export interface AgentCronOptions {
   runtime?: AgentRuntime | null;
 }
 
-export const serveAgentCron = (
+export const serveAgentCron = async (
   request: Request,
   { cronSecret = env.CRON_SECRET, runtime = deploymentAgentRuntime() }: AgentCronOptions = {},
-) => serveCron(request, () => runAgentCron(runtime), cronSecret);
+) => await serveCron(request, async () => await runAgentCron(runtime), cronSecret);

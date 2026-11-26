@@ -143,7 +143,16 @@ export const CONNECTED_APP_REVOKED = "This connected app was revoked. Connect it
 const standingOf = (row: GrantRow | undefined) => {
   const connectedApp = row?.connectedApp;
 
-  if (!row || !connectedApp?.workspaceId || !connectedApp.userId) {
+  if (
+    !row ||
+    connectedApp === undefined ||
+    connectedApp === null ||
+    connectedApp.workspaceId === undefined ||
+    connectedApp.workspaceId === null ||
+    connectedApp.workspaceId === "" ||
+    connectedApp.userId === null ||
+    connectedApp.userId === ""
+  ) {
     return refuse(CONNECTED_APP_REVOKED);
   }
 
@@ -194,7 +203,7 @@ export const authenticateOAuthToken = async (token: string) => {
     } satisfies OAuthAuthResult;
   }
 
-  if (!presented.resources?.includes(MCP_RESOURCE)) {
+  if (presented.resources?.includes(MCP_RESOURCE) !== true) {
     return {
       message: "This access token isn't for this MCP server.",
       ok: false,

@@ -45,7 +45,9 @@ const AUTH_INPUT_PROPS = {
 
 const IDLE: SettledAttempt = { kind: "idle" };
 
-const leaveFor = (nextPath: string) => window.location.replace(safeNextPath(nextPath));
+const leaveFor = (nextPath: string) => {
+  window.location.replace(safeNextPath(nextPath));
+};
 
 const NotApproved = ({ email }: { email: string | null }) => (
   <div role="alert" className="bg-muted grid gap-3 rounded-xl p-4 text-sm">
@@ -178,7 +180,9 @@ export const AuthForm = ({
     );
   };
 
-  usePageRestored(() => send({ type: "restored" }));
+  usePageRestored(() => {
+    send({ type: "restored" });
+  });
 
   const form = useAppForm({
     defaultValues: {
@@ -306,8 +310,8 @@ const RESET_PASSWORD_DISABLED = "RESET_PASSWORD_DISABLED";
 export const RequestPasswordResetForm = () => {
   const request = useMutation({
     meta: { errorToast: false },
-    mutationFn: (email: string) =>
-      authClient.requestPasswordReset({
+    mutationFn: async (email: string) =>
+      await authClient.requestPasswordReset({
         email,
         fetchOptions: { throw: true },
         redirectTo: "/auth/password-update",
@@ -384,8 +388,8 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
   const router = useRouter();
 
   const update = useMutation({
-    mutationFn: (reset: { newPassword: string; token: string }) =>
-      authClient.resetPassword({ ...reset, fetchOptions: { throw: true } }),
+    mutationFn: async (reset: { newPassword: string; token: string }) =>
+      await authClient.resetPassword({ ...reset, fetchOptions: { throw: true } }),
     onSuccess: () => {
       toast.success("Password updated. Sign in with your new password.");
       router.replace("/auth/login");
@@ -399,7 +403,7 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
       password: "",
     },
     onSubmit: ({ value }) => {
-      if (token) {
+      if (token !== undefined && token !== "") {
         update.mutate({ newPassword: value.password, token });
       }
     },
@@ -410,7 +414,7 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
     },
   });
 
-  if (!token) {
+  if (token === undefined || token === "") {
     return (
       <div className="space-y-4">
         <div className="bg-destructive/10 rounded-md p-4">

@@ -30,7 +30,9 @@ const updateInput = z.object({
 const ticks: (left?: number) => Promise<void> = async (left = 12) => {
   await settled();
 
-  return left > 0 ? ticks(left - 1) : undefined;
+  if (left > 0) {
+    await ticks(left - 1);
+  }
 };
 
 const cardIn = (id: string, stage: string) =>
@@ -53,10 +55,12 @@ const createServer = (stored: Record<string, string[]>) => {
     } satisfies RecordPage;
   };
 
-  const write = ({ records: [{ recordId, values }] }: z.infer<typeof updateInput>) => {
+  const write = async ({ records: [{ recordId, values }] }: z.infer<typeof updateInput>) => {
     const answer = Promise.withResolvers<{ activityIds: string[]; records: CrmRecord[] }>();
     answers.set(recordId, {
-      fail: () => answer.reject(new ORPCError("SERVICE_UNAVAILABLE")),
+      fail: () => {
+        answer.reject(new ORPCError("SERVICE_UNAVAILABLE"));
+      },
       saved: () => {
         for (const [value, ids] of Object.entries(stored)) {
           stored[value] =
@@ -67,14 +71,14 @@ const createServer = (stored: Record<string, string[]>) => {
       },
     });
 
-    return answer.promise;
+    return await answer.promise;
   };
 
   const link: ClientLink<object> = {
-    call: (path, input) =>
+    call: async (path, input) =>
       path.join(".") === "records.list"
-        ? Promise.resolve(read(listInput.parse(input)))
-        : write(updateInput.parse(input)),
+        ? await Promise.resolve(read(listInput.parse(input)))
+        : await write(updateInput.parse(input)),
   };
 
   return {
@@ -99,7 +103,7 @@ const openBoards = (orpc: ReturnType<typeof createServer>["orpc"]) => {
 
     const stops = COLUMNS.map((column) =>
       new InfiniteQueryObserver(queryClient, columnListOptions(orpc, params, column)).subscribe(
-        () => null,
+        () => {},
       ),
     );
 
@@ -114,7 +118,7 @@ const openBoards = (orpc: ReturnType<typeof createServer>["orpc"]) => {
           compare: null,
           groupBy: params.groupBy,
           object: { ...params.object, labelPlural: "Deals", labelSingular: "Deal" },
-          onMoved: () => null,
+          onMoved: () => {},
         }),
       );
 
@@ -153,7 +157,12 @@ const openBoards = (orpc: ReturnType<typeof createServer>["orpc"]) => {
     };
   };
 
-  return { done: () => queryClient.clear(), open };
+  return {
+    done: () => {
+      queryClient.clear();
+    },
+    open,
+  };
 };
 
 const PLAIN: ColumnListParams = {

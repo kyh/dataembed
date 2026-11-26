@@ -43,21 +43,22 @@ const vercelStatus = () => {
   return statuses.find(({ context }) => context.startsWith("Vercel")) ?? null;
 };
 
-const deployed = async () => {
-  const deadline = Date.now() + WAIT_MS;
+const deadline = Date.now() + WAIT_MS;
 
-  while (Date.now() < deadline) {
-    const status = vercelStatus();
-
-    if (status !== null && status.state !== "pending") {
-      return status;
-    }
-
-    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
-    await sleep(15_000);
+const deployed: () => Promise<ReturnType<typeof vercelStatus>> = async () => {
+  if (Date.now() >= deadline) {
+    return null;
   }
 
-  return null;
+  const status = vercelStatus();
+
+  if (status !== null && status.state !== "pending") {
+    return status;
+  }
+
+  await sleep(15_000);
+
+  return await deployed();
 };
 
 console.log(`Waiting for Vercel on ${sha.slice(0, 8)}…`);
@@ -75,16 +76,20 @@ if (status?.state !== "success") {
 
 console.log(`Vercel: ${status.description ?? "success"}`);
 
+const probed = await Promise.all(
+  PROBES.map(async ({ path, status: expected }) => {
+    const response = await fetch(`${siteConfig.url}${path}`, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
+    }).catch(() => null);
+
+    return { answered: response?.status ?? "no answer", expected, path };
+  }),
+);
+
 let down = 0;
 
-for (const { path, status: expected } of PROBES) {
-  // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
-  const response = await fetch(`${siteConfig.url}${path}`, {
-    redirect: "manual",
-    signal: AbortSignal.timeout(15_000),
-  }).catch(() => null);
-
-  const answered = response?.status ?? "no answer";
+for (const { answered, expected, path } of probed) {
   const up = answered === expected;
   down += up ? 0 : 1;
   console.log(`${up ? "✓" : "✗"} ${path} ${answered}${up ? "" : ` (expected ${expected})`}`);

@@ -23,8 +23,12 @@ export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDia
       open={open}
       onOpenChange={onOpenChange}
       busy={create.busy}
-      onClose={() => create.reset()}
-      onSubmit={() => create.form.handleSubmit()}
+      onClose={() => {
+        create.reset();
+      }}
+      onSubmit={async () => {
+        await create.form.handleSubmit();
+      }}
       title="Create a workspace"
       description={NEW_WORKSPACE_DESCRIPTION}
       submit={<CreateWorkspaceButton create={create} />}

@@ -10,10 +10,11 @@ import type { z } from "zod";
 import type { ComponentBinding } from "./base";
 
 /** Shares its declaration with workspace plugins'; without a `default` place it sorts at 100. */
-export type PanelContribution<O extends z.ZodObject = z.ZodObject> = PanelDeclaration & {
-  /** Must parse {} (a section is placed without options) and convert to JSON Schema. */
-  options?: O;
-};
+export type PanelContribution<O extends z.ZodObject = z.ZodObject<Record<string, z.ZodType>>> =
+  PanelDeclaration & {
+    /** Must parse {} (a section is placed without options) and convert to JSON Schema. */
+    options?: O;
+  };
 
 /** How a field's save ended. Here, not in field-type-app, because the service compiles this file. */
 export type FieldSaveResult =
@@ -36,7 +37,7 @@ export interface RecordPlaceContext {
 
 /** A section may move only between additive places of one surface, so a moved section's context type never changes. */
 export interface PlaceContexts {
-  home: Record<never, never>;
+  home: object;
   "record.side": RecordPlaceContext;
   "record.tabs": RecordPlaceContext;
   beside: {
@@ -45,8 +46,8 @@ export interface PlaceContexts {
     /** The dock closes itself through this (the host's beside store). */
     close: () => void;
   };
-  rail: Record<never, never>;
-  sidebar: Record<never, never>;
+  rail: object;
+  sidebar: object;
 }
 
 export interface PanelProps<S extends PlaceId, O extends JsonObject = JsonObject> {

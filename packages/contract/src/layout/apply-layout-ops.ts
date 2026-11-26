@@ -176,7 +176,7 @@ const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp) => {
 
     if (
       doc.items[op.id] !== undefined ||
-      PLACE_IDS.some((place) => doc.order[place]?.includes(op.id ?? ""))
+      PLACE_IDS.some((place) => doc.order[place]?.includes(op.id ?? "") === true)
     ) {
       return { doc: withoutSection(doc, op.id), ok: true } satisfies AppliedOps;
     }

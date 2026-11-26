@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { MOCK_MODEL_REPLY } from "@repo/service/agent/availability";
 import type { Locator, Page } from "playwright";
@@ -18,16 +19,12 @@ const mockModelOn = (run: Run) =>
 const converse = async (dock: Locator) => {
   const message = dock.getByRole("textbox", { name: "Message the copilot" });
 
-  for (const text of [QUESTION, FOLLOW_UP]) {
-    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+  await runInOrder([QUESTION, FOLLOW_UP], async (text) => {
     await message.fill(text);
-    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await message.press("Enter");
-    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await shown(dock.getByText(text, { exact: true }));
-    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await shown(dock.getByText(answerTo(text), { exact: true }));
-  }
+  });
 
   await dock.getByRole("button", { exact: true, name: "New thread" }).click();
   await gone(dock.getByText(answerTo(QUESTION), { exact: true }));
@@ -43,14 +40,11 @@ const sandboxKeepsFiles = async (dock: Locator) => {
   const message = dock.getByRole("textbox", { name: "Message the copilot" });
   const answers = dock.getByText(new RegExp(`^${MOCK_MODEL_REPLY}`, "u"));
 
-  for (const [index, command] of COMMANDS.entries()) {
-    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+  await runInOrder(COMMANDS.entries(), async ([index, command]) => {
     await message.fill(command);
-    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await message.press("Enter");
-    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await shown(answers.nth(index));
-  }
+  });
 
   await shown(answers.filter({ hasText: "42" }));
 };

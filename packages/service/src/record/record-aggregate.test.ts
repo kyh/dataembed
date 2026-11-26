@@ -68,7 +68,7 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
   const truth = async (sql: string) => {
     const rows = await fixture.customer.unsafe(sql);
 
-    return rows.map((row) => z.record(z.string(), z.string().nullable()).parse({ ...row }));
+    return rows.map((row) => z.record(z.string(), z.string().nullable()).parse(row));
   };
 
   before(async () => {

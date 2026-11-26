@@ -12,8 +12,8 @@ export const generateMetadata = async ({
 }: PageProps<"/[workspace]/settings/plugins/[pluginId]">) => {
   const { pluginId, workspace } = await params;
 
-  return titleFromRead(
-    () => fetchQuery(orpc.plugins.get.queryOptions({ input: { pluginId, workspace } })),
+  return await titleFromRead(
+    async () => await fetchQuery(orpc.plugins.get.queryOptions({ input: { pluginId, workspace } })),
     ({ plugin }) => `${plugin.name} plugin`,
     "Plugin",
   );

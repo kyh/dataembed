@@ -162,7 +162,10 @@ const bridgeOf = (native: NativeBridge) =>
     installUpdate: async () => await askUpdater(native.installUpdate),
     notify: async (notice) => await read(native.notify, desktopNotifyOutcomeSchema, notice),
     onBridgeState: (listener) => listen(native.onBridgeState, desktopBridgeStateSchema, listener),
-    onConnectionLink: (listener) => listen(native.onConnectionLink, z.unknown(), () => listener()),
+    onConnectionLink: (listener) =>
+      listen(native.onConnectionLink, z.unknown(), () => {
+        listener();
+      }),
     onMenuAction: (listener) => listen(native.onMenuAction, desktopMenuActionSchema, listener),
     onUpdateState: (listener) => listen(native.onUpdateState, desktopUpdateStateSchema, listener),
     pairBridge: async (code) => await askBridge(native.pairBridge, code),

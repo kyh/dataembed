@@ -20,13 +20,13 @@ const rpcSchema = z.object({ json: z.unknown() });
 
 const serve = (t: TestContext) => {
   const calls: { input: unknown; procedure: string }[] = [];
-  t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     calls.push({
-      input: rpcSchema.parse(JSON.parse(String(init.body))).json,
+      input: rpcSchema.parse(await new Response(init.body).json()).json,
       procedure: url.split("/").slice(-2).join("."),
     });
 
-    return Promise.resolve(Response.json({ json: { activityIds: [] } }));
+    return await Promise.resolve(Response.json({ json: { activityIds: [] } }));
   });
 
   return calls;
@@ -54,7 +54,9 @@ const show = async (t: TestContext, undo: UndoState) => {
 
   return {
     container: page.container,
-    idle: () => settledUntil(() => queryClient.isMutating() === 0),
+    idle: async () => {
+      await settledUntil(() => queryClient.isMutating() === 0);
+    },
   };
 };
 

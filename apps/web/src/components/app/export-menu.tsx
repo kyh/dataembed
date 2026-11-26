@@ -33,7 +33,12 @@ export const ExportMenu = ({ disabled, onCancel, onExport, progress }: ExportMen
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {EXPORT_FORMATS.map(({ format, label }) => (
-          <DropdownMenuItem key={format} onClick={() => onExport(format)}>
+          <DropdownMenuItem
+            key={format}
+            onClick={() => {
+              onExport(format);
+            }}
+          >
             {label}
           </DropdownMenuItem>
         ))}

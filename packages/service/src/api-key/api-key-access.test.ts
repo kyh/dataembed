@@ -5,6 +5,7 @@ import { after, before, describe, test } from "node:test";
 
 import { createRouterClient } from "@orpc/server";
 import type { Scope } from "@repo/contract/access";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { db } from "@repo/db/drizzle-client";
 
 import { createORPCContext } from "../orpc-context";
@@ -28,7 +29,8 @@ const clientFor = async (options: Parameters<typeof createORPCContext>[0]) =>
 describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
 
-  const insertKey = (scope: Scope) => insertTestKey(fixture, scope, { name: "Claude Code" });
+  const insertKey = async (scope: Scope) =>
+    await insertTestKey(fixture, scope, { name: "Claude Code" });
 
   before(async () => {
     fixture = await createTestWorkspace();
@@ -99,13 +101,14 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
       userId: fixture.userId,
     });
 
-    for (const token of ["de_not-a-real-key", "some-other-token", "deo_an-oauth-like-token"]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      const client = await clientFor({ headers: bearer(token), session });
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      await assert.rejects(client.workspaces.get({ workspace: fixture.slug }), {
-        code: "UNAUTHORIZED",
-      });
-    }
+    await runInOrder(
+      ["de_not-a-real-key", "some-other-token", "deo_an-oauth-like-token"],
+      async (token) => {
+        const client = await clientFor({ headers: bearer(token), session });
+        await assert.rejects(client.workspaces.get({ workspace: fixture.slug }), {
+          code: "UNAUTHORIZED",
+        });
+      },
+    );
   });
 });

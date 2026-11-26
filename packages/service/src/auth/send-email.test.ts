@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
-import { promisify } from "node:util";
 
 import { parseEnv } from "../env";
 import type { EmailMessage, EmailMode } from "./send-email";
 import { deliverEmail, emailModeOf, emailModeWarning } from "./send-email";
-
-const run = promisify(execFile);
 
 const VERIFIED = "Acme <crm@mail.acme.example>";
 
@@ -23,10 +20,10 @@ const MESSAGE: EmailMessage = {
 const warningOf = (settings: Record<string, string>, production = false) =>
   emailModeWarning(emailModeOf(parseEnv(settings), production));
 
-const bootLog = async (settings: Record<string, string>) => {
+const bootLog = (settings: Record<string, string>) => {
   const { EMAIL_FROM: _sender, NODE_ENV: _mode, RESEND_API_KEY: _key, ...inherited } = process.env;
 
-  const { stderr } = await run(
+  const { status, stderr } = spawnSync(
     process.execPath,
     [
       "--import",
@@ -35,8 +32,10 @@ const bootLog = async (settings: Record<string, string>) => {
       "--eval",
       'await import("./auth.ts"); process.exit();',
     ],
-    { cwd: import.meta.dirname, env: { ...inherited, ...settings } },
+    { cwd: import.meta.dirname, encoding: "utf-8", env: { ...inherited, ...settings } },
   );
+
+  assert.equal(status, 0, stderr);
 
   return stderr;
 };
@@ -76,35 +75,38 @@ describe("the boot warning", () => {
     assert.match(warningOf({}, true) ?? "", /sends no email/u);
   });
 
-  test("a server sending from the test sender says so when it boots", async () => {
-    const log = await bootLog({ RESEND_API_KEY: "re_test" });
+  test("a server sending from the test sender says so when it boots", () => {
+    const log = bootLog({ RESEND_API_KEY: "re_test" });
     assert.ok(log.includes(warningOf({ RESEND_API_KEY: "re_test" }) ?? "?"));
   });
 
-  test("one sending from its own domain doesn't", async () => {
-    const log = await bootLog({ EMAIL_FROM: VERIFIED, RESEND_API_KEY: "re_test" });
+  test("one sending from its own domain doesn't", () => {
+    const log = bootLog({ EMAIL_FROM: VERIFIED, RESEND_API_KEY: "re_test" });
     assert.ok(!log.includes("resend.dev"));
   });
 
-  test("production without a key says it sends no email", async () => {
-    const log = await bootLog({ NODE_ENV: "production" });
+  test("production without a key says it sends no email", () => {
+    const log = bootLog({ NODE_ENV: "production" });
     assert.ok(log.includes(warningOf({}, true) ?? "?"));
   });
 });
 
 describe("delivering an email", () => {
   test("Resend accepting it is sent, posted with the key and from EMAIL_FROM", async (t) => {
-    const fetched = t.mock.method(globalThis, "fetch", () =>
-      Promise.resolve(new Response("{}", { status: 200 })),
+    const fetched = t.mock.method(
+      globalThis,
+      "fetch",
+      async () => await Promise.resolve(new Response("{}", { status: 200 })),
     );
 
     assert.equal(await deliverEmail(MESSAGE, RESEND), "sent");
     const [url, init] = fetched.mock.calls[0]?.arguments ?? [];
-    assert.equal(String(url), "https://api.resend.com/emails");
+    assert.ok(url !== undefined, "fetch was called");
+    assert.equal(new Request(url).url, "https://api.resend.com/emails");
     const headers = new Headers(init?.headers);
     assert.equal(headers.get("authorization"), "Bearer re_test");
-    assert.ok(headers.get("idempotency-key"));
-    assert.deepEqual(JSON.parse(String(init?.body)), {
+    assert.ok((headers.get("idempotency-key") ?? "") !== "");
+    assert.deepEqual(await new Response(init?.body).json(), {
       from: VERIFIED,
       subject: MESSAGE.subject,
       text: MESSAGE.text,
@@ -113,12 +115,18 @@ describe("delivering an email", () => {
   });
 
   test("Resend refusing it is failed, never a throw or a retry, and the log names the label, not the address", async (t) => {
-    const fetched = t.mock.method(globalThis, "fetch", () =>
-      Promise.resolve(
-        new Response('{"statusCode":422,"message":"Invalid from","name":"invalid_from_address"}', {
-          status: 422,
-        }),
-      ),
+    const fetched = t.mock.method(
+      globalThis,
+      "fetch",
+      async () =>
+        await Promise.resolve(
+          new Response(
+            '{"statusCode":422,"message":"Invalid from","name":"invalid_from_address"}',
+            {
+              status: 422,
+            },
+          ),
+        ),
     );
 
     const errors = t.mock.method(console, "error", () => {});
@@ -131,7 +139,11 @@ describe("delivering an email", () => {
   });
 
   test("Resend out of reach is failed too", async (t) => {
-    t.mock.method(globalThis, "fetch", () => Promise.reject(new TypeError("fetch failed")));
+    t.mock.method(
+      globalThis,
+      "fetch",
+      async () => await Promise.reject(new TypeError("fetch failed")),
+    );
     t.mock.method(console, "error", () => {});
     assert.equal(await deliverEmail(MESSAGE, RESEND), "failed");
   });
@@ -139,12 +151,12 @@ describe("delivering an email", () => {
   test("a send Resend may not have got is tried once more under the same key, so it can't go out twice", async (t) => {
     let attempts = 0;
 
-    const fetched = t.mock.method(globalThis, "fetch", () => {
+    const fetched = t.mock.method(globalThis, "fetch", async () => {
       attempts += 1;
 
       return attempts === 1
-        ? Promise.reject(new TypeError("fetch failed"))
-        : Promise.resolve(new Response('{"id":"email_1"}', { status: 200 }));
+        ? await Promise.reject(new TypeError("fetch failed"))
+        : await Promise.resolve(new Response('{"id":"email_1"}', { status: 200 }));
     });
 
     assert.equal(await deliverEmail(MESSAGE, RESEND), "sent");
@@ -154,7 +166,7 @@ describe("delivering an email", () => {
     );
 
     assert.equal(keys.length, 2);
-    assert.ok(keys[0]);
+    assert.ok((keys[0] ?? "") !== "");
     assert.equal(keys[0], keys[1]);
   });
 
@@ -167,8 +179,10 @@ describe("delivering an email", () => {
   });
 
   test("a deployment that sends none answers off, fetching nothing and logging neither address nor body", async (t) => {
-    const fetched = t.mock.method(globalThis, "fetch", () =>
-      Promise.resolve(new Response("{}", { status: 200 })),
+    const fetched = t.mock.method(
+      globalThis,
+      "fetch",
+      async () => await Promise.resolve(new Response("{}", { status: 200 })),
     );
 
     const warnings = t.mock.method(console, "warn", () => {});

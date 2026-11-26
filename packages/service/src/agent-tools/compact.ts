@@ -105,9 +105,12 @@ export const referenceValue = (field: Field, value: JsonValue, labels: Reference
     return value;
   }
 
-  const label = targetObjectId ? labels[targetObjectId]?.[id] : undefined;
+  const label =
+    targetObjectId !== undefined && targetObjectId !== ""
+      ? labels[targetObjectId]?.[id]
+      : undefined;
 
-  return label ? { id, label } : id;
+  return label !== undefined && label !== "" ? { id, label } : id;
 };
 
 interface CompactRecordOptions {

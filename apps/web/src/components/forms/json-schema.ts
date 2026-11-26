@@ -211,7 +211,8 @@ const formValueOf: (item: SchemaFormItem, value: JsonValue | undefined) => FormV
     }
 
     default: {
-      return item satisfies never;
+      const exhaustive: never = item;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -229,11 +230,11 @@ const jsonValueOf: (item: SchemaFormItem, value: FormValue | undefined) => JsonV
   item: SchemaFormItem,
   value: FormValue | undefined,
 ) => {
-  if (value === undefined || value === null || value === "") {
-    return;
-  }
+  const filled = value === undefined || value === null || value === "" ? null : value;
 
-  return item.kind === "enum" ? item.options.find((option) => String(option) === value) : value;
+  return filled !== null && item.kind === "enum"
+    ? item.options.find((option) => String(option) === filled)
+    : (filled ?? undefined);
 };
 
 /** `omit`: the server applies its default (action inputs); `reset`: null resets stored settings. */
@@ -269,7 +270,7 @@ export const zodOfJsonSchema: (schema: JsonObject) => z.ZodType = (schema: JsonO
   }
 };
 
-const messageOf: (label: string, issue: z.core.$ZodRawIssue) => string | undefined = (
+const messageOf: (label: string, issue: z.core.$ZodRawIssue) => string | null = (
   label: string,
   issue: z.core.$ZodRawIssue,
 ) => {
@@ -279,7 +280,7 @@ const messageOf: (label: string, issue: z.core.$ZodRawIssue) => string | undefin
 
   switch (issue.code) {
     case "invalid_type": {
-      return issue.expected === "int" ? `${label} must be a whole number.` : undefined;
+      return issue.expected === "int" ? `${label} must be a whole number.` : null;
     }
 
     case "too_small": {
@@ -289,7 +290,7 @@ const messageOf: (label: string, issue: z.core.$ZodRawIssue) => string | undefin
 
       const bound = issue.inclusive === false ? "more than" : "at least";
 
-      return issue.origin === "number" ? `${label} must be ${bound} ${issue.minimum}.` : undefined;
+      return issue.origin === "number" ? `${label} must be ${bound} ${issue.minimum}.` : null;
     }
 
     case "too_big": {
@@ -299,11 +300,11 @@ const messageOf: (label: string, issue: z.core.$ZodRawIssue) => string | undefin
 
       const bound = issue.inclusive === false ? "less than" : "at most";
 
-      return issue.origin === "number" ? `${label} must be ${bound} ${issue.maximum}.` : undefined;
+      return issue.origin === "number" ? `${label} must be ${bound} ${issue.maximum}.` : null;
     }
 
     default: {
-      break;
+      return null;
     }
   }
 };
@@ -324,7 +325,7 @@ export const itemProblems: (
       const [key] = issue.path ?? [];
       const label = key === undefined ? undefined : labels.get(key);
 
-      return label === undefined ? undefined : messageOf(label, issue);
+      return label === undefined ? undefined : (messageOf(label, issue) ?? undefined);
     },
   });
 

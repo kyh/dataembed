@@ -35,7 +35,9 @@ interface Save {
 const ticks: (left?: number) => Promise<void> = async (left = 8) => {
   await settled();
 
-  return left > 0 ? ticks(left - 1) : undefined;
+  if (left > 0) {
+    await ticks(left - 1);
+  }
 };
 
 const hostMutationCache = () => {
@@ -84,12 +86,12 @@ const openBoard = async (
       total: { count: ids.length + (more.includes(value) ? 25 : 0), kind: "exact" },
     }) satisfies RecordPage;
 
-  const read = (value: string) => {
+  const read = async (value: string) => {
     fetches.set(value, (fetches.get(value) ?? 0) + 1);
 
     return state.down
-      ? Promise.reject(new Error("The source is down"))
-      : Promise.resolve(pageOf(value, stored[value] ?? []));
+      ? await Promise.reject(new Error("The source is down"))
+      : await Promise.resolve(pageOf(value, stored[value] ?? []));
   };
 
   const columns: LoadedColumn[] = Object.keys(stored).map((value) => ({
@@ -101,21 +103,23 @@ const openBoard = async (
     new InfiniteQueryObserver(queryClient, {
       getNextPageParam: (last: RecordPage) => last.nextCursor ?? undefined,
       initialPageParam: undefined,
-      queryFn: () => read(column.value ?? ""),
+      queryFn: async () => await read(column.value ?? ""),
       queryKey: key,
-    }).subscribe(() => null),
+    }).subscribe(() => {}),
   );
 
   await ticks();
 
   const saves: Save[] = [];
 
-  const save = ({ records }: { records: Save["input"][] }) => {
+  const save = async ({ records }: { records: Save["input"][] }) => {
     const [input] = records;
     assert.ok(input && records.length === 1, "a move writes one card");
     const answer = Promise.withResolvers<{ activityIds: string[]; records: CrmRecord[] }>();
     saves.push({
-      fail: () => answer.reject(new Error("503")),
+      fail: () => {
+        answer.reject(new Error("503"));
+      },
       input,
       saved: () => {
         const stage = String(input.values.stage);
@@ -132,7 +136,7 @@ const openBoard = async (
       },
     });
 
-    return answer.promise;
+    return await answer.promise;
   };
 
   const orpc = new Proxy(fakeHost().orpc, {
@@ -164,7 +168,7 @@ const openBoard = async (
         compare,
         groupBy: { id: "stage" },
         object: { id: "deals", labelPlural: "Deals", labelSingular: "Deal" },
-        onMoved: () => null,
+        onMoved: () => {},
       }),
     );
 
@@ -188,11 +192,11 @@ const openBoard = async (
     };
   };
 
-  const started = (recordId: string, to: string) => {
+  const started = async (recordId: string, to: string) => {
     const move = moves.at(-1);
     assert.ok(move);
 
-    return move(recordId, columnFor(to));
+    await move(recordId, columnFor(to));
   };
 
   const keyOf = (value: string) => columns.find(({ column }) => column.value === value)?.key ?? [];
@@ -201,8 +205,8 @@ const openBoard = async (
   return {
     board: () =>
       Object.fromEntries(
-        columns.map(({ column }) => [
-          column.value,
+        columns.map<[string, string[] | null]>(({ column }) => [
+          String(column.value),
           pagesOf(column.value ?? "")?.pages.flatMap((page) => page.records.map((row) => row.id)) ??
             null,
         ]),
@@ -226,8 +230,8 @@ const openBoard = async (
     state,
     totals: () =>
       Object.fromEntries(
-        columns.map(({ column }) => [
-          column.value,
+        columns.map<[string, number | null]>(({ column }) => [
+          String(column.value),
           pagesOf(column.value ?? "")?.pages[0]?.total?.count ?? null,
         ]),
       ),
@@ -381,7 +385,7 @@ describe("a move that saves", () => {
   });
 });
 
-const peek = (promise: Promise<void>) => Promise.race([promise, settled("pending")]);
+const peek = async (promise: Promise<void>) => await Promise.race([promise, settled("pending")]);
 
 describe("a move's promise", () => {
   test("settles once the save answers, saved or failed, and never rejects", async () => {

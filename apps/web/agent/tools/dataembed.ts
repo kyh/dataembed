@@ -4,8 +4,9 @@ export default defineDynamic(async (ctx) => {
   const { agentCallModelOutput, agentToolNamesFor, agentToolsNamed, runAgentTool } =
     await import("@repo/service/agent/eve-agent");
 
-  const names = await ctx.memo(["tools", ctx.turn?.id ?? null], () =>
-    agentToolNamesFor(ctx.session.auth.current),
+  const names = await ctx.memo(
+    ["tools", ctx.turn?.id ?? null],
+    async () => await agentToolNamesFor(ctx.session.auth.current),
   );
 
   return Object.fromEntries(
@@ -14,7 +15,7 @@ export default defineDynamic(async (ctx) => {
       defineTool({
         deferred: !tool.listed,
         description: tool.modelDescription,
-        execute: (input, call) => runAgentTool(call.session.auth.current, tool, input),
+        execute: async (input, call) => await runAgentTool(call.session.auth.current, tool, input),
         inputSchema: tool.input,
         toModelOutput: agentCallModelOutput,
       }),

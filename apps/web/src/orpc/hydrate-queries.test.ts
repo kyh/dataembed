@@ -27,7 +27,7 @@ describe("adoptPrefetched", () => {
   test("keeps a query someone is subscribed to", async () => {
     const client = new QueryClient();
     const observer = new QueryObserver(client, { enabled: false, queryKey: KEY });
-    const unsubscribe = observer.subscribe(() => null);
+    const unsubscribe = observer.subscribe(() => {});
     adoptPrefetched(client, await prefetched());
     assert.ok(cached(client));
     unsubscribe();
@@ -43,7 +43,10 @@ describe("adoptPrefetched", () => {
   test("drops a failed query nobody watches, so the fresh prefetch hydrates in its place", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     await assert.rejects(
-      client.query({ queryFn: () => Promise.reject(new Error("No object")), queryKey: KEY }),
+      client.query({
+        queryFn: async () => await Promise.reject(new Error("No object")),
+        queryKey: KEY,
+      }),
     );
     assert.equal(cached(client)?.state.status, "error");
     const state = await prefetched();
@@ -56,10 +59,13 @@ describe("adoptPrefetched", () => {
   test("keeps a failed query a mounted component is showing", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     await assert.rejects(
-      client.query({ queryFn: () => Promise.reject(new Error("No object")), queryKey: KEY }),
+      client.query({
+        queryFn: async () => await Promise.reject(new Error("No object")),
+        queryKey: KEY,
+      }),
     );
     const observer = new QueryObserver(client, { enabled: false, queryKey: KEY });
-    const unsubscribe = observer.subscribe(() => null);
+    const unsubscribe = observer.subscribe(() => {});
     adoptPrefetched(client, await prefetched());
     assert.equal(cached(client)?.state.status, "error");
     unsubscribe();

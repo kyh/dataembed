@@ -1,3 +1,4 @@
+import { runInOrder } from "@repo/contract/run-in-order";
 import postgres from "postgres";
 
 import { tableOf } from "./binding";
@@ -34,9 +35,8 @@ export const withSqlConditions = async <T>(
 ) => {
   const conditions = sqlConditionsIn(query.filter);
 
-  for (const condition of conditions) {
+  await runInOrder(conditions, async (condition) => {
     try {
-      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
       await tx.query({
         params: [],
         text: `SELECT 1 FROM ${tableOf(query.object)} WHERE ${sqlConditionText(condition)} LIMIT 0`,
@@ -50,7 +50,7 @@ export const withSqlConditions = async <T>(
 
       throw conditionRefusal(server);
     }
-  }
+  });
 
   try {
     return await work();

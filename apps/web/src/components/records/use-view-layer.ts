@@ -140,7 +140,9 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
 
   const draft = () => state.get().draft;
 
-  const show = (next: ViewConfig) => state.setState((current) => ({ ...current, draft: next }));
+  const show = (next: ViewConfig) => {
+    state.setState((current) => ({ ...current, draft: next }));
+  };
 
   const enter = (next: Phase) => {
     phase = next;
@@ -204,7 +206,7 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
 
     switch (phase.after) {
       case "save": {
-        return drain(echo, false);
+        return await drain(echo, false);
       }
 
       case "wait": {
@@ -229,18 +231,20 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
     }
   };
 
-  const settle: (retryRefused: boolean) => Promise<ViewSaveOutcome> = (retryRefused: boolean) => {
+  const settle: (retryRefused: boolean) => Promise<ViewSaveOutcome> = async (
+    retryRefused: boolean,
+  ) => {
     clearTimeout(timer);
 
     switch (phase.kind) {
       case "saved": {
-        return Promise.resolve("saved");
+        return await Promise.resolve("saved");
       }
 
       case "waiting": {
         draining = drain(phase.held, false);
 
-        return draining;
+        return await draining;
       }
 
       case "saving": {
@@ -248,17 +252,17 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
           enter({ ...phase, after: "save" });
         }
 
-        return draining;
+        return await draining;
       }
 
       case "failed": {
         if (!retryRefused) {
-          return Promise.resolve("failed");
+          return await Promise.resolve("failed");
         }
 
         draining = drain(null, true);
 
-        return draining;
+        return await draining;
       }
 
       default: {
@@ -267,13 +271,15 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
     }
   };
 
-  const flush = () => settle(true);
+  const flush = async () => await settle(true);
 
   return {
     change: (edit: (previous: ViewConfig) => ViewConfig) => {
       show(edit(draft()));
       clearTimeout(timer);
-      timer = setTimeout(flush, delayMs);
+      timer = setTimeout(() => {
+        void flush();
+      }, delayMs);
 
       if (phase.kind === "saved" || phase.kind === "failed") {
         enter({ held: null, kind: "waiting" });
@@ -352,20 +358,22 @@ export const useViewLayer = (view: View, fields: readonly Field[]) => {
   useEffect(() => store.leave, [store]);
 
   const update = useCallback(
-    (edit: (previous: ViewCommonConfig) => ViewCommonConfig) =>
+    (edit: (previous: ViewCommonConfig) => ViewCommonConfig) => {
       store.change((previous) => ({
         ...edit(commonConfigOf(previous)),
         options: previous.options,
-      })),
+      }));
+    },
     [store],
   );
 
   const setOptions = useCallback(
-    (optionsType: string, options: JsonObject) =>
+    (optionsType: string, options: JsonObject) => {
       store.change((previous) => ({
         ...previous,
         options: { ...previous.options, [optionsType]: options },
-      })),
+      }));
+    },
     [store],
   );
 

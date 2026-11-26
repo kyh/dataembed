@@ -97,13 +97,13 @@ const lockField = async (executor: DbExecutor, workspaceId: string, id: string) 
   return row;
 };
 
-const logFieldChanges = (
+const logFieldChanges = async (
   executor: DbExecutor,
   workspace: WorkspaceContext,
   changed: readonly { changes: ConfigChanges<FieldSnapshot>; row: FieldRow }[],
   revertsActivityId?: string,
 ) =>
-  insertActivity(
+  await insertActivity(
     executor,
     workspace,
     changed.map(({ changes, row }) => ({
@@ -123,8 +123,8 @@ export const updateField = async (workspace: WorkspaceContext, input: UpdateFiel
   const written = await withNameIndex(
     NAME_INDEXES.field,
     () => fieldLabelTaken(object.labelPlural, label ?? row.label),
-    () =>
-      db.transaction(async (tx) => {
+    async () =>
+      await db.transaction(async (tx) => {
         const locked = await lockField(tx, workspace.workspaceId, row.id);
 
         const [updated] = await tx
@@ -192,7 +192,7 @@ export const undoFieldChange = async (
         .returning(),
   );
 
-  return logFieldChanges(tx, workspace, [{ changes: undone, row: updated ?? row }], entryId);
+  return await logFieldChanges(tx, workspace, [{ changes: undone, row: updated ?? row }], entryId);
 };
 
 export const deleteField = async (workspace: WorkspaceContext, input: FieldRefInput) => {

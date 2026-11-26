@@ -38,8 +38,19 @@ export const installMenu = ({
       ? []
       : [{ click: onCheckForUpdates, label: "Check for Updates…" }]),
     { type: "separator" },
-    { accelerator: "CmdOrCtrl+,", click: () => onMenuAction("open-settings"), label: "Settings…" },
-    { click: () => onMenuAction("open-bridges"), label: "Bridge…" },
+    {
+      accelerator: "CmdOrCtrl+,",
+      click: () => {
+        onMenuAction("open-settings");
+      },
+      label: "Settings…",
+    },
+    {
+      click: () => {
+        onMenuAction("open-bridges");
+      },
+      label: "Bridge…",
+    },
     { type: "separator" },
     { role: "services" },
     { type: "separator" },

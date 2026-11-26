@@ -41,10 +41,11 @@ const openPage = async (t: TestContext, where: "app" | "tab", answer: Answer) =>
   };
 };
 
-const report = (state: Record<string, string | number>) =>
-  settled(() => {
+const report = async (state: Record<string, string | number>) => {
+  await settled(() => {
     emitFromShell("update-state", state);
   });
+};
 
 describe("the Mac app's updates", () => {
   test("in a browser tab, ask nothing and show nothing", async (t) => {
@@ -57,8 +58,8 @@ describe("the Mac app's updates", () => {
   test("one toast follows the app's reports, each action sending its command", async (t) => {
     const download = Promise.withResolvers<DesktopUpdateState>();
 
-    const page = await openPage(t, "app", (command) =>
-      command === "download_update" ? download.promise : AVAILABLE,
+    const page = await openPage(t, "app", async (command) =>
+      command === "download_update" ? await download.promise : AVAILABLE,
     );
 
     await settledUntil(() => page.offers("Download"));

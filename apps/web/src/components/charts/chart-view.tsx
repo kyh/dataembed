@@ -123,7 +123,10 @@ const Chart = ({
   options,
   query,
 }: ChartViewProps & { groupBy: Field; options: ChartOptions }) => {
-  const change = (patch: Partial<ChartOptions>) => onOptionsChange({ ...options, ...patch });
+  const change = (patch: Partial<ChartOptions>) => {
+    onOptionsChange({ ...options, ...patch });
+  };
+
   const dated = groupBy.filterVariant === "date";
   const measure = measureOf(options, fields);
   const measurable = fields.filter(canMeasure);
@@ -134,13 +137,17 @@ const Chart = ({
         <Picker
           choices={CHART_KINDS.map((kind) => ({ label: KIND_LABELS[kind], value: kind }))}
           label="Chart"
-          onPick={(kind) => change({ kind })}
+          onPick={(kind) => {
+            change({ kind });
+          }}
           value={options.kind}
         />
         <Picker
           choices={fieldChoices(fields.filter((field) => field === groupBy || canGroupBy(field)))}
           label="Group by"
-          onPick={(groupById) => change({ groupBy: groupById })}
+          onPick={(groupById) => {
+            change({ groupBy: groupById });
+          }}
           value={groupBy.id}
         />
         {dated ? (
@@ -150,7 +157,9 @@ const Chart = ({
               value: bucket,
             }))}
             label="By"
-            onPick={(bucket) => change({ bucket })}
+            onPick={(bucket) => {
+              change({ bucket });
+            }}
             value={options.bucket}
           />
         ) : null}
@@ -159,22 +168,24 @@ const Chart = ({
             (fn) => ({ label: AGGREGATE_FUNCTION_LABELS[fn], value: fn }),
           )}
           label="Measure"
-          onPick={(measureFn) =>
+          onPick={(measureFn) => {
             change({
               measure:
                 measureFn === "count" || measurable.some((field) => field.id === options.measure)
                   ? options.measure
                   : measurable[0]?.id,
               measureFn,
-            })
-          }
+            });
+          }}
           value={measure.fn}
         />
         {measure.fn === "count" ? null : (
           <Picker
             choices={fieldChoices(measurable)}
             label="Of"
-            onPick={(measureId) => change({ measure: measureId })}
+            onPick={(measureId) => {
+              change({ measure: measureId });
+            }}
             value={measure.field}
           />
         )}
@@ -212,7 +223,9 @@ export const ChartView = (props: ChartViewProps) => {
         notice={
           <MissingGroupBy
             fields={fields}
-            onPick={(groupById) => onOptionsChange({ ...options, groupBy: groupById })}
+            onPick={(groupById) => {
+              onOptionsChange({ ...options, groupBy: groupById });
+            }}
           />
         }
       />

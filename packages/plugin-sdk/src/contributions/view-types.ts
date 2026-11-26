@@ -10,7 +10,7 @@ import type { z } from "zod";
 import type { ContributionBase, EagerBinding } from "./base";
 
 export interface ViewTypeContribution<
-  O extends z.ZodObject = z.ZodObject,
+  O extends z.ZodObject = z.ZodObject<Record<string, z.ZodType>>,
 > extends ContributionBase {
   /** Must convert to JSON Schema; unlike panel options it may require fields (a board's groupBy). */
   options: O;
@@ -32,7 +32,7 @@ export interface ViewHeaderProps {
   count?: string | null;
 }
 
-export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject> {
+export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject<Record<string, z.ZodType>>> {
   fields: readonly Field[];
   config: ViewConfig;
   /** The page header: the object, the host's search, filter and sort, then the children. */
@@ -60,9 +60,8 @@ export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject> {
  * Eager, never `load`: the type renders the page's tabs, and one still loading when a change
  * reaches it swaps its server HTML for a skeleton, tabs and all.
  */
-export type ViewTypeAppBinding<O extends z.ZodObject = z.ZodObject> = EagerBinding<
-  ViewTypeProps<O>
->;
+export type ViewTypeAppBinding<O extends z.ZodObject = z.ZodObject<Record<string, z.ZodType>>> =
+  EagerBinding<ViewTypeProps<O>>;
 
 export type HostViewTypeProps = Omit<ViewTypeProps, "onOptionsChange" | "options"> & {
   onOptionsChange: (options: JsonObject) => void;

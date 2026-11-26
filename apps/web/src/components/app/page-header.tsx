@@ -1,3 +1,4 @@
+import { hasContent } from "@repo/ui/lib/has-content";
 import { cn } from "cn";
 import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
@@ -42,7 +43,7 @@ export const PageHeader = ({
     <div
       className={cn(
         "flex min-w-0 items-center gap-1.5 text-[13px]",
-        children ? "max-w-[40%]" : "flex-1",
+        hasContent(children) ? "max-w-[40%]" : "flex-1",
       )}
     >
       {breadcrumbs.map((crumb) => (
@@ -56,15 +57,19 @@ export const PageHeader = ({
           <ChevronRightIcon className="size-3.5 text-muted-foreground" aria-hidden />
         </span>
       ))}
-      {icon ? <span className="flex shrink-0 items-center [&_svg]:size-4">{icon}</span> : null}
+      {hasContent(icon) ? (
+        <span className="flex shrink-0 items-center [&_svg]:size-4">{icon}</span>
+      ) : null}
       <h1 className="truncate font-medium">{title}</h1>
     </div>
-    {children ? (
+    {hasContent(children) ? (
       <div className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]">
         {children}
       </div>
     ) : null}
-    {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
+    {hasContent(actions) ? (
+      <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
+    ) : null}
     {tab ? <PageTab section={tab.section} title={tab.title} /> : null}
   </header>
 );

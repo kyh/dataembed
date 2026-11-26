@@ -162,8 +162,10 @@ const lookUp = async (opened: OpenedObject, match: Match, rows: readonly ParsedR
 
   const values = [...texts.values()];
 
-  const found = await withRecordErrors(opened, () =>
-    opened.handle.reader.matchValues(opened.binding, match.field.sourceColumn, values, []),
+  const found = await withRecordErrors(
+    opened,
+    async () =>
+      await opened.handle.reader.matchValues(opened.binding, match.field.sourceColumn, values, []),
   );
 
   const byText = new Map<string, SourceRow[]>();
@@ -329,7 +331,8 @@ const planOf = async (opened: OpenedObject, input: ImportRecordsInput, match: Ma
       }
 
       default: {
-        throw outcome satisfies never;
+        const exhaustive: never = outcome;
+        throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
       }
     }
   }
@@ -354,8 +357,8 @@ const refusedBatch = (failures: readonly [ImportFailure, ...ImportFailure[]]) =>
   });
 };
 
-export const importRecords = (workspace: WorkspaceContext, input: ImportRecordsInput) =>
-  loggedWrite("import", workspace, input.object, async (opened) => {
+export const importRecords = async (workspace: WorkspaceContext, input: ImportRecordsInput) =>
+  await loggedWrite("import", workspace, input.object, async (opened) => {
     const { create, update } = opened.dto.writeAccess;
 
     if (!create.allowed && !update.allowed) {
@@ -394,14 +397,16 @@ export const importRecords = (workspace: WorkspaceContext, input: ImportRecordsI
       throw refusedBatch([failure, ...more]);
     }
 
-    const written = await withRecordErrors(opened, () =>
-      opened.handle.writer.importRows(opened.binding, {
-        inserts: plan.inserts.map((row) => columnValues(row.writes)),
-        updates: plan.updates.map((row) => ({
-          recordId: row.recordId,
-          values: columnValues(row.writes),
-        })),
-      }),
+    const written = await withRecordErrors(
+      opened,
+      async () =>
+        await opened.handle.writer.importRows(opened.binding, {
+          inserts: plan.inserts.map((row) => columnValues(row.writes)),
+          updates: plan.updates.map((row) => ({
+            recordId: row.recordId,
+            values: columnValues(row.writes),
+          })),
+        }),
     );
 
     const updates: CanonicalUpdate[] = plan.updates.map((row) => ({

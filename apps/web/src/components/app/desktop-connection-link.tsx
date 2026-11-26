@@ -3,6 +3,7 @@
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { toast } from "@repo/ui/components/sonner";
+import { noop } from "@tanstack/react-query";
 import { createAtom } from "@tanstack/react-store";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -33,7 +34,7 @@ export const DesktopConnectionLink = () => {
     const bridge = desktopBridge();
 
     if (bridge === null) {
-      return;
+      return noop;
     }
 
     const take = async () => {

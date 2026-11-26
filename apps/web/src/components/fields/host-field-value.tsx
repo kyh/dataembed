@@ -2,7 +2,7 @@
 
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import type { FieldValueProps } from "@repo/plugin-sdk/app";
-import { createElement } from "react";
+import { createElement, Fragment } from "react";
 import type { ReactNode } from "react";
 
 import { appRegistry } from "@/plugin-host/registry";
@@ -44,7 +44,7 @@ export const HostFieldValue = ({
   const text = formatFieldValue(field, value, { viewer: hydrated });
 
   if (text === "") {
-    return empty;
+    return createElement(Fragment, null, empty);
   }
 
   return (

@@ -92,7 +92,7 @@ export const createORPCContext = async (opts: {
   const token = bearerToken(opts.headers);
   let principal: RequestPrincipal;
 
-  if (token) {
+  if (token !== null && token !== "") {
     principal = await bearerPrincipal(token);
   } else {
     const session =

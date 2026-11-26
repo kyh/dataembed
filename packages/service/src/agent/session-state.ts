@@ -55,7 +55,8 @@ export const phaseOf = (row: PhasedRow) => {
     }
 
     default: {
-      throw row.status satisfies never;
+      const exhaustive: never = row.status;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -133,10 +134,9 @@ const scheduleRelease = (runtime: AgentRuntime | null, row: AgentSessionRow) => 
     return;
   }
 
-  runtime.background(
-    () => releaseJobSession(runtime.platform, row),
-    `release the eve session of job ${row.id}`,
-  );
+  runtime.background(async () => {
+    await releaseJobSession(runtime.platform, row);
+  }, `release the eve session of job ${row.id}`);
 };
 
 const scheduleNextRun = (runtime: AgentRuntime | null, row: AgentSessionRow) => {
@@ -250,7 +250,7 @@ export const requestCancel = async (runtime: AgentRuntime | null, row: AgentSess
     return flagged.row;
   }
 
-  return finish(runtime, flagged.row, "cancelled");
+  return await finish(runtime, flagged.row, "cancelled");
 };
 
 /** What eve recorded that moves a row: a turn starting or settling, or its eve session ending. */
@@ -352,7 +352,8 @@ export const applyEveTransition = async (
     }
 
     default: {
-      throw transition satisfies never;
+      const exhaustive: never = transition;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

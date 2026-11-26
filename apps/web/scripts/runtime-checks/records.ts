@@ -170,8 +170,8 @@ export const recordSheet: Check = {
 
 const figure = (page: Page) => page.getByRole("main").getByRole("figure");
 
-const xTicks = (chart: Locator) =>
-  chart
+const xTicks = async (chart: Locator) =>
+  await chart
     .locator(".recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value")
     .allTextContents();
 
@@ -230,8 +230,8 @@ export const chartViews: Check = {
     await pick(page, "Chart", "Bar");
     await pick(page, "Group by", "Close date");
 
-    const ticksMatch = (pattern: RegExp) =>
-      eventually(async () => {
+    const ticksMatch = async (pattern: RegExp) => {
+      await eventually(async () => {
         const ticks = await xTicks(chart);
         assert.ok(ticks.length > 0, "the periods have labels");
         assert.ok(
@@ -239,6 +239,7 @@ export const chartViews: Check = {
           `${pattern}: ${ticks.join(", ")}`,
         );
       });
+    };
 
     await shown(page.getByRole("combobox", { exact: true, name: "By" }).getByText("By: Month"));
     await ticksMatch(/^[A-Z][a-z]{2} \d{4}$/u);

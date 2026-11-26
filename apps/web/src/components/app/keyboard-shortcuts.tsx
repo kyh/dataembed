@@ -31,7 +31,9 @@ const ShortcutRow = ({ hotkey, name }: { hotkey: HotkeyChord; name: string }) =>
 /** The list of the app's shortcuts, opened with `?` (outside a field) or by `show`. */
 export const useKeyboardShortcuts = () => {
   const [open, setOpen] = useState(false);
-  useHotkey(SHORTCUTS.shortcuts, () => setOpen((before) => !before));
+  useHotkey(SHORTCUTS.shortcuts, () => {
+    setOpen((before) => !before);
+  });
 
   const dialog = (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -60,5 +62,10 @@ export const useKeyboardShortcuts = () => {
     </Dialog>
   );
 
-  return { dialog, show: () => setOpen(true) };
+  return {
+    dialog,
+    show: () => {
+      setOpen(true);
+    },
+  };
 };

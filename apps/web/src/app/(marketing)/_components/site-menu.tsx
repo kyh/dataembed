@@ -21,7 +21,10 @@ interface SiteMenuProps {
 export const SiteMenu = ({ cta, links }: SiteMenuProps) => {
   const [open, setOpen] = useState(false);
   const below = useRef<HTMLDivElement>(null);
-  const close = () => setOpen(false);
+
+  const close = () => {
+    setOpen(false);
+  };
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

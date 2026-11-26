@@ -1,6 +1,7 @@
 import { ACCESS_MODE_LABELS, canChangeSchema } from "@repo/contract/data-source/data-source-schema";
 import type { FieldConfig } from "@repo/contract/field/field-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type {
   ChangeSchemaInput,
   NewColumn,
@@ -65,7 +66,7 @@ type Plan =
 const offeredFieldType = (type: string) => {
   const definition = registeredFieldType(type);
 
-  if (!definition?.offered) {
+  if (definition?.offered !== true) {
     throw badRequest(`"${type}" isn't a field type a column can be added as.`);
   }
 
@@ -177,13 +178,12 @@ const planColumns = async (
   const labels = new Set(taken.labels);
   const planned: PlannedColumn[] = [];
 
-  for (const column of columns) {
+  await runInOrder(columns, async (column) => {
     if (names.has(column.name)) {
       throw conflict(`${taken.objectLabel} would have two columns named ${column.name}.`);
     }
 
     names.add(column.name);
-    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
     const one = await planColumn(workspace, source, column);
     const label = one.label ?? humanize(one.name);
 
@@ -193,7 +193,7 @@ const planColumns = async (
 
     labels.add(nameKey(label));
     planned.push(one);
-  }
+  });
 
   return planned;
 };
@@ -239,7 +239,8 @@ const addColumnsRefusal = (object: ObjectRow, source: DataSourceRow) => {
     }
 
     default: {
-      throw refusal satisfies never;
+      const exhaustive: never = refusal;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -358,10 +359,10 @@ const planCreateTable = async (
   } satisfies Plan;
 };
 
-const planChange = (workspace: WorkspaceContext, { columns, target }: ChangeSchemaInput) =>
+const planChange = async (workspace: WorkspaceContext, { columns, target }: ChangeSchemaInput) =>
   target.kind === "object"
-    ? planAddColumns(workspace, target.object, columns)
-    : planCreateTable(workspace, target, columns);
+    ? await planAddColumns(workspace, target.object, columns)
+    : await planCreateTable(workspace, target, columns);
 
 export const previewSchemaChange = async (
   workspace: WorkspaceContext,
@@ -382,8 +383,8 @@ const alreadyThere = (plan: Plan) =>
     `${plan.table.schema}.${plan.table.table} has a column or table of that name already, so nothing ran: sync ${plan.source.name} to see it.`,
   );
 
-const logSchemaChange = (workspace: WorkspaceContext, plan: Plan, objectId: string | null) =>
-  logBestEffort(
+const logSchemaChange = async (workspace: WorkspaceContext, plan: Plan, objectId: string | null) =>
+  await logBestEffort(
     workspace,
     [
       {
@@ -441,8 +442,8 @@ const nameObject = async (
   return named ?? object;
 };
 
-const finish = (workspace: WorkspaceContext, plan: Plan, object: ObjectRow) =>
-  db.transaction(async (tx) => {
+const finish = async (workspace: WorkspaceContext, plan: Plan, object: ObjectRow) =>
+  await db.transaction(async (tx) => {
     const named =
       plan.kind === "createTable" && plan.label !== null
         ? await nameObject(tx, workspace, object, plan.label)
@@ -451,18 +452,16 @@ const finish = (workspace: WorkspaceContext, plan: Plan, object: ObjectRow) =>
     const synced = await loadFieldRows(tx, workspace.workspaceId, named.id);
     const rows = new Map(synced.map((row) => [row.sourceColumn, row]));
     const projected = toCrmObject(named, plan.source);
-    const fields = [];
 
-    for (const column of plan.columns) {
+    const fields = await runInOrder(plan.columns, async (column) => {
       const row = rows.get(column.name);
 
       if (!row) {
         throw new Error(`The sync made no field of ${column.name}.`);
       }
 
-      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
-      fields.push(toField(await finishColumn(tx, workspace, row, column), projected));
-    }
+      return toField(await finishColumn(tx, workspace, row, column), projected);
+    });
 
     return { fields, object: projected };
   });

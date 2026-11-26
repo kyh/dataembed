@@ -14,46 +14,51 @@ const base = {
   tier: "default",
 } as const;
 
-const throwsCode = (code: PluginLoadErrorCode, define: () => void) =>
+const throwsCode = (code: PluginLoadErrorCode, define: () => void) => {
   assert.throws(define, { code, name: "PluginLoadError" });
+};
 
 describe("definePluginManifest", () => {
   test("a bad plugin or local id is invalid_manifest", () => {
-    throwsCode("invalid_manifest", () => definePluginManifest({ ...base, id: "Bad_Id" }));
-    throwsCode("invalid_manifest", () =>
+    throwsCode("invalid_manifest", () => {
+      definePluginManifest({ ...base, id: "Bad_Id" });
+    });
+    throwsCode("invalid_manifest", () => {
       definePluginManifest({
         ...base,
         contributes: {
           samples: [{ description: "", icon: "database", id: "Sales", tables: [], title: "Sales" }],
         },
         id: "test",
-      }),
-    );
+      });
+    });
   });
 
   test("an empty when condition is invalid_manifest", () => {
     for (const when of [{ fieldTypes: [] }, { objects: [] }]) {
-      throwsCode("invalid_manifest", () =>
+      throwsCode("invalid_manifest", () => {
         definePluginManifest({
           ...base,
           contributes: {
             panels: [{ icon: "table", id: "tab", place: "record.tabs", title: "Tab", when }],
           },
           id: "test",
-        }),
-      );
+        });
+      });
     }
   });
 
   test("a bundled plugin's id never takes a workspace plugin's ws- prefix", () => {
-    throwsCode("invalid_manifest", () => definePluginManifest({ ...base, id: "ws-pipeline" }));
+    throwsCode("invalid_manifest", () => {
+      definePluginManifest({ ...base, id: "ws-pipeline" });
+    });
   });
 
   test("a local id declared twice within a kind is duplicate_id; across kinds it isn't", () => {
     const panel = { icon: "table", id: "board", place: "home", title: "Board" } as const;
-    throwsCode("duplicate_id", () =>
-      definePluginManifest({ ...base, contributes: { panels: [panel, panel] }, id: "test" }),
-    );
+    throwsCode("duplicate_id", () => {
+      definePluginManifest({ ...base, contributes: { panels: [panel, panel] }, id: "test" });
+    });
     assert.doesNotThrow(() =>
       definePluginManifest({
         ...base,

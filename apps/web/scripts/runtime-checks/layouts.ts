@@ -82,8 +82,8 @@ const assertMyRecordPage = async (page: Page) => {
 const dragHandle = (page: Page, title: string) =>
   page.getByRole("button", { exact: true, name: `Drag ${title}` });
 
-const handleNames = (page: Page) =>
-  page
+const handleNames = async (page: Page) =>
+  await page
     .getByRole("main")
     .getByRole("button", { name: /^Drag /u })
     .evaluateAll((handles) => handles.map((handle) => handle.getAttribute("aria-label")));
@@ -159,8 +159,8 @@ export const recordPage: Check = {
   title: "Record-page customization",
 };
 
-const homeSections = (page: Page) =>
-  page
+const homeSections = async (page: Page) =>
+  await page
     .getByRole("main")
     .getByRole("region")
     .evaluateAll((regions) => regions.map((region) => region.getAttribute("aria-label")));
@@ -191,7 +191,7 @@ export const sidebarObjects = async (page: Page) => {
     .getByRole("link")
     .evaluateAll((links) =>
       links
-        .filter((link) => link.getAttribute("href")?.includes("/objects/"))
+        .filter((link) => link.getAttribute("href")?.includes("/objects/") === true)
         .map((link) => link.textContent.trim()),
     );
 };

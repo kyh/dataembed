@@ -36,7 +36,7 @@ const refSpecOf = (schema: z.core.$ZodType) => {
   return parsed.success ? parsed.data : null;
 };
 
-export const fieldRefOptions = (options: z.ZodObject) =>
+export const fieldRefOptions = (options: z.ZodObject<Record<string, z.ZodType>>) =>
   new Map(
     Object.entries(options.shape).flatMap<[string, FieldRefOption]>(([key, option]) => {
       const schema = unwrapped(option);
@@ -85,7 +85,7 @@ export const fieldRefOptionsOfJsonSchema = (schema: JsonObject) => {
   const parsed = propertiesSchema.safeParse(schema);
 
   if (!parsed.success) {
-    return new Map() satisfies ReadonlyMap<string, FieldRefOption>;
+    return new Map<string, FieldRefOption>();
   }
 
   return new Map(
@@ -204,7 +204,7 @@ export const sanitizeFieldRefs = (
 
   let dropped = false;
 
-  const entries = Object.entries(options).flatMap(([key, value]) => {
+  const entries = Object.entries(options).flatMap<[string, JsonValue]>(([key, value]) => {
     const ref = refs.get(key);
     const ids = ref ? namesIn(ref, value) : null;
 

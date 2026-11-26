@@ -43,7 +43,7 @@ const requirePlugin = (registry: PluginRegistry, pluginId: string) => {
 };
 
 const NO_JOBS: AgentApi = {
-  startJob: () => Promise.reject(forbidden("Only an action can start a job.")),
+  startJob: async () => await Promise.reject(forbidden("Only an action can start a job.")),
 };
 
 const requestContext = (
@@ -110,9 +110,10 @@ export const listPluginActions = async (
     return [];
   }
 
-  const schema = input.object
-    ? await loadObjectSchema(db, workspace.workspaceId, input.object)
-    : null;
+  const schema =
+    input.object !== undefined && input.object !== ""
+      ? await loadObjectSchema(db, workspace.workspaceId, input.object)
+      : null;
 
   const on = schema && { object: toCrmObject(schema.object, schema.dataSource) };
   const [actions = []] = await listPluginActionsByTarget(workspace, [on], options);
@@ -233,7 +234,7 @@ export const collectPluginInstructions = async (
 
         const text = written?.trim();
 
-        return text
+        return text !== undefined && text !== ""
           ? `## ${plugin.manifest.name}\n\n${truncate(text, MAX_INSTRUCTION_CHARS)}`
           : null;
       } catch (error) {

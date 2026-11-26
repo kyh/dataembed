@@ -8,7 +8,7 @@ export const isCronCall = (
   authorization: string | null,
   secret: string | undefined = env.CRON_SECRET,
 ) => {
-  if (!secret || authorization === null) {
+  if (secret === undefined || secret === "" || authorization === null) {
     return false;
   }
 

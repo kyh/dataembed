@@ -107,7 +107,11 @@ export const EditableSection = ({
   useEffect(() => {
     moveFocus.mounted(section.id, menu.current);
   }, [moveFocus, section.id]);
-  const op = (next: LayoutOp) => dispatch({ op: next, type: "op" });
+
+  const op = (next: LayoutOp) => {
+    dispatch({ op: next, type: "op" });
+  };
+
   const tabs = place === "record.tabs";
   const previous = siblings[index - 1];
   const next = siblings[index + 1];
@@ -156,13 +160,21 @@ export const EditableSection = ({
           <DropdownMenuContent align="end">
             <DropdownMenuItem
               disabled={!previous}
-              onClick={() => previous && op({ before: previous.id, id: section.id, op: "move" })}
+              onClick={() => {
+                if (previous) {
+                  op({ before: previous.id, id: section.id, op: "move" });
+                }
+              }}
             >
               {tabs ? "Move left" : "Move up"}
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={!next}
-              onClick={() => next && op({ after: next.id, id: section.id, op: "move" })}
+              onClick={() => {
+                if (next) {
+                  op({ after: next.id, id: section.id, op: "move" });
+                }
+              }}
             >
               {tabs ? "Move right" : "Move down"}
             </DropdownMenuItem>
@@ -178,25 +190,41 @@ export const EditableSection = ({
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => op({ id: section.id, op: hidden ? "show" : "hide" })}>
+            <DropdownMenuItem
+              onClick={() => {
+                op({ id: section.id, op: hidden ? "show" : "hide" });
+              }}
+            >
               {hidden ? "Show" : "Hide"}
             </DropdownMenuItem>
             {configurable ? (
               <DropdownMenuItem onClick={onConfigure}>Configure…</DropdownMenuItem>
             ) : null}
             {mine ? (
-              <DropdownMenuItem onClick={() => op({ id: section.id, op: "reset" })}>
+              <DropdownMenuItem
+                onClick={() => {
+                  op({ id: section.id, op: "reset" });
+                }}
+              >
                 Reset this section
               </DropdownMenuItem>
             ) : null}
             {shareMine || resetEveryones ? <DropdownMenuSeparator /> : null}
             {shareMine ? (
-              <DropdownMenuItem onClick={() => shareMine(section.id)}>
+              <DropdownMenuItem
+                onClick={() => {
+                  shareMine(section.id);
+                }}
+              >
                 Save for everyone
               </DropdownMenuItem>
             ) : null}
             {resetEveryones ? (
-              <DropdownMenuItem onClick={() => resetEveryones(section.id)}>
+              <DropdownMenuItem
+                onClick={() => {
+                  resetEveryones(section.id);
+                }}
+              >
                 Reset for everyone
               </DropdownMenuItem>
             ) : null}

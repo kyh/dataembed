@@ -19,24 +19,21 @@ const LOCK_FAILURES: ReadonlySet<string> = new Set(["40P01", "55P03"]);
  * too, so it waits at most `DDL_LOCK_WAIT` and tries again once the writes ahead are done.
  */
 export const alterSharedTable = async (statements: string) => {
-  for (;;) {
-    try {
-      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
-      await db.$client.begin(async (tx) => {
-        await tx.unsafe(`SET LOCAL lock_timeout = '${DDL_LOCK_WAIT}'`);
-        await tx.unsafe(statements);
-      });
+  try {
+    await db.$client.begin(async (tx) => {
+      await tx.unsafe(`SET LOCAL lock_timeout = '${DDL_LOCK_WAIT}'`);
+      await tx.unsafe(statements);
+    });
 
-      return;
-    } catch (error) {
-      if (!(error instanceof postgres.PostgresError && LOCK_FAILURES.has(error.code))) {
-        throw error;
-      }
+    return;
+  } catch (error) {
+    if (!(error instanceof postgres.PostgresError && LOCK_FAILURES.has(error.code))) {
+      throw error;
     }
-
-    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
-    await sleep(20);
   }
+
+  await sleep(20);
+  await alterSharedTable(statements);
 };
 
 type TriggerTiming = "AFTER" | "BEFORE";
@@ -67,7 +64,7 @@ export const withTrigger = async <T>(
     await alterSharedTable(
       `CREATE FUNCTION public.${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${body} RETURN NEW; END $$;
        CREATE TRIGGER ${name} ${timing} ${on} ON ${target} FOR EACH ROW
-       ${when ? `WHEN (${when})` : ""} EXECUTE FUNCTION public.${name}()`,
+       ${when !== undefined && when !== "" ? `WHEN (${when})` : ""} EXECUTE FUNCTION public.${name}()`,
     );
 
     return await work();
@@ -78,20 +75,20 @@ export const withTrigger = async <T>(
   }
 };
 
-export const withAppTrigger = <T>(
+export const withAppTrigger = async <T>(
   table: PgTable & { workspaceId: AnyPgColumn },
   workspaceId: string,
   body: string,
   work: () => Promise<T>,
   { on, timing, when }: { on?: TriggerEvent; timing?: TriggerTiming; when?: string } = {},
 ) =>
-  withTrigger(
+  await withTrigger(
     table,
     {
       body,
       on,
       timing,
-      when: `${newValueOf(table.workspaceId)} = '${workspaceId}'${when ? ` AND (${when})` : ""}`,
+      when: `${newValueOf(table.workspaceId)} = '${workspaceId}'${when !== undefined && when !== "" ? ` AND (${when})` : ""}`,
     },
     work,
   );

@@ -54,7 +54,7 @@ describe("the new view dialog", () => {
   test("a change can't be dismissed while it saves, then shows the view and offers Undo", async (t) => {
     const flushed = Promise.withResolvers<ViewSaveOutcome>();
     const saved = Promise.withResolvers<Response>();
-    t.mock.method(globalThis, "fetch", () => saved.promise);
+    t.mock.method(globalThis, "fetch", async () => await saved.promise);
     const closes: string[] = [];
     const shown: string[] = [];
     const undoable: string[] = [];
@@ -69,11 +69,17 @@ describe("the new view dialog", () => {
         <WorkspaceSlug value={WORKSPACE}>
           <NewViewDialog
             fields={[]}
-            flush={() => flushed.promise}
+            flush={async () => await flushed.promise}
             object={DEALS}
-            onChanged={({ activityIds }) => undoable.push(...activityIds)}
-            onClose={() => closes.push("closed")}
-            onDone={(viewId) => shown.push(viewId)}
+            onChanged={({ activityIds }) => {
+              undoable.push(...activityIds);
+            }}
+            onClose={() => {
+              closes.push("closed");
+            }}
+            onDone={(viewId) => {
+              shown.push(viewId);
+            }}
             target={{ kind: "change", view: PIPELINE, viewType: boardType() }}
           />
         </WorkspaceSlug>
@@ -88,26 +94,30 @@ describe("the new view dialog", () => {
 
     const heading = document.body.querySelector('[role="dialog"] input');
     assert.ok(heading instanceof HTMLInputElement);
-    await settled(() => typeInto(heading, "Stage"));
+    await settled(() => {
+      typeInto(heading, "Stage");
+    });
     await click(buttonNamed("Change"));
 
     await pressEscape();
     assert.deepEqual(closes, [], "Escape doesn't dismiss it while the view's edits flush");
     assert.equal(buttonNamed("Cancel")?.disabled, true);
 
-    await settled(() => flushed.resolve("saved"));
+    await settled(() => {
+      flushed.resolve("saved");
+    });
     await pressEscape();
     await click(buttonNamed("Cancel"));
     assert.deepEqual(closes, [], "nor while the change is out");
     assert.equal(dialogTitle(), "Change to board");
 
-    await settled(() =>
+    await settled(() => {
       saved.resolve(
         Response.json({
           json: { activityIds: ["e1"], view: { ...PIPELINE, type: "kanban/board" } },
         }),
-      ),
-    );
+      );
+    });
     await settledUntil(() => shown.length > 0);
     assert.deepEqual(shown, ["v1"]);
     assert.deepEqual(undoable, ["e1"], "the change is offered to undo");

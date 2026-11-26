@@ -49,18 +49,27 @@ export const createSourceHandle = (connection: SourceConnection) => {
   );
 
   return {
-    applySchema: (statements) => runSchemaStatements(operations, statements),
+    applySchema: async (statements) => {
+      await runSchemaStatements(operations, statements);
+    },
     kind: "direct",
-    read: (work) => operations.read(work),
+    read: async (work) => await operations.read(work),
     reader: createPostgresReader(operations),
-    session: (work) => withSideConnection(connection, work),
-    sql: (text, sqlOptions) =>
-      withSideConnection(connection, (side) => runReadOnlySql(sideConsole(side), text, sqlOptions)),
-    sqlPlan: (text, planOptions) =>
-      withSideConnection(connection, (side) => explainSql(sideConsole(side), text, planOptions)),
-    sqlScript: (script, scriptOptions) =>
-      withSideConnection(connection, (side) =>
-        runSqlScript(sideConsole(side), script, scriptOptions),
+    session: async (work) => await withSideConnection(connection, work),
+    sql: async (text, sqlOptions) =>
+      await withSideConnection(
+        connection,
+        async (side) => await runReadOnlySql(sideConsole(side), text, sqlOptions),
+      ),
+    sqlPlan: async (text, planOptions) =>
+      await withSideConnection(
+        connection,
+        async (side) => await explainSql(sideConsole(side), text, planOptions),
+      ),
+    sqlScript: async (script, scriptOptions) =>
+      await withSideConnection(
+        connection,
+        async (side) => await runSqlScript(sideConsole(side), script, scriptOptions),
       ),
     writer: createPostgresWriter(operations),
   } satisfies SourceHandle;

@@ -31,8 +31,9 @@ const as = (userId: string, name?: string) =>
 const sameAgent = (one: AllowanceAgent, other: AllowanceAgent) =>
   JSON.stringify(one) === JSON.stringify(other);
 
-const refusedBy = (write: () => Promise<void>, constraint: string) =>
-  assert.rejects(write, violatesCheck(constraint), constraint);
+const refusedBy = async (write: () => Promise<void>, constraint: string) => {
+  await assert.rejects(write, violatesCheck(constraint), constraint);
+};
 
 describe("allowances", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
@@ -49,8 +50,8 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
     return { agent, principal };
   };
 
-  const rename = (principal: RequestPrincipal, name: string) =>
-    routerClientFor(principal).workspaces.setName({ name, workspace: fixture.slug });
+  const rename = async (principal: RequestPrincipal, name: string) =>
+    await routerClientFor(principal).workspaces.setName({ name, workspace: fixture.slug });
 
   const alwaysAllowed = async (pending: Promise<object>) => {
     const held = await heldAs(pending);
@@ -146,8 +147,8 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
   test("an allowed call that fails tells its agent why, and its approval says so", async () => {
     const key = await keyWith("Confused revoker");
 
-    const revoking = (ref: string) =>
-      routerClientFor(key.principal).apiKeys.revoke({ key: ref, workspace: fixture.slug });
+    const revoking = async (ref: string) =>
+      await routerClientFor(key.principal).apiKeys.revoke({ key: ref, workspace: fixture.slug });
 
     await alwaysAllowed(revoking("No such key"));
     const message = 'No API key named "Still no such key" in this workspace.';

@@ -10,13 +10,13 @@ export const bridgeRouter = {
 
     return await createBridge(context.workspace, input);
   }),
-  list: bridges.list.handler(({ context }) => listBridges(context.workspace)),
+  list: bridges.list.handler(async ({ context }) => await listBridges(context.workspace)),
   pair: bridges.pair.handler(async ({ context, input }) => {
     await takeRateLimit(RATE_LIMITS.bridgePairing, context.workspace.userId);
 
     return await pairBridge(context.workspace, input);
   }),
-  revoke: bridges.revoke.handler(({ context, input }) =>
-    revokeBridge(context.workspace, input.bridge),
+  revoke: bridges.revoke.handler(
+    async ({ context, input }) => await revokeBridge(context.workspace, input.bridge),
   ),
 };

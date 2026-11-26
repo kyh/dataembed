@@ -1,5 +1,6 @@
 import { ACCESS_MODE_LABELS, canChangeSchema } from "@repo/contract/data-source/data-source-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { SchemaAlterInput, SchemaAlterOp } from "@repo/contract/schema/schema-alter-schema";
 import { expressionProblem } from "@repo/contract/schema/schema-alter-schema";
 import { MAX_SQL_NAME_LENGTH } from "@repo/contract/schema/schema-change-schema";
@@ -526,10 +527,9 @@ const planAlter = async (workspace: WorkspaceContext, input: SchemaAlterInput) =
 
   const alters: DdlAlter[] = [];
 
-  for (const op of input.ops) {
-    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
+  await runInOrder(input.ops, async (op) => {
     alters.push(await resolveOp(state, source, op));
-  }
+  });
 
   return {
     object,
@@ -548,10 +548,9 @@ export const previewSchemaAlter = async (workspace: WorkspaceContext, input: Sch
   return { refusal: plan.refusal, statements: plan.statements.map((query) => query.text) };
 };
 
-const carryRenames = (workspace: WorkspaceContext, plan: AlterPlan) =>
-  db.transaction(async (tx) => {
-    for (const [from, to] of plan.renames.columns) {
-      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
+const carryRenames = async (workspace: WorkspaceContext, plan: AlterPlan) => {
+  await db.transaction(async (tx) => {
+    await runInOrder(plan.renames.columns, async ([from, to]) => {
       await tx
         .update(fields)
         .set({ sourceColumn: to })
@@ -562,7 +561,7 @@ const carryRenames = (workspace: WorkspaceContext, plan: AlterPlan) =>
             eq(fields.sourceColumn, from),
           ),
         );
-    }
+    });
 
     if (plan.renames.table !== null) {
       await tx
@@ -571,9 +570,10 @@ const carryRenames = (workspace: WorkspaceContext, plan: AlterPlan) =>
         .where(and(eq(objects.workspaceId, workspace.workspaceId), eq(objects.id, plan.object.id)));
     }
   });
+};
 
-const logAlter = (workspace: WorkspaceContext, plan: AlterPlan) =>
-  logBestEffort(
+const logAlter = async (workspace: WorkspaceContext, plan: AlterPlan) =>
+  await logBestEffort(
     workspace,
     [
       {

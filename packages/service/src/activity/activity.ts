@@ -15,6 +15,7 @@ import {
   manifestSummaryOf,
   WORKSPACE_PLUGIN_LAYER_PATH,
 } from "@repo/contract/plugin/workspace-plugin-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { sameJson } from "@repo/contract/value/value-text";
 import { and, desc, eq, inArray, lt, lte, not, notExists, or, sql } from "@repo/db";
 import type { SQL } from "@repo/db";
@@ -227,8 +228,8 @@ const pluginDeletedSince = async (
   return new Set(rows.map((row) => row.id)) satisfies ReadonlySet<string>;
 };
 
-const pluginDeletedAmong = (workspaceId: string, rows: readonly ParsedRow[]) =>
-  pluginDeletedSince(
+const pluginDeletedAmong = async (workspaceId: string, rows: readonly ParsedRow[]) =>
+  await pluginDeletedSince(
     db,
     workspaceId,
     rows.flatMap(({ body, row }) => (changesPlugin(body) ? [row.id] : [])),
@@ -337,7 +338,8 @@ const byKind = (body: ActivityBody) => {
     }
 
     default: {
-      throw body satisfies never;
+      const exhaustive: never = body;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -616,7 +618,8 @@ const planOf = (entries: readonly UndoableEntry[]) => {
       }
 
       default: {
-        throw body satisfies never;
+        const exhaustive: never = body;
+        throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
       }
     }
   }
@@ -686,12 +689,12 @@ const undoConfig = async (
       }
 
       return body.kind === "view_updated"
-        ? undoViewUpdate(tx, workspace, row.id, row.objectId, body)
-        : undoViewDelete(tx, workspace, row.id, row.objectId, body);
+        ? await undoViewUpdate(tx, workspace, row.id, row.objectId, body)
+        : await undoViewDelete(tx, workspace, row.id, row.objectId, body);
     }
 
     case "field_updated": {
-      return undoFieldChange(tx, workspace, row.id, body);
+      return await undoFieldChange(tx, workspace, row.id, body);
     }
 
     case "object_updated": {
@@ -699,7 +702,7 @@ const undoConfig = async (
         throw notFound("That object is gone.");
       }
 
-      return undoObjectChange(tx, workspace, row.id, row.objectId, body);
+      return await undoObjectChange(tx, workspace, row.id, row.objectId, body);
     }
 
     case "view_unpublished": {
@@ -707,11 +710,12 @@ const undoConfig = async (
         throw notFound("That link's object is gone.");
       }
 
-      return undoViewUnpublish(tx, workspace, row.id, row.objectId, body);
+      return await undoViewUnpublish(tx, workspace, row.id, row.objectId, body);
     }
 
     default: {
-      throw body satisfies never;
+      const exhaustive: never = body;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -726,10 +730,9 @@ const undoConfigChanges = async (workspace: WorkspaceContext, entries: readonly 
     return await db.transaction(async (tx) => {
       const ids: string[] = [];
 
-      for (const entry of newestFirst) {
-        // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
+      await runInOrder(newestFirst, async (entry) => {
         ids.push(...(await undoConfig(tx, workspace, entry, newestFirst.length > 1)));
-      }
+      });
 
       return ids;
     });
@@ -817,28 +820,28 @@ end) || '{"cleared": true}'::jsonb`;
 export const clearOldActivityValues = async (budgetMs = PRUNE_BUDGET_MS) => {
   const cutoff = new Date(Date.now() - ACTIVITY_VALUES_KEPT_DAYS * 24 * 60 * 60 * 1000);
   const deadline = Date.now() + budgetMs;
-  let cleared = 0;
 
-  while (Date.now() < deadline) {
+  const clearFrom: (cleared: number) => Promise<number> = async (cleared) => {
+    if (Date.now() >= deadline) {
+      return cleared;
+    }
+
     const due = db
       .select({ id: activity.id })
       .from(activity)
       .where(and(unclearedActivity(activity), lt(activity.createdAt, cutoff)))
       .limit(PRUNE_BATCH);
 
-    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
     const rows = await db
       .update(activity)
       .set({ payload: clearedPayload })
       .where(inArray(activity.id, due))
       .returning({ id: activity.id });
 
-    cleared += rows.length;
+    const total = cleared + rows.length;
 
-    if (rows.length < PRUNE_BATCH) {
-      break;
-    }
-  }
+    return rows.length < PRUNE_BATCH ? total : await clearFrom(total);
+  };
 
-  return cleared;
+  return await clearFrom(0);
 };

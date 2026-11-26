@@ -18,7 +18,12 @@ export const RecordSheet = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
 
   return (
-    <Sheet open onOpenChange={() => router.back()}>
+    <Sheet
+      open
+      onOpenChange={() => {
+        router.back();
+      }}
+    >
       <SheetContent side="right" className={SHEET_CLASS}>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
       </SheetContent>

@@ -38,13 +38,14 @@ const useDeleteSavedQuery = () => {
 
     if (query.source === "me") {
       mine.mutate(input, {
-        onSuccess: ({ activityIds }) =>
+        onSuccess: ({ activityIds }) => {
           offerUndo(
             query.overridesEveryone
               ? `“${query.name}” is everyone's again`
               : `Deleted “${query.name}”`,
             activityIds,
-          ),
+          );
+        },
       });
 
       return;
@@ -52,8 +53,9 @@ const useDeleteSavedQuery = () => {
 
     if (mayDeleteEveryone) {
       everyone.mutate(input, {
-        onSuccess: ({ activityIds }) =>
-          offerUndo(`Deleted “${query.name}” for everyone`, activityIds),
+        onSuccess: ({ activityIds }) => {
+          offerUndo(`Deleted “${query.name}” for everyone`, activityIds);
+        },
       });
     }
   };
@@ -133,7 +135,13 @@ export const SavedQueriesMenu = ({ onOpen }: { onOpen: (query: SavedQuery) => vo
               setOpen(false);
               onOpen(query);
             }}
-            onDelete={query.source === "me" || mayDeleteEveryone ? () => remove(query) : null}
+            onDelete={
+              query.source === "me" || mayDeleteEveryone
+                ? () => {
+                    remove(query);
+                  }
+                : null
+            }
           />
         ))}
       </ul>

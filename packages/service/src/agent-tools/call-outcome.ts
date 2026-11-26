@@ -1,9 +1,11 @@
-import { ORPCError, ValidationError } from "@orpc/server";
+import type { ORPCError } from "@orpc/server";
+import { ValidationError } from "@orpc/server";
 import { toolNameOf } from "@repo/contract/agent-catalog";
 import type { PendingApprovalData } from "@repo/contract/approval/approval-schema";
 import { PENDING_APPROVAL, pendingApprovalData } from "@repo/contract/approval/approval-schema";
 import { z } from "zod";
 
+import { isORPCError } from "../error-status";
 import { databaseUnavailable } from "../errors";
 import { isDatabaseUnavailable } from "../postgres/driver-error";
 
@@ -66,7 +68,7 @@ export const outcomeOfError: (
   toolName: string,
   cause: unknown,
 ) => Exclude<AgentCallOutcome, { kind: "ran" }> = (toolName: string, cause: unknown) => {
-  if (cause instanceof ORPCError && !isOutputSlip(cause)) {
+  if (isORPCError(cause) && !isOutputSlip(cause)) {
     const pending = pendingApprovalData.safeParse(cause.data);
 
     if (cause.code === PENDING_APPROVAL && pending.success) {

@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 
 import type { Approval } from "@repo/contract/approval/approval-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { buttonNamed, click, dialogTitle, mount } from "@repo/ui/test/client-render";
 
 import type { Responding } from "./approval-card";
@@ -40,13 +41,21 @@ const show = async (t: TestContext, approval: Approval, responding: Responding =
     <ApprovalCard
       approval={approval}
       responding={responding}
-      onAllowOnce={() => pressed.push("allowOnce")}
-      onAlwaysAllow={() => pressed.push("alwaysAllow")}
-      onDeny={() => pressed.push("deny")}
+      onAllowOnce={() => {
+        pressed.push("allowOnce");
+      }}
+      onAlwaysAllow={() => {
+        pressed.push("alwaysAllow");
+      }}
+      onDeny={() => {
+        pressed.push("deny");
+      }}
     />,
   );
 
-  t.after(() => page.unmount());
+  t.after(async () => {
+    await page.unmount();
+  });
 
   return { container: page.container, pressed };
 };
@@ -56,10 +65,9 @@ describe("an approval's card in Settings", () => {
     const { container, pressed } = await show(t, PENDING);
     assert.match(container.textContent ?? "", /Runs at once as Zapier, and can't be undone\./u);
 
-    for (const name of ["Deny", ALWAYS, "Allow once"]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(["Deny", ALWAYS, "Allow once"], async (name) => {
       await click(buttonNamed(name, container));
-    }
+    });
 
     assert.deepEqual(pressed, ["deny", "alwaysAllow", "allowOnce"]);
     assert.equal(dialogTitle(), null, "nothing asks to confirm");

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { describe, test } from "node:test";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { signJWT } from "better-auth/crypto";
 import { z } from "zod";
 
@@ -36,15 +37,14 @@ const partsOf = (token: string) => {
   return { header, payload, signature };
 };
 
-const signedAsOurs = (payload: Record<string, number | string>) =>
-  signJWT(payload, deriveSecret("eve-token").toString("base64url"), EVE_TOKEN_TTL_SECONDS);
+const signedAsOurs = async (payload: Record<string, number | string>) =>
+  await signJWT(payload, deriveSecret("eve-token").toString("base64url"), EVE_TOKEN_TTL_SECONDS);
 
 describe("eve tokens", () => {
   test("a token names its person, workspace, sessions and session number until it expires", async (context) => {
-    for (const subject of [creating, acting]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder([creating, acting], async (subject) => {
       assert.deepEqual(await verifyEveToken(await mintEveToken(subject)), { ok: true, subject });
-    }
+    });
 
     context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
     const token = await mintEveToken(acting);
@@ -70,18 +70,20 @@ describe("eve tokens", () => {
 
     const unsigned = segment({ ...decoded(header), alg: "none" });
 
-    for (const forged of [
-      `${header}.${otherSession}.${signature}`,
-      `${header}.${payload}.${signature.slice(0, -2)}`,
-      `${header}.${payload}.${foreign}`,
-      `${unsigned}.${payload}.`,
-      `${token}.extra`,
-      "",
-      "not-a-token",
-    ]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      assert.deepEqual(await verifyEveToken(forged), invalid, forged);
-    }
+    await runInOrder(
+      [
+        `${header}.${otherSession}.${signature}`,
+        `${header}.${payload}.${signature.slice(0, -2)}`,
+        `${header}.${payload}.${foreign}`,
+        `${unsigned}.${payload}.`,
+        `${token}.extra`,
+        "",
+        "not-a-token",
+      ],
+      async (forged) => {
+        assert.deepEqual(await verifyEveToken(forged), invalid, forged);
+      },
+    );
   });
 
   test("a token of ours missing a claim, or with one misshapen, is invalid", async () => {
@@ -96,14 +98,16 @@ describe("eve tokens", () => {
     const minted = await verifyEveToken(await signedAsOurs(claims));
     assert.equal(minted.ok, true, "the claims as minted");
 
-    for (const token of [
-      await signedAsOurs(noWorkspace),
-      await signedAsOurs({ ...claims, agentSessionId: "not-a-uuid" }),
-      await signedAsOurs({ ...claims, eveSessionNumber: 0 }),
-      await signedAsOurs({ email: "someone@example.com", name: "Someone", sub: "user-1" }),
-    ]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      assert.deepEqual(await verifyEveToken(token), invalid, token);
-    }
+    await runInOrder(
+      [
+        await signedAsOurs(noWorkspace),
+        await signedAsOurs({ ...claims, agentSessionId: "not-a-uuid" }),
+        await signedAsOurs({ ...claims, eveSessionNumber: 0 }),
+        await signedAsOurs({ email: "someone@example.com", name: "Someone", sub: "user-1" }),
+      ],
+      async (token) => {
+        assert.deepEqual(await verifyEveToken(token), invalid, token);
+      },
+    );
   });
 });

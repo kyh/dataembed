@@ -30,7 +30,12 @@ const routeOf = (method: string, pathname: string) => {
   const groups = SESSION_ROUTE.exec(pathname)?.groups;
   const action = SESSION_ACTIONS.get(groups?.action ?? "");
 
-  if (!groups?.sessionId || action?.method !== method) {
+  if (
+    groups === undefined ||
+    groups.sessionId === undefined ||
+    groups.sessionId === "" ||
+    action?.method !== method
+  ) {
     return { kind: "refused" } satisfies EveRoute;
   }
 
@@ -113,7 +118,8 @@ const routeRefusal = (
     }
 
     default: {
-      throw route satisfies never;
+      const exhaustive: never = route;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

@@ -7,8 +7,8 @@ register();
 
 const route = await import("./route");
 
-const markdownOf = (slug: string[]) =>
-  route.GET(new Request("http://localhost:3000/"), { params: Promise.resolve({ slug }) });
+const markdownOf = async (slug: string[]) =>
+  await route.GET(new Request("http://localhost:3000/"), { params: Promise.resolve({ slug }) });
 
 describe("Markdown route", () => {
   for (const [name, slug, status] of [

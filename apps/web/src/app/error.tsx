@@ -33,7 +33,9 @@ const ErrorPage = ({ error, retry }: ErrorPageProps) => {
           <div className="mt-6 grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => retry()}
+              onClick={() => {
+                retry();
+              }}
               className={siteButtonVariants({ size: "xs" })}
             >
               Try again

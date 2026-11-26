@@ -26,10 +26,8 @@ interface ReadOptions {
 
 const readRows = async ({ fields, onPage, query, signal, workspace }: ReadOptions) => {
   const rows: JsonValue[][] = [];
-  let cursor: string | undefined;
 
-  do {
-    // oxlint-disable-next-line no-await-in-loop -- each page needs the previous page's cursor
+  const readFrom: (cursor: string | undefined) => Promise<string | undefined> = async (cursor) => {
     const page = await orpc.records.list.call(
       {
         fields: fields.map((field) => field.id),
@@ -49,11 +47,15 @@ const readRows = async ({ fields, onPage, query, signal, workspace }: ReadOption
       rows.push(fields.map((field) => row.values[field.id] ?? null));
     }
 
-    cursor = page.nextCursor ?? undefined;
+    const next = page.nextCursor ?? undefined;
     onPage(rows.length);
-  } while (cursor !== undefined && rows.length < MAX_EXPORT_ROWS);
 
-  return { more: cursor !== undefined, rows };
+    return next !== undefined && rows.length < MAX_EXPORT_ROWS ? await readFrom(next) : next;
+  };
+
+  const last = await readFrom(undefined);
+
+  return { more: last !== undefined, rows };
 };
 
 /** Leaving the page or `cancel` stops it. `progress` is the rows read so far, while one runs. */

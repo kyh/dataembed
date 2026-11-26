@@ -95,7 +95,8 @@ const lossOf = (question: Extract<MissingHint, { type: "confirm_data_loss" }>) =
     }
 
     default: {
-      throw question satisfies never;
+      const exhaustive: never = question;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -123,7 +124,8 @@ const answerOf = (question: MissingHint, mode: PushMode) => {
     }
 
     default: {
-      throw question satisfies never;
+      const exhaustive: never = question;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -188,7 +190,8 @@ export const planOf = (result: PushResult, mode: PushMode) => {
     }
 
     default: {
-      throw result satisfies never;
+      const exhaustive: never = result;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

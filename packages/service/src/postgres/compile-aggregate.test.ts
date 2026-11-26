@@ -42,8 +42,9 @@ const query = (overrides: Partial<AggregateQuery> = {}) =>
 
 const VALIDATION_ERROR = { code: "validation", name: "DataSourceError" };
 
-const refused = (overrides: Partial<AggregateQuery>) =>
+const refused = (overrides: Partial<AggregateQuery>) => {
   assert.throws(() => compileAggregate(query(overrides)), VALIDATION_ERROR);
+};
 
 describe("compileAggregate", () => {
   test("a type without an ordering of its own groups and sorts by its text", () => {

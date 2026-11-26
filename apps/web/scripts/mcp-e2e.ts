@@ -23,7 +23,9 @@ const origin = process.env.MCP_E2E_ORIGIN ?? "http://localhost:3000";
 const run = Date.now().toString(36);
 const emailOf = (who: string) => `e2e-${run}-${who}@dataembed.local`;
 
-const step = (title: string) => console.log(`\n▸ ${title}`);
+const step = (title: string) => {
+  console.log(`\n▸ ${title}`);
+};
 
 const makeKey = async (
   creator: Person,
@@ -65,10 +67,11 @@ try {
   await giveSample(owner, workspace.slug);
   await join(owner, admin, workspace.slug, "admin");
 
-  for (const person of [member, spare]) {
-    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
-    await join(owner, person, workspace.slug);
-  }
+  await Promise.all(
+    [member, spare].map(async (person) => {
+      await join(owner, person, workspace.slug);
+    }),
+  );
 
   const { workspace: second } = await api(owner).workspaces.create({
     name: `E2E ${run} (second)`,
@@ -142,7 +145,11 @@ try {
   assert.deepEqual(uncalled, [], "tools no e2e agent called");
   console.log(`\n✓ MCP e2e passed: all ${AGENT_TOOLS.length} tools called.`);
 } finally {
-  await Promise.allSettled(keys.map((key) => key.agent.close()));
+  await Promise.allSettled(
+    keys.map(async (key) => {
+      await key.agent.close();
+    }),
+  );
   await browser.close();
   await dropScratchDatabase();
 }

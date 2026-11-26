@@ -119,10 +119,18 @@ const ExplainMenu = ({
       <ChevronDownIcon />
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end">
-      <DropdownMenuItem onClick={() => explain(false)}>
+      <DropdownMenuItem
+        onClick={() => {
+          explain(false);
+        }}
+      >
         Explain: the plan, estimated
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => explain(true)}>
+      <DropdownMenuItem
+        onClick={() => {
+          explain(true);
+        }}
+      >
         Explain analyze: run it and time each step (a write rolls back)
       </DropdownMenuItem>
     </DropdownMenuContent>

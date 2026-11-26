@@ -225,7 +225,11 @@ type Logged<T> = T extends { cleared: true } ? never : Omit<T, "cleared">;
 
 export type LoggedActivityBody = Logged<ActivityBody>;
 
-type WithoutKind<T> = T extends unknown ? Omit<T, "kind"> : never;
+type WithoutKind<T> = T extends unknown
+  ? keyof Omit<T, "kind"> extends never
+    ? Record<string, never>
+    : Omit<T, "kind">
+  : never;
 
 /** As stored: every kind's kept and cleared forms. */
 export type ActivityPayload = WithoutKind<ActivityBody>;

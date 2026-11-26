@@ -83,7 +83,7 @@ const LinkRow = ({ link, onRevoke }: { link: ViewLink; onRevoke: () => void }) =
       <td className="py-3 pr-3 align-top">
         <div className="flex flex-col">
           <TimeAgo value={link.createdAt} className="whitespace-nowrap" />
-          {link.createdByName ? (
+          {link.createdByName !== null && link.createdByName !== "" ? (
             <span className="text-xs text-muted-foreground">by {link.createdByName}</span>
           ) : null}
         </div>
@@ -158,7 +158,13 @@ export const ViewLinkList = ({ view }: { view?: string }) => {
   ) : (
     <SettingsTable columns={LINK_COLUMNS}>
       {links.map((link) => (
-        <LinkRow key={link.id} link={link} onRevoke={() => confirmRevoke(link)} />
+        <LinkRow
+          key={link.id}
+          link={link}
+          onRevoke={() => {
+            confirmRevoke(link);
+          }}
+        />
       ))}
     </SettingsTable>
   );

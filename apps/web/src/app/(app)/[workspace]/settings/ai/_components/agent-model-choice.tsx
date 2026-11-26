@@ -114,7 +114,9 @@ const ModelPicker = ({
                 <CommandItem
                   value="default"
                   keywords={[defaultModel.name, defaultModel.id]}
-                  onSelect={() => choose(null)}
+                  onSelect={() => {
+                    choose(null);
+                  }}
                 >
                   <ModelOption chosen={choice === null} model={defaultModel} />
                 </CommandItem>
@@ -126,7 +128,9 @@ const ModelPicker = ({
                   key={model.id}
                   value={model.id}
                   keywords={[model.name]}
-                  onSelect={() => choose(model.id)}
+                  onSelect={() => {
+                    choose(model.id);
+                  }}
                 >
                   <ModelOption chosen={choice === model.id} model={model} />
                 </CommandItem>

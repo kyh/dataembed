@@ -41,8 +41,8 @@ describe("sql.assist", { skip: dbSuiteSkip }, () => {
 
   const workspace = () => fixture.owner.workspace;
 
-  const ask = (instruction = "only the first ten") =>
-    assistSql(models.runtime, workspace(), {
+  const ask = async (instruction = "only the first ten") =>
+    await assistSql(models.runtime, workspace(), {
       dataSource: fixture.dataSourceId,
       task: { instruction, kind: "edit", sql: `SELECT * FROM ${fixture.S}.deals` },
     });

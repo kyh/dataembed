@@ -16,7 +16,8 @@ import { runImport } from "./import-run";
 export const importMutationOptions = ({ call, onProgress }: Omit<ImportIo, "signal">) =>
   mutationOptions<SettledImportRun, Error, { request: ImportRequest; signal: AbortSignal }>({
     meta: { errorToast: false },
-    mutationFn: ({ request, signal }) => runImport(request, { call, onProgress, signal }),
+    mutationFn: async ({ request, signal }) =>
+      await runImport(request, { call, onProgress, signal }),
     mutationKey: orpc.records.import.mutationKey(),
   });
 
@@ -34,7 +35,7 @@ export const useImportRun = () => {
 
   const write = useMutation(
     importMutationOptions({
-      call: (input) => orpc.records.import.call({ ...input, workspace }),
+      call: async (input) => await orpc.records.import.call({ ...input, workspace }),
       onProgress: setRun,
     }),
   );
@@ -55,7 +56,7 @@ export const useImportRun = () => {
     const settled = await (
       request.mode === "check"
         ? runImport(request, {
-            call: (input) => check.mutateAsync({ ...input, workspace }),
+            call: async (input) => await check.mutateAsync({ ...input, workspace }),
             onProgress: setRun,
             signal: controller.signal,
           })

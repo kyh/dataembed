@@ -55,7 +55,12 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
     });
 
     const row = await agentSessionRow(job.id);
-    assert.ok(row?.eveSessionId);
+    assert.ok(
+      row !== null &&
+        row.eveSessionId !== undefined &&
+        row.eveSessionId !== null &&
+        row.eveSessionId !== "",
+    );
 
     return { eveSessionId: row.eveSessionId, id: job.id, userId, workspaceId };
   };
@@ -125,10 +130,10 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
       ...runtime,
       platform: {
         ...fake,
-        end: (caller, eveSessionId) => {
+        end: async (caller, eveSessionId) => {
           endedAs.set(eveSessionId, caller.userId);
 
-          return fake.end(caller, eveSessionId);
+          return await fake.end(caller, eveSessionId);
         },
       },
     };
@@ -161,7 +166,7 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
         ...runtime,
         platform: {
           ...fake,
-          end: () => Promise.reject(new AgentPlatformError("unavailable", "timed out")),
+          end: async () => await Promise.reject(new AgentPlatformError("unavailable", "timed out")),
         },
       };
 

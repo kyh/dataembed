@@ -62,12 +62,12 @@ const measureOf = (opened: OpenedObject, measure: AggregateMeasure) => {
   return { column, fn: measure.fn };
 };
 
-const groupLabelsOf = (
+const groupLabelsOf = async (
   opened: OpenedObject,
   groupings: readonly FieldRow[],
   groups: AggregateResult["groups"],
 ) =>
-  referenceLabelsOf(
+  await referenceLabelsOf(
     opened,
     groups.map(
       (group) =>
@@ -87,9 +87,10 @@ export const aggregateRecords = async (
 ) => {
   const opened = await openObject(workspace, input.object);
 
-  const view = input.viewId
-    ? await viewConfigFor(workspace, input.viewId, opened.object.id, opened.fields)
-    : null;
+  const view =
+    input.viewId !== undefined && input.viewId !== ""
+      ? await viewConfigFor(workspace, input.viewId, opened.object.id, opened.fields)
+      : null;
 
   const groupings = input.groupBy.map((grouping) => {
     const target = requireField(opened, grouping.field);
@@ -110,8 +111,9 @@ export const aggregateRecords = async (
     sort: input.sort,
   };
 
-  const { rows, truncated } = await withRecordErrors(opened, () =>
-    opened.handle.reader.aggregate(query),
+  const { rows, truncated } = await withRecordErrors(
+    opened,
+    async () => await opened.handle.reader.aggregate(query),
   );
 
   return {

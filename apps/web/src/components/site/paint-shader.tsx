@@ -102,7 +102,7 @@ const linkProgram = (gl: WebGLRenderingContext) => {
   const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
   const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
 
-  if (!program || !vertex || !fragment) {
+  if (!vertex || !fragment) {
     return null;
   }
 
@@ -291,7 +291,7 @@ export const PaintShader = ({ seed, className }: { seed: number; className?: str
   useEffect(() => {
     const canvas = canvasRef.current;
 
-    return canvas ? paint(canvas, seed, !reducedMotion) : undefined;
+    return canvas ? paint(canvas, seed, reducedMotion !== true) : undefined;
   }, [seed, reducedMotion]);
 
   return <canvas ref={canvasRef} aria-hidden="true" className={className} />;

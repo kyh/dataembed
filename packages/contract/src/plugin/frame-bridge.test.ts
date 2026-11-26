@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { on } from "node:events";
-import { describe, mock, test } from "node:test";
+import { describe, test } from "node:test";
 import { runInNewContext } from "node:vm";
 import type { MessagePort } from "node:worker_threads";
 import { MessageChannel } from "node:worker_threads";
@@ -318,7 +318,9 @@ const hostEnd = (port: MessagePort) => {
 
       return frameMessageSchema.parse(value?.[0]);
     },
-    post: (message: HostMessage) => port.postMessage(message),
+    post: (message: HostMessage) => {
+      port.postMessage(message);
+    },
   };
 };
 
@@ -370,10 +372,14 @@ describe("the bootstrap", () => {
         });
         await assert.rejects(refused, { code: "FORBIDDEN", message: "No" });
 
-        const contexts = mock.fn();
-        const invalidations = mock.fn();
-        api.on("context", contexts);
-        api.on("invalidate", invalidations);
+        const contexts: JsonObject[] = [];
+        const invalidations: null[] = [];
+        api.on("context", (value) => {
+          contexts.push(value);
+        });
+        api.on("invalidate", (value) => {
+          invalidations.push(value);
+        });
         const context = { recordId: "7" };
         host.post({ context, themeTokens: { background: "#fff" }, type: "context" });
         host.post({ type: "invalidate" });
@@ -381,14 +387,8 @@ describe("the bootstrap", () => {
         await host.next();
         host.post({ id: 2, ok: true, type: "result" });
         assert.equal(await settled, undefined);
-        assert.deepEqual(
-          contexts.mock.calls.map((call) => [...call.arguments]),
-          [[context]],
-        );
-        assert.deepEqual(
-          invalidations.mock.calls.map((call) => [...call.arguments]),
-          [[null]],
-        );
+        assert.deepEqual(contexts, [context]);
+        assert.deepEqual(invalidations, [null]);
         assert.deepEqual(api.context, context);
         assert.equal(tokens.get("--background"), "#fff");
 

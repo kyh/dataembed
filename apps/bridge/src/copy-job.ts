@@ -7,6 +7,7 @@ import type {
   CopySide,
   RemoteLogin,
 } from "@repo/contract/bridge/bridge-protocol";
+import { runInOrder } from "@repo/contract/run-in-order";
 
 import type { Connection } from "./database";
 import { connectTo, destroyConnection, EXTENDED } from "./database";
@@ -75,14 +76,18 @@ const openSide = async (
   };
 
   if (side.kind === "bridge") {
-    const address = await unlessStopped(() => resolveTarget(side.login.host), signal);
-    const password = await unlessStopped(() => context.passwords.lookup(side.login), signal);
+    const address = await unlessStopped(async () => await resolveTarget(side.login.host), signal);
+
+    const password = await unlessStopped(
+      async () => await context.passwords.lookup(side.login),
+      signal,
+    );
 
     return keep(connectTo(address, side.login, password, readOnly));
   }
 
   const remote = await unlessStopped(
-    () => context.report({ copy: job.copy, kind: "login" }, signal),
+    async () => await context.report({ copy: job.copy, kind: "login" }, signal),
     signal,
   );
 
@@ -91,7 +96,7 @@ const openSide = async (
   }
 
   const address = await unlessStopped(
-    () => resolveRemote(remote.host, context.allowPrivateRemote),
+    async () => await resolveRemote(remote.host, context.allowPrivateRemote),
     signal,
   );
 
@@ -124,7 +129,10 @@ const reporter = (context: CopyContext, job: CopyJob, signal: AbortSignal) => {
     }
   };
 
-  const heartbeat = setInterval(() => progress(true), HEARTBEAT_MS);
+  const heartbeat = setInterval(() => {
+    progress(true);
+  }, HEARTBEAT_MS);
+
   heartbeat.unref();
 
   return {
@@ -148,35 +156,38 @@ const runRows = async (
   await target.unsafe("BEGIN");
   await target.unsafe(`SET LOCAL statement_timeout = ${job.statementTimeoutMs}`);
 
-  for (const statement of job.before) {
-    // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
+  await runInOrder(job.before, async (statement) => {
     await target.unsafe(statement, [], EXTENDED);
-  }
+  });
 
-  for (const [index, table] of job.tables.entries()) {
+  await runInOrder(job.tables.entries(), async ([index, table]) => {
     onRows(index, 0);
-    // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
     const reading = await source.unsafe(table.out).readable();
-    // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
     const writing = await target.unsafe(table.into).writable();
-    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
     await pipeline(
       reading,
-      countingRows((rows) => onRows(index, rows)),
+      countingRows((rows) => {
+        onRows(index, rows);
+      }),
       writing,
     );
-  }
+  });
 
-  for (const statement of job.after) {
-    // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
+  await runInOrder(job.after, async (statement) => {
     await target.unsafe(statement, [], EXTENDED);
-  }
+  });
 
   await target.unsafe("COMMIT");
 };
 
-const ended = (connections: readonly (Connection | null)[]) =>
-  Promise.all(connections.map((connection) => connection && destroyConnection(connection)));
+const ended = async (connections: readonly (Connection | null)[]) =>
+  await Promise.all(
+    connections.map(async (connection) => {
+      if (connection !== null) {
+        await destroyConnection(connection);
+      }
+    }),
+  );
 
 const failureOf = (error: Error | null) => error?.message ?? "The copy failed.";
 

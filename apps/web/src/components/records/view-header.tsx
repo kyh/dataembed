@@ -141,7 +141,9 @@ const MoreMenu = ({
         {objectActions.map((action) => (
           <DropdownMenuItem
             key={`${action.pluginId}:${action.id}`}
-            onClick={() => onRunAction(action)}
+            onClick={() => {
+              onRunAction(action);
+            }}
           >
             <Icon name={action.icon} />
             {action.title}
@@ -184,7 +186,7 @@ export const ViewHeader = ({
     title={
       <span className="flex items-center gap-2">
         {object.labelPlural}
-        {count ? (
+        {count !== undefined && count !== null && count !== "" ? (
           <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
             {count}
           </span>
@@ -202,7 +204,13 @@ export const ViewHeader = ({
           onSeed={onSeed}
         />
         {add ? (
-          <Button size="sm" loading={add.pending} onClick={() => add.onClick()}>
+          <Button
+            size="sm"
+            loading={add.pending}
+            onClick={() => {
+              add.onClick();
+            }}
+          >
             <PlusIcon />
             <span className="max-sm:sr-only">Add {object.labelSingular.toLowerCase()}</span>
           </Button>

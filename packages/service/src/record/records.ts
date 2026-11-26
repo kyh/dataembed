@@ -115,7 +115,10 @@ const openFromRows: (
     byId,
     dto: toCrmObject(object, source),
     handle: await openSource(source),
-    label: object.labelFieldId ? (byId.get(object.labelFieldId) ?? null) : null,
+    label:
+      object.labelFieldId !== null && object.labelFieldId !== ""
+        ? (byId.get(object.labelFieldId) ?? null)
+        : null,
     object,
     workspace,
   };
@@ -139,11 +142,11 @@ type OpenReached = (objectId: string) => Promise<OpenedObject>;
 const reachedObjects: (opened: OpenedObject) => OpenReached = (opened: OpenedObject) => {
   const openings = new Map([[opened.object.id, Promise.resolve(opened)]]);
 
-  return (objectId) => {
+  return async (objectId) => {
     const opening = openings.get(objectId) ?? loadObject(opened.workspace, objectId);
     openings.set(objectId, opening);
 
-    return opening;
+    return await opening;
   };
 };
 
@@ -269,14 +272,16 @@ const labelsOf = async (target: OpenedObject, recordIds: readonly string[]) => {
     return labels;
   }
 
-  const rows = await withRecordErrors(target, () =>
-    target.handle.reader.getMany(target.binding, [...recordIds], [label.sourceColumn]),
+  const rows = await withRecordErrors(
+    target,
+    async () =>
+      await target.handle.reader.getMany(target.binding, [...recordIds], [label.sourceColumn]),
   );
 
   for (const row of rows) {
     const text = labelText(row.values[label.sourceColumn]);
 
-    if (row.id && text) {
+    if (row.id !== null && row.id !== "" && text !== null && text !== "") {
       labels[row.id] = text;
     }
   }
@@ -303,7 +308,9 @@ const referencesByTarget = (requested: readonly FieldRow[]) => {
 
 const openReferenceTargets = (opened: OpenedObject, requested: readonly FieldRow[]) => {
   const open = reachedObjects(opened);
-  void Promise.allSettled([...referencesByTarget(requested).keys()].map((id) => open(id)));
+  void Promise.allSettled(
+    [...referencesByTarget(requested).keys()].map(async (id) => await open(id)),
+  );
 
   return open;
 };
@@ -325,21 +332,23 @@ export const referenceLabelsOf = async (
   const byTarget = referencesByTarget(requested);
 
   const labels = await Promise.all(
-    [...byTarget].map(async ([targetObjectId, references]) => {
-      if (valuesOf(references).size === 0) {
-        return [];
-      }
+    [...byTarget].map<Promise<[string, Awaited<ReturnType<typeof labelsOf>>][]>>(
+      async ([targetObjectId, references]) => {
+        if (valuesOf(references).size === 0) {
+          return [];
+        }
 
-      const target = await open(targetObjectId);
+        const target = await open(targetObjectId);
 
-      const ids = valuesOf(
-        references.filter((reference) =>
-          isKeyOf(target, reference.config.reference?.targetColumns),
-        ),
-      );
+        const ids = valuesOf(
+          references.filter((reference) =>
+            isKeyOf(target, reference.config.reference?.targetColumns),
+          ),
+        );
 
-      return ids.size > 0 ? [[targetObjectId, await labelsOf(target, [...ids])]] : [];
-    }),
+        return ids.size > 0 ? [[targetObjectId, await labelsOf(target, [...ids])]] : [];
+      },
+    ),
   );
 
   return Object.fromEntries(labels.flat());
@@ -420,13 +429,13 @@ export const sourceFilterOf = async (opened: OpenedObject, filter: FilterGroup |
 
   const schemas = new Map<string, Promise<ObjectSchemaRows>>();
 
-  const open = (objectId: string) => {
+  const open = async (objectId: string) => {
     const opening =
       schemas.get(objectId) ?? loadObjectSchema(db, opened.workspace.workspaceId, objectId);
 
     schemas.set(objectId, opening);
 
-    return opening;
+    return await opening;
   };
 
   const conditions = await Promise.all(
@@ -487,9 +496,10 @@ export const rowsQueryOf = (
   };
 };
 
-const pageOf = (opened: OpenedObject, query: RowsQuery, page: PageQuery) =>
-  withRecordErrors(opened, () =>
-    opened.handle.reader.list({ ...query, ...page, object: opened.binding }),
+const pageOf = async (opened: OpenedObject, query: RowsQuery, page: PageQuery) =>
+  await withRecordErrors(
+    opened,
+    async () => await opened.handle.reader.list({ ...query, ...page, object: opened.binding }),
   );
 
 const countOrNone = async (opened: OpenedObject, query: RowsQuery) => {
@@ -507,8 +517,8 @@ const countOrNone = async (opened: OpenedObject, query: RowsQuery) => {
   }
 };
 
-const pageAndCount = (opened: OpenedObject, query: RowsQuery, page: PageQuery) =>
-  Promise.all([pageOf(opened, query, page), countOrNone(opened, query)]);
+const pageAndCount = async (opened: OpenedObject, query: RowsQuery, page: PageQuery) =>
+  await Promise.all([pageOf(opened, query, page), countOrNone(opened, query)]);
 
 type ListRecordsOptions = Omit<ListRecordsInput, "limit"> & { limit?: number };
 
@@ -541,9 +551,10 @@ export const listRecords = async (workspace: ActingContext, input: ListRecordsOp
   const requested = requestedFields(opened, input.fields);
   const targets = openReferenceTargets(opened, requested);
 
-  const view = input.viewId
-    ? await viewConfigFor(workspace, input.viewId, opened.object.id, opened.fields)
-    : null;
+  const view =
+    input.viewId !== undefined && input.viewId !== ""
+      ? await viewConfigFor(workspace, input.viewId, opened.object.id, opened.fields)
+      : null;
 
   const filter = bothFilters(
     await sourceFilterOf(opened, input.filter ?? view?.filter ?? null),
@@ -578,7 +589,7 @@ type StoredRow = SourceRow & { id: string };
 
 const addMatches = (rows: Map<string, StoredRow>, matches: readonly MatchedId[]) => {
   for (const { requested, row } of matches) {
-    if (row.id && !rows.has(requested)) {
+    if (row.id !== null && row.id !== "" && !rows.has(requested)) {
       rows.set(requested, { ...row, id: row.id });
     }
   }
@@ -600,11 +611,14 @@ export const lookUpRows = async (
 
   requireKey(opened.object);
 
-  const rows = await withRecordErrors(opened, () =>
-    opened.handle.reader.getMany(opened.binding, unique, [...select]),
+  const rows = await withRecordErrors(
+    opened,
+    async () => await opened.handle.reader.getMany(opened.binding, unique, [...select]),
   );
 
-  const byCanonical = new Map(rows.flatMap((row) => (row.id ? [[row.id, row]] : [])));
+  const byCanonical = new Map(
+    rows.flatMap((row) => (row.id !== null && row.id !== "" ? [[row.id, row]] : [])),
+  );
 
   const unmatched: string[] = [];
 
@@ -622,8 +636,9 @@ export const lookUpRows = async (
     return found;
   }
 
-  const matches = await withRecordErrors(opened, () =>
-    opened.handle.reader.matchIds(opened.binding, unmatched, [...select]),
+  const matches = await withRecordErrors(
+    opened,
+    async () => await opened.handle.reader.matchIds(opened.binding, unmatched, [...select]),
   );
 
   return addMatches(found, matches);
@@ -680,7 +695,13 @@ export const recordsNamed = async (
 
   const { label } = opened;
   const labelColumn = label && hasLiveColumn(label) ? label.sourceColumn : null;
-  const rows = await lookUpRows(opened, input.recordIds, labelColumn ? [labelColumn] : []);
+
+  const rows = await lookUpRows(
+    opened,
+    input.recordIds,
+    labelColumn !== null && labelColumn !== "" ? [labelColumn] : [],
+  );
+
   const unique = [...new Set(input.recordIds)];
 
   return {
@@ -782,11 +803,11 @@ export const loggedWrite = async <T>(
 };
 
 /** From the COMMIT on the call never fails, since a retry would create the records twice. */
-export const createRecords = (
+export const createRecords = async (
   workspace: WorkspaceContext,
   input: { object: string; records: readonly { values: Readonly<Record<string, JsonValue>> }[] },
 ) =>
-  loggedWrite("create", workspace, input.object, async (opened) => {
+  await loggedWrite("create", workspace, input.object, async (opened) => {
     if (input.records.length === 0 || input.records.length > MAX_CREATE_RECORDS) {
       throw badRequest(`Create between 1 and ${MAX_CREATE_RECORDS} records at once.`);
     }
@@ -794,8 +815,9 @@ export const createRecords = (
     assertCan(opened.dto, "create");
     const writes = input.records.map((record) => parseValues(opened, record.values, "create"));
 
-    const inserted = await withRecordErrors(opened, () =>
-      opened.handle.writer.insert(opened.binding, writes.map(columnValues)),
+    const inserted = await withRecordErrors(
+      opened,
+      async () => await opened.handle.writer.insert(opened.binding, writes.map(columnValues)),
     );
 
     const created = inserted.flatMap((row, index) =>
@@ -919,11 +941,11 @@ const lastRowsOf = (
   );
 };
 
-export const updateRecords = (
+export const updateRecords = async (
   workspace: WorkspaceContext,
   input: { object: string; records: readonly RecordUpdate[] },
 ) =>
-  loggedWrite("update", workspace, input.object, async (opened) => {
+  await loggedWrite("update", workspace, input.object, async (opened) => {
     const planned = input.records.map((update) => {
       checkRecordId(opened, update.recordId);
       const writes = parseValues(opened, update.values, "update");
@@ -958,14 +980,16 @@ export const updateRecords = (
       };
     }
 
-    const written = await withRecordErrors(opened, () =>
-      opened.handle.writer.update(
-        opened.binding,
-        planned.map((update) => ({
-          recordId: update.recordId,
-          values: columnValues(update.writes),
-        })),
-      ),
+    const written = await withRecordErrors(
+      opened,
+      async () =>
+        await opened.handle.writer.update(
+          opened.binding,
+          planned.map((update) => ({
+            recordId: update.recordId,
+            values: columnValues(update.writes),
+          })),
+        ),
     );
 
     const canonical = planned.map(
@@ -1010,12 +1034,12 @@ const revertedFields = (opened: OpenedObject, changes: readonly RecordChange[]) 
     return { change, target };
   });
 
-export const revertRecordUpdates = (
+export const revertRecordUpdates = async (
   workspace: WorkspaceContext,
   objectId: string,
   reverts: readonly RecordRevert[],
 ) =>
-  loggedWrite("update", workspace, objectId, async (opened) => {
+  await loggedWrite("update", workspace, objectId, async (opened) => {
     assertCan(opened.dto, "update");
 
     const planned = reverts.map((revert) => ({
@@ -1023,19 +1047,21 @@ export const revertRecordUpdates = (
       revert,
     }));
 
-    const written = await withRecordErrors(opened, () =>
-      opened.handle.writer.update(
-        opened.binding,
-        planned.map(({ fields, revert }) => ({
-          expect: Object.fromEntries(
-            fields.map(({ change, target }) => [target.sourceColumn, change.after]),
-          ),
-          recordId: revert.recordId,
-          values: Object.fromEntries(
-            fields.map(({ change, target }) => [target.sourceColumn, change.before]),
-          ),
-        })),
-      ),
+    const written = await withRecordErrors(
+      opened,
+      async () =>
+        await opened.handle.writer.update(
+          opened.binding,
+          planned.map(({ fields, revert }) => ({
+            expect: Object.fromEntries(
+              fields.map(({ change, target }) => [target.sourceColumn, change.after]),
+            ),
+            recordId: revert.recordId,
+            values: Object.fromEntries(
+              fields.map(({ change, target }) => [target.sourceColumn, change.before]),
+            ),
+          })),
+        ),
     );
 
     const updates = planned.map(({ fields, revert }) => ({
@@ -1059,11 +1085,11 @@ export const revertRecordUpdates = (
     return { activityIds, records: lastRowsOf(opened, updates, written) };
   });
 
-export const deleteRecords = (
+export const deleteRecords = async (
   workspace: WorkspaceContext,
   input: { object: string; recordIds: readonly string[] },
 ) =>
-  loggedWrite("delete", workspace, input.object, async (opened) => {
+  await loggedWrite("delete", workspace, input.object, async (opened) => {
     assertCan(opened.dto, "delete");
     requireKey(opened.object);
 
@@ -1071,8 +1097,9 @@ export const deleteRecords = (
       checkRecordId(opened, recordId);
     }
 
-    const removed = await withRecordErrors(opened, () =>
-      opened.handle.writer.delete(opened.binding, [...new Set(input.recordIds)]),
+    const removed = await withRecordErrors(
+      opened,
+      async () => await opened.handle.writer.delete(opened.binding, [...new Set(input.recordIds)]),
     );
 
     const activityIds = await logActivity(
@@ -1090,7 +1117,11 @@ const searchObject = async (opened: OpenedObject, query: string, limit: number) 
   const labelColumn = label && hasLiveColumn(label) ? label.sourceColumn : null;
 
   const search = query
-    ? { columns: labelColumn ? [labelColumn] : searchColumnsOf(opened), text: query }
+    ? {
+        columns:
+          labelColumn !== null && labelColumn !== "" ? [labelColumn] : searchColumnsOf(opened),
+        text: query,
+      }
     : null;
 
   const page = await pageOf(
@@ -1100,18 +1131,28 @@ const searchObject = async (opened: OpenedObject, query: string, limit: number) 
       cursor: null,
       limit,
       select: selectColumns(opened, label ? [label] : []),
-      sorts: labelColumn ? [{ column: labelColumn, direction: "asc" }] : [],
+      sorts:
+        labelColumn !== null && labelColumn !== ""
+          ? [{ column: labelColumn, direction: "asc" }]
+          : [],
     },
   );
 
   return page.rows.flatMap((row) => {
-    if (!row.id) {
+    if (row.id === null || row.id === "") {
       return [];
     }
 
-    const text = labelColumn ? labelText(row.values[labelColumn]) : null;
+    const text =
+      labelColumn !== null && labelColumn !== "" ? labelText(row.values[labelColumn]) : null;
 
-    return [{ id: row.id, label: text || row.id, object: opened.object.slug }];
+    return [
+      {
+        id: row.id,
+        label: text === null || text === "" ? row.id : text,
+        object: opened.object.slug,
+      },
+    ];
   });
 };
 
@@ -1126,7 +1167,7 @@ export const searchRecords = async (
 ) => {
   const query = input.query.trim();
 
-  if (input.object) {
+  if (input.object !== undefined && input.object !== "") {
     const opened = await openObject(workspace, input.object);
 
     return { results: await searchObject(opened, query, input.limit) };
@@ -1144,8 +1185,9 @@ export const searchRecords = async (
   );
 
   const settled = await Promise.allSettled(
-    searched.map(async (rows) =>
-      searchObject(await openPresentFromRows(workspace, rows), query, input.limit),
+    searched.map(
+      async (rows) =>
+        await searchObject(await openPresentFromRows(workspace, rows), query, input.limit),
     ),
   );
 
@@ -1155,7 +1197,14 @@ export const searchRecords = async (
     .filter((_, index) => settled[index]?.status === "rejected")
     .map((rows) => rows.object.slug);
 
-  const failures = settled.flatMap((found) => (found.status === "rejected" ? [found.reason] : []));
+  const failures: unknown[] = [];
+
+  for (const found of settled) {
+    if (found.status === "rejected") {
+      failures.push(found.reason);
+    }
+  }
+
   await resyncAfterRefusal(workspace.workspaceId, failures);
 
   return skipped.length > 0 ? { results, skipped } : { results };
@@ -1254,11 +1303,11 @@ export const relatedRecords = async (
 };
 
 /** Unlike a write's activity, the note is the write: when it can't be saved, it fails. */
-export const addRecordNote = (
+export const addRecordNote = async (
   workspace: WorkspaceContext,
   input: { message: string; object: string; recordId: string },
 ) =>
-  loggedWrite("note", workspace, input.object, async (opened) => {
+  await loggedWrite("note", workspace, input.object, async (opened) => {
     checkRecordId(opened, input.recordId);
     const rowOf = await requireRows(opened, [input.recordId], []);
 

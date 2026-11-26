@@ -62,7 +62,10 @@ interface AppShellProps {
 export const AppShell = ({ beside, children, user }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const name = useWorkspaceName();
-  const closeMenu = () => setMenuOpen(false);
+
+  const closeMenu = () => {
+    setMenuOpen(false);
+  };
 
   return (
     <CommandMenuProvider>
@@ -76,7 +79,9 @@ export const AppShell = ({ beside, children, user }: AppShellProps) => {
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Open navigation"
-                onClick={() => setMenuOpen(true)}
+                onClick={() => {
+                  setMenuOpen(true);
+                }}
               >
                 <MenuIcon />
               </Button>

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 const Rendered = async ({ render }: { render: () => ReactNode }) => {
   await connection();
 
-  return render();
+  return await render();
 };
 
 /**

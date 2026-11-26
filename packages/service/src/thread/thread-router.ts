@@ -17,11 +17,12 @@ export const threadRouter = {
   delete: inWorkspace.delete.handler(async ({ context, input }) => ({
     thread: await deleteThread(deploymentAgentRuntime(), context.workspace, input.threadId),
   })),
-  events: inWorkspace.events.handler(({ context, input, lastEventId, signal }) =>
-    followThread(deploymentAgentRuntime(), context.workspace, input.threadId, {
-      lastEventId,
-      signal,
-    }),
+  events: inWorkspace.events.handler(
+    async ({ context, input, lastEventId, signal }) =>
+      await followThread(deploymentAgentRuntime(), context.workspace, input.threadId, {
+        lastEventId,
+        signal,
+      }),
   ),
   get: inWorkspace.get.handler(async ({ context, input }) => ({
     thread: await getThread(context.workspace, input.threadId),
@@ -33,10 +34,12 @@ export const threadRouter = {
     threads: await listThreads(context.workspace),
     unavailable: agentUnavailableReason(),
   })),
-  sendMessage: inWorkspace.sendMessage.handler(({ context, input }) =>
-    sendThreadMessage(deploymentAgentRuntime(), context.workspace, input),
+  sendMessage: inWorkspace.sendMessage.handler(
+    async ({ context, input }) =>
+      await sendThreadMessage(deploymentAgentRuntime(), context.workspace, input),
   ),
-  start: inWorkspace.start.handler(({ context, input }) =>
-    startThread(deploymentAgentRuntime(), context.workspace, input),
+  start: inWorkspace.start.handler(
+    async ({ context, input }) =>
+      await startThread(deploymentAgentRuntime(), context.workspace, input),
   ),
 };

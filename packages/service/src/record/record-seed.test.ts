@@ -7,6 +7,7 @@ import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
+import { z } from "zod";
 
 import { listActivity, undoActivity } from "../activity/activity";
 import { getObject } from "../object/objects";
@@ -18,6 +19,17 @@ import { fieldOf } from "../testing/records";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { seedRecords } from "./record-seed";
 import { updateRecords } from "./records";
+
+const seededPeopleSchema = z.array(
+  z.object({
+    amount: z.number().nullable(),
+    company_id: z.number(),
+    email: z.string(),
+    id: z.number(),
+    stage: z.string(),
+    stage_note: z.string().nullable(),
+  }),
+);
 
 const FIXTURE = (S: string) => `
 CREATE TYPE ${S}.stage AS ENUM ('lead', 'won', 'lost');
@@ -49,9 +61,11 @@ describe("seeding test records on a connected Postgres", { skip: dbSuiteSkip }, 
 
   const workspace = () => fixture.owner.workspace;
 
-  const peopleRows = () =>
-    fixture.customer.unsafe(
-      `SELECT id, email, company_id, stage::text AS stage, amount::float8 AS amount, stage_note FROM ${fixture.S}.people ORDER BY id`,
+  const peopleRows = async () =>
+    seededPeopleSchema.parse(
+      await fixture.customer.unsafe(
+        `SELECT id, email, company_id, stage::text AS stage, amount::float8 AS amount, stage_note FROM ${fixture.S}.people ORDER BY id`,
+      ),
     );
 
   const peopleCount = async () => {
@@ -148,7 +162,7 @@ describe("seeding test records on a connected Postgres", { skip: dbSuiteSkip }, 
     assert.ok(entry && "recordIds" in entry.payload);
 
     const [edited] = entry.payload.recordIds;
-    assert.ok(edited);
+    assert.ok(edited !== undefined && edited !== "");
 
     await updateRecords(workspace(), {
       object: "people",

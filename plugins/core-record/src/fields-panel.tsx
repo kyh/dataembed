@@ -46,7 +46,7 @@ export const FieldsPanel = ({
                 context={fieldContext}
                 recordId={recordId}
                 value={record.values[field.id]}
-                onCommit={(value) => save(field, value)}
+                onCommit={async (value) => await save(field, value)}
               />
             </dd>
           </div>

@@ -1,8 +1,7 @@
-import { execFile } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { hostname } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { promisify } from "node:util";
 
 import { BridgeRefusedError, claim, unpair } from "@repo/bridge/client";
 import type { Pairing } from "@repo/bridge/config";
@@ -23,8 +22,6 @@ const STOP_WAIT_MS = 3000;
 const REVOKED = "This app's pairing was revoked: use this Mac again from Settings → Data sources.";
 const BAD_CODE = "This code isn't valid or has expired: make a new one.";
 const OUTDATED = "This app's bridge is older than the server: update the app.";
-
-const run = promisify(execFile);
 
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a caught error is whatever was thrown
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -70,16 +67,23 @@ export const stateOf = (pairing: Pairing, status: RelayStatus) =>
         status: "reconnecting",
       }) satisfies DesktopBridgeState;
 
-const computerName = async () => {
-  const named = await run("scutil", ["--get", "ComputerName"])
-    .then(({ stdout }) => stdout.trim())
-    .catch(() => "");
+const scutilName = () => {
+  try {
+    return execFileSync("scutil", ["--get", "ComputerName"], { encoding: "utf-8" }).trim();
+  } catch {
+    return "";
+  }
+};
+
+const computerName = () => {
+  const named = scutilName();
 
   return named || hostname() || "This Mac";
 };
 
 const discoverDatabases = async () => {
-  const [computer, { found }] = await Promise.all([computerName(), discover()]);
+  const computer = computerName();
+  const { found } = await discover();
   const seen = new Set<string>();
 
   const listed = found.flatMap(({ password, ...rest }) => {

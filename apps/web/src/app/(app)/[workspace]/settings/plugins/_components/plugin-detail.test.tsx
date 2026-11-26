@@ -63,11 +63,11 @@ const answerTo = (path: string) => {
 describe("a workspace plugin's page", () => {
   test("Undo of a removal brings the page back with the plugin", async (t) => {
     const called: string[] = [];
-    t.mock.method(globalThis, "fetch", (url: string) => {
+    t.mock.method(globalThis, "fetch", async (url: string) => {
       const path = url.split("/api/orpc/")[1] ?? "";
       called.push(path);
 
-      return Promise.resolve(Response.json({ json: answerTo(path) }));
+      return await Promise.resolve(Response.json({ json: answerTo(path) }));
     });
     const queryClient = createQueryClient();
     const defaults = queryClient.getDefaultOptions();
@@ -100,7 +100,7 @@ describe("a workspace plugin's page", () => {
       await toaster.unmount();
       queryClient.clear();
     });
-    const removed = () => page.container.textContent?.startsWith("Plugin removed") === true;
+    const removed = () => page.container.textContent?.startsWith("Plugin removed");
     const shown = () => page.container.querySelector("h2")?.textContent?.includes(MINE.name);
 
     await click(buttonNamed("Reset", page.container));

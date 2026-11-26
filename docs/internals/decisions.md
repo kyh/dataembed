@@ -248,10 +248,21 @@ the owner: say so before you do.
   (a mock, a sleep, a narrated diff, a written return type) fails the gate rather than review.
   The config's exceptions, each for a reason a directive can't carry:
   - No preset rule is turned off. A cast is refused by `typescript/consistent-type-assertions`
-    (`never`), and one that stays names it and `anti-slop/require-safety-comment-for-type-assertion`
-    in one directive whose reason carries the proof. A sequential await in a loop (a transaction's
-    statements, a cursor, a poll, test cases in order) carries a `no-await-in-loop` directive
-    saying why.
+    (`never`); the plugin SDK's three erasures stay, each naming it and
+    `anti-slop/require-safety-comment-for-type-assertion` in one directive whose reason carries
+    the proof. `no-await-in-loop` holds with no exception: steps that must run in order (a
+    transaction's statements, a cursor's pages, a poll, test cases against shared state) run
+    through `runInOrder` or a recursive function, and a loop that lives as long as a connection
+    reads through `for await` over `pollWhile`, which keeps no chain of finished reads.
+  - Lint is type-aware (`options.typeAware`, run by the `oxlint-tsgolint` devDependency): without
+    it the presets' `no-floating-promises`, `no-misused-promises`, `strict-boolean-expressions`,
+    `no-deprecated`, `switch-exhaustiveness-check` and `no-unsafe-*` are skipped without a word.
+    An `any` a library hands back (a postgres.js row, a stream chunk, `JSON.parse`, a caught
+    `ORPCError`) is parsed with zod or narrowed by a guard (`jsonRows`, `isORPCError`) where it
+    enters.
+  - `switch-exhaustiveness-check` takes a `default` as exhaustive
+    (`considerDefaultExhaustiveForUnions`): a default is how a switch says every other case means
+    nothing to it, and one that must name every case ends in `const exhaustive: never = x`.
   - `sort-imports` is on for the names inside braces only (`ignoreDeclarationSort`): oxfmt's
     `sortImports` orders the declarations but not their specifiers.
   - `unicorn/filename-case` is off in `apps/web/agent/tools/**`: eve names a tool after its file

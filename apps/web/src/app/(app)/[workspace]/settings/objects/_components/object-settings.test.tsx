@@ -62,17 +62,17 @@ const stubServer = (t: TestContext, reads: "answered" | "failed", saves: unknown
     answers.set("/api/orpc/objects/list", readsOf(SAVED).list);
   }
 
-  t.mock.method(globalThis, "fetch", (url: string, init?: RequestInit) => {
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
     const { pathname } = new URL(url);
     sent.push(pathname);
 
     if (pathname === "/api/orpc/objects/update" || pathname === "/api/orpc/activity/undo") {
-      saves.push(JSON.parse(String(init?.body)));
+      saves.push(await new Response(init?.body).json());
     }
 
     const answer = answers.get(pathname);
 
-    return Promise.resolve(
+    return await Promise.resolve(
       answer === undefined
         ? Response.json(
             { json: { code: "NOT_FOUND", defined: false, message: "Gone" } },
@@ -140,7 +140,11 @@ const mountSettings = async (t: TestContext) => {
   return {
     description,
     queryClient,
-    read: (object: CrmObject) => settled(() => read(object)),
+    read: async (object: CrmObject) => {
+      await settled(() => {
+        read(object);
+      });
+    },
     save,
   };
 };
@@ -148,7 +152,9 @@ const mountSettings = async (t: TestContext) => {
 describe("an object's settings", () => {
   test("a typed description outlives the object being read again", async (t) => {
     const { description, read } = await mountSettings(t);
-    await settled(() => typeInto(description(), "Every open opportunity"));
+    await settled(() => {
+      typeInto(description(), "Every open opportunity");
+    });
 
     await read({ ...DEALS, approxRecords: 120, hidden: true });
     assert.equal(description().value, "Every open opportunity");
@@ -178,8 +184,12 @@ describe("an object's settings", () => {
   test("an undone save shows the object as it is again", async (t) => {
     const sent = stubServer(t, "answered");
     const { description, queryClient, read, save } = await mountSettings(t);
-    await settled(() => typeInto(description(), "Every open opportunity"));
-    await settled(() => save().click());
+    await settled(() => {
+      typeInto(description(), "Every open opportunity");
+    });
+    await settled(() => {
+      save().click();
+    });
     await settledUntil(() => sent.includes("/api/orpc/objects/get"));
     await settledUntil(() => queryClient.isMutating() === 0);
     await settled(() => {
@@ -196,8 +206,12 @@ describe("an object's settings", () => {
     const bodies: unknown[] = [];
     const sent = stubServer(t, "answered", bodies);
     const { description, queryClient, save } = await mountSettings(t);
-    await settled(() => typeInto(description(), "Every open opportunity"));
-    await settled(() => save().click());
+    await settled(() => {
+      typeInto(description(), "Every open opportunity");
+    });
+    await settled(() => {
+      save().click();
+    });
     await settledUntil(() => sent.includes("/api/orpc/objects/get"));
     await settledUntil(() => queryClient.isMutating() === 0);
     assert.deepEqual(bodies, [
@@ -208,10 +222,14 @@ describe("an object's settings", () => {
   test("once saved, the form holds what was stored and has nothing left to save", async (t) => {
     const sent = stubServer(t, "answered");
     const { description, queryClient, save } = await mountSettings(t);
-    await settled(() => typeInto(description(), "  Every open opportunity  "));
+    await settled(() => {
+      typeInto(description(), "  Every open opportunity  ");
+    });
     assert.equal(save().disabled, false);
 
-    await settled(() => save().click());
+    await settled(() => {
+      save().click();
+    });
     await settledUntil(() => sent.includes("/api/orpc/objects/get"));
     await settledUntil(() => queryClient.isMutating() === 0);
     assert.equal(description().value, "Every open opportunity");
@@ -221,9 +239,13 @@ describe("an object's settings", () => {
   test("a save the page couldn't read back still shows what was stored", async (t) => {
     const sent = stubServer(t, "failed");
     const { description, queryClient, save } = await mountSettings(t);
-    await settled(() => typeInto(description(), "  Every open opportunity  "));
+    await settled(() => {
+      typeInto(description(), "  Every open opportunity  ");
+    });
 
-    await settled(() => save().click());
+    await settled(() => {
+      save().click();
+    });
     await settledUntil(() => sent.includes("/api/orpc/objects/get"));
     await settledUntil(() => queryClient.isMutating() === 0);
     assert.equal(description().value, "Every open opportunity");

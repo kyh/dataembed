@@ -6,6 +6,7 @@ import type {
   RowData,
   Table,
 } from "@tanstack/react-table";
+import type { ReactNode } from "react";
 
 import type { DataGridFeatures } from "./data-grid-features";
 import { swapItems } from "./data-grid-layout";
@@ -22,13 +23,14 @@ export const renderDefaultCell = <TData extends RowData>(
   context: CellContext<DataGridFeatures, TData>,
 ) => getTextCellValue(context.getValue<CellValue>());
 
-const isTextHeader = <TTemplate>(header: TTemplate | string): header is string =>
-  typeof header === "string";
+const isTextHeader = (
+  header: string | ((props: never) => ReactNode) | undefined,
+): header is string => typeof header === "string";
 
 export const getColumnLabel = <TData extends RowData>(column: GridColumn<TData>) => {
   const { header, meta } = column.columnDef;
 
-  if (meta?.label) {
+  if (meta !== undefined && meta.label !== undefined && meta.label !== "") {
     return meta.label;
   }
 
@@ -104,9 +106,9 @@ export const getColumnMoveTarget = <TData extends RowData>(
 ) => {
   const columns = table.getCenterVisibleLeafColumns();
   const index = columns.findIndex((item) => item.id === columnId);
-  const target = columns[index]?.getCanOrder() ? columns[index + step] : undefined;
+  const target = columns[index]?.getCanOrder() === true ? columns[index + step] : undefined;
 
-  return target?.getCanOrder() ? target : null;
+  return target?.getCanOrder() === true ? target : null;
 };
 
 /**

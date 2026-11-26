@@ -24,7 +24,10 @@ const answeredOf = z.object({
 export const callHeld = async (agent: Agent, name: string, args: JsonObject = {}) => {
   const outcome = await agent.call(name, args);
   const approval = outcome.isError ? outcome.approval : null;
-  assert.ok(approval, `${agent.label} ${name} should wait for approval: ${outcome.text}`);
+  assert.ok(
+    approval !== null && approval !== "",
+    `${agent.label} ${name} should wait for approval: ${outcome.text}`,
+  );
 
   return approval;
 };
@@ -54,10 +57,11 @@ export const revokeAllowances = async ({ person, workspace }: Approver) => {
   const client = api(person);
   const { allowances } = await client.allowances.list({ workspace });
 
-  for (const { id } of allowances) {
-    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
-    await client.allowances.revoke({ allowanceId: id, workspace });
-  }
+  await Promise.all(
+    allowances.map(
+      async ({ id }) => await client.allowances.revoke({ allowanceId: id, workspace }),
+    ),
+  );
 
   return allowances.map(({ procedure }) => procedure);
 };

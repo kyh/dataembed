@@ -1,6 +1,7 @@
 "use client";
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- virtualized rows are absolutely positioned divs, so the ARIA grid can't use <table> elements */
 
+import { NOOP } from "@base-ui/utils/empty";
 import { useIsoLayoutEffect } from "@base-ui/utils/useIsoLayoutEffect";
 import { useValueAsRef } from "@base-ui/utils/useValueAsRef";
 import type { ReadFailure } from "@repo/contract/failure";
@@ -101,7 +102,7 @@ const useViewportInsets = (
     const dataGrid = dataGridRef.current;
 
     if (!dataGrid) {
-      return;
+      return NOOP;
     }
 
     const header = headerRef.current;
@@ -129,7 +130,9 @@ const useViewportInsets = (
       }
     }
 
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, [dataGridRef, footerRef, hasFooter, headerRef]);
 
   return insets;
@@ -229,9 +232,10 @@ const useColumnWindow = <TData extends RowData>({
       const indexes = defaultRangeExtractor(range);
       const columnId = table.getFocusedCell()?.column.id;
 
-      const index = columnId
-        ? centerColumnsRef.current.findIndex((column) => column.id === columnId)
-        : -1;
+      const index =
+        columnId !== undefined && columnId !== ""
+          ? centerColumnsRef.current.findIndex((column) => column.id === columnId)
+          : -1;
 
       return index === -1 || indexes.includes(index)
         ? indexes
@@ -358,7 +362,13 @@ const getIsBusy = (body: GridBody) =>
 
 const RetryButton = ({ read }: { read: ReadFailure }) =>
   read.kind === "failed" ? (
-    <Button variant="outline" size="xs" onClick={() => read.retry()}>
+    <Button
+      variant="outline"
+      size="xs"
+      onClick={() => {
+        read.retry();
+      }}
+    >
       Try again
     </Button>
   ) : null;
@@ -475,7 +485,9 @@ const AddRowFooter = ({ footerRef, onAdd, rowAdd, rowIndex, width }: AddRowFoote
   );
 };
 
-const preventDefault = (event: React.SyntheticEvent) => event.preventDefault();
+const preventDefault = (event: React.SyntheticEvent) => {
+  event.preventDefault();
+};
 
 interface VirtualRowsProps<TData extends RowData> {
   columnWindow: ColumnWindow | null;
@@ -641,7 +653,9 @@ const DataGridViewport = <TData extends RowData>({
   const isScrolling = rowVirtualizer.isScrolling || columnVirtualizer.isScrolling;
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the DOM's focus: rows and columns mount here as the virtualizers move, so a cell focus waited for may be in now
-  useIsoLayoutEffect(() => completePendingFocus());
+  useIsoLayoutEffect(() => {
+    completePendingFocus();
+  });
   const deferredIsScrolling = React.useDeferredValue(isScrolling);
 
   const virtualRows = rowVirtualizer.getVirtualItems();

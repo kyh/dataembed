@@ -9,7 +9,7 @@ import { StatementRefusalError } from "./statement-refusal";
 const UTF8_MAX_BYTES = 4;
 
 interface Cancellable {
-  cancel: () => void;
+  cancel: () => Promise<void> | void;
 }
 
 const cancelQuietly = (query: Cancellable) => {
@@ -76,23 +76,26 @@ export const sideConsole = (sql: DataSourceSql) => {
       let truncated = false;
       let size = 0;
 
-      await track(sql.unsafe(statement.text, statement.params).raw()).cursor(
+      const batches = track(sql.unsafe(statement.text, statement.params).raw()).cursor(
         Math.min(cap, SQL_BATCH_ROWS),
-        (batch: readonly (readonly (Buffer | null)[])[]) => {
-          for (const row of batch) {
-            if (rows.length < cap && size <= (statement.charCap ?? Infinity)) {
-              const { cells, cut, width } = cellsOf(row, statement.cellChars);
-              truncated ||= cut;
-              size += width;
-              rows.push(cells);
-            }
-          }
-
-          return rows.length >= cap || size > (statement.charCap ?? Infinity)
-            ? sql.CLOSE
-            : undefined;
-        },
       );
+
+      const full = () => rows.length >= cap || size > (statement.charCap ?? Infinity);
+
+      for await (const batch of batches) {
+        for (const row of batch) {
+          if (!full()) {
+            const { cells, cut, width } = cellsOf(row, statement.cellChars);
+            truncated ||= cut;
+            size += width;
+            rows.push(cells);
+          }
+        }
+
+        if (full()) {
+          break;
+        }
+      }
 
       return {
         rows,
@@ -160,21 +163,31 @@ export const sideConsole = (sql: DataSourceSql) => {
 
       const results: StatementResult[] = [];
 
-      for (const statement of statements) {
-        try {
-          // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
-          const { result, stop } = await execute(statement);
-          results.push(result);
+      const runFrom = async (index: number) => {
+        const statement = statements[index];
 
-          if (stop) {
-            break;
-          }
+        if (statement === undefined) {
+          return;
+        }
+
+        let executed: Awaited<ReturnType<typeof execute>>;
+
+        try {
+          executed = await execute(statement);
         } catch (error) {
           throw error instanceof postgres.PostgresError
             ? new StatementRefusalError(error, results)
             : error;
         }
-      }
+
+        results.push(executed.result);
+
+        if (!executed.stop) {
+          await runFrom(index + 1);
+        }
+      };
+
+      await runFrom(0);
 
       return results;
     };

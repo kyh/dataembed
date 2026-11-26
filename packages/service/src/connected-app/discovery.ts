@@ -37,5 +37,5 @@ export const protectedResourceMetadataResponse = async () =>
     { headers: DISCOVERY_HEADERS },
   );
 
-export const authorizationServerMetadataResponse = (request: Request) =>
-  oauthProviderAuthServerMetadata(getAuth(), { headers: DISCOVERY_HEADERS })(request);
+export const authorizationServerMetadataResponse = async (request: Request) =>
+  await oauthProviderAuthServerMetadata(getAuth(), { headers: DISCOVERY_HEADERS })(request);

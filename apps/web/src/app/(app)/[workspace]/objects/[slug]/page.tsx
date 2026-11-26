@@ -11,8 +11,9 @@ import { ObjectPage, ObjectPageSkeleton } from "./_components/object-page";
 export const generateMetadata = async ({ params }: PageProps<"/[workspace]/objects/[slug]">) => {
   const { slug, workspace } = await params;
 
-  return titleFromRead(
-    () => fetchQuery(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
+  return await titleFromRead(
+    async () =>
+      await fetchQuery(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
     ({ object }) => object.labelPlural,
     "Records",
   );

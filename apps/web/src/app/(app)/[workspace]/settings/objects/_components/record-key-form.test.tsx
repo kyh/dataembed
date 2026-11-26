@@ -3,25 +3,30 @@ import "@repo/ui/test/browser";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { z } from "zod";
 
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 
 import { RecordKeyForm } from "./record-key-form";
+
+const rpcBodySchema = z.object({ json: jsonValueSchema });
 
 const WORKSPACE = "workspace";
 
 describe("RecordKeyForm", () => {
   test("Save key asks first, saying the key can't be changed, and only then sets it", async (t) => {
     const object = makeObject({ labelSingular: "Person", keyColumns: null });
-    const sent: { body: string; url: string }[] = [];
-    t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
-      sent.push({ body: String(init.body), url });
+    const sent: { body: JsonValue; url: string }[] = [];
+    t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+      sent.push({ body: rpcBodySchema.parse(await new Response(init.body).json()).json, url });
 
-      return Promise.resolve(Response.json({ json: { object } }));
+      return await Promise.resolve(Response.json({ json: { object } }));
     });
 
     const client = new QueryClient({
@@ -52,7 +57,9 @@ describe("RecordKeyForm", () => {
 
     const email = page.container.querySelector('[role="checkbox"]');
     assert.ok(email instanceof HTMLElement);
-    await settled(() => email.click());
+    await settled(() => {
+      email.click();
+    });
     await settled(() => buttonNamed("Save key", page.container)?.click());
     await settledUntil(() => shownAlert() !== null);
     const asking = shownAlert();
@@ -68,7 +75,7 @@ describe("RecordKeyForm", () => {
     await settledUntil(() => sent.length > 0);
     await settledUntil(() => shownAlert() === null);
     assert.match(sent[0]?.url ?? "", /\/api\/orpc\/objects\/setKey$/u);
-    assert.deepEqual(JSON.parse(sent[0]?.body ?? "null").json, {
+    assert.deepEqual(sent[0]?.body, {
       object: object.id,
       keyColumns: ["email"],
       workspace: WORKSPACE,

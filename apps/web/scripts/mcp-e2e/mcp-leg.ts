@@ -221,9 +221,10 @@ const approvalsOf = z.object({
 });
 
 export const checkToolLists = async (keys: readonly KeyAgent[]) => {
-  for (const key of keys) {
-    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
-    const names = await key.agent.toolNames();
+  const listed = await Promise.all(keys.map(async (key) => await key.agent.toolNames()));
+
+  for (const [index, key] of keys.entries()) {
+    const names = listed[index] ?? [];
     assert.deepEqual(names, expectedTools(key.role, key.scope), `${key.agent.label}'s tools`);
     console.log(`  ${key.agent.label}: ${names.length} tools`);
   }
@@ -538,7 +539,7 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
   );
 
   const [sampleSchema] = sampleSource.dataSource.schemas;
-  assert.ok(sampleSchema, "the sample shows its schema");
+  assert.ok(sampleSchema !== undefined && sampleSchema !== "", "the sample shows its schema");
 
   const copyInput = {
     dataSource: SOURCE,
@@ -1233,7 +1234,10 @@ const manageMembers = async (owner: Agent, leg: McpLeg, invitee: string) => {
   const pending = invitations.filter((invitation) => invitation.email === invitee);
   assert.equal(pending.length, 1, "inviting again renews the one invitation");
   assert.equal(pending[0]?.status, "open");
-  assert.ok(pending[0]?.url?.endsWith(`/invite/${renewed.invitation.id}`), "with its link");
+  assert.ok(
+    pending[0]?.url?.endsWith(`/invite/${renewed.invitation.id}`) === true,
+    "with its link",
+  );
   await callApproved(approver, owner, "invitations_revoke", { email: invitee });
 
   const promoted = memberOf.parse(

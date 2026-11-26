@@ -194,8 +194,6 @@ export const pluginFrame: Check = {
       );
       await eventually(() => {
         assert.ok(takeExpected(run, CSP_REFUSAL) > 0, "the frame's policy refuses its fetch");
-
-        return Promise.resolve();
       });
       await close();
     } finally {

@@ -88,8 +88,14 @@ export const listDataSources = async (workspace: WorkspaceContext) => {
 
   return {
     dataSources: await Promise.all(
-      rows.map((row) =>
-        toDataSource(row, counts(row.id), seesConnection(workspace), bridgeOfRow(row, bridges)),
+      rows.map(
+        async (row) =>
+          await toDataSource(
+            row,
+            counts(row.id),
+            seesConnection(workspace),
+            bridgeOfRow(row, bridges),
+          ),
       ),
     ),
     sample: { available: sampleAvailable() },
@@ -131,8 +137,8 @@ const assertNameFree = async (workspaceId: string, name: string, exceptId?: stri
   }
 };
 
-const storingName = <T>(name: string, write: () => Promise<T>) =>
-  withNameIndex(NAME_INDEXES.dataSource, () => dataSourceNameTaken(name), write);
+const storingName = async <T>(name: string, write: () => Promise<T>) =>
+  await withNameIndex(NAME_INDEXES.dataSource, () => dataSourceNameTaken(name), write);
 
 /**
  * The route through the bridge the details name, to their host and port as its computer reaches
@@ -254,8 +260,10 @@ export const connectDataSource = async (
   const bridge = await routeOfDetails(workspace, input, { id: null, name: input.name });
   assertConnects(await testConnectionDetails(input, bridge));
 
-  const row = await storingName(input.name, () =>
-    insertSource(workspace.workspaceId, { ...input, bridgeId: bridge?.bridge.id ?? null }),
+  const row = await storingName(
+    input.name,
+    async () =>
+      await insertSource(workspace.workspaceId, { ...input, bridgeId: bridge?.bridge.id ?? null }),
   );
 
   return { dataSource: await dto(await browse(row), workspace) };
@@ -308,15 +316,17 @@ export const connectSample = async (workspace: WorkspaceContext) => {
   let row: DataSourceRow;
 
   try {
-    row = await storingName(name, () =>
-      insertSource(workspaceId, {
-        accessMode: "schema_write",
-        bridgeId: null,
-        connection: { ...built.connection, password: built.password },
-        name,
-        sampleBuiltAt: built.builtAt,
-        schemas: [built.schema],
-      }),
+    row = await storingName(
+      name,
+      async () =>
+        await insertSource(workspaceId, {
+          accessMode: "schema_write",
+          bridgeId: null,
+          connection: { ...built.connection, password: built.password },
+          name,
+          sampleBuiltAt: built.builtAt,
+          schemas: [built.schema],
+        }),
     );
   } catch (error) {
     const raced = violatesIndex(error, SAMPLE_INDEX)
@@ -434,10 +444,9 @@ export const releaseSource = (row: DataSourceRow) => {
   const builtBy = row.sampleBuiltAt;
 
   if (builtBy !== null) {
-    scheduleBackground(
-      () => dropSample(row.workspaceId, builtBy),
-      `drop the sample of workspace ${row.workspaceId}`,
-    );
+    scheduleBackground(async () => {
+      await dropSample(row.workspaceId, builtBy);
+    }, `drop the sample of workspace ${row.workspaceId}`);
   }
 };
 

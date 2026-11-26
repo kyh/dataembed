@@ -1,4 +1,8 @@
+import { createORPCClient } from "@orpc/client";
+import { createTanstackQueryUtils } from "@orpc/tanstack-query";
+import type { ContractClient } from "@repo/contract";
 import type { JsonValue } from "@repo/contract/value/value-schema";
+import { noop } from "@tanstack/react-query";
 import { createElement, Fragment } from "react";
 import { z } from "zod";
 
@@ -21,37 +25,33 @@ const FAKE_COMPONENTS: HostComponents = {
   Link: ({ children }) => createElement(Fragment, null, children),
   NavLink: ({ children }) => createElement(Fragment, null, children),
   ReadFallback: ({ loading, read }) =>
-    read.kind === "loading"
-      ? (loading ?? null)
-      : createElement(Fragment, null, read.failure.message),
+    createElement(Fragment, null, read.kind === "loading" ? loading : read.failure.message),
   RecordLink: ({ children }) => createElement(Fragment, null, children),
   TimeAgo: ({ value }) => createElement(Fragment, null, value),
 };
 
-const noOrpc = new Proxy(
-  {},
-  {
-    get: () => {
-      throw new Error("fakeHost: pass orpc to read or write");
-    },
-  },
-);
+const noClient: ContractClient = createORPCClient({
+  call: async () => await Promise.reject(new Error("fakeHost: pass orpc to read or write")),
+});
 
-/** Components render children or plain text, `orpc` throws on use, actions are no-ops. */
+const noOrpc = createTanstackQueryUtils(noClient);
+
+/** Components render children or plain text, `orpc` rejects every call, actions are no-ops. */
 export const fakeHost = (overrides: Partial<PluginHost> = {}) =>
   ({
-    applyAgentCalls: () => Promise.resolve(),
-    askCopilot: () => null,
+    applyAgentCalls: async () => {
+      await Promise.resolve();
+    },
+    askCopilot: noop,
     components: FAKE_COMPONENTS,
     fields: {
       format: (_field, value) => plainText(value),
       type: () => null,
     },
-    navigate: () => null,
-    offerUndo: () => null,
-    // oxlint-disable-next-line typescript/consistent-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- every member access of the proxy throws, so no member's type is ever relied on
-    orpc: noOrpc as PluginHost["orpc"],
-    showError: () => null,
+    navigate: noop,
+    offerUndo: noop,
+    orpc: noOrpc,
+    showError: noop,
     slug: "workspace",
     ...overrides,
   }) satisfies PluginHost;

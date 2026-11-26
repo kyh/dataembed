@@ -54,12 +54,17 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     });
 
     const row = await agentSessionRow(job.id);
-    assert.ok(row?.eveSessionId);
+    assert.ok(
+      row !== null &&
+        row.eveSessionId !== undefined &&
+        row.eveSessionId !== null &&
+        row.eveSessionId !== "",
+    );
 
     return { eveSessionId: row.eveSessionId, id: job.id };
   };
 
-  const run = () => runAgentCron(runtime, { workspaceId: fixture.workspaceId });
+  const run = async () => await runAgentCron(runtime, { workspaceId: fixture.workspaceId });
 
   before(async () => {
     fixture = await createTestWorkspace("Cass");
@@ -112,7 +117,9 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
       await startedJob(),
     ];
 
-    fake.onFact(() => Promise.resolve());
+    fake.onFact(async () => {
+      await Promise.resolve();
+    });
     await fake.record(settled.eveSessionId, [
       { data: { outcome: "completed", turnId: "turn_lost" }, type: "turn.settled" },
     ]);
@@ -128,7 +135,7 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     assert.equal(summary.failed, 0);
 
     const rows = await Promise.all(
-      [settled.id, expired.id, working.id].map((id) => agentSessionRow(id)),
+      [settled.id, expired.id, working.id].map(async (id) => await agentSessionRow(id)),
     );
 
     assert.deepEqual(

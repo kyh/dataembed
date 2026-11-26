@@ -16,11 +16,11 @@ import {
 const plugins = os.plugins.use(requireWorkspace);
 
 export const pluginRouter = {
-  create: plugins.create.handler(({ context, input }) =>
-    createWorkspacePlugin(context.workspace, input),
+  create: plugins.create.handler(
+    async ({ context, input }) => await createWorkspacePlugin(context.workspace, input),
   ),
-  delete: plugins.delete.handler(({ context, input }) =>
-    deleteWorkspacePlugin(context.workspace, input),
+  delete: plugins.delete.handler(
+    async ({ context, input }) => await deleteWorkspacePlugin(context.workspace, input),
   ),
   get: plugins.get.handler(async ({ context, input }) => ({
     plugin: isWorkspacePluginId(input.pluginId)
@@ -38,17 +38,17 @@ export const pluginRouter = {
   manifestSchema: plugins.manifestSchema.handler(() => ({
     schema: WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA,
   })),
-  reset: plugins.reset.handler(({ context, input }) =>
-    resetWorkspacePlugin(context.workspace, input),
+  reset: plugins.reset.handler(
+    async ({ context, input }) => await resetWorkspacePlugin(context.workspace, input),
   ),
-  saveForEveryone: plugins.saveForEveryone.handler(({ context, input }) =>
-    saveWorkspacePluginForEveryone(context.workspace, input),
+  saveForEveryone: plugins.saveForEveryone.handler(
+    async ({ context, input }) => await saveWorkspacePluginForEveryone(context.workspace, input),
   ),
   setEnabled: plugins.setEnabled.handler(async ({ context, input }) => ({
     plugin: await setPluginEnabled(context.workspace, input),
   })),
-  update: plugins.update.handler(({ context, input }) =>
-    updateWorkspacePlugin(context.workspace, input),
+  update: plugins.update.handler(
+    async ({ context, input }) => await updateWorkspacePlugin(context.workspace, input),
   ),
   updateSettings: plugins.updateSettings.handler(async ({ context, input }) => ({
     plugin: await updatePluginSettings(context.workspace, input),

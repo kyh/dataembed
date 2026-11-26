@@ -46,7 +46,9 @@ const AcceptInvitation = ({ invitation }: { invitation: InvitationDetail }) => {
           <Button
             loading={joining}
             disabled={decline.isPending}
-            onClick={() => accept.mutate({ invitationId: invitation.id })}
+            onClick={() => {
+              accept.mutate({ invitationId: invitation.id });
+            }}
           >
             Accept and join
           </Button>
@@ -54,7 +56,9 @@ const AcceptInvitation = ({ invitation }: { invitation: InvitationDetail }) => {
             variant="ghost"
             loading={decline.isPending}
             disabled={joining}
-            onClick={() => decline.mutate({ invitationId: invitation.id })}
+            onClick={() => {
+              decline.mutate({ invitationId: invitation.id });
+            }}
           >
             Decline
           </Button>
@@ -70,7 +74,7 @@ const AcceptInvitation = ({ invitation }: { invitation: InvitationDetail }) => {
 
 const WrongAccount = ({ email, invitation }: { email: string; invitation: InvitationDetail }) => {
   const switchAccount = useMutation({
-    mutationFn: () => authClient.signOut({ fetchOptions: { throw: true } }),
+    mutationFn: async () => await authClient.signOut({ fetchOptions: { throw: true } }),
     onSuccess: () => {
       window.location.assign(authPageHref("/auth/login", invitationPath(invitation.id)));
     },
@@ -83,7 +87,12 @@ const WrongAccount = ({ email, invitation }: { email: string; invitation: Invita
       title="This invitation is for someone else"
       actions={
         <>
-          <Button loading={switching} onClick={() => switchAccount.mutate()}>
+          <Button
+            loading={switching}
+            onClick={() => {
+              switchAccount.mutate();
+            }}
+          >
             Sign in with another account
           </Button>
           <HomeButton />

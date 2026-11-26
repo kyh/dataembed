@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
 import type { SelectOption } from "@repo/contract/field/field-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Locator, Page } from "playwright";
 import { z } from "zod";
@@ -39,8 +40,8 @@ const refusal = (page: Page, label: string, reason: string) =>
 const revert = (page: Page, label: string) =>
   fieldRow(page, label).getByRole("button", { exact: true, name: "Revert" });
 
-const isFocused = (input: Locator) =>
-  input.evaluate((element) => element === document.activeElement);
+const isFocused = async (input: Locator) =>
+  await input.evaluate((element) => element === document.activeElement);
 
 const leaveInput = async (page: Page) => {
   await page.getByRole("heading").first().click();
@@ -195,7 +196,10 @@ const fieldWorkspace = async (run: Run, name: string) => {
   const workspace = await ownWorkspace(run, name, person);
   const { slug } = workspace;
   const client = api(person);
-  const sample = (sql: string) => changeSample(person, workspace, sql);
+
+  const sample = async (sql: string) => {
+    await changeSample(person, workspace, sql);
+  };
 
   const addField = async (table: string, definition: string) => {
     await sample(`ALTER TABLE ${table} ADD COLUMN ${definition}`);
@@ -216,8 +220,10 @@ const fieldWorkspace = async (run: Run, name: string) => {
   return { addField, client, listRecords, person, sample, slug };
 };
 
-const isPartTyped = (input: Locator) =>
-  input.evaluate((element) => element instanceof HTMLInputElement && element.validity.badInput);
+const isPartTyped = async (input: Locator) =>
+  await input.evaluate(
+    (element) => element instanceof HTMLInputElement && element.validity.badInput,
+  );
 
 const option = (value: string) =>
   ({
@@ -304,10 +310,9 @@ export const partTypedDate: Check = {
     await shown(refusal(page, "Close date", UNFINISHED_DATE));
     await date.focus();
 
-    for (const key of ["Backspace", "Tab", "Backspace", "Tab", "Backspace"]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(["Backspace", "Tab", "Backspace", "Tab", "Backspace"], async (key) => {
       await page.keyboard.press(key);
-    }
+    });
 
     assert.equal(await isPartTyped(date), false, "every part cleared isn't part-typed");
     await leaveInput(page);
@@ -367,10 +372,14 @@ export const multiSelectWithRemovedOption: Check = {
     };
 
     const { page } = await open(run, person, `/${slug}/objects/companies/${first.id}`);
-    const openTags = () => fieldRow(page, "Tags").getByRole("button").first().click();
 
-    const pick = (name: string) =>
-      page.getByRole("menuitemcheckbox", { exact: true, name }).click();
+    const openTags = async () => {
+      await fieldRow(page, "Tags").getByRole("button").first().click();
+    };
+
+    const pick = async (name: string) => {
+      await page.getByRole("menuitemcheckbox", { exact: true, name }).click();
+    };
 
     await openTags();
     await eventually(async () => {
@@ -416,9 +425,8 @@ export const relatedInViewersZone: Check = {
     const company = people.fields.find((field) => field.slug === "company");
     assert.ok(company, "people link to companies");
 
-    for (const field of people.fields) {
+    await runInOrder(people.fields, async (field) => {
       if (["email", "job_title", "linkedin", "phone", "title"].includes(field.slug)) {
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await client.fields.update({
           field: field.id,
           hidden: true,
@@ -426,10 +434,10 @@ export const relatedInViewersZone: Check = {
           workspace: slug,
         });
       }
-    }
+    });
 
     const linked = await listRecords("people");
-    const contact = linked.find((row) => row.values[company.id]);
+    const contact = linked.find((row) => (row.values[company.id] ?? null) !== null);
     assert.ok(contact, "a person with a company");
     const companyId = z.string().parse(contact.values[company.id]);
     await client.records.update({
@@ -533,8 +541,9 @@ export const connectedNumbers: Check = {
     const { context, page } = await open(run, person, `/${slug}/objects/${object}`, EVERY_COLUMN);
     await context.grantPermissions(CLIPBOARD);
 
-    const shows = (recordId: string, field: string, text: string) =>
-      shown(gridCell(page, recordId, field).getByText(text, { exact: true }));
+    const shows = async (recordId: string, field: string, text: string) => {
+      await shown(gridCell(page, recordId, field).getByText(text, { exact: true }));
+    };
 
     await shows(long, count, "1,234,567,890,123,456");
     await shows(tiny, count, "9,007,199,254,740,993");

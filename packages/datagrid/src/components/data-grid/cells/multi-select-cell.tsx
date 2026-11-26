@@ -105,7 +105,9 @@ const MultiSelectEditor = <TData extends RowData>({
               <button
                 type="button"
                 aria-label={`Remove ${optionLabel}`}
-                onClick={() => onToggle(value)}
+                onClick={() => {
+                  onToggle(value);
+                }}
                 onPointerDown={preventPointerDown}
               >
                 <XIcon className="size-3" />
@@ -130,7 +132,9 @@ const MultiSelectEditor = <TData extends RowData>({
               key={option.value}
               value={option.label}
               data-checked={values.includes(option.value)}
-              onSelect={() => onToggle(option.value)}
+              onSelect={() => {
+                onToggle(option.value);
+              }}
             >
               <SelectOptionBadge color={option.color}>{option.label}</SelectOptionBadge>
             </CommandItem>
@@ -141,7 +145,9 @@ const MultiSelectEditor = <TData extends RowData>({
             <CommandSeparator />
             <CommandGroup>
               <CommandItem
-                onSelect={() => draftValues([])}
+                onSelect={() => {
+                  draftValues([]);
+                }}
                 className="justify-center text-muted-foreground"
               >
                 Clear all

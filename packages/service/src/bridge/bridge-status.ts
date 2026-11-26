@@ -72,7 +72,8 @@ export const bridgeRefusalOf = ({ computer, source }: BridgedPlace, status: Brid
     }
 
     default: {
-      throw status satisfies never;
+      const exhaustive: never = status;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

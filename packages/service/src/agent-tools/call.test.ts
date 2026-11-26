@@ -7,6 +7,8 @@ import { after, before, describe, test } from "node:test";
 import type { SelectOption } from "@repo/contract/field/field-schema";
 import { selectOptionColorSchema } from "@repo/contract/field/field-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
+import { valueText } from "@repo/contract/value/value-text";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity as activityTable, fields as fieldTable } from "@repo/db/drizzle-schema";
@@ -68,19 +70,21 @@ const approvalAnswer = z.object({
   approval: z.object({ run: z.object({ result: z.json(), state: z.literal("succeeded") }) }),
 });
 
-const outcomeOf = (principal: CredentialPrincipal, name: string, args: JsonObject) => {
+const outcomeOf = async (principal: CredentialPrincipal, name: string, args: JsonObject) => {
   const tool = findAgentTool(name);
   assert.ok(tool, `tool ${name}`);
 
-  return callAgentTool(principal, tool, args, ORIGIN);
+  return await callAgentTool(principal, tool, args, ORIGIN);
 };
 
 const ok = async (principal: CredentialPrincipal, name: string, args: JsonObject = {}) => {
   const outcome = await outcomeOf(principal, name, args);
 
-  return outcome.kind === "ran"
-    ? JSON.parse(outcome.text)
-    : assert.fail(`${name}: ${outcome.text}`);
+  if (outcome.kind !== "ran") {
+    assert.fail(`${name}: ${outcome.text}`);
+  }
+
+  return jsonValueSchema.parse(JSON.parse(outcome.text));
 };
 
 const refused = async (principal: CredentialPrincipal, name: string, args: JsonObject = {}) => {
@@ -129,13 +133,13 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     );
 
     const id = page.records[0]?.id;
-    assert.ok(id, `${object}: ${name}`);
+    assert.ok(id !== undefined && id !== "", `${object}: ${name}`);
 
     return id;
   };
 
-  const checkIndustries = (options: readonly SelectOption[]) =>
-    alterSalesSample(
+  const checkIndustries = async (options: readonly SelectOption[]) =>
+    await alterSalesSample(
       fixture.workspaceId,
       `ALTER TABLE companies DROP CONSTRAINT companies_industry_check;
 ALTER TABLE companies ADD CONSTRAINT companies_industry_check
@@ -196,7 +200,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     assert.equal(companies?.labelField, "name");
     const industry = companies?.fields.find((field) => field.slug === "industry");
     assert.equal(industry?.filter, "select");
-    assert.ok(industry?.options?.some((option) => option.startsWith("software")));
+    assert.ok(industry?.options?.some((option) => option.startsWith("software")) === true);
     const people = described.objects.find((object) => object.slug === "people");
     const company = people?.fields.find((field) => field.slug === "company");
     assert.equal(company?.references, "companies");
@@ -209,7 +213,9 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       "isEmpty",
       "isNotEmpty",
     ]);
-    assert.ok(people?.views.length);
+    assert.ok(
+      people !== undefined && people.views.length !== undefined && people.views.length !== 0,
+    );
     const [source] = described.dataSources;
     assert.equal(source?.name, "Sales");
     assert.equal(people?.dataSource, source?.name);
@@ -309,7 +315,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     assert.deepEqual(labels(first), ["Aisha Rahman", "Amara Obi"]);
     assert.deepEqual(Object.keys(first.records[0]?.values ?? {}), ["email"]);
-    assert.ok(first.nextCursor);
+    assert.ok(first.nextCursor !== null && first.nextCursor !== "");
 
     const second = pageSchema.parse(
       await ok(copilot, "records_list", {
@@ -551,7 +557,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const people = related.related.find((group) => group.object === "people");
     assert.equal(people?.via, "company");
-    assert.deepEqual(people?.records.map((record) => record.label).toSorted(), [
+    assert.deepEqual(people?.records.map((record) => valueText(record.label)).toSorted(), [
       "Leila Karimi",
       "Leo Okafor",
       "Sam Lee",
@@ -603,11 +609,15 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   });
 
   test("a write whose activity can't be logged is saved all the same", async () => {
-    const created = await withAppTrigger(activityTable, fixture.workspaceId, REFUSE_FOR_GOOD, () =>
-      ok(copilot, "records_create", {
-        object: "deals",
-        records: [{ values: { name: "Unlogged" } }],
-      }),
+    const created = await withAppTrigger(
+      activityTable,
+      fixture.workspaceId,
+      REFUSE_FOR_GOOD,
+      async () =>
+        await ok(copilot, "records_create", {
+          object: "deals",
+          records: [{ values: { name: "Unlogged" } }],
+        }),
     );
 
     const { activityIds, record } = z
@@ -1012,7 +1022,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
       const { id } = created.record;
       assert.equal(created.record.truncated?.notes, long.length);
-      assert.ok(String(created.record.values.notes).length <= 300);
+      assert.ok(valueText(created.record.values.notes).length <= 300);
 
       const listed = pageSchema.parse(
         await ok(copilot, "records_list", {
@@ -1075,11 +1085,13 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
   test("approvals_list shortens what each change asked and says so; approvals_get reads it whole", async () => {
     const heldDeletes = await Promise.all(
-      Array.from({ length: 3 }, () =>
-        held(copilot, "records_delete", {
-          object: "deals",
-          recordIds: Array.from({ length: 500 }, () => randomUUID()),
-        }),
+      Array.from(
+        { length: 3 },
+        async () =>
+          await held(copilot, "records_delete", {
+            object: "deals",
+            recordIds: Array.from({ length: 500 }, () => randomUUID()),
+          }),
       ),
     );
 
@@ -1478,8 +1490,8 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
       const recordId = created.record.id;
 
-      const write = (summary: string) =>
-        ok(copilot, "records_update", {
+      const write = async (summary: string) =>
+        await ok(copilot, "records_update", {
           object: "people",
           records: [{ recordId, values: { summary } }],
         });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { users } from "@repo/db/drizzle-schema-auth";
@@ -41,14 +42,14 @@ const keepFailure = async (run: Run, id: number) => {
 
   await mkdir(artifacts, { recursive: true });
 
-  for (const [index, { page }] of run.sessions.entries()) {
-    if (!page.isClosed()) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      await page.screenshot({ path: `${artifacts}/check-${id}-${index}.png` });
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      await writeFile(`${artifacts}/check-${id}-${index}.yml`, await page.ariaSnapshot());
-    }
-  }
+  await Promise.all(
+    run.sessions.map(async ({ page }, index) => {
+      if (!page.isClosed()) {
+        await page.screenshot({ path: `${artifacts}/check-${id}-${index}.png` });
+        await writeFile(`${artifacts}/check-${id}-${index}.yml`, await page.ariaSnapshot());
+      }
+    }),
+  );
 };
 
 const login = await e2eFetch(`${origin}/auth/login`);
@@ -77,7 +78,7 @@ const newPerson = async (operator: Person | null, email: string, name: string) =
     await api(operator).waitlist.approve({ email });
   }
 
-  return signUp(origin, email, name);
+  return await signUp(origin, email, name);
 };
 
 const stamp = Date.now().toString(36);
@@ -114,18 +115,20 @@ console.log(`Runtime checks against ${origin} (${run.mode}), workspace ${shared.
 
 let failed = 0;
 
-for (const check of CHECKS) {
+await runInOrder(CHECKS, async (check) => {
   if (only === null || only.has(check.id)) {
     run.check = String(check.id);
     const started = Date.now();
     const known = run.problems.length;
 
     try {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await check.run(run);
       const stillOpen = run.sessions.filter(({ page }) => !page.isClosed());
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      await Promise.all(stillOpen.map(({ page }) => settled(page)));
+      await Promise.all(
+        stillOpen.map(async ({ page }) => {
+          await settled(page);
+        }),
+      );
       const problems = run.problems.slice(known).map(problemLine);
       assert.deepEqual(problems, [], "the console stays clean");
       const seconds = ((Date.now() - started) / 1000).toFixed(1);
@@ -134,17 +137,23 @@ for (const check of CHECKS) {
       failed += 1;
       const reason = error instanceof Error ? error.message : String(error);
       console.log(`FAIL ${check.id}. ${check.title}: ${reason.split("\n").slice(0, 6).join(" ")}`);
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await keepFailure(run, check.id);
     }
 
-    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-    await Promise.all(run.sessions.map(({ close }) => close()));
+    await Promise.all(
+      run.sessions.map(async ({ close }) => {
+        await close();
+      }),
+    );
     run.sessions.length = 0;
   }
-}
+});
 
-await Promise.all(run.atEnd.map((undo) => undo()));
+await Promise.all(
+  run.atEnd.map(async (undo) => {
+    await undo();
+  }),
+);
 
 await browser.close();
 

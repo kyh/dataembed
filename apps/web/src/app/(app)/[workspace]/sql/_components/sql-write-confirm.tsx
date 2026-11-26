@@ -75,7 +75,7 @@ const estimateOf = async (
   }
 
   try {
-    const plan = await queryClient.fetchQuery(
+    const plan = await queryClient.query(
       orpc.sql.explain.queryOptions({ input: { ...input, analyze: false, sql: statement.sql } }),
     );
 

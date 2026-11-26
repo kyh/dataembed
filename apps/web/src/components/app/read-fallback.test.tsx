@@ -5,12 +5,12 @@ import { describe, test } from "node:test";
 
 import type { Failure } from "@repo/contract/failure";
 import { readFailureOf } from "@repo/plugin-sdk/read-state";
+import { noop } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 
 import { ReadFallback } from "./read-fallback";
 import { PageFailure } from "./route-error";
 
-const ignore = () => null;
 const BACK = { href: "/acme", label: "Back to home" };
 
 describe("ReadFallback", () => {
@@ -26,7 +26,7 @@ describe("ReadFallback", () => {
 
   test("says why a read can't show, offering Try again only where it can help", () => {
     const missing = renderToString(
-      <ReadFallback read={readFailureOf({ kind: "missing", message: "Deal not found" }, ignore)} />,
+      <ReadFallback read={readFailureOf({ kind: "missing", message: "Deal not found" }, noop)} />,
     );
 
     assert.ok(missing.startsWith("<span"));
@@ -34,7 +34,7 @@ describe("ReadFallback", () => {
     assert.ok(!missing.includes("Try again"));
 
     const transient = renderToString(
-      <ReadFallback read={readFailureOf({ kind: "transient", message: "Timed out" }, ignore)} />,
+      <ReadFallback read={readFailureOf({ kind: "transient", message: "Timed out" }, noop)} />,
     );
 
     assert.ok(transient.includes("Timed out"));
@@ -85,7 +85,7 @@ describe("PageFailure", () => {
 
     for (const { failure, message, retry, title } of pages) {
       const html = renderToString(
-        <PageFailure back={BACK} read={readFailureOf(failure, ignore)} withHeader={false} />,
+        <PageFailure back={BACK} read={readFailureOf(failure, noop)} withHeader={false} />,
       );
 
       assert.ok(html.includes(`>${title}</p>`), failure.kind);

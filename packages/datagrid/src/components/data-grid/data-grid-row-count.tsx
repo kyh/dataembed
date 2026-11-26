@@ -77,7 +77,9 @@ export const DataGridRowCount = <TData extends RowData>({
               title="Count exactly"
               disabled={exactCount.counting}
               className="cursor-pointer underline decoration-dotted underline-offset-2 hover:text-foreground disabled:cursor-default disabled:no-underline"
-              onClick={() => exactCount.onCount()}
+              onClick={() => {
+                exactCount.onCount();
+              }}
             >
               {countText}
             </button>

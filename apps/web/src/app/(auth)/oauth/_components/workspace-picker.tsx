@@ -83,7 +83,9 @@ export const WorkspacePicker = ({
                 name="workspace"
                 value={workspace.slug}
                 checked={picked === workspace.slug}
-                onChange={() => setPicked(workspace.slug)}
+                onChange={() => {
+                  setPicked(workspace.slug);
+                }}
                 className="accent-primary"
               />
               <span className="min-w-0 flex-1 truncate font-medium">{workspace.name}</span>
@@ -110,7 +112,9 @@ export const WorkspacePicker = ({
           variant="ghost"
           loading={sending === "deny"}
           disabled={sending !== null}
-          onClick={() => send({ kind: "deny" })}
+          onClick={() => {
+            send({ kind: "deny" });
+          }}
         >
           Cancel
         </Button>

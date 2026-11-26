@@ -90,7 +90,9 @@ const jsonIn = (text: string) => {
   }
 
   try {
-    return JSON.parse(text.slice(start, end + 1));
+    const parsed: unknown = JSON.parse(text.slice(start, end + 1));
+
+    return parsed;
   } catch {
     return null;
   }

@@ -27,7 +27,11 @@ export const useListKeys = (count: number) => {
 
   return {
     keys: currentKeys,
-    remove: (index: number) => setKeys((previous) => previous.filter((_, i) => i !== index)),
-    reorder: (next: string[]) => setKeys(next),
+    remove: (index: number) => {
+      setKeys((previous) => previous.filter((_, i) => i !== index));
+    },
+    reorder: (next: string[]) => {
+      setKeys(next);
+    },
   };
 };

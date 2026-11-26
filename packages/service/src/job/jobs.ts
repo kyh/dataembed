@@ -87,7 +87,8 @@ const toJob = (workspace: WorkspaceContext, row: AgentSessionRow, facts: JobFact
     }
 
     default: {
-      throw phase satisfies never;
+      const exhaustive: never = phase;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -183,16 +184,21 @@ export const getJob = async (
   input: { jobId: string; waitSeconds: number },
 ) => {
   const deadline = Date.now() + input.waitSeconds * 1000;
-  let row = await loadJob(workspace, input.jobId);
+  const load = async () => await loadJob(workspace, input.jobId);
 
-  while (isAtWork(row) && Date.now() < deadline) {
-    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
+  const settled: (row: Awaited<ReturnType<typeof load>>) => ReturnType<typeof load> = async (
+    row,
+  ) => {
+    if (!isAtWork(row) || Date.now() >= deadline) {
+      return row;
+    }
+
     await sleep(Math.min(WAIT_POLL_MS, deadline - Date.now()));
-    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
-    row = await loadJob(workspace, input.jobId);
-  }
 
-  return presentJob(workspace, row);
+    return await settled(await load());
+  };
+
+  return await presentJob(workspace, await settled(await load()));
 };
 
 /** One stopping or ended is answered as it is, to anyone who may read it. */
@@ -205,7 +211,7 @@ export const cancelJob = async (
   const phase = phaseOf(row);
 
   if (phase.phase === "finished" || (phase.phase !== "retired" && phase.cancelling)) {
-    return presentJob(workspace, row);
+    return await presentJob(workspace, row);
   }
 
   const refusal = cancelRefusal(workspace, row);
@@ -220,7 +226,7 @@ export const cancelJob = async (
     throw notFound(NO_SUCH_JOB);
   }
 
-  return presentJob(workspace, cancelled);
+  return await presentJob(workspace, cancelled);
 };
 
 /** Answers the job as it started: running, or cancelled when a cancel came first. */
@@ -263,5 +269,5 @@ export const startJob = async (
 /** What a plugin action's context starts jobs with: as `initiator`'s person, never the plugin. */
 export const jobStarter = (runtime: AgentRuntime | null, initiator: WorkspaceContext) =>
   ({
-    startJob: (request) => startJob(runtime, initiator, request),
+    startJob: async (request) => await startJob(runtime, initiator, request),
   }) satisfies AgentApi;

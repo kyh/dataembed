@@ -68,7 +68,11 @@ export const listObjects = async (workspace: WorkspaceContext) => {
     .where(eq(dataSources.workspaceId, workspace.workspaceId));
 
   const reachable = await reachableNow(workspace.workspaceId, sources);
-  const underWay = await Promise.all(reachable.map((source) => syncSoon(source, "listed")));
+
+  const underWay = await Promise.all(
+    reachable.map(async (source) => await syncSoon(source, "listed")),
+  );
+
   const syncing = underWay.some(Boolean);
 
   const [rows, fieldCounts] = await Promise.all([
@@ -214,7 +218,7 @@ const lockObject = async (executor: DbExecutor, workspaceId: string, id: string)
   return row;
 };
 
-const logObjectChanges = (
+const logObjectChanges = async (
   executor: DbExecutor,
   workspace: WorkspaceContext,
   changed: readonly {
@@ -223,7 +227,7 @@ const logObjectChanges = (
   }[],
   revertsActivityId?: string,
 ) =>
-  insertActivity(
+  await insertActivity(
     executor,
     workspace,
     changed.map(({ changes, row }) => ({
@@ -293,7 +297,7 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
   const written = await withNameIndex(
     NAME_INDEXES.object,
     () => objectNameTaken(labelPlural ?? object.labelPlural),
-    () => db.transaction(renamed),
+    async () => await db.transaction(renamed),
   );
 
   if (!written) {
@@ -367,7 +371,7 @@ export const undoObjectChange = async (
         .returning(),
   );
 
-  return logObjectChanges(tx, workspace, [{ changes: undone, row: updated ?? row }], entryId);
+  return await logObjectChanges(tx, workspace, [{ changes: undone, row: updated ?? row }], entryId);
 };
 
 export const reorderObjects = async (workspace: WorkspaceContext, input: ReorderObjectsInput) => {

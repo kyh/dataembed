@@ -164,30 +164,36 @@ const take = async (limit: RateLimit, key: string, now: number) => {
 export const personLimitKey = (personId: string, limit: RateLimit) =>
   `person:${personId}|${limit.id}`;
 
-export const takeRateLimit = (limit: RateLimit, personId: string, now = Date.now()) =>
-  take(limit, personLimitKey(personId, limit), now);
+export const takeRateLimit = async (limit: RateLimit, personId: string, now = Date.now()) => {
+  await take(limit, personLimitKey(personId, limit), now);
+};
 
 export const clientLimitKey = (ip: string, limit: RateLimit) => `ip:${ip}|${limit.id}`;
 
 /** Counts the call, answering false past the limit, for a caller that words the refusal itself. */
-export const countClientRequest = (limit: RateLimit, ip: string, now = Date.now()) =>
-  count(limit, clientLimitKey(ip, limit), now);
+export const countClientRequest = async (limit: RateLimit, ip: string, now = Date.now()) =>
+  await count(limit, clientLimitKey(ip, limit), now);
 
-export const takeClientRateLimit = (limit: RateLimit, ip: string, now = Date.now()) =>
-  take(limit, clientLimitKey(ip, limit), now);
+export const takeClientRateLimit = async (limit: RateLimit, ip: string, now = Date.now()) => {
+  await take(limit, clientLimitKey(ip, limit), now);
+};
 
 /** Per bridge, whoever's computer it runs on. */
-export const takeBridgeRateLimit = (bridgeId: string, now = Date.now()) =>
-  take(RATE_LIMITS.bridge, `bridge:${bridgeId}|${RATE_LIMITS.bridge.id}`, now);
+export const takeBridgeRateLimit = async (bridgeId: string, now = Date.now()) => {
+  await take(RATE_LIMITS.bridge, `bridge:${bridgeId}|${RATE_LIMITS.bridge.id}`, now);
+};
 
 export const credentialLimitKey = (credentialId: string) =>
   `credential:${credentialId}|${RATE_LIMITS.credential.id}`;
 
-export const countCredentialRequests = (credentialId: string, requests = 1, now = Date.now()) =>
-  count(RATE_LIMITS.credential, credentialLimitKey(credentialId), now, requests);
+export const countCredentialRequests = async (
+  credentialId: string,
+  requests = 1,
+  now = Date.now(),
+) => await count(RATE_LIMITS.credential, credentialLimitKey(credentialId), now, requests);
 
 export const agentSessionLimitKey = (agentSessionId: string) =>
   `agent-session:${agentSessionId}|${RATE_LIMITS.agentSession.id}`;
 
-export const countAgentSessionRequest = (agentSessionId: string, now = Date.now()) =>
-  count(RATE_LIMITS.agentSession, agentSessionLimitKey(agentSessionId), now);
+export const countAgentSessionRequest = async (agentSessionId: string, now = Date.now()) =>
+  await count(RATE_LIMITS.agentSession, agentSessionLimitKey(agentSessionId), now);

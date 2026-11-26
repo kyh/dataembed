@@ -232,7 +232,7 @@ export const useDataGrid = <TData extends RowData>({
     const isStale =
       !getIsSameCell(table.getSelection().focus, pending.cell) ||
       Boolean(table.getEditSession()) ||
-      !dataGridRef.current?.contains(document.activeElement);
+      dataGridRef.current?.contains(document.activeElement) !== true;
 
     if (
       isStale ||
@@ -322,7 +322,9 @@ export const useDataGrid = <TData extends RowData>({
       data,
       defaultColumn,
       features: dataGridFeatures,
-      onCellFocus: (cell) => focusCellElement(cell),
+      onCellFocus: (cell) => {
+        focusCellElement(cell);
+      },
       onNotice: showNoticeToast,
       state: { ...viewState },
     },
@@ -348,7 +350,7 @@ export const useDataGrid = <TData extends RowData>({
 
     const { focus } = table.getSelection();
 
-    if (focus && !table.getAllFlatColumnsById()[focus.columnId]?.getIsVisible()) {
+    if (focus && table.getAllFlatColumnsById()[focus.columnId]?.getIsVisible() !== true) {
       table.select({ cell: null, type: "focus" });
     }
   });

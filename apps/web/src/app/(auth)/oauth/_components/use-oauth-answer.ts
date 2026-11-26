@@ -33,24 +33,31 @@ const consent = async (answer: { accept: true; scope: string } | { accept: false
   await authClient.oauth2.consent({ ...answer, fetchOptions: { throw: true } });
 };
 
-const send = (answer: OAuthAnswer) => {
+const send = async (answer: OAuthAnswer) => {
   switch (answer.kind) {
     case "allow": {
-      return consent({ accept: true, scope: answer.scope });
+      await consent({ accept: true, scope: answer.scope });
+
+      return;
     }
 
     case "deny": {
-      return consent({ accept: false });
+      await consent({ accept: false });
+
+      return;
     }
 
     case "continue": {
       window.location.assign(answer.href);
 
-      return Promise.resolve();
+      await Promise.resolve();
+
+      return;
     }
 
     default: {
-      return answer satisfies never;
+      const exhaustive: never = answer;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -63,7 +70,9 @@ export const useOAuthAnswer = () => {
   const answer = useMutation({
     meta: { errorToast: false },
     mutationFn: send,
-    onError: (error) => showError(oauthProblem(error)),
+    onError: (error) => {
+      showError(oauthProblem(error));
+    },
   });
 
   const sending = useLeaving(answer) ? (answer.variables?.kind ?? null) : null;

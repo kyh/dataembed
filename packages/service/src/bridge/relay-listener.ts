@@ -9,8 +9,8 @@ const ignore = () => null;
 const listener = () => {
   client ??= postgres(process.env.POSTGRES_URL_NON_POOLING ?? process.env.POSTGRES_URL ?? "", {
     idle_timeout: 0,
+    connection: { client_min_messages: "error" },
     max: 1,
-    onnotice: ignore,
     prepare: false,
   });
 
@@ -32,7 +32,7 @@ export const listenFor = async (channel: string) => {
   let pending = false;
   let waiting: AbortController | null = null;
 
-  const { unlisten } = await listener().listen(channel, () => {
+  const listening = await listener().listen(channel, () => {
     if (waiting === null) {
       pending = true;
     } else {
@@ -43,7 +43,7 @@ export const listenFor = async (channel: string) => {
   return {
     close: async () => {
       waiting?.abort();
-      await unlisten().catch(ignore);
+      await listening.unlisten().catch(ignore);
     },
     next: async (ms) => {
       if (pending) {

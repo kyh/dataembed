@@ -102,12 +102,14 @@ const throwRefusal = (refusal: string | null) => {
   }
 };
 
-export const assertProcedureAccess = (caller: ProcedureCaller, access: Access) =>
+export const assertProcedureAccess = (caller: ProcedureCaller, access: Access) => {
   throwRefusal(accessRefusal(caller, access));
+};
 
 /** On top of each procedure's access, for checks that depend on the input. */
-export const assertAdmin = (workspace: WorkspaceContext, action: string) =>
+export const assertAdmin = (workspace: WorkspaceContext, action: string) => {
   throwRefusal(adminRefusal(workspace, action));
+};
 
 /** Throws when there is none, so a wrong path fails where it is resolved (at module load). */
 export const procedureAccess = (...path: ProcedurePath) => {

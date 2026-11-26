@@ -130,7 +130,8 @@ const PhaseFooter = ({ onNew, onRetry, phase }: PhaseFooterProps) => {
     }
 
     default: {
-      throw phase satisfies never;
+      const exhaustive: never = phase;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -162,7 +163,8 @@ const composerStatus = (phase: ThreadPhase, sending: boolean, stop: () => void) 
     }
 
     default: {
-      throw phase satisfies never;
+      const exhaustive: never = phase;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -193,7 +195,8 @@ const OutgoingBubble = ({
     }
 
     default: {
-      throw outgoing satisfies never;
+      const exhaustive: never = outgoing;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -260,7 +263,9 @@ const Conversation = ({ composerRef, first, onNew, onSend, thread }: ThreadConve
                 outgoing={outgoing}
                 onResend={
                   outgoing.kind === "failed" && acceptsSend(status)
-                    ? () => resendMessage(outgoing)
+                    ? () => {
+                        resendMessage(outgoing);
+                      }
                     : null
                 }
               />

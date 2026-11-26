@@ -3,7 +3,11 @@ import { z } from "zod";
 const optionalText = z
   .string()
   .optional()
-  .transform((value) => value?.trim() || undefined);
+  .transform((value) => {
+    const trimmed = value?.trim();
+
+    return trimmed === "" ? undefined : trimmed;
+  });
 
 const commaList = (entryOf: (entry: string) => string = (entry) => entry) =>
   z

@@ -1,3 +1,4 @@
+import { NOOP } from "@base-ui/utils/empty";
 import { matchesKeyboardEvent } from "@tanstack/react-hotkeys";
 import type { HotkeyChord } from "@tanstack/react-hotkeys";
 import type { RowData, Table } from "@tanstack/react-table";
@@ -58,7 +59,11 @@ const getFocusableHeaderColumnIds = <TData extends RowData>(
   for (const cell of controller.headerRef.current?.querySelectorAll<HTMLElement>(
     HEADER_CELL_SELECTOR,
   ) ?? []) {
-    if (cell.dataset.columnId && cell.querySelector(HEADER_TRIGGER_SELECTOR)) {
+    if (
+      cell.dataset.columnId !== undefined &&
+      cell.dataset.columnId !== "" &&
+      cell.querySelector(HEADER_TRIGGER_SELECTOR)
+    ) {
       focusable.add(cell.dataset.columnId);
     }
   }
@@ -91,7 +96,7 @@ const resizeColumnBy = <TData extends RowData>(
 ) => {
   const column = table.getColumn(columnId);
 
-  if (!column?.getCanResize()) {
+  if (column?.getCanResize() !== true) {
     return;
   }
 
@@ -124,7 +129,7 @@ const enterBodyFromHeader = <TData extends RowData>(
 ) => {
   const firstRowId = controller.getTable().getRowModel().rows[0]?.id;
 
-  if (!firstRowId || !columnId) {
+  if (firstRowId === undefined || firstRowId === "" || columnId === undefined || columnId === "") {
     return;
   }
 
@@ -168,7 +173,7 @@ const handleHeaderKeyDown = <TData extends RowData>(
   const focusHeaderAt = (offset: number) => {
     const target = headerColumnIds[headerIndex + offset];
 
-    if (target) {
+    if (target !== undefined && target !== "") {
       focusColumnHeader(controller, target);
     }
   };
@@ -283,14 +288,26 @@ const handleCommandKeyDown = <TData extends RowData>(
 ) => {
   const canEdit = !table.getIsReadOnly();
   const canCopy = !isUtilityCellFocused || table.getSelection().kind === "rows";
-  const clear = canEdit && !isUtilityCellFocused ? () => table.clearSelectedCells() : null;
+
+  const clear =
+    canEdit && !isUtilityCellFocused
+      ? () => {
+          table.clearSelectedCells();
+        }
+      : null;
+
   const { onRedo, onUndo } = table.options;
   const redo = canEdit && onRedo ? onRedo : null;
 
   const commands: [HotkeyChord, (() => void) | null][] = [
     ["Backspace", clear],
     ["Delete", clear],
-    ["Mod+A", () => table.select({ type: "all-cells" })],
+    [
+      "Mod+A",
+      () => {
+        table.select({ type: "all-cells" });
+      },
+    ],
     [
       "Mod+C",
       canCopy
@@ -479,7 +496,11 @@ const onDataGridKeyDown = <TData extends RowData>(
 
   const headerColumnId = getHeaderColumnId(event.target);
 
-  if (headerColumnId && handleHeaderKeyDown(controller, event, headerColumnId)) {
+  if (
+    headerColumnId !== undefined &&
+    headerColumnId !== "" &&
+    handleHeaderKeyDown(controller, event, headerColumnId)
+  ) {
     return;
   }
 
@@ -489,7 +510,7 @@ const onDataGridKeyDown = <TData extends RowData>(
 
   const focusedCell = table.getSelection().focus;
 
-  if (!focusedCell || headerColumnId) {
+  if (!focusedCell || (headerColumnId !== undefined && headerColumnId !== "")) {
     return;
   }
 
@@ -554,20 +575,30 @@ export const useDataGridKeyboard = <TData extends RowData>(
     const container = controller.dataGridRef.current;
 
     if (!container) {
-      return;
+      return NOOP;
     }
 
-    const onKeyDown = (event: KeyboardEvent) => onDataGridKeyDown(controller, event);
+    const onKeyDown = (event: KeyboardEvent) => {
+      onDataGridKeyDown(controller, event);
+    };
+
     container.addEventListener("keydown", onKeyDown);
 
-    return () => container.removeEventListener("keydown", onKeyDown);
+    return () => {
+      container.removeEventListener("keydown", onKeyDown);
+    };
   }, [controller]);
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the window's keydown listener, in the capture phase, so Escape inside the grid reaches the grid before any other handler
   React.useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => onGlobalKeyDown(controller, event);
+    const onKeyDown = (event: KeyboardEvent) => {
+      onGlobalKeyDown(controller, event);
+    };
+
     window.addEventListener("keydown", onKeyDown, true);
 
-    return () => window.removeEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
   }, [controller]);
 };

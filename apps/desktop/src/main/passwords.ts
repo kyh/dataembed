@@ -7,9 +7,9 @@ import { readPrivate, removePrivate, writePrivate } from "./private-file";
 
 /** What seals a file's bytes: Electron's safeStorage, whose key the Keychain holds on a Mac. */
 export interface Sealer {
-  available: () => boolean;
-  open: (sealed: Buffer) => string;
-  seal: (text: string) => Buffer;
+  available: () => Promise<boolean>;
+  open: (sealed: Buffer) => Promise<string>;
+  seal: (text: string) => Promise<Buffer>;
 }
 
 const keptSchema = z.record(z.string(), z.string());
@@ -33,7 +33,7 @@ export const sealedVault = (file: string, sealer: Sealer) => {
     try {
       const text = bytes.toString("utf-8").startsWith("{")
         ? bytes.toString("utf-8")
-        : sealer.open(bytes);
+        : await sealer.open(bytes);
 
       return keptSchema.parse(JSON.parse(text));
     } catch (error) {
@@ -46,16 +46,18 @@ export const sealedVault = (file: string, sealer: Sealer) => {
   const write = async (kept: Record<string, string>) => {
     const text = JSON.stringify(kept);
 
-    await writePrivate(file, sealer.available() ? sealer.seal(text) : text);
+    await writePrivate(file, (await sealer.available()) ? await sealer.seal(text) : text);
   };
 
   let writing: Promise<unknown> = Promise.resolve();
 
   const vault = withPgpass({
     keep: async (login, password) => {
-      const kept = writing.then(
-        async () => await write({ ...(await read()), [keyOf(login)]: password }),
-      );
+      const kept = writing.then(async () => {
+        await write({ ...(await read()), [keyOf(login)]: password });
+
+        return null;
+      });
 
       writing = kept.catch(() => null);
       await kept;
@@ -73,5 +75,10 @@ export const sealedVault = (file: string, sealer: Sealer) => {
     },
   }) satisfies PasswordVault;
 
-  return { ...vault, forget: async () => await removePrivate(file) };
+  return {
+    ...vault,
+    forget: async () => {
+      await removePrivate(file);
+    },
+  };
 };

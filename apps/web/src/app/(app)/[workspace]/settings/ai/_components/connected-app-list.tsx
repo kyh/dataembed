@@ -20,7 +20,7 @@ import { AllowanceList, useAllowancesOf } from "./allowance-list";
 const AppName = ({ app }: { app: ConnectedApp }) => (
   <div className="flex flex-col gap-1">
     <span className="font-medium">{app.appName}</span>
-    {app.verifiedDomain ? (
+    {app.verifiedDomain !== null && app.verifiedDomain !== "" ? (
       <span className="flex items-center gap-1 text-xs text-muted-foreground">
         <BadgeCheckIcon className="size-3.5 text-emerald-600" aria-hidden="true" />
         {app.verifiedDomain}
@@ -61,7 +61,11 @@ const AppRow = ({
       <ScopeBadge scope={app.scope} />
     </td>
     <td className="py-3 pr-3 align-top whitespace-nowrap">
-      {app.lastUsedAt ? <TimeAgo value={app.lastUsedAt} /> : "Never"}
+      {app.lastUsedAt !== null && app.lastUsedAt !== "" ? (
+        <TimeAgo value={app.lastUsedAt} />
+      ) : (
+        "Never"
+      )}
     </td>
     <td className="py-3 pr-3 align-top whitespace-nowrap">
       <TimeAgo value={app.createdAt} />
@@ -129,7 +133,9 @@ export const ConnectedAppList = () => {
               key={app.id}
               allowances={allowances.get(app.id) ?? []}
               app={app}
-              onRevoke={() => confirmRevoke(app)}
+              onRevoke={() => {
+                confirmRevoke(app);
+              }}
             />
           ))}
         </SettingsTable>

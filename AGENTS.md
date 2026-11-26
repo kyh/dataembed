@@ -220,16 +220,20 @@ Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`,
 - **Lint is a clean gate.** ultracite's core, react, next and anti-slop presets plus its
   landmines preset (`@interfere/landmines`: no comments, no written return types, no test doubles,
   sleeps, retries or raised timeouts, tests beside their subject named `.test.ts` /
-  `.fixture.ts` / `.test-utils.ts`, explicit package `exports`). Every rule is an error, and so is
-  a disable directive that suppresses nothing. Fix the code rather than the config; a suppression
+  `.fixture.ts` / `.test-utils.ts`, explicit package `exports`), run type-aware. Every rule is an
+  error, and so is a disable directive that suppresses nothing. Fix the code rather than the config; a suppression
   says why (`// oxlint-disable-next-line rule -- reason`). The config's few exceptions are listed
   in [decisions.md](docs/internals/decisions.md). The repo's own rules live in `packages/lint`.
 - **Types.** No `any`, no non-null `!`, no `as` casts: parse at the boundary or narrow with a
-  guard (`as const` is fine). A cast that can't go (a generic erased by `React.memo`, the plugin
-  SDK's one erasure) is flagged by `typescript/consistent-type-assertions` and carries its proof as
-  the directive's reason. Inferred over annotated: never write a function's return type; pin a
-  contract with `satisfies`, a typed variable or a generic argument (`.map<T>`, `new Map<K, V>`).
-  Kebab-case filenames.
+  guard (`as const` is fine); a generic component is memoized with `@repo/datagrid`'s
+  `memoGeneric`, which keeps its type parameter. A cast that can't go (the plugin SDK's erasure
+  of each plugin's own types into what its registry stores) is flagged by
+  `typescript/consistent-type-assertions` and carries its proof as the directive's reason. A loop
+  whose steps must run one after another is `runInOrder` (`@repo/contract/run-in-order`), a
+  recursive function, or `for await` over `pollWhile` (`@repo/contract/poll-while`) when it runs as
+  long as a connection does; never an `await` in a loop body. Inferred over annotated: never
+  write a function's return type; pin a contract with `satisfies`, a typed variable or a generic
+  argument (`.map<T>`, `new Map<K, V>`). Kebab-case filenames.
 - **No code debt.** No shims, compatibility layers, upgrade steps, backfills or dead code: delete
   what a change replaces. knip fails the gate on an export, file or dependency nothing uses.
 - **Use the library.** Before writing a parser, a poller, a store, a debounce, a shortcut, a focus

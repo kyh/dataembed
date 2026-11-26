@@ -43,7 +43,12 @@ describe("signing in with GitHub", { skip: dbSuiteSkip }, () => {
     assert.equal(user.name, github.name);
 
     const stored = await githubAccountOf(user.id);
-    assert.ok(stored?.accessToken);
+    assert.ok(
+      stored !== undefined &&
+        stored.accessToken !== undefined &&
+        stored.accessToken !== null &&
+        stored.accessToken !== "",
+    );
     assert.ok(!stored.accessToken.includes("gho_"), "the token is stored as it was issued");
 
     const read = await getAuth().api.getAccessToken({
@@ -59,7 +64,12 @@ describe("signing in with GitHub", { skip: dbSuiteSkip }, () => {
     const { user: same } = await sessionOf(secondVisit);
     assert.equal(same.id, user.id);
     const replaced = await githubAccountOf(user.id);
-    assert.ok(replaced?.accessToken);
+    assert.ok(
+      replaced !== undefined &&
+        replaced.accessToken !== undefined &&
+        replaced.accessToken !== null &&
+        replaced.accessToken !== "",
+    );
     assert.notEqual(replaced.accessToken, stored.accessToken);
     assert.ok(!replaced.accessToken.includes("gho_"), "the new token is stored as it was issued");
   });

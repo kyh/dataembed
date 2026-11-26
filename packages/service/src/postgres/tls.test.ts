@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { ConnectionInput } from "@repo/contract/data-source/postgres-connection";
+import { runInOrder } from "@repo/contract/run-in-order";
 
 import { dbSuiteSkip } from "../testing/db-suite";
 import { targetOf } from "../testing/pg-proxy";
@@ -19,7 +20,9 @@ describe("TLS to a connected database", { skip: dbSuiteSkip }, () => {
     server = await startTlsServer(targetOf(sourceDatabaseUrl()));
   });
 
-  after(() => server.close());
+  after(async () => {
+    await server.close();
+  });
 
   const connectionTo = (settings: Partial<ConnectionInput>) => {
     const endpoint = sourceEndpoint();
@@ -34,8 +37,8 @@ describe("TLS to a connected database", { skip: dbSuiteSkip }, () => {
     } satisfies ConnectionInput;
   };
 
-  const tested = (settings: Partial<ConnectionInput>) =>
-    testConnectionDetails(
+  const tested = async (settings: Partial<ConnectionInput>) =>
+    await testConnectionDetails(
       {
         accessMode: "read_only",
         connection: connectionTo(settings),
@@ -53,10 +56,9 @@ describe("TLS to a connected database", { skip: dbSuiteSkip }, () => {
   });
 
   test("verify-full with another CA, or the system's, fails as tls", async () => {
-    for (const ca of [OTHER_CA, null]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder([OTHER_CA, null], async (ca) => {
       const result = await tested({ ca });
       assert.equal(result.ok ? "connected" : result.kind, "tls", ca ?? "system CAs");
-    }
+    });
   });
 });

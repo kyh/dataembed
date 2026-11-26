@@ -87,7 +87,11 @@ const LastSynced = ({ source }: { source: DataSource }) => {
     return "Syncing…";
   }
 
-  return source.introspectedAt ? <TimeAgo value={source.introspectedAt} /> : "Never";
+  return source.introspectedAt !== null && source.introspectedAt !== "" ? (
+    <TimeAgo value={source.introspectedAt} />
+  ) : (
+    "Never"
+  );
 };
 
 const SourceFacts = ({ source }: { source: DataSource }) => (
@@ -155,10 +159,16 @@ const useSourceActions = (source: DataSource) => {
 
   return {
     editing,
-    handleEdit: () => setEditing(true),
+    handleEdit: () => {
+      setEditing(true);
+    },
     handleEditingChange: setEditing,
-    handleSync: () => sync.mutate(ref),
-    handleTest: () => test.mutate(ref),
+    handleSync: () => {
+      sync.mutate(ref);
+    },
+    handleTest: () => {
+      test.mutate(ref);
+    },
     syncPending: sync.isPending,
     testPending: test.isPending,
   };
@@ -224,7 +234,8 @@ const HealthFixes = ({ actions, health, offered, sourceId }: HealthFixesProps) =
     }
 
     default: {
-      throw health satisfies never;
+      const exhaustive: never = health;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

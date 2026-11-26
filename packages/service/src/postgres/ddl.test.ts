@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type postgres from "postgres";
 
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -234,15 +235,14 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
   });
 
   test("a source that doesn't allow schema changes runs none", async () => {
-    for (const accessMode of ["read_only", "read_write"] as const) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(["read_only", "read_write"] as const, async (accessMode) => {
       await assert.rejects(
         sourceWith(accessMode).applySchema(
           addColumn(deals, { kind: "plain", name: "nope", type: "text" }),
         ),
         (error: Error) => error instanceof DataSourceError && error.code === "validation",
       );
-    }
+    });
 
     const names = await columnNames("deals");
     assert.equal(names.includes("nope"), false);

@@ -34,7 +34,9 @@ export const SearchBox = ({ onChange, placeholder, value }: SearchBoxProps) => {
         maxLength={200}
         placeholder={placeholder}
         aria-label={placeholder}
-        onChange={(event) => text.input(event.target.value)}
+        onChange={(event) => {
+          text.input(event.target.value);
+        }}
         onKeyDown={(event) => {
           if (event.key === "Escape" && text.value !== "") {
             event.preventDefault();
@@ -47,7 +49,9 @@ export const SearchBox = ({ onChange, placeholder, value }: SearchBoxProps) => {
           <InputGroupButton
             size="icon-xs"
             aria-label="Clear search"
-            onClick={() => text.commit("")}
+            onClick={() => {
+              text.commit("");
+            }}
           >
             <XIcon />
           </InputGroupButton>

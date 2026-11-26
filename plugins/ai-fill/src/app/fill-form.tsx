@@ -77,7 +77,9 @@ const OnlyEmptyField = ({ checked, disabled, onChange, plural }: OnlyEmptyFieldP
         id={id}
         checked={checked}
         disabled={disabled}
-        onCheckedChange={(next) => onChange(next)}
+        onCheckedChange={(next) => {
+          onChange(next);
+        }}
       />
       <FieldLabel htmlFor={id}>Only the {plural} where it is empty</FieldLabel>
     </FormField>

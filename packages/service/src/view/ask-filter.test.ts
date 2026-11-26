@@ -49,8 +49,8 @@ describe("Ask AI filter", { skip: dbSuiteSkip }, () => {
 
   const workspace = () => fixture.owner.workspace;
 
-  const ask = (request: string, runtime: OneShotRuntime | null = models.runtime) =>
-    askFilter(
+  const ask = async (request: string, runtime: OneShotRuntime | null = models.runtime) =>
+    await askFilter(
       runtime,
       workspace(),
       askFilterInput.parse({ object: "deals", request, view: "Everything" }),

@@ -61,8 +61,9 @@ export const SelectOptionsEditor = ({
     onChange(optionsOf(next));
   };
 
-  const patch = (key: string, edit: Partial<Pick<DraftOption, "color" | "label">>) =>
+  const patch = (key: string, edit: Partial<Pick<DraftOption, "color" | "label">>) => {
     change(drafts.map((draft) => (draft.key === key ? { ...draft, ...edit } : draft)));
+  };
 
   const add = () => {
     counter.current += 1;
@@ -117,7 +118,9 @@ export const SelectOptionsEditor = ({
             disabled={disabled}
             aria-label="Option name"
             autoFocus={draft.stored === null && draft.label === ""}
-            onChange={(event) => patch(draft.key, { label: event.target.value })}
+            onChange={(event) => {
+              patch(draft.key, { label: event.target.value });
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
                 event.preventDefault();
@@ -131,7 +134,9 @@ export const SelectOptionsEditor = ({
             size="icon-sm"
             disabled={disabled}
             aria-label={`Remove ${draft.label || "option"}`}
-            onClick={() => change(drafts.filter((candidate) => candidate.key !== draft.key))}
+            onClick={() => {
+              change(drafts.filter((candidate) => candidate.key !== draft.key));
+            }}
           >
             <Trash2Icon />
           </Button>

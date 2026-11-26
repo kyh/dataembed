@@ -3,9 +3,11 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, test } from "node:test";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
+import { z } from "zod";
 
 import { getObject, setObjectKey } from "../object/objects";
 import type { ConnectedFixture } from "../testing/connected-source";
@@ -80,7 +82,7 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
   const nameOf = async (slug: string, id: string | number) => {
     const [row] = await rowsOf(slug, id);
 
-    return row?.name;
+    return z.object({ name: z.string().nullable() }).optional().parse(row)?.name;
   };
 
   const countOf = async (slug: string, id: string | number) => {
@@ -123,16 +125,13 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
     });
     const source = fixture.owner.workspace;
 
-    for (const slug of TABLES) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(TABLES, async (slug) => {
       const { object } = await getObject(source, slug);
 
       if (DESIGNATED.has(slug)) {
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await setObjectKey(source, { object: object.id, keyColumns: ["id"] });
       }
 
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const loaded = await getObject(source, slug);
       objects.set(slug, {
         columns: new Map(
@@ -140,7 +139,7 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
         ),
         id: object.id,
       });
-    }
+    });
   });
 
   afterEach(() => {

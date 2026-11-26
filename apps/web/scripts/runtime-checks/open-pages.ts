@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
 import type { FilterGroup } from "@repo/contract/filter/filter-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import type { UpdateViewInput } from "@repo/contract/view/view-schema";
 import { viewHref } from "@repo/contract/workspace/workspace-paths";
 import type { Page } from "playwright";
@@ -26,10 +28,10 @@ const boardOptionsOf = z.object({
   hideEmptyGroups: z.boolean(),
 });
 
-const wireOf = z.object({ json: z.unknown() });
+const wireOf = z.object({ json: jsonValueSchema });
 
-const readDeals = (person: Person, slug: string) =>
-  api(person).objects.get({ object: "deals", workspace: slug });
+const readDeals = async (person: Person, slug: string) =>
+  await api(person).objects.get({ object: "deals", workspace: slug });
 
 const dealsView = async (person: Person, slug: string, type: string) => {
   const deals = await readDeals(person, slug);
@@ -47,15 +49,15 @@ const storedConfig = async (person: Person, slug: string, id: string) => {
   return view.config;
 };
 
-const changeView = (
+const changeView = async (
   person: Person,
   slug: string,
   id: string,
   change: Pick<UpdateViewInput, "config" | "options">,
-) => api(person).views.update({ ...change, object: "deals", view: id, workspace: slug });
+) => await api(person).views.update({ ...change, object: "deals", view: id, workspace: slug });
 
 const savesOf = (page: Page) => {
-  const saves: unknown[] = [];
+  const saves: JsonValue[] = [];
   page.on("request", (request) => {
     if (request.url().endsWith("/api/orpc/views/update")) {
       saves.push(wireOf.parse(request.postDataJSON()).json);
@@ -65,8 +67,8 @@ const savesOf = (page: Page) => {
   return saves;
 };
 
-const windowRefocused = (page: Page) =>
-  page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+const windowRefocused = async (page: Page) =>
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 
 const rowNames = async (page: Page) => {
   const rows = await page.getByRole("row").allInnerTexts();
@@ -74,10 +76,11 @@ const rowNames = async (page: Page) => {
   return rows.flatMap((row) => row.split("\n").find((part) => FOLLOWED.has(part)) ?? []).toSorted();
 };
 
-const rowsAre = (page: Page, expected: readonly string[], what: string) =>
-  eventually(async () => {
+const rowsAre = async (page: Page, expected: readonly string[], what: string) => {
+  await eventually(async () => {
     assert.deepEqual(await rowNames(page), expected, what);
   });
+};
 
 export const openViewTakesChanges: Check = {
   id: 17,
@@ -94,10 +97,10 @@ export const openViewTakesChanges: Check = {
         join: "and",
       }) satisfies FilterGroup;
 
-    const outside = (value: string) =>
-      changeView(person, slug, view.id, { config: { filter: filterFor(value) } });
+    const outside = async (value: string) =>
+      await changeView(person, slug, view.id, { config: { filter: filterFor(value) } });
 
-    const stored = () => storedConfig(person, slug, view.id);
+    const stored = async () => await storedConfig(person, slug, view.id);
 
     const saveOf = (rowHeight: string) => ({
       config: { rowHeight },
@@ -115,7 +118,7 @@ export const openViewTakesChanges: Check = {
     await page.clock.fastForward(STALE_MS);
     await windowRefocused(page);
     await rowsAre(page, [GLOBEX], "the open view takes the outside filter");
-    assert.deepEqual(saves, [], "taking it saves nothing");
+    assert.equal(saves.length, 0, "taking it saves nothing");
 
     await pickRowHeight(page, "Tall");
     assert.deepEqual(saves, [saveOf("tall")], "a local tweak names only what it changed");
@@ -175,7 +178,7 @@ export const openBoardTakesChanges: Check = {
     await page.clock.fastForward(STALE_MS);
     await windowRefocused(page);
     await gone(card(page, INITECH));
-    assert.deepEqual(saves, [], "taking it saves nothing");
+    assert.equal(saves.length, 0, "taking it saves nothing");
 
     await viewSaved(page, async () => {
       await page.getByRole("switch", { name: "Hide empty columns" }).click();

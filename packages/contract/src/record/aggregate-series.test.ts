@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import type { Field } from "../field/field-schema";
 import { makeField } from "../field/field.fixture";
 import type { JsonValue } from "../value/value-schema";
+import { valueText } from "../value/value-text";
 import type { AggregateResult, AggregateSort } from "./aggregate-schema";
 import { aggregateSeries, aggregateTitle, bucketLabel, measureLabel } from "./aggregate-series";
 
@@ -55,7 +56,7 @@ const COMPANY = makeField({
 const FIELDS = [STAGE, AMOUNT, CLOSED, COMPANY];
 
 const format = (target: Field, value: JsonValue) =>
-  target.config.options?.find((option) => option.value === value)?.label ?? String(value);
+  target.config.options?.find((option) => option.value === value)?.label ?? valueText(value);
 
 const BY_GROUP: AggregateSort = { by: "group", direction: "asc" };
 

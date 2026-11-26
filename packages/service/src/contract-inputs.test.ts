@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 
 import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
+import { valueText } from "@repo/contract/value/value-text";
 
 import { dbSuiteSkip } from "./testing/db-suite";
 import { routerClientFor } from "./testing/router-client";
@@ -20,12 +21,13 @@ import {
 
 const idOf = (ids: Map<string, string>, slug: string) => {
   const id = ids.get(slug);
-  assert.ok(id, slug);
+  assert.ok(id !== undefined && id !== "", slug);
 
   return id;
 };
 
-const nameOf = (row: CrmRecord, ids: Map<string, string>) => String(row.values[idOf(ids, "name")]);
+const nameOf = (row: CrmRecord, ids: Map<string, string>) =>
+  valueText(row.values[idOf(ids, "name")]);
 
 describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
@@ -50,11 +52,15 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     return records.map((record) => nameOf(record, ids)).toSorted();
   };
 
-  const relabelCompanyField = (field: string, label: string) =>
-    client.fields.update({ field, label, object: "companies", workspace: fixture.slug });
+  const relabelCompanyField = async (field: string, label: string) =>
+    await client.fields.update({ field, label, object: "companies", workspace: fixture.slug });
 
-  const createCompany = (values: Record<string, string>) =>
-    client.records.create({ object: "companies", records: [{ values }], workspace: fixture.slug });
+  const createCompany = async (values: Record<string, string>) =>
+    await client.records.create({
+      object: "companies",
+      records: [{ values }],
+      workspace: fixture.slug,
+    });
 
   before(async () => {
     fixture = await createTestWorkspace("Owner");

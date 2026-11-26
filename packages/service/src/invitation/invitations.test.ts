@@ -62,13 +62,19 @@ describe("invitationStatusAt", () => {
   });
 
   test("only an open one may be answered; any other is a decision already taken", () => {
-    assert.doesNotThrow(() => assertOpen({ expiresAt: FUTURE, status: "pending" }, NOW));
+    assert.doesNotThrow(() => {
+      assertOpen({ expiresAt: FUTURE, status: "pending" }, NOW);
+    });
     assert.throws(
-      () => assertOpen({ expiresAt: NOW, status: "pending" }, NOW),
+      () => {
+        assertOpen({ expiresAt: NOW, status: "pending" }, NOW);
+      },
       hasCode("CONFLICT", /expired/u),
     );
     assert.throws(
-      () => assertOpen({ expiresAt: FUTURE, status: "declined" }, NOW),
+      () => {
+        assertOpen({ expiresAt: FUTURE, status: "declined" }, NOW);
+      },
       hasCode("CONFLICT", /declined/u),
     );
   });
@@ -131,13 +137,13 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
 
   test("closing touches only rows awaiting an answer, expired ones included", async () => {
     const answered = await Promise.all(
-      ANSWERED.map((status) => insert({ expiresAt: FUTURE, status })),
+      ANSWERED.map(async (status) => await insert({ expiresAt: FUTURE, status })),
     );
 
     const lapsed = await insert({ expiresAt: PAST, status: "pending" });
 
-    const closed = await db.transaction((tx) =>
-      closeInvitations(tx, { ids: [...answered, lapsed] }, "revoked"),
+    const closed = await db.transaction(
+      async (tx) => await closeInvitations(tx, { ids: [...answered, lapsed] }, "revoked"),
     );
 
     assert.deepEqual(closed, [lapsed]);
@@ -148,7 +154,7 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
     );
     assert.equal(await storedOf(lapsed), "revoked");
     assert.deepEqual(
-      await db.transaction((tx) => closeInvitations(tx, { ids: [] }, "revoked")),
+      await db.transaction(async (tx) => await closeInvitations(tx, { ids: [] }, "revoked")),
       [],
     );
   });
@@ -158,8 +164,9 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
     const mine = await insert({ email: email.toUpperCase(), expiresAt: FUTURE, status: "pending" });
     const theirs = await insert({ email, expiresAt: FUTURE, status: "pending" }, elsewhere);
 
-    const closed = await db.transaction((tx) =>
-      closeInvitations(tx, { email, workspaceId: workspace.workspaceId }, "declined"),
+    const closed = await db.transaction(
+      async (tx) =>
+        await closeInvitations(tx, { email, workspaceId: workspace.workspaceId }, "declined"),
     );
 
     assert.deepEqual(closed, [mine]);

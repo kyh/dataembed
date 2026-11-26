@@ -167,8 +167,12 @@ export const ReferenceCell = (props: FieldCellProps) => {
                 target={target}
                 selectedId={recordId}
                 remember={context.remember}
-                onSelect={(id) => editing.commit(id)}
-                onClear={() => editing.commit(null)}
+                onSelect={(id) => {
+                  editing.commit(id);
+                }}
+                onClear={() => {
+                  editing.commit(null);
+                }}
               />
             ) : (
               <p className="px-3 py-2 text-sm text-muted-foreground">
@@ -212,11 +216,11 @@ export const ReferenceEditor = (props: FieldEditorProps) => {
             remember={context.remember}
             onSelect={(id) => {
               setOpen(false);
-              onCommit(id);
+              void onCommit(id);
             }}
             onClear={() => {
               setOpen(false);
-              onCommit(null);
+              void onCommit(null);
             }}
           />
         </PopoverContent>

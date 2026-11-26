@@ -2,6 +2,7 @@
 
 import type { PageContext } from "@repo/plugin-sdk/app";
 import { NO_PAGE, PageContextValue } from "@repo/plugin-sdk/app";
+import { noop } from "@tanstack/react-query";
 import { createContext, use, useEffect, useEffectEvent, useId, useState } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 
@@ -39,10 +40,12 @@ export const useSetPageContext = (context: PageContext) => {
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: mirrors the page's context up into the provider's state, where plugin UI outside the page reads it, and takes it back as the page leaves; a page can't set the provider's state while it renders
   useEffect(() => {
     if (setPublished === null) {
-      return;
+      return noop;
     }
 
-    return () => setPublished((all) => all.filter((entry) => entry.id !== id));
+    return () => {
+      setPublished((all) => all.filter((entry) => entry.id !== id));
+    };
   }, [id, setPublished]);
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the same mirror: republishes in place as the content changes, so the entry keeps its place over the page or under a record sheet
   useEffect(() => {

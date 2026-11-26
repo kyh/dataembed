@@ -163,6 +163,18 @@ export const webLink = (text: string) => {
   return (URL.canParse(href) ? { href, kind: "link" } : null) satisfies WebLink | null;
 };
 
+const parsedJsonOf = (text: string) => {
+  try {
+    return jsonValueSchema.safeParse(JSON.parse(text));
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) {
+      throw error;
+    }
+
+    return null;
+  }
+};
+
 /** Null for empty text (the field is cleared), undefined for text that isn't JSON. */
 export const jsonFromText = (text: string) => {
   const trimmed = text.trim();
@@ -171,13 +183,7 @@ export const jsonFromText = (text: string) => {
     return null;
   }
 
-  try {
-    const parsed = jsonValueSchema.safeParse(JSON.parse(trimmed));
+  const parsed = parsedJsonOf(trimmed);
 
-    return parsed.success ? parsed.data : undefined;
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) {
-      throw error;
-    }
-  }
+  return parsed?.success === true ? parsed.data : undefined;
 };

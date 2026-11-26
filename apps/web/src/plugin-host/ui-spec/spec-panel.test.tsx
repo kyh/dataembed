@@ -12,6 +12,7 @@ import { UI_SPEC_FIXTURE } from "@repo/contract/plugin/ui-spec.fixture";
 import type { AggregateResult } from "@repo/contract/record/aggregate-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import { jsonValueSchema } from "@repo/contract/value/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import type { HostComponents } from "@repo/plugin-sdk/app";
@@ -22,12 +23,15 @@ import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
+import { z } from "zod";
 
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { NO_VALUE } from "@/components/charts/measure-text";
 import { orpc, procedureUtilsAt } from "@/orpc/client";
 
 import { SpecPanel } from "./spec-panel";
+
+const rpcBodySchema = z.object({ json: jsonValueSchema });
 
 const WORKSPACE = "workspace";
 const COMPANY: SpecContext = { object: "companies", recordId: "7" };
@@ -264,10 +268,10 @@ describe("a spec panel", () => {
 
   test("a failed read says so wherever it shows, and Try again reads it again", async (t) => {
     const lists: string[] = [];
-    t.mock.method(globalThis, "fetch", (url: string) => {
+    t.mock.method(globalThis, "fetch", async (url: string) => {
       lists.push(url);
 
-      return Promise.resolve(
+      return await Promise.resolve(
         lists.length === 1
           ? Response.json({ json: SERVER_FAULT }, { status: 500 })
           : Response.json({ json: OPEN_DEALS }),
@@ -296,7 +300,7 @@ describe("a spec panel", () => {
     assert.ok(page.container.textContent?.includes(failureOf(SERVER_FAULT).message));
 
     await settled(() => retries()[0]?.click());
-    await settledUntil(() => page.container.textContent?.includes("Acme renewal") === true);
+    await settledUntil(() => page.container.textContent?.includes("Acme renewal"));
     assert.equal(retries().length, 0);
     assert.ok(lists.every((url) => url.endsWith("/api/orpc/records/list")));
   });
@@ -304,11 +308,11 @@ describe("a spec panel", () => {
 
 describe("a spec panel's button", () => {
   test("asks first when its write may overwrite data, then makes it in the panel's workspace", async (t) => {
-    const sent: { body: string; url: string }[] = [];
-    t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
-      sent.push({ body: String(init.body), url });
+    const sent: { body: JsonValue; url: string }[] = [];
+    t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+      sent.push({ body: rpcBodySchema.parse(await new Response(init.body).json()).json, url });
 
-      return Promise.resolve(
+      return await Promise.resolve(
         Response.json({ json: { activityIds: [], records: [{ id: "7", values: {} }] } }),
       );
     });
@@ -339,7 +343,7 @@ describe("a spec panel's button", () => {
     await settledUntil(() => sent.length > 0);
     await settledUntil(() => shownAlert() === null);
     assert.match(sent[0]?.url ?? "", /\/api\/orpc\/records\/update$/u);
-    assert.deepEqual(JSON.parse(sent[0]?.body ?? "null").json, {
+    assert.deepEqual(sent[0]?.body, {
       object: "companies",
       records: [{ recordId: "7", values: { tier: "key" } }],
       workspace: WORKSPACE,

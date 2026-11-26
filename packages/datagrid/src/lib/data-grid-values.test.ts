@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { JsonValue } from "@repo/contract/value/value-schema";
+import { jsonText } from "@repo/contract/value/value-text";
 
 import type { CellOpts } from "./data-grid-types";
 import type { NumberCellValue } from "./data-grid-values";
@@ -195,8 +196,8 @@ describe("cell value coercion", () => {
     ];
 
     for (const [stored, written] of same) {
-      assert.equal(getIsSameCellValue(stored, written, "number"), true, String(written));
-      assert.equal(getIsSameCellValue(written, stored, "number"), true, String(written));
+      assert.equal(getIsSameCellValue(stored, written, "number"), true, jsonText(written));
+      assert.equal(getIsSameCellValue(written, stored, "number"), true, jsonText(written));
     }
 
     const changed: [JsonValue, JsonValue][] = [
@@ -210,7 +211,7 @@ describe("cell value coercion", () => {
     ];
 
     for (const [stored, written] of changed) {
-      assert.equal(getIsSameCellValue(stored, written, "number"), false, String(stored));
+      assert.equal(getIsSameCellValue(stored, written, "number"), false, jsonText(stored));
     }
   });
 
@@ -419,7 +420,7 @@ describe("cell value coercion", () => {
     assert.equal(early?.getMonth(), 0);
     assert.equal(early?.getDate(), 1);
     assert.equal(early?.getHours(), 0);
-    assert.equal(early && formatDateToString(early), "0050-01-01");
+    assert.equal(formatDateToString(early), "0050-01-01");
     assert.equal(formatDateToString(new Date(2026, 9, 5)), "2026-10-05");
   });
 });
@@ -685,7 +686,7 @@ describe("getTimestampDraft", () => {
     const day = parseLocalDate("0050-01-01");
     assert.ok(day);
     const draft = getTimestampDraft({ current: null, day, initialTime: "", now, time: "09:05" });
-    assert.ok(draft);
+    assert.ok(draft !== null && draft !== "");
     const written = new Date(draft);
     assert.equal(written.getFullYear(), 50);
     assert.equal(written.getHours(), 9);

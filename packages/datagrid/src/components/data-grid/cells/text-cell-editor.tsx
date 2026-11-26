@@ -57,7 +57,7 @@ export const TextCellEditor = <TData extends RowData>({
     }
   }, [seed]);
 
-  const onInput = (event: React.FormEvent<HTMLDivElement>) => {
+  const onInput = (event: React.InputEvent<HTMLDivElement>) => {
     reportDraft(event.currentTarget);
   };
 

@@ -7,8 +7,11 @@ export const WORKSPACE_PARAM = "workspace";
 
 const SIGNING_PARAMS = new Set(["sig", "exp", "ba_iat", "ba_pl", "ba_param"]);
 
-const requestedWorkspaceOf = (query: string | null | undefined) =>
-  new URLSearchParams(query ?? "").get(WORKSPACE_PARAM) || null;
+const requestedWorkspaceOf = (query: string | null | undefined) => {
+  const requested = new URLSearchParams(query ?? "").get(WORKSPACE_PARAM);
+
+  return requested === "" ? null : requested;
+};
 
 /** The workspace a grant is for, as the request and the person's memberships decide it now. */
 export type WorkspacePick =
@@ -43,7 +46,7 @@ export const pickOf = async (userId: string, query: string | null | undefined) =
 export const pickOfCurrentRequest = async (userId: string) => {
   const state = await getOAuthProviderState();
 
-  return pickOf(userId, state?.query);
+  return await pickOf(userId, state?.query);
 };
 
 /** Never echoes the slug asked for: the app controls that text. */

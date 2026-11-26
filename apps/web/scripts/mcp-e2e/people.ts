@@ -91,11 +91,11 @@ export const signIn = async (origin: string, email: string, name: string) => {
 export const api = (person: Person) =>
   createORPCClient<ContractClient>(
     new RPCLink<RetryLinkPluginContext>({
-      fetch: (path, init) => browserFetch(person, path, init),
+      fetch: async (path, init) => await browserFetch(person, path, init),
       interceptors: [
-        async ({ next, path }) => {
+        async (options) => {
           try {
-            return await next();
+            return await options.next();
           } catch (error) {
             if (!(error instanceof ORPCError)) {
               throw error;
@@ -105,7 +105,7 @@ export const api = (person: Person) =>
             throw new ORPCError(error.code, {
               cause: error,
               data: error.data,
-              message: `${person.email} ${path.join("/")}: ${error.code} ${error.message}${data}`,
+              message: `${person.email} ${options.path.join("/")}: ${error.code} ${error.message}${data}`,
             });
           }
         },

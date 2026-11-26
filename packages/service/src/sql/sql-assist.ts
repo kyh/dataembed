@@ -109,7 +109,8 @@ const promptOf = (task: SqlAssistTask) => {
     }
 
     default: {
-      throw task satisfies never;
+      const exhaustive: never = task;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

@@ -13,22 +13,24 @@ const inWorkspace = os.invitations.use(requireWorkspace);
 const signedIn = os.invitations.use(requireSession);
 
 export const invitationRouter = {
-  accept: signedIn.accept.handler(({ context, input }) =>
-    acceptInvitation(context.session.user, input.invitationId),
+  accept: signedIn.accept.handler(
+    async ({ context, input }) => await acceptInvitation(context.session.user, input.invitationId),
   ),
   create: inWorkspace.create.handler(async ({ context, input }) => {
     await takeRateLimit(RATE_LIMITS.invite, context.workspace.userId);
 
     return await inviteMember(context.workspace, input);
   }),
-  decline: signedIn.decline.handler(({ context, input }) =>
-    declineInvitation(context.session.user, input.invitationId),
+  decline: signedIn.decline.handler(
+    async ({ context, input }) => await declineInvitation(context.session.user, input.invitationId),
   ),
-  get: signedIn.get.handler(({ context, input }) =>
-    getInvitation(context.session.user, input.invitationId),
+  get: signedIn.get.handler(
+    async ({ context, input }) => await getInvitation(context.session.user, input.invitationId),
   ),
-  list: inWorkspace.list.handler(({ context }) => listPendingInvitations(context.workspace)),
-  revoke: inWorkspace.revoke.handler(({ context, input }) =>
-    revokeInvitation(context.workspace, input.email),
+  list: inWorkspace.list.handler(
+    async ({ context }) => await listPendingInvitations(context.workspace),
+  ),
+  revoke: inWorkspace.revoke.handler(
+    async ({ context, input }) => await revokeInvitation(context.workspace, input.email),
   ),
 };

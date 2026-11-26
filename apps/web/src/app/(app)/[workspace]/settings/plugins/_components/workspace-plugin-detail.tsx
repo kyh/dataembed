@@ -231,7 +231,9 @@ export const WorkspacePluginPage = ({
           <VersionControl
             version={plugin.version}
             pending={reset.isPending || save.isPending}
-            onReset={() => reset.mutate(ref)}
+            onReset={() => {
+              reset.mutate(ref);
+            }}
             onSaveForEveryone={confirmSave}
           />
           {mayDelete ? (

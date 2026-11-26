@@ -26,7 +26,9 @@ const { values: flags } = parseArgs({
 
 const json = z.string().transform((text, context) => {
   try {
-    return JSON.parse(text);
+    const parsed: unknown = JSON.parse(text);
+
+    return parsed;
   } catch {
     context.issues.push({ code: "custom", input: text, message: "isn't JSON" });
 
@@ -386,7 +388,9 @@ const verify = (bundle: Bundle) => {
 const digestOf = async (file: string) => {
   const hash = crypto.createHash("sha512");
 
-  for await (const chunk of fs.createReadStream(file)) {
+  const chunks: AsyncIterable<Buffer> = fs.createReadStream(file);
+
+  for await (const chunk of chunks) {
     hash.update(chunk);
   }
 

@@ -260,18 +260,21 @@ const objectWith = (patch: Partial<ObjectFacts>, mode: AccessMode = "read_write"
 
 describe("assertCan", () => {
   test("an allowed write passes", () => {
-    assert.doesNotThrow(() => assertCan(objectWith({}), "create"));
+    assert.doesNotThrow(() => {
+      assertCan(objectWith({}), "create");
+    });
   });
 
   test("a gone table is table-changed, so the client reads its objects again", () => {
-    assert.throws(() => assertCan(objectWith({ missing: true }), "create"), tableChanged());
+    assert.throws(() => {
+      assertCan(objectWith({ missing: true }), "create");
+    }, tableChanged());
   });
 
   test("a keyless object is a bad request; the other refusals are forbidden", () => {
-    assert.throws(
-      () => assertCan(objectWith({ keyColumns: null }), "update"),
-      hasCode("BAD_REQUEST"),
-    );
+    assert.throws(() => {
+      assertCan(objectWith({ keyColumns: null }), "update");
+    }, hasCode("BAD_REQUEST"));
 
     const forbidden: [Partial<ObjectFacts>, AccessMode][] = [
       [{ relationKind: "foreign_table" }, "read_write"],
@@ -280,13 +283,17 @@ describe("assertCan", () => {
     ];
 
     for (const [patch, mode] of forbidden) {
-      assert.throws(() => assertCan(objectWith(patch, mode), "delete"), hasCode("FORBIDDEN"));
+      assert.throws(() => {
+        assertCan(objectWith(patch, mode), "delete");
+      }, hasCode("FORBIDDEN"));
     }
   });
 
   test("the refusal names the write and why", () => {
     assert.throws(
-      () => assertCan(objectWith({}, "read_only"), "create"),
+      () => {
+        assertCan(objectWith({}, "read_only"), "create");
+      },
       hasCode(
         "FORBIDDEN",
         "Records of Deals can't be created. Its data source is connected read-only: an admin allows writes in Settings → Data sources.",
@@ -428,15 +435,18 @@ describe("the record service does what fields report", { skip: dbSuiteSkip }, ()
   test("records sort by every field reported sortable, and by no other", async () => {
     const { fields } = await getObject(workspace(), "items");
 
-    const sortedBy = (fieldId: string) =>
-      listRecords(workspace(), { object: "items", sorts: [{ field: fieldId, direction: "asc" }] });
+    const sortedBy = async (fieldId: string) =>
+      await listRecords(workspace(), {
+        object: "items",
+        sorts: [{ field: fieldId, direction: "asc" }],
+      });
 
     await Promise.all(
-      fields.map((field) =>
-        field.sortable
+      fields.map(async (field) => {
+        await (field.sortable
           ? sortedBy(field.id)
-          : assert.rejects(sortedBy(field.id), hasCode("BAD_REQUEST")),
-      ),
+          : assert.rejects(sortedBy(field.id), hasCode("BAD_REQUEST")));
+      }),
     );
     const sortable = fields.filter((field) => field.sortable).map(({ slug }) => slug);
     assert.deepEqual(sortable.toSorted(), ["id", "name"]);

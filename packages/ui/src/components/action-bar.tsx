@@ -36,7 +36,9 @@ const ActionBar = ({ onOpenChange, ...props }: ActionBarProps) => {
 
     document.addEventListener("keydown", onKeyDown);
 
-    return () => document.removeEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [onOpenChange]);
 
   if (!isHydrated) {

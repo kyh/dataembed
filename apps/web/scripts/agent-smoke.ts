@@ -16,7 +16,9 @@ type EventOf<Kind extends ThreadEvent["kind"]> = Extract<ThreadEvent, { kind: Ki
 const ofKind = <Kind extends ThreadEvent["kind"]>(events: readonly ThreadEvent[], kind: Kind) =>
   events.filter((event): event is EventOf<Kind> => event.kind === kind);
 
-const step = (title: string) => console.log(`\n▸ ${title}`);
+const step = (title: string) => {
+  console.log(`\n▸ ${title}`);
+};
 
 const report = (event: ThreadEvent) => {
   switch (event.kind) {
@@ -44,7 +46,8 @@ const report = (event: ThreadEvent) => {
         }
 
         default: {
-          throw event satisfies never;
+          const exhaustive: never = event;
+          throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
         }
       }
 

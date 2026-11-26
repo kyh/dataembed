@@ -5,13 +5,15 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { SortDirection } from "@repo/contract/filter/filter-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { JsonValue } from "@repo/contract/value/value-schema";
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import postgres from "postgres";
 
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
-import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database";
+import { jsonRows, sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database";
 import { until } from "../testing/timing";
 import { causesOf } from "./driver-error";
 import { DataSourceError } from "./errors";
@@ -31,6 +33,16 @@ import type {
 import type { Transaction } from "./transaction";
 import { postgresDriver, runTransaction } from "./transaction";
 import { bindColumn } from "./type-map";
+
+const rejectionOf = async (work: PromiseLike<unknown>) => {
+  try {
+    await work;
+
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error : null;
+  }
+};
 
 const schema = `ds_it_${randomBytes(4).toString("hex")}`;
 const S = `"${schema}"`;
@@ -70,7 +82,9 @@ const sourceFor = (overrides: Partial<SourceConnection> = {}) => {
 
   return {
     ...createSourceHandle(settings),
-    close: () => evictSourcePool(settings.cacheKey),
+    close: async () => {
+      await evictSourcePool(settings.cacheKey);
+    },
   };
 };
 
@@ -193,10 +207,10 @@ FROM generate_series(1, 9) AS i;
 `;
 
 describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
-  const admin = postgres(sourceDatabaseUrl(), { max: 2, onnotice: () => null });
+  const admin = postgres(sourceDatabaseUrl(), { max: 2, onnotice: () => {} });
 
-  const lockWait = (like: string) =>
-    until(
+  const lockWait = async (like: string) => {
+    await until(
       async () => {
         const [row] = await admin.unsafe(
           `SELECT count(*)::int AS n FROM pg_stat_activity
@@ -209,6 +223,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       `a session waits on a lock in a statement like ${like}`,
       10_000,
     );
+  };
 
   const logStatements = (relation: string, action: "INSERT" | "UPDATE") =>
     admin.unsafe(
@@ -227,8 +242,8 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
 
   const source = sourceFor();
 
-  const counted = (query: CountQuery, cap: number) =>
-    source.reader.count(query, { cap, timeoutMs: 5000 });
+  const counted = async (query: CountQuery, cap: number) =>
+    await source.reader.count(query, { cap, timeoutMs: 5000 });
 
   let tables: IntrospectedTableDetail[] = [];
 
@@ -262,11 +277,9 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
 
   const listAll = async (query: Partial<ListQuery> & { object: ObjectBinding }, limit = 7) => {
     const ids: string[] = [];
-    let cursor: string | null = null;
     let pages = 0;
 
-    do {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    const listFrom = async (cursor: string | null) => {
       const page = await source.reader.list({
         filter: null,
         now: NOW,
@@ -280,9 +293,14 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       });
 
       ids.push(...page.rows.map((row) => row.id ?? "null"));
-      cursor = page.nextCursor;
       pages += 1;
-    } while (cursor !== null && pages < 100);
+
+      if (page.nextCursor !== null && pages < 100) {
+        await listFrom(page.nextCursor);
+      }
+    };
+
+    await listFrom(null);
 
     return { ids, pages };
   };
@@ -413,8 +431,10 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
 
       const slow = createPostgresReader({
         ...operations,
-        read: (work, statementTimeoutMs) => operations.read(behindSleep(work), statementTimeoutMs),
-        run: (work, transactionOptions) => operations.run(behindSleep(work), transactionOptions),
+        read: async (work, statementTimeoutMs) =>
+          await operations.read(behindSleep(work), statementTimeoutMs),
+        run: async (work, transactionOptions) =>
+          await operations.run(behindSleep(work), transactionOptions),
       });
 
       try {
@@ -452,13 +472,12 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         [{ sslMode: "verify-full" }, "tls"],
       ];
 
-      for (const [overrides, kind] of cases) {
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+      await runInOrder(cases, async ([overrides, kind]) => {
         const result = await sourceFor(overrides).reader.test();
         assert.equal(result.ok, false, kind);
         assert.equal(!result.ok && result.kind, kind, JSON.stringify(result));
         assert.doesNotMatch(result.ok ? "" : result.message, /definitely-wrong|missing_/u);
-      }
+      });
 
       const blocked = await sourceFor({ host: "127.0.0.1", trust: "public" }).reader.test();
       assert.deepEqual(blocked.ok ? null : blocked.kind, "blocked_host");
@@ -536,20 +555,18 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         return;
       }
 
-      for (const direction of ["asc", "desc"] as const) {
+      await runInOrder(["asc", "desc"] as const, async (direction) => {
         const query = {
           object: bindingOf("handles"),
           sorts: [{ column: "email", direction }],
         };
 
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         const single = await listAll(query, 200);
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         const paged = await listAll(query, 2);
         assert.equal(paged.pages, 3);
         assert.deepEqual(paged.ids, single.ids);
         assert.deepEqual(paged.ids.toSorted(), ["1", "2", "3", "4", "5"]);
-      }
+      });
     });
 
     test("lists relations with kinds, keys and privileges", () => {
@@ -756,8 +773,8 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       assert.ok(row);
       assert.equal(row.id, "4");
 
-      const [truth] = await admin.unsafe(
-        `SELECT to_char(due, 'YYYY-MM-DD') AS due FROM ${S}.deals WHERE id = 4`,
+      const [truth] = jsonRows(
+        await admin.unsafe(`SELECT to_char(due, 'YYYY-MM-DD') AS due FROM ${S}.deals WHERE id = 4`),
       );
 
       assert.deepEqual(row.values, {
@@ -836,7 +853,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         title: "Inserted",
       });
 
-      assert.ok(row.id);
+      assert.ok(row.id !== null && row.id !== "");
       assert.equal(row.values.title, "Inserted");
       assert.equal(row.values.stage, "lead");
       assert.equal(row.values.amount, "12345678901234567.25");
@@ -936,7 +953,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         ["body"],
       );
 
-      assert.deepEqual(rows.map((row) => row.id).toSorted(), ['["1","1"]', '["2","3"]']);
+      assert.deepEqual(rows.map((row) => row.id ?? "").toSorted(), ['["1","1"]', '["2","3"]']);
       assert.deepEqual(await source.writer.delete(notes, ['["2","3"]', '["99","1"]']), {
         count: 1,
         recordIds: ['["2","3"]'],
@@ -946,16 +963,12 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
     test("constraint violations are typed and name the culprit", async () => {
       const deals = bindingOf("deals");
 
-      const duplicate = await insertOne(source, deals, { code: "C1", title: "dup" })
-        .then(() => null)
-        .catch((error: Error) => error);
+      const duplicate = await rejectionOf(insertOne(source, deals, { code: "C1", title: "dup" }));
 
       assert.ok(duplicate instanceof DataSourceError && duplicate.code === "unique_violation");
       assert.match(duplicate.message, /"deals_code_key"/u);
 
-      const missing = await insertOne(source, deals, { title: null })
-        .then(() => null)
-        .catch((error: Error) => error);
+      const missing = await rejectionOf(insertOne(source, deals, { title: null }));
 
       assert.ok(missing instanceof DataSourceError && missing.code === "constraint");
       assert.equal(missing.column, "title");
@@ -981,7 +994,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
     test("delete removes by id", async () => {
       const deals = bindingOf("deals");
       const created = await insertOne(source, deals, { title: "to delete" });
-      assert.ok(created.id);
+      assert.ok(created.id !== null && created.id !== "");
       assert.deepEqual(await source.writer.delete(deals, [`0${created.id}`, "999999"]), {
         count: 1,
         recordIds: [created.id],
@@ -1018,7 +1031,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       });
       const rows = await admin.unsafe(`SELECT id, archived FROM ${S}.base ORDER BY id`);
       assert.deepEqual(
-        rows.map((row) => [row.id, row.archived]),
+        jsonRows(rows).map((row) => [row.id, row.archived]),
         [
           [1, false],
           [2, true],
@@ -1133,7 +1146,9 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       });
 
       const noteOf = async (id: number) => {
-        const [row] = await admin.unsafe(`SELECT note FROM ${S}.guarded WHERE id = $1`, [id]);
+        const [row] = jsonRows(
+          await admin.unsafe(`SELECT note FROM ${S}.guarded WHERE id = $1`, [id]),
+        );
 
         return row?.note;
       };
@@ -1152,7 +1167,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       );
       assert.deepEqual([await noteOf(1), await noteOf(2)], ["one", "two"], "nothing written");
 
-      const reordered: JsonValue = JSON.parse('{"b":[1,"two"],"a":{"nested":true}}');
+      const reordered = jsonValueSchema.parse(JSON.parse('{"b":[1,"two"],"a":{"nested":true}}'));
 
       const { rows } = await source.writer.update(guarded, [
         { expect: { note: "two" }, recordId: "2", values: { note: "two, guarded" } },
@@ -1212,8 +1227,10 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         .map((recordId) => ({ recordId, values: { probability: 0.2 } }));
 
       const outcomes = await Promise.allSettled(
-        Array.from({ length: 6 }, (_, index) =>
-          source.writer.update(deals, index % 2 === 0 ? forward : backward),
+        Array.from(
+          { length: 6 },
+          async (_, index) =>
+            await source.writer.update(deals, index % 2 === 0 ? forward : backward),
         ),
       );
 
@@ -1278,34 +1295,36 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
 
       const ids = Array.from({ length: 400 }, (_, index) => String(index + 1));
 
-      for (let round = 0; round < 8; round += 1) {
-        // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
-        await admin.unsafe(
-          `INSERT INTO ${S}.heap SELECT i, 'Row ' || i FROM generate_series(400, 1, -1) AS i`,
-        );
+      await runInOrder(
+        Array.from({ length: 8 }, (_, round) => round),
+        async (round) => {
+          await admin.unsafe(
+            `INSERT INTO ${S}.heap SELECT i, 'Row ' || i FROM generate_series(400, 1, -1) AS i`,
+          );
 
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-        const outcomes = await Promise.allSettled([
-          source.writer.update(
-            heap,
-            ids.map((recordId) => ({ recordId, values: { name: `Round ${round}` } })),
-          ),
-          source.writer.delete(heap, ids),
-        ]);
+          const outcomes = await Promise.allSettled([
+            source.writer.update(
+              heap,
+              ids.map((recordId) => ({ recordId, values: { name: `Round ${round}` } })),
+            ),
+            source.writer.delete(heap, ids),
+          ]);
 
-        for (const outcome of outcomes) {
-          if (outcome.status === "rejected") {
-            const reason =
-              outcome.reason instanceof Error ? outcome.reason : new Error(String(outcome.reason));
+          for (const outcome of outcomes) {
+            if (outcome.status === "rejected") {
+              const reason =
+                outcome.reason instanceof Error
+                  ? outcome.reason
+                  : new Error(String(outcome.reason));
 
-            assert.ok(!isDeadlock(reason), `round ${round}: ${reason.message}`);
+              assert.ok(!isDeadlock(reason), `round ${round}: ${reason.message}`);
+            }
           }
-        }
 
-        assert.equal(outcomes[1]?.status, "fulfilled", `round ${round}`);
-        // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
-        await admin.unsafe(`DELETE FROM ${S}.heap`);
-      }
+          assert.equal(outcomes[1]?.status, "fulfilled", `round ${round}`);
+          await admin.unsafe(`DELETE FROM ${S}.heap`);
+        },
+      );
     });
 
     test("delete refuses a key that matches more rows than ids, and changes nothing", async () => {
@@ -1363,7 +1382,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       assert.equal(kept.id, "é".repeat(1024));
       const rows = await admin.unsafe(`SELECT name FROM ${S}.keyed_base ORDER BY name`);
       assert.deepEqual(
-        rows.map((row) => row.name),
+        jsonRows(rows).map((row) => row.name),
         ["just fits"],
       );
     });
@@ -1495,51 +1514,50 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         await logStatements("trig_view", "UPDATE");
         const refusals = ["feature_not_supported", "unique_violation", "exclusion_violation"];
 
-        for (const refusal of refusals) {
-          // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
+        await runInOrder(refusals, async (refusal) => {
           await admin.unsafe(
             `CREATE TABLE ${S}.picky_${refusal} (id int PRIMARY KEY, name text NOT NULL);
              INSERT INTO ${S}.picky_${refusal} VALUES (1, 'a'), (2, 'b'), (3, 'c');
              CREATE TRIGGER refuse_batches BEFORE UPDATE ON ${S}.picky_${refusal}
                FOR EACH STATEMENT EXECUTE FUNCTION ${S}.refuse_batches('${refusal}');`,
           );
-          // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
           await logStatements(`picky_${refusal}`, "UPDATE");
-        }
+        });
 
         const renames = [
           { recordId: "3", values: { name: "C" } },
           { recordId: "1", values: { name: "A" } },
         ];
 
-        for (const table of ["trig_view", ...refusals.map((refusal) => `picky_${refusal}`)]) {
-          // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-          const { rows } = await source.writer.update(idName(table), renames);
-          assert.deepEqual(
-            rows.map((row) => [row.id, row.values.name]),
-            [
-              ["3", "C"],
-              ["1", "A"],
-            ],
-            table,
-          );
-        }
+        await runInOrder(
+          ["trig_view", ...refusals.map((refusal) => `picky_${refusal}`)],
+          async (table) => {
+            const { rows } = await source.writer.update(idName(table), renames);
+            assert.deepEqual(
+              rows.map((row) => [row.id, row.values.name]),
+              [
+                ["3", "C"],
+                ["1", "A"],
+              ],
+              table,
+            );
+          },
+        );
 
         const names = await admin.unsafe(`SELECT name FROM ${S}.trig_base ORDER BY id`);
         assert.deepEqual(
-          names.map((row) => row.name),
+          jsonRows(names).map((row) => row.name),
           ["A", "b", "C"],
         );
         assert.equal(await statementsOn("trig_view"), 1);
 
-        for (const refusal of refusals) {
+        await runInOrder(refusals, async (refusal) => {
           assert.equal(
-            // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
             await statementsOn(`picky_${refusal}`),
             2,
             `row by row once the batch is refused: ${refusal}`,
           );
-        }
+        });
       });
 
       test("a row trigger that changes rows the batch goes on to update: written row by row", async () => {
@@ -1584,7 +1602,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         );
 
         assert.deepEqual(
-          stored.map((row) => [row.id, row.label, row.is_default]),
+          jsonRows(stored).map((row) => [row.id, row.label, row.is_default]),
           [
             [1, "A", false],
             [2, "B", true],
@@ -1610,7 +1628,13 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         };
 
         const [one, two, three, four, five] = Array.from({ length: 5 }, () => randomUUID());
-        assert.ok(one && two && three && four && five);
+        assert.ok(
+          one !== undefined &&
+            two !== undefined &&
+            three !== undefined &&
+            four !== undefined &&
+            five !== undefined,
+        );
 
         const rows = await source.writer.insert(named, [
           { id: one, name: "one" },
@@ -1798,7 +1822,8 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         runTransaction(
           postgresDriver(sql),
           { accessMode: "read_only", statementTimeoutMs: 5000 },
-          (tx) => tx.execute({ params: [], text: `DELETE FROM ${S}.deals WHERE id = 1` }),
+          async (tx) =>
+            await tx.execute({ params: [], text: `DELETE FROM ${S}.deals WHERE id = 1` }),
         ),
         hasCode("read_only"),
       );
@@ -1866,15 +1891,18 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       await getSourcePool(touched);
       const others = Array.from({ length: 49 }, () => connection());
 
-      for (const other of others) {
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+      await runInOrder(others, async (other) => {
         await getSourcePool(other);
-      }
+      });
 
       await assert.rejects(staleSql`SELECT 1`, { code: "CONNECTION_ENDED" });
       assert.equal(await getSourcePool(touched), touchedSql);
       await touchedSql`SELECT 1`;
-      await Promise.all([touched, ...others].map(({ cacheKey }) => evictSourcePool(cacheKey)));
+      await Promise.all(
+        [touched, ...others].map(async ({ cacheKey }) => {
+          await evictSourcePool(cacheKey);
+        }),
+      );
     });
   });
 });

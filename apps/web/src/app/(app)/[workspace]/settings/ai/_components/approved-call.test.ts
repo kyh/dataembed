@@ -12,8 +12,12 @@ const routed = async (call: AgentCall) => {
   const navigations: string[] = [];
 
   await applyApprovedCall(createQueryClient(), call, {
-    refresh: () => navigations.push("refresh"),
-    replace: (href) => navigations.push(href),
+    refresh: () => {
+      navigations.push("refresh");
+    },
+    replace: (href) => {
+      navigations.push(href);
+    },
   });
 
   return navigations;

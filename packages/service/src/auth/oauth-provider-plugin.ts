@@ -113,7 +113,12 @@ const consentGuard = {
           const query = body.data.oauth_query;
           const session = await getSessionFromCtx(ctx);
 
-          if (!session || !query || !(await verifyOAuthQueryParams(query, ctx.context.secret))) {
+          if (
+            !session ||
+            query === undefined ||
+            query === "" ||
+            !(await verifyOAuthQueryParams(query, ctx.context.secret))
+          ) {
             return;
           }
 

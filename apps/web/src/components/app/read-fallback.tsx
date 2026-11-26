@@ -4,6 +4,7 @@ import type { ReadFallbackProps } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { cn } from "cn";
+import { createElement, Fragment } from "react";
 
 import { GivePasswordButton } from "@/components/app/give-password";
 
@@ -14,7 +15,7 @@ import { GivePasswordButton } from "@/components/app/give-password";
 export const ReadFallback = ({ className, loading, read }: ReadFallbackProps) => {
   switch (read.kind) {
     case "loading": {
-      return loading ?? <Skeleton className="h-16 w-full" />;
+      return createElement(Fragment, null, loading ?? <Skeleton className="h-16 w-full" />);
     }
 
     case "unavailable": {
@@ -44,7 +45,13 @@ export const ReadFallback = ({ className, loading, read }: ReadFallbackProps) =>
           )}
         >
           {read.failure.message}
-          <Button variant="outline" size="xs" onClick={() => read.retry()}>
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={() => {
+              read.retry();
+            }}
+          >
             Try again
           </Button>
         </span>

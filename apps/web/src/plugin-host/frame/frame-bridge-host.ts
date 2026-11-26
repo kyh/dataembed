@@ -16,6 +16,7 @@ import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { MutationObserver, noop, QueryObserver } from "@tanstack/react-query";
 import type { QueryCacheNotifyEvent, QueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 
 import { procedureUtilsAt } from "@/orpc/client";
 
@@ -93,7 +94,7 @@ const frameReads = (queryClient: QueryClient) => {
       }
 
       try {
-        return await queryClient.fetchQuery({ ...options, staleTime: 0 });
+        return await queryClient.query({ ...options, staleTime: 0 });
       } catch (error) {
         query.setState({ isInvalidated: false });
         throw error;
@@ -121,6 +122,8 @@ const write = async (queryClient: QueryClient, path: ProcedurePath, input: JsonO
     observer.reset();
   }
 };
+
+const orpcRefusalSchema = z.object({ code: z.string(), message: z.string() });
 
 const answerOf = async (
   { id, input, path: name }: CallMessage,
@@ -162,9 +165,12 @@ const answerOf = async (
 
     return { data, id, ok: true, type: "result" } satisfies HostMessage;
   } catch (error) {
-    return error instanceof ORPCError
-      ? refused(id, error.code, error.message.slice(0, MAX_ERROR_MESSAGE))
-      : refused(id, "INTERNAL_SERVER_ERROR", "The call failed");
+    const answered =
+      error instanceof ORPCError ? orpcRefusalSchema.safeParse(error).data : undefined;
+
+    return answered === undefined
+      ? refused(id, "INTERNAL_SERVER_ERROR", "The call failed")
+      : refused(id, answered.code, answered.message.slice(0, MAX_ERROR_MESSAGE));
   }
 };
 
@@ -239,7 +245,7 @@ const frameServing = (options: FrameBridgeOptions, post: (message: HostMessage) 
         }
       }
     },
-    answer: (message: CallMessage) => answerOf(message, options, reads, askFirst),
+    answer: async (message: CallMessage) => await answerOf(message, options, reads, askFirst),
     hide: () => {
       unshown.abort();
       unsubscribe();
@@ -358,7 +364,7 @@ export const frameConnection = () => {
     }
 
     if (message.type === "call") {
-      call(message, serving, link.port);
+      void call(message, serving, link.port);
 
       return;
     }
@@ -425,7 +431,11 @@ export const frameConnection = () => {
       const current = frameServing(options, post);
       serving = current;
       const held = link.status === "open" ? link.port : null;
-      const claim = () => attach(current);
+
+      const claim = () => {
+        attach(current);
+      };
+
       claim();
       connectsHeard.add(claim);
 
@@ -438,7 +448,7 @@ export const frameConnection = () => {
         post({ type: "invalidate" });
 
         for (const message of waiting.splice(0)) {
-          call(message, current, link.port);
+          void call(message, current, link.port);
         }
       }
 

@@ -216,7 +216,7 @@ const failedAt = (cause: unknown, { at, batch, batches, request, written }: Fail
   const refused = cause instanceof ORPCError ? importRefusedData.safeParse(cause.data) : null;
 
   return {
-    index: refused?.success ? fileIndexOf(batch, refused.data.index) : null,
+    index: refused?.success === true ? fileIndexOf(batch, refused.data.index) : null,
     message: cause instanceof Error ? cause.message : "The import failed.",
     phase: "importFailed",
     rest: restOf(request, batches, at),
@@ -234,13 +234,19 @@ export const rowsSentBy = (request: ImportRequest, run: PartialImport) => {
   return request.rows.flatMap((row) => (left.has(row.index) ? [] : [row.index]));
 };
 
-const stoppedOf = (signal: AbortSignal) =>
+const stoppedOf = async (signal: AbortSignal) =>
   // oxlint-disable-next-line promise/avoid-new -- an event has no promise to return, and Promise.withResolvers is newer than Next's browser targets (and not in its polyfills)
-  new Promise<null>((resolve) => {
+  await new Promise<null>((resolve) => {
     if (signal.aborted) {
       resolve(null);
     } else {
-      signal.addEventListener("abort", () => resolve(null), { once: true });
+      signal.addEventListener(
+        "abort",
+        () => {
+          resolve(null);
+        },
+        { once: true },
+      );
     }
   });
 
@@ -249,19 +255,25 @@ const runCheck = async (request: ImportRequest, { call, onProgress, signal }: Im
   const stopped = stoppedOf(signal);
   let checked: Checked = { failed: 0, failures: [], would: NO_COUNTS };
   let done = 0;
+  const batches = batchesOf(request.rows);
   onProgress({ done, phase: "checking", total });
 
-  for (const batch of batchesOf(request.rows)) {
+  const checkFrom: (at: number) => Promise<SettledImportRun> = async (at) => {
+    const batch = batches[at];
+
+    if (batch === undefined) {
+      return { ...checked, next: nextOf(request, checked), phase: "checked" };
+    }
+
     try {
-      // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
       const result = await Promise.race([call(inputOf(request, batch)), stopped]);
 
       if (result === null) {
-        return { phase: "idle" } satisfies SettledImportRun;
+        return { phase: "idle" };
       }
 
       if (!result.dryRun) {
-        return { message: "The check failed.", phase: "checkFailed" } satisfies SettledImportRun;
+        return { message: "The check failed.", phase: "checkFailed" };
       }
 
       checked = foldCheck(checked, batch, result);
@@ -269,7 +281,7 @@ const runCheck = async (request: ImportRequest, { call, onProgress, signal }: Im
       return {
         message: error instanceof Error ? error.message : "The check failed.",
         phase: "checkFailed",
-      } satisfies SettledImportRun;
+      };
     }
 
     done += batch.length;
@@ -277,13 +289,11 @@ const runCheck = async (request: ImportRequest, { call, onProgress, signal }: Im
     if (done < total) {
       onProgress({ done, phase: "checking", total });
     }
-  }
 
-  return {
-    ...checked,
-    next: nextOf(request, checked),
-    phase: "checked",
-  } satisfies SettledImportRun;
+    return await checkFrom(at + 1);
+  };
+
+  return await checkFrom(0);
 };
 
 const runWrite = async (request: ImportRequest, { call, onProgress, signal }: ImportIo) => {
@@ -291,41 +301,48 @@ const runWrite = async (request: ImportRequest, { call, onProgress, signal }: Im
   const total = request.rows.length;
   let written: ImportWritten = { ...NO_COUNTS, activityIds: [] };
   let done = 0;
-  const progress = () => onProgress({ done, phase: "importing", stopping: signal.aborted, total });
+
+  const progress = () => {
+    onProgress({ done, phase: "importing", stopping: signal.aborted, total });
+  };
+
   progress();
   signal.addEventListener("abort", progress);
 
-  try {
-    for (const [at, batch] of batches.entries()) {
-      if (signal.aborted) {
-        return {
-          phase: "importStopped",
-          rest: restOf(request, batches, at),
-          written,
-        } satisfies SettledImportRun;
-      }
+  const writeFrom: (at: number) => Promise<SettledImportRun> = async (at) => {
+    const batch = batches[at];
 
-      try {
-        // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
-        const result = await call(inputOf(request, batch));
-
-        if (result.dryRun) {
-          throw new Error("The import failed.");
-        }
-
-        written = foldWrite(written, result);
-      } catch (error) {
-        return failedAt(error, { at, batch, batches, request, written });
-      }
-
-      done += batch.length;
-
-      if (done < total && !signal.aborted) {
-        progress();
-      }
+    if (batch === undefined) {
+      return { phase: "imported", written };
     }
 
-    return { phase: "imported", written } satisfies SettledImportRun;
+    if (signal.aborted) {
+      return { phase: "importStopped", rest: restOf(request, batches, at), written };
+    }
+
+    try {
+      const result = await call(inputOf(request, batch));
+
+      if (result.dryRun) {
+        throw new Error("The import failed.");
+      }
+
+      written = foldWrite(written, result);
+    } catch (error) {
+      return failedAt(error, { at, batch, batches, request, written });
+    }
+
+    done += batch.length;
+
+    if (done < total && !signal.aborted) {
+      progress();
+    }
+
+    return await writeFrom(at + 1);
+  };
+
+  try {
+    return await writeFrom(0);
   } finally {
     signal.removeEventListener("abort", progress);
   }
@@ -336,5 +353,5 @@ const runWrite = async (request: ImportRequest, { call, onProgress, signal }: Im
  * settles. Stopping a check drops the answer it waits for; stopping an import lets the batch in
  * flight land, since a commit can't be recalled.
  */
-export const runImport = (request: ImportRequest, io: ImportIo) =>
-  request.mode === "check" ? runCheck(request, io) : runWrite(request, io);
+export const runImport = async (request: ImportRequest, io: ImportIo) =>
+  request.mode === "check" ? await runCheck(request, io) : await runWrite(request, io);

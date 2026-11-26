@@ -11,10 +11,10 @@ import { createQueryClient, TABLE_SYNC_POLL_MS } from "./query-client";
 
 const workspace = "acme-abc123";
 
-const shown = <TAnswer>(
+const shown = (
   queryClient: ReturnType<typeof createQueryClient>,
   queryKey: readonly unknown[],
-  answer: (read: number) => TAnswer,
+  answer: (read: number) => object,
 ) => {
   const counter = { reads: 0 };
 
@@ -27,7 +27,7 @@ const shown = <TAnswer>(
     queryKey,
   });
 
-  return { counter, stop: observer.subscribe(() => null) };
+  return { counter, stop: observer.subscribe(() => {}) };
 };
 
 describe("a table sync under way", () => {

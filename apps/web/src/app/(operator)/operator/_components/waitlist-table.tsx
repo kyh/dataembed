@@ -56,7 +56,8 @@ const toastLetIn = ({ entry, outcome }: WaitlistApproved) => {
     }
 
     default: {
-      throw outcome satisfies never;
+      const exhaustive: never = outcome;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -83,7 +84,9 @@ const PendingRow = ({ entry }: { entry: Pending }) => {
           type="button"
           size="xs"
           loading={approve.isPending}
-          onClick={() => approve.mutate({ email: entry.email })}
+          onClick={() => {
+            approve.mutate({ email: entry.email });
+          }}
         >
           Let in<span className="sr-only"> {entry.email}</span>
         </Button>
@@ -125,7 +128,11 @@ const LetInForm = () => {
   const form = useAppForm({
     defaultValues: { email: "" },
     onSubmit: ({ formApi, value }) => {
-      approve.mutate(value, { onSuccess: () => formApi.reset() });
+      approve.mutate(value, {
+        onSuccess: () => {
+          formApi.reset();
+        },
+      });
     },
     validators: { onSubmit: joinWaitlistInput },
   });

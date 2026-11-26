@@ -228,7 +228,7 @@ const writeRecords = async <TResult>(
 
     const targetId = reference?.config.reference?.targetObjectId;
 
-    if (!reference || !targetId) {
+    if (!reference || targetId === undefined || targetId === "") {
       throw error;
     }
 
@@ -253,7 +253,7 @@ const presentWrite = async (
     index,
     result: { activityIds, records },
   } = await answerWithIndex(
-    writeRecords({ object, workspaceId: links.workspaceId }, () => write(context)),
+    writeRecords({ object, workspaceId: links.workspaceId }, async () => await write(context)),
     links,
     object,
   );
@@ -265,16 +265,20 @@ const presentCreated = async (
   input: CheckedInput<typeof createRecordsInput>,
   presenterCall: PresenterCall,
 ) =>
-  await presentWrite(input.object, presenterCall, (context) =>
-    call(appRouter.records.create, input, { context }),
+  await presentWrite(
+    input.object,
+    presenterCall,
+    async (context) => await call(appRouter.records.create, input, { context }),
   );
 
 const presentUpdated = async (
   input: CheckedInput<typeof updateRecordsInput>,
   presenterCall: PresenterCall,
 ) =>
-  await presentWrite(input.object, presenterCall, (context) =>
-    call(appRouter.records.update, input, { context }),
+  await presentWrite(
+    input.object,
+    presenterCall,
+    async (context) => await call(appRouter.records.update, input, { context }),
   );
 
 const numberRefusedRow = async <TResult>(answer: Promise<TResult>) => {
@@ -283,7 +287,7 @@ const numberRefusedRow = async <TResult>(answer: Promise<TResult>) => {
   } catch (error) {
     const refused = error instanceof ORPCError ? importRefusedData.safeParse(error.data) : null;
 
-    if (!(error instanceof ORPCError) || !refused?.success) {
+    if (!(error instanceof ORPCError) || refused?.success !== true) {
       throw error;
     }
 
@@ -300,8 +304,9 @@ const presentImport = async (
   { context, links }: PresenterCall,
 ) => {
   const { index, result } = await answerWithIndex(
-    writeRecords({ object: input.object, workspaceId: links.workspaceId }, () =>
-      numberRefusedRow(call(appRouter.records.import, input, { context })),
+    writeRecords(
+      { object: input.object, workspaceId: links.workspaceId },
+      async () => await numberRefusedRow(call(appRouter.records.import, input, { context })),
     ),
     links,
     input.object,

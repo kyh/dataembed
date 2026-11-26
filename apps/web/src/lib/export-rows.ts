@@ -126,5 +126,7 @@ export const downloadTable = (table: ExportTable, format: ExportFormat, name: st
   link.href = url;
   link.download = exportFileName(name, format, new Date());
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 0);
 };

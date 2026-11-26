@@ -81,7 +81,9 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
 
   const owner = () => sessionClientFor(fixture.owner.userId);
   const workspace = () => fixture.owner.slug;
-  const apply = (change: Change) => owner().schema.change({ ...change, workspace: workspace() });
+
+  const apply = async (change: Change) =>
+    await owner().schema.change({ ...change, workspace: workspace() });
 
   const added = async (change: Change) => {
     const { fields, object } = await apply(change);

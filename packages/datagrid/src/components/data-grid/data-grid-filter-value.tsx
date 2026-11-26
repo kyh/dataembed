@@ -80,7 +80,9 @@ const TypedValue = ({ condition, field, inputId, onValueInput }: FilterValueProp
           placeholder="From"
           defaultValue={min}
           className="h-8 min-w-20"
-          onChange={(event) => onValueInput([event.target.value, max])}
+          onChange={(event) => {
+            onValueInput([event.target.value, max]);
+          }}
         />
         <Input
           id={`${inputId}-max`}
@@ -89,7 +91,9 @@ const TypedValue = ({ condition, field, inputId, onValueInput }: FilterValueProp
           placeholder="To"
           defaultValue={max}
           className="h-8 min-w-20"
-          onChange={(event) => onValueInput([min, event.target.value])}
+          onChange={(event) => {
+            onValueInput([min, event.target.value]);
+          }}
         />
       </div>
     );
@@ -104,7 +108,9 @@ const TypedValue = ({ condition, field, inputId, onValueInput }: FilterValueProp
       placeholder="Enter a value..."
       defaultValue={getValueList(condition.value)[0] ?? ""}
       className="h-8"
-      onChange={(event) => onValueInput(event.target.value)}
+      onChange={(event) => {
+        onValueInput(event.target.value);
+      }}
     />
   );
 };
@@ -189,7 +195,9 @@ const OptionsValue = ({ condition, field, inputId, onValueChange }: FilterValueP
                 value={option.value}
                 keywords={[option.label]}
                 checked={selected.includes(option.value)}
-                onSelect={() => onSelect(option.value)}
+                onSelect={() => {
+                  onSelect(option.value);
+                }}
               >
                 <SelectOptionBadge color={option.color}>{option.label}</SelectOptionBadge>
                 <FacetedItemIndicator />
@@ -262,11 +270,12 @@ const DateValue = ({ condition, field, inputId, onValueChange }: FilterValueProp
     label = `${label || "…"} – ${end ? formatDateForDisplay(end) : "…"}`;
   }
 
-  const onRangeSelect = (range: DateRange | undefined) =>
+  const onRangeSelect = (range: DateRange | undefined) => {
     onValueChange([
       range?.from ? formatDateToString(range.from) : "",
       range?.to ? formatDateToString(range.to) : "",
     ]);
+  };
 
   const onDateSelect = (date: Date | undefined) => {
     onValueChange(date ? formatDateToString(date) : "");

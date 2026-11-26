@@ -20,7 +20,7 @@ export interface Contributes {
 }
 
 export interface PluginManifest<
-  S extends z.ZodObject = z.ZodObject,
+  S extends z.ZodObject = z.ZodObject<Record<string, z.ZodType>>,
   C extends Contributes = Contributes,
 > extends PluginIdentity {
   category: PluginCategory;
@@ -53,8 +53,8 @@ const declarationsOf: (
  * shallowly. Checks that need z.toJSONSchema run in the server registry, keeping the browser's cheap.
  */
 export const definePluginManifest = <
-  const S extends z.ZodObject = z.ZodObject<Record<never, never>>,
-  const C extends Contributes = Record<never, never>,
+  const S extends z.ZodObject = z.ZodObject<Record<string, never>>,
+  const C extends Contributes = Record<string, never>,
 >(
   manifest: ManifestInput<S, C>,
 ) => {
@@ -90,7 +90,7 @@ export const definePluginManifest = <
     Object.freeze(declarations);
   }
 
-  // oxlint-disable-next-line typescript/consistent-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- an omitted part takes its type parameter's default (no settings, no contributions), which is exactly what fills it here; the parts given pass through as typed
+  // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion, anti-slop/require-safety-comment-for-type-assertion -- an omitted part takes its type parameter's default (no settings, no contributions), which is exactly what fills it here; the parts given pass through as typed
   return Object.freeze({
     ...manifest,
     contributes: Object.freeze(contributes),
@@ -118,7 +118,7 @@ export type ContributionOf<M, Kind extends ContributionKind, I extends string> =
 
 export type OptionsSchemaOf<E> = E extends { options: infer O extends z.ZodObject }
   ? O
-  : z.ZodObject<Record<never, never>>;
+  : z.ZodObject<Record<string, never>>;
 
 export type OptionsOf<E> = z.output<OptionsSchemaOf<E>>;
 

@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/server";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { createTableCopyInput, TableCopy } from "@repo/contract/table-copy/table-copy-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -20,7 +21,7 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor, sessionClientFor } from "../testing/router-client";
-import { sourceConnection } from "../testing/source-database";
+import { jsonRows, sourceConnection } from "../testing/source-database";
 import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
@@ -107,8 +108,8 @@ describe("table copies", { skip: dbSuiteSkip }, () => {
     return latest;
   };
 
-  const rowsOf = (table: string) =>
-    fixture.customer.unsafe(`SELECT * FROM ${T}.${table} ORDER BY id`);
+  const rowsOf = async (table: string) =>
+    jsonRows(await fixture.customer.unsafe(`SELECT * FROM ${T}.${table} ORDER BY id`));
 
   const constraintsOf = async (table: string) => {
     const rows = await fixture.customer.unsafe(
@@ -180,10 +181,15 @@ describe("table copies", { skip: dbSuiteSkip }, () => {
     assert.equal(copy.state, "running");
     const done = await settled(copy);
     assert.equal(done.state, "succeeded", done.error ?? "");
-    assert.deepEqual(done.tables.map((table) => [table.to, table.rows]).toSorted(), [
-      [`${target}.companies`, 2],
-      [`${target}.people`, 3],
-    ]);
+    assert.deepEqual(
+      done.tables
+        .map((table) => [table.to, table.rows])
+        .toSorted(([left], [right]) => String(left).localeCompare(String(right))),
+      [
+        [`${target}.companies`, 2],
+        [`${target}.people`, 3],
+      ],
+    );
 
     const companies = await rowsOf("companies");
     assert.deepEqual(
@@ -312,28 +318,24 @@ describe("table copies", { skip: dbSuiteSkip }, () => {
   });
 
   test("a target that doesn't allow schema changes is refused, read-only or not", async () => {
-    for (const accessMode of ["read_only", "read_write"] as const) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(["read_only", "read_write"] as const, async (accessMode) => {
       await setTargetAccess(accessMode);
 
       try {
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         const plan = await owner().tableCopies.plan({
           ...copyOf("into_empty", BOTH),
           workspace: workspace(),
         });
 
         assert.match(plan.refusal ?? "", /doesn't allow schema changes/u, accessMode);
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await refusedWith(
           owner().tableCopies.create({ ...copyOf("into_empty", BOTH), workspace: workspace() }),
           "FORBIDDEN",
         );
       } finally {
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await setTargetAccess("schema_write");
       }
-    }
+    });
   });
 
   test("it takes admin: a member plans, not copies; an agent's copy waits for approval", async () => {

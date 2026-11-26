@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import type { DescribedAction } from "@repo/contract/workspace/describe-schema";
 import { and, eq } from "@repo/db";
@@ -65,7 +66,7 @@ const testKit = definePluginServer(manifest, {
   actions: {
     "column-tool": {
       description: "Changes its column.",
-      execute: () => Promise.resolve({ kind: "result" }),
+      execute: async () => await Promise.resolve({ kind: "result" }),
       icon: "table",
       input: z.object({}),
       requires: ["update"],
@@ -74,8 +75,8 @@ const testKit = definePluginServer(manifest, {
     },
     echo: {
       description: "Echoes its input with the plugin's view of the workspace.",
-      execute: ({ ctx, input }) =>
-        Promise.resolve({
+      execute: async ({ ctx, input }) =>
+        await Promise.resolve({
           data: { greeting: ctx.settings.greeting, text: input.text },
           kind: "result",
           message: "Echoed",
@@ -87,7 +88,8 @@ const testKit = definePluginServer(manifest, {
     },
     explode: {
       description: "Fails with a multi-line error.",
-      execute: () => Promise.reject(new Error("Boom happened\n    at secret/stack.ts:1")),
+      execute: async () =>
+        await Promise.reject(new Error("Boom happened\n    at secret/stack.ts:1")),
       icon: "zap",
       input: z.object({}),
       target: "workspace",
@@ -107,10 +109,10 @@ const testKit = definePluginServer(manifest, {
     },
     score: {
       description: "Counts the target records.",
-      execute: ({ target: { object, recordIds } }) => {
+      execute: async ({ target: { object, recordIds } }) => {
         scoredOn.push(object.slug);
 
-        return Promise.resolve({ data: recordIds.length, kind: "result" });
+        return await Promise.resolve({ data: recordIds.length, kind: "result" });
       },
       icon: "activity",
       input: z.object({}),
@@ -118,15 +120,15 @@ const testKit = definePluginServer(manifest, {
       title: "Score",
     },
   },
-  instructions: ({ ctx }) =>
-    Promise.resolve(`Greet with ${ctx.settings.greeting}. ${"x".repeat(5000)}`),
+  instructions: async ({ ctx }) =>
+    await Promise.resolve(`Greet with ${ctx.settings.greeting}. ${"x".repeat(5000)}`),
 });
 
 const registry = createPluginRegistry([manifest], { "test-kit": testKit });
 const options = { registry };
 
 const noJobs: AgentApi = {
-  startJob: () => Promise.reject(new Error("These plugins start no jobs.")),
+  startJob: async () => await Promise.reject(new Error("These plugins start no jobs.")),
 };
 
 const typesManifest = definePluginManifest({
@@ -171,10 +173,10 @@ const capabilityKit = definePluginServer(capabilityManifest, {
   actions: {
     "add-records": {
       description: "Adds records to the object.",
-      execute: ({ target }) => {
+      execute: async ({ target }) => {
         insertedInto.push(target.object.slug);
 
-        return Promise.resolve({ kind: "result" });
+        return await Promise.resolve({ kind: "result" });
       },
       icon: "sparkles",
       input: z.object({}),
@@ -193,8 +195,8 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let companies: ObjectDetail;
 
-  const update = (settings: Record<string, string | number | boolean | null>) =>
-    updatePluginSettings(fixture.workspace, { pluginId: "test-kit", settings }, options);
+  const update = async (settings: Record<string, string | number | boolean | null>) =>
+    await updatePluginSettings(fixture.workspace, { pluginId: "test-kit", settings }, options);
 
   const nameId = () => companies.fields.find((field) => field.slug === "name")?.id;
 
@@ -273,11 +275,10 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         ),
       );
 
-    for (const _ of [1, 2]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder([1, 2], async (_) => {
       const plugin = await getPlugin(fixture.workspace, "test-kit", options);
       assert.deepEqual(plugin.settings.values, { greeting: "hey", mode: "fast", retries: 2 });
-    }
+    });
 
     assert.equal(warn.mock.callCount(), 1);
     await update({ greeting: "hi", retries: 4, verbose: true });
@@ -333,8 +334,8 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   });
 
   test("validates input and target, and refuses unknown actions", async () => {
-    const run = (input: Parameters<typeof runPluginAction>[1]) =>
-      runPluginAction(fixture.workspace, input, noJobs, options);
+    const run = async (input: Parameters<typeof runPluginAction>[1]) =>
+      await runPluginAction(fixture.workspace, input, noJobs, options);
 
     await assert.rejects(
       run({ actionId: "echo", input: { text: "" }, pluginId: "test-kit", target: {} }),
@@ -390,8 +391,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     );
     const scored = scoredOn.length;
 
-    for (const recordIds of [undefined, []]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder([undefined, []], async (recordIds) => {
       await assert.rejects(
         run({
           actionId: "score",
@@ -404,7 +404,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
           /^Select the companies to run "Score" on: pass target\.recordIds\.$/u,
         ),
       );
-    }
+    });
 
     assert.equal(scoredOn.length, scored, "execute never ran");
     await assert.rejects(
@@ -509,8 +509,8 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     const described = await describeWorkspace(fixture.workspace, {}, options);
 
     const lists = await Promise.all(
-      described.objects.map(({ slug }) =>
-        listPluginActions(fixture.workspace, { object: slug }, options),
+      described.objects.map(
+        async ({ slug }) => await listPluginActions(fixture.workspace, { object: slug }, options),
       ),
     );
 
@@ -528,7 +528,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     }
 
     assert.deepEqual(offeredOn(described.actions), expected);
-    assert.ok(expected.get("first")?.includes("people"));
+    assert.ok(expected.get("first")?.includes("people") === true);
     const one = await describeWorkspace(fixture.workspace, { object: "companies" }, options);
     assert.deepEqual(
       offeredOn(one.actions),
@@ -549,8 +549,8 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       return actions.map((action) => action.id);
     };
 
-    const addTo = (object: string) =>
-      runPluginAction(
+    const addTo = async (object: string) =>
+      await runPluginAction(
         fixture.workspace,
         { actionId: "add-records", input: {}, pluginId: "capability-kit", target: { object } },
         noJobs,

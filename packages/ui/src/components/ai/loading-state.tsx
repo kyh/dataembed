@@ -31,9 +31,14 @@ const Elapsed = () => {
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the interval that ticks the time elapsed since this mounted
   useEffect(() => {
     const startedAt = Date.now();
-    const timer = setInterval(() => setElapsed(Date.now() - startedAt), TICK_MS);
 
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      setElapsed(Date.now() - startedAt);
+    }, TICK_MS);
+
+    return () => {
+      clearInterval(timer);
+    };
   }, []);
 
   return (

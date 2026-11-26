@@ -244,8 +244,8 @@ const consoleStatement = (text: string, rowCap: number) =>
     text,
   }) satisfies ConsoleStatement;
 
-export const runReadOnlySql = (open: ConsoleOpener, text: string, options: SqlRunOptions) =>
-  inConsoleTransaction(open, true, options, async (transaction, opening) => {
+export const runReadOnlySql = async (open: ConsoleOpener, text: string, options: SqlRunOptions) =>
+  await inConsoleTransaction(open, true, options, async (transaction, opening) => {
     const cap = clampedCap(options.rowCap);
 
     const [, result] = await transaction.run([
@@ -305,12 +305,12 @@ const checkedReach = (results: readonly StatementResult[], reach: StatementClass
  * is checked against `reach` before the commit, so a statement classified too narrowly can't
  * change more than its caller may.
  */
-export const runSqlScript = (
+export const runSqlScript = async (
   open: ConsoleOpener,
   script: readonly ScriptStatement[],
   { reach, ...options }: SqlScriptOptions,
 ) =>
-  inConsoleTransaction(open, false, options, async (transaction, opening) => {
+  await inConsoleTransaction(open, false, options, async (transaction, opening) => {
     const rowCap = clampedCap(options.rowCap);
     const charCap = Math.floor(MAX_SQL_RESULT_CHARS / Math.max(1, script.length));
     let results: StatementResult[];
@@ -364,14 +364,14 @@ const shiftedBack = (cause: Error, by: number) =>
     : cause;
 
 /** Postgres's JSON plan as it wrote it; the transaction always rolls back. */
-export const explainSql = (
+export const explainSql = async (
   open: ConsoleOpener,
   text: string,
   { analyze, writes, ...options }: SqlExplainOptions,
 ) => {
   const prefix = `EXPLAIN (FORMAT JSON${analyze ? ", ANALYZE" : ""}) `;
 
-  return inConsoleTransaction(
+  return await inConsoleTransaction(
     open,
     !(analyze && writes),
     options,

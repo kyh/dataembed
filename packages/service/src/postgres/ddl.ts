@@ -1,3 +1,4 @@
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { DdlColumnType } from "@repo/contract/schema/ddl-column-type";
 import type {
   AlterColumnType,
@@ -104,10 +105,9 @@ export const runSchemaStatements = async (
 
   await operations.run(
     async (tx) => {
-      for (const query of statements) {
-        // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
+      await runInOrder(statements, async (query) => {
         await tx.execute(query);
-      }
+      });
     },
     { accessMode: "schema_write", statementTimeoutMs: DDL_STATEMENT_TIMEOUT_MS },
   );
@@ -228,7 +228,8 @@ const constraintClause = (
     }
 
     default: {
-      throw alter satisfies never;
+      const exhaustive: never = alter;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -281,7 +282,8 @@ const tableClause = (alter: TableAlter) => {
     }
 
     default: {
-      throw alter satisfies never;
+      const exhaustive: never = alter;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

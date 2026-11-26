@@ -17,6 +17,7 @@ import {
   ROW_HEIGHTS,
 } from "../../lib/data-grid-layout";
 import type { ColumnWindow, DataGridCellProps } from "../../lib/data-grid-types";
+import { memoGeneric } from "../../lib/memo-generic";
 import { DataGridCell } from "./data-grid-cell";
 import { DataGridCellPreview } from "./data-grid-cell-preview";
 import { ColumnSpacer } from "./data-grid-column-cell";
@@ -144,8 +145,7 @@ const DataGridUtilityCellImpl = <TData extends RowData>({
   );
 };
 
-// oxlint-disable-next-line typescript/consistent-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- React.memo erases the generic parameter; the memoized component renders exactly the inner one, so its generic signature is sound
-const DataGridUtilityCell = React.memo(DataGridUtilityCellImpl) as typeof DataGridUtilityCellImpl;
+const DataGridUtilityCell = memoGeneric(DataGridUtilityCellImpl);
 
 interface DataGridRowContentProps<TData extends RowData> {
   columnWindow: ColumnWindow | null;
@@ -297,5 +297,4 @@ const getIsSameRow = <TData extends RowData>(
   previous.columnWindow === next.columnWindow &&
   previous.isScrolling === next.isScrolling;
 
-// oxlint-disable-next-line typescript/consistent-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- React.memo erases the generic parameter; the memoized component renders exactly the inner one, so its generic signature is sound
-export const DataGridRow = React.memo(DataGridRowImpl, getIsSameRow) as typeof DataGridRowImpl;
+export const DataGridRow = memoGeneric(DataGridRowImpl, getIsSameRow);

@@ -83,7 +83,9 @@ const ContextMenu = <TData extends RowData>({
     void table.cutSelectedCells();
   }, [table]);
 
-  const onClear = React.useCallback(() => table.clearSelectedCells(), [table]);
+  const onClear = React.useCallback(() => {
+    table.clearSelectedCells();
+  }, [table]);
 
   const onDelete = React.useCallback(() => {
     void table.deleteRows(getSelectionTargetRows(table));

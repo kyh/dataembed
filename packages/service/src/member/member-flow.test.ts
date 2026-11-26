@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
 import type { InvitedRole } from "@repo/contract/invitation/invitation-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
 import { and, eq, inArray, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -162,13 +163,12 @@ describe("member procedures", { skip: dbSuiteSkip }, () => {
     const days = (Date.parse(sent.expiresAt) - Date.now()) / DAY_MS;
     assert.ok(days > 6.9 && days <= 7, `expires in ${days} days`);
 
-    for (const answer of ["accept", "decline"] as const) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(["accept", "decline"] as const, async (answer) => {
       await assert.rejects(
         asPerson(outsider).invitations[answer]({ invitationId: sent.id }),
         refused("FORBIDDEN", /sent to another address/u),
       );
-    }
+    });
 
     await assert.rejects(
       asPerson(outsider).invitations.accept({ invitationId: randomUUID() }),
@@ -543,27 +543,28 @@ describe("member procedures", { skip: dbSuiteSkip }, () => {
     const reread = await asNew.workspaces.get({ workspace: created.slug });
     assert.equal(reread.workspace.name, renamed.workspace.name);
 
-    for (const name of [
-      "a".repeat(61),
-      " \n\t ",
-      "\u200D",
-      "\u200C\u200D",
-      "\uFE0F",
-      "\u{E0041}\u{E0042}",
-      "\u{1D173}",
-      "\u3164",
-    ]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      await assert.rejects(
-        asNew.workspaces.setName({ name, workspace: created.slug }),
-        refusedInput("name", NAME_REFUSAL),
-      );
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      await assert.rejects(
-        asFounder.workspaces.create({ name }),
-        refusedInput("name", NAME_REFUSAL),
-      );
-    }
+    await runInOrder(
+      [
+        "a".repeat(61),
+        " \n\t ",
+        "\u200D",
+        "\u200C\u200D",
+        "\uFE0F",
+        "\u{E0041}\u{E0042}",
+        "\u{1D173}",
+        "\u3164",
+      ],
+      async (name) => {
+        await assert.rejects(
+          asNew.workspaces.setName({ name, workspace: created.slug }),
+          refusedInput("name", NAME_REFUSAL),
+        );
+        await assert.rejects(
+          asFounder.workspaces.create({ name }),
+          refusedInput("name", NAME_REFUSAL),
+        );
+      },
+    );
 
     const joined = await asNew.workspaces.setName({ name: "Acme\u200D", workspace: created.slug });
     assert.equal(
@@ -587,13 +588,12 @@ describe("member procedures", { skip: dbSuiteSkip }, () => {
     assert.equal(first.workspace.id, mover.workspaceId);
     assert.equal(other.workspace.id, second.id);
 
-    for (const slug of [owner.slug, "nowhere-abcdef"]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder([owner.slug, "nowhere-abcdef"], async (slug) => {
       await assert.rejects(
         asPerson(mover).workspaces.get({ workspace: slug }),
         refused("FORBIDDEN", /^You're not a member of this workspace\.$/u),
       );
-    }
+    });
 
     await assert.rejects(
       asPerson(mover).workspaces.get({ workspace: "" }),
@@ -621,17 +621,16 @@ describe("member procedures", { skip: dbSuiteSkip }, () => {
     const { token } = await keyOf(doomed, doomed.workspaceId, "owner", "admin");
     const asOwnersKey = asKey(token);
 
-    const approveAsDoomed = (pending: Promise<object>) =>
-      approvedRun(asPerson(doomed), doomed.slug, pending);
+    const approveAsDoomed = async (pending: Promise<object>) =>
+      await approvedRun(asPerson(doomed), doomed.slug, pending);
 
-    for (const wrong of ["Dora Doomed", "dora doomed's workspace", " "]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(["Dora Doomed", "dora doomed's workspace", " "], async (wrong) => {
       const mismatched = await approveAsDoomed(
         asOwnersKey.workspaces.delete({ confirmName: wrong, workspace: doomed.slug }),
       );
 
       assert.match(failureOf(mismatched), /^confirmName must be the workspace's name/u, wrong);
-    }
+    });
 
     assert.equal(await isMemberOf(doomed.workspaceId, doomed.id), true, "nothing was deleted");
 
@@ -739,7 +738,10 @@ describe("member procedures", { skip: dbSuiteSkip }, () => {
         new RegExp(`only in its own workspace: name it as "workspace": "${owner.slug}"`, "u"),
       ),
     );
-    const approved = (held: Promise<object>) => approvedRun(asPerson(owner), owner.slug, held);
+
+    const approved = async (held: Promise<object>) =>
+      await approvedRun(asPerson(owner), owner.slug, held);
+
     const notHere = `${zed.email} isn't a member of this workspace.`;
 
     const removal = await approved(
@@ -902,13 +904,12 @@ describe("member procedures", { skip: dbSuiteSkip }, () => {
       assert.ok(DISABLED_WORKSPACE_PATHS.includes(path), path);
     }
 
-    for (const path of DISABLED_WORKSPACE_PATHS) {
-      for (const method of ["GET", "POST"]) {
+    await runInOrder(DISABLED_WORKSPACE_PATHS, async (path) => {
+      await runInOrder(["GET", "POST"], async (method) => {
         const headers = new Headers(owner.headers);
         headers.set("origin", "http://localhost:3000");
         headers.set("content-type", "application/json");
 
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         const response = await getAuth().handler(
           new Request(`http://localhost:3000/api/auth${path}`, {
             body: method === "POST" ? JSON.stringify({ workspaceId: owner.workspaceId }) : null,
@@ -918,8 +919,8 @@ describe("member procedures", { skip: dbSuiteSkip }, () => {
         );
 
         assert.equal(response.status, 404, `${method} ${path}`);
-      }
-    }
+      });
+    });
 
     assert.equal(await roleIn(owner.workspaceId, owner.id), "owner");
   });

@@ -49,7 +49,7 @@ const here: Places = { env: process.env, home: homedir(), platform: process.plat
  * `DATAEMBED_BRIDGE_CONFIG` names another.
  */
 export const configPath = ({ env, home, platform }: Places = here) => {
-  if (env.DATAEMBED_BRIDGE_CONFIG) {
+  if (env.DATAEMBED_BRIDGE_CONFIG !== undefined && env.DATAEMBED_BRIDGE_CONFIG !== "") {
     return env.DATAEMBED_BRIDGE_CONFIG;
   }
 

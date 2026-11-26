@@ -121,8 +121,20 @@ export const RunStatus = ({
         <SqlErrorNotice
           location={run.location}
           message={run.message}
-          onAsk={onAsk ? () => onAsk(run) : null}
-          onFix={onFix ? () => onFix(run) : null}
+          onAsk={
+            onAsk
+              ? () => {
+                  onAsk(run);
+                }
+              : null
+          }
+          onFix={
+            onFix
+              ? () => {
+                  onFix(run);
+                }
+              : null
+          }
         />
       );
     }
@@ -152,7 +164,12 @@ const SettledResults = ({ onPick, picked, run }: PickedTab & { run: SettledRun }
     <>
       <div className="flex shrink-0 flex-col gap-2 px-4 pb-2">
         {run.answers.length > 1 ? (
-          <Tabs value={picked} onValueChange={(value: number) => onPick(value)}>
+          <Tabs
+            value={picked}
+            onValueChange={(value: number) => {
+              onPick(value);
+            }}
+          >
             <TabsList variant="line" className="max-w-full justify-start overflow-x-auto">
               {run.answers.map((each, index) => (
                 <TabsTrigger

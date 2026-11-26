@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 
 import { MAX_LAYER_PATHS } from "@repo/contract/layer/layer-schema";
 import { withEveryone, withMine } from "@repo/contract/layer/layers";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { layers as layerTable } from "@repo/db/drizzle-schema";
@@ -195,9 +196,8 @@ describe("layers", { skip: dbSuiteSkip }, () => {
 
     const refusedByTarget = violatesCheck(checkNameOf(layerTable, "target"));
 
-    for (const row of refused) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(refused, async (row) => {
       await assert.rejects(db.insert(layerTable).values(row), refusedByTarget);
-    }
+    });
   });
 });

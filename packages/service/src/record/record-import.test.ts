@@ -5,6 +5,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/server";
 import { importRefusedData } from "@repo/contract/record/import-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -70,8 +71,13 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
 
   const owner = () => sessionClientFor(fixture.owner.userId);
 
-  const importRows = (rows: JsonObject[], options: JsonObject = {}) =>
-    owner().records.import({ object: "people", rows, workspace: fixture.owner.slug, ...options });
+  const importRows = async (rows: JsonObject[], options: JsonObject = {}) =>
+    await owner().records.import({
+      object: "people",
+      rows,
+      workspace: fixture.owner.slug,
+      ...options,
+    });
 
   const people = async () =>
     peopleSchema.parse(
@@ -105,13 +111,12 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
   beforeEach(async () => {
     await fixture.customer.unsafe(`TRUNCATE ${fixture.S}.people RESTART IDENTITY`);
 
-    for (const [email, name, team] of SEED) {
-      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
+    await runInOrder(SEED, async ([email, name, team]) => {
       await fixture.customer.unsafe(
         `INSERT INTO ${fixture.S}.people (email, name, team) VALUES ($1, $2, $3)`,
         [email, name, team],
       );
-    }
+    });
 
     await db.delete(activity).where(eq(activity.objectId, objectId));
   });
@@ -285,7 +290,10 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
               (SELECT name FROM ${fixture.S}.people WHERE id = 99) AS ninety_nine`,
     );
 
-    assert.deepEqual({ ...row }, { ninety_nine: "Ninety-nine", two: "Bobby" });
+    assert.deepEqual(z.object({ ninety_nine: z.string(), two: z.string() }).parse(row), {
+      ninety_nine: "Ninety-nine",
+      two: "Bobby",
+    });
     await owner().activity.undo({ activityIds: result.activityIds, workspace: fixture.owner.slug });
     const rows = await people();
     assert.equal(rows[1]?.name, "Bob", "the updated record has its name back");
@@ -321,8 +329,8 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     const tool = findAgentTool("records_import");
     assert.ok(tool);
 
-    const importAsAgent = (dryRun: boolean, rows: JsonObject[]) =>
-      callAgentTool(
+    const importAsAgent = async (dryRun: boolean, rows: JsonObject[]) =>
+      await callAgentTool(
         testKeyPrincipal(fixture.owner, "write"),
         tool,
         {

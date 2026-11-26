@@ -27,7 +27,8 @@ export const jobBudgetCents = (kind: JobKind, total: number | null) => {
     }
 
     default: {
-      throw kind satisfies never;
+      const exhaustive: never = kind;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

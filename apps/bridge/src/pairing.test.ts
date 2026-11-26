@@ -56,14 +56,14 @@ test("it claims until someone confirms, and stops at once on any other refusal",
   const asked: string[] = [];
 
   const claimed = await waitForClaim(
-    (secret) => {
+    async (secret) => {
       asked.push(secret);
 
       if (asked.length < 3) {
         throw new BridgeRefusedError(400, "This pairing isn't confirmed.");
       }
 
-      return Promise.resolve("credential");
+      return await Promise.resolve("credential");
     },
     "the-secret",
     { everyMs: 1, waitMs: 60_000 },

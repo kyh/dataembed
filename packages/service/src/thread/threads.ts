@@ -91,8 +91,8 @@ export const startThread = async (
   return toSent(started);
 };
 
-const rotate = (runtime: AgentRuntime, superseded: AgentSessionRow, message: AgentMessage) =>
-  db.transaction(async (tx) => {
+const rotate = async (runtime: AgentRuntime, superseded: AgentSessionRow, message: AgentMessage) =>
+  await db.transaction(async (tx) => {
     const { platform } = runtime;
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${superseded.id}))`);
     const row = await tx.query.agentSessions.findFirst({ where: { id: superseded.id } });
@@ -140,7 +140,7 @@ const deliver = async (runtime: AgentRuntime, row: AgentSessionRow, message: Age
     }
   }
 
-  return rotate(runtime, row, message);
+  return await rotate(runtime, row, message);
 };
 
 export const sendThreadMessage = async (
@@ -160,8 +160,8 @@ export const sendThreadMessage = async (
     throw conflict(THREAD_OUT_OF_BUDGET);
   }
 
-  const delivered = await throwingPlatformFailures(() =>
-    deliver(live, row, { pageContext: input.context, text: input.message }),
+  const delivered = await throwingPlatformFailures(
+    async () => await deliver(live, row, { pageContext: input.context, text: input.message }),
   );
 
   return toSent(delivered);

@@ -69,8 +69,9 @@ const NumberEditor = <TData extends RowData>({
     }
   }, [seed]);
 
-  const onChange = (event: React.ChangeEvent<HTMLInputElement>) =>
+  const onChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     reportDraft(event.currentTarget.value);
+  };
 
   const onBlur = () => {
     cell.endEdit(COMMIT);

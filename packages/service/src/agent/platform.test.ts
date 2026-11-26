@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { after, describe, test } from "node:test";
 import type { TestContext } from "node:test";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { Fact } from "eve/events";
@@ -106,7 +107,7 @@ const failureOf = async (work: Promise<unknown>) => {
     return { failure: error.failure, message: error.message };
   }
 
-  assert.fail("the call didn't fail");
+  throw new assert.AssertionError({ message: "the call didn't fail" });
 };
 
 const platform = deploymentAgentPlatform();
@@ -161,10 +162,9 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
     );
     assert.deepEqual(requests[0]?.body, { clientContext: pageContext, message: "And next month?" });
 
-    for (const request of requests) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(requests, async (request) => {
       assert.deepEqual(await subjectOf(request), { ...caller, eveSessionId: "sess_1" });
-    }
+    });
   });
 
   test("a failure is ours, by its status or eve's code", async (t) => {
@@ -179,13 +179,12 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
       [new Response("<html>Bad gateway</html>", { status: 502 }), "unavailable"],
     ];
 
-    for (const [response, failure] of cases) {
+    await runInOrder(cases, async ([response, failure]) => {
       stubEve(t, () => response.clone());
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const failed = await failureOf(platform.send(caller, "sess_1", { text: "Hi" }));
       assert.equal(failed.failure, failure, `${response.status}`);
       t.mock.restoreAll();
-    }
+    });
 
     stubEve(t, () => {
       throw new TypeError("fetch failed");
@@ -246,10 +245,9 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
       ],
     );
 
-    for (const request of requests) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(requests, async (request) => {
       assert.deepEqual(await subjectOf(request), { ...caller, eveSessionId: "sess_1" });
-    }
+    });
   });
 
   test("an open eve's deployment fails is tried again; one of an ended session fails at once", async (t) => {
@@ -268,14 +266,13 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
       Response.json({ code: "session_not_active" }, { status: 409 }),
     ];
 
-    for (const response of gone) {
+    await runInOrder(gone, async (response) => {
       const requests = stubEve(t, () => response.clone());
-      // oxlint-disable-next-line no-await-in-loop -- a stream is read in order, one frame at a time
       const failed = await failureOf(read(platform.stream(caller, "sess_1")));
       assert.equal(failed.failure, "ended", `${response.status}`);
       assert.equal(requests.length, 1, `${response.status} was asked again`);
       t.mock.restoreAll();
-    }
+    });
   });
 
   test("a preview's protection is bypassed with its secret, when the deployment has one", async (t) => {

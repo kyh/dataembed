@@ -45,7 +45,9 @@ export const FollowActivity = () => {
             orpc.activity.key(),
             orpc.jobs.key(),
             orpc.automations.key(),
-          ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+          ].map(async (queryKey) => {
+            await queryClient.invalidateQueries({ queryKey });
+          }),
         );
       }
 

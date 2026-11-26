@@ -1,6 +1,7 @@
 "use client";
 
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { hasContent } from "@repo/ui/lib/has-content";
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { useId } from "react";
@@ -35,7 +36,7 @@ const SettingsHeading = ({
     >
       {title}
     </h2>
-    {description ? (
+    {hasContent(description) ? (
       <p className="mt-1 max-w-2xl text-sm text-muted-foreground [overflow-wrap:anywhere]">
         {description}
       </p>
@@ -54,7 +55,9 @@ export const SettingsPage = ({
   <div className={PAGE_CLASS_NAME}>
     <div className="flex flex-wrap items-start justify-between gap-3">
       <SettingsHeading description={description} headingRef={headingRef} title={title} />
-      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+      {hasContent(actions) ? (
+        <div className="flex shrink-0 items-center gap-2">{actions}</div>
+      ) : null}
     </div>
     {children}
   </div>
@@ -128,7 +131,7 @@ export const SettingsCard = ({
         <h3 id={titleId} className="text-base font-medium">
           {title}
         </h3>
-        {description ? (
+        {hasContent(description) ? (
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p>
         ) : null}
       </div>

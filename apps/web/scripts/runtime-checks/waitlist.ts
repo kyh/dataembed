@@ -19,7 +19,8 @@ const noOperatorPage = async (run: Run, person: Person) => {
   }
 };
 
-const belowTheCta = (page: Page) => page.getByText(/^Invite-only for now/u).boundingBox();
+const belowTheCta = async (page: Page) =>
+  await page.getByText(/^Invite-only for now/u).boundingBox();
 
 const landing = async (run: Run, visitor: Person) => {
   const signedOut = await open(run, visitor, "/");

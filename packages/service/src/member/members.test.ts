@@ -354,7 +354,7 @@ describe("member reads", { skip: dbSuiteSkip }, () => {
 });
 
 describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
-  const customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
+  const customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => {} });
   const hex = randomBytes(4).toString("hex");
   const schema = `crm_rel_${hex}`;
   const S = `"${schema}"`;
@@ -444,4 +444,6 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
   });
 });
 
-after(() => closeTestPools());
+after(async () => {
+  await closeTestPools();
+});

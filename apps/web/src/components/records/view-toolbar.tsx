@@ -172,10 +172,22 @@ export const ViewToolbar = ({
         onChange={onFilterChange}
       />
       {mine.includes("filter") ? (
-        <YoursMarker part="filter" onReset={() => reset(["filter"])} />
+        <YoursMarker
+          part="filter"
+          onReset={() => {
+            reset(["filter"]);
+          }}
+        />
       ) : null}
       <DataGridSortMenu fields={sortFields} value={sorts} onChange={onSortsChange} />
-      {mine.includes("sorts") ? <YoursMarker part="sort" onReset={() => reset(["sorts"])} /> : null}
+      {mine.includes("sorts") ? (
+        <YoursMarker
+          part="sort"
+          onReset={() => {
+            reset(["sorts"]);
+          }}
+        />
+      ) : null}
       {children}
       <div className="ms-auto flex items-center gap-2">
         <ObjectJobs />
@@ -186,7 +198,9 @@ export const ViewToolbar = ({
           pending={pending}
           status={saveStatus}
           onDiscard={onDiscardChanges}
-          onReset={() => reset()}
+          onReset={() => {
+            reset();
+          }}
           onRetry={onRetrySave}
           onSaveForEveryone={saveForEveryone}
         />

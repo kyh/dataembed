@@ -194,7 +194,7 @@ export const sanitizeViewConfig = <T extends ViewField>(
     config.filter.conditions.flatMap<FilterEntry>(kept),
   );
 
-  const typeOptions = Object.entries(config.options).map(([type, stored]) => [
+  const typeOptions = Object.entries(config.options).map<[string, JsonObject]>(([type, stored]) => [
     type,
     options(type, stored),
   ]);

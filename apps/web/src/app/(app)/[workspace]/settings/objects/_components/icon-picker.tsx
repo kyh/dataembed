@@ -33,7 +33,9 @@ export const IconPicker = ({ disabled, onChange, value }: IconPickerProps) => (
             aria-pressed={name === value}
             aria-label={name}
             title={name}
-            onClick={() => onChange(name)}
+            onClick={() => {
+              onChange(name);
+            }}
             className={cn(
               "flex size-8 items-center justify-center rounded-md outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50",
               name === value && "bg-accent text-accent-foreground ring-1 ring-ring/40",

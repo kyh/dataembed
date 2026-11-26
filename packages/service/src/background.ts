@@ -28,5 +28,7 @@ export const scheduleBackground = (task: () => Promise<void>, label: string) => 
 
 export const startBackground = (task: () => Promise<void>, label: string) => {
   const running = guarded(task, label)();
-  scheduledAfterResponse(() => running);
+  scheduledAfterResponse(async () => {
+    await running;
+  });
 };

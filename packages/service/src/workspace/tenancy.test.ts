@@ -3,6 +3,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { db } from "@repo/db/drizzle-client";
 
 import { authenticateApiKey } from "../api-key/api-key-auth";
@@ -39,68 +40,72 @@ const BY_ID_CALLS: {
   label: string;
 }[] = [
   {
-    call: (client, workspace, theirs) =>
-      client.activity.undo({ activityIds: [theirs.activity], workspace }),
+    call: async (client, workspace, theirs) =>
+      await client.activity.undo({ activityIds: [theirs.activity], workspace }),
     label: "activity.undo",
   },
   {
-    call: (client, workspace, theirs) =>
-      client.approvals.get({ approvalId: theirs.approval, workspace }),
+    call: async (client, workspace, theirs) =>
+      await client.approvals.get({ approvalId: theirs.approval, workspace }),
     label: "approvals.get",
   },
   {
-    call: (client, workspace, theirs) =>
-      client.approvals.approve({ approvalId: theirs.approval, workspace }),
+    call: async (client, workspace, theirs) =>
+      await client.approvals.approve({ approvalId: theirs.approval, workspace }),
     label: "approvals.approve",
   },
   {
-    call: (client, workspace, theirs) =>
-      client.approvals.reject({ approvalId: theirs.approval, workspace }),
+    call: async (client, workspace, theirs) =>
+      await client.approvals.reject({ approvalId: theirs.approval, workspace }),
     label: "approvals.reject",
   },
   {
-    call: (client, workspace, theirs) =>
-      client.allowances.revoke({ allowanceId: theirs.allowance, workspace }),
+    call: async (client, workspace, theirs) =>
+      await client.allowances.revoke({ allowanceId: theirs.allowance, workspace }),
     label: "allowances.revoke",
   },
   {
-    call: (client, workspace, theirs) =>
-      client.views.update({ object: "companies", view: theirs.view, workspace }),
+    call: async (client, workspace, theirs) =>
+      await client.views.update({ object: "companies", view: theirs.view, workspace }),
     label: "views.update under one's own object",
   },
   {
-    call: (client, workspace, theirs) =>
-      client.views.update({ object: theirs.object, view: theirs.view, workspace }),
+    call: async (client, workspace, theirs) =>
+      await client.views.update({ object: theirs.object, view: theirs.view, workspace }),
     label: "views.update under their object",
   },
   {
-    call: (client, workspace, theirs) =>
-      client.views.delete({ object: "companies", view: theirs.view, workspace }),
+    call: async (client, workspace, theirs) =>
+      await client.views.delete({ object: "companies", view: theirs.view, workspace }),
     label: "views.delete",
   },
   {
-    call: (client, workspace, theirs) =>
-      client.dataSources.get({ dataSource: theirs.dataSource, workspace }),
+    call: async (client, workspace, theirs) =>
+      await client.dataSources.get({ dataSource: theirs.dataSource, workspace }),
     label: "dataSources.get",
   },
   {
-    call: (client, workspace, theirs) =>
-      client.dataSources.test({ dataSource: theirs.dataSource, workspace }),
+    call: async (client, workspace, theirs) =>
+      await client.dataSources.test({ dataSource: theirs.dataSource, workspace }),
     label: "dataSources.test",
   },
   {
-    call: (client, workspace, theirs) =>
-      client.dataSources.sync({ dataSource: theirs.dataSource, workspace }),
+    call: async (client, workspace, theirs) =>
+      await client.dataSources.sync({ dataSource: theirs.dataSource, workspace }),
     label: "dataSources.sync",
   },
   {
-    call: (client, workspace, theirs) =>
-      client.dataSources.update({ dataSource: theirs.dataSource, name: "Hijacked", workspace }),
+    call: async (client, workspace, theirs) =>
+      await client.dataSources.update({
+        dataSource: theirs.dataSource,
+        name: "Hijacked",
+        workspace,
+      }),
     label: "dataSources.update",
   },
   {
-    call: (client, workspace, theirs) =>
-      client.dataSources.updateConnection({
+    call: async (client, workspace, theirs) =>
+      await client.dataSources.updateConnection({
         ...sourceConnection(theirs.schema),
         accessMode: "schema_write",
         dataSource: theirs.dataSource,
@@ -109,8 +114,8 @@ const BY_ID_CALLS: {
     label: "dataSources.updateConnection",
   },
   {
-    call: (client, workspace, theirs) =>
-      client.dataSources.disconnect({ dataSource: theirs.dataSource, workspace }),
+    call: async (client, workspace, theirs) =>
+      await client.dataSources.disconnect({ dataSource: theirs.dataSource, workspace }),
     label: "dataSources.disconnect",
   },
 ];
@@ -157,7 +162,7 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
       workspace,
     });
 
-    assert.ok(activity, "the rename's activity entry");
+    assert.ok(activity !== undefined && activity !== "", "the rename's activity entry");
 
     const { view } = await theirOwner().views.create({
       name: "Their view",
@@ -197,10 +202,9 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
   test("each by-id call is NOT_FOUND, and leaves the other workspace's rows as they were", async () => {
     const client = sessionClientFor(mine.userId);
 
-    for (const { call, label } of BY_ID_CALLS) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(BY_ID_CALLS, async ({ call, label }) => {
       await assert.rejects(call(client, mine.slug, theirIds), hasCode("NOT_FOUND"), label);
-    }
+    });
 
     const workspace = theirs.slug;
 

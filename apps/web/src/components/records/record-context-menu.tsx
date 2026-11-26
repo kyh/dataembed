@@ -95,13 +95,21 @@ const FilterItems = ({
     <>
       {keep || leaveOut ? <DropdownMenuSeparator /> : null}
       {keep ? (
-        <DropdownMenuItem onClick={() => onFilterAdd(keep)}>
+        <DropdownMenuItem
+          onClick={() => {
+            onFilterAdd(keep);
+          }}
+        >
           <FilterIcon />
           Filter by this value
         </DropdownMenuItem>
       ) : null}
       {leaveOut ? (
-        <DropdownMenuItem onClick={() => onFilterAdd(leaveOut)}>
+        <DropdownMenuItem
+          onClick={() => {
+            onFilterAdd(leaveOut);
+          }}
+        >
           <FilterXIcon />
           Exclude this value
         </DropdownMenuItem>

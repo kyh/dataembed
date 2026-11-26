@@ -29,7 +29,9 @@ export const ObjectVisibilitySwitch = ({
       aria-label={id === undefined ? `Show ${object.labelPlural} in the sidebar` : undefined}
       checked={!hidden}
       disabled={update.isPending}
-      onCheckedChange={(shown) => update.mutate({ hidden: !shown, object: object.id, workspace })}
+      onCheckedChange={(shown) => {
+        update.mutate({ hidden: !shown, object: object.id, workspace });
+      }}
     />
   );
 };

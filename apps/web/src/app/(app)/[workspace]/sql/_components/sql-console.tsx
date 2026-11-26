@@ -86,18 +86,43 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
 
     if (tab.sql.trim() !== "") {
       toast(`Closed “${tab.name}”`, {
-        action: { label: "Undo", onClick: () => dispatch({ index, kind: "restore", tab }) },
+        action: {
+          label: "Undo",
+          onClick: () => {
+            dispatch({ index, kind: "restore", tab });
+          },
+        },
       });
     }
   };
 
-  useHotkey(SHORTCUTS.newQueryTab, newTab, { ignoreInputs: false });
+  useHotkey(
+    SHORTCUTS.newQueryTab,
+    () => {
+      newTab();
+    },
+    { ignoreInputs: false },
+  );
 
-  useHotkey(SHORTCUTS.closeQueryTab, () => (activeTab ? closeTab(activeTab) : undefined), {
-    ignoreInputs: false,
-  });
+  useHotkey(
+    SHORTCUTS.closeQueryTab,
+    () => {
+      if (activeTab) {
+        closeTab(activeTab);
+      }
+    },
+    {
+      ignoreInputs: false,
+    },
+  );
 
-  useHotkey(SHORTCUTS.queryLog, () => setLogOpen((open) => !open), { ignoreInputs: false });
+  useHotkey(
+    SHORTCUTS.queryLog,
+    () => {
+      setLogOpen((open) => !open);
+    },
+    { ignoreInputs: false },
+  );
 
   const openSaved = (query: SavedQuery) =>
     dispatch({
@@ -153,7 +178,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
       kind: "change",
     });
 
-  const busyFor = (id: string) => (running: boolean) =>
+  const busyFor = (id: string) => (running: boolean) => {
     setBusy((before) => {
       const next = new Set(before);
 
@@ -165,16 +190,21 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
 
       return next;
     });
+  };
 
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 pe-4">
         <SqlTabBar
           busy={busy}
-          dispatch={dispatch}
+          dispatch={(action) => {
+            dispatch(action);
+          }}
           state={state}
           onClose={closeTab}
-          onNew={newTab}
+          onNew={() => {
+            newTab();
+          }}
         />
         {aiOn ? (
           <div className="ms-auto flex items-center gap-1.5 pt-2">
@@ -190,15 +220,23 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
           key={tab.id}
           active={tab.id === state.active}
           aiOn={aiOn}
-          dispatch={dispatch}
+          dispatch={(action) => {
+            dispatch(action);
+          }}
           ghostOn={ghost.on}
           history={history}
           sources={sources}
           tab={tab}
           onBusy={busyFor(tab.id)}
-          onLog={() => setLogOpen(true)}
-          onOpenHistory={openHistory}
-          onOpenSaved={openSaved}
+          onLog={() => {
+            setLogOpen(true);
+          }}
+          onOpenHistory={(entry) => {
+            openHistory(entry);
+          }}
+          onOpenSaved={(query) => {
+            openSaved(query);
+          }}
           onSent={(entry) => {
             sqlLog.record(entry);
 

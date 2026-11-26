@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { SelectOption } from "@repo/contract/field/field-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { fields as fieldTable } from "@repo/db/drizzle-schema";
@@ -50,8 +51,8 @@ describe("select options", { skip: dbSuiteSkip }, () => {
     return { options: found.config.options ?? [], type: found.type };
   };
 
-  const setOptions = (column: string, options: SelectOption[]) =>
-    updateField(fixture.owner.workspace, {
+  const setOptions = async (column: string, options: SelectOption[]) =>
+    await updateField(fixture.owner.workspace, {
       field: column,
       config: { options },
       object: "customers",
@@ -67,22 +68,18 @@ describe("select options", { skip: dbSuiteSkip }, () => {
   });
 
   test("an enum's and a CHECK list's options are relabelled, never added to", async () => {
-    for (const column of ["tier", "tiers", "status"]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(["tier", "tiers", "status"], async (column) => {
       const { options, type } = await fieldOf(column);
       assert.equal(type, column === "tiers" ? "multi_select" : "select", column);
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await setOptions(column, relabelled(options));
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const saved = await fieldOf(column);
       assert.deepEqual(saved.options, relabelled(options), column);
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         setOptions(column, [...options, EXTRA]),
         hasCode("BAD_REQUEST", /come from the database/u),
         column,
       );
-    }
+    });
   });
 
   test("a text array's options are people's: added to, then added to again", async () => {

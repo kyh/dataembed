@@ -28,14 +28,16 @@ const DEAD_NOTES = {
 const StatusNote = ({ badge, note }: { badge: string; note?: string }) => (
   <span className="flex flex-wrap items-center gap-1.5">
     <Badge variant="secondary">{badge}</Badge>
-    {note ? <span className="text-xs text-muted-foreground">{note}</span> : null}
+    {note !== undefined && note !== "" ? (
+      <span className="text-xs text-muted-foreground">{note}</span>
+    ) : null}
   </span>
 );
 
 const KeyStatus = ({ apiKey }: { apiKey: ApiKey }) => {
   switch (apiKey.status) {
     case "active": {
-      return apiKey.expiresAt ? (
+      return apiKey.expiresAt !== null && apiKey.expiresAt !== "" ? (
         <span className="text-xs text-muted-foreground">
           Expires {formatPinnedDate(apiKey.expiresAt)}
         </span>
@@ -85,15 +87,19 @@ const KeyRow = ({
         <ScopeBadge scope={apiKey.scope} />
       </td>
       <td className="py-3 pr-3 align-top whitespace-nowrap">
-        {apiKey.lastUsedAt ? <TimeAgo value={apiKey.lastUsedAt} /> : "Never"}
+        {apiKey.lastUsedAt !== null && apiKey.lastUsedAt !== "" ? (
+          <TimeAgo value={apiKey.lastUsedAt} />
+        ) : (
+          "Never"
+        )}
       </td>
       <td className="py-3 pr-3 align-top">
         <div className="flex flex-col">
           <TimeAgo value={apiKey.createdAt} className="whitespace-nowrap" />
-          {apiKey.createdByName ? (
+          {apiKey.createdByName !== null && apiKey.createdByName !== "" ? (
             <span className="text-xs text-muted-foreground">by {apiKey.createdByName}</span>
           ) : null}
-          {apiKey.issuedByName ? (
+          {apiKey.issuedByName !== null && apiKey.issuedByName !== "" ? (
             <span className="text-xs text-muted-foreground">issued by {apiKey.issuedByName}</span>
           ) : null}
         </div>
@@ -152,7 +158,13 @@ export const ApiKeyList = ({ origin }: { origin: string }) => {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-medium">API keys</h3>
-        <Button type="button" size="sm" onClick={() => setCreating(true)}>
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => {
+            setCreating(true);
+          }}
+        >
           <PlusIcon />
           Create API key
         </Button>
@@ -168,7 +180,9 @@ export const ApiKeyList = ({ origin }: { origin: string }) => {
               key={apiKey.id}
               allowances={allowances.get(apiKey.id) ?? []}
               apiKey={apiKey}
-              onRevoke={() => confirmRevoke(apiKey)}
+              onRevoke={() => {
+                confirmRevoke(apiKey);
+              }}
             />
           ))}
         </SettingsTable>

@@ -83,7 +83,13 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     });
 
     const row = await agentSessionRow(thread.id);
-    assert.ok(row?.eveSessionId, "the thread started");
+    assert.ok(
+      row !== null &&
+        row.eveSessionId !== undefined &&
+        row.eveSessionId !== null &&
+        row.eveSessionId !== "",
+      "the thread started",
+    );
 
     return { ...row, eveSessionId: row.eveSessionId, messageId, thread };
   };
@@ -170,7 +176,10 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
     runtime = {
       ...runtime,
-      platform: { ...runtime.platform, end: () => Promise.reject(new Error("timed out")) },
+      platform: {
+        ...runtime.platform,
+        end: async () => await Promise.reject(new Error("timed out")),
+      },
     };
     assert.equal(
       await codeOf(startThread(runtime, fixture.workspace, { message: "Hi" })),
@@ -296,8 +305,9 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     await fake.expire(row.eveSessionId);
 
     const racing = await Promise.all(
-      ["Second", "Third"].map((message) =>
-        sendThreadMessage(runtime, fixture.workspace, { message, threadId: row.id }),
+      ["Second", "Third"].map(
+        async (message) =>
+          await sendThreadMessage(runtime, fixture.workspace, { message, threadId: row.id }),
       ),
     );
 

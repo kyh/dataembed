@@ -19,8 +19,9 @@ import {
 
 const dataSources = os.dataSources.use(requireWorkspace);
 
-const takeConnectionAttempt = (workspace: WorkspaceContext) =>
-  takeRateLimit(RATE_LIMITS.connection, workspace.userId);
+const takeConnectionAttempt = async (workspace: WorkspaceContext) => {
+  await takeRateLimit(RATE_LIMITS.connection, workspace.userId);
+};
 
 export const dataSourceRouter = {
   connect: dataSources.connect.handler(async ({ context, input }) => {
@@ -33,34 +34,34 @@ export const dataSourceRouter = {
 
     return await connectSample(context.workspace);
   }),
-  disconnect: dataSources.disconnect.handler(({ context, input }) =>
-    disconnectDataSource(context.workspace, input.dataSource),
+  disconnect: dataSources.disconnect.handler(
+    async ({ context, input }) => await disconnectDataSource(context.workspace, input.dataSource),
   ),
-  get: dataSources.get.handler(({ context, input }) =>
-    getDataSource(context.workspace, input.dataSource),
+  get: dataSources.get.handler(
+    async ({ context, input }) => await getDataSource(context.workspace, input.dataSource),
   ),
-  list: dataSources.list.handler(({ context }) => listDataSources(context.workspace)),
+  list: dataSources.list.handler(async ({ context }) => await listDataSources(context.workspace)),
   setPassword: dataSources.setPassword.handler(async ({ context, input }) => {
     await takeConnectionAttempt(context.workspace);
 
     return await setSourcePassword(context.workspace, input);
   }),
-  sync: dataSources.sync.handler(({ context, input }) =>
-    syncDataSourceRef(context.workspace, input.dataSource),
+  sync: dataSources.sync.handler(
+    async ({ context, input }) => await syncDataSourceRef(context.workspace, input.dataSource),
   ),
-  tables: dataSources.tables.handler(({ context, input }) =>
-    listSourceTables(context.workspace, input.dataSource),
+  tables: dataSources.tables.handler(
+    async ({ context, input }) => await listSourceTables(context.workspace, input.dataSource),
   ),
-  test: dataSources.test.handler(({ context, input }) =>
-    testDataSource(context.workspace, input.dataSource),
+  test: dataSources.test.handler(
+    async ({ context, input }) => await testDataSource(context.workspace, input.dataSource),
   ),
   testConnection: dataSources.testConnection.handler(async ({ context, input }) => {
     await takeConnectionAttempt(context.workspace);
 
     return await testConnectionDetails(input, await routeOfDetails(context.workspace, input));
   }),
-  update: dataSources.update.handler(({ context, input }) =>
-    updateDataSource(context.workspace, input),
+  update: dataSources.update.handler(
+    async ({ context, input }) => await updateDataSource(context.workspace, input),
   ),
   updateConnection: dataSources.updateConnection.handler(async ({ context, input }) => {
     await takeConnectionAttempt(context.workspace);

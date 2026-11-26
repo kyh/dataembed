@@ -60,7 +60,9 @@ export const usePluginToggle = (plugin: BundledPluginSummary) => {
   const requested = mutation.isPending ? mutation.variables : undefined;
 
   return {
-    setEnabled: (enabled) => mutation.mutate({ enabled, pluginId: plugin.id, workspace }),
+    setEnabled: (enabled) => {
+      mutation.mutate({ enabled, pluginId: plugin.id, workspace });
+    },
     shown:
       requested === undefined
         ? plugin.status

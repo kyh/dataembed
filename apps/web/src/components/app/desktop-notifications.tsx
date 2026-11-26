@@ -1,5 +1,6 @@
 "use client";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { DropdownMenuCheckboxItem } from "@repo/ui/components/dropdown-menu";
 import { readStored, writeStored } from "@repo/ui/lib/stored";
@@ -26,10 +27,9 @@ const lookKey = (workspace: string, what: "approvals" | "runs") =>
 const tell = async (notices: readonly DesktopNotice[]) => {
   const bridge = desktopBridge();
 
-  for (const notice of notices) {
-    // oxlint-disable-next-line no-await-in-loop -- notices show in the order they arrived
+  await runInOrder(notices, async (notice) => {
     await bridge?.notify(notice);
-  }
+  });
 };
 
 /**

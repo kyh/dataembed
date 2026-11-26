@@ -46,12 +46,7 @@ export const autoMapColumns = (headers: readonly string[], targets: readonly Fie
 const isJsonColumn = (field: Pick<Field, "sourceType">) =>
   field.sourceType === "json" || field.sourceType === "jsonb";
 
-/** A blank cell is left out, so an update keeps the value and a new record gets its default. */
-export const cellValue = (field: Pick<Field, "isArray" | "sourceType">, cell: string) => {
-  if (cell.trim() === "") {
-    return;
-  }
-
+const filledCellValue = (field: Pick<Field, "isArray" | "sourceType">, cell: string) => {
   const text = unguardFormula(cell);
 
   if (field.isArray) {
@@ -71,6 +66,10 @@ export const cellValue = (field: Pick<Field, "isArray" | "sourceType">, cell: st
 
   return text;
 };
+
+/** A blank cell is left out, so an update keeps the value and a new record gets its default. */
+export const cellValue = (field: Pick<Field, "isArray" | "sourceType">, cell: string) =>
+  cell.trim() === "" ? undefined : filledCellValue(field, cell);
 
 export const rowsOf = (table: CsvTable, mapping: ColumnMapping, fields: readonly Field[]) => {
   const byId = new Map(fields.map((field) => [field.id, field]));

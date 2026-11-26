@@ -71,7 +71,9 @@ export const AskFilter = ({ flush, objectId, viewId }: AskFilterProps) => {
           value={request}
           maxLength={MAX_FILTER_REQUEST_LENGTH}
           className="h-8"
-          onChange={(event) => setRequest(event.target.value)}
+          onChange={(event) => {
+            setRequest(event.target.value);
+          }}
         />
         <Button
           type="submit"

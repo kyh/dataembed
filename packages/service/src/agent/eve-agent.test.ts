@@ -84,8 +84,8 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
       workspaceId: fixture.workspaceId,
     });
 
-  const recorded = (agentSessionId: string, event: Fact, line = 3, eveSessionNumber = 1) =>
-    saveEveFact(
+  const recorded = async (agentSessionId: string, event: Fact, line = 3, eveSessionNumber = 1) => {
+    await saveEveFact(
       {
         auth: authOf(agentSessionId, fixture.userId, eveSessionNumber),
         eveSessionId: `sess_${agentSessionId}`,
@@ -94,6 +94,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
       },
       null,
     );
+  };
 
   before(async () => {
     fixture = await createTestWorkspace("Eve");
@@ -203,8 +204,8 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
   test("a session reads the workspace's notes as they are now, so an edit reaches it", async () => {
     const thread = await createAgentSession(fixture.workspaceId, fixture.userId);
 
-    const noteThat = (instructions: string) =>
-      updatePluginSettings(fixture.workspace, {
+    const noteThat = async (instructions: string) =>
+      await updatePluginSettings(fixture.workspace, {
         pluginId: "copilot-instructions",
         settings: { instructions },
       });

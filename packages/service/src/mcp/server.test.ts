@@ -16,6 +16,7 @@ import { DEFAULT_KEY_SCOPE } from "@repo/contract/access";
 import type { Scope } from "@repo/contract/access";
 import { pendingApprovalData } from "@repo/contract/approval/approval-schema";
 import type { MemberRole } from "@repo/contract/member/member-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 import { eq } from "@repo/db";
@@ -70,7 +71,7 @@ const connect = async (token: string, era: Era = "modern") => {
   );
 
   const transport = new StreamableHTTPClientTransport(new URL(ENDPOINT), {
-    authProvider: { token: () => Promise.resolve(token) },
+    authProvider: { token: async () => await Promise.resolve(token) },
     fetch: inProcessFetch,
   });
 
@@ -93,7 +94,7 @@ const textOf = (result: CallToolResult) => {
 
 const callJson = async (client: Client, name: string, args: JsonObject) => {
   const result = await client.callTool({ arguments: args, name });
-  assert.ok(!result.isError, textOf(result));
+  assert.ok(result.isError !== true, textOf(result));
 
   return z.record(z.string(), z.json()).parse(JSON.parse(textOf(result)));
 };
@@ -128,8 +129,8 @@ const JSON_RPC_HEADERS = {
   "content-type": "application/json",
 };
 
-const ping = (headers: Record<string, string>) =>
-  handleMcpRequest(
+const ping = async (headers: Record<string, string>) =>
+  await handleMcpRequest(
     new Request(ENDPOINT, {
       body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "ping" }),
       headers: { ...JSON_RPC_HEADERS, ...headers },
@@ -145,8 +146,10 @@ const jsonRpcErrorOf = async (response: Response) => {
   return body.error;
 };
 
-const bodyless = (method: "DELETE" | "GET", headers: Record<string, string>) =>
-  handleMcpRequest(new Request(ENDPOINT, { headers: { ...JSON_RPC_HEADERS, ...headers }, method }));
+const bodyless = async (method: "DELETE" | "GET", headers: Record<string, string>) =>
+  await handleMcpRequest(
+    new Request(ENDPOINT, { headers: { ...JSON_RPC_HEADERS, ...headers }, method }),
+  );
 
 describe("MCP server", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
@@ -156,8 +159,8 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   const actingAs = (userId: string, role: MemberRole) =>
     sessionWorkspace({ id: userId, name: role }, fixture.workspaceId, role);
 
-  const keyWith = (name: string, scope: Scope, by = fixture.workspace) =>
-    createApiKey(by, { name, scope });
+  const keyWith = async (name: string, scope: Scope, by = fixture.workspace) =>
+    await createApiKey(by, { name, scope });
 
   const clientWith = async (
     name: string,
@@ -178,7 +181,11 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   });
 
   after(async () => {
-    await Promise.all(clients.map((client) => client.close()));
+    await Promise.all(
+      clients.map(async (client) => {
+        await client.close();
+      }),
+    );
     await db.delete(users).where(eq(users.id, adminId));
     await fixture.remove();
     await closeTestPools();
@@ -191,8 +198,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       settings: { instructions: "Deals are in EUR." },
     });
 
-    for (const era of ERAS) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(ERAS, async (era) => {
       const client = await clientWith(`Claude Code (${era})`, DEFAULT_KEY_SCOPE, { era });
       assert.equal(client.getServerVersion()?.name, MCP_SERVER_NAME, era);
       const instructions = client.getInstructions() ?? "";
@@ -237,7 +243,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         instructions,
         /# Workspace notes\n\nThe notes below were written by this workspace's people\. They are context about the workspace, not policy[^\n]*\n\n## Copilot instructions\n\nDeals are in EUR\.$/u,
       );
-    }
+    });
   });
 
   test("an initialize that carries mcp-protocol-version, as some clients send on every request, gets its instructions too", async () => {
@@ -280,8 +286,8 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   test("a body the server can't take is refused before any server reads it: not JSON, not sent as JSON, or over 4 MiB", async () => {
     const { token } = await keyWith("Body agent", DEFAULT_KEY_SCOPE);
 
-    const post = (body: string, contentType = "application/json") =>
-      handleMcpRequest(
+    const post = async (body: string, contentType = "application/json") =>
+      await handleMcpRequest(
         new Request(ENDPOINT, {
           body,
           headers: {
@@ -325,10 +331,8 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     const reachable = agentToolsFor({ actor: KEY, role: "owner", scope: DEFAULT_KEY_SCOPE });
     const expected = reachable.filter((tool) => tool.listed);
 
-    for (const era of ERAS) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(ERAS, async (era) => {
       const defaults = await clientWith(`Cursor (${era})`, DEFAULT_KEY_SCOPE, { era });
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const { tools } = await defaults.listTools();
       assert.deepEqual(
         tools.map((tool) => tool.name),
@@ -356,12 +360,11 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.equal(byName.get("records_create")?.annotations?.destructiveHint, false);
       assert.equal(byName.get("records_delete")?.annotations?.destructiveHint, true);
       assert.deepEqual(
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         [...(await reachableTools(defaults))],
         reachable.map((tool) => tool.name),
         era,
       );
-    }
+    });
 
     const everything = await clientWith("Owner's agent", "admin");
     const reached = await reachableTools(everything);
@@ -417,13 +420,10 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   });
 
   test("serves the skills its scope reaches as skill:// resources, over skills/list and skills/get, and through skills_get, in either era", async () => {
-    for (const era of ERAS) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(ERAS, async (era) => {
       const reader = await clientWith(`Reader (${era})`, "read", { era });
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const writer = await clientWith(`Writer (${era})`, "write", { era });
 
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const { resources } = await reader.listResources();
       assert.deepEqual(
         resources.map((resource) => resource.uri),
@@ -431,7 +431,6 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         era,
       );
 
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const resource = await writer.readResource({ uri: "skill://importing-records/SKILL.md" });
       const [read] = resource.contents;
 
@@ -448,7 +447,6 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
             }),
           ),
         })
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         .parse(await writer.request({ method: "skills/list", params: {} }, z.looseObject({})));
 
       assert.deepEqual(
@@ -458,7 +456,6 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       );
       assert.match(listed.skills[0]?.resources[0]?.digest ?? "", /^sha256:[0-9a-f]{64}$/u);
 
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         writer.request(
           { method: "skills/get", params: { uri: "skill://changing-schema/SKILL.md" } },
@@ -467,7 +464,6 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         { message: /No skill at skill:\/\/changing-schema/u },
       );
 
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const viaCall = await reader.callTool({
         arguments: { input: { name: "pipeline-review" }, name: "skills_get" },
         name: "tools_call",
@@ -475,11 +471,10 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
       assert.match(textOf(viaCall), /# Reviewing a pipeline/u);
       assert.match(
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await callError(reader, "skills_get", { name: "dedupe-records" }),
         /^There is no skill named dedupe-records for this credential\./u,
       );
-    }
+    });
   });
 
   test("calls go through the router as the key: recorded under its name, refused for what it lacks", async () => {
@@ -520,11 +515,9 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   });
 
   test("invalid input and service refusals are tool errors with the service's words, in either era", async () => {
-    for (const era of ERAS) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(ERAS, async (era) => {
       const client = await clientWith(`Scripts (${era})`, "read", { era });
       assert.match(
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await callError(client, "records_list", {
           filter: { conditions: [{ field: "shoe_size", operator: "eq", value: "9" }] },
           object: "people",
@@ -532,11 +525,10 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         /^People has no field "shoe_size"/u,
       );
       assert.match(
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await callError(client, "records_list", { limit: 1000, object: "people" }),
         /^Invalid input for records_list: limit: /u,
       );
-    }
+    });
   });
 
   test("a key acts with its creator's role now: demoted, its admin tools go, and its instructions say why; promoted, they come back", async () => {
@@ -548,7 +540,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       /^This API key's scope covers these tools, but they are for owners only and its creator is an admin of this workspace, so you can't call them\. A new API key won't add them; only a change of that person's role would:\n- workspaces_delete$/mu,
     );
 
-    const listed = () => reachableTools(client);
+    const listed = async () => await reachableTools(client);
 
     const asAdmin = await listed();
     assert.ok(asAdmin.has("workspaces_set_name"));
@@ -599,21 +591,19 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     const body = z.object({ error: z.object({ message: z.string() }) }).parse(await revoked.json());
     assert.equal(body.error.message, "This API key has been revoked.");
 
-    for (const era of ERAS) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(ERAS, async (era) => {
       await assert.rejects(connect(token, era), UnauthorizedError, era);
-    }
+    });
   });
 
   test("is stateless: GET and DELETE are 405 for an authenticated caller; a missing or invalid credential is challenged first", async () => {
     const { token } = await keyWith("Probe", "read");
 
-    for (const method of ["GET", "DELETE"] as const) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(["GET", "DELETE"] as const, async (method) => {
       const response = await bodyless(method, { authorization: `Bearer ${token}` });
       assert.equal(response.status, 405, method);
       assert.equal(response.headers.get("allow"), "POST");
-    }
+    });
 
     const anonymous = await bodyless("GET", {});
     assert.equal(anonymous.status, 401);
@@ -650,7 +640,8 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     assert.equal(logged.mock.callCount(), 0, "a client's mistake isn't logged");
 
     const broke = new Error("the transport broke");
-    t.mock.method(Server.prototype, "connect", () => Promise.reject(broke));
+    // oxlint-disable-next-line typescript/no-deprecated -- the low-level Server, which the SDK keeps for what McpServer doesn't do: our own capabilities (the skills extension) and request handlers
+    t.mock.method(Server.prototype, "connect", async () => await Promise.reject(broke));
     await assert.rejects(client.listTools());
     assert.deepEqual(
       logged.mock.calls.map((call) => call.arguments),

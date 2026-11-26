@@ -23,7 +23,7 @@ import {
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useAppForm } from "@repo/ui/lib/form";
-import { useStore } from "@tanstack/react-form";
+import { useSelector } from "@tanstack/react-form";
 import { useDebouncedValue } from "@tanstack/react-pacer";
 import { keepPreviousData, skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
@@ -161,11 +161,11 @@ const TablePicker = ({
             <Checkbox
               id={`${id}-${object.slug}`}
               checked={value.includes(object.slug)}
-              onCheckedChange={(checked) =>
+              onCheckedChange={(checked) => {
                 onChange(
                   checked ? [...value, object.slug] : value.filter((slug) => slug !== object.slug),
-                )
-              }
+                );
+              }}
             />
             <FieldLabel htmlFor={`${id}-${object.slug}`} className="font-normal">
               {object.label}
@@ -271,7 +271,7 @@ const CopyTablesForm = ({
   };
 
   const form = useAppForm({ defaultValues: defaults });
-  const draft = useStore(form.store, (state) => state.values);
+  const draft = useSelector(form.store, (state) => state.values);
   const from = sources.find((source) => source.id === draft.from) ?? origin;
   const to = sources.find((source) => source.id === draft.target);
   const input = inputOf(draft, chosen);
@@ -291,7 +291,9 @@ const CopyTablesForm = ({
       open
       onOpenChange={onOpenChange}
       busy={copy.isPending}
-      onClose={() => copy.reset()}
+      onClose={() => {
+        copy.reset();
+      }}
       onSubmit={() => {
         if (input !== null && ready) {
           copy.mutate({ ...input, workspace });
@@ -351,11 +353,12 @@ const CopyTablesForm = ({
         <form.AppField
           name="target"
           listeners={{
-            onChange: ({ value }) =>
+            onChange: ({ value }) => {
               form.setFieldValue(
                 "targetSchema",
                 sources.find((source) => source.id === value)?.schemas[0] ?? null,
-              ),
+              );
+            },
           }}
         >
           {(field) => (
@@ -405,7 +408,13 @@ export const CopyTablesButton = ({
 
   return (
     <>
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
         <CopyIcon />
         Copy tables
       </Button>

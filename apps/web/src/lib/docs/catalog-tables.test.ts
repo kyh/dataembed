@@ -7,6 +7,7 @@ import { agentCatalog, excludedOperations } from "@repo/contract/agent-catalog";
 import { PLACE_IDS, PLACES } from "@repo/contract/plugin/places";
 import { uiNodeSchema } from "@repo/contract/plugin/ui-spec";
 import { procedureNameOf } from "@repo/contract/procedure-path";
+import { runInOrder } from "@repo/contract/run-in-order";
 
 import { CATALOG_COMPONENTS } from "./catalog-components";
 import {
@@ -134,7 +135,10 @@ describe("docs tables from the contract", () => {
 
     for (const node of uiNodeSchema.options) {
       const row = rows.find((cells) => cells[0]?.text === node.shape.type.value);
-      assert.ok(node.description, `${node.shape.type.value} describes itself`);
+      assert.ok(
+        node.description !== undefined && node.description !== "",
+        `${node.shape.type.value} describes itself`,
+      );
       assert.equal(row?.[1]?.text, node.description);
     }
 
@@ -180,16 +184,18 @@ describe("docs tables from the contract", () => {
   });
 
   test("a placeholder with an attribute its component doesn't take stays, for the docs test to catch", async () => {
-    for (const unknown of [
-      placeholder("Scopes", { group: "admin" }),
-      placeholder("AgentTools", { nameing: "tools" }),
-      placeholder("ExcludedOperations", { naming: "tools" }),
-      placeholder("Places", { group: "shell" }),
-      placeholder("UiSpecCatalog", { node: "chart" }),
-    ]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      assert.equal(await renderCatalogPlaceholders(unknown), unknown);
-    }
+    await runInOrder(
+      [
+        placeholder("Scopes", { group: "admin" }),
+        placeholder("AgentTools", { nameing: "tools" }),
+        placeholder("ExcludedOperations", { naming: "tools" }),
+        placeholder("Places", { group: "shell" }),
+        placeholder("UiSpecCatalog", { node: "chart" }),
+      ],
+      async (unknown) => {
+        assert.equal(await renderCatalogPlaceholders(unknown), unknown);
+      },
+    );
   });
 
   test("the docs use every catalog component, each with attributes it takes", async () => {
@@ -198,11 +204,10 @@ describe("docs tables from the contract", () => {
       [...CATALOG_COMPONENTS].toSorted(),
     );
 
-    for (const { attributes, file, name } of usages) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(usages, async ({ attributes, file, name }) => {
       const markdown = await renderCatalogPlaceholders(placeholder(name, attributes));
       assert.match(markdown, /^\| /u, `${file}: <${name} ${JSON.stringify(attributes)} />`);
-    }
+    });
 
     const agents = usages.filter((usage) => usage.file === "agents.mdx");
     assert.deepEqual(

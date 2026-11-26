@@ -16,7 +16,9 @@ const CELL_SELECTOR = '[data-slot="data-grid-cell-wrapper"], [data-slot="data-gr
 
 type GridTable<TData extends RowData> = Table<DataGridFeatures, TData>;
 
-const preventDefault = (event: Event) => event.preventDefault();
+const preventDefault = (event: Event) => {
+  event.preventDefault();
+};
 
 const getEventCell = <TData extends RowData>(
   controller: DataGridController<TData>,
@@ -46,7 +48,7 @@ const getEventCell = <TData extends RowData>(
     columnId = cellElement.parentElement?.dataset.columnId;
   }
 
-  if (!rowId || !columnId) {
+  if (rowId === undefined || rowId === "" || columnId === undefined || columnId === "") {
     return null;
   }
 
@@ -319,7 +321,13 @@ export const useDataGridDragSelection = <TData extends RowData>(
       const edge = getSelectionEdgePosition(table.atoms.cellSelection.get());
       const columnId = getColumnIdAtPointer(table, container, current, x) ?? edge?.columnId;
 
-      if (rowId && columnId && !getIsSameCell(edge, { columnId, rowId })) {
+      if (
+        rowId !== undefined &&
+        rowId !== "" &&
+        columnId !== undefined &&
+        columnId !== "" &&
+        !getIsSameCell(edge, { columnId, rowId })
+      ) {
         table.select({ anchor, focus: { columnId, rowId }, type: "range" });
         lastSelectionTime = now;
       }
@@ -459,6 +467,8 @@ export const useDataGridOutsideClick = <TData extends RowData>(
 
     document.addEventListener("mousedown", onMouseDown);
 
-    return () => document.removeEventListener("mousedown", onMouseDown);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+    };
   }, [controller]);
 };

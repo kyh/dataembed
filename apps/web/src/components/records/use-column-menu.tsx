@@ -73,7 +73,11 @@ export const useColumnMenu = ({
 
       return (
         <>
-          <DropdownMenuItem onClick={() => onEditField(field)}>
+          <DropdownMenuItem
+            onClick={() => {
+              onEditField(field);
+            }}
+          >
             <PencilIcon />
             Edit field
           </DropdownMenuItem>
@@ -97,14 +101,20 @@ export const useColumnMenu = ({
           {fieldActionsFor(actions, object, field).map((action) => (
             <DropdownMenuItem
               key={`${action.pluginId}:${action.id}`}
-              onClick={() => onRunAction(action, field)}
+              onClick={() => {
+                onRunAction(action, field);
+              }}
             >
               <Icon name={action.icon} />
               {action.title}
             </DropdownMenuItem>
           ))}
           {mine.includes(path) ? (
-            <DropdownMenuItem onClick={() => reset([path])}>
+            <DropdownMenuItem
+              onClick={() => {
+                reset([path]);
+              }}
+            >
               <RotateCcwIcon />
               Reset column
             </DropdownMenuItem>

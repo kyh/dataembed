@@ -104,8 +104,8 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
     const proxy = await startPgProxy(targetOf(sourceDatabaseUrl()));
     const direct = sourceConnection(other.schema).connection;
 
-    const change = (connection: typeof direct) =>
-      updateConnection(other.owner.workspace, {
+    const change = async (connection: typeof direct) =>
+      await updateConnection(other.owner.workspace, {
         bridge: null,
         connection,
         dataSource: other.dataSourceId,

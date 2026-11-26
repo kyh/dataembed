@@ -8,6 +8,7 @@ import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import { APPROVAL_TTL_MS, hasRun } from "@repo/contract/approval/approval-schema";
 import type { MemberRole } from "@repo/contract/member/member-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 
 import { createSecretBox, sealSecret } from "../crypto/secret-box";
@@ -164,15 +165,14 @@ describe("an approval's state", () => {
       ],
     ];
 
-    for (const [name, row, now, expected] of stored) {
+    await runInOrder(stored, async ([name, row, now, expected]) => {
       assert.deepEqual(approvalStateAt(row, now), expected, name);
-      // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
       const view = await toApproval(owner, row, now, null);
       assert.equal(view.status, expected.status, name);
       assert.equal("decide" in view, expected.status === "pending", `${name}: decide`);
       assert.equal("run" in view, "run" in expected, `${name}: run`);
       assert.equal("decidedAt" in view, "decidedAt" in expected, `${name}: decidedAt`);
-    }
+    });
   });
 
   test("a decided row without decided_at is a broken row, not a state", async () => {
@@ -351,8 +351,7 @@ describe("deciding an approval", () => {
       ],
     ];
 
-    for (const [name, reader, row, approve, reject] of verdicts) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(verdicts, async ([name, reader, row, approve, reject]) => {
       const verdict = await approvability(reader, row);
       assert.deepEqual(
         verdict.ok ? { ok: true } : { code: verdict.code, reason: verdict.reason },
@@ -360,12 +359,11 @@ describe("deciding an approval", () => {
         name,
       );
       assert.deepEqual(
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         decideOf(await toApproval(reader, row, NOW, null)),
         { approve: shown(approve), reject: shown(reject) },
         name,
       );
-    }
+    });
   });
 
   test("only the credential that asked reads what it answered; everyone reads its outcome", async () => {
@@ -412,9 +410,8 @@ describe("deciding an approval", () => {
       ["another session of the same person", copilot("session-2"), byAgent, anyoneElse],
     ];
 
-    for (const [name, reader, row, expected] of readers) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(readers, async ([name, reader, row, expected]) => {
       assert.deepEqual(runOf(await toApproval(reader, row, NOW, null)), expected, name);
-    }
+    });
   });
 });

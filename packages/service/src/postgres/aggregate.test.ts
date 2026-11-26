@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { AggregateKey } from "@repo/contract/record/aggregate-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import postgres from "postgres";
 import { z } from "zod";
 
@@ -64,7 +65,7 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
   const admin = postgres(sourceDatabaseUrl(), {
     connection: { extra_float_digits: 3 },
     max: 1,
-    onnotice: () => null,
+    onnotice: () => {},
   });
 
   const { password, ...endpoint } = sourceEndpoint();
@@ -99,8 +100,8 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
     table: "deals",
   };
 
-  const aggregate = (overrides: Partial<AggregateQuery>) =>
-    source.reader.aggregate({
+  const aggregate = async (overrides: Partial<AggregateQuery>) =>
+    await source.reader.aggregate({
       filter: null,
       groupBy: [],
       limit: 100,
@@ -172,15 +173,13 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
   test("month buckets follow the query's zone", async () => {
     const counts = new Set<string>();
 
-    for (const timeZone of ["UTC", "Pacific/Auckland", "America/Los_Angeles"]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(["UTC", "Pacific/Auckland", "America/Los_Angeles"], async (timeZone) => {
       const result = await aggregate({
         groupBy: [{ bucket: "month", column: "closed_at" }],
         measures: [{ fn: "count" }, { column: "closed_at", fn: "min" }],
         timeZone,
       });
 
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const expected = await truth(
         `SELECT date_trunc('month', closed_at AT TIME ZONE '${timeZone}')::date::text AS k0,
            count(*)::text AS m0,
@@ -191,7 +190,7 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
 
       assert.deepEqual(result.rows, expected, timeZone);
       counts.add(JSON.stringify(result.rows.map((row) => row.values[0])));
-    }
+    });
 
     assert.equal(counts.size, 3, "each zone splits the months differently");
   });

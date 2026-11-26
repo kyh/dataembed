@@ -80,8 +80,8 @@ describe("the relay", { skip: dbSuiteSkip }, () => {
     return thread.id;
   };
 
-  const say = (threadId: string, message: string) =>
-    sendThreadMessage(runtime, fixture.workspace, { message, threadId });
+  const say = async (threadId: string, message: string) =>
+    await sendThreadMessage(runtime, fixture.workspace, { message, threadId });
 
   before(async () => {
     fixture = await createTestWorkspace("Rhea");
@@ -140,7 +140,7 @@ describe("the relay", { skip: dbSuiteSkip }, () => {
       ({ event }) => event.kind === "message" && event.text === "You said: Hi",
     );
 
-    assert.ok(firstAnswer?.id);
+    assert.ok(firstAnswer !== undefined && firstAnswer.id !== undefined && firstAnswer.id !== "");
 
     const resumed = await readUntil(
       relayThread(fake, thread, { lastEventId: firstAnswer.id }),
@@ -170,7 +170,7 @@ describe("the relay", { skip: dbSuiteSkip }, () => {
     await say(thread, "Later");
     const read = await reading;
     assert.deepEqual(textsOf(read), ["Hi", "You said: Hi", "Later", "You said: Later"]);
-    assert.ok(read.some(({ id }) => id?.startsWith("2.")));
+    assert.ok(read.some(({ id }) => id?.startsWith("2.") === true));
   });
 
   test("it ends once its signal aborts, or once the thread is gone", async () => {
@@ -196,7 +196,12 @@ describe("the relay", { skip: dbSuiteSkip }, () => {
       .where(eq(agentSessions.id, thread))
       .returning();
 
-    assert.ok(row?.eveSessionId);
+    assert.ok(
+      row !== undefined &&
+        row.eveSessionId !== undefined &&
+        row.eveSessionId !== null &&
+        row.eveSessionId !== "",
+    );
     await fake.end(fake.session(row.eveSessionId).caller, row.eveSessionId);
     assert.ok(caughtUp(await reading));
   });
@@ -210,7 +215,7 @@ describe("following a thread", { skip: dbSuiteSkip }, () => {
   let threadId = "";
 
   const follow = async (on: AgentPlatform | null, thread = threadId) =>
-    followThread(
+    await followThread(
       on && {
         background: () => {},
         platform: on,
@@ -221,7 +226,7 @@ describe("following a thread", { skip: dbSuiteSkip }, () => {
     );
 
   const asked = async (person: { headers: Headers } | null, thread = threadId) =>
-    routerClientFor(await principalOf(person)).threads.events({
+    await routerClientFor(await principalOf(person)).threads.events({
       threadId: thread,
       workspace: ida.slug,
     });

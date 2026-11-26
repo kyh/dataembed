@@ -51,21 +51,25 @@ export interface TransactionDriver {
 
 export const postgresDriver = (sql: Pick<DataSourceSql, "begin">) =>
   ({
-    begin: (readOnly, work) =>
-      sql.begin(`${readOnly ? "read only" : "read write"} isolation level read committed`, (tx) =>
-        work({
-          send: (query) => {
-            const pending = tx.unsafe(query.text, query.params);
+    begin: async (readOnly, work) => {
+      await sql.begin(
+        `${readOnly ? "read only" : "read write"} isolation level read committed`,
+        async (tx) => {
+          await work({
+            send: (query) => {
+              const pending = tx.unsafe(query.text, query.params);
 
-            return {
-              cancel: () => {
-                pending.cancel();
-              },
-              result: pending.then((rows) => ({ count: rows.count, rows })),
-            };
-          },
-        }),
-      ),
+              return {
+                cancel: () => {
+                  pending.cancel();
+                },
+                result: pending.then((rows) => ({ count: rows.count, rows })),
+              };
+            },
+          });
+        },
+      );
+    },
   }) satisfies TransactionDriver;
 
 interface TransactionState<T> {
@@ -92,13 +96,14 @@ const toTextRow = (row: postgres.Row) => {
   return values;
 };
 
-const assertTimeout = (statementTimeoutMs: number) =>
+const assertTimeout = (statementTimeoutMs: number) => {
   assertBetween(
     statementTimeoutMs,
     MIN_STATEMENT_TIMEOUT_MS,
     MAX_STATEMENT_TIMEOUT_MS,
     "Statement timeout (ms)",
   );
+};
 
 const openingStatement = (options: TransactionOptions) => {
   const settings: (readonly [name: string, value: string | number])[] = [

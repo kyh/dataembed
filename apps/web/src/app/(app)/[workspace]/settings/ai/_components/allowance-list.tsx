@@ -30,7 +30,8 @@ const listedIdOf = (agent: AllowanceAgent, kind: ListedKind) => {
     }
 
     default: {
-      throw agent satisfies never;
+      const exhaustive: never = agent;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -94,7 +95,9 @@ export const AllowanceList = ({
                 variant="ghost"
                 size="xs"
                 loading={revoke.isPending && revoke.variables.allowanceId === allowance.id}
-                onClick={() => revoke.mutate({ allowanceId: allowance.id, workspace })}
+                onClick={() => {
+                  revoke.mutate({ allowanceId: allowance.id, workspace });
+                }}
               >
                 Revoke<span className="sr-only"> always allowing {title}</span>
               </Button>

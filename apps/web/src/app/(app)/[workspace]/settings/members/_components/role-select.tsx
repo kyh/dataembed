@@ -31,7 +31,9 @@ export const RoleSelect = ({
 
   const update = useMutation(
     orpc.members.setRole.mutationOptions({
-      onSettled: (_answer, error) => focusHeadingOnRefusal(headingRef, error),
+      onSettled: (_answer, error) => {
+        focusHeadingOnRefusal(headingRef, error);
+      },
     }),
   );
 
@@ -45,7 +47,9 @@ export const RoleSelect = ({
     update.mutate(
       { email: member.email, role, workspace },
       {
-        onSuccess: () => toast.success(`${member.name} is now ${roleInSentence(role)}`),
+        onSuccess: () => {
+          toast.success(`${member.name} is now ${roleInSentence(role)}`);
+        },
       },
     );
   };

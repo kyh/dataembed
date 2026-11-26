@@ -435,7 +435,9 @@ const dataGridRowHeightFeature: TableFeature = {
     assignTableAPIs("dataGridRowHeightFeature", table, {
       table_getRowSize: { fn: () => ROW_HEIGHTS[instance.atoms.rowHeight.get()].size },
       table_setRowHeight: {
-        fn: (updater: Updater<RowHeight>) => setStateSlice(instance, "rowHeight", updater),
+        fn: (updater: Updater<RowHeight>) => {
+          setStateSlice(instance, "rowHeight", updater);
+        },
       },
     });
   },
@@ -676,7 +678,9 @@ const getDeleteFocusTarget = (table: DataGridTable, rows: DataGridRow[], rowIds:
       ? getDataColumnIds(table)[0]
       : focusedColumn?.id;
 
-  return nextRow && columnId ? { columnId, rowId: nextRow.id } : null;
+  return nextRow && columnId !== undefined && columnId !== ""
+    ? { columnId, rowId: nextRow.id }
+    : null;
 };
 
 const getCanDeleteRows = (table: DataGridTable) => Boolean(table.options.onRowsDelete);
@@ -794,7 +798,7 @@ const addRow = async (table: DataGridTable, options: { columnId?: string } = {})
 
   const columnId = options.columnId ?? added.columnId ?? getDataColumnIds(table)[0];
 
-  if (!columnId) {
+  if (columnId === undefined || columnId === "") {
     return;
   }
 
@@ -816,12 +820,20 @@ const dataGridDataFeature: TableFeature = {
     const instance = asDataGrid(table);
 
     assignTableAPIs("dataGridDataFeature", table, {
-      table_addRow: { fn: (options?: { columnId?: string }) => addRow(instance, options) },
-      table_deleteRows: { fn: (rowIds: string[]) => deleteRows(instance, rowIds) },
+      table_addRow: {
+        fn: async (options?: { columnId?: string }) => {
+          await addRow(instance, options);
+        },
+      },
+      table_deleteRows: { fn: async (rowIds: string[]) => await deleteRows(instance, rowIds) },
       table_getCanDeleteRows: { fn: () => getCanDeleteRows(instance) },
       table_getIsReadOnly: { fn: () => getIsTableReadOnly(instance) },
       table_getRowAddStatus: { fn: () => getRowAddStatus(instance) },
-      table_notify: { fn: (notice: DataGridNotice) => notify(instance, notice) },
+      table_notify: {
+        fn: (notice: DataGridNotice) => {
+          notify(instance, notice);
+        },
+      },
       table_updateCells: {
         fn: (updates: CellUpdate | CellUpdate[]) => updateCells(instance, updates),
       },
@@ -870,7 +882,7 @@ const getNavigationIndexes = (
   switch (direction) {
     case "left":
     case "right": {
-      const ids = options.extend ? dataColumnIds : columnIds;
+      const ids = options.extend === true ? dataColumnIds : columnIds;
 
       return { ...stay, columnId: getSteppedColumnId(ids, from, direction === "right" ? 1 : -1) };
     }
@@ -968,7 +980,7 @@ const navigate = (
     return null;
   }
 
-  if (!options.extend) {
+  if (options.extend !== true) {
     const target = getNavigationTarget(table, selection.focus, direction, options);
     table.select(target ? { anchor: target, type: "range" } : { type: "clear" });
 
@@ -1133,16 +1145,19 @@ const waitForRows = async (
     return rowIds.every((rowId) => rowsById[rowId] !== undefined);
   };
 
-  for (
-    let attempt = 0;
-    attempt < ROWS_ADD_POLL_ATTEMPTS && isCurrent() && !getIsLoaded();
-    attempt += 1
-  ) {
-    // oxlint-disable-next-line promise/avoid-new, no-await-in-loop -- setTimeout has no promise form in browsers, and each poll waits on the one before
+  const pollFrom = async (attempt: number) => {
+    if (attempt >= ROWS_ADD_POLL_ATTEMPTS || !isCurrent() || getIsLoaded()) {
+      return;
+    }
+
+    // oxlint-disable-next-line promise/avoid-new -- setTimeout has no promise form in browsers
     await new Promise((resolve) => {
       setTimeout(resolve, ROWS_ADD_POLL_INTERVAL_MS);
     });
-  }
+    await pollFrom(attempt + 1);
+  };
+
+  await pollFrom(0);
 };
 
 type PasteTarget =
@@ -1254,6 +1269,11 @@ const planFill = (
   } satisfies PastePlan;
 };
 
+const cellAt = (rowId: string | undefined, columnId: string | undefined) =>
+  rowId === undefined || rowId === "" || columnId === undefined || columnId === ""
+    ? null
+    : { columnId, rowId };
+
 const planBlock = (
   table: DataGridTable,
   target: Extract<PasteTarget, { kind: "block" }>,
@@ -1273,7 +1293,7 @@ const planBlock = (
     const rowIndex = target.rowIndex + pasteRowIndex;
     const rowId = rows[rowIndex]?.id;
 
-    if (!rowId) {
+    if (rowId === undefined || rowId === "") {
       unplacedCount += countFields(target.values.slice(pasteRowIndex));
       break;
     }
@@ -1282,7 +1302,7 @@ const planBlock = (
       const columnIndex = target.columnIndex + pasteColumnIndex;
       const columnId = dataColumnIds[columnIndex];
 
-      if (!columnId) {
+      if (columnId === undefined || columnId === "") {
         unplacedCount += pasteRow.length - pasteColumnIndex;
         break;
       }
@@ -1307,20 +1327,12 @@ const planBlock = (
     }
   }
 
-  const anchorRowId = rows[target.rowIndex]?.id;
-  const anchorColumnId = dataColumnIds[target.columnIndex];
-  const focusRowId = rows[endRowIndex]?.id;
-  const focusColumnId = dataColumnIds[endColumnIndex];
+  const anchor = cellAt(rows[target.rowIndex]?.id, dataColumnIds[target.columnIndex]);
+  const focus = cellAt(rows[endRowIndex]?.id, dataColumnIds[endColumnIndex]);
 
   return {
     clears: getMovedSourceClears(table, sources, updates),
-    range:
-      anchorRowId && anchorColumnId && focusRowId && focusColumnId
-        ? {
-            anchor: { columnId: anchorColumnId, rowId: anchorRowId },
-            focus: { columnId: focusColumnId, rowId: focusRowId },
-          }
-        : null,
+    range: anchor === null || focus === null ? null : { anchor, focus },
     skippedCount,
     unplacedCount,
     updates,
@@ -1682,14 +1694,28 @@ const dataGridClipboardFeature: TableFeature = {
           runPasteStep(instance, { kind: "cancel" });
         },
       },
-      table_clearSelectedCells: { fn: () => clearSelectedCells(instance) },
-      table_confirmPaste: { fn: (choice: PasteChoice) => confirmPaste(instance, choice) },
-      table_copySelectedCells: { fn: () => writeSelectedCells(instance, false) },
-      table_cutSelectedCells: { fn: () => writeSelectedCells(instance, true) },
+      table_clearSelectedCells: {
+        fn: () => {
+          clearSelectedCells(instance);
+        },
+      },
+      table_confirmPaste: {
+        fn: async (choice: PasteChoice) => await confirmPaste(instance, choice),
+      },
+      table_copySelectedCells: {
+        fn: async () => {
+          await writeSelectedCells(instance, false);
+        },
+      },
+      table_cutSelectedCells: {
+        fn: async () => {
+          await writeSelectedCells(instance, true);
+        },
+      },
       table_getCutColumnIds: {
         fn: (rowId: string) => instance.atoms.pendingCut.get()?.columnIdsByRow.get(rowId),
       },
-      table_pasteCells: { fn: () => pasteCells(instance) },
+      table_pasteCells: { fn: async () => await pasteCells(instance) },
     });
   },
   getDefaultTableOptions: (table) => {
@@ -1793,11 +1819,15 @@ const dataGridSelectionFeature: TableFeature = {
         ],
       },
       table_openContextMenu: {
-        fn: (menu: NonNullable<ContextMenuState>) => setStateSlice(instance, "contextMenu", menu),
+        fn: (menu: NonNullable<ContextMenuState>) => {
+          setStateSlice(instance, "contextMenu", menu);
+        },
       },
       table_select: { fn: (event: SelectionEvent) => select(instance, event) },
       table_startCellDrag: {
-        fn: (cell: CellPosition) => setStateSlice(instance, "cellDragAnchor", cell),
+        fn: (cell: CellPosition) => {
+          setStateSlice(instance, "cellDragAnchor", cell);
+        },
       },
     });
   },

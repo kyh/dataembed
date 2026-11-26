@@ -7,8 +7,8 @@ import * as route from "./route";
 
 const url = "http://localhost:3000/api/orpc/records/list";
 
-const post = (headers: Record<string, string>) =>
-  route.POST(
+const post = async (headers: Record<string, string>) =>
+  await route.POST(
     new NextRequest(url, {
       body: JSON.stringify({ json: { limit: 50, object: "companies" } }),
       headers: { "content-type": "application/json", ...headers },

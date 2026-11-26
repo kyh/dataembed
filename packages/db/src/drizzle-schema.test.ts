@@ -38,13 +38,19 @@ test("a name written by hand is <table>_<purpose>_check, _index or _key; keys ar
       ),
       ...named(
         "index",
-        table.indexes.flatMap((index) => (index.config.name ? [index.config.name] : [])),
+        table.indexes.flatMap((index) =>
+          index.config.name !== undefined && index.config.name !== "" ? [index.config.name] : [],
+        ),
       ),
       ...named("key", [
         ...table.uniqueConstraints.flatMap((unique) =>
-          unique.isNameExplicit && unique.name ? [unique.name] : [],
+          unique.isNameExplicit && unique.name !== undefined && unique.name !== ""
+            ? [unique.name]
+            : [],
         ),
-        ...table.columns.flatMap((column) => (column.uniqueName ? [column.uniqueName] : [])),
+        ...table.columns.flatMap((column) =>
+          column.uniqueName !== undefined && column.uniqueName !== "" ? [column.uniqueName] : [],
+        ),
       ]),
       ...table.foreignKeys.flatMap((key) => (key.isNameExplicit() ? [key.getName()] : [])),
       ...table.primaryKeys.flatMap((key) => (key.isNameExplicit ? [key.getName()] : [])),
@@ -62,7 +68,9 @@ test("every index and unique name fits Postgres's 63 bytes, so a second push fin
         index.config.name ??
         `${table.name}_${index.config.columns.flatMap((column) => (is(column, IndexedColumn) ? [column.name] : [])).join("_")}_index`,
     ),
-    ...table.uniqueConstraints.flatMap((unique) => (unique.name ? [unique.name] : [])),
+    ...table.uniqueConstraints.flatMap((unique) =>
+      unique.name !== undefined && unique.name !== "" ? [unique.name] : [],
+    ),
     ...table.columns.flatMap((column) =>
       column.isUnique ? [column.uniqueName ?? `${table.name}_${column.name}_key`] : [],
     ),

@@ -73,7 +73,7 @@ interface Sent<T> {
 
 const completeOptions = mutationOptions<{ sql: string }, Error, Sent<SqlAssistInput>>({
   meta: { errorToast: false },
-  mutationFn: ({ input, signal }) => orpc.sql.assist.call(input, { signal }),
+  mutationFn: async ({ input, signal }) => await orpc.sql.assist.call(input, { signal }),
   mutationKey: orpc.sql.assist.mutationKey(),
 });
 
@@ -85,7 +85,14 @@ type PlanView =
 
 const planFailure = (error: Error, document: string, statement: SqlStatement) => {
   const { data } = sqlErrorData.safeParse("data" in error ? error.data : null);
-  const inStatement = data?.position ? errorLocation(statement.sql, data.position) : null;
+
+  const inStatement =
+    data !== undefined &&
+    data.position !== undefined &&
+    data.position !== null &&
+    data.position !== 0
+      ? errorLocation(statement.sql, data.position)
+      : null;
 
   return {
     kind: "failed",
@@ -106,7 +113,7 @@ const usePlan = (source: DataSource, logged: Logged) => {
     setPlan({ analyze, kind: "planning" });
     const started = performance.now();
 
-    const log = (outcome: SqlLogEntry["outcome"], rows: number | null) =>
+    const log = (outcome: SqlLogEntry["outcome"], rows: number | null) => {
       logged({
         durationMs: Math.round(performance.now() - started),
         outcome,
@@ -114,9 +121,10 @@ const usePlan = (source: DataSource, logged: Logged) => {
         sql: `EXPLAIN${analyze ? " ANALYZE" : ""} ${statement.sql}`,
         via: "explain",
       });
+    };
 
     try {
-      const answer = await queryClient.fetchQuery({
+      const answer = await queryClient.query({
         ...orpc.sql.explain.queryOptions({
           input: { analyze, dataSource: source.id, sql: statement.sql, workspace },
         }),
@@ -132,7 +140,13 @@ const usePlan = (source: DataSource, logged: Logged) => {
     }
   };
 
-  return { clear: () => setPlan({ kind: "none" }), explain, plan };
+  return {
+    clear: () => {
+      setPlan({ kind: "none" });
+    },
+    explain,
+    plan,
+  };
 };
 
 const PlanNotice = ({ plan }: { plan: PlanView }) => {
@@ -182,11 +196,12 @@ const useAiEdits = ({ editor, source, sql }: AiEdits) => {
     setPrompting({ from, text: sql.slice(from, to), to, whole });
   };
 
-  const fix = ({ message, statement }: SqlRunFailed) =>
+  const fix = ({ message, statement }: SqlRunFailed) => {
     propose({ error: message, kind: "fix", sql: statement.sql }, "Fix with AI", {
       from: statement.from,
       to: statement.from + statement.sql.length,
     });
+  };
 
   const panel = (
     <>
@@ -194,16 +209,20 @@ const useAiEdits = ({ editor, source, sql }: AiEdits) => {
         <AiPrompt
           busy={assist.isPending}
           target={prompting}
-          onCancel={() => setPrompting(null)}
-          onSubmit={(instruction) =>
-            propose({ instruction, kind: "edit", sql: prompting.text }, "Edit with AI", prompting)
-          }
+          onCancel={() => {
+            setPrompting(null);
+          }}
+          onSubmit={(instruction) => {
+            propose({ instruction, kind: "edit", sql: prompting.text }, "Edit with AI", prompting);
+          }}
         />
       ) : null}
       {proposal ? (
         <SqlDiff
           proposal={proposal}
-          onReject={() => setProposal(null)}
+          onReject={() => {
+            setProposal(null);
+          }}
           onAccept={() => {
             editor.current?.replace(proposal.from, proposal.to, proposal.after);
             setProposal(null);
@@ -300,7 +319,12 @@ const TabDialogs = ({
       />
     ) : null}
     {coding === null ? null : (
-      <SqlCodeDialog sql={coding} onOpenChange={(open) => onCoding(open ? coding : null)} />
+      <SqlCodeDialog
+        sql={coding}
+        onOpenChange={(open) => {
+          onCoding(open ? coding : null);
+        }}
+      />
     )}
   </>
 );
@@ -354,8 +378,9 @@ export const SqlTabBody = ({
   const opened = saved?.queries.find((query) => query.id === tab.savedQueryId) ?? null;
   const askCopilot = useAskCopilot();
 
-  const logged: Logged = (entry) =>
+  const logged: Logged = (entry) => {
     onSent({ ...entry, at: new Date().toISOString(), dataSource: source.name });
+  };
 
   const { run, start, stop } = useSqlRun(source, logged);
   const plans = usePlan(source, logged);
@@ -363,8 +388,9 @@ export const SqlTabBody = ({
   const ghost = useGhost(source, aiOn && ghostOn && active);
   const running = run.phase === "running";
 
-  const change = (changed: Extract<SqlTabsAction, { kind: "change" }>["change"]) =>
+  const change = (changed: Extract<SqlTabsAction, { kind: "change" }>["change"]) => {
     dispatch({ change: changed, id: tab.id, kind: "change" });
+  };
 
   const runStatements = async (statements: readonly SqlStatement[], mode: SqlRunMode) => {
     if (statements.length === 0 || running) {
@@ -400,7 +426,9 @@ export const SqlTabBody = ({
     void runStatements(statements, tab.transaction && writes ? "transaction" : "each");
   };
 
-  const format = () => formatIn(editor.current, sql);
+  const format = () => {
+    formatIn(editor.current, sql);
+  };
 
   const failed = run.phase === "failed" ? run : null;
 
@@ -416,10 +444,18 @@ export const SqlTabBody = ({
 
   useHotkey(SHORTCUTS.formatQuery, format, { enabled: active, ignoreInputs: false });
 
-  useHotkey(SHORTCUTS.fixQueryWithAi, () => (failed ? ai.fix(failed) : undefined), {
-    enabled: active && aiOn && failed !== null,
-    ignoreInputs: false,
-  });
+  useHotkey(
+    SHORTCUTS.fixQueryWithAi,
+    () => {
+      if (failed) {
+        ai.fix(failed);
+      }
+    },
+    {
+      enabled: active && aiOn && failed !== null,
+      ignoreInputs: false,
+    },
+  );
 
   const { index, shown } = shownAnswer(run, picked);
   const settledId = settledOf(run)?.id ?? null;
@@ -439,7 +475,9 @@ export const SqlTabBody = ({
             transaction: tab.transaction,
           }}
           actions={{
-            code: () => setCoding(statementHere()?.sql ?? null),
+            code: () => {
+              setCoding(statementHere()?.sql ?? null);
+            },
             editWithAi: aiOn ? ai.edit : null,
             explain: (analyze) => {
               const statement = statementHere();
@@ -452,11 +490,17 @@ export const SqlTabBody = ({
             log: onLog,
             openHistory: onOpenHistory,
             openSaved: onOpenSaved,
-            pickSource: (dataSource) => change({ dataSource }),
+            pickSource: (dataSource) => {
+              change({ dataSource });
+            },
             runAll,
             runHere,
-            save: () => setSaving(true),
-            setTransaction: (transaction) => change({ transaction }),
+            save: () => {
+              setSaving(true);
+            },
+            setTransaction: (transaction) => {
+              change({ transaction });
+            },
             stop,
           }}
         />
@@ -475,7 +519,9 @@ export const SqlTabBody = ({
             completion={completion}
             ghost={ghost}
             value={sql}
-            onChange={(text) => change({ sql: text })}
+            onChange={(text) => {
+              change({ sql: text });
+            }}
             onEditWithAi={aiOn ? ai.edit : null}
             onFixWithAi={aiOn ? fixFailed : null}
             onRun={runHere}
@@ -484,7 +530,13 @@ export const SqlTabBody = ({
         </div>
         <RunStatus
           run={run}
-          onAsk={askCopilot ? (refused) => askCopilot(copilotPromptOf(refused)) : null}
+          onAsk={
+            askCopilot
+              ? (refused) => {
+                  askCopilot(copilotPromptOf(refused));
+                }
+              : null
+          }
           onFix={aiOn ? ai.fix : null}
         />
         <PlanNotice plan={plans.plan} />
@@ -495,9 +547,11 @@ export const SqlTabBody = ({
         <RunResult
           run={run}
           picked={index}
-          onPick={(next) =>
-            settledId === null ? undefined : setPicked({ index: next, runId: settledId })
-          }
+          onPick={(next) => {
+            if (settledId !== null) {
+              setPicked({ index: next, runId: settledId });
+            }
+          }}
         />
       )}
       <TabDialogs

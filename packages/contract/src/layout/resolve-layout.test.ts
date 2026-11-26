@@ -236,10 +236,15 @@ describe("resolveLayout: diagnostics", () => {
       },
     });
 
-    assert.deepEqual(named.diagnostics.map(({ code, id }) => [code, id]).toSorted(), [
-      ["NOT_APPLICABLE", NOTES],
-      ["PLUGIN_OFF", "kanban/summary"],
-    ]);
+    assert.deepEqual(
+      named.diagnostics
+        .map(({ code, id }) => [code, id])
+        .toSorted(([left], [right]) => String(left).localeCompare(String(right))),
+      [
+        ["NOT_APPLICABLE", NOTES],
+        ["PLUGIN_OFF", "kanban/summary"],
+      ],
+    );
     assert.equal(sectionIn(named.places, NOTES).shown, false);
     assert.equal(sectionIn(named.places, NOTES).state, "not_applicable");
   });

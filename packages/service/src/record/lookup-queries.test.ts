@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import postgres from "postgres";
 
 import { connectDataSource } from "../data-source/data-sources";
@@ -18,7 +19,7 @@ import { canonicalRecordIds, deleteRecords, updateRecords } from "./records";
 
 describe("record lookups by id", { skip: dbSuiteSkip }, () => {
   const database = `crm_it_${randomBytes(4).toString("hex")}`;
-  const admin = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
+  const admin = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => {} });
   let owner: TestWorkspace;
   let nameId = "";
 
@@ -47,14 +48,14 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
   const countTransactions = async (work: (run: number) => Promise<void>) => {
     const costs: number[] = [];
 
-    for (let run = 0; run < 3; run += 1) {
-      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
-      const start = await transactions();
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      await work(run);
-      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
-      costs.push((await transactions()) - start);
-    }
+    await runInOrder(
+      Array.from({ length: 3 }, (_, run) => run),
+      async (run) => {
+        const start = await transactions();
+        await work(run);
+        costs.push((await transactions()) - start);
+      },
+    );
 
     return Math.min(...costs);
   };
@@ -63,7 +64,7 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
     await admin.unsafe(`CREATE DATABASE "${database}"`);
     const url = new URL(sourceDatabaseUrl());
     url.pathname = `/${database}`;
-    const seed = postgres(url.toString(), { max: 1, onnotice: () => null });
+    const seed = postgres(url.toString(), { max: 1, onnotice: () => {} });
     await seed.unsafe(
       `CREATE TABLE public.people (id int PRIMARY KEY, name text NOT NULL);
        INSERT INTO public.people SELECT g, 'Person ' || g FROM generate_series(1, 20) AS g;`,
@@ -128,8 +129,8 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
       await canonicalRecordIds(workspace, "people", ["1"]);
     });
 
-    const update = (recordIds: readonly string[]) =>
-      updateRecords(workspace, {
+    const update = async (recordIds: readonly string[]) =>
+      await updateRecords(workspace, {
         object: "people",
         records: recordIds.map((recordId) => ({ recordId, values: { [nameId]: "x" } })),
       });

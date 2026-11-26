@@ -120,23 +120,23 @@ const holdCalls = (t: TestContext) => {
     [];
 
   const stored = new Map<string, Layout>();
-  t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const procedure = url.split("/").slice(-2).join(".");
-    const body: unknown = JSON.parse(String(init.body));
+    const body: unknown = await new Response(init.body).json();
 
     switch (procedure) {
       case "layouts.get": {
         const { surface } = readSchema.parse(body).json;
         const layout = stored.get(surface) ?? layoutOf(surface);
 
-        return Promise.resolve(Response.json({ json: { layout } }));
+        return await Promise.resolve(Response.json({ json: { layout } }));
       }
 
       default: {
         const { promise, resolve } = Promise.withResolvers<Response>();
         waiting.push({ input: callSchema.parse(body).json, procedure, respond: resolve });
 
-        return promise;
+        return await promise;
       }
     }
   });
@@ -161,7 +161,9 @@ const openMenu = async (title: string) => {
 const sectionHeading = (title: string) =>
   document.querySelector(`button[aria-label="${title} options"]`)?.parentElement?.textContent ?? "";
 
-const pick = (text: string) => click(menuItems().find((item) => item.textContent === text));
+const pick = async (text: string) => {
+  await click(menuItems().find((item) => item.textContent === text));
+};
 
 const undoButton = () => {
   const found = buttonNamed("Undo");
@@ -232,11 +234,21 @@ const mountWorkspace = async (
       <WorkspaceSlug value={workspace}>
         <PluginHostContext value={fakeHost({ orpc, slug: workspace })}>
           <Activity mode={mode}>
-            <Editor target={HOME} onEditor={(editor) => editors.set(HOME, editor)}>
+            <Editor
+              target={HOME}
+              onEditor={(editor) => {
+                editors.set(HOME, editor);
+              }}
+            >
               {withPlace ? <LayoutPlace context={{}} place="home" /> : null}
             </Editor>
           </Activity>
-          <Editor target={SHELL} onEditor={(editor) => editors.set(SHELL, editor)} />
+          <Editor
+            target={SHELL}
+            onEditor={(editor) => {
+              editors.set(SHELL, editor);
+            }}
+          />
         </PluginHostContext>
       </WorkspaceSlug>
     </QueryClientProvider>
@@ -251,7 +263,9 @@ const mountWorkspace = async (
   });
 
   return {
-    idle: () => settledUntil(() => queryClient.isFetching() === 0),
+    idle: async () => {
+      await settledUntil(() => queryClient.isFetching() === 0);
+    },
     inPage: (ui: ReactNode) =>
       renderToStaticMarkup(
         <QueryClientProvider client={queryClient}>
@@ -264,7 +278,9 @@ const mountWorkspace = async (
       ),
     page: () => editorOf(HOME),
     queryClient,
-    showPage: (shown: boolean) => render(tree(shown ? "visible" : "hidden")),
+    showPage: async (shown: boolean) => {
+      await render(tree(shown ? "visible" : "hidden"));
+    },
     sidebar: () => editorOf(SHELL),
     stored: () =>
       queryClient.getQueryData(orpc.layouts.get.queryKey({ input: { ...HOME, workspace } }))
@@ -275,7 +291,9 @@ const mountWorkspace = async (
 describe("a layout's edit mode", () => {
   test("a page shown again in edit mode takes edit mode back", async (t) => {
     const { page, showPage, sidebar } = await mountWorkspace(t);
-    await settled(() => page().dispatch({ type: "start" }));
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
     assert.deepEqual(sidebar().mode, BLOCKED);
 
     await showPage(false);
@@ -288,15 +306,21 @@ describe("a layout's edit mode", () => {
 
   test("a page shown while another layout edits waits in edit mode, and carries on after", async (t) => {
     const { page, showPage, sidebar } = await mountWorkspace(t);
-    await settled(() => page().dispatch({ type: "start" }));
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
     await showPage(false);
-    await settled(() => sidebar().dispatch({ type: "start" }));
+    await settled(() => {
+      sidebar().dispatch({ type: "start" });
+    });
 
     await showPage(true);
     assert.deepEqual(page().mode, WAITING);
     assert.deepEqual(sidebar().mode, EDITING, "the sidebar keeps what it claimed");
 
-    await settled(() => sidebar().dispatch({ type: "stop" }));
+    await settled(() => {
+      sidebar().dispatch({ type: "stop" });
+    });
     assert.deepEqual(page().mode, EDITING);
     assert.deepEqual(sidebar().mode, BLOCKED, "the page holds edit mode again");
   });
@@ -304,24 +328,36 @@ describe("a layout's edit mode", () => {
   test("a page waiting for another layout saves nothing", async (t) => {
     holdCalls(t);
     const { page, queryClient, showPage, sidebar } = await mountWorkspace(t);
-    await settled(() => page().dispatch({ type: "start" }));
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
     await showPage(false);
-    await settled(() => sidebar().dispatch({ type: "start" }));
+    await settled(() => {
+      sidebar().dispatch({ type: "start" });
+    });
     await showPage(true);
 
-    await settled(() => page().dispatch({ op: HIDE_ONE, type: "op" }));
+    await settled(() => {
+      page().dispatch({ op: HIDE_ONE, type: "op" });
+    });
     assert.deepEqual(page().mode, WAITING);
     assert.equal(queryClient.isMutating(), 0, "nothing is saved");
   });
 
   test("Done on a waiting page leaves the other layout in edit mode", async (t) => {
     const { page, showPage, sidebar } = await mountWorkspace(t);
-    await settled(() => page().dispatch({ type: "start" }));
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
     await showPage(false);
-    await settled(() => sidebar().dispatch({ type: "start" }));
+    await settled(() => {
+      sidebar().dispatch({ type: "start" });
+    });
     await showPage(true);
 
-    await settled(() => page().dispatch({ type: "stop" }));
+    await settled(() => {
+      page().dispatch({ type: "stop" });
+    });
     assert.deepEqual(page().mode, BLOCKED);
     assert.deepEqual(sidebar().mode, EDITING);
   });
@@ -338,29 +374,39 @@ describe("a layout's edit mode", () => {
     };
 
     const { page, showPage, sidebar } = await mountWorkspace(t, { home, withPlace: true });
-    await settled(() => page().dispatch({ type: "start" }));
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
     await openMenu("One");
     await pick("Configure…");
     assert.match(document.querySelector('[role="dialog"]')?.textContent ?? "", /Configure One/u);
 
     await showPage(false);
-    await settled(() => sidebar().dispatch({ type: "start" }));
+    await settled(() => {
+      sidebar().dispatch({ type: "start" });
+    });
     await showPage(true);
-    await settled(() => sidebar().dispatch({ type: "stop" }));
+    await settled(() => {
+      sidebar().dispatch({ type: "stop" });
+    });
     assert.deepEqual(page().mode, EDITING);
     assert.equal(document.querySelector('[role="dialog"]'), null);
   });
 
   test("a waiting page offers only Done, and shows no editable sections", async (t) => {
     const { inPage, page, showPage, sidebar } = await mountWorkspace(t);
-    await settled(() => page().dispatch({ type: "start" }));
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
     const editing = inPage(<LayoutEditorToolbar />);
     assert.match(editing, />Done</u);
     assert.match(editing, />Reset</u);
     assert.match(editing, /Save for everyone/u);
 
     await showPage(false);
-    await settled(() => sidebar().dispatch({ type: "start" }));
+    await settled(() => {
+      sidebar().dispatch({ type: "start" });
+    });
     await showPage(true);
 
     const waiting = inPage(<LayoutEditorToolbar />);
@@ -380,7 +426,9 @@ describe("a layout's edit mode", () => {
       withPlace: true,
     });
 
-    await settled(() => page().dispatch({ type: "start" }));
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
     const toolbar = inPage(<LayoutEditorToolbar />);
     assert.match(toolbar, />Done</u);
     assert.match(toolbar, />Reset</u);
@@ -394,7 +442,9 @@ describe("a layout's edit mode", () => {
   test("a section's menu saves the viewer's change to it for everyone, or resets everyone's", async (t) => {
     const server = holdCalls(t);
     const { idle, page } = await mountWorkspace(t, { home: CHANGED, withPlace: true });
-    await settled(() => page().dispatch({ type: "start" }));
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
     const ones = await openMenu("One");
     assert.ok(ones.includes("Reset this section"));
     assert.ok(ones.includes("Save for everyone"));
@@ -430,7 +480,9 @@ describe("a layout's edit mode", () => {
     });
 
     const { page } = await mountWorkspace(t, { home, withPlace: true });
-    await settled(() => page().dispatch({ type: "start" }));
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
     assert.doesNotMatch(sectionHeading("One"), /Just me|Everyone/u);
     assert.match(sectionHeading("Two"), /Everyone/u);
     const ones = await openMenu("One");
@@ -440,8 +492,14 @@ describe("a layout's edit mode", () => {
   test("Undo goes back through the viewer's changes to the page, newest first", async (t) => {
     const server = holdCalls(t);
     const { page, queryClient } = await mountWorkspace(t);
-    const undoReady = () => settledUntil(() => queryClient.isMutating() === 0 && !page().undoing);
-    await settled(() => page().dispatch({ type: "start" }));
+
+    const undoReady = async () => {
+      await settledUntil(() => queryClient.isMutating() === 0 && !page().undoing);
+    };
+
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
     await settled(() => {
       const { dispatch } = page();
       dispatch({ op: HIDE_ONE, type: "op" });
@@ -473,9 +531,17 @@ describe("a layout's edit mode", () => {
     const toaster = await mount(<Toaster />);
     t.after(toaster.unmount);
     const { page, queryClient } = await mountWorkspace(t, { home: CHANGED });
-    const undoReady = () => settledUntil(() => queryClient.isMutating() === 0 && !page().undoing);
-    await settled(() => page().dispatch({ type: "start" }));
-    await settled(() => page().resetMine());
+
+    const undoReady = async () => {
+      await settledUntil(() => queryClient.isMutating() === 0 && !page().undoing);
+    };
+
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
+    await settled(() => {
+      page().resetMine();
+    });
     await settledUntil(() => server.received().length === 1);
     server.answer(0, layoutOf("home"), ["reset-1"]);
     await undoReady();
@@ -495,15 +561,21 @@ describe("a layout's edit mode", () => {
 
   test("Undo is disabled until the viewer changes the page", async (t) => {
     const { page } = await mountWorkspace(t);
-    await settled(() => page().dispatch({ type: "start" }));
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
     assert.equal(undoButton().disabled, true);
   });
 
   test("Escape leaves the layout in edit mode, not one waiting for it", async (t) => {
     const { page, showPage, sidebar } = await mountWorkspace(t);
-    await settled(() => page().dispatch({ type: "start" }));
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
     await showPage(false);
-    await settled(() => sidebar().dispatch({ type: "start" }));
+    await settled(() => {
+      sidebar().dispatch({ type: "start" });
+    });
     await showPage(true);
 
     await pressEscape();
@@ -514,8 +586,12 @@ describe("a layout's edit mode", () => {
   test("a change is saved for the viewer at once, and shows until the saved layout is read", async (t) => {
     const server = holdCalls(t);
     const { page, stored } = await mountWorkspace(t);
-    await settled(() => page().dispatch({ type: "start" }));
-    await settled(() => page().dispatch({ op: HIDE_ONE, type: "op" }));
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
+    await settled(() => {
+      page().dispatch({ op: HIDE_ONE, type: "op" });
+    });
     await settledUntil(() => server.received().length === 1);
     assert.deepEqual(server.received(), [update(HIDE_ONE)]);
     assert.equal(hiddenBy(page().layout, ONE), "me");
@@ -530,7 +606,9 @@ describe("a layout's edit mode", () => {
   test("changes go one at a time, in order; the page shows them all, and announces the last", async (t) => {
     const server = holdCalls(t);
     const { page, stored } = await mountWorkspace(t);
-    await settled(() => page().dispatch({ type: "start" }));
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
     await settled(() => {
       const { dispatch } = page();
       dispatch({ op: HIDE_ONE, type: "op" });
@@ -550,7 +628,9 @@ describe("a layout's edit mode", () => {
 
   test("an action right after leaving finds edit mode over", async (t) => {
     const { page, queryClient } = await mountWorkspace(t);
-    await settled(() => page().dispatch({ type: "start" }));
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
     await settled(() => {
       const { dispatch } = page();
       dispatch({ type: "stop" });
@@ -563,13 +643,19 @@ describe("a layout's edit mode", () => {
   test("a move no editable section showed takes no focus from a later one", async (t) => {
     const server = holdCalls(t);
     const { page, stored } = await mountWorkspace(t);
-    await settled(() => page().dispatch({ type: "start" }));
+    await settled(() => {
+      page().dispatch({ type: "start" });
+    });
     await settled(() => {
       page().moveFocus.follow(ONE);
       page().dispatch({ op: HIDE_ONE, type: "op" });
     });
     let focused = false;
-    page().moveFocus.mounted(ONE, { focus: () => (focused = true) });
+    page().moveFocus.mounted(ONE, {
+      focus: () => {
+        focused = true;
+      },
+    });
     assert.equal(focused, false);
     await settledUntil(() => server.received().length === 1);
     server.answer(0, layoutOf("home"));

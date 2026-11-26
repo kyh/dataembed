@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/server";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { schemaAlterInput } from "@repo/contract/schema/schema-alter-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -56,10 +57,12 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
 
   const owner = () => sessionClientFor(fixture.owner.userId);
   const workspace = () => fixture.owner.slug;
-  const alter = (input: Alter) => owner().schema.alter({ ...input, workspace: workspace() });
 
-  const preview = (input: Alter) =>
-    owner().schema.previewAlter({ ...input, workspace: workspace() });
+  const alter = async (input: Alter) =>
+    await owner().schema.alter({ ...input, workspace: workspace() });
+
+  const preview = async (input: Alter) =>
+    await owner().schema.previewAlter({ ...input, workspace: workspace() });
 
   const setAccess = (accessMode: AccessMode) =>
     db.update(dataSources).set({ accessMode }).where(eq(dataSources.id, fixture.dataSourceId));
@@ -328,14 +331,16 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
       /primary key's index/u,
     );
 
-    for (const expression of ["size <> '' ); DROP TABLE companies; --", "(size", "a /* b */"]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      await refusedWith(
-        preview({ object: "companies", ops: [{ expression, op: "addCheck" }] }),
-        "BAD_REQUEST",
-        /semicolon|parentheses|comment/u,
-      );
-    }
+    await runInOrder(
+      ["size <> '' ); DROP TABLE companies; --", "(size", "a /* b */"],
+      async (expression) => {
+        await refusedWith(
+          preview({ object: "companies", ops: [{ expression, op: "addCheck" }] }),
+          "BAD_REQUEST",
+          /semicolon|parentheses|comment/u,
+        );
+      },
+    );
 
     await refusedWith(
       preview({
@@ -379,21 +384,17 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
   test("a source that doesn't allow schema changes previews with its refusal and refuses the alter", async () => {
     const op = { object: "companies", ops: [{ column: "size", op: "dropColumn" as const }] };
 
-    for (const accessMode of ["read_only", "read_write"] as const) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(["read_only", "read_write"] as const, async (accessMode) => {
       await setAccess(accessMode);
 
       try {
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         const { refusal } = await preview(op);
         assert.match(refusal ?? "", /doesn't allow schema changes/u, accessMode);
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await refusedWith(alter(op), "FORBIDDEN", /doesn't allow schema changes/u);
       } finally {
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await setAccess("schema_write");
       }
-    }
+    });
 
     assert.ok(await columnOf("companies", "size"));
   });

@@ -75,7 +75,7 @@ export const startPgProxy = async (target: { host: string; port: number }) => {
       let stall = false;
 
       for (const rule of fired) {
-        if (rule.once) {
+        if (rule.once === true) {
           rules.splice(rules.indexOf(rule), 1);
         }
 
@@ -152,8 +152,12 @@ export const startPgProxy = async (target: { host: string; port: number }) => {
 
       connections.delete(connection);
     });
-    client.on("error", () => null);
-    upstream.on("error", () => null);
+    client.on("error", () => {
+      client.destroy();
+    });
+    upstream.on("error", () => {
+      upstream.destroy();
+    });
   });
 
   server.listen(0, "127.0.0.1");

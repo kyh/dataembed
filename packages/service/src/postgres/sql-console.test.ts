@@ -4,8 +4,10 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { MAX_SQL_ROWS } from "@repo/contract/sql/sql-schema";
 import type postgres from "postgres";
+import { z } from "zod";
 
 import { dbSuiteSkip } from "../testing/db-suite";
 import { closeSourceAdmin, sourceAdmin, sourceEndpoint } from "../testing/source-database";
@@ -22,6 +24,8 @@ import {
   SQL_BATCH_ROWS,
   SqlError,
 } from "./sql-console";
+
+const countSchema = z.object({ n: z.number() });
 
 const connection = () => {
   const { password, ...endpoint } = sourceEndpoint();
@@ -45,8 +49,11 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
   const OPTIONS: SqlRunOptions = { rowCap: 50, timeoutMs: 5000 };
   let customer: postgres.Sql;
 
-  const raw = (text: string, options = OPTIONS) =>
-    withSideConnection(connection(), (sql) => runReadOnlySql(sideConsole(sql), text, options));
+  const raw = async (text: string, options = OPTIONS) =>
+    await withSideConnection(
+      connection(),
+      async (sql) => await runReadOnlySql(sideConsole(sql), text, options),
+    );
 
   const failure = async (text: string, options = OPTIONS) => {
     try {
@@ -55,7 +62,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
       return error;
     }
 
-    assert.fail(`${text} ran`);
+    throw new assert.AssertionError({ message: `${text} ran` });
   };
 
   const refusal = async (text: string) => {
@@ -68,7 +75,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
   const countOf = async (table: string) => {
     const [row] = await customer.unsafe(`SELECT count(*)::int AS n FROM ${S}.${table}`);
 
-    return row?.n;
+    return countSchema.parse(row).n;
   };
 
   before(async () => {
@@ -164,11 +171,13 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
       position: null,
     });
 
-    for (const text of [`COMMIT; DELETE FROM ${S}.t`, "SELECT ';'; -- and\n SELECT 2"]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      const refused = await refusal(text);
-      assert.equal(refused.code, "42601", text);
-    }
+    await runInOrder(
+      [`COMMIT; DELETE FROM ${S}.t`, "SELECT ';'; -- and\n SELECT 2"],
+      async (text) => {
+        const refused = await refusal(text);
+        assert.equal(refused.code, "42601", text);
+      },
+    );
 
     assert.equal(await countOf("t"), 120);
   });
@@ -180,17 +189,19 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
       position: null,
     });
 
-    for (const text of [
-      `WITH d AS (DELETE FROM ${S}.t RETURNING *) SELECT count(*) FROM d`,
-      `SELECT nextval('${S}.seq')`,
-      `SELECT * FROM ${S}.t FOR UPDATE`,
-      `EXPLAIN ANALYZE DELETE FROM ${S}.t`,
-    ]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      const refused = await refusal(text);
-      assert.equal(refused.code, "25006", text);
-      assert.match(refused.message, /^Only queries that read run here: /u, text);
-    }
+    await runInOrder(
+      [
+        `WITH d AS (DELETE FROM ${S}.t RETURNING *) SELECT count(*) FROM d`,
+        `SELECT nextval('${S}.seq')`,
+        `SELECT * FROM ${S}.t FOR UPDATE`,
+        `EXPLAIN ANALYZE DELETE FROM ${S}.t`,
+      ],
+      async (text) => {
+        const refused = await refusal(text);
+        assert.equal(refused.code, "25006", text);
+        assert.match(refused.message, /^Only queries that read run here: /u, text);
+      },
+    );
 
     assert.equal(await countOf("t"), 120);
     const [sequence] = await customer.unsafe(`SELECT last_value::int, is_called FROM ${S}.seq`);

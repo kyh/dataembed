@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { FilterEntry } from "./filter-schema";
+
 const MAX_SQL_CONDITION_LENGTH = 2000;
 
 /** Served once in `workspace.describe`, so the tools that take a filter needn't repeat it. */
@@ -157,5 +159,4 @@ export const sqlConditionSchema = z.object({
 
 export type SqlCondition = z.infer<typeof sqlConditionSchema>;
 
-export const isSqlCondition = <T extends object>(entry: SqlCondition | T): entry is SqlCondition =>
-  "sql" in entry;
+export const isSqlCondition = (entry: FilterEntry): entry is SqlCondition => "sql" in entry;

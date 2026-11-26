@@ -41,7 +41,14 @@ const CellPeekDialog = ({ field, onClose, title, value }: CellPeekDialogProps) =
   const text = peekText(field, value);
 
   return (
-    <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose();
+        }
+      }}
+    >
       <DialogContent
         className="sm:max-w-2xl"
         onKeyDown={(event) => {

@@ -19,6 +19,7 @@ import type { AlertHandle } from "@repo/ui/components/alert-dialog";
 import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Activity } from "react";
+import type { ReactNode } from "react";
 
 import { FramePanel, themeTokensOf } from "./frame-panel";
 
@@ -69,7 +70,13 @@ const mountPanel = async (t: TestContext, context: SpecContext | null, body: Fra
   t.mock.method(crypto, "randomUUID", () => NONCE);
   const navigated: string[] = [];
   const queryClient = new QueryClient();
-  const host = fakeHost({ navigate: (href) => navigated.push(href), slug: WORKSPACE });
+
+  const host = fakeHost({
+    navigate: (href) => {
+      navigated.push(href);
+    },
+    slug: WORKSPACE,
+  });
 
   const panel = (
     next: SpecContext | null,
@@ -104,9 +111,12 @@ const mountPanel = async (t: TestContext, context: SpecContext | null, body: Fra
     iframe: iframeNow(),
     iframeNow,
     navigated,
-    rerender: (next: SpecContext | null, nextBody?: FrameBody, title?: string) =>
-      page.render(panel(next, nextBody, title)),
-    show: (mode: "hidden" | "visible") => page.render(panel(context, body, "Pipeline", mode)),
+    rerender: async (next: SpecContext | null, nextBody?: FrameBody, title?: string) => {
+      await page.render(panel(next, nextBody, title));
+    },
+    show: async (mode: "hidden" | "visible") => {
+      await page.render(panel(context, body, "Pipeline", mode));
+    },
   };
 };
 
@@ -118,7 +128,9 @@ const contextMessage = (context: SpecContext) => ({
 
 const frameEnd = (port: MessagePort) => {
   const inbox: JsonValue[] = [];
-  port.addEventListener("message", (event: MessageEvent<JsonValue>) => inbox.push(event.data));
+  port.addEventListener("message", (event: MessageEvent<JsonValue>) => {
+    inbox.push(event.data);
+  });
   port.start();
 
   return { inbox, port };
@@ -126,14 +138,18 @@ const frameEnd = (port: MessagePort) => {
 
 const frameWindow = (t: TestContext) => {
   const { port1, port2 } = new MessageChannel();
-  t.after(() => port1.close());
+  t.after(() => {
+    port1.close();
+  });
 
   return port2;
 };
 
 const connectFrom = (t: TestContext, source: MessageEventSource) => {
   const { port1, port2 } = new MessageChannel();
-  t.after(() => port1.close());
+  t.after(() => {
+    port1.close();
+  });
   window.dispatchEvent(
     new MessageEvent("message", {
       data: { nonce: NONCE, type: FRAME_CONNECT },
@@ -155,7 +171,9 @@ const newWindow = (t: TestContext, iframe: HTMLIFrameElement) => {
 const connect = async (t: TestContext, iframe: HTMLIFrameElement) => {
   const source = newWindow(t, iframe);
   const end = connectFrom(t, source);
-  await settled(() => iframe.dispatchEvent(new Event("load")));
+  await settled(() => {
+    iframe.dispatchEvent(new Event("load"));
+  });
 
   return { ...end, source };
 };
@@ -261,12 +279,12 @@ describe("a frame panel", () => {
   test("asks before a write that may overwrite, and hears no once its question is gone", async (t) => {
     const viewer = viewerOnPage(t);
     t.mock.method(globalThis, "fetch", () => assert.fail("a declined write calls nothing"));
-    const asked: string[] = [];
+    const asked: ReactNode[][] = [];
     const handles: AlertHandle[] = [];
     const { open } = alertDialog;
     t.mock.method(alertDialog, "open", (...args: Parameters<typeof alertDialog.open>) => {
       const [title, { description }] = args;
-      asked.push(`${String(title)} ${String(description)}`);
+      asked.push([title, description]);
       const handle = open(...args);
       handles.push(handle);
 
@@ -299,13 +317,18 @@ describe("a frame panel", () => {
 
     await update(1);
     assert.deepEqual(asked, [
-      "Let Pipeline make this change? Update records: companies · 7. It may overwrite what's stored; undo it from the activity log.",
+      [
+        "Let Pipeline make this change?",
+        "Update records: companies · 7. It may overwrite what's stored; undo it from the activity log.",
+      ],
     ]);
 
     const answers = () =>
       inbox.filter((message) => hostMessageSchema.parse(message).type !== "context");
 
-    await settled(() => alertDialog.open("Something else?", { action: { label: "OK" } }));
+    await settled(() => {
+      alertDialog.open("Something else?", { action: { label: "OK" } });
+    });
     await settledUntil(() => answers().length > 0);
     assert.deepEqual(answers(), [declined(1)], "another dialog took its place");
     inbox.splice(0);
@@ -341,7 +364,9 @@ describe("a frame panel", () => {
     const { inbox, port } = await connect(t, iframe);
     await settledUntil(() => inbox.length > 0);
     inbox.splice(0);
-    await settled(() => iframe.dispatchEvent(new Event("load")));
+    await settled(() => {
+      iframe.dispatchEvent(new Event("load"));
+    });
     port.postMessage({ height: 500, type: "resize" });
     await settled();
     assert.notEqual(iframe.style.height, "500px");
@@ -387,7 +412,9 @@ describe("a frame panel", () => {
     const source = newWindow(t, iframe);
     const own = connectFrom(t, source);
     const { inbox, port } = connectFrom(t, source);
-    await settled(() => iframe.dispatchEvent(new Event("load")));
+    await settled(() => {
+      iframe.dispatchEvent(new Event("load"));
+    });
     await settledUntil(() => own.inbox.length > 0);
     port.postMessage({ id: 0, path: "records.list", type: "call" });
     await settled();
@@ -402,7 +429,9 @@ describe("a frame panel", () => {
 
     await show("hidden");
     const next = connectFrom(t, source);
-    await settled(() => iframe.dispatchEvent(new Event("load")));
+    await settled(() => {
+      iframe.dispatchEvent(new Event("load"));
+    });
     await show("visible");
     await settled();
     assert.deepEqual(next.inbox, []);

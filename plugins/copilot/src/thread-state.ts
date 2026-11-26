@@ -236,7 +236,8 @@ const stepAfter: (
     }
 
     default: {
-      throw result satisfies never;
+      const exhaustive: never = result;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -288,7 +289,8 @@ const withStatus: (
     }
 
     default: {
-      throw event satisfies never;
+      const exhaustive: never = event;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -379,7 +381,8 @@ const withEvent: (state: ThreadState, event: ThreadEvent) => ThreadState = (
     }
 
     default: {
-      throw event satisfies never;
+      const exhaustive: never = event;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -566,13 +569,15 @@ export const threadPhase: (state: ThreadState) => ThreadPhase = (state: ThreadSt
         }
 
         default: {
-          throw turn.stopReason satisfies never;
+          const exhaustive: never = turn.stopReason;
+          throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
         }
       }
     }
 
     default: {
-      throw turn satisfies never;
+      const exhaustive: never = turn;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

@@ -25,9 +25,15 @@ const show = async (t: TestContext) => {
         tables: [{ columns: ["id", "name"], name: "deals", schema: "public" }],
       }}
       value={QUERY}
-      onChange={(text) => typed.push(text)}
-      onRun={() => ran.push("run")}
-      onRunAll={() => ran.push("all")}
+      onChange={(text) => {
+        typed.push(text);
+      }}
+      onRun={() => {
+        ran.push("run");
+      }}
+      onRunAll={() => {
+        ran.push("all");
+      }}
     />,
   );
 
@@ -56,8 +62,8 @@ describe("the SQL console's editor", () => {
     const { content, ran, typed } = await show(t);
     const mac = /Mac/u.test(navigator.platform);
 
-    const press = (shiftKey: boolean) =>
-      settled(() =>
+    const press = async (shiftKey: boolean) => {
+      await settled(() => {
         content.dispatchEvent(
           new KeyboardEvent("keydown", {
             bubbles: true,
@@ -67,8 +73,9 @@ describe("the SQL console's editor", () => {
             metaKey: mac,
             shiftKey,
           }),
-        ),
-      );
+        );
+      });
+    };
 
     await press(false);
     await press(true);

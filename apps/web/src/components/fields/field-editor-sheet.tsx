@@ -31,7 +31,7 @@ import { toast } from "@repo/ui/components/sonner";
 import { Switch } from "@repo/ui/components/switch";
 import { busyClose } from "@repo/ui/lib/busy-close";
 import { useAppForm } from "@repo/ui/lib/form";
-import { useStore } from "@tanstack/react-form";
+import { useSelector } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { createElement, useId, useState } from "react";
 
@@ -198,7 +198,11 @@ const FieldSettingsForm = ({ editing, fields, object, onDone, save }: FieldSetti
       hidden: editing.hidden,
       label: editing.label,
     },
-    listeners: { onChange: () => save.reset() },
+    listeners: {
+      onChange: () => {
+        save.reset();
+      },
+    },
     onSubmit: ({ value }) => {
       if (configProblem !== null) {
         return;
@@ -227,7 +231,7 @@ const FieldSettingsForm = ({ editing, fields, object, onDone, save }: FieldSetti
     },
   });
 
-  const attempted = useStore(form.store, (state) => state.submissionAttempts > 0);
+  const attempted = useSelector(form.store, (state) => state.submissionAttempts > 0);
   const footerError = (attempted ? configProblem : null) ?? save.error?.message ?? null;
 
   const changeConfig = (next: FieldConfigInput) => {
@@ -298,7 +302,9 @@ const FieldSettingsForm = ({ editing, fields, object, onDone, save }: FieldSetti
                   id={`${id}-hidden`}
                   checked={field.state.value}
                   disabled={save.isPending}
-                  onCheckedChange={(hidden) => field.handleChange(hidden)}
+                  onCheckedChange={(hidden) => {
+                    field.handleChange(hidden);
+                  }}
                 />
                 <div className="flex flex-col gap-1">
                   <FieldLabel htmlFor={`${id}-hidden`}>Hide everywhere</FieldLabel>
@@ -338,7 +344,9 @@ const FieldSettingsForm = ({ editing, fields, object, onDone, save }: FieldSetti
             Delete field
           </Button>
         ) : null}
-        {footerError ? <FieldError className="mr-auto">{footerError}</FieldError> : null}
+        {footerError !== null && footerError !== "" ? (
+          <FieldError className="mr-auto">{footerError}</FieldError>
+        ) : null}
         <Button type="submit" loading={save.isPending}>
           Save
         </Button>
@@ -451,7 +459,8 @@ const AddFieldForm = ({
         }
 
         default: {
-          return outcome satisfies never;
+          const exhaustive: never = outcome;
+          throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
         }
       }
 
@@ -460,7 +469,7 @@ const AddFieldForm = ({
     onSubmitMeta: NOTHING_PREVIEWED,
   });
 
-  const draft = useStore(form.store, (state) => state.values);
+  const draft = useSelector(form.store, (state) => state.values);
   const fieldType = appRegistry.fieldType(draft.type);
 
   const problem =
@@ -525,7 +534,14 @@ const AddFieldForm = ({
               />
             )}
           </form.AppField>
-          <form.AppField name="type" listeners={{ onChange: () => setConfig({}) }}>
+          <form.AppField
+            name="type"
+            listeners={{
+              onChange: () => {
+                setConfig({});
+              },
+            }}
+          >
             {(field) => (
               <field.SelectField
                 label="Type"

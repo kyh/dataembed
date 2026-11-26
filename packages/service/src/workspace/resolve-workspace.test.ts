@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import { RPCHandler } from "@orpc/server/fetch";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { members, sessions } from "@repo/db/drizzle-schema-auth";
@@ -32,8 +33,8 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
   const carolsSession = (lastUsed: string | null = carol.workspaceId) =>
     fakeSession({ lastWorkspaceId: lastUsed, name: "Carol", userId: carol.userId });
 
-  const resolve = (requested: string | null, lastUsed?: string | null) =>
-    resolveWorkspace({ kind: "user", session: carolsSession(lastUsed) }, requested);
+  const resolve = async (requested: string | null, lastUsed?: string | null) =>
+    await resolveWorkspace({ kind: "user", session: carolsSession(lastUsed) }, requested);
 
   before(async () => {
     carol = await createTestWorkspace("Carol");
@@ -55,25 +56,22 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
   });
 
   test("acts in the workspace it names, as a member there, whichever was used last", async () => {
-    for (const lastUsed of [carol.workspaceId, shared.workspaceId, null]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder([carol.workspaceId, shared.workspaceId, null], async (lastUsed) => {
       const own = await resolve(carol.slug, lastUsed);
       assert.deepEqual([own.workspaceId, own.role], [carol.workspaceId, "owner"]);
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const joined = await resolve(shared.slug, lastUsed);
       assert.deepEqual([joined.workspaceId, joined.role], [shared.workspaceId, "member"]);
-    }
+    });
   });
 
   test("one the person isn't in is FORBIDDEN, whether it exists or not; none named is BAD_REQUEST", async () => {
-    for (const slug of [stranger.slug, "nowhere-abcdef", carol.workspaceId]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder([stranger.slug, "nowhere-abcdef", carol.workspaceId], async (slug) => {
       await assert.rejects(resolve(slug), {
         code: "FORBIDDEN",
         data: { reason: "not-a-member" },
         message: NOT_A_MEMBER_MESSAGE,
       });
-    }
+    });
 
     await assert.rejects(resolve(null), {
       code: "BAD_REQUEST",
@@ -122,7 +120,9 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
 describe("the workspace a session used last", { skip: dbSuiteSkip }, () => {
   const people: SignedUpPerson[] = [];
 
-  after(() => removePeople(people.map((person) => person.id)));
+  after(async () => {
+    await removePeople(people.map((person) => person.id));
+  });
 
   test("is recorded on the session, written only when it changes", async () => {
     const person = await signUp("Lu Lastused");
@@ -139,7 +139,7 @@ describe("the workspace a session used last", { skip: dbSuiteSkip }, () => {
     };
 
     const resolveAs = async () =>
-      resolveWorkspace({ kind: "user", session: await sessionOf(person) }, person.slug);
+      await resolveWorkspace({ kind: "user", session: await sessionOf(person) }, person.slug);
 
     const fresh = await versionOf();
     await resolveAs();

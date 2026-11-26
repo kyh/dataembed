@@ -92,7 +92,9 @@ const MappingRow = ({
       disabled={disabled}
       items={[{ label: "Don't import", value: SKIP }, ...targets.map(itemOf)]}
       value={value ?? SKIP}
-      onValueChange={(next) => onChange(next === SKIP ? null : next)}
+      onValueChange={(next) => {
+        onChange(next === SKIP ? null : next);
+      }}
     />
   </li>
 );
@@ -261,7 +263,8 @@ const RunStatus = ({ object, run, sent }: { object: CrmObject; run: ImportRun; s
     }
 
     default: {
-      return run satisfies never;
+      const exhaustive: never = run;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -299,7 +302,12 @@ const RunActions = ({
         <>
           {leave(someSent ? "Close" : "Cancel")}
           {request.rows.length > 0 ? (
-            <Button disabled={!canCheck} onClick={() => onStart(request)}>
+            <Button
+              disabled={!canCheck}
+              onClick={() => {
+                onStart(request);
+              }}
+            >
               {checkLabel(request.rows.length, someSent)}
             </Button>
           ) : null}
@@ -330,7 +338,11 @@ const RunActions = ({
         <>
           {leave("Cancel")}
           {next ? (
-            <Button onClick={() => onStart(next)}>
+            <Button
+              onClick={() => {
+                onStart(next);
+              }}
+            >
               {failed === 0
                 ? `Import ${pluralize(next.rows.length, "row")}`
                 : `Import ${formatCount(next.rows.length)}, leave out ${formatCount(failed)}`}
@@ -353,14 +365,21 @@ const RunActions = ({
         <>
           {leave("Close")}
           {rest ? (
-            <Button onClick={() => onStart(rest)}>{checkLabel(rest.rows.length, someSent)}</Button>
+            <Button
+              onClick={() => {
+                onStart(rest);
+              }}
+            >
+              {checkLabel(rest.rows.length, someSent)}
+            </Button>
           ) : null}
         </>
       );
     }
 
     default: {
-      return run satisfies never;
+      const exhaustive: never = run;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -455,12 +474,15 @@ const ImportFlow = ({
       }
 
       default: {
-        return done satisfies never;
+        const exhaustive: never = done;
+        throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
       }
     }
   };
 
-  const start = async (next: ImportRequest) => settle(next, await importRun.start(next));
+  const start = async (next: ImportRequest) => {
+    settle(next, await importRun.start(next));
+  };
 
   return (
     <>
@@ -482,8 +504,8 @@ const ImportFlow = ({
               sample={samples[index] ?? ""}
               targets={targets}
               value={mapping[index] ?? null}
-              onChange={(fieldId) =>
-                change(() =>
+              onChange={(fieldId) => {
+                change(() => {
                   setMapping((previous) =>
                     previous.map((current, at) => {
                       if (at === index) {
@@ -492,9 +514,9 @@ const ImportFlow = ({
 
                       return current === fieldId ? null : current;
                     }),
-                  ),
-                )
-              }
+                  );
+                });
+              }}
             />
           ))}
         </ul>
@@ -507,8 +529,16 @@ const ImportFlow = ({
           matchField={matchField}
           matchable={matchable}
           onConflict={onConflict}
-          onConflictChange={(next) => change(() => setOnConflict(next))}
-          onMatchByChange={(next) => change(() => setMatchBy(next))}
+          onConflictChange={(next) => {
+            change(() => {
+              setOnConflict(next);
+            });
+          }}
+          onMatchByChange={(next) => {
+            change(() => {
+              setMatchBy(next);
+            });
+          }}
           policies={POLICIES.filter(
             (policy) => policy.value !== "update" || object.writeAccess.update.allowed,
           )}
@@ -525,7 +555,9 @@ const ImportFlow = ({
           onStart={(next) => {
             void start(next);
           }}
-          onStop={() => importRun.stop()}
+          onStop={() => {
+            importRun.stop();
+          }}
         />
       </DialogFooter>
     </>

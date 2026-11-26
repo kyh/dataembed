@@ -21,7 +21,8 @@ interface ServerState {
   unavailable?: true;
 }
 
-const quoted = (name: string | undefined) => (name ? `"${name}"` : null);
+const quoted = (name: string | undefined) =>
+  name !== undefined && name !== "" ? `"${name}"` : null;
 
 const constraintError = (
   message: string,

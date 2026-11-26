@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { withEventMeta } from "@orpc/server";
+import { pollWhile } from "@repo/contract/poll-while";
 import type { ThreadEvent, ThreadStreamEvent } from "@repo/contract/thread/thread-event-schema";
 import { db } from "@repo/db/drizzle-client";
 
@@ -105,10 +106,12 @@ export const relayThread = async function* relayThread(
     yield withEventMeta({ kind: "caughtUp" } satisfies ThreadStreamEvent, { retry: RECONNECT_MS });
     let followed: string | null = null;
 
-    while (!stop.aborted) {
-      // oxlint-disable-next-line no-await-in-loop -- each page needs the previous page's cursor
-      const row = await readThread(agentSessionId);
+    const rows = pollWhile(
+      () => !stop.aborted,
+      async () => await readThread(agentSessionId),
+    );
 
+    for await (const row of rows) {
       if (!row || row.deletedAt !== null) {
         return;
       }
@@ -116,14 +119,12 @@ export const relayThread = async function* relayThread(
       const { eveSessionId } = row;
 
       if (eveSessionId === null || eveSessionId === followed) {
-        // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
         await sleep(pollMs, undefined, { signal: stop }).catch(() => null);
       } else {
         followed = eveSessionId;
         const startIndex = sent?.session === row.eveSessionNumber ? sent.line : 0;
         const live = { ...row, eveSessionId };
 
-        // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
         for await (const { at, event } of sessionEvents(platform, live, startIndex, stop)) {
           if (at === null) {
             yield event;

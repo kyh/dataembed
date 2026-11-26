@@ -16,6 +16,7 @@ import * as React from "react";
 import { getHasCustomCell } from "../../lib/data-grid-columns";
 import { getIsSameCellFocus } from "../../lib/data-grid-edit";
 import type { CellValue, CellVariant, DataGridCellProps, SvgIcon } from "../../lib/data-grid-types";
+import { memoGeneric } from "../../lib/memo-generic";
 import { CheckboxCell } from "./cells/checkbox-cell";
 import { CustomCell } from "./cells/custom-cell";
 import { DateCell } from "./cells/date-cell";
@@ -78,5 +79,4 @@ const getIsSameCell = <TData extends RowData>(
   return previous.cell.getValue<CellValue>() === next.cell.getValue<CellValue>();
 };
 
-// oxlint-disable-next-line typescript/consistent-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- React.memo erases the generic parameter; the memoized component renders exactly the inner one, so its generic signature is sound
-export const DataGridCell = React.memo(DataGridCellImpl, getIsSameCell) as typeof DataGridCellImpl;
+export const DataGridCell = memoGeneric(DataGridCellImpl, getIsSameCell);

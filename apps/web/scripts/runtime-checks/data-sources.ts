@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { objectSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Locator, Page } from "playwright";
 
@@ -198,10 +199,9 @@ export const dataSources: Check = {
     await shown(member.page.getByRole("heading", { name: `${SOURCE} two` }));
     await shown(member.page.getByText("Only workspace admins can edit"));
 
-    for (const label of ["Password", "Encryption", "Host", "User"]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(["Password", "Encryption", "Host", "User"], async (label) => {
       await absent(fieldRow(member.page, label));
-    }
+    });
 
     await absent(member.page.getByRole("button", { exact: true, name: "Edit" }));
   },

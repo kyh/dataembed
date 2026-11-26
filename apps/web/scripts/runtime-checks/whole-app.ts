@@ -3,6 +3,7 @@ import type { IncomingMessage } from "node:http";
 import { get } from "node:http";
 import { text } from "node:stream/consumers";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import {
   APP_ENTRY_PATH,
   objectSettingsHref,
@@ -87,12 +88,10 @@ export const mobile: Check = {
     await gone(chip);
     await shown(page.getByRole("main").locator("aside").getByRole("heading", { name: "Deals" }));
 
-    for (const path of pagesOf(slug)) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(pagesOf(slug), async (path) => {
       await visit(run, page, path);
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assertNoSidewaysScroll(page);
-    }
+    });
 
     await page.setViewportSize(DESKTOP);
   },
@@ -105,15 +104,16 @@ interface GatedControl {
   shows: (page: Page) => Promise<boolean>;
 }
 
-const buttonNamed = (name: string) => (page: Page) =>
-  page.getByRole("button", { exact: true, name }).first().isVisible();
+const buttonNamed = (name: string) => async (page: Page) =>
+  await page.getByRole("button", { exact: true, name }).first().isVisible();
 
 const GATED_ON_HOME: readonly GatedControl[] = [
   { html: ">Customize</button>", name: "Customize", shows: buttonNamed("Customize") },
   {
     html: "Connect your database",
     name: "the setup steps of Get started",
-    shows: (page) => page.getByText("Connect your database", { exact: true }).isVisible(),
+    shows: async (page) =>
+      await page.getByText("Connect your database", { exact: true }).isVisible(),
   },
 ];
 
@@ -121,22 +121,19 @@ const assertGatedControls = async (run: Run, person: Person) => {
   const path = `/${run.shared.slug}`;
   const { close, page } = await open(run, person, path);
 
-  for (const request of ["first", "second"]) {
-    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+  await runInOrder(["first", "second"], async (request) => {
     const html = await serverHtml(person, path);
 
-    for (const control of GATED_ON_HOME) {
+    await runInOrder(GATED_ON_HOME, async (control) => {
       assert.equal(
         html.includes(control.html),
-        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await control.shows(page),
         `${control.name} renders on the server as on the page (${person.email}, ${request} request)`,
       );
-    }
+    });
 
-    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await reload(page);
-  }
+  });
 
   await close();
 };
@@ -152,12 +149,10 @@ const sidebarIcon = (html: string, href: string) => {
 const requestTwice = async (run: Run, person: Person, paths: Set<string>) => {
   const { close, page } = await open(run, person, `/${run.shared.slug}`);
 
-  for (const path of paths) {
-    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+  await runInOrder(paths, async (path) => {
     await visit(run, page, path);
-    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await reload(page);
-  }
+  });
 
   await close();
 };
@@ -198,9 +193,15 @@ const assertTitledByWhatTheyShow = async (run: Run) => {
     { path: pluginSettingsHref(slug, "web-search"), title: "Web search plugin" },
   ];
 
-  for (const { path, title } of titles) {
-    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-    const html = await serverHtml(run.owner, path);
+  const pages = await Promise.all(
+    titles.map(async ({ path, title }) => ({
+      html: await serverHtml(run.owner, path),
+      path,
+      title,
+    })),
+  );
+
+  for (const { html, path, title } of pages) {
     assert.ok(html.includes(`<title>${title} | Dataembed</title>`), `${path} is titled ${title}`);
   }
 };

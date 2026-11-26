@@ -40,10 +40,9 @@ export const ObjectList = () => {
   const offerUndo = useUndo();
   const reorder = useMutation(orpc.objects.reorder.mutationOptions());
 
-  const list =
-    reorder.isPending && reorder.variables
-      ? inOrder(objects.data.objects, reorder.variables.objects)
-      : objects.data.objects;
+  const list = reorder.isPending
+    ? inOrder(objects.data.objects, reorder.variables.objects)
+    : objects.data.objects;
 
   const ids = list.map((object) => object.id);
 
@@ -63,7 +62,12 @@ export const ObjectList = () => {
             </Link>
           ) : null}
           {mayCreateTable && schemaSources.length > 0 ? (
-            <Button size="sm" onClick={() => setCreatingTable(true)}>
+            <Button
+              size="sm"
+              onClick={() => {
+                setCreatingTable(true);
+              }}
+            >
               <PlusIcon />
               New table
             </Button>
@@ -96,15 +100,16 @@ export const ObjectList = () => {
                       ids={ids}
                       index={index}
                       label={object.labelPlural}
-                      onMove={(order) =>
+                      onMove={(order) => {
                         reorder.mutate(
                           { objects: order, workspace },
                           {
-                            onSuccess: ({ activityIds }) =>
-                              offerUndo("Objects reordered", activityIds),
+                            onSuccess: ({ activityIds }) => {
+                              offerUndo("Objects reordered", activityIds);
+                            },
                           },
-                        )
-                      }
+                        );
+                      }}
                       pending={reorder.isPending}
                     />
                   </td>

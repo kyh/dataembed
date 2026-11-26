@@ -8,13 +8,18 @@ import { setImmediate, setTimeout } from "node:timers/promises";
 import type { FrameNavigateTarget, FrameToastTone } from "@repo/contract/plugin/frame-bridge";
 import { FRAME_CONNECT } from "@repo/contract/plugin/frame-bridge";
 import type { RecordPage } from "@repo/contract/record/record-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { QueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 
 import { orpc } from "@/orpc/client";
 
 import type { FrameBridgeOptions, FrameContextMessage } from "./frame-bridge-host";
 import { frameConnection, MAX_READS_OBSERVED } from "./frame-bridge-host";
+
+const rpcBodySchema = z.object({ json: jsonObjectSchema });
 
 const WORKSPACE = "acme-k3x9q0";
 const OTHER_WORKSPACE = "other-q1w2e3";
@@ -45,10 +50,10 @@ interface Sent {
 
 const fakeServer = (t: TestContext, answer: (url: string) => Response) => {
   const sent: Sent[] = [];
-  t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
-    sent.push({ body: JSON.parse(String(init.body)).json, url });
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    sent.push({ body: rpcBodySchema.parse(await new Response(init.body).json()).json, url });
 
-    return Promise.resolve(answer(url));
+    return await Promise.resolve(answer(url));
   });
 
   return sent;
@@ -71,7 +76,7 @@ interface Viewer {
   answer: (signal: AbortSignal) => Promise<boolean>;
 }
 
-const AGREEING: Viewer = { acting: true, answer: () => Promise.resolve(true) };
+const AGREEING: Viewer = { acting: true, answer: async () => await Promise.resolve(true) };
 
 const queryClientForTest = () =>
   new QueryClient({
@@ -83,7 +88,9 @@ const queryClientForTest = () =>
 
 const frameWindow = (t: TestContext) => {
   const { port1, port2 } = new MessageChannel();
-  t.after(() => port1.close());
+  t.after(() => {
+    port1.close();
+  });
 
   return port2;
 };
@@ -91,22 +98,30 @@ const frameWindow = (t: TestContext) => {
 const optionsFor = (t: TestContext, calls: readonly string[], viewer = AGREEING) => {
   const heard: Heard = { asked: [], navigated: [], resized: [], toasts: [] };
   const queryClient = queryClientForTest();
-  t.after(() => queryClient.clear());
+  t.after(() => {
+    queryClient.clear();
+  });
   const iframe = { window: frameWindow(t) };
 
   const options: FrameBridgeOptions = {
     calls,
-    confirm: (call, input, signal) => {
+    confirm: async (call, input, signal) => {
       heard.asked.push([call, input]);
 
-      return viewer.answer(signal);
+      return await viewer.answer(signal);
     },
     context: () => CONTEXT,
     frame: () => iframe.window,
-    navigate: (to) => heard.navigated.push(to),
+    navigate: (to) => {
+      heard.navigated.push(to);
+    },
     queryClient,
-    resize: (height) => heard.resized.push(height),
-    toast: (message, tone) => heard.toasts.push([message, tone]),
+    resize: (height) => {
+      heard.resized.push(height);
+    },
+    toast: (message, tone) => {
+      heard.toasts.push([message, tone]);
+    },
     viewerActing: () => viewer.acting,
     workspace: WORKSPACE,
   };
@@ -116,7 +131,9 @@ const optionsFor = (t: TestContext, calls: readonly string[], viewer = AGREEING)
 
 const frameEnd = (port: MessagePort) => {
   const inbox: JsonValue[] = [];
-  port.addEventListener("message", (event: MessageEvent<JsonValue>) => inbox.push(event.data));
+  port.addEventListener("message", (event: MessageEvent<JsonValue>) => {
+    inbox.push(event.data);
+  });
   port.start();
 
   const next = async (deadline = Date.now() + 2000) => {
@@ -129,19 +146,23 @@ const frameEnd = (port: MessagePort) => {
     assert.ok(Date.now() < deadline, "the host never answered");
     await setImmediate();
 
-    return next(deadline);
+    return await next(deadline);
   };
 
   return {
     inbox,
     next,
-    post: (message: JsonObject) => port.postMessage(message),
+    post: (message: JsonObject) => {
+      port.postMessage(message);
+    },
   };
 };
 
 const connectFrom = (t: TestContext, source: MessageEventSource, nonce: string) => {
   const { port1, port2 } = new MessageChannel();
-  t.after(() => port1.close());
+  t.after(() => {
+    port1.close();
+  });
   window.dispatchEvent(
     new MessageEvent("message", { data: { nonce, type: FRAME_CONNECT }, ports: [port2], source }),
   );
@@ -186,16 +207,15 @@ describe("a frame's bridge", () => {
       "workspaces.list": "workspaces.list is for people only, in the app",
     };
 
-    for (const [index, [path, message]] of Object.entries(refusals).entries()) {
+    await runInOrder(Object.entries(refusals).entries(), async ([index, [path, message]]) => {
       frame.post({ id: index, input: { object: "deals" }, path, type: "call" });
-      // oxlint-disable-next-line no-await-in-loop -- a stream is read in order, one frame at a time
       assert.deepEqual(await frame.next(), {
         error: { code: "FORBIDDEN", message },
         id: index,
         ok: false,
         type: "result",
       });
-    }
+    });
 
     frame.post({ id: 9, input: ["deals"], path: "records.list", type: "call" });
     assert.deepEqual(await frame.next(), {
@@ -235,11 +255,10 @@ describe("a frame's bridge", () => {
       }),
     );
 
-    for (const [id, object] of ["deals", "people"].entries()) {
+    await runInOrder(["deals", "people"].entries(), async ([id, object]) => {
       frame.post({ id, input: { object }, path: "records.list", type: "call" });
-      // oxlint-disable-next-line no-await-in-loop -- a stream is read in order, one frame at a time
       assert.deepEqual(await frame.next(), { data: PAGE, id, ok: true, type: "result" });
-    }
+    });
 
     const unread = orpc.records.list.queryKey({
       input: { object: "companies", workspace: WORKSPACE },
@@ -286,16 +305,15 @@ describe("a frame's bridge", () => {
     fakeServer(t, () => answers.shift()?.() ?? assert.fail("a call too many"));
     const { frame, queryClient } = await bridged(t, ["records.create"]);
 
-    for (const [id, ok] of [true, false].entries()) {
+    await runInOrder([true, false].entries(), async ([id, ok]) => {
       frame.post({
         id,
         input: { object: "deals", records: [{ values: {} }] },
         path: "records.create",
         type: "call",
       });
-      // oxlint-disable-next-line no-await-in-loop -- a stream is read in order, one frame at a time
       assert.partialDeepStrictEqual(await frame.next(), { id, ok });
-    }
+    });
 
     t.mock.timers.tick(0);
     assert.equal(queryClient.getMutationCache().getAll().length, 0);
@@ -354,15 +372,28 @@ describe("a frame's bridge", () => {
   test("reads again from the server when cued, though its read in flight answered since", async (t) => {
     const written: RecordPage = { ...PAGE, total: { count: 1, kind: "exact" } };
     const { promise: before, resolve: answerBefore } = Promise.withResolvers<Response>();
-    const answers = [() => before, () => Promise.resolve(Response.json({ json: written }))];
-    t.mock.method(globalThis, "fetch", () => answers.shift()?.() ?? assert.fail("a call too many"));
+
+    const answers = [
+      async () => await before,
+      async () => await Promise.resolve(Response.json({ json: written })),
+    ];
+
+    t.mock.method(
+      globalThis,
+      "fetch",
+      async () => await (answers.shift()?.() ?? assert.fail("a call too many")),
+    );
     const { frame, queryClient } = await bridged(t, ["records.list"]);
     frame.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
 
-    while (queryClient.getQueryCache().getAll().length === 0) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      await setImmediate();
-    }
+    const cached = async () => {
+      if (queryClient.getQueryCache().getAll().length === 0) {
+        await setImmediate();
+        await cached();
+      }
+    };
+
+    await cached();
 
     await queryClient.invalidateQueries({ queryKey: orpc.records.key() });
     answerBefore(Response.json({ json: PAGE }));
@@ -385,10 +416,9 @@ describe("a frame's bridge", () => {
 
     const objects = Array.from({ length: MAX_READS_OBSERVED + 1 }, (_, index) => `o${index}`);
 
-    for (const [id, object] of objects.slice(0, -1).entries()) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(objects.slice(0, -1).entries(), async ([id, object]) => {
       await read(id, object);
-    }
+    });
 
     await read(MAX_READS_OBSERVED, "o0");
     await read(MAX_READS_OBSERVED + 1, objects.at(-1) ?? "");
@@ -472,20 +502,21 @@ describe("a frame's bridge", () => {
 
     const { frame, heard } = await bridged(t, ["records.update"], {
       acting: true,
-      answer: () => {
+      answer: async () => {
         asking.resolve(null);
 
-        return answer.promise;
+        return await answer.promise;
       },
     });
 
-    const update = (id: number) =>
+    const update = (id: number) => {
       frame.post({
         id,
         input: { object: "companies", records: [{ recordId: "7", values: { tier: "key" } }] },
         path: "records.update",
         type: "call",
       });
+    };
 
     update(1);
     await asking.promise;
@@ -520,10 +551,10 @@ describe("a frame's bridge", () => {
 
     const { frame, hide } = await bridged(t, ["records.update"], {
       acting: true,
-      answer: (signal) => {
+      answer: async (signal) => {
         asked.resolve(signal);
 
-        return answer.promise;
+        return await answer.promise;
       },
     });
 
@@ -565,10 +596,10 @@ describe("a frame's bridge", () => {
   test("answers a call that started before the page hid: it ran", async (t) => {
     const server = Promise.withResolvers<Response>();
     const fetching = Promise.withResolvers<null>();
-    t.mock.method(globalThis, "fetch", () => {
+    t.mock.method(globalThis, "fetch", async () => {
       fetching.resolve(null);
 
-      return server.promise;
+      return await server.promise;
     });
     const { frame, hide } = await bridged(t, ["records.create"]);
     frame.post({
@@ -638,10 +669,10 @@ describe("a frame's connection", () => {
   test("a document in a new window, as React moves the iframe, connects anew; the old one hears nothing", async (t) => {
     const server = Promise.withResolvers<Response>();
     const fetching = Promise.withResolvers<null>();
-    t.mock.method(globalThis, "fetch", () => {
+    t.mock.method(globalThis, "fetch", async () => {
       fetching.resolve(null);
 
-      return server.promise;
+      return await server.promise;
     });
     const { connection, frame, hide, iframe, options } = await bridged(t, ["records.list"]);
     assert.equal(connection.loaded(iframe.window), "first");

@@ -49,9 +49,9 @@ export const getColumnCellLayout = <TData extends RowData>({
       background: "var(--background)",
       insetInlineEnd: isPinnedEnd ? `${column.getAfter("end")}px` : undefined,
       insetInlineStart: isPinned === "start" ? `${column.getStart("start")}px` : undefined,
-      position: isPinned ? "sticky" : "relative",
+      position: isPinned === false ? "relative" : "sticky",
       width,
-      zIndex: isPinned ? 20 : undefined,
+      zIndex: isPinned === false ? undefined : 20,
     },
   } satisfies ColumnCellLayout;
 };

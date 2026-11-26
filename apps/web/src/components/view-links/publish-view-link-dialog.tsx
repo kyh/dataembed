@@ -138,7 +138,9 @@ export const PublishViewLinkDialog = ({ objectId, onClose, view }: PublishViewLi
       }}
       busy={publish.isPending}
       onClose={onClose}
-      onSubmit={() => form.handleSubmit()}
+      onSubmit={async () => {
+        await form.handleSubmit();
+      }}
       done={publish.data ? <Published url={publish.data.link.url} /> : undefined}
       title={`Publish “${view.name}”`}
       description="A read-only page of this view's records, as everyone sees the view, read fresh on each visit. Anyone with the link can open it, without an account."

@@ -74,7 +74,7 @@ const ADMIN: WorkspaceSummary = {
 
 const VIEW = { id: "v1", mine: ["rowHeight"], objectId: "o1" };
 
-const nothingToFlush = () => Promise.resolve<ViewSaveOutcome>("saved");
+const nothingToFlush = async () => await Promise.resolve<ViewSaveOutcome>("saved");
 
 const WiredChip = ({ flush }: { flush: () => Promise<ViewSaveOutcome> }) => {
   const { mine, pending, reset, saveForEveryone } = useViewCustomization(VIEW, flush);
@@ -85,7 +85,9 @@ const WiredChip = ({ flush }: { flush: () => Promise<ViewSaveOutcome> }) => {
       pending={pending}
       status={{ kind: "saved" }}
       onDiscard={ignore}
-      onReset={() => reset()}
+      onReset={() => {
+        reset();
+      }}
       onRetry={ignore}
       onSaveForEveryone={saveForEveryone}
     />
@@ -124,35 +126,45 @@ const mountChip = async (t: TestContext, flush: () => Promise<ViewSaveOutcome>) 
 describe("the view's Just me chip", () => {
   test("offers neither Reset nor Save for everyone while one is on its way", async (t) => {
     const answer = Promise.withResolvers<Response>();
-    t.mock.method(globalThis, "fetch", () => answer.promise);
+    t.mock.method(globalThis, "fetch", async () => await answer.promise);
     const { reset, share } = await mountChip(t, nothingToFlush);
 
-    await settled(() => reset.click());
+    await settled(() => {
+      reset.click();
+    });
     await settledUntil(() => reset.disabled);
     assert.ok(share.disabled, "Save for everyone waits too");
 
-    await settled(() => answer.resolve(Response.json({ json: { activityIds: [] } })));
+    await settled(() => {
+      answer.resolve(Response.json({ json: { activityIds: [] } }));
+    });
     await settledUntil(() => !reset.disabled);
     assert.equal(share.disabled, false);
   });
 
   test("offers neither from the click on, while the draft is saved first", async (t) => {
     const sent: string[] = [];
-    t.mock.method(globalThis, "fetch", (url: string) => {
+    t.mock.method(globalThis, "fetch", async (url: string) => {
       sent.push(new URL(url).pathname);
 
-      return Promise.resolve(Response.json({ json: { activityIds: [] } }));
+      return await Promise.resolve(Response.json({ json: { activityIds: [] } }));
     });
     const flushed = Promise.withResolvers<ViewSaveOutcome>();
-    const { reset, share } = await mountChip(t, () => flushed.promise);
+    const { reset, share } = await mountChip(t, async () => await flushed.promise);
 
-    await settled(() => share.click());
+    await settled(() => {
+      share.click();
+    });
     await settledUntil(() => share.disabled);
     assert.ok(reset.disabled, "Reset waits too");
-    await settled(() => reset.click());
+    await settled(() => {
+      reset.click();
+    });
     assert.deepEqual(sent, [], "nothing is written before the draft is saved");
 
-    await settled(() => flushed.resolve("saved"));
+    await settled(() => {
+      flushed.resolve("saved");
+    });
     await settledUntil(() => !share.disabled);
     assert.deepEqual(sent, ["/api/orpc/views/saveForEveryone"]);
   });

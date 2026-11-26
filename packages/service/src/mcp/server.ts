@@ -11,6 +11,7 @@ import {
   WebStandardStreamableHTTPServerTransport,
 } from "@modelcontextprotocol/server";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import type { AccessTokenAuthorization } from "better-auth/oauth2";
 import {
   createDpopReplayStore,
@@ -92,7 +93,8 @@ const toolResultOf = (outcome: AgentCallOutcome) => {
     }
 
     default: {
-      throw outcome satisfies never;
+      const exhaustive: never = outcome;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -114,6 +116,7 @@ interface Serving {
 }
 
 const createMcpServer = ({ instructions, origin, principal, skills, tools }: Serving) => {
+  // oxlint-disable-next-line typescript/no-deprecated -- the low-level Server, which the SDK keeps for what McpServer doesn't do: our own capabilities (the skills extension) and request handlers
   const server = new Server(
     {
       icons: MCP_SERVER_ICONS,
@@ -332,7 +335,7 @@ const readJsonRpcBody: (
       };
     }
 
-    const body: JSONValue = JSON.parse(read.text);
+    const body: JSONValue = jsonValueSchema.parse(JSON.parse(read.text));
 
     return { body };
   } catch {
@@ -398,6 +401,6 @@ export const handleMcpRequest: (request: Request) => Promise<Response> = async (
   };
 
   return (await isLegacyRequest(request, body))
-    ? serveLegacy(request, body, serving)
-    : serveModern(request, body, serving);
+    ? await serveLegacy(request, body, serving)
+    : await serveModern(request, body, serving);
 };

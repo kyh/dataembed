@@ -68,7 +68,8 @@ const storedTriggerOf = async (workspace: WorkspaceContext, trigger: TriggerInpu
     }
 
     default: {
-      throw trigger satisfies never;
+      const exhaustive: never = trigger;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -189,7 +190,8 @@ const triggerDto = (row: AutomationRow, lookups: Lookups) => {
     }
 
     default: {
-      throw trigger satisfies never;
+      const exhaustive: never = trigger;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -289,7 +291,7 @@ export const listAutomations = async (workspace: WorkspaceContext) => {
     .where(eq(automations.workspaceId, workspace.workspaceId))
     .orderBy(asc(automations.createdAt), asc(automations.id));
 
-  return present(workspace, rows);
+  return await present(workspace, rows);
 };
 
 export const getAutomation = async (workspace: WorkspaceContext, automationId: string) => {
@@ -407,7 +409,7 @@ export const pauseAutomation = async (workspace: WorkspaceContext, automationId:
   const row = await editable(workspace, automationId);
 
   if (row.pausedAt !== null) {
-    return presentOne(workspace, row);
+    return await presentOne(workspace, row);
   }
 
   const [paused] = await db
@@ -416,14 +418,14 @@ export const pauseAutomation = async (workspace: WorkspaceContext, automationId:
     .where(eq(automations.id, row.id))
     .returning();
 
-  return presentOne(workspace, paused ?? row);
+  return await presentOne(workspace, paused ?? row);
 };
 
 export const resumeAutomation = async (workspace: WorkspaceContext, automationId: string) => {
   const row = await editable(workspace, automationId);
 
   if (row.pausedAt === null) {
-    return presentOne(workspace, row);
+    return await presentOne(workspace, row);
   }
 
   const [resumed] = await db
@@ -432,7 +434,7 @@ export const resumeAutomation = async (workspace: WorkspaceContext, automationId
     .where(eq(automations.id, row.id))
     .returning();
 
-  return presentOne(workspace, resumed ?? row);
+  return await presentOne(workspace, resumed ?? row);
 };
 
 export const deleteAutomation = async (workspace: WorkspaceContext, automationId: string) => {

@@ -20,7 +20,7 @@ const CalendarDayButton = ({
   const ref = React.useRef<HTMLButtonElement>(null);
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus: react-day-picker moves its focused day with the arrow keys and leaves focusing that day's button to the button, as its own DayButton does
   React.useEffect(() => {
-    if (modifiers.focused) {
+    if (modifiers.focused === true) {
       ref.current?.focus();
     }
   }, [modifiers.focused]);
@@ -31,10 +31,10 @@ const CalendarDayButton = ({
       variant="ghost"
       size="icon"
       data-selected-single={
-        modifiers.selected &&
-        !modifiers.range_start &&
-        !modifiers.range_end &&
-        !modifiers.range_middle
+        modifiers.selected === true &&
+        modifiers.range_start !== true &&
+        modifiers.range_end !== true &&
+        modifiers.range_middle !== true
       }
       data-range-start={modifiers.range_start}
       data-range-end={modifiers.range_end}
@@ -121,7 +121,7 @@ const Calendar = ({
         ),
         day: cn(
           "group/day relative aspect-square h-full w-full rounded-(--cell-radius) p-0 text-center select-none [&:last-child[data-selected=true]_button]:rounded-r-(--cell-radius)",
-          props.showWeekNumber
+          props.showWeekNumber === true
             ? "[&:nth-child(2)[data-selected=true]_button]:rounded-l-(--cell-radius)"
             : "[&:first-child[data-selected=true]_button]:rounded-l-(--cell-radius)",
           defaultClassNames.day,

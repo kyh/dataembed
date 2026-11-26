@@ -65,7 +65,11 @@ describe("record ids", () => {
     assert.equal(isWritableRecordId("x".repeat(2049)), false);
     assert.equal(isWritableRecordId("é".repeat(1024)), true);
     assert.equal(isWritableRecordId("é".repeat(1025)), false);
-    assert.throws(() => assertWritableRecordId("🔑".repeat(513)), VALIDATION_ERROR);
-    assert.doesNotThrow(() => assertWritableRecordId("🔑".repeat(512)));
+    assert.throws(() => {
+      assertWritableRecordId("🔑".repeat(513));
+    }, VALIDATION_ERROR);
+    assert.doesNotThrow(() => {
+      assertWritableRecordId("🔑".repeat(512));
+    });
   });
 });

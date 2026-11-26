@@ -201,7 +201,8 @@ const toViewLink = (
     }
 
     default: {
-      throw standing satisfies never;
+      const exhaustive: never = standing;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -259,13 +260,13 @@ const requireLink = async (workspaceId: string, id: string) => {
   return link;
 };
 
-const logLinkActivity = (
+const logLinkActivity = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
   objectId: string,
   body: NewActivity<ConfigActivityBody>["body"],
   revertsActivityId?: string,
-) => insertActivity(tx, workspace, [{ body, objectId, recordId: null, revertsActivityId }]);
+) => await insertActivity(tx, workspace, [{ body, objectId, recordId: null, revertsActivityId }]);
 
 /** A person confirms it, an agent's call waits for an admin: the access meta says irreversible. */
 export const publishViewLink = async (workspace: WorkspaceContext, input: PublishViewLinkInput) => {
@@ -463,12 +464,9 @@ const rowsUpTo = async (
   cap: number,
 ) => {
   const pages: { records: CrmRecord[]; referenceLabels: ReferenceLabels }[] = [];
-  let cursor: string | undefined;
   let count = 0;
-  let more = true;
 
-  while (more && count < cap) {
-    // oxlint-disable-next-line no-await-in-loop -- each page needs the previous page's cursor
+  const readFrom: (cursor: string | undefined) => Promise<boolean> = async (cursor) => {
     const page = await listRecords(workspace, {
       fields: query.fieldIds,
       cursor,
@@ -480,9 +478,15 @@ const rowsUpTo = async (
 
     pages.push(page);
     count += page.records.length;
-    cursor = page.nextCursor ?? undefined;
-    more = page.nextCursor !== null;
-  }
+
+    if (page.nextCursor === null) {
+      return false;
+    }
+
+    return count < cap ? await readFrom(page.nextCursor) : true;
+  };
+
+  const more = cap > 0 ? await readFrom(undefined) : true;
 
   return { pages, truncated: more };
 };

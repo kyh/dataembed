@@ -62,9 +62,12 @@ export const waitForClaim = async <T>(
 ) => {
   const deadline = Date.now() + timing.waitMs;
 
-  while (Date.now() < deadline) {
+  const claimFrom: () => Promise<T> = async () => {
+    if (Date.now() >= deadline) {
+      throw new Error("No one confirmed the pairing in time: run pnpm bridge again.");
+    }
+
     try {
-      // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
       return await claim(secret);
     } catch (error) {
       if (!(error instanceof BridgeRefusedError) || error.status !== 400) {
@@ -72,9 +75,10 @@ export const waitForClaim = async <T>(
       }
     }
 
-    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
     await sleep(timing.everyMs);
-  }
 
-  throw new Error("No one confirmed the pairing in time: run pnpm bridge again.");
+    return await claimFrom();
+  };
+
+  return await claimFrom();
 };

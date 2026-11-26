@@ -22,14 +22,14 @@ export const resetOAuthRateLimits = () =>
 
 type HeadersLike = ConstructorParameters<typeof Headers>[0];
 
-export const authFetch = (
+export const authFetch = async (
   path: string,
   init: { body?: RequestInit["body"]; headers?: HeadersLike; method?: string } = {},
 ) => {
   const headers = new Headers(init.headers);
   headers.set("origin", APP_URL);
 
-  return getAuth().handler(
+  return await getAuth().handler(
     new Request(`${APP_URL}/api/auth${path}`, { ...init, headers, method: init.method ?? "GET" }),
   );
 };
@@ -40,7 +40,7 @@ const jsonHeaders = (person: { headers: Headers }) => {
   headers.set("accept", "application/json");
   const cookie = person?.headers.get("cookie");
 
-  if (cookie) {
+  if (cookie !== null && cookie !== "") {
     headers.set("cookie", cookie);
   }
 
@@ -49,8 +49,8 @@ const jsonHeaders = (person: { headers: Headers }) => {
 
 const clientSchema = z.object({ application_type: z.string().optional(), client_id: z.string() });
 
-export const registerClient = (redirectUris: readonly string[] = [REDIRECT_URI]) =>
-  authFetch("/oauth2/register", {
+export const registerClient = async (redirectUris: readonly string[] = [REDIRECT_URI]) =>
+  await authFetch("/oauth2/register", {
     body: JSON.stringify({
       client_name: "Test MCP client",
       grant_types: ["authorization_code", "refresh_token"],
@@ -125,7 +125,7 @@ export const authorize = async (
     params.set(WORKSPACE_PARAM, workspace);
   }
 
-  const response = await authFetch(`/oauth2/authorize?${params}`, {
+  const response = await authFetch(`/oauth2/authorize?${params.toString()}`, {
     headers: jsonHeaders(person),
   });
 
@@ -152,7 +152,7 @@ interface ConsentAnswer {
   scope?: string;
 }
 
-export const giveConsent = (
+export const giveConsent = async (
   person: { headers: Headers },
   consentUrl: string,
   consent: { accept?: boolean; oauth_query?: string; scope?: string },
@@ -166,7 +166,7 @@ export const giveConsent = (
     body.scope = consent.scope;
   }
 
-  return authFetch("/oauth2/consent", {
+  return await authFetch("/oauth2/consent", {
     body: JSON.stringify(body),
     headers: jsonHeaders(person),
     method: "POST",
@@ -233,7 +233,7 @@ export const exchangeCode = async (
 ) => {
   const code = new URL(callbackUrl).searchParams.get("code");
 
-  if (!code) {
+  if (code === null || code === "") {
     throw new Error(`No code in ${callbackUrl}`);
   }
 

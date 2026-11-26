@@ -6,6 +6,7 @@ import { after, beforeEach, describe, test } from "node:test";
 
 import { call, getRouter, Procedure } from "@orpc/server";
 import type { MemberRole } from "@repo/contract/member/member-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -99,7 +100,7 @@ const works = async (token: string) => {
 const asApp = async (token: string) =>
   routerClientFor({ grant: await grantOf(token), kind: "connected_app" });
 
-const mcpCall = (
+const mcpCall = async (
   authorization: string,
   proof?: string,
   method = "ping",
@@ -115,7 +116,7 @@ const mcpCall = (
     headers.set("dpop", proof);
   }
 
-  return handleMcpRequest(
+  return await handleMcpRequest(
     new Request(MCP_RESOURCE, {
       body: JSON.stringify({ id: 1, jsonrpc: "2.0", method, params }),
       headers,
@@ -286,15 +287,14 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       [`Bearer ${token}`, undefined, "invalid_token"],
     ];
 
-    for (const [authorization, proofJwt, error] of refusals) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(refusals, async ([authorization, proofJwt, error]) => {
       const response = await mcpCall(authorization, proofJwt);
       assert.equal(response.status, 401, `${authorization.split(" ")[0]} ${error}`);
       assert.match(
         response.headers.get("www-authenticate") ?? "",
         new RegExp(`^DPoP algs="[^"]*ES256[^"]*", error="${error}"`, "u"),
       );
-    }
+    });
 
     const plain = await connectApp(dee, { scope: STANDARD, workspaceId: dee.workspaceId });
     assert.equal(plain.token_type, "Bearer");
@@ -351,7 +351,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const callback = await nextUrl(await giveConsent(ada, authorization.url, { scope: STANDARD }));
     const tokens = await exchangeCode(authorization, callback);
     assert.ok(tokens.access_token.startsWith("deo_"));
-    assert.ok(tokens.refresh_token);
+    assert.ok(tokens.refresh_token !== undefined && tokens.refresh_token !== "");
     const grant = await grantOf(tokens.access_token);
     assert.equal(grant.workspaceId, ada.workspaceId);
     assert.equal(grant.userId, ada.id);
@@ -496,13 +496,11 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       /^Only owners and admins can allow Admin \(admin\)\.$/u,
     );
 
-    for (const scope of [undefined, "offline_access"]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder([undefined, "offline_access"], async (scope) => {
       const unnamed = await tryConsent(adminPerson, scope);
       assert.equal(unnamed.response.status, 403, scope);
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.match(await descriptionOf(unnamed.response), /name the scope/u);
-    }
+    });
 
     assert.deepEqual(await grantsOf(memberPerson.id), []);
     assert.deepEqual(await grantsOf(adminPerson.id), []);
@@ -648,11 +646,15 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const listed = await ownerApp.connectedApps.list({ workspace: owner.slug });
     assert.equal(listed.apps.length, 2);
     const mine = listed.apps.find((app) => app.yours);
-    assert.ok(mine?.lastUsedAt);
+    assert.ok(
+      mine !== undefined &&
+        mine.lastUsedAt !== undefined &&
+        mine.lastUsedAt !== null &&
+        mine.lastUsedAt !== "",
+    );
     assert.equal(mine.verifiedDomain, null);
     const theirs = listed.apps.find((app) => !app.yours);
     assert.equal(theirs?.personEmail, memberPerson.email);
-    assert.ok(theirs);
     const memberView = await asPerson(memberPerson).connectedApps.list({ workspace: owner.slug });
     assert.deepEqual(
       memberView.apps.map((app) => app.id),
@@ -835,12 +837,11 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const [bGrant] = await grantsOf(b.id);
     assert.ok(bGrant);
 
-    for (const app of [bGrant.id, "No such app"]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder([bGrant.id, "No such app"], async (app) => {
       await assert.rejects(asPerson(a).connectedApps.revoke({ app, workspace: a.slug }), {
         code: "NOT_FOUND",
       });
-    }
+    });
 
     const bGrants = await grantsOf(b.id);
     assert.equal(bGrants.length, 1);
@@ -909,8 +910,8 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     await joinAs(leaver, owner.workspaceId, "member");
     await joinAs(removed, owner.workspaceId, "member");
 
-    const connect = (who: SignedUpPerson, scope: string) =>
-      connectApp(who, { scope, workspaceId: owner.workspaceId });
+    const connect = async (who: SignedUpPerson, scope: string) =>
+      await connectApp(who, { scope, workspaceId: owner.workspaceId });
 
     const leaving = await connect(leaver, STANDARD);
     const leavingKeyHolder = await connect(removed, READ);
@@ -977,7 +978,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       .where(eq(verifications.value, owner.id));
 
     const token = reset?.identifier.replace(/^reset-password:/u, "");
-    assert.ok(token);
+    assert.ok(token !== undefined && token !== "");
     await getAuth().api.resetPassword({ body: { newPassword: "a-new-password-123", token } });
     assert.equal(await works(tokens.access_token), false);
     assert.deepEqual(await grantsOf(owner.id), []);
@@ -989,10 +990,9 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
   test("the provider's own consent, client and logout endpoints answer 404", async () => {
     const owner = await person("Pat");
 
-    for (const path of DISABLED_OAUTH_PATHS) {
+    await runInOrder(DISABLED_OAUTH_PATHS, async (path) => {
       const cookie = owner.headers.get("cookie") ?? "";
 
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const posted = await authFetch(path, {
         body: JSON.stringify({ client_id: "x", id: "x", update: { scopes: ["admin"] } }),
         headers: { "content-type": "application/json", cookie },
@@ -1000,10 +1000,9 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       });
 
       assert.equal(posted.status, 404, `POST ${path}`);
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const read = await authFetch(`${path}?id=x&client_id=x`, { headers: { cookie } });
       assert.equal(read.status, 404, `GET ${path}`);
-    }
+    });
 
     for (const path of [
       "/oauth2/update-consent",

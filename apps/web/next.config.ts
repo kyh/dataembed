@@ -16,10 +16,10 @@ const SECURITY_HEADERS = [
 const config: NextConfig = {
   agentRules: false,
   cacheComponents: true,
-  headers: () => Promise.resolve([{ headers: SECURITY_HEADERS, source: "/:path*" }]),
+  headers: async () => await Promise.resolve([{ headers: SECURITY_HEADERS, source: "/:path*" }]),
   partialPrefetching: true,
-  redirects: () =>
-    Promise.resolve([
+  redirects: async () =>
+    await Promise.resolve([
       {
         destination: "/:workspace/settings/general",
         permanent: false,

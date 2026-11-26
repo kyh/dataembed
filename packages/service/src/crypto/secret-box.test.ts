@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { describe, test } from "node:test";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { symmetricEncrypt } from "better-auth/crypto";
 
 import { hkdfSecret } from "./derive-secret";
@@ -23,10 +24,9 @@ describe("secret box", () => {
   const box = boxOf(explicitKey);
 
   test("round-trips text, including empty and non-ASCII", async () => {
-    for (const plaintext of ["hunter2", "", "pässwörd 🔑", "x".repeat(5000)]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
+    await runInOrder(["hunter2", "", "pässwörd 🔑", "x".repeat(5000)], async (plaintext) => {
       assert.equal(await box.open(await box.seal(plaintext, aad), aad), plaintext);
-    }
+    });
   });
 
   test("seals in better-auth's versioned envelope, never the same twice", async () => {
@@ -58,10 +58,12 @@ describe("secret box", () => {
       key: { currentVersion: 1, keys: new Map([[1, explicitKey]]) },
     });
 
-    for (const envelope of [oldEnvelope, "", "$ba$1$zz", "$ba$x$00", "deadbeef", notOurs]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      await assert.rejects(box.open(envelope, aad), SecretBoxError, envelope);
-    }
+    await runInOrder(
+      [oldEnvelope, "", "$ba$1$zz", "$ba$x$00", "deadbeef", notOurs],
+      async (envelope) => {
+        await assert.rejects(box.open(envelope, aad), SecretBoxError, envelope);
+      },
+    );
   });
 
   test("falls back to a key derived from BETTER_AUTH_SECRET", async () => {

@@ -71,7 +71,9 @@ export const SeedDialog = ({ object, onOpenChange, open }: SeedDialogProps) => {
         form.reset();
         seed.reset();
       }}
-      onSubmit={() => form.handleSubmit()}
+      onSubmit={async () => {
+        await form.handleSubmit();
+      }}
       title={`Seed test ${plural}`}
       description={`Adds made-up ${plural} to the table, each value fitting its field: a select's options, a reference to existing records. Undo removes them all while none was changed.`}
       submit={

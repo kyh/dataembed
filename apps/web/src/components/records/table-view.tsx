@@ -23,6 +23,7 @@ import { ActionBarItem } from "@repo/ui/components/action-bar";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Icon } from "@repo/ui/components/icon";
 import { toast } from "@repo/ui/components/sonner";
+import { hasContent } from "@repo/ui/lib/has-content";
 import { functionalUpdate } from "@tanstack/react-table";
 import { InfoIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -113,10 +114,10 @@ export const TableView = ({
 
   const addOne =
     toAsk.length === 0
-      ? () => addRecord({})
-      : () =>
+      ? async () => await addRecord({})
+      : async () =>
           // oxlint-disable-next-line promise/avoid-new -- the grid's row add waits on a dialog answered by events, and Promise.withResolvers is newer than Next's browser targets (and not in its polyfills)
-          new Promise<RowAddResult | null>((resolve) => {
+          await new Promise<RowAddResult | null>((resolve) => {
             setAsking({ answer: resolve });
           });
 
@@ -183,8 +184,9 @@ export const TableView = ({
         : undefined,
     onRowsDelete: object.writeAccess.delete.allowed ? deleteRecords : undefined,
     onUndo: list.undo,
-    onViewChange: (updater) =>
-      onConfigChange((previous) => ({ ...previous, ...functionalUpdate(updater, previous) })),
+    onViewChange: (updater) => {
+      onConfigChange((previous) => ({ ...previous, ...functionalUpdate(updater, previous) }));
+    },
     readOnly: !object.writeAccess.update.allowed,
     view: config,
   });
@@ -199,8 +201,8 @@ export const TableView = ({
   const renderContextMenuItems = recordMenuItems({
     fields,
     copyColumns: shownFields,
-    create: (values) =>
-      createRecord({
+    create: async (values) =>
+      await createRecord({
         at: "top",
         records: values.map((recordValues) => ({ values: recordValues })),
       }),
@@ -213,7 +215,9 @@ export const TableView = ({
   const rowAdd = grid.table.getRowAddStatus();
   const selectedRowIds = useSelectedRowIds(grid.table);
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: mirrors the records checked in the grid (read from its store above) into the page's state through `onSelectionChange`; the grid has no selection callback to call it from
-  useEffect(() => onSelectionChange(selectedRowIds), [onSelectionChange, selectedRowIds]);
+  useEffect(() => {
+    onSelectionChange(selectedRowIds);
+  }, [onSelectionChange, selectedRowIds]);
   const listKey = JSON.stringify([query.filter, query.search, query.sorts]);
   const selectedForListKey = useRef(listKey);
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- resets the grid's own store, where records are checked, when the filter, search or sorts change, since they list other records; a `key` would remount the grid, its scroll and focus with it
@@ -243,7 +247,9 @@ export const TableView = ({
         {toolbar.customization.mine.includes("rowHeight") ? (
           <YoursMarker
             part="row height"
-            onReset={() => toolbar.customization.reset(["rowHeight"])}
+            onReset={() => {
+              toolbar.customization.reset(["rowHeight"]);
+            }}
           />
         ) : null}
         <DataGridViewMenu table={grid.table} />
@@ -261,10 +267,12 @@ export const TableView = ({
           disabled={list.total?.count === 0}
           progress={exportProgress}
           onCancel={handleCancelExport}
-          onExport={(format) => startExport(format, shownFields())}
+          onExport={(format) => {
+            void startExport(format, shownFields());
+          }}
         />
       </Header>
-      {notice ? (
+      {hasContent(notice) ? (
         <output className="mx-4 mb-2 flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
           <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">{notice}</span>
@@ -299,7 +307,9 @@ export const TableView = ({
               {recordActions.map((action) => (
                 <ActionBarItem
                   key={`${action.pluginId}:${action.id}`}
-                  onClick={() => runAction(action, { object: object.id, recordIds: [...rowIds] })}
+                  onClick={() => {
+                    runAction(action, { object: object.id, recordIds: [...rowIds] });
+                  }}
                 >
                   <Icon name={action.icon} />
                   {action.title}
@@ -324,7 +334,9 @@ export const TableView = ({
         <CellPeek
           fieldsById={fieldsById}
           object={object}
-          onClose={() => setPeek(null)}
+          onClose={() => {
+            setPeek(null);
+          }}
           peek={peek}
           referenceLabels={list.referenceLabels}
           rows={list.rows}
@@ -334,8 +346,12 @@ export const TableView = ({
         <NewRecordDialog
           fields={toAsk}
           object={object}
-          onClose={() => answer(null)}
-          onCreate={async (values) => answer(await addRecord(values))}
+          onClose={() => {
+            answer(null);
+          }}
+          onCreate={async (values) => {
+            answer(await addRecord(values));
+          }}
         />
       ) : null}
     </RecordsGridContext>

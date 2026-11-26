@@ -18,7 +18,7 @@ import {
 import { FieldGroup } from "@repo/ui/components/field";
 import { busyClose } from "@repo/ui/lib/busy-close";
 import { useAppForm } from "@repo/ui/lib/form";
-import { revalidateLogic, useStore } from "@tanstack/react-form";
+import { revalidateLogic, useSelector } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { useMemo } from "react";
 
@@ -96,7 +96,7 @@ export const NewViewDialog = ({
       return changed;
     }
 
-    return create.mutateAsync({
+    return await create.mutateAsync({
       name: name.trim(),
       object: object.id,
       options,
@@ -135,8 +135,8 @@ export const NewViewDialog = ({
     },
   });
 
-  const attempted = useStore(form.store, (state) => state.submissionAttempts > 0);
-  const busy = useStore(form.store, (state) => state.isSubmitting);
+  const attempted = useSelector(form.store, (state) => state.submissionAttempts > 0);
+  const busy = useSelector(form.store, (state) => state.isSubmitting);
   const close = busyClose({ busy, onClose });
 
   const { title } = viewType.declaration;

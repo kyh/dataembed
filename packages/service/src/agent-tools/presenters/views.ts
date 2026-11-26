@@ -95,17 +95,31 @@ const presentAnsweredView = async (
 };
 
 export const viewPresenters = {
-  "views.create": presenter(createViewInput, (input, { context, links }) =>
-    presentAnsweredView(call(appRouter.views.create, input, { context }), links, input.object),
+  "views.create": presenter(
+    createViewInput,
+    async (input, { context, links }) =>
+      await presentAnsweredView(
+        call(appRouter.views.create, input, { context }),
+        links,
+        input.object,
+      ),
   ),
-  "views.saveForEveryone": presenter(saveViewForEveryoneInput, (input, { context, links }) =>
-    presentAnsweredView(
-      call(appRouter.views.saveForEveryone, input, { context }),
-      links,
-      input.object,
-    ),
+  "views.saveForEveryone": presenter(
+    saveViewForEveryoneInput,
+    async (input, { context, links }) =>
+      await presentAnsweredView(
+        call(appRouter.views.saveForEveryone, input, { context }),
+        links,
+        input.object,
+      ),
   ),
-  "views.update": presenter(updateViewInput, (input, { context, links }) =>
-    presentAnsweredView(call(appRouter.views.update, input, { context }), links, input.object),
+  "views.update": presenter(
+    updateViewInput,
+    async (input, { context, links }) =>
+      await presentAnsweredView(
+        call(appRouter.views.update, input, { context }),
+        links,
+        input.object,
+      ),
   ),
 } satisfies Presenters;

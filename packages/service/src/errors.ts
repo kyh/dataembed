@@ -160,7 +160,9 @@ export const schemaRan = (message: string, cause: unknown) =>
 
 export const toClientError = (cause: unknown, fieldOf?: ColumnField) => {
   if (cause instanceof DataSourceError) {
-    const field = cause.column && fieldOf ? fieldOf(cause.column) : null;
+    const field =
+      cause.column !== null && cause.column !== "" && fieldOf ? fieldOf(cause.column) : null;
+
     const message = field ? `${field.label}: ${cause.message}` : cause.message;
 
     if (cause.code === "schema_mismatch") {

@@ -4,6 +4,7 @@ import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
 import type { SeededRecords } from "@repo/contract/record/record-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { and, eq, gt, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -37,8 +38,9 @@ const seedFieldOf = (opened: OpenedObject, row: FieldRow) =>
   ({ ...row, isKey: isKeyColumn(opened.object, row.sourceColumn) }) satisfies SeedField;
 
 const checkedColumnsOf = async (opened: OpenedObject) => {
-  const structure = await withRecordErrors(opened, () =>
-    opened.handle.reader.structure(opened.binding.schema, opened.binding.table),
+  const structure = await withRecordErrors(
+    opened,
+    async () => await opened.handle.reader.structure(opened.binding.schema, opened.binding.table),
   );
 
   const checks = (structure?.constraints ?? []).flatMap((constraint) =>
@@ -157,8 +159,9 @@ const recordValues = (fields: readonly SeedField[], context: SeedContext, index:
 const insertBatch = async (opened: OpenedObject, rows: readonly Record<string, JsonValue>[]) => {
   const writes = rows.map((values) => parseValues(opened, values, "create"));
 
-  const inserted = await withRecordErrors(opened, () =>
-    opened.handle.writer.insert(opened.binding, writes.map(columnValues)),
+  const inserted = await withRecordErrors(
+    opened,
+    async () => await opened.handle.writer.insert(opened.binding, writes.map(columnValues)),
   );
 
   return inserted.flatMap((row) => (row.id === null ? [] : [row.id]));
@@ -169,11 +172,11 @@ const insertBatch = async (opened: OpenedObject, rows: readonly Record<string, J
  * `records_seeded` entry of their ids, which undo deletes. A batch that fails stops the run: the
  * ones before stand, and the entry holds them. It wakes no automation: test data is no event.
  */
-export const seedRecords = (
+export const seedRecords = async (
   workspace: WorkspaceContext,
   input: { count: number; object: string },
 ) =>
-  loggedWrite("create", workspace, input.object, async (opened) => {
+  await loggedWrite("create", workspace, input.object, async (opened) => {
     assertCan(opened.dto, "create");
     requireKey(opened.object);
     const fields = seededFields(opened, await checkedColumnsOf(opened));
@@ -186,9 +189,12 @@ export const seedRecords = (
 
     requireFillable(opened, fields, context);
     const recordIds: string[] = [];
-    let stoppedBy: string | null = null;
 
-    for (let start = 0; start < input.count && stoppedBy === null; start += SEED_BATCH) {
+    const seedFrom: (start: number) => Promise<string | null> = async (start) => {
+      if (start >= input.count) {
+        return null;
+      }
+
       const size = Math.min(SEED_BATCH, input.count - start);
 
       const rows = Array.from({ length: size }, (_, at) =>
@@ -196,16 +202,19 @@ export const seedRecords = (
       );
 
       try {
-        // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
         recordIds.push(...(await insertBatch(opened, rows)));
       } catch (error) {
         if (recordIds.length === 0) {
           throw error;
         }
 
-        stoppedBy = error instanceof Error ? error.message : "The database refused a batch.";
+        return error instanceof Error ? error.message : "The database refused a batch.";
       }
-    }
+
+      return await seedFrom(start + SEED_BATCH);
+    };
+
+    const stoppedBy = await seedFrom(0);
 
     const activityIds = await logBestEffort(
       opened.workspace,
@@ -264,18 +273,20 @@ export const undoSeed = async (
     );
   }
 
-  let deleted = 0;
+  const batches = Array.from({ length: Math.ceil(recordIds.length / DELETE_BATCH) }, (_, at) =>
+    recordIds.slice(at * DELETE_BATCH, (at + 1) * DELETE_BATCH),
+  );
 
-  for (let start = 0; start < recordIds.length; start += DELETE_BATCH) {
-    const batch = recordIds.slice(start, start + DELETE_BATCH);
+  const removed = await runInOrder(
+    batches,
+    async (batch) =>
+      await withRecordErrors(
+        opened,
+        async () => await opened.handle.writer.delete(opened.binding, batch),
+      ),
+  );
 
-    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
-    const removed = await withRecordErrors(opened, () =>
-      opened.handle.writer.delete(opened.binding, batch),
-    );
-
-    deleted += removed.count;
-  }
+  const deleted = removed.reduce((sum, { count }) => sum + count, 0);
 
   try {
     return await insertActivity(db, workspace, [

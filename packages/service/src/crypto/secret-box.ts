@@ -62,11 +62,11 @@ const explicitKeys = (value: string) => {
 };
 
 const keysOf = ({ authSecret, dataEncryptionKey }: SecretBoxKeys) => {
-  if (dataEncryptionKey) {
+  if (dataEncryptionKey !== undefined && dataEncryptionKey !== "") {
     return explicitKeys(dataEncryptionKey);
   }
 
-  if (!authSecret) {
+  if (authSecret === undefined || authSecret === "") {
     throw new SecretBoxError(
       "No encryption key: set DATA_ENCRYPTION_KEY (preferred) or BETTER_AUTH_SECRET.",
     );

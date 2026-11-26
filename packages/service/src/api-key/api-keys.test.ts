@@ -5,6 +5,7 @@ import { after, before, describe, test } from "node:test";
 import { defaultKeyHasher } from "@better-auth/api-key";
 import type { Scope } from "@repo/contract/access";
 import type { ApiKey } from "@repo/contract/api-key/api-key-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKeyIssuances } from "@repo/db/drizzle-schema";
@@ -40,8 +41,8 @@ const keyContext = async (token: string) => {
 const issuanceOf = (apiKeyId: string) =>
   db.query.apiKeyIssuances.findFirst({ where: { apiKeyId } });
 
-const makeKey = (by: WorkspaceContext, name: string, scope: Scope, days?: number) =>
-  createApiKey(by, { expiresInDays: days, name, scope });
+const makeKey = async (by: WorkspaceContext, name: string, scope: Scope, days?: number) =>
+  await createApiKey(by, { expiresInDays: days, name, scope });
 
 const expiryOf = (key: ApiKey) => {
   assert.equal(key.status, "active");
@@ -233,13 +234,15 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     assert.equal(await statusOf(otherChild.apiKey.id), "revoked");
     assert.equal(await statusOf(unrelated.apiKey.id), "active", "an unrelated key stays");
 
-    for (const token of [parent.token, child.token, grandchild.token, otherChild.token]) {
-      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
-      assert.deepEqual(await authenticateApiKey(token), {
-        message: "This API key has been revoked.",
-        ok: false,
-      });
-    }
+    await runInOrder(
+      [parent.token, child.token, grandchild.token, otherChild.token],
+      async (token) => {
+        assert.deepEqual(await authenticateApiKey(token), {
+          message: "This API key has been revoked.",
+          ok: false,
+        });
+      },
+    );
 
     const stillValid = await authenticateApiKey(unrelated.token);
     assert.equal(stillValid.ok, true);
@@ -348,7 +351,7 @@ describe("the active-key limit", { skip: dbSuiteSkip }, () => {
 
   const insertKeys = async (count: number, name: string) => {
     const keys = await Promise.all(
-      Array.from({ length: count }, () => insertTestKey(fixture, "read", { name })),
+      Array.from({ length: count }, async () => await insertTestKey(fixture, "read", { name })),
     );
 
     return keys.map(({ id }) => id);
@@ -363,7 +366,7 @@ describe("the active-key limit", { skip: dbSuiteSkip }, () => {
     });
 
     const [lapsed] = fillers;
-    assert.ok(lapsed);
+    assert.ok(lapsed !== undefined && lapsed !== "");
     await lapse(lapsed);
     const freed = await makeKey(fixture.workspace, "Zapier", "read");
     assert.equal(freed.apiKey.status, "active", "an expired key doesn't block a new one");
@@ -375,11 +378,13 @@ describe("the active-key limit", { skip: dbSuiteSkip }, () => {
     assert.equal(byName.id, freed.apiKey.id, "the active key wins its name");
 
     const [unchanged] = fillers.slice(1);
-    assert.ok(unchanged);
+    assert.ok(unchanged !== undefined && unchanged !== "");
     await lapse(unchanged);
     const revoked = await revokeApiKey(fixture.workspace, unchanged);
     assert.equal(revoked.status, "expired", "revoking an expired key changes nothing");
   });
 });
 
-after(() => closeTestPools());
+after(async () => {
+  await closeTestPools();
+});

@@ -92,7 +92,9 @@ const PluginSettings = ({
       submitLabel="Save"
       submitting={update.isPending}
       error={update.error?.message ?? null}
-      onSubmit={(settings) => update.mutate({ pluginId: plugin.id, settings, workspace })}
+      onSubmit={(settings) => {
+        update.mutate({ pluginId: plugin.id, settings, workspace });
+      }}
     />
   );
 };
@@ -209,7 +211,9 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
 
     switch (next.kind) {
       case "removed": {
-        offerUndo(`${next.name} removed`, next.activityIds, () => setGone(null));
+        offerUndo(`${next.name} removed`, next.activityIds, () => {
+          setGone(null);
+        });
         break;
       }
 

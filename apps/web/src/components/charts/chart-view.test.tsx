@@ -11,6 +11,7 @@ import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createElement, Fragment } from "react";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 
@@ -61,7 +62,7 @@ const RESULT: AggregateResult = {
   truncated: true,
 };
 
-const Pass = ({ children }: { children?: ReactNode }) => children;
+const Pass = ({ children }: { children?: ReactNode }) => createElement(Fragment, null, children);
 const Table = ({ notice }: { notice?: ReactNode }) => <div data-table="">{notice}</div>;
 
 type Answer = AggregateResult | ORPCError<string, unknown> | null;
@@ -113,10 +114,10 @@ const render = (options: ChartOptions | null, result: Answer = RESULT) => {
               Header={Pass}
               object={OBJECT}
               objects={new Map()}
-              onConfigChange={() => null}
-              onEditField={() => null}
-              onOptionsChange={() => null}
-              onSelectionChange={() => null}
+              onConfigChange={() => {}}
+              onEditField={() => {}}
+              onOptionsChange={() => {}}
+              onSelectionChange={() => {}}
               options={options}
               Original={Table}
               query={QUERY}

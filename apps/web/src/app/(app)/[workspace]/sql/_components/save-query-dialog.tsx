@@ -104,7 +104,9 @@ export const SaveQueryDialog = ({
         mine.reset();
         everyone.reset();
       }}
-      onSubmit={() => form.handleSubmit()}
+      onSubmit={async () => {
+        await form.handleSubmit();
+      }}
       title={opened ? `Save “${opened.name}”` : "Save the query"}
       description={descriptionOf(opened, mayShare)}
       submit={

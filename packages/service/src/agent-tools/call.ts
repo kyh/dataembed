@@ -26,7 +26,7 @@ const tooLarge = (tool: AgentTool, length: number) => {
   const ways = Object.keys(tool.input.shape).flatMap((field) => {
     const way = NARROWING_INPUTS.get(field);
 
-    return way && !required.has(field) ? [way] : [];
+    return way !== undefined && way !== "" && !required.has(field) ? [way] : [];
   });
 
   const ask =

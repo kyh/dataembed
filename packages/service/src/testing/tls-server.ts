@@ -41,8 +41,12 @@ export const startTlsServer = async (target: { host: string; port: number }) => 
 
   const track = (socket: Socket) => {
     sockets.add(socket);
-    socket.once("close", () => sockets.delete(socket));
-    socket.on("error", () => null);
+    socket.once("close", () => {
+      sockets.delete(socket);
+    });
+    socket.on("error", () => {
+      socket.destroy();
+    });
   };
 
   const accept = (client: Socket) => {
@@ -59,8 +63,12 @@ export const startTlsServer = async (target: { host: string; port: number }) => 
       const upstream = connect(target.port, target.host);
       track(secure);
       track(upstream);
-      secure.once("close", () => upstream.destroy());
-      upstream.once("close", () => secure.destroy());
+      secure.once("close", () => {
+        upstream.destroy();
+      });
+      upstream.once("close", () => {
+        secure.destroy();
+      });
       secure.pipe(upstream).pipe(secure);
     });
   };
@@ -71,7 +79,9 @@ export const startTlsServer = async (target: { host: string; port: number }) => 
 
   const servers = [
     primary,
-    ...(await Promise.all(others.map((host) => listening(createServer(accept), port, host)))),
+    ...(await Promise.all(
+      others.map(async (host) => await listening(createServer(accept), port, host)),
+    )),
   ];
 
   return {

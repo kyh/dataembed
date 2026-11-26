@@ -38,10 +38,10 @@ const sessionRow = async (auth: EveAuth) => {
   return row && row.deletedAt === null ? row : null;
 };
 
-const actingPrincipal = (auth: EveAuth) => {
+const actingPrincipal = async (auth: EveAuth) => {
   const { agentSessionId, workspaceId, userId } = eveCallerOf(auth);
 
-  return agentSessionPrincipal(agentSessionId, workspaceId, userId);
+  return await agentSessionPrincipal(agentSessionId, workspaceId, userId);
 };
 
 const sessionIntro = (
@@ -71,7 +71,8 @@ const sessionIntro = (
     }
 
     default: {
-      throw kind satisfies never;
+      const exhaustive: never = kind;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };
@@ -189,7 +190,7 @@ export const connectionHeaders = async (auth: EveAuth, serverId: string) => {
     throw new Error("This automation may not use this MCP server.");
   }
 
-  return serverHeaders(server);
+  return await serverHeaders(server);
 };
 
 /** The tools the session's person may call now: none once it can't act. */
@@ -224,7 +225,7 @@ export const runAgentTool = async (auth: EveAuth, tool: AgentTool, input: AgentT
     return { kind: "failed", text: RATE_LIMITS.agentSession.message } satisfies AgentCallOutcome;
   }
 
-  return callAgentTool(acting.principal, tool, input, APP_URL);
+  return await callAgentTool(acting.principal, tool, input, APP_URL);
 };
 
 /** What the model reads of a call: its text, as an error's unless the call ran. */
@@ -280,29 +281,28 @@ export const saveEveFact = async (
   ]);
 
   if (runtime !== null && row.kind === "thread" && outgrewContext(event)) {
-    runtime.background(
-      () => runtime.platform.compact(eveCallerOf(auth), eveSessionId),
-      `compact the eve session of thread ${row.id}`,
-    );
+    runtime.background(async () => {
+      await runtime.platform.compact(eveCallerOf(auth), eveSessionId);
+    }, `compact the eve session of thread ${row.id}`);
   }
 };
 
 const centsOf = (costUsd: number | undefined) => Math.round((costUsd ?? 0) * 100);
 
 /** Counts what the eve session has cost so far; true once the session spent its budget. */
-export const budgetSpent = (auth: EveAuth, sessionCostUsd: number | undefined) => {
+export const budgetSpent = async (auth: EveAuth, sessionCostUsd: number | undefined) => {
   const { agentSessionId, eveSessionNumber } = eveCallerOf(auth);
 
-  return saveEveSessionCost(agentSessionId, eveSessionNumber, centsOf(sessionCostUsd));
+  return await saveEveSessionCost(agentSessionId, eveSessionNumber, centsOf(sessionCostUsd));
 };
 
 /** Counts what one copy `fan_out` runs has cost so far; true once the session spent its budget. */
-export const copyBudgetSpent = (
+export const copyBudgetSpent = async (
   auth: EveAuth,
   copySessionId: string,
   copyCostUsd: number | undefined,
 ) => {
   const { agentSessionId, eveSessionNumber } = eveCallerOf(auth);
 
-  return saveCopyCost(agentSessionId, eveSessionNumber, copySessionId, centsOf(copyCostUsd));
+  return await saveCopyCost(agentSessionId, eveSessionNumber, copySessionId, centsOf(copyCostUsd));
 };

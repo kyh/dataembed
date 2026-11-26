@@ -16,9 +16,9 @@ import { createQueryClient } from "@/orpc/query-client";
 
 import { attemptOnLoad } from "./sign-in-attempt";
 
-let respond: () => Promise<Response> = () => Promise.reject(new Error("No answer set"));
+let respond: () => Promise<Response> = async () => await Promise.reject(new Error("No answer set"));
 
-mock.method(globalThis, "fetch", () => respond());
+mock.method(globalThis, "fetch", async () => await respond());
 
 const { AuthForm, RequestPasswordResetForm } = await import("./auth-form");
 
@@ -82,8 +82,12 @@ describe("AuthForm", () => {
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
-    t.after(() => settled(() => root.unmount()));
-    await settled(() =>
+    t.after(async () => {
+      await settled(() => {
+        root.unmount();
+      });
+    });
+    await settled(() => {
       root.render(
         <AuthForm
           type="register"
@@ -91,8 +95,8 @@ describe("AuthForm", () => {
           passwordResetEnabled
           nextPath="/workspaces"
         />,
-      ),
-    );
+      );
+    });
     const email = container.querySelector('input[name="email"]');
     const password = container.querySelector('input[name="password"]');
     assert.ok(email instanceof HTMLInputElement && password instanceof HTMLInputElement);
@@ -194,7 +198,9 @@ const mountResetRequest = async (t: TestContext) => {
     const before = answered();
     const email = page.container.querySelector('input[name="email"]');
     assert.ok(email instanceof HTMLInputElement);
-    await settled(() => typeInto(email, "ada@example.com"));
+    await settled(() => {
+      typeInto(email, "ada@example.com");
+    });
     await settled(() => buttonNamed("Request Password Reset", page.container)?.click());
     await settledUntil(() => answered() > before);
     await settled();
@@ -205,7 +211,7 @@ const mountResetRequest = async (t: TestContext) => {
 
 describe("RequestPasswordResetForm", () => {
   test("a request the server never answered says so, and the form stays to try again", async (t) => {
-    respond = () => Promise.reject(new TypeError("Failed to fetch"));
+    respond = async () => await Promise.reject(new TypeError("Failed to fetch"));
     const { container, request, toasts } = await mountResetRequest(t);
     await request();
     assert.deepEqual(toasts, ["Failed to fetch"]);
@@ -214,13 +220,13 @@ describe("RequestPasswordResetForm", () => {
 
   test("a refusal shows better-auth's reason, in our words when it sends no email", async (t) => {
     const { request, toasts } = await mountResetRequest(t);
-    respond = () =>
-      Promise.resolve(
+    respond = async () =>
+      await Promise.resolve(
         Response.json({ code: "TOO_MANY", message: "Too many requests." }, { status: 429 }),
       );
     await request();
-    respond = () =>
-      Promise.resolve(
+    respond = async () =>
+      await Promise.resolve(
         Response.json(
           { code: "RESET_PASSWORD_DISABLED", message: "Reset password isn't enabled" },
           { status: 400 },
@@ -233,7 +239,7 @@ describe("RequestPasswordResetForm", () => {
   });
 
   test("once the link is sent, the form gives way to saying so", async (t) => {
-    respond = () => Promise.resolve(Response.json({ status: true }));
+    respond = async () => await Promise.resolve(Response.json({ status: true }));
     const { container, request, toasts } = await mountResetRequest(t);
     await request();
     assert.match(container.textContent, /a password reset link is on its way/u);

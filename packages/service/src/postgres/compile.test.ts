@@ -773,7 +773,7 @@ describe("keyset paging", () => {
 
   test("rejects tampered, foreign or oversized cursors", () => {
     const cursor = cursorAfter(["10", "b"], ["5"]);
-    assert.ok(cursor);
+    assert.ok(cursor !== null && cursor !== "");
     const otherSorts = listQuery({ cursor, sorts: [{ column: "title", direction: "asc" }] });
     assert.throws(() => compileList(otherSorts), VALIDATION_ERROR);
     assert.throws(() => compileList(sorted(`${cursor}x`)), VALIDATION_ERROR);

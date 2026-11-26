@@ -12,7 +12,7 @@ import { sourceDatabaseUrl } from "./source-database";
 import { closeTestPools } from "./workspace.fixture";
 
 describe("the connected-source fixture", { skip: dbSuiteSkip }, () => {
-  const customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
+  const customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => {} });
 
   after(async () => {
     await customer.end({ timeout: 1 });

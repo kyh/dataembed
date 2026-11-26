@@ -52,7 +52,7 @@ export const connectAgent = async (
   const transport = new StreamableHTTPClientTransport(mcpUrl(origin), {
     authProvider:
       "bearer" in credential
-        ? { token: () => Promise.resolve(credential.bearer) }
+        ? { token: async () => await Promise.resolve(credential.bearer) }
         : credential.provider,
     fetch: e2eFetch,
   });
@@ -106,7 +106,9 @@ export const connectAgent = async (
         text,
       };
     },
-    close: () => client.close(),
+    close: async () => {
+      await client.close();
+    },
     label,
     toolNames,
   } satisfies Agent;

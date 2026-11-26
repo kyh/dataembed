@@ -1,9 +1,10 @@
 import type { ReadFailure } from "@repo/contract/failure";
+import { noop } from "@tanstack/react-query";
 
 import type { ReadFallbackProps } from "./app";
 import type { ReadState } from "./read-state";
 
-const retry = () => null;
+const retry = noop;
 
 export const gone: ReadFailure = {
   failure: { kind: "missing", message: "Gone" },

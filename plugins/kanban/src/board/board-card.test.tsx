@@ -20,12 +20,12 @@ const renderCard = ({ keyed, movable }: { keyed: boolean; movable: boolean }) =>
       <BoardCard
         card={{ id: "r1", values: {} }}
         columns={[LEAD, WON]}
-        context={{ labelOf: () => "", object, objects: new Map(), remember: () => null }}
+        context={{ labelOf: () => "", object, objects: new Map(), remember: () => {} }}
         current={LEAD}
         fields={[]}
         movable={movable}
         moveFocus={createBoardMoveFocus()}
-        onMove={() => null}
+        onMove={() => {}}
         title="Walkthrough deal"
       />
     </PluginHostContext>,

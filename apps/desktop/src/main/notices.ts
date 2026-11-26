@@ -1,5 +1,6 @@
 import { NOTICE_LIMITS } from "@repo/contract/bridge/desktop-shell";
 import type { DesktopNotifyOutcome } from "@repo/contract/bridge/desktop-shell-schema";
+import { codePointsOf } from "@repo/contract/code-points";
 
 const BURST = 5;
 const BURST_MS = 60_000;
@@ -12,7 +13,7 @@ const refused = (message: string) =>
 const plain = (text: string, max: number) =>
   text.trim() !== "" &&
   text.length <= max * 2 &&
-  [...text].length <= max &&
+  codePointsOf(text).length <= max &&
   !/[\p{Cc}--\n]/v.test(text);
 
 /** Null when a notice's text is plain and in the shell's limits, else why not. */

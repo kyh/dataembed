@@ -73,7 +73,7 @@ const optionsOf = (viewType: ClientViewType | null, stored: JsonObject | undefin
   const parsed = viewType.declaration.options.safeParse(stored ?? {});
   const json = parsed.success ? jsonObjectSchema.safeParse(parsed.data) : null;
 
-  return json?.success ? json.data : null;
+  return json?.success === true ? json.data : null;
 };
 
 const PluginOffNotice = ({ viewType }: { viewType: ClientViewType }) => {
@@ -212,7 +212,10 @@ export const ViewHost = ({
     [config.filter, config.sorts, searchText],
   );
 
-  const onEditField = useCallback((field: Field) => setEditing(field), []);
+  const onEditField = useCallback((field: Field) => {
+    setEditing(field);
+  }, []);
+
   const [addingField, setAddingField] = useState(false);
   const [importing, setImporting] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -220,14 +223,23 @@ export const ViewHost = ({
   const mayAddField = useMayCall(["schema", "change"]) && object.takesColumns;
 
   const onAddField = useMemo(
-    () => (mayAddField ? () => setAddingField(true) : null),
+    () =>
+      mayAddField
+        ? () => {
+            setAddingField(true);
+          }
+        : null,
     [mayAddField],
   );
 
-  const clearSearch = useCallback(() => setSearchText(""), []);
+  const clearSearch = useCallback(() => {
+    setSearchText("");
+  }, []);
 
   const onOptionsChange = useCallback(
-    (options: JsonObject) => setOptions(view.type, options),
+    (options: JsonObject) => {
+      setOptions(view.type, options);
+    },
     [setOptions, view.type],
   );
 
@@ -272,13 +284,14 @@ export const ViewHost = ({
   );
 
   const runColumnAction = useCallback(
-    (action: PluginActionSummary, field: Field) =>
-      runAction(action, { field: field.id, object: object.id }),
+    (action: PluginActionSummary, field: Field) => {
+      runAction(action, { field: field.id, object: object.id });
+    },
     [object.id, runAction],
   );
 
   const onFilterAdd = useCallback(
-    (condition: FilterCondition) =>
+    (condition: FilterCondition) => {
       update((previous) =>
         previous.filter.conditions.length >= MAX_FILTER_CONDITIONS
           ? previous
@@ -289,7 +302,8 @@ export const ViewHost = ({
                 conditions: [...previous.filter.conditions, condition],
               },
             },
-      ),
+      );
+    },
     [update],
   );
 
@@ -326,9 +340,20 @@ export const ViewHost = ({
       header: {
         object,
         objectActions: actions.filter((action) => action.target === "object"),
-        onImport: object.writeAccess.create.allowed ? () => setImporting(true) : null,
-        onRunAction: (action) => runAction(action, { object: object.id }),
-        onSeed: maySeed && object.keyColumns !== null ? () => setSeeding(true) : null,
+        onImport: object.writeAccess.create.allowed
+          ? () => {
+              setImporting(true);
+            }
+          : null,
+        onRunAction: (action) => {
+          runAction(action, { object: object.id });
+        },
+        onSeed:
+          maySeed && object.keyColumns !== null
+            ? () => {
+                setSeeding(true);
+              }
+            : null,
       },
       props,
       runAction,
@@ -338,12 +363,16 @@ export const ViewHost = ({
         filter: config.filter,
         filterFields,
         onDiscardChanges: discard,
-        onFilterChange: (filter) => update((previous) => ({ ...previous, filter })),
+        onFilterChange: (filter) => {
+          update((previous) => ({ ...previous, filter }));
+        },
         onRetrySave: () => {
           void flush();
         },
         onSearch: setSearchText,
-        onSortsChange: (sorts) => update((previous) => ({ ...previous, sorts })),
+        onSortsChange: (sorts) => {
+          update((previous) => ({ ...previous, sorts }));
+        },
         saveStatus,
         search: searchText,
         searchPlaceholder: `Search ${object.labelPlural.toLowerCase()}`,
@@ -393,7 +422,9 @@ export const ViewHost = ({
       </div>
       <FieldEditorSheet
         field={editing}
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          setEditing(null);
+        }}
         fields={detail.fields}
         object={object}
       />

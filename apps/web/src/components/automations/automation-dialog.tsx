@@ -30,7 +30,7 @@ import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useAppForm } from "@repo/ui/lib/form";
-import { useStore } from "@tanstack/react-form";
+import { useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { TriangleAlertIcon } from "lucide-react";
 import type { z } from "zod";
@@ -170,13 +170,17 @@ const CheckList = <Value extends string>({
               disabled ||
               (max !== undefined && value.length >= max && !value.includes(option.value))
             }
-            onCheckedChange={(checked) => onChange(toggled(value, option.value, checked))}
+            onCheckedChange={(checked) => {
+              onChange(toggled(value, option.value, checked));
+            }}
           />
           {option.label}
         </label>
       ))}
     </div>
-    {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
+    {note !== undefined && note !== "" ? (
+      <p className="text-xs text-muted-foreground">{note}</p>
+    ) : null}
   </fieldset>
 );
 
@@ -385,7 +389,7 @@ export const AutomationDialog = ({
     },
   });
 
-  const draft = useStore(form.store, (state) => state.values);
+  const draft = useSelector(form.store, (state) => state.values);
   const busy = save.isPending;
 
   const updatedObject =
@@ -413,7 +417,9 @@ export const AutomationDialog = ({
         form.reset();
         save.reset();
       }}
-      onSubmit={() => form.handleSubmit()}
+      onSubmit={async () => {
+        await form.handleSubmit();
+      }}
       title={titleOf(editing)}
       description={copy.description}
       submit={
@@ -457,7 +463,11 @@ export const AutomationDialog = ({
             <>
               <form.AppField
                 name="object"
-                listeners={{ onChange: () => form.setFieldValue("fields", []) }}
+                listeners={{
+                  onChange: () => {
+                    form.setFieldValue("fields", []);
+                  },
+                }}
               >
                 {(field) => (
                   <field.SelectField

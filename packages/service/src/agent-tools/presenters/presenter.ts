@@ -1,5 +1,6 @@
 import type { WorkspaceInput } from "@repo/contract/base";
 import type { JsonValue } from "@repo/contract/value/value-schema";
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
 import type { ORPCContext } from "../../orpc-context";
@@ -67,11 +68,19 @@ export const presenter = <TInputs extends z.ZodObject["shape"]>(
     JSON.stringify(await present(parsed, presenterCall)),
   );
 
-/** What `JSON.parse` returns is JSON already, so it isn't checked again. */
-export const toJson = <TValue>(value: TValue) => {
-  const json: JsonValue = JSON.parse(JSON.stringify(value) ?? "null");
+/** What JSON carries; an `undefined` member drops out on the way, as it does on the wire. */
+type Presentable =
+  | boolean
+  | null
+  | number
+  | string
+  | readonly (Presentable | undefined)[]
+  | { readonly [key: string]: Presentable | undefined };
 
-  return json;
+export const toJson = (value: Presentable) => {
+  const text = JSON.stringify(value);
+
+  return jsonValueSchema.parse(JSON.parse(text));
 };
 
 /** The index is used only once the call answered, so a refused call reports its own error. */

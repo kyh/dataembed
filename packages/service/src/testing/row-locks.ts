@@ -25,7 +25,7 @@ export const holdObject = async (tx: DbExecutor, objectId: string) => {
     .where(eq(objects.id, objectId))
     .for("no key update");
 
-  return backendOf(tx);
+  return await backendOf(tx);
 };
 
 const waitersOn = async (pid: number) =>
@@ -52,11 +52,12 @@ export const noWaiterOn = async <T>(pid: number, work: Promise<T>) => {
   const settled = Promise.allSettled([work]).then(() => "settled" as const);
 
   const watch = async () => {
-    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
-    while ((await Promise.race([settled, sleep(20, "running" as const)])) === "running") {
-      // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
-      assert.deepEqual(await waitersOn(pid), [], "nothing waits for the row");
+    if ((await Promise.race([settled, sleep(20, "running" as const)])) === "settled") {
+      return;
     }
+
+    assert.deepEqual(await waitersOn(pid), [], "nothing waits for the row");
+    await watch();
   };
 
   const [value] = await Promise.all([work, watch()]);

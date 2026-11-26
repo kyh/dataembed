@@ -20,10 +20,10 @@ import { syncDataSourceRef } from "./data-sources";
 
 const HOLD_S = 1.5;
 
-const heldWrite = (table: PgTable) => {
+const heldWrite = async (table: PgTable) => {
   const name = getTableName(table);
 
-  return until(async () => {
+  await until(async () => {
     const sleeping = await db.$client.unsafe(
       "SELECT 1 FROM pg_stat_activity WHERE wait_event = 'PgSleep' AND query ILIKE $1",
       [`update "${name}"%`],

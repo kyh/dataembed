@@ -68,7 +68,9 @@ export const LeaveWorkspace = ({
         size="sm"
         disabled={!leave.allowed || leaving}
         loading={leaving}
-        onClick={confirmLeave}
+        onClick={() => {
+          confirmLeave();
+        }}
       >
         <LogOutIcon />
         Leave workspace

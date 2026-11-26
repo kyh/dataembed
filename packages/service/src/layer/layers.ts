@@ -9,6 +9,7 @@ import type {
 } from "@repo/contract/layer/layer-schema";
 import { layerEntriesSchema } from "@repo/contract/layer/layer-schema";
 import { layerDelta, undoPatch, withEveryone } from "@repo/contract/layer/layers";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { and, eq, inArray, isNull, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import type { DbExecutor } from "@repo/db/drizzle-client";
@@ -303,7 +304,7 @@ export const writeLayersIn = async (
   const deltas: LayersWritten["deltas"] = {};
   const entries: NewActivity<ConfigActivityBody>[] = [];
 
-  for (const audience of writes) {
+  await runInOrder(writes, async (audience) => {
     const parsed = layerEntriesSchema.safeParse(after[audience]);
 
     if (!parsed.success) {
@@ -320,7 +321,6 @@ export const writeLayersIn = async (
         recordId: null,
         revertsActivityId,
       });
-      // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
       await storeLayer(
         tx,
         workspaceId,
@@ -329,17 +329,17 @@ export const writeLayersIn = async (
         after[audience],
       );
     }
-  }
+  });
 
   return { activityIds: await insertActivity(tx, workspace, entries), after, deltas };
 };
 
-export const writeLayers = (
+export const writeLayers = async (
   workspace: WorkspaceContext,
   target: LayerTarget,
   writes: readonly Audience[],
   edit: (layers: Layers) => Layers,
-) => db.transaction((tx) => writeLayersIn(tx, workspace, target, writes, edit));
+) => await db.transaction(async (tx) => await writeLayersIn(tx, workspace, target, writes, edit));
 
 export type LayerChangeEntry = Extract<ConfigActivityBody, { kind: "layer_updated" }>;
 

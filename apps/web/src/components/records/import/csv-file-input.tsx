@@ -26,6 +26,16 @@ export const CsvFileInput = ({
 }) => {
   const [error, setError] = useState<string | null>(null);
 
+  const pick = async (file: File) => {
+    try {
+      const table = await readCsvFile(file);
+      setError(null);
+      onPicked({ name: file.name, table });
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : "The file couldn't be read.");
+    }
+  };
+
   return (
     <div className="grid justify-items-start gap-2">
       <label
@@ -39,25 +49,17 @@ export const CsvFileInput = ({
           accept=".csv,text/csv"
           className="sr-only"
           disabled={disabled}
-          onChange={async (event) => {
+          onChange={(event) => {
             const [file] = event.currentTarget.files ?? [];
             event.currentTarget.value = "";
 
-            if (!file) {
-              return;
-            }
-
-            try {
-              const table = await readCsvFile(file);
-              setError(null);
-              onPicked({ name: file.name, table });
-            } catch (error_) {
-              setError(error_ instanceof Error ? error_.message : "The file couldn't be read.");
+            if (file) {
+              void pick(file);
             }
           }}
         />
       </label>
-      {error ? <FieldError>{error}</FieldError> : null}
+      {error !== null && error !== "" ? <FieldError>{error}</FieldError> : null}
     </div>
   );
 };

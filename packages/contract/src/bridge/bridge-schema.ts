@@ -122,13 +122,13 @@ export type BridgeStanding = z.infer<typeof bridgeStandingSchema>;
 /** Codes are 8 of these, shown as two groups of 4: no I, L, O or U to misread. */
 export const PAIRING_CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
+const PAIRING_CODE = new RegExp(`^[${PAIRING_CODE_ALPHABET}]{8}$`, "u");
+
 /** As typed, with or without its dash and in any case; null when it can't be a code. */
 export const normalizePairingCode = (typed: string) => {
   const code = typed.trim().toUpperCase().replaceAll("-", "");
 
-  return code.length === 8 && [...code].every((char) => PAIRING_CODE_ALPHABET.includes(char))
-    ? code
-    : null;
+  return PAIRING_CODE.test(code) ? code : null;
 };
 
 export const formatPairingCode = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;

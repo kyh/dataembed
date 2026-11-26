@@ -12,7 +12,7 @@ export const generateMetadata = async ({
 }: PageProps<"/[workspace]/objects/[slug]/[recordId]">) => {
   const { recordId, slug, workspace } = await params;
 
-  return titleFromRead(
+  return await titleFromRead(
     async () => {
       const detail = await fetchQuery(
         orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),

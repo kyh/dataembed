@@ -133,7 +133,7 @@ export const SitePage = ({ path }: { path: SitePagePath }) => {
               {legal ? <LegalSwitcher path={page.url} /> : null}
               {dateline ? (
                 <Text variant="textSM" className="text-muted-foreground">
-                  {dateline.label ? (
+                  {dateline.label !== undefined && dateline.label !== "" ? (
                     <>
                       <strong className="text-foreground font-medium">{dateline.label}</strong>{" "}
                     </>

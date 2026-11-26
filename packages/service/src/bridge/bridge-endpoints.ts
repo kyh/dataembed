@@ -15,6 +15,7 @@ import {
 import type { BridgeClaim, BridgeStanding } from "@repo/contract/bridge/bridge-schema";
 import { BRIDGE_POLL_HOLD_MS, PAIRING_SECRET_PATTERN } from "@repo/contract/bridge/bridge-schema";
 import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
+import { pollWhile } from "@repo/contract/poll-while";
 import { and, eq, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { bridgeFrames, bridges, dataSources } from "@repo/db/drizzle-schema";
@@ -87,7 +88,11 @@ const admit = async (request: Request) => {
     return outdated();
   }
 
-  return (await limited(() => takeBridgeRateLimit(authenticated.row.id))) ?? authenticated;
+  return (
+    (await limited(async () => {
+      await takeBridgeRateLimit(authenticated.row.id);
+    })) ?? authenticated
+  );
 };
 
 const claimBody = z.object({ code: z.string().max(64) });
@@ -106,7 +111,9 @@ export const serveClaim = async (request: Request) => {
     ? RATE_LIMITS.bridgeClaimWait
     : RATE_LIMITS.bridgeClaim;
 
-  const tooMany = await limited(() => takeClientRateLimit(limit, address));
+  const tooMany = await limited(async () => {
+    await takeClientRateLimit(limit, address);
+  });
 
   if (tooMany !== null) {
     return tooMany;
@@ -183,14 +190,15 @@ export const servePoll = async (request: Request) => {
     },
     start: async (controller) => {
       try {
-        while (!cancelled.signal.aborted && !request.signal.aborted && Date.now() < deadline) {
-          // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
-          const frames = await takeFrames(relay, "to_bridge");
+        const batches = pollWhile(
+          () => !cancelled.signal.aborted && !request.signal.aborted && Date.now() < deadline,
+          async () => await takeFrames(relay, "to_bridge"),
+        );
 
+        for await (const frames of batches) {
           if (frames.length > 0) {
             controller.enqueue(encodeFrames(frames));
           } else {
-            // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
             await wakeup.next(deadline - Date.now());
           }
         }
@@ -217,7 +225,9 @@ const readCapped = async (request: Request) => {
   const chunks: Uint8Array[] = [];
   let size = 0;
 
-  for await (const chunk of request.body) {
+  const body: AsyncIterable<Uint8Array> = request.body;
+
+  for await (const chunk of body) {
     size += chunk.length;
 
     if (size > MAX_BODY_BYTES) {
@@ -371,7 +381,8 @@ export const serveCopy = async (request: Request) => {
     }
 
     default: {
-      throw answer satisfies never;
+      const exhaustive: never = answer;
+      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
     }
   }
 };

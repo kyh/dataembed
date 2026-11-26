@@ -21,8 +21,8 @@ const forOperators = os.waitlist.use(requireSession).use(({ context, next }) => 
 });
 
 export const waitlistRouter = {
-  approve: forOperators.approve.handler(({ context, input }) =>
-    approveForOperator(context.session.user.id, input.email),
+  approve: forOperators.approve.handler(
+    async ({ context, input }) => await approveForOperator(context.session.user.id, input.email),
   ),
   join: forAnyone.join.handler(async ({ context, input }) => {
     await takeClientRateLimit(
@@ -33,5 +33,5 @@ export const waitlistRouter = {
 
     return { joined: true };
   }),
-  list: forOperators.list.handler(() => listWaitlist()),
+  list: forOperators.list.handler(async () => await listWaitlist()),
 };

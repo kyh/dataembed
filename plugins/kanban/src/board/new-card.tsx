@@ -114,7 +114,9 @@ export const NewCard = ({
       value={label}
       maxLength={500}
       disabled={pending}
-      onChange={(event) => setLabel(event.target.value)}
+      onChange={(event) => {
+        setLabel(event.target.value);
+      }}
       onBlur={() => {
         if (label.trim() === "") {
           onClose();

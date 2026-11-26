@@ -21,27 +21,30 @@ interface Ask {
 const ticks: (left?: number) => Promise<void> = async (left = 6) => {
   await settled();
 
-  return left > 0 ? ticks(left - 1) : undefined;
+  if (left > 0) {
+    await ticks(left - 1);
+  }
 };
 
 const createList = () => {
   const asks: Ask[] = [];
 
-  const queryFn = ({ pageParam }: { pageParam: Cursor }) => {
+  const queryFn = async ({ pageParam }: { pageParam: Cursor }) => {
     const answer = Promise.withResolvers<RecordPage>();
     asks.push({
       cursor: pageParam,
       fail: answer.reject,
-      page: (next) =>
+      page: (next) => {
         answer.resolve({
           nextCursor: next ?? null,
           referenceLabels: {},
           records: [{ id: pageParam ?? "first", values: {} }],
           total: pageParam === undefined ? { count: 3, kind: "exact" } : null,
-        }),
+        });
+      },
     });
 
-    return answer.promise;
+    return await answer.promise;
   };
 
   const optionsFor = (search: string) => ({
@@ -80,7 +83,9 @@ const createList = () => {
     return ask;
   };
 
-  const search = (text: string) => observer.setOptions(optionsFor(text));
+  const search = (text: string) => {
+    observer.setOptions(optionsFor(text));
+  };
 
   const invalidate = () => {
     void client.invalidateQueries({ queryKey: ["records"] });
@@ -121,7 +126,9 @@ describe("a paged list as the grid's status", () => {
     const list = createList();
     assert.equal(list.status().kind, "loading");
 
-    await list.answer((ask) => ask.page("2"));
+    await list.answer((ask) => {
+      ask.page("2");
+    });
     const first = list.status();
     assert.equal(kindsOf(first), "ready, more available");
     assert.deepEqual(first.kind === "ready" ? first.total : null, { count: 3, kind: "exact" });
@@ -130,7 +137,10 @@ describe("a paged list as the grid's status", () => {
     await ticks();
     assert.equal(kindsOf(list.status()), "ready, more loading");
 
-    const second = await list.answer((ask) => ask.page());
+    const second = await list.answer((ask) => {
+      ask.page();
+    });
+
     assert.equal(second.cursor, "2");
     assert.equal(kindsOf(list.status()), "ready, more none");
     list.unsubscribe();
@@ -138,7 +148,9 @@ describe("a paged list as the grid's status", () => {
 
   test("a first page that fails offers a retry that loads again", async () => {
     const list = createList();
-    await list.answer((ask) => ask.fail(new ORPCError("SERVICE_UNAVAILABLE")));
+    await list.answer((ask) => {
+      ask.fail(new ORPCError("SERVICE_UNAVAILABLE"));
+    });
     const failed = list.status();
     assert.equal(failed.kind, "failed");
     assert.equal(failed.kind === "failed" ? failed.read.kind : null, "failed");
@@ -146,16 +158,18 @@ describe("a paged list as the grid's status", () => {
     actOn(failed);
     await ticks();
     assert.equal(list.status().kind, "loading");
-    await list.answer((ask) => ask.page());
+    await list.answer((ask) => {
+      ask.page();
+    });
     assert.equal(kindsOf(list.status()), "ready, more none");
     list.unsubscribe();
   });
 
   test("a first page that can't load offers no retry", async () => {
     const list = createList();
-    await list.answer((ask) =>
-      ask.fail(new ORPCError("NOT_FOUND", { message: "This object is gone" })),
-    );
+    await list.answer((ask) => {
+      ask.fail(new ORPCError("NOT_FOUND", { message: "This object is gone" }));
+    });
     assert.deepEqual(list.status(), {
       kind: "failed",
       read: { failure: { kind: "missing", message: "This object is gone" }, kind: "unavailable" },
@@ -165,9 +179,13 @@ describe("a paged list as the grid's status", () => {
 
   test("a next page that fails is retried only by its Try again", async () => {
     const list = createList();
-    await list.answer((ask) => ask.page("2"));
+    await list.answer((ask) => {
+      ask.page("2");
+    });
     actOn(list.status());
-    await list.answer((ask) => ask.fail(new ORPCError("SERVICE_UNAVAILABLE")));
+    await list.answer((ask) => {
+      ask.fail(new ORPCError("SERVICE_UNAVAILABLE"));
+    });
     const failed = list.status();
     assert.equal(kindsOf(failed), "ready, more failed");
     assert.equal(list.asks.length, 0);
@@ -175,7 +193,11 @@ describe("a paged list as the grid's status", () => {
     actOn(failed);
     await ticks();
     assert.equal(kindsOf(list.status()), "ready, more loading", "not failed while it retries");
-    const retried = await list.answer((ask) => ask.page());
+
+    const retried = await list.answer((ask) => {
+      ask.page();
+    });
+
     assert.equal(retried.cursor, "2");
     assert.equal(kindsOf(list.status()), "ready, more none");
     list.unsubscribe();
@@ -183,26 +205,37 @@ describe("a paged list as the grid's status", () => {
 
   test("a next page whose cursor went stale is retried by reading the list again", async () => {
     const list = createList();
-    await list.answer((ask) => ask.page("2"));
+    await list.answer((ask) => {
+      ask.page("2");
+    });
     actOn(list.status());
-    await list.answer((ask) =>
-      ask.fail(new ORPCError("CONFLICT", { message: "The list changed" })),
-    );
+    await list.answer((ask) => {
+      ask.fail(new ORPCError("CONFLICT", { message: "The list changed" }));
+    });
 
     actOn(list.status());
-    const reread = await list.answer((ask) => ask.page());
+
+    const reread = await list.answer((ask) => {
+      ask.page();
+    });
+
     assert.equal(reread.cursor, undefined);
     list.unsubscribe();
   });
 
   test("a refresh of the loaded pages isn't cancelled by asking for the next one", async () => {
     const list = createList();
-    await list.answer((ask) => ask.page("2"));
+    await list.answer((ask) => {
+      ask.page("2");
+    });
     list.invalidate();
     await ticks();
     assert.equal(kindsOf(list.status()), "ready, more loading");
 
-    const refreshed = await list.answer((ask) => ask.page("2"));
+    const refreshed = await list.answer((ask) => {
+      ask.page("2");
+    });
+
     assert.equal(refreshed.cursor, undefined);
     assert.equal(kindsOf(list.status()), "ready, more available");
     list.unsubscribe();
@@ -210,20 +243,28 @@ describe("a paged list as the grid's status", () => {
 
   test("a refresh that fails keeps the rows, and the next page", async () => {
     const list = createList();
-    await list.answer((ask) => ask.page("2"));
+    await list.answer((ask) => {
+      ask.page("2");
+    });
     list.invalidate();
-    await list.answer((ask) => ask.fail(new ORPCError("SERVICE_UNAVAILABLE")));
+    await list.answer((ask) => {
+      ask.fail(new ORPCError("SERVICE_UNAVAILABLE"));
+    });
     assert.equal(kindsOf(list.status()), "ready, more available");
     list.unsubscribe();
   });
 
   test("a changed query shows the previous rows as replaced until it answers", async () => {
     const list = createList();
-    await list.answer((ask) => ask.page("2"));
+    await list.answer((ask) => {
+      ask.page("2");
+    });
     list.search("acme");
     assert.deepEqual(list.status(), { kind: "replacing", total: { count: 3, kind: "exact" } });
 
-    await list.answer((ask) => ask.page());
+    await list.answer((ask) => {
+      ask.page();
+    });
     assert.equal(kindsOf(list.status()), "ready, more none");
     list.unsubscribe();
   });
