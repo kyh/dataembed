@@ -15,14 +15,12 @@ import {
   members,
   oauthAccessTokens,
   rateLimits,
-  verifications,
 } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { agentToolsFor } from "../agent-tools/registry";
 import { createApiKey } from "../api-key/api-keys";
 import { hashApprovalInput } from "../approval/approval-requests";
-import { getAuth } from "../auth/auth";
 import { DISABLED_OAUTH_PATHS } from "../auth/oauth-provider-plugin";
 import { agentInstructions } from "../mcp/instructions";
 import { handleMcpRequest } from "../mcp/server";
@@ -944,47 +942,6 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       await db.query.oauthAccessTokens.findMany({ where: { workspaceId: owner.workspaceId } }),
       [],
     );
-  });
-
-  test("a password reset revokes the person's sessions, grants and the keys made through them; other keys stay", async () => {
-    const owner = await person("Sam");
-
-    const tokens = await connectApp(owner, {
-      scope: ADMIN,
-      workspaceId: owner.workspaceId,
-    });
-
-    const app = await asApp(tokens.access_token);
-
-    const issued = createdKey.parse(
-      await answerOnceApproved(
-        app,
-        asPerson(owner),
-        owner.slug,
-        app.apiKeys.create({ name: "Through the app", scope: "read", workspace: owner.slug }),
-      ),
-    );
-
-    const own = await createApiKey(
-      sessionWorkspace({ id: owner.id, name: "Sam" }, owner.workspaceId, "owner"),
-      { name: "Sam's script", scope: "read" },
-    );
-
-    await getAuth().api.requestPasswordReset({ body: { email: owner.email, redirectTo: "/" } });
-
-    const [reset] = await db
-      .select({ identifier: verifications.identifier })
-      .from(verifications)
-      .where(eq(verifications.value, owner.id));
-
-    const token = reset?.identifier.replace(/^reset-password:/u, "");
-    assert.ok(token !== undefined && token !== "");
-    await getAuth().api.resetPassword({ body: { newPassword: "a-new-password-123", token } });
-    assert.equal(await works(tokens.access_token), false);
-    assert.deepEqual(await grantsOf(owner.id), []);
-    assert.equal(await isRevoked(issued.apiKey.id), true);
-    assert.equal(await isRevoked(own.apiKey.id), false);
-    assert.deepEqual(await db.query.sessions.findMany({ where: { userId: owner.id } }), []);
   });
 
   test("the provider's own consent, client and logout endpoints answer 404", async () => {

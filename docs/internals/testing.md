@@ -44,7 +44,8 @@ reads records over MCP. It needs no browser. Against a running server:
 RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web smoke
 ```
 
-On `next dev` with `AGENT_MOCK_MODEL=true`, AI runs on eve's mock model: it echoes each message,
+It reads the server's `POSTGRES_URL` and signs each person in by a code it mints in that database,
+so no inbox is read. On `next dev` with `AGENT_MOCK_MODEL=true`, AI runs on eve's mock model: it echoes each message,
 runs `$ <command>` in the sandbox and `fan out <n>` across n copies, and a job finishes on its
 first answer.
 

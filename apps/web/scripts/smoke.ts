@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { connectAgent } from "./smoke/agent";
 import { runFetch } from "./smoke/client-address";
-import { api, browserFetch, firstWorkspace, giveSample, signUp } from "./smoke/people";
+import { api, browserFetch, firstWorkspace, giveSample, signIn } from "./smoke/people";
 
 const keyTokenOf = z.object({ token: z.string().startsWith("de_") });
 
@@ -29,7 +29,7 @@ await step("the app and the agent answer", async () => {
   await answers("/eve/v1/health");
 });
 
-const owner = await signUp(origin, `smoke-${started.toString(36)}@dataembed.local`, "Sam Smoke");
+const owner = await signIn(origin, `smoke-${started.toString(36)}@dataembed.local`, "Sam Smoke");
 const { slug } = await firstWorkspace(owner);
 
 await step("a new person connects the sample and reads its records", async () => {

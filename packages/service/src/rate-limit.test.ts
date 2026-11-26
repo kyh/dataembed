@@ -88,7 +88,7 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
     await takeRateLimit(longest, person, Date.now() - longest.windowMs + 60_000);
     const pruned = `stale|${randomUUID()}`;
     const ip = `198.18.${randomInt(256)}.${randomInt(1, 255)}`;
-    const signIn = `${ip}|/sign-in/email`;
+    const signIn = `${ip}|/sign-in/email-otp`;
     await db.insert(rateLimits).values([
       { count: 1, id: randomUUID(), key: pruned, lastRequest: 0 },
       { count: 1, id: randomUUID(), key: signIn, lastRequest: Date.now() - 61_000 },
@@ -96,8 +96,8 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
 
     try {
       await getAuth().handler(
-        new Request(`${APP_URL}/api/auth/sign-in/email`, {
-          body: JSON.stringify({ email: `${randomUUID()}@example.com`, password: "wrong" }),
+        new Request(`${APP_URL}/api/auth/sign-in/email-otp`, {
+          body: JSON.stringify({ email: `${randomUUID()}@example.com`, otp: "000000" }),
           headers: { "content-type": "application/json", origin: APP_URL, "x-forwarded-for": ip },
           method: "POST",
         }),

@@ -59,6 +59,19 @@
   /* The pixel-grid loader's per-cell pulse (components/ai/loading-state). Its label's and the
      trace's `shimmer` comes from shadcn/tailwind.css. */
   --animate-ai-pixel: ai-pixel 650ms ease-in-out infinite;
+  /* The caret in an empty cell of components/otp-input. */
+  --animate-otp-caret: otp-caret-blink 1.1s linear infinite;
+
+  @keyframes otp-caret-blink {
+    0%,
+    50% {
+      opacity: 1;
+    }
+    50.01%,
+    100% {
+      opacity: 0;
+    }
+  }
 
   @keyframes ai-pixel {
     0%,

@@ -7,6 +7,7 @@ import { db } from "@repo/db/drizzle-client";
 import { members, users, workspaces } from "@repo/db/drizzle-schema-auth";
 
 import { getAuth } from "../auth/auth";
+import { mintSignInCode } from "../auth/sign-in-code";
 import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";
 import { dropSalesSample } from "./workspace.fixture";
@@ -27,11 +28,15 @@ export const cookieOf = (response: Response) =>
       .join("; "),
   });
 
-export const signUp = async (name: string, email = `${randomUUID()}@example.com`) => {
-  const response = await getAuth().api.signUpEmail({
+/** Signs `email` in through the email-code endpoint, creating the account, named `name`, when it has none. */
+export const signInWithCode = async (email: string, name?: string) =>
+  await getAuth().api.signInEmailOTP({
     asResponse: true,
-    body: { email, name, password: "password123" },
+    body: { email, name, otp: await mintSignInCode(email) },
   });
+
+export const signUp = async (name: string, email = `${randomUUID()}@example.com`) => {
+  const response = await signInWithCode(email, name);
 
   if (response.status !== 200) {
     throw new Error(`Signing up ${email} failed with ${response.status}.`);
@@ -64,10 +69,7 @@ export const signUp = async (name: string, email = `${randomUUID()}@example.com`
 };
 
 export const signIn = async (person: { email: string }) => {
-  const response = await getAuth().api.signInEmail({
-    asResponse: true,
-    body: { email: person.email, password: "password123" },
-  });
+  const response = await signInWithCode(person.email);
 
   if (response.status !== 200) {
     throw new Error(`Signing ${person.email} in failed with ${response.status}.`);

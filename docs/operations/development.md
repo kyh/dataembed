@@ -51,23 +51,26 @@ without one. Four things a cloud sandbox gets wrong, and their fixes:
 Headless auth: trade the seeded login for a session cookie for Playwright, agent-browser or curl.
 
 ```sh
-curl -s -i -X POST localhost:3000/api/auth/sign-in/email \
+curl -s -i -X POST localhost:3000/api/auth/sign-in/email-otp \
   -H 'content-type: application/json' -H 'origin: http://localhost:3000' \
-  -d '{"email":"dev@dataembed.local","password":"password123"}' | grep -i set-cookie
+  -d "{\"email\":\"dev@dataembed.local\",\"otp\":\"$(pnpm sign-in-code)\"}" | grep -i set-cookie
 ```
 
 ## Seeded login
 
 ```
-dev@dataembed.local / password123
+dev@dataembed.local
 ```
 
-The sign-in page is `/auth/login` and sign-up `/auth/register`; there is no `/sign-in` or `/login`.
+There are no passwords: sign-in is a 6-digit code emailed to the address (`emailOTP`), which makes
+the account when it has none. `pnpm sign-in-code [email]` mints one straight into the database
+without an inbox (development also logs the emailed one). The sign-in page is `/auth/login` and
+sign-up `/auth/register`; there is no `/sign-in` or `/login`.
 
 `pnpm db:seed` (`packages/service/src/seed.ts`) lets the address in from the waitlist and signs it
-up, so the sign-up hook makes its workspace as it makes anyone's, then gives that workspace the
+in by code, so the sign-up hook makes its workspace as it makes anyone's, then gives that workspace the
 sample (companies, people and deals). Locally, sign-up is open while `OPERATOR_EMAILS` is unset.
-With it set, sign up as an operator, verify the address (development logs the link) and approve
+With it set, sign in as an operator (the code verifies the address) and approve
 people on `/operator`, or invite them from Settings → Members.
 
 A workspace's pages sit below its slug (`/<slug>/objects/companies`); `/workspaces` opens the
@@ -129,7 +132,8 @@ pnpm desktop:release  # build, sign, notarize a Mac release (owner only; agents 
 pnpm db:start         # local Supabase as a native process (no Docker); db:stop keeps the data
 pnpm db:reset         # rebuild it empty, push, seed
 pnpm db:push          # push Drizzle schema
-pnpm db:seed          # the dev user (dev@dataembed.local / password123) and its sample
+pnpm db:seed          # the dev user (dev@dataembed.local) and its sample
+pnpm sign-in-code     # a fresh sign-in code for dev@dataembed.local (or the email given)
 pnpm db:studio        # drizzle studio
 pnpm db:push-remote   # push prod's missing additions (from .env.production.local); --dry-run plans,
                       # --unguarded pushes drops and changes too — the owner's, from a terminal

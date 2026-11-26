@@ -1,36 +1,24 @@
 "use client";
 
-import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
+import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import { hasVisibleText, PERSON_NAME_MAX_LENGTH } from "@repo/contract/workspace/display-name";
-import { Button, buttonVariants } from "@repo/ui/components/button";
-import { FieldGroup } from "@repo/ui/components/field";
+import { Button } from "@repo/ui/components/button";
+import { Field, FieldGroup, FieldLabel } from "@repo/ui/components/field";
+import { OTPInput } from "@repo/ui/components/otp-input";
 import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
-import { useMutation } from "@tanstack/react-query";
 import { cn } from "cn";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { z } from "zod";
 
 import { authClient } from "@/auth/auth-client";
-import { authRefusalOf } from "@/auth/auth-refusal";
 import { safeNextPath } from "@/auth/next-path";
+import { codeErrorMessage, SIGN_IN_CODE_LENGTH, UNREACHABLE_MESSAGE } from "@/auth/sign-in-code";
 import { WaitlistForm } from "@/components/waitlist/waitlist-form";
-import { useLeaving } from "@/hooks/use-leaving";
 import { usePageRestored } from "@/hooks/use-page-restored";
-import { showError } from "@/lib/show-error";
 
 import type { AuthAnswer, SettledAttempt, SignInAttempt, SignInEvent } from "./sign-in-attempt";
 import { inFlight, nextAttempt } from "./sign-in-attempt";
-
-const NEW_PASSWORD_HINT = `At least ${PASSWORD_MIN_LENGTH} characters.`;
-
-const newPasswordSchema = z
-  .string()
-  .min(PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters`);
-
-const currentPasswordSchema = z.string().min(1, "Password is required");
 
 const emailSchema = z.email("Invalid email address");
 
@@ -74,16 +62,9 @@ const Notice = ({ attempt }: { attempt: SignInAttempt }) => {
       return <NotApproved email={attempt.email} />;
     }
 
-    case "verifyEmail": {
-      return (
-        <output className="bg-muted block rounded-xl p-4 text-sm">
-          We sent a link to {attempt.email}. Open it to verify your address, and you&apos;re in.
-        </output>
-      );
-    }
-
     case "idle":
     case "submitting":
+    case "code":
     case "redirecting": {
       return null;
     }
@@ -119,14 +100,127 @@ export const SignUpTerms = () => (
   </p>
 );
 
-const PasswordResetLink = () => (
+interface CodeStepProps {
+  email: string;
+  name: string;
+  onAnswer: (answer: AuthAnswer) => void;
+  onBack: () => void;
+}
+
+const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
+  const [resending, setResending] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const accepted = useRef<AuthAnswer | null>(null);
+
+  const resend = async () => {
+    setResending(true);
+
+    const answer = await authClient.emailOtp
+      .sendVerificationOtp({ email, type: "sign-in" })
+      .catch(() => null);
+
+    setResending(false);
+
+    if (answer === null) {
+      toast.error(UNREACHABLE_MESSAGE);
+    } else if (answer.error) {
+      toast.error(codeErrorMessage(answer.error));
+    } else {
+      toast.success(`Sent a new code to ${email}.`);
+    }
+  };
+
+  const verify = async (otp: string) => {
+    setVerifying(true);
+
+    const answer = await authClient.signIn
+      .emailOtp({ email, name: name === "" ? undefined : name, otp })
+      .catch(() => null);
+
+    if (answer === null || answer.error) {
+      setVerifying(false);
+    }
+
+    if (answer === null) {
+      toast.error(UNREACHABLE_MESSAGE);
+
+      return false;
+    }
+
+    if (answer.error) {
+      if (answer.error.code === SIGN_UP_NOT_APPROVED) {
+        onAnswer(answer);
+      } else {
+        toast.error(codeErrorMessage(answer.error));
+      }
+
+      return false;
+    }
+
+    accepted.current = answer;
+
+    return true;
+  };
+
+  return (
+    <div className="grid gap-4">
+      <p className="text-muted-foreground text-sm">
+        We sent a {SIGN_IN_CODE_LENGTH}-digit code to{" "}
+        <span className="text-foreground">{email}</span>. Enter it to continue.
+      </p>
+      <Field className="items-start">
+        <FieldLabel className="sr-only" htmlFor="code">
+          Sign-in code
+        </FieldLabel>
+        <OTPInput
+          id="code"
+          data-test="code-input"
+          length={SIGN_IN_CODE_LENGTH}
+          group
+          autoFocus
+          className="items-start"
+          verify={verify}
+          onSuccess={() => {
+            if (accepted.current) {
+              onAnswer(accepted.current);
+            }
+          }}
+        />
+      </Field>
+      <div className="flex justify-between">
+        <Button
+          variant="link"
+          size="sm"
+          type="button"
+          className="px-0"
+          disabled={verifying}
+          onClick={onBack}
+        >
+          Use a different email
+        </Button>
+        <Button
+          variant="link"
+          size="sm"
+          type="button"
+          className="px-0"
+          disabled={verifying}
+          loading={resending}
+          onClick={() => {
+            void resend();
+          }}
+        >
+          Resend code
+        </Button>
+      </div>
+    </div>
+  );
+};
+
+const NoEmail = ({ githubEnabled }: { githubEnabled: boolean }) => (
   <p className="text-muted-foreground text-sm">
-    <Link
-      href="/auth/password-reset"
-      className="text-foreground hover:text-muted-foreground duration-200"
-    >
-      Forgot password?
-    </Link>
+    {githubEnabled
+      ? "This deployment sends no email, so sign in with GitHub."
+      : "This deployment sends no email and has no GitHub sign-in, so nobody can sign in yet. Ask whoever runs it."}
   </p>
 );
 
@@ -135,17 +229,18 @@ export type AuthFormType = "login" | "register";
 type AuthFormProps = {
   type: AuthFormType;
   githubEnabled: boolean;
-  /** The deployment sends email, so signing in offers a password reset. */
-  passwordResetEnabled: boolean;
+  /** The deployment sends email, so a code can sign a person in. */
+  emailEnabled: boolean;
   nextPath: string;
   initial?: SettledAttempt;
 } & React.HTMLAttributes<HTMLDivElement>;
 
+/** Signs in or up: GitHub, or an email address and the code sent to it. */
 export const AuthForm = ({
   className,
   type,
   githubEnabled,
-  passwordResetEnabled,
+  emailEnabled,
   nextPath,
   initial = IDLE,
   ...props
@@ -153,7 +248,6 @@ export const AuthForm = ({
   const [attempt, setAttempt] = useState<SignInAttempt>(initial);
   const latest = useRef<SignInAttempt>(initial);
   const busy = inFlight(attempt);
-  const passwordSchema = type === "register" ? newPasswordSchema : currentPasswordSchema;
 
   const send = (event: SignInEvent) => {
     const after = nextAttempt(latest.current, event);
@@ -188,33 +282,20 @@ export const AuthForm = ({
     defaultValues: {
       email: "",
       name: "",
-      password: "",
     },
     onSubmit: async ({ value }) => {
-      if (!send({ email: value.email.trim(), type: "start", via: "email" })) {
+      const email = value.email.trim();
+
+      if (!send({ email, name: value.name, type: "start", via: "email" })) {
         return;
       }
 
-      await settle(
-        type === "register"
-          ? authClient.signUp.email({
-              callbackURL: nextPath,
-              email: value.email,
-              name: value.name,
-              password: value.password,
-            })
-          : authClient.signIn.email({
-              callbackURL: nextPath,
-              email: value.email,
-              password: value.password,
-            }),
-      );
+      await settle(authClient.emailOtp.sendVerificationOtp({ email, type: "sign-in" }));
     },
     validators: {
       onSubmit: z.object({
         email: emailSchema,
         name: type === "register" ? nameSchema : z.string(),
-        password: passwordSchema,
       }),
     },
   });
@@ -225,235 +306,90 @@ export const AuthForm = ({
     }
   };
 
+  if (attempt.kind === "code") {
+    return (
+      <div className={cn("grid gap-6", className)} {...props}>
+        <CodeStep
+          email={attempt.email}
+          name={attempt.name}
+          onAnswer={(answer) => {
+            send({ answer, type: "answered" });
+          }}
+          onBack={() => {
+            send({ type: "back" });
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className={cn("grid gap-6", className)} aria-busy={busy !== null} {...props}>
       <Notice attempt={attempt} />
       {githubEnabled && (
-        <>
-          <Button
-            variant="outline"
-            type="button"
-            loading={busy === "github"}
-            disabled={busy === "email"}
-            onClick={continueWithGithub}
-          >
-            Continue with GitHub
-          </Button>
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t" />
-            </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-background text-muted-foreground px-2">Or</span>
-            </div>
-          </div>
-        </>
+        <Button
+          variant="outline"
+          type="button"
+          loading={busy === "github"}
+          disabled={busy === "email"}
+          onClick={continueWithGithub}
+        >
+          Continue with GitHub
+        </Button>
       )}
-      <form
-        className="grid gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void form.handleSubmit();
-        }}
-      >
-        <FieldGroup className="gap-2">
-          {type === "register" && (
-            <form.AppField name="name" validators={{ onBlur: nameSchema }}>
+      {githubEnabled && emailEnabled && (
+        <div className="relative">
+          <div className="absolute inset-0 flex items-center">
+            <span className="w-full border-t" />
+          </div>
+          <div className="relative flex justify-center text-xs uppercase">
+            <span className="bg-background text-muted-foreground px-2">Or</span>
+          </div>
+        </div>
+      )}
+      {emailEnabled ? (
+        <form
+          className="grid gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void form.handleSubmit();
+          }}
+        >
+          <FieldGroup className="gap-2">
+            {type === "register" && (
+              <form.AppField name="name" validators={{ onBlur: nameSchema }}>
+                {(field) => (
+                  <field.TextField
+                    {...AUTH_INPUT_PROPS}
+                    label="Name"
+                    placeholder="Your name"
+                    autoCapitalize="words"
+                    autoComplete="name"
+                    maxLength={PERSON_NAME_MAX_LENGTH}
+                  />
+                )}
+              </form.AppField>
+            )}
+            <form.AppField name="email" validators={{ onBlur: emailSchema }}>
               {(field) => (
                 <field.TextField
                   {...AUTH_INPUT_PROPS}
-                  label="Name"
-                  placeholder="Your name"
-                  autoCapitalize="words"
-                  autoComplete="name"
-                  maxLength={PERSON_NAME_MAX_LENGTH}
+                  label="Email"
+                  type="email"
+                  placeholder="name@example.com"
+                  autoComplete="email"
                 />
               )}
             </form.AppField>
-          )}
-          <form.AppField name="email" validators={{ onBlur: emailSchema }}>
-            {(field) => (
-              <field.TextField
-                {...AUTH_INPUT_PROPS}
-                label="Email"
-                type="email"
-                placeholder="name@example.com"
-                autoComplete="email"
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="password" validators={{ onBlur: passwordSchema }}>
-            {(field) => (
-              <field.TextField
-                {...AUTH_INPUT_PROPS}
-                label="Password"
-                type="password"
-                placeholder="******"
-                autoComplete={type === "register" ? "new-password" : "current-password"}
-                description={type === "register" ? NEW_PASSWORD_HINT : undefined}
-              />
-            )}
-          </form.AppField>
-        </FieldGroup>
-        <Button type="submit" loading={busy === "email"} disabled={busy === "github"}>
-          {type === "login" ? "Sign in" : "Create account"}
-        </Button>
-      </form>
-      {type === "login" && passwordResetEnabled && <PasswordResetLink />}
+          </FieldGroup>
+          <Button type="submit" loading={busy === "email"} disabled={busy === "github"}>
+            Continue with email
+          </Button>
+        </form>
+      ) : (
+        <NoEmail githubEnabled={githubEnabled} />
+      )}
       {type === "register" && <SignUpTerms />}
     </div>
-  );
-};
-
-const RESET_PASSWORD_DISABLED = "RESET_PASSWORD_DISABLED";
-
-export const RequestPasswordResetForm = () => {
-  const request = useMutation({
-    meta: { errorToast: false },
-    mutationFn: async (email: string) =>
-      await authClient.requestPasswordReset({
-        email,
-        fetchOptions: { throw: true },
-        redirectTo: "/auth/password-update",
-      }),
-    onError: (error) => {
-      showError(
-        authRefusalOf(error)?.code === RESET_PASSWORD_DISABLED
-          ? "This deployment sends no email, so passwords can't be reset here. Ask whoever runs it."
-          : error,
-      );
-    },
-  });
-
-  const form = useAppForm({
-    defaultValues: {
-      email: "",
-    },
-    onSubmit: ({ value }) => {
-      request.mutate(value.email);
-    },
-    validators: {
-      onSubmit: z.object({
-        email: emailSchema,
-      }),
-    },
-  });
-
-  if (request.isSuccess) {
-    return (
-      <div className="space-y-4">
-        <div className="bg-muted rounded-xl p-4">
-          <p className="text-foreground text-sm">
-            If an account exists for that email, a password reset link is on its way. Check your
-            inbox and follow the instructions.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <form
-      className="grid gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <FieldGroup className="gap-4">
-        <form.AppField name="email" validators={{ onBlur: emailSchema }}>
-          {(field) => (
-            <field.TextField
-              {...AUTH_INPUT_PROPS}
-              label="Email"
-              type="email"
-              placeholder="name@example.com"
-              autoComplete="email"
-            />
-          )}
-        </form.AppField>
-      </FieldGroup>
-      <Button type="submit" loading={request.isPending}>
-        Request Password Reset
-      </Button>
-    </form>
-  );
-};
-
-interface UpdatePasswordFormProps {
-  token?: string;
-}
-
-export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
-  const router = useRouter();
-
-  const update = useMutation({
-    mutationFn: async (reset: { newPassword: string; token: string }) =>
-      await authClient.resetPassword({ ...reset, fetchOptions: { throw: true } }),
-    onSuccess: () => {
-      toast.success("Password updated. Sign in with your new password.");
-      router.replace("/auth/login");
-    },
-  });
-
-  const leaving = useLeaving(update);
-
-  const form = useAppForm({
-    defaultValues: {
-      password: "",
-    },
-    onSubmit: ({ value }) => {
-      if (token !== undefined && token !== "") {
-        update.mutate({ newPassword: value.password, token });
-      }
-    },
-    validators: {
-      onSubmit: z.object({
-        password: newPasswordSchema,
-      }),
-    },
-  });
-
-  if (token === undefined || token === "") {
-    return (
-      <div className="space-y-4">
-        <div className="bg-destructive/10 rounded-md p-4">
-          <p className="text-destructive text-sm">
-            This password reset link is invalid or has expired. Request a new one to continue.
-          </p>
-        </div>
-        <Link href="/auth/password-reset" className={buttonVariants({ variant: "outline" })}>
-          Request a new link
-        </Link>
-      </div>
-    );
-  }
-
-  return (
-    <form
-      className="grid gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <FieldGroup className="gap-4">
-        <form.AppField name="password" validators={{ onBlur: newPasswordSchema }}>
-          {(field) => (
-            <field.TextField
-              {...AUTH_INPUT_PROPS}
-              label="New Password"
-              type="password"
-              placeholder="Enter new password"
-              autoComplete="new-password"
-              description={NEW_PASSWORD_HINT}
-            />
-          )}
-        </form.AppField>
-      </FieldGroup>
-      <Button type="submit" loading={leaving}>
-        Update Password
-      </Button>
-    </form>
   );
 };

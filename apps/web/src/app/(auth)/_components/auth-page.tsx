@@ -21,7 +21,7 @@ const Form = async ({ searchParams, type }: AuthPageProps & { type: AuthFormType
     <AuthForm
       type={type}
       githubEnabled={githubSignInEnabled}
-      passwordResetEnabled={sendsEmail}
+      emailEnabled={sendsEmail}
       nextPath={safeNextPath(params.next)}
       initial={attemptOnLoad(params)}
     />
@@ -30,7 +30,7 @@ const Form = async ({ searchParams, type }: AuthPageProps & { type: AuthFormType
 
 /**
  * `?next=` and `?error=` are read on the server, not with useSearchParams, so the whole form
- * arrives in one piece, with what the deployment offers (GitHub, a password reset), streamed into
+ * arrives in one piece, with what the deployment offers (GitHub, a code by email), streamed into
  * a skeleton of its own size while the heading stays in the prerendered shell.
  */
 export const ServerAuthForm = ({ searchParams, type }: AuthPageProps & { type: AuthFormType }) => (

@@ -82,7 +82,8 @@ pnpm bootstrap   # .env, a local Postgres, the schema, the seeded dev user
 pnpm dev:web     # http://localhost:3000
 ```
 
-Sign in as `dev@dataembed.local` / `password123`. `pnpm bootstrap` is safe to re-run: it copies
+Sign in as `dev@dataembed.local` with the code `pnpm sign-in-code` prints (development logs the
+emailed one too). `pnpm bootstrap` is safe to re-run: it copies
 `.env.example` to `.env` with a fresh `BETTER_AUTH_SECRET`, then `pnpm db:start` runs local
 Supabase as a native process (no Docker; macOS 14+ on Apple silicon or Linux with glibc 2.35+),
 with a second database for the sample, and writes both URLs into `.env.local`. Elsewhere, point `POSTGRES_URL` at a
@@ -98,11 +99,10 @@ Hosted only, on Vercel: one project whose root directory is `apps/web`. Set:
 - `POSTGRES_URL` (and `POSTGRES_URL_NON_POOLING` behind a pooler) and `BETTER_AUTH_SECRET`.
 - `DATA_ENCRYPTION_KEY` (32 random bytes, base64) from the first deploy, so stored credentials
   survive an auth-secret rotation.
-- `RESEND_API_KEY` and `EMAIL_FROM` (an address on a domain verified with Resend), so password
-  resets, invitations and verification links reach people, and a password sign-up waits for its
-  address to be verified. Without a key production sends no email: invitations and let-ins answer
-  with their links, password reset is off, and nobody's address is verified, so an invitation or
-  the waitlist trusts the address typed at sign-up.
+- `RESEND_API_KEY` and `EMAIL_FROM` (an address on a domain verified with Resend), so sign-in codes
+  and invitations reach people. Sign-in by email is a 6-digit code, never a password, and the code
+  proves the address. Without a key production sends no email: a code is refused, so people sign in
+  with GitHub only, and invitations and let-ins answer with their links.
 
 ### The waitlist
 

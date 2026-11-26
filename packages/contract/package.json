@@ -33,7 +33,6 @@
     "./mcp-server/*": "./src/mcp-server/*.ts",
     "./member/*": "./src/member/*.ts",
     "./object/*": "./src/object/*.ts",
-    "./password": "./src/password.ts",
     "./plugin/*": "./src/plugin/*.ts",
     "./code-points": "./src/code-points.ts",
     "./poll-while": "./src/poll-while.ts",

@@ -31,6 +31,7 @@
     "cmdk": "^1.1.1",
     "cn": "catalog:",
     "lucide-react": "catalog:",
+    "motion": "catalog:",
     "next-themes": "catalog:",
     "react-day-picker": "catalog:",
     "recharts": "3.11.0",

@@ -1,22 +1,32 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, describe, test } from "node:test";
 
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
-import { eq, inArray } from "@repo/db";
+import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { users, workspaces } from "@repo/db/drizzle-schema-auth";
-import { APIError } from "better-auth/api";
 
 import { newValueOf, REFUSE_FOR_GOOD, withTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
-import { asPerson, cookieOf, removePeople, sessionOf, signIn, signUp } from "../testing/people";
+import {
+  asPerson,
+  cookieOf,
+  removePeople,
+  sessionOf,
+  signIn,
+  signInWithCode,
+  signUp,
+} from "../testing/people";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { landingWorkspace } from "../workspace/resolve-workspace";
-import { createAuth, getAuth } from "./auth";
+import { APP_URL } from "./app-url";
+import { getAuth } from "./auth";
+import { mintSignInCode } from "./sign-in-code";
 
 const refusingWorkspaces = async <T>(prefix: string, work: () => Promise<T>) =>
   await withTrigger(
@@ -24,6 +34,29 @@ const refusingWorkspaces = async <T>(prefix: string, work: () => Promise<T>) =>
     { body: REFUSE_FOR_GOOD, when: `${newValueOf(workspaces.name)} LIKE '${prefix}%'` },
     work,
   );
+
+describe("a deployment that sends no email", () => {
+  test("refuses a code before one is minted, since better-auth would answer success for a sender that threw", () => {
+    const { status, stderr, stdout } = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        "--input-type=module",
+        "--eval",
+        'const { getAuth } = await import("./auth.ts"); await getAuth().api.sendVerificationOTP({ body: { email: "x@example.com", type: "sign-in" } }).then(() => console.log("sent"), (error) => console.log(error.body?.code)); process.exit();',
+      ],
+      {
+        cwd: import.meta.dirname,
+        encoding: "utf-8",
+        env: { ...process.env, NODE_ENV: "production", RESEND_API_KEY: "" },
+      },
+    );
+
+    assert.equal(status, 0, stderr);
+    assert.equal(stdout.trim().split("\n").at(-1), "EMAIL_DISABLED");
+  });
+});
 
 describe("sign-up", { skip: dbSuiteSkip }, () => {
   const people: SignedUpPerson[] = [];
@@ -63,6 +96,25 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(objects, [], "nothing is connected until the person connects it");
   });
 
+  test("a code's sign-in from another site is refused, and from this one goes through", async () => {
+    const person = await newPerson("Origin Check");
+
+    const signInFrom = async (origin: string) =>
+      await getAuth().handler(
+        new Request(`${APP_URL}/api/auth/sign-in/email-otp`, {
+          body: JSON.stringify({ email: person.email, otp: await mintSignInCode(person.email) }),
+          headers: { "content-type": "application/json", origin },
+          method: "POST",
+        }),
+      );
+
+    const foreign = await signInFrom("https://attacker.example");
+    assert.equal(foreign.status, 403);
+
+    const own = await signInFrom(APP_URL);
+    assert.equal(own.status, 200);
+  });
+
   test("the app opens the workspace used last while the person belongs to it, else the oldest", async () => {
     const person = await newPerson("Grace Hopper");
     const { workspace: second } = await asPerson(person).workspaces.create({ name: "Second" });
@@ -81,14 +133,7 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
     const email = `${randomUUID()}@example.com`;
     addresses.push(email);
 
-    const response = await refusingWorkspaces(
-      name,
-      async () =>
-        await getAuth().api.signUpEmail({
-          asResponse: true,
-          body: { email, name, password: "password123" },
-        }),
-    );
+    const response = await refusingWorkspaces(name, async () => await signInWithCode(email, name));
 
     assert.equal(response.status, 200);
     assert.equal(logged.mock.callCount(), 1, "the failure is logged");
@@ -98,22 +143,14 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
     assert.equal(await landingWorkspace(session), null);
   });
 
-  test("where email goes out, a password sign-up has no session until its address is verified, so it can take no invitation", async () => {
-    const verifying = createAuth({ verifyAddresses: true });
-    const email = `${randomUUID()}@example.com`;
-    addresses.push(email);
-    const body = { email, name: "Mallory", password: "password123" };
-    const signedUp = await verifying.api.signUpEmail({ body: { ...body, callbackURL: "/" } });
-    assert.equal(signedUp.token, null, "no session at sign-up");
-    await assert.rejects(
-      verifying.api.signInEmail({ body }),
-      (error) => error instanceof APIError && error.body?.code === "EMAIL_NOT_VERIFIED",
-    );
-    const again = await verifying.api.signUpEmail({ body });
-    assert.equal(again.token, null, "signing up again says nothing about the address");
-    await db.update(users).set({ emailVerified: true }).where(eq(users.email, email));
-    const signedIn = await verifying.api.signInEmail({ body });
-    assert.ok(signedIn.token, "verified, it signs in");
+  test("an emailed code proves the address: the account it makes is verified, and the next code signs the same one in", async () => {
+    const person = await newPerson("Ada Code");
+    const stored = await db.query.users.findFirst({ where: { id: person.id } });
+    assert.equal(stored?.emailVerified, true);
+    const again = await sessionOf(await signIn(person));
+    assert.equal(again.user.id, person.id);
+    const accounts = await db.query.users.findMany({ where: { email: person.email } });
+    assert.equal(accounts.length, 1);
   });
 
   test("a very long or multi-line name still signs up, cut to fit", async () => {

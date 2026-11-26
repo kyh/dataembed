@@ -12,22 +12,20 @@ import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { createQueryClient } from "@/orpc/query-client";
-
 import { attemptOnLoad } from "./sign-in-attempt";
 
 let respond: () => Promise<Response> = async () => await Promise.reject(new Error("No answer set"));
 
 mock.method(globalThis, "fetch", async () => await respond());
 
-const { AuthForm, RequestPasswordResetForm } = await import("./auth-form");
+const { AuthForm } = await import("./auth-form");
 
-const formHtml = (type: "login" | "register", passwordResetEnabled = true) =>
+const formHtml = (type: "login" | "register", emailEnabled = true, githubEnabled = true) =>
   renderToStaticMarkup(
     <AuthForm
       type={type}
-      githubEnabled
-      passwordResetEnabled={passwordResetEnabled}
+      githubEnabled={githubEnabled}
+      emailEnabled={emailEnabled}
       nextPath="/workspaces"
     />,
   );
@@ -60,25 +58,25 @@ describe("AuthForm", () => {
     assert.doesNotMatch(formHtml("login"), /By creating an account/u);
   });
 
-  test("signing in offers a password reset while the deployment sends email; signing up doesn't", () => {
-    assert.match(formHtml("login"), /href="\/auth\/password-reset"[^>]*>Forgot password\?</u);
-    assert.doesNotMatch(formHtml("login", false), /Forgot password/u);
-    assert.doesNotMatch(formHtml("register"), /Forgot password/u);
+  test("asks for a password nowhere, and where no email goes out, offers GitHub alone and says why", () => {
+    assert.doesNotMatch(formHtml("login"), /type="password"/u);
+    assert.doesNotMatch(formHtml("register"), /type="password"/u);
+    const noEmail = formHtml("login", false);
+    assert.match(noEmail, /sends no email, so sign in with GitHub/u);
+    assert.match(noEmail, />Continue with GitHub</u);
+    assert.doesNotMatch(noEmail, /Continue with email|type="email"/u);
+    assert.match(formHtml("login", false, false), /nobody can sign in yet/u);
   });
 
   test("each input tells a password manager what it holds, and is required", () => {
     assert.deepEqual(inputsOf("register"), [
       ["name", "name", true],
       ["email", "email", true],
-      ["password", "new-password", true],
     ]);
-    assert.deepEqual(inputsOf("login"), [
-      ["email", "email", true],
-      ["password", "current-password", true],
-    ]);
+    assert.deepEqual(inputsOf("login"), [["email", "email", true]]);
   });
 
-  test("an input left invalid shows its error, which takes the password hint's place", async (t) => {
+  test("an input left invalid shows its error", async (t) => {
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
@@ -89,17 +87,12 @@ describe("AuthForm", () => {
     });
     await settled(() => {
       root.render(
-        <AuthForm
-          type="register"
-          githubEnabled={false}
-          passwordResetEnabled
-          nextPath="/workspaces"
-        />,
+        <AuthForm type="register" githubEnabled={false} emailEnabled nextPath="/workspaces" />,
       );
     });
     const email = container.querySelector('input[name="email"]');
-    const password = container.querySelector('input[name="password"]');
-    assert.ok(email instanceof HTMLInputElement && password instanceof HTMLInputElement);
+    const name = container.querySelector('input[name="name"]');
+    assert.ok(email instanceof HTMLInputElement && name instanceof HTMLInputElement);
 
     const describing = (input: HTMLInputElement) => {
       const describedBy = input.getAttribute("aria-describedby");
@@ -109,7 +102,6 @@ describe("AuthForm", () => {
         : (container.querySelector(`[id="${describedBy}"]`)?.textContent ?? null);
     };
 
-    assert.match(describing(password) ?? "", /At least/u);
     assert.equal(describing(email), null);
 
     await settled(() => {
@@ -120,11 +112,10 @@ describe("AuthForm", () => {
     assert.match(describing(email) ?? "", /Invalid email address/u);
 
     await settled(() => {
-      typeInto(password, "short");
-      password.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      typeInto(name, " ");
+      name.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     });
-    assert.match(describing(password) ?? "", /Password must be at least/u);
-    assert.doesNotMatch(container.textContent, /At least \d+ characters\./u);
+    assert.match(describing(name) ?? "", /Enter your name/u);
   });
 
   test("a sign-up the gate refused, sent back with ?error=, offers the waitlist", () => {
@@ -133,7 +124,7 @@ describe("AuthForm", () => {
         <AuthForm
           type="register"
           githubEnabled
-          passwordResetEnabled
+          emailEnabled
           nextPath="/workspaces"
           initial={attemptOnLoad({ error: SIGN_UP_NOT_APPROVED })}
         />,
@@ -150,7 +141,7 @@ describe("AuthForm", () => {
       <AuthForm
         type="register"
         githubEnabled
-        passwordResetEnabled
+        emailEnabled
         nextPath="/workspaces"
         initial={attemptOnLoad({ error: "state_mismatch" })}
       />,
@@ -162,88 +153,86 @@ describe("AuthForm", () => {
   });
 });
 
-const mountResetRequest = async (t: TestContext) => {
+const mountSignIn = async (t: TestContext) => {
   const toasts: string[] = [];
   t.mock.method(toast, "error", (message: string) => {
     toasts.push(message);
 
     return message;
   });
-  const client = createQueryClient();
-  client.setDefaultOptions({
-    ...client.getDefaultOptions(),
-    mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
-  });
 
   const page = await mount(
-    <QueryClientProvider client={client}>
-      <RequestPasswordResetForm />
-    </QueryClientProvider>,
+    withQueries(<AuthForm type="login" githubEnabled emailEnabled nextPath="/workspaces" />),
   );
 
   document.body.append(page.container);
   t.after(async () => {
     await page.unmount();
     page.container.remove();
-    client.clear();
   });
 
-  const answered = () =>
-    client
-      .getMutationCache()
-      .findAll({ predicate: ({ state }) => state.status === "success" || state.status === "error" })
-      .length;
-
-  const request = async () => {
-    const before = answered();
+  const askForACode = async () => {
     const email = page.container.querySelector('input[name="email"]');
     assert.ok(email instanceof HTMLInputElement);
     await settled(() => {
       typeInto(email, "ada@example.com");
     });
-    await settled(() => buttonNamed("Request Password Reset", page.container)?.click());
-    await settledUntil(() => answered() > before);
-    await settled();
+    await settled(() => buttonNamed("Continue with email", page.container)?.click());
+    await settledUntil(() => buttonNamed("Continue with email", page.container)?.disabled !== true);
   };
 
-  return { container: page.container, request, toasts };
+  return { askForACode, container: page.container, toasts };
 };
 
-describe("RequestPasswordResetForm", () => {
-  test("a request the server never answered says so, and the form stays to try again", async (t) => {
-    respond = async () => await Promise.reject(new TypeError("Failed to fetch"));
-    const { container, request, toasts } = await mountResetRequest(t);
-    await request();
-    assert.deepEqual(toasts, ["Failed to fetch"]);
-    assert.ok(buttonNamed("Request Password Reset", container), "the form is still there");
+describe("signing in by code", () => {
+  test("a code sent gives way to its boxes, and going back offers the address again", async (t) => {
+    respond = async () => await Promise.resolve(Response.json({ success: true }));
+    const { askForACode, container } = await mountSignIn(t);
+    await askForACode();
+    await settledUntil(
+      () => container.querySelector('input[autocomplete="one-time-code"]') !== null,
+    );
+    assert.match(container.textContent, /We sent a 6-digit code to ada@example\.com/u);
+    assert.equal(container.querySelector('input[name="email"]'), null);
+    await settled(() => buttonNamed("Use a different email", container)?.click());
+    assert.ok(container.querySelector('input[name="email"]'));
   });
 
-  test("a refusal shows better-auth's reason, in our words when it sends no email", async (t) => {
-    const { request, toasts } = await mountResetRequest(t);
-    respond = async () =>
-      await Promise.resolve(
-        Response.json({ code: "TOO_MANY", message: "Too many requests." }, { status: 429 }),
-      );
-    await request();
+  test("a refused request says the server's words, and the form stays to try again", async (t) => {
     respond = async () =>
       await Promise.resolve(
         Response.json(
-          { code: "RESET_PASSWORD_DISABLED", message: "Reset password isn't enabled" },
-          { status: 400 },
+          {
+            code: "EMAIL_DISABLED",
+            message: "Sign-in by email is unavailable: this deployment sends no email.",
+          },
+          { status: 503 },
         ),
       );
-    await request();
-    assert.equal(toasts[0], "Too many requests.");
-    assert.match(toasts[1] ?? "", /sends no email, so passwords can't be reset here/u);
-    assert.equal(toasts.length, 2);
+    const { askForACode, container } = await mountSignIn(t);
+    await askForACode();
+    await settledUntil(() => container.querySelector('[role="alert"]') !== null);
+    assert.match(container.textContent, /this deployment sends no email/u);
+    assert.ok(buttonNamed("Continue with email", container), "the form is still there");
   });
 
-  test("once the link is sent, the form gives way to saying so", async (t) => {
-    respond = async () => await Promise.resolve(Response.json({ status: true }));
-    const { container, request, toasts } = await mountResetRequest(t);
-    await request();
-    assert.match(container.textContent, /a password reset link is on its way/u);
-    assert.equal(buttonNamed("Request Password Reset", container), undefined);
-    assert.deepEqual(toasts, []);
+  test("an address the gate turns away is offered the waitlist before any code goes out", async (t) => {
+    respond = async () =>
+      await Promise.resolve(
+        Response.json({ code: SIGN_UP_NOT_APPROVED, message: "Invite-only" }, { status: 403 }),
+      );
+    const { askForACode, container } = await mountSignIn(t);
+    await askForACode();
+    await settledUntil(() => container.textContent.includes("isn't let in yet"));
+    assert.match(container.textContent, /ada@example\.com isn't let in yet/u);
+    assert.equal(container.querySelector('input[autocomplete="one-time-code"]'), null);
+  });
+
+  test("a request the server never answered says so", async (t) => {
+    respond = async () => await Promise.reject(new TypeError("Failed to fetch"));
+    const { askForACode, container } = await mountSignIn(t);
+    await askForACode();
+    await settledUntil(() => container.querySelector('[role="alert"]') !== null);
+    assert.match(container.textContent, /Couldn't reach Dataembed/u);
   });
 });
