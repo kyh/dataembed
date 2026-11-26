@@ -7,7 +7,7 @@ import { RetryLinkPlugin } from "@orpc/client/plugins";
 import type { ContractClient } from "@repo/contract";
 import { mintSignInCode } from "@repo/service/auth/sign-in-code";
 
-import { e2eFetch } from "./client-address";
+import { runFetch } from "./client-address";
 
 export interface Person {
   cookies: Map<string, string>;
@@ -43,7 +43,7 @@ export const browserFetch = async (person: Person, path: string, init: RequestIn
     headers.set("cookie", cookieHeader(person));
   }
 
-  const response = await e2eFetch(`${person.origin}${path}`, {
+  const response = await runFetch(`${person.origin}${path}`, {
     ...init,
     headers,
     redirect: "manual",
@@ -57,7 +57,7 @@ export const browserFetch = async (person: Person, path: string, init: RequestIn
 /**
  * Signs `email` in by its emailed code, making the account, named `name`, when it has none. The
  * code is minted straight into the server's database (`POSTGRES_URL`), so no inbox is read; from
- * the run's own address (`e2eFetch`): sign-ins are limited to 10 a minute per address.
+ * the run's own address (`runFetch`): sign-ins are limited to 10 a minute per address.
  */
 export const signIn = async (origin: string, email: string, name: string) => {
   const person: Person = { cookies: new Map(), email, name, origin };
@@ -113,22 +113,6 @@ export const firstWorkspace = async (person: Person) => {
   assert.ok(first, `sign-up made ${person.email}'s workspace`);
 
   return first;
-};
-
-/** `workspace` is the slug. */
-export const join = async (
-  inviter: Person,
-  person: Person,
-  workspace: string,
-  role: "admin" | "member" = "member",
-) => {
-  const { invitation } = await api(inviter).invitations.create({
-    email: person.email,
-    role,
-    workspace,
-  });
-
-  await api(person).invitations.accept({ invitationId: invitation.id });
 };
 
 export const giveSample = async (person: Person, workspace: string) => {

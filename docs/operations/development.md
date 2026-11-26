@@ -35,8 +35,9 @@ without one. Four things a cloud sandbox gets wrong, and their fixes:
   22, put a Node 24 first on `PATH`. In Claude's cloud sessions the SessionStart hook in
   `.claude/settings.json` puts `/opt/node24/bin` first, for its `pnpm install` and the session.
 - **Postgres as root.** Postgres refuses to run as root, which is how cloud sessions run, so
-  `pnpm db:start` fails with "PostgreSQL cannot be run as root". Name a non-root user for it:
-  `export SUPABASE_NATIVE_POSTGRES_USER=postgres` (any existing unprivileged user), then
+  `pnpm db:start` fails with "PostgreSQL cannot be run as root". In Claude's cloud sessions the
+  SessionStart hook creates a `supabase-postgres` user and exports `SUPABASE_NATIVE_POSTGRES_USER`
+  for it; anywhere else that runs as root, export it naming any unprivileged user, then
   `pnpm bootstrap`.
 - **`Exec format error` from turbo.** Where install scripts are blocked, the pnpm that
   `packageManager` pins stays a shell placeholder that turbo can't exec, so every `pnpm` script
@@ -117,7 +118,7 @@ pnpm dev:web          # web only
 pnpm dev:desktop      # the Mac app's window, and the web app it opens
 pnpm build            # build all (the Mac app: electron-vite build, nothing signed or packed)
 pnpm verify           # typecheck · lint · format · knip · test (the gate)
-pnpm ci:local         # CI's three jobs here, on a worktree of HEAD and throwaway databases
+pnpm ci:local         # CI's two jobs here, on a worktree of HEAD and throwaway databases
 pnpm deploy:check     # after a push to main: waits for Vercel, then probes production
 pnpm lint             # oxlint (ultracite presets + landmines, every rule an error)
 pnpm typecheck        # tsc (apps/web generates Next's route types first: next typegen)

@@ -23,8 +23,8 @@ pnpm verify           # typecheck · lint · format · knip · test
   process, and `pnpm build` bundles it with electron-vite, nothing signed or packed. Electron's own
   binary isn't needed for any of them.
 - **CI** (`.github/workflows/ci.yml`) adds a frozen-lockfile install, a schema push that a second
-  must leave unchanged (`pnpm -F db push:check`) and `pnpm build`, which type-checks
-  `apps/web/scripts/**`. `pnpm ci:local` runs its three jobs here, step for step
+  must leave unchanged (`pnpm -F db push:check`), `pnpm build`, which type-checks
+  `apps/web/scripts/**`, and the smoke (below). `pnpm ci:local` runs its two jobs here, step for step
   (`scripts/ci-local.ts`, kept in step with the workflow) and at once, as CI does: each in a fresh
   worktree of HEAD with no `.env`, on throwaway databases on the local Postgres and a port of its
   own, counting up from `CI_LOCAL_PORT` (default 3100).
@@ -35,45 +35,22 @@ be driven headless. What it shows is the web app, covered here; the shell's own 
 navigations stay in the window, links, notices, the password vault, the bridge's states) is unit-tested beside it under node,
 and `pnpm dev:desktop` opens it for a person to look at.
 
-**The runtime suite.** `apps/web/scripts/runtime-checks.ts` runs 30 Playwright checks: plugins and
-workspace plugins, the command menu, views, layers and boards, layouts, fields, CSV import, the
-record sheet, charts, the SQL console, data sources, the copilot, the waitlist, public view links,
-open pages taking outside changes and mobile. A console error or hydration warning fails a check.
-Start `next dev`, or `pnpm build` and `pnpm -F @repo/web build:agent` then
-`pnpm -F @repo/web start`, with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true` and `SAMPLE_DATABASE_URL`,
-then:
+**The smoke.** `apps/web/scripts/smoke.ts` is what every push runs past the gate, in CI's `smoke`
+job on `next start`, in seconds: the app and the agent answer, a new person connects the sample
+and reads its records, the workspace page renders signed in, and an API key lists the tools and
+reads records over MCP. It needs no browser. Against a running server:
 
 ```sh
-RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks   # --only=4,24 for a subset
+RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web smoke
 ```
 
-The suite reads the server's `POSTGRES_URL`, `SAMPLE_DATABASE_URL` and `OPERATOR_EMAILS`: with
-operators set, it signs in the first by a code it mints in the database, which verifies the address, and lets its people in. On
-`next dev` with `AGENT_MOCK_MODEL=true`, AI runs on eve's mock model: it echoes each message,
+It reads the server's `POSTGRES_URL` and signs each person in by a code it mints in that database,
+so no inbox is read. On `next dev` with `AGENT_MOCK_MODEL=true`, AI runs on eve's mock model: it echoes each message,
 runs `$ <command>` in the sandbox and `fan out <n>` across n copies, and a job finishes on its
-first answer. Production refuses data-source TLS off: CI's `runtime` job runs the suite on
-`next start` invite-only, its `runtime-dev` job runs the MCP e2e on `next dev`, then restarts it
-invite-only on the mock model for checks 12, 32, 11, 31 and 13 (data sources, the numbers a
-connected one shows, AI, the waitlist, the main workspace pages and every settings section once).
-`RUNTIME_ARTIFACTS` names a folder for a failed check's screenshots and aria snapshots.
-
-**Every agent tool.** `apps/web/scripts/mcp-e2e.ts` calls every MCP tool against a dev server the
-way agents reach it: keys at each scope (the owner's and an admin's with admin, the default write,
-read) and an app over OAuth that signs in three times (write as a 2025 client; read as a
-2026-07-28 client, its writes refused; admin with a DPoP-bound token that mints a key). It needs
-no model key. It fails when a tool goes uncalled, so a new procedure needs a step in
-`scripts/mcp-e2e/mcp-leg.ts`.
-
-```sh
-DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true pnpm -F web dev
-MCP_E2E_ORIGIN=http://localhost:3000 pnpm -F web mcp:e2e
-```
-
-Each run signs up from a client address of its own, connects a scratch schema of the dev
-database (`mcp_e2e`, dropped at the end) and deletes the workspaces it built.
+first answer.
 
 **What a real model covers.** Nothing in CI calls a model. Tests use the fake platform
-(`packages/service/src/testing/fake-agent-platform.ts`); the e2e and the runtime suite hold the
+(`packages/service/src/testing/fake-agent-platform.ts`); the service suites and the smoke hold the
 app's side (which tools a caller gets, what waits for approval, what a write stores), never which
 tool a model picks or what it writes. After a change to the agent, its tools or its sessions, the
 owner runs `pnpm agent:smoke` (below). An agent session never does: it spends real tokens.
@@ -88,7 +65,7 @@ owner runs `pnpm agent:smoke` (below). An agent session never does: it spends re
   assertion there.
 - Test at one layer, the lowest one that fails without the change. Logic a component calls gets a
   unit test beside it; a component test (`*.test.tsx`, happy-dom through
-  `@repo/ui/test/client-render`) is for a component wired to its hooks; a runtime check is
+  `@repo/ui/test/client-render`) is for a component wired to its hooks; a look in the browser is
   for what only a browser shows.
 - A logic, data, state or protocol bug gets a failing test first, then the fix. A purely visual one
   gets before and after screenshots and no test.

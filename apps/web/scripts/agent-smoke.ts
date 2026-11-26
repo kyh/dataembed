@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { getEventMeta } from "@orpc/client";
 import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
 
-import type { Person } from "./mcp-e2e/people";
-import { api, firstWorkspace, signIn } from "./mcp-e2e/people";
+import type { Person } from "./smoke/people";
+import { api, firstWorkspace, signIn } from "./smoke/people";
 
 const origin = process.env.AGENT_SMOKE_ORIGIN ?? "http://localhost:3000";
 const run = Date.now().toString(36);
