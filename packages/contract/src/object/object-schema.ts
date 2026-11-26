@@ -27,7 +27,7 @@ export const WRITE_REFUSAL_REASONS = [
   "read_scope",
 ] as const;
 
-export const writeRefusalSchema = z.object({
+const writeRefusalSchema = z.object({
   message: z.string(),
   reason: z.enum(WRITE_REFUSAL_REASONS),
 });

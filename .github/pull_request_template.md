@@ -14,6 +14,6 @@
 
 ## Verification
 
-<!-- What you ran and what you saw: the focused tests, the runtime checks (`--only=…`), the flow
+<!-- What you ran and what you saw: the focused tests, the smoke, the flow
 you opened. "pnpm verify passes" alone isn't enough. UI changes: before/after screenshots, uploaded
 here, never committed. State what you could not check. -->

@@ -42,6 +42,3 @@ win:
   target: [nsis]
 nsis:
   perMachine: false
-linux:
-  category: Development
-  target: [deb, AppImage]

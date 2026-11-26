@@ -548,8 +548,10 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   memory, and opens Settings → Data sources with the plugin's connection form filled from it
   (`DataSourceFormProps.pasted`).
 - **Bundles.** macOS ships as the owner's signed and notarized universal DMG, and a zip installed
-  copies update from. `electron-builder.yml` also packs Windows (NSIS, per-user) and Linux (deb,
-  AppImage). `.github/workflows/desktop.yml` packs all three unsigned; nothing publishes them.
+  copies update from. `electron-builder.yml` also packs Windows (NSIS, per-user); the app targets
+  no Linux. `desktop-release.yml` packs the Mac's zip and Windows unsigned on a release and by hand,
+  never on a PR (a macOS runner bills about ten times a Linux one, a Windows runner twice); nothing
+  publishes them.
 - **Updates** (`updater.ts`, electron-updater). Off in a dev launch and in any build without
   `app-update.yml`, which electron-builder writes from `publish`. The shell checks once as it
   launches; a page reads what it found (`update_state`) as it loads, so a reload never asks the
@@ -583,7 +585,5 @@ one per workspace, kept after the workspace connects its own; nothing rebuilds i
   router as a principal (`testing/router-client.ts`), the fake platform.
 - Contract tests pin access meta, invalidation targets, procedure names and outputs
   (`@repo/contract/access.test.ts`, `@repo/contract/index.test.ts`).
-- `apps/web/scripts/runtime-checks` drives the built app in a browser (`next start`);
-  `apps/web/scripts/mcp-e2e.ts` calls every tool over MCP (`next dev`), OAuth included.
-- CI (`.github/workflows/ci.yml`) runs the gate, a schema push with `push:check`, the build, the
-  runtime checks and the MCP e2e. `pnpm agent:smoke` runs one real thread, for the owner only.
+- CI (`.github/workflows/ci.yml`) runs the gate, a schema push with `push:check`, the build and
+  the smoke (`apps/web/scripts/smoke.ts`). `pnpm agent:smoke` runs one real thread, for the owner only.

@@ -115,7 +115,7 @@ pnpm dev:web          # web only
 pnpm dev:desktop      # the Mac app's window, and the web app it opens
 pnpm build            # build all (the Mac app: electron-vite build, nothing signed or packed)
 pnpm verify           # typecheck · lint · format · knip · test (the gate)
-pnpm ci:local         # CI's three jobs here, on a worktree of HEAD and throwaway databases
+pnpm ci:local         # CI's two jobs here, on a worktree of HEAD and throwaway databases
 pnpm deploy:check     # after a push to main: waits for Vercel, then probes production
 pnpm lint             # oxlint (ultracite presets + landmines, every rule an error)
 pnpm typecheck        # tsc (apps/web generates Next's route types first: next typegen)
