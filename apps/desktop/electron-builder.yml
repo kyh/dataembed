@@ -42,7 +42,3 @@ win:
   target: [nsis]
 nsis:
   perMachine: false
-linux:
-  executableName: dataembed
-  category: Development
-  target: [deb, AppImage]
