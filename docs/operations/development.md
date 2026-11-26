@@ -11,8 +11,8 @@ pnpm bootstrap        # .env, a local Postgres (no Docker), the schema, the seed
 pnpm dev:web          # → http://localhost:3000
 ```
 
-`pnpm bootstrap` is safe to re-run. It writes `.env` (a fresh `BETTER_AUTH_SECRET`)
-when there is none. `pnpm db:start` runs local Supabase as a native process, Postgres alone
+`pnpm bootstrap` is safe to re-run. When there is no `.env`, it copies `.env.example` (the local
+defaults) with a fresh `BETTER_AUTH_SECRET`. `pnpm db:start` runs local Supabase as a native process, Postgres alone
 (`packages/db/supabase/config.toml`), and writes `POSTGRES_URL` and `SAMPLE_DATABASE_URL` (a
 `sample` database on the same server) into the gitignored `.env.local`, which wins over `.env`.
 Then `pnpm db:push` and `pnpm db:seed`. `pnpm db:stop` keeps the data; `pnpm db:reset` rebuilds it
@@ -32,8 +32,8 @@ A clone has everything but `node_modules`, `.env` and `.env.local`.
 without one. Four things a cloud sandbox gets wrong, and their fixes:
 
 - **Node.** The repo needs Node 24 (`engines`), and eve refuses anything older. If `node -v` says
-  22, put a Node 24 first on `PATH` (in Claude's cloud sessions:
-  `export PATH=/opt/node24/bin:$PATH`).
+  22, put a Node 24 first on `PATH`. In Claude's cloud sessions the SessionStart hook in
+  `.claude/settings.json` puts `/opt/node24/bin` first, for its `pnpm install` and the session.
 - **Postgres as root.** Postgres refuses to run as root, which is how cloud sessions run, so
   `pnpm db:start` fails with "PostgreSQL cannot be run as root". Name a non-root user for it:
   `export SUPABASE_NATIVE_POSTGRES_USER=postgres` (any existing unprivileged user), then

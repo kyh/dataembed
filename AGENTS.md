@@ -50,10 +50,9 @@ Names follow [naming.md](docs/internals/naming.md). The rules most often hit:
 ## Run it
 
 ```sh
-pnpm install
-pnpm bootstrap        # .env, a local Postgres (no Docker), the schema, the seeded dev user
-pnpm dev:web          # → http://localhost:3000, sign in as dev@dataembed.local / password123
-pnpm dev:desktop      # the Mac app's window on the local web app, which it starts too
+pnpm install && pnpm bootstrap --yes   # .env, a local Postgres (no Docker), the schema, the dev user
+pnpm dev:web                           # → localhost:3000, sign in as dev@dataembed.local / password123
+pnpm dev:desktop                       # the Mac app's window on the local web app, started too
 ```
 
 Node 24. In a cloud sandbox read

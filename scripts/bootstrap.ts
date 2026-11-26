@@ -36,21 +36,20 @@ const createEnv = () => {
     return;
   }
 
-  const env = [
-    `BETTER_AUTH_SECRET="${randomBytes(32).toString("base64")}"`,
-    "",
-    "# Optional keys (GitHub sign-in, email, AI): see .env.example",
-    "",
-  ].join("\n");
+  const secret = `BETTER_AUTH_SECRET="${randomBytes(32).toString("base64")}"`;
+
+  const env = fs
+    .readFileSync(path.resolve(ROOT_DIR, ".env.example"), "utf-8")
+    .replace(/^BETTER_AUTH_SECRET=.*$/mu, () => secret);
 
   if (DRY_RUN) {
-    console.log("  [dry-run] write .env");
+    console.log("  [dry-run] write .env from .env.example, with a fresh BETTER_AUTH_SECRET");
 
     return;
   }
 
   fs.writeFileSync(envPath, env);
-  console.log("  ✓ .env created");
+  console.log("  ✓ .env created from .env.example");
 };
 
 const startPostgres = () => {
