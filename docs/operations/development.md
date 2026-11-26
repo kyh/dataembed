@@ -11,8 +11,8 @@ pnpm bootstrap        # .env, a local Postgres (no Docker), the schema, the seed
 pnpm dev:web          # → http://localhost:3000
 ```
 
-`pnpm bootstrap` is safe to re-run. It writes `.env` (a fresh `BETTER_AUTH_SECRET`)
-when there is none. `pnpm db:start` runs local Supabase as a native process, Postgres alone
+`pnpm bootstrap` is safe to re-run. When there is no `.env`, it copies `.env.example` (the local
+defaults) with a fresh `BETTER_AUTH_SECRET`. `pnpm db:start` runs local Supabase as a native process, Postgres alone
 (`packages/db/supabase/config.toml`), and writes `POSTGRES_URL` and `SAMPLE_DATABASE_URL` (a
 `sample` database on the same server) into the gitignored `.env.local`, which wins over `.env`.
 Then `pnpm db:push` and `pnpm db:seed`. `pnpm db:stop` keeps the data; `pnpm db:reset` rebuilds it
