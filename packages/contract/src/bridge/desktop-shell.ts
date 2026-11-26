@@ -1,6 +1,7 @@
 /**
- * What the web app invokes on the Mac app's shell (`apps/desktop`), and what the shell answers on,
- * as `window.desktopBridge` carries them. Both sides import these, so a name differs nowhere.
+ * What the web app invokes on the Mac app's shell (`apps/desktop`), and what the shell answers on:
+ * `window.desktopBridge` has one function per command, named by its key, and one `on…` per event.
+ * Both sides import these, so a name differs nowhere.
  */
 export const DESKTOP_COMMANDS = {
   bridgeState: "bridge_state",
@@ -35,14 +36,6 @@ export const NOTICE_LIMITS = { body: 400, tag: 200, title: 120 } as const;
 
 /** The argument main hands the preload: the web app's origin, the only one it exposes the bridge to. */
 export const DESKTOP_APP_ORIGIN_ARG = "--dataembed-app-origin=";
-
-const COMMAND_NAMES: readonly string[] = Object.values(DESKTOP_COMMANDS);
-const EVENT_NAMES: readonly string[] = Object.values(DESKTOP_EVENTS);
-
-export const isDesktopCommand = (name: string): name is DesktopCommand =>
-  COMMAND_NAMES.includes(name);
-
-export const isDesktopEvent = (name: string): name is DesktopEvent => EVENT_NAMES.includes(name);
 
 /** The IPC channel a command or an event travels on. */
 export const desktopChannelOf = (name: DesktopCommand | DesktopEvent) => `desktop:${name}`;

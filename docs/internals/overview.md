@@ -510,8 +510,8 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   with a profile of its own. To the server it is a session like any tab, on `/api/orpc` with the
   cookie.
 - **The desktop bridge.** The web app reaches the shell only through
-  `apps/web/src/lib/desktop-bridge.ts`, over `window.desktopBridge { invoke, on }`, which the
-  preload sets only when the page's origin is the web app's, and is inert outside the app. Its
+  `apps/web/src/lib/desktop-bridge.ts`, over `window.desktopBridge`, one function per command
+  and one `on…` per event as Electron's context-isolation guide asks, which the preload sets only when the page's origin is the web app's, and is inert outside the app. Its
   names are `@repo/contract/bridge/desktop-shell` and its shapes
   `@repo/contract/bridge/desktop-shell-schema`, imported by both sides: the commands
   `update_state`, `check_for_updates`, `download_update`, `install_update`, `bridge_state`,
