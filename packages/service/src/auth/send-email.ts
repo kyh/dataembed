@@ -37,7 +37,7 @@ const TEST_SENDER_WARNING =
   "EMAIL_FROM is on resend.dev, which only delivers to the Resend account's own address: sign-in codes and invitations won't reach anyone else. Set it to an address on a domain verified in Resend";
 
 const NO_EMAIL_WARNING =
-  "RESEND_API_KEY is unset: this deployment sends no email. Sign-in by email code is refused, so people sign in with GitHub only; invitations and let-ins answer with their links, and operators can't verify theirs.";
+  "RESEND_API_KEY is unset: this deployment sends no email. Sign-in by email code is refused, so people sign in with GitHub where it's configured, and nobody can where it isn't; invitations and let-ins answer with their links, and operators can't verify theirs.";
 
 /** For the boot log: what the mode means for whoever runs the deployment, if anything. */
 export const emailModeWarning = (mode: EmailMode) => {

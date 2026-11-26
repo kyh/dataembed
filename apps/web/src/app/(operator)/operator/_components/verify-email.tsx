@@ -8,7 +8,7 @@ import { toast } from "@repo/ui/components/sonner";
 import { useMutation } from "@tanstack/react-query";
 
 import { authClient } from "@/auth/auth-client";
-import { codeErrorMessage, SIGN_IN_CODE_LENGTH } from "@/auth/sign-in-code";
+import { codeErrorMessage, SIGN_IN_CODE_LENGTH, UNREACHABLE_MESSAGE } from "@/auth/sign-in-code";
 
 type Attempt = "first" | "again";
 
@@ -26,13 +26,19 @@ export const VerifyEmail = ({ email }: { email: string }) => {
   const sent = send.isSuccess || send.variables === "again";
 
   const verify = async (otp: string) => {
-    const { error } = await authClient.emailOtp.verifyEmail({ email, otp });
+    const answer = await authClient.emailOtp.verifyEmail({ email, otp }).catch(() => null);
 
-    if (error) {
-      toast.error(codeErrorMessage(error));
+    if (answer === null) {
+      toast.error(UNREACHABLE_MESSAGE);
+
+      return false;
     }
 
-    return error === null;
+    if (answer.error) {
+      toast.error(codeErrorMessage(answer.error));
+    }
+
+    return answer.error === null;
   };
 
   return (

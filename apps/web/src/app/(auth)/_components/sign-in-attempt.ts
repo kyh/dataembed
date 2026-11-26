@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type { PageSearchParams } from "@/auth/next-path";
 import { firstSearchParam } from "@/auth/next-path";
+import { UNREACHABLE_MESSAGE } from "@/auth/sign-in-code";
 
 type Via = "email" | "github";
 
@@ -45,8 +46,6 @@ type EnteringCode = Extract<SignInAttempt, { kind: "code" }>;
 const CODE_PATTERN = /^\w{1,64}$/u;
 
 const handedOffSchema = z.object({ redirect: z.literal(true), url: z.string() });
-
-const UNREACHABLE_MESSAGE = "Couldn't reach Dataembed. Check your connection and try again.";
 
 const GITHUB_NOT_STARTED_MESSAGE = "GitHub sign-in didn't start. Try again.";
 

@@ -13,7 +13,7 @@ import { z } from "zod";
 
 import { authClient } from "@/auth/auth-client";
 import { safeNextPath } from "@/auth/next-path";
-import { codeErrorMessage, SIGN_IN_CODE_LENGTH } from "@/auth/sign-in-code";
+import { codeErrorMessage, SIGN_IN_CODE_LENGTH, UNREACHABLE_MESSAGE } from "@/auth/sign-in-code";
 import { WaitlistForm } from "@/components/waitlist/waitlist-form";
 import { usePageRestored } from "@/hooks/use-page-restored";
 
@@ -30,8 +30,6 @@ const AUTH_INPUT_PROPS = {
   labelClassName: "sr-only",
   required: true,
 };
-
-const UNREACHABLE_MESSAGE = "Couldn't reach Dataembed. Check your connection and try again.";
 
 const IDLE: SettledAttempt = { kind: "idle" };
 
@@ -111,6 +109,7 @@ interface CodeStepProps {
 
 const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
   const [resending, setResending] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const accepted = useRef<AuthAnswer | null>(null);
 
   const resend = async () => {
@@ -132,9 +131,15 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
   };
 
   const verify = async (otp: string) => {
+    setVerifying(true);
+
     const answer = await authClient.signIn
       .emailOtp({ email, name: name === "" ? undefined : name, otp })
       .catch(() => null);
+
+    if (answer === null || answer.error) {
+      setVerifying(false);
+    }
 
     if (answer === null) {
       toast.error(UNREACHABLE_MESSAGE);
@@ -183,7 +188,14 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
         />
       </Field>
       <div className="flex justify-between">
-        <Button variant="link" size="sm" type="button" className="px-0" onClick={onBack}>
+        <Button
+          variant="link"
+          size="sm"
+          type="button"
+          className="px-0"
+          disabled={verifying}
+          onClick={onBack}
+        >
           Use a different email
         </Button>
         <Button
@@ -191,6 +203,7 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
           size="sm"
           type="button"
           className="px-0"
+          disabled={verifying}
           loading={resending}
           onClick={() => {
             void resend();

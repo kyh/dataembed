@@ -1,5 +1,7 @@
 export const SIGN_IN_CODE_LENGTH = 6;
 
+export const UNREACHABLE_MESSAGE = "Couldn't reach Dataembed. Check your connection and try again.";
+
 const CODE_ERRORS = new Map([
   ["INVALID_OTP", "That code isn't right. Check it and try again."],
   ["OTP_EXPIRED", "That code has expired. Send a new one."],
