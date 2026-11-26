@@ -32,8 +32,8 @@ A clone has everything but `node_modules`, `.env` and `.env.local`.
 without one. Four things a cloud sandbox gets wrong, and their fixes:
 
 - **Node.** The repo needs Node 24 (`engines`), and eve refuses anything older. If `node -v` says
-  22, put a Node 24 first on `PATH` (in Claude's cloud sessions:
-  `export PATH=/opt/node24/bin:$PATH`).
+  22, put a Node 24 first on `PATH`. In Claude's cloud sessions the SessionStart hook in
+  `.claude/settings.json` puts `/opt/node24/bin` first, for its `pnpm install` and the session.
 - **Postgres as root.** Postgres refuses to run as root, which is how cloud sessions run, so
   `pnpm db:start` fails with "PostgreSQL cannot be run as root". Name a non-root user for it:
   `export SUPABASE_NATIVE_POSTGRES_USER=postgres` (any existing unprivileged user), then
