@@ -187,6 +187,7 @@ describe("docs tables from the contract", () => {
       placeholder("Places", { group: "shell" }),
       placeholder("UiSpecCatalog", { node: "chart" }),
     ]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.equal(await renderCatalogPlaceholders(unknown), unknown);
     }
   });
@@ -198,6 +199,7 @@ describe("docs tables from the contract", () => {
     );
 
     for (const { attributes, file, name } of usages) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const markdown = await renderCatalogPlaceholders(placeholder(name, attributes));
       assert.match(markdown, /^\| /u, `${file}: <${name} ${JSON.stringify(attributes)} />`);
     }

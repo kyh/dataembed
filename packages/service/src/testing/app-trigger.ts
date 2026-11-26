@@ -21,6 +21,7 @@ const LOCK_FAILURES: ReadonlySet<string> = new Set(["40P01", "55P03"]);
 export const alterSharedTable = async (statements: string) => {
   for (;;) {
     try {
+      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
       await db.$client.begin(async (tx) => {
         await tx.unsafe(`SET LOCAL lock_timeout = '${DDL_LOCK_WAIT}'`);
         await tx.unsafe(statements);
@@ -33,6 +34,7 @@ export const alterSharedTable = async (statements: string) => {
       }
     }
 
+    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
     await sleep(20);
   }
 };

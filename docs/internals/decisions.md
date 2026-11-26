@@ -247,11 +247,11 @@ the owner: say so before you do.
 - **Lint is ultracite's presets plus landmines, every rule an error**, so an agent's shortcut
   (a mock, a sleep, a narrated diff, a written return type) fails the gate rather than review.
   The config's exceptions, each for a reason a directive can't carry:
-  - `anti-slop/require-safety-comment-for-type-assertion` is off: it demands a `// SAFETY:`
-    comment that `no-comments` forbids. Casts are flagged instead by
-    `typescript/consistent-type-assertions` (`never`), whose disable directive carries the proof.
-  - `no-await-in-loop` is off: sequential awaits in loops are deliberate (rate-limited source
-    reads, ordered writes).
+  - No preset rule is turned off. A cast is refused by `typescript/consistent-type-assertions`
+    (`never`), and one that stays names it and `anti-slop/require-safety-comment-for-type-assertion`
+    in one directive whose reason carries the proof. A sequential await in a loop (a transaction's
+    statements, a cursor, a poll, test cases in order) carries a `no-await-in-loop` directive
+    saying why.
   - `sort-imports` is on for the names inside braces only (`ignoreDeclarationSort`): oxfmt's
     `sortImports` orders the declarations but not their specifiers.
   - `unicorn/filename-case` is off in `apps/web/agent/tools/**`: eve names a tool after its file

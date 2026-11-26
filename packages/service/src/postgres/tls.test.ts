@@ -54,6 +54,7 @@ describe("TLS to a connected database", { skip: dbSuiteSkip }, () => {
 
   test("verify-full with another CA, or the system's, fails as tls", async () => {
     for (const ca of [OTHER_CA, null]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const result = await tested({ ca });
       assert.equal(result.ok ? "connected" : result.kind, "tls", ca ?? "system CAs");
     }

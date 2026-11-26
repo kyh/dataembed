@@ -24,6 +24,7 @@ describe("secret box", () => {
 
   test("round-trips text, including empty and non-ASCII", async () => {
     for (const plaintext of ["hunter2", "", "pässwörd 🔑", "x".repeat(5000)]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.equal(await box.open(await box.seal(plaintext, aad), aad), plaintext);
     }
   });
@@ -58,6 +59,7 @@ describe("secret box", () => {
     });
 
     for (const envelope of [oldEnvelope, "", "$ba$1$zz", "$ba$x$00", "deadbeef", notOurs]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(box.open(envelope, aad), SecretBoxError, envelope);
     }
   });

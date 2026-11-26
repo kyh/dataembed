@@ -57,6 +57,7 @@ describe("an approval's card in Settings", () => {
     assert.match(container.textContent ?? "", /Runs at once as Zapier, and can't be undone\./u);
 
     for (const name of ["Deny", ALWAYS, "Allow once"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await click(buttonNamed(name, container));
     }
 

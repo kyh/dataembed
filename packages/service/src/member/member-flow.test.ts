@@ -163,6 +163,7 @@ describe("member procedures", { skip: dbSuiteSkip }, () => {
     assert.ok(days > 6.9 && days <= 7, `expires in ${days} days`);
 
     for (const answer of ["accept", "decline"] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         asPerson(outsider).invitations[answer]({ invitationId: sent.id }),
         refused("FORBIDDEN", /sent to another address/u),
@@ -552,10 +553,12 @@ describe("member procedures", { skip: dbSuiteSkip }, () => {
       "\u{1D173}",
       "\u3164",
     ]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         asNew.workspaces.setName({ name, workspace: created.slug }),
         refusedInput("name", NAME_REFUSAL),
       );
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         asFounder.workspaces.create({ name }),
         refusedInput("name", NAME_REFUSAL),
@@ -585,6 +588,7 @@ describe("member procedures", { skip: dbSuiteSkip }, () => {
     assert.equal(other.workspace.id, second.id);
 
     for (const slug of [owner.slug, "nowhere-abcdef"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         asPerson(mover).workspaces.get({ workspace: slug }),
         refused("FORBIDDEN", /^You're not a member of this workspace\.$/u),
@@ -621,6 +625,7 @@ describe("member procedures", { skip: dbSuiteSkip }, () => {
       approvedRun(asPerson(doomed), doomed.slug, pending);
 
     for (const wrong of ["Dora Doomed", "dora doomed's workspace", " "]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const mismatched = await approveAsDoomed(
         asOwnersKey.workspaces.delete({ confirmName: wrong, workspace: doomed.slug }),
       );
@@ -903,6 +908,7 @@ describe("member procedures", { skip: dbSuiteSkip }, () => {
         headers.set("origin", "http://localhost:3000");
         headers.set("content-type", "application/json");
 
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         const response = await getAuth().handler(
           new Request(`http://localhost:3000/api/auth${path}`, {
             body: method === "POST" ? JSON.stringify({ workspaceId: owner.workspaceId }) : null,

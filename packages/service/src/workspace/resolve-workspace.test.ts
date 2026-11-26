@@ -56,8 +56,10 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
 
   test("acts in the workspace it names, as a member there, whichever was used last", async () => {
     for (const lastUsed of [carol.workspaceId, shared.workspaceId, null]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const own = await resolve(carol.slug, lastUsed);
       assert.deepEqual([own.workspaceId, own.role], [carol.workspaceId, "owner"]);
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const joined = await resolve(shared.slug, lastUsed);
       assert.deepEqual([joined.workspaceId, joined.role], [shared.workspaceId, "member"]);
     }
@@ -65,6 +67,7 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
 
   test("one the person isn't in is FORBIDDEN, whether it exists or not; none named is BAD_REQUEST", async () => {
     for (const slug of [stranger.slug, "nowhere-abcdef", carol.workspaceId]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(resolve(slug), {
         code: "FORBIDDEN",
         data: { reason: "not-a-member" },

@@ -89,6 +89,7 @@ const everyonesEntries = async (viewId: string) => {
 
 const keepsReading = async (viewer: Parameters<typeof getObject>[0], count: number) => {
   for (let read = 0; read < 100; read += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     const { views } = await getObject(viewer, "deals");
     assert.equal(views.length, count, "a read lists every view its reader sees");
   }
@@ -122,6 +123,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
     const created = [];
 
     for (const name of ["First", "Second", "Third"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const { view } = await createView(fixture.workspace, {
         name,
         object: objectId,
@@ -584,6 +586,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
     const reorders = async () => {
       for (let turn = 0; turn < 40; turn += 1) {
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await reorderViews(fixture.workspace, {
           object: "deals",
           views: turn % 2 === 0 ? order.toReversed() : order,
@@ -661,6 +664,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
     const changes = async (id: string) => {
       for (let round = 0; round < STORM_ROUNDS; round += 1) {
         const rowHeight = round % 2 === 0 ? "tall" : "short";
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await (round % 3 === 0
           ? saveViewForEveryone(fixture.workspace, {
               config: { rowHeight },
@@ -676,6 +680,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
     const reorders = async (offset: number) => {
       for (let round = 0; round < STORM_ROUNDS; round += 1) {
         const turn = (round + offset) % views.length;
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await reorderViews(fixture.workspace, {
           object: objectId,
           views: [...views.slice(turn), ...views.slice(0, turn)],

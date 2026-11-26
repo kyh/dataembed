@@ -186,7 +186,9 @@ export const getJob = async (
   let row = await loadJob(workspace, input.jobId);
 
   while (isAtWork(row) && Date.now() < deadline) {
+    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
     await sleep(Math.min(WAIT_POLL_MS, deadline - Date.now()));
+    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
     row = await loadJob(workspace, input.jobId);
   }
 

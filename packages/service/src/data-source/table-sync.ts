@@ -409,6 +409,7 @@ const syncFields = async (
     if (!column) {
       if (!row.missing) {
         missing += 1;
+        // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
         await tx.update(fieldTable).set({ missing: true }).where(eq(fieldTable.id, row.id));
       }
 
@@ -422,6 +423,7 @@ const syncFields = async (
       (change.type !== row.type || !isDeepStrictEqual(change.config, row.config));
 
     if (retyped || !matchesColumn(row, column)) {
+      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
       await tx
         .update(fieldTable)
         .set({
@@ -483,7 +485,8 @@ const syncDataSource = async (
     for (const object of existing) {
       synced.push(
         isRead(object)
-          ? await syncObjectRow(tx, object, tables.get(objectTableKey(object)))
+          ? // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
+            await syncObjectRow(tx, object, tables.get(objectTableKey(object)))
           : object,
       );
     }
@@ -495,6 +498,7 @@ const syncDataSource = async (
 
     for (const [key, table] of tables) {
       if (!byTable.has(key)) {
+        // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
         const object = await insertTableObject(tx, source, table, taken);
         byTable.set(key, object);
         created.push({ object, table });
@@ -511,6 +515,7 @@ const syncDataSource = async (
     let missing = 0;
 
     for (const object of synced.filter(isRead)) {
+      // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
       const result = await syncFields(
         tx,
         object,
@@ -524,6 +529,7 @@ const syncDataSource = async (
     }
 
     for (const { object, table } of created) {
+      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
       await insertTableFields(tx, object, table, byTable);
     }
 

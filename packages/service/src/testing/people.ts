@@ -106,6 +106,7 @@ export const removePeople = async (userIds: readonly string[]) => {
   const workspaceIds = [...new Set(memberships.map((row) => row.workspaceId))];
 
   for (const id of workspaceIds) {
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await dropSalesSample(id);
   }
 

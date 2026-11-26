@@ -52,7 +52,9 @@ export const noWaiterOn = async <T>(pid: number, work: Promise<T>) => {
   const settled = Promise.allSettled([work]).then(() => "settled" as const);
 
   const watch = async () => {
+    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
     while ((await Promise.race([settled, sleep(20, "running" as const)])) === "running") {
+      // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
       assert.deepEqual(await waitersOn(pid), [], "nothing waits for the row");
     }
   };

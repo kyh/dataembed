@@ -149,13 +149,17 @@ const runRows = async (
   await target.unsafe(`SET LOCAL statement_timeout = ${job.statementTimeoutMs}`);
 
   for (const statement of job.before) {
+    // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
     await target.unsafe(statement, [], EXTENDED);
   }
 
   for (const [index, table] of job.tables.entries()) {
     onRows(index, 0);
+    // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
     const reading = await source.unsafe(table.out).readable();
+    // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
     const writing = await target.unsafe(table.into).writable();
+    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
     await pipeline(
       reading,
       countingRows((rows) => onRows(index, rows)),
@@ -164,6 +168,7 @@ const runRows = async (
   }
 
   for (const statement of job.after) {
+    // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
     await target.unsafe(statement, [], EXTENDED);
   }
 

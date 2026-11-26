@@ -105,6 +105,7 @@ export const eventually = async (
 
   for (;;) {
     try {
+      // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
       await assertion();
 
       return;
@@ -113,6 +114,7 @@ export const eventually = async (
         throw error;
       }
 
+      // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
       await setTimeout(200, 0);
     }
   }

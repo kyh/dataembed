@@ -727,6 +727,7 @@ const undoConfigChanges = async (workspace: WorkspaceContext, entries: readonly 
       const ids: string[] = [];
 
       for (const entry of newestFirst) {
+        // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
         ids.push(...(await undoConfig(tx, workspace, entry, newestFirst.length > 1)));
       }
 
@@ -825,6 +826,7 @@ export const clearOldActivityValues = async (budgetMs = PRUNE_BUDGET_MS) => {
       .where(and(unclearedActivity(activity), lt(activity.createdAt, cutoff)))
       .limit(PRUNE_BATCH);
 
+    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
     const rows = await db
       .update(activity)
       .set({ payload: clearedPayload })

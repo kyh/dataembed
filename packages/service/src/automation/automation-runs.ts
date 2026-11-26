@@ -170,6 +170,7 @@ export const releaseClaims = (sessions: SQL | undefined) =>
       const claim = automationClaimSchema.safeParse(row.automationClaim);
 
       if (row.automationId !== null && claim.success) {
+        // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
         await giveBackClaim(tx, row.automationId, claim.data);
       }
     }
@@ -224,6 +225,7 @@ export const queueRecordChanges = async (
 
   for (const row of rows) {
     const trigger = triggerOf(row);
+    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
     await queueAndDrain(
       runtime,
       row.id,
@@ -486,6 +488,7 @@ export const sweepAutomations = async (
     );
 
   for (const row of schedules) {
+    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
     await tickIfDue(row.id, now);
   }
 
@@ -507,6 +510,7 @@ export const sweepAutomations = async (
   let started = 0;
 
   for (const { id } of waiting) {
+    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
     if ((await drainAutomation(runtime, id)) !== null) {
       started += 1;
     }

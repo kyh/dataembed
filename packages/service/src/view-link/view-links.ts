@@ -468,6 +468,7 @@ const rowsUpTo = async (
   let more = true;
 
   while (more && count < cap) {
+    // oxlint-disable-next-line no-await-in-loop -- each page needs the previous page's cursor
     const page = await listRecords(workspace, {
       fields: query.fieldIds,
       cursor,

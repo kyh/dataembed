@@ -109,6 +109,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
 
     for (const values of cases) {
       const object = fieldId(people, "email") in values ? "people" : "companies";
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         createRecord(fixture.workspace, { object, values }),
         hasCode("BAD_REQUEST"),
@@ -122,6 +123,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       ["Beta Co", 15],
       ["Gamma Co", 25],
     ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await createRecord(fixture.workspace, {
         object: "companies",
         values: companyValues({ employees, industry: "retail", name }),

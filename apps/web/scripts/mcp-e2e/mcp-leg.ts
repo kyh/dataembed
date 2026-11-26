@@ -222,6 +222,7 @@ const approvalsOf = z.object({
 
 export const checkToolLists = async (keys: readonly KeyAgent[]) => {
   for (const key of keys) {
+    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
     const names = await key.agent.toolNames();
     assert.deepEqual(names, expectedTools(key.role, key.scope), `${key.agent.label}'s tools`);
     console.log(`  ${key.agent.label}: ${names.length} tools`);

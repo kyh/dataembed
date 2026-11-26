@@ -266,6 +266,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
     let pages = 0;
 
     do {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const page = await source.reader.list({
         filter: null,
         now: NOW,
@@ -452,6 +453,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       ];
 
       for (const [overrides, kind] of cases) {
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         const result = await sourceFor(overrides).reader.test();
         assert.equal(result.ok, false, kind);
         assert.equal(!result.ok && result.kind, kind, JSON.stringify(result));
@@ -540,7 +542,9 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
           sorts: [{ column: "email", direction }],
         };
 
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         const single = await listAll(query, 200);
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         const paged = await listAll(query, 2);
         assert.equal(paged.pages, 3);
         assert.deepEqual(paged.ids, single.ids);
@@ -1275,10 +1279,12 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       const ids = Array.from({ length: 400 }, (_, index) => String(index + 1));
 
       for (let round = 0; round < 8; round += 1) {
+        // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
         await admin.unsafe(
           `INSERT INTO ${S}.heap SELECT i, 'Row ' || i FROM generate_series(400, 1, -1) AS i`,
         );
 
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         const outcomes = await Promise.allSettled([
           source.writer.update(
             heap,
@@ -1297,6 +1303,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         }
 
         assert.equal(outcomes[1]?.status, "fulfilled", `round ${round}`);
+        // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
         await admin.unsafe(`DELETE FROM ${S}.heap`);
       }
     });
@@ -1489,12 +1496,14 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         const refusals = ["feature_not_supported", "unique_violation", "exclusion_violation"];
 
         for (const refusal of refusals) {
+          // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
           await admin.unsafe(
             `CREATE TABLE ${S}.picky_${refusal} (id int PRIMARY KEY, name text NOT NULL);
              INSERT INTO ${S}.picky_${refusal} VALUES (1, 'a'), (2, 'b'), (3, 'c');
              CREATE TRIGGER refuse_batches BEFORE UPDATE ON ${S}.picky_${refusal}
                FOR EACH STATEMENT EXECUTE FUNCTION ${S}.refuse_batches('${refusal}');`,
           );
+          // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
           await logStatements(`picky_${refusal}`, "UPDATE");
         }
 
@@ -1504,6 +1513,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         ];
 
         for (const table of ["trig_view", ...refusals.map((refusal) => `picky_${refusal}`)]) {
+          // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
           const { rows } = await source.writer.update(idName(table), renames);
           assert.deepEqual(
             rows.map((row) => [row.id, row.values.name]),
@@ -1524,6 +1534,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
 
         for (const refusal of refusals) {
           assert.equal(
+            // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
             await statementsOn(`picky_${refusal}`),
             2,
             `row by row once the batch is refused: ${refusal}`,
@@ -1856,6 +1867,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       const others = Array.from({ length: 49 }, () => connection());
 
       for (const other of others) {
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await getSourcePool(other);
       }
 

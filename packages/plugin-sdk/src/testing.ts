@@ -49,7 +49,7 @@ export const fakeHost = (overrides: Partial<PluginHost> = {}) =>
     },
     navigate: () => null,
     offerUndo: () => null,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- every member access of the proxy throws, so no member's type is ever relied on
+    // oxlint-disable-next-line typescript/consistent-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- every member access of the proxy throws, so no member's type is ever relied on
     orpc: noOrpc as PluginHost["orpc"],
     showError: () => null,
     slug: "workspace",

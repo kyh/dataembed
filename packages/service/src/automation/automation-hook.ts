@@ -30,6 +30,7 @@ const boundedText = async (request: Request, limit: number) => {
   let read = 0;
 
   for (;;) {
+    // oxlint-disable-next-line no-await-in-loop -- a stream is read in order, one frame at a time
     const { done, value } = await reader.read();
 
     if (done) {
@@ -39,6 +40,7 @@ const boundedText = async (request: Request, limit: number) => {
     read += value.byteLength;
 
     if (read > limit) {
+      // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
       await reader.cancel();
 
       return { text, tooLong: true };

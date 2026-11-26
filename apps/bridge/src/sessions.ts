@@ -337,6 +337,7 @@ export const createSessions = (options: SessionsOptions) => {
     const results: StatementResult[] = [];
 
     for (const statement of message.statements) {
+      // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
       const { result, stop } = await execute(sql, statement, tracking(tunnel));
       tunnel.statements += 1;
       results.push(result);

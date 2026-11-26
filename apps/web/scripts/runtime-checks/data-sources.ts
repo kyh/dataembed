@@ -199,6 +199,7 @@ export const dataSources: Check = {
     await shown(member.page.getByText("Only workspace admins can edit"));
 
     for (const label of ["Password", "Encryption", "Host", "User"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await absent(fieldRow(member.page, label));
     }
 

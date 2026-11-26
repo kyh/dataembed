@@ -184,11 +184,13 @@ export const servePoll = async (request: Request) => {
     start: async (controller) => {
       try {
         while (!cancelled.signal.aborted && !request.signal.aborted && Date.now() < deadline) {
+          // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
           const frames = await takeFrames(relay, "to_bridge");
 
           if (frames.length > 0) {
             controller.enqueue(encodeFrames(frames));
           } else {
+            // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
             await wakeup.next(deadline - Date.now());
           }
         }

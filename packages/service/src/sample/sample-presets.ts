@@ -60,6 +60,7 @@ export const applyFieldDisplays = async (
       object && fieldsByObject.get(object.id)?.find((field) => field.sourceColumn === column);
 
     if (row) {
+      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
       await executor.update(fieldTable).set(displayOf(display)).where(eq(fieldTable.id, row.id));
     }
   }
@@ -79,6 +80,7 @@ export const applySamplePresets = async (
   const positions = sourceObjects.map((object) => object.position).toSorted((a, b) => a - b);
 
   for (const [index, object] of ordered.entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
     await executor
       .update(objects)
       .set({
@@ -100,6 +102,7 @@ export const applySamplePresets = async (
     const object = byTable.get(view.table);
 
     if (object) {
+      // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
       await insertViewFromInput(
         executor,
         {

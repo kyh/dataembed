@@ -234,6 +234,7 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     assert.equal(await statusOf(unrelated.apiKey.id), "active", "an unrelated key stays");
 
     for (const token of [parent.token, child.token, grandchild.token, otherChild.token]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.deepEqual(await authenticateApiKey(token), {
         message: "This API key has been revoked.",
         ok: false,

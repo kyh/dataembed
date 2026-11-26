@@ -99,6 +99,7 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
     const client = visitor(ADDRESSES.limited);
 
     for (let call = 0; call < RATE_LIMITS.waitlistJoin.max; call += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await client.waitlist.join({ email: newAddress() });
     }
 
@@ -121,7 +122,9 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
       { client: someone, message: OPERATOR_REFUSALS.unlisted },
       { client: unverified, message: OPERATOR_REFUSALS.unverified },
     ]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(client.waitlist.list({}), { code: "FORBIDDEN", message });
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(client.waitlist.approve({ email }), { code: "FORBIDDEN", message });
     }
 

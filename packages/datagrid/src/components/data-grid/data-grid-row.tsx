@@ -144,7 +144,7 @@ const DataGridUtilityCellImpl = <TData extends RowData>({
   );
 };
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- React.memo erases the generic parameter; the memoized component renders exactly the inner one, so its generic signature is sound
+// oxlint-disable-next-line typescript/consistent-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- React.memo erases the generic parameter; the memoized component renders exactly the inner one, so its generic signature is sound
 const DataGridUtilityCell = React.memo(DataGridUtilityCellImpl) as typeof DataGridUtilityCellImpl;
 
 interface DataGridRowContentProps<TData extends RowData> {
@@ -297,5 +297,5 @@ const getIsSameRow = <TData extends RowData>(
   previous.columnWindow === next.columnWindow &&
   previous.isScrolling === next.isScrolling;
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- React.memo erases the generic parameter; the memoized component renders exactly the inner one, so its generic signature is sound
+// oxlint-disable-next-line typescript/consistent-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- React.memo erases the generic parameter; the memoized component renders exactly the inner one, so its generic signature is sound
 export const DataGridRow = React.memo(DataGridRowImpl, getIsSameRow) as typeof DataGridRowImpl;

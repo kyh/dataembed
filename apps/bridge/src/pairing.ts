@@ -64,6 +64,7 @@ export const waitForClaim = async <T>(
 
   while (Date.now() < deadline) {
     try {
+      // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
       return await claim(secret);
     } catch (error) {
       if (!(error instanceof BridgeRefusedError) || error.status !== 400) {
@@ -71,6 +72,7 @@ export const waitForClaim = async <T>(
       }
     }
 
+    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
     await sleep(timing.everyMs);
   }
 

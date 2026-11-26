@@ -171,7 +171,7 @@ const getIsSameHeader = <TData extends RowData>(
   previous.headerRef === next.headerRef &&
   previous.renderColumnMenuItems === next.renderColumnMenuItems;
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- React.memo erases the generic parameter; the memoized component renders exactly the inner one, so its generic signature is sound
+// oxlint-disable-next-line typescript/consistent-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- React.memo erases the generic parameter; the memoized component renders exactly the inner one, so its generic signature is sound
 export const DataGridHeader = React.memo(
   DataGridHeaderImpl,
   getIsSameHeader,

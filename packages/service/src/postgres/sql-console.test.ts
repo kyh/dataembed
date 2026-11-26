@@ -165,6 +165,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
     });
 
     for (const text of [`COMMIT; DELETE FROM ${S}.t`, "SELECT ';'; -- and\n SELECT 2"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const refused = await refusal(text);
       assert.equal(refused.code, "42601", text);
     }
@@ -185,6 +186,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
       `SELECT * FROM ${S}.t FOR UPDATE`,
       `EXPLAIN ANALYZE DELETE FROM ${S}.t`,
     ]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const refused = await refusal(text);
       assert.equal(refused.code, "25006", text);
       assert.match(refused.message, /^Only queries that read run here: /u, text);

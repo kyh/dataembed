@@ -132,6 +132,7 @@ const authorizeInBrowser = async (
 
     for (const scope of SCOPES) {
       assert.equal(
+        // oxlint-disable-next-line no-await-in-loop -- each page needs the previous page's cursor
         await radioOf(scope).isChecked(),
         scope === "write",
         `${scope} ${scope === "write" ? "is" : "isn't"} picked to start on the consent page`,

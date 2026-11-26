@@ -65,6 +65,7 @@ describe("the Mac app's passwords", () => {
     await Promise.all(logins.map(async (login) => await vault.keep(login, login.database)));
 
     for (const login of logins) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.equal(await vault.lookup(login), login.database);
     }
   });

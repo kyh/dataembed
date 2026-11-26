@@ -122,8 +122,10 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     assert.deepEqual(new Set(people.map(({ path }) => path)), new Set(excluded.keys()));
 
     for (const { path } of people) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const response = await post(path, token);
       assert.equal(response.status, 403, path);
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.deepEqual(errorSchema.parse(await response.json()), {
         code: "FORBIDDEN",
         message: excluded.get(path)?.access.reason,
@@ -131,10 +133,12 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     }
 
     for (const { path } of operations.filter(({ access }) => access.callers !== "people")) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const response = await post(path, token);
 
       const held =
         response.status === 403 &&
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         errorSchema.parse(await response.json()).code === PENDING_APPROVAL;
 
       assert.ok(held || ![401, 403].includes(response.status), `${path} refused the key`);

@@ -196,6 +196,7 @@ export const seedRecords = (
       );
 
       try {
+        // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
         recordIds.push(...(await insertBatch(opened, rows)));
       } catch (error) {
         if (recordIds.length === 0) {
@@ -268,6 +269,7 @@ export const undoSeed = async (
   for (let start = 0; start < recordIds.length; start += DELETE_BATCH) {
     const batch = recordIds.slice(start, start + DELETE_BATCH);
 
+    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
     const removed = await withRecordErrors(opened, () =>
       opened.handle.writer.delete(opened.binding, batch),
     );

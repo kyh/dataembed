@@ -305,6 +305,7 @@ export const partTypedDate: Check = {
     await date.focus();
 
     for (const key of ["Backspace", "Tab", "Backspace", "Tab", "Backspace"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await page.keyboard.press(key);
     }
 
@@ -417,6 +418,7 @@ export const relatedInViewersZone: Check = {
 
     for (const field of people.fields) {
       if (["email", "job_title", "linkedin", "phone", "title"].includes(field.slug)) {
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await client.fields.update({
           field: field.id,
           hidden: true,

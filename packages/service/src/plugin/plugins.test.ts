@@ -274,6 +274,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       );
 
     for (const _ of [1, 2]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const plugin = await getPlugin(fixture.workspace, "test-kit", options);
       assert.deepEqual(plugin.settings.values, { greeting: "hey", mode: "fast", retries: 2 });
     }
@@ -390,6 +391,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     const scored = scoredOn.length;
 
     for (const recordIds of [undefined, []]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         run({
           actionId: "score",

@@ -131,6 +131,7 @@ describe("the grid's undo steps", () => {
     }
 
     for (let index = 0; index < MAX_UNDO_STEPS; index += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await steps.take("undo", activity.takeBack);
     }
 

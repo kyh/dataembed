@@ -95,6 +95,7 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
       ["POST", session("/cancel")],
       ["POST", session("/end")],
     ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await admitted(request(method, pathname, sessionToken));
     }
 
@@ -106,6 +107,7 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
       ["GET", "/eve/v1/info"],
       ["POST", "/eve/v1/session"],
     ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.equal(await refusal(request(method, pathname, sessionToken)), 403, pathname);
     }
   });
@@ -117,6 +119,7 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
     context.mock.timers.reset();
 
     for (const presented of [null, "", "not-a-token", expired]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.equal(await refusal(request("POST", session(), presented)), 401);
     }
   });
@@ -132,6 +135,7 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
       eveOperationId(creating.agentSessionId, 2),
     ]) {
       assert.equal(
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await refusal({
           method: "POST",
           operationId,
@@ -166,6 +170,7 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
     assert.equal(await refusal(request("GET", session("/stream"), removedToken)), 403);
 
     for (const action of ["/cancel", "/end"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await admitted(request("POST", session(action), removedToken));
     }
   });

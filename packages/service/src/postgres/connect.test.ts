@@ -202,6 +202,7 @@ describe("resolveHost", () => {
 
   test("allows private addresses to a private or the deployment's own host", async () => {
     for (const trust of ["private", "deployment"] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const resolved = await resolveHost(loginTo("localhost"), {
         lookup: lookupTo(["127.0.0.1"]),
         trust,
@@ -261,6 +262,7 @@ describe("resolveHost", () => {
           { database: "postgres", username: "postgres.theirs" },
           { database: "theirs", username: "postgres.ours" },
         ]) {
+          // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
           const resolved = await resolveHost(loginTo(POOLER, login), options);
           assert.equal(resolved.address, "8.8.8.8", login.username);
         }
@@ -291,6 +293,7 @@ describe("resolveHost", () => {
 
     test("a URL that can't be read refuses nothing", async () => {
       for (const url of ["not a url", ""]) {
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await withEnvironment("POSTGRES_URL", url, async () => {
           const resolved = await resolveHost(loginTo("db.example.com"), options);
           assert.equal(resolved.address, "8.8.8.8");
@@ -301,6 +304,7 @@ describe("resolveHost", () => {
     test("development's setting lifts it, as does the deployment's own host", async () => {
       await withEnvironment("POSTGRES_URL", OURS, async () => {
         for (const trust of ["private", "deployment"] as const) {
+          // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
           const resolved = await resolveHost(loginTo(POOLER, ownLogin), { ...options, trust });
           assert.equal(resolved.address, "8.8.8.8", trust);
         }

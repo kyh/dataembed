@@ -372,6 +372,7 @@ for (const [whose, url = ""] of databases) {
 
         try {
           for (const rows of ["1\nnot a number\n", `1\n${"2\n".repeat(20_000)}x\n`]) {
+            // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
             const copied = await timed(
               Promise.race([
                 sql.begin(async (tx) => {

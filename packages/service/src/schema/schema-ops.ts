@@ -183,6 +183,7 @@ const planColumns = async (
     }
 
     names.add(column.name);
+    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
     const one = await planColumn(workspace, source, column);
     const label = one.label ?? humanize(one.name);
 
@@ -459,6 +460,7 @@ const finish = (workspace: WorkspaceContext, plan: Plan, object: ObjectRow) =>
         throw new Error(`The sync made no field of ${column.name}.`);
       }
 
+      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
       fields.push(toField(await finishColumn(tx, workspace, row, column), projected));
     }
 

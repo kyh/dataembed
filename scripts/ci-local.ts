@@ -76,6 +76,7 @@ const databasesFor = async ({ job }: Runner) => {
   const name = `${run}_${job.replaceAll("-", "_")}`;
 
   for (const database of [name, `${name}_samples`]) {
+    // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
     await admin.unsafe(`CREATE DATABASE "${database}"`);
     created.push(database);
   }
@@ -174,10 +175,12 @@ const waitFor = async (runner: Runner, urlPath: string) => {
   console.log(`  ${runner.job} ▸ ${url} answers`);
 
   for (let attempt = 0; attempt < 180 && !interrupted.signal.aborted; attempt += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
     if (await answers(url)) {
       return;
     }
 
+    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
     await sleep(1000);
   }
 
@@ -199,7 +202,9 @@ const stopServing = async (runner: Runner) => {
 
   signalGroup(serving, "SIGTERM");
 
+  // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
   for (let attempt = 0; attempt < 30 && (await listening(runner.origin)); attempt += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
     await sleep(1000);
   }
 
@@ -335,6 +340,7 @@ const cleanUp = async (runners: Runner[]) => {
 
   if (!keep) {
     for (const database of created) {
+      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
       await admin.unsafe(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
     }
 
@@ -350,6 +356,7 @@ const main = async () => {
   const runners = jobs.map(runnerFor);
 
   for (const { origin } of runners) {
+    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
     if (await listening(origin)) {
       throw new Error(`Something already answers at ${origin}: set CI_LOCAL_PORT to a free port.`);
     }

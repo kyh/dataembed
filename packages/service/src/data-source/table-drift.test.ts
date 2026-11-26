@@ -331,6 +331,7 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     ];
 
     for (const [name, operation] of operations) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(operation, tableChanged(/is gone from its database/u), name);
     }
   });
@@ -410,6 +411,7 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     ];
 
     for (const [name, statement] of statements) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(statement, refusesScore, name);
     }
 

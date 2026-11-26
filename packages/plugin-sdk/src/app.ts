@@ -109,7 +109,7 @@ export const definePluginApp = <const M extends PluginManifest>(
   manifest: M,
   bindings: AppBindings<M>,
 ) => ({
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- the host renders a panel only in its own place, with options its own schema parsed, and a view type with options its schema parsed: exactly the props each binding was typed with
+  // oxlint-disable-next-line typescript/consistent-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- the host renders a panel only in its own place, with options its own schema parsed, and a view type with options its schema parsed: exactly the props each binding was typed with
   bindings: bindings as PluginAppDefinition["bindings"],
   manifest,
 });

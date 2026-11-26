@@ -30,6 +30,7 @@ test("an error's status is what a handler answers it with, for a code outside th
   ];
 
   for (const error of thrown) {
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     assert.equal(errorStatusOf(error), await statusAnswered(error), error.message);
   }
 });

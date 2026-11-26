@@ -137,14 +137,17 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     ];
 
     for (const { label, values } of malformed) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         createRecord(workspace, { object: "people", values }),
         invalidText(label),
       );
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         updateRecords(workspace, { object: "people", records: [{ recordId: "2", values }] }),
         invalidText(label),
       );
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         updateRecords(workspace, {
           object: "people",

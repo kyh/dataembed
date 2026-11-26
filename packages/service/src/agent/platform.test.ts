@@ -162,6 +162,7 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(requests[0]?.body, { clientContext: pageContext, message: "And next month?" });
 
     for (const request of requests) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.deepEqual(await subjectOf(request), { ...caller, eveSessionId: "sess_1" });
     }
   });
@@ -180,6 +181,7 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
 
     for (const [response, failure] of cases) {
       stubEve(t, () => response.clone());
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const failed = await failureOf(platform.send(caller, "sess_1", { text: "Hi" }));
       assert.equal(failed.failure, failure, `${response.status}`);
       t.mock.restoreAll();
@@ -245,6 +247,7 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
     );
 
     for (const request of requests) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.deepEqual(await subjectOf(request), { ...caller, eveSessionId: "sess_1" });
     }
   });
@@ -267,6 +270,7 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
 
     for (const response of gone) {
       const requests = stubEve(t, () => response.clone());
+      // oxlint-disable-next-line no-await-in-loop -- a stream is read in order, one frame at a time
       const failed = await failureOf(read(platform.stream(caller, "sess_1")));
       assert.equal(failed.failure, "ended", `${response.status}`);
       assert.equal(requests.length, 1, `${response.status} was asked again`);

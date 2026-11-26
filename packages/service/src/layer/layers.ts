@@ -320,6 +320,7 @@ export const writeLayersIn = async (
         recordId: null,
         revertsActivityId,
       });
+      // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
       await storeLayer(
         tx,
         workspaceId,

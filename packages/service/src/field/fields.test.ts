@@ -68,11 +68,15 @@ describe("select options", { skip: dbSuiteSkip }, () => {
 
   test("an enum's and a CHECK list's options are relabelled, never added to", async () => {
     for (const column of ["tier", "tiers", "status"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const { options, type } = await fieldOf(column);
       assert.equal(type, column === "tiers" ? "multi_select" : "select", column);
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await setOptions(column, relabelled(options));
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const saved = await fieldOf(column);
       assert.deepEqual(saved.options, relabelled(options), column);
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         setOptions(column, [...options, EXTRA]),
         hasCode("BAD_REQUEST", /come from the database/u),

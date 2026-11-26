@@ -105,6 +105,7 @@ export const runSchemaStatements = async (
   await operations.run(
     async (tx) => {
       for (const query of statements) {
+        // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
         await tx.execute(query);
       }
     },

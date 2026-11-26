@@ -253,6 +253,7 @@ const runCheck = async (request: ImportRequest, { call, onProgress, signal }: Im
 
   for (const batch of batchesOf(request.rows)) {
     try {
+      // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
       const result = await Promise.race([call(inputOf(request, batch)), stopped]);
 
       if (result === null) {
@@ -305,6 +306,7 @@ const runWrite = async (request: ImportRequest, { call, onProgress, signal }: Im
       }
 
       try {
+        // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
         const result = await call(inputOf(request, batch));
 
         if (result.dryRun) {

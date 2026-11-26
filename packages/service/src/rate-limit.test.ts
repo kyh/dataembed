@@ -35,6 +35,7 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
     const start = Date.now();
 
     for (let call = 0; call < 3; call += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
       await takeRateLimit(limit, person, start + call * 1000);
     }
 
@@ -61,6 +62,7 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
     const now = Date.now();
 
     for (let call = 0; call < 3; call += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await takeClientRateLimit(limit, ip, now);
     }
 

@@ -53,6 +53,7 @@ const deployed = async () => {
       return status;
     }
 
+    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
     await sleep(15_000);
   }
 
@@ -77,6 +78,7 @@ console.log(`Vercel: ${status.description ?? "success"}`);
 let down = 0;
 
 for (const { path, status: expected } of PROBES) {
+  // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
   const response = await fetch(`${siteConfig.url}${path}`, {
     redirect: "manual",
     signal: AbortSignal.timeout(15_000),

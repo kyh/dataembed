@@ -112,6 +112,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
       () => tab.records.list({ object: "companies", workspace }),
       () => tab.workspaces.get({ workspace }),
     ]) {
+      // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
       await assert.rejects(attempt(), { code: "FORBIDDEN", message: NOT_A_MEMBER_MESSAGE });
     }
 

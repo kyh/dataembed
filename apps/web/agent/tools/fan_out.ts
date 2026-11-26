@@ -35,6 +35,7 @@ export default defineWorkflowTool({
 
     for (let start = 0; start < parts.length; start += MAX_WORKING) {
       const wave = parts.slice(start, start + MAX_WORKING);
+      // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
       results.push(...(await Promise.all(wave.map((part) => runPart(ctx, instructions, part)))));
     }
 

@@ -48,8 +48,11 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
     const costs: number[] = [];
 
     for (let run = 0; run < 3; run += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
       const start = await transactions();
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await work(run);
+      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
       costs.push((await transactions()) - start);
     }
 

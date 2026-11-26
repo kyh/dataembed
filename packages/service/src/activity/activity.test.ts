@@ -272,6 +272,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     const fields = new Map<string, string>();
 
     for (const [column, type] of Object.entries(columns)) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const field = await addSalesColumn(fixture.workspaceId, "companies", `${column} ${type}`);
       fields.set(column, field.id);
     }
@@ -329,6 +330,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
       );
     } finally {
       for (const column of Object.keys(columns)) {
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await dropSalesColumn(fixture.workspaceId, "companies", column);
       }
     }
@@ -338,6 +340,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     const records = [];
 
     for (let from = 0; from < MAX_UNDO_ENTRIES; from += MAX_CREATE_RECORDS) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const created = await createRecords(fixture.workspace, {
         object: "companies",
         records: Array.from({ length: MAX_CREATE_RECORDS }, (_, index) => ({
@@ -363,6 +366,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     assert.ok(first && last);
 
     for (const record of [first, last]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const { record: read } = await getRecord(fixture.workspace, {
         object: "companies",
         recordId: record.id,

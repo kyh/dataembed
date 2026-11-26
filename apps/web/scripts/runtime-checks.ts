@@ -43,7 +43,9 @@ const keepFailure = async (run: Run, id: number) => {
 
   for (const [index, { page }] of run.sessions.entries()) {
     if (!page.isClosed()) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await page.screenshot({ path: `${artifacts}/check-${id}-${index}.png` });
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await writeFile(`${artifacts}/check-${id}-${index}.yml`, await page.ariaSnapshot());
     }
   }
@@ -119,8 +121,10 @@ for (const check of CHECKS) {
     const known = run.problems.length;
 
     try {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await check.run(run);
       const stillOpen = run.sessions.filter(({ page }) => !page.isClosed());
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await Promise.all(stillOpen.map(({ page }) => settled(page)));
       const problems = run.problems.slice(known).map(problemLine);
       assert.deepEqual(problems, [], "the console stays clean");
@@ -130,9 +134,11 @@ for (const check of CHECKS) {
       failed += 1;
       const reason = error instanceof Error ? error.message : String(error);
       console.log(`FAIL ${check.id}. ${check.title}: ${reason.split("\n").slice(0, 6).join(" ")}`);
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await keepFailure(run, check.id);
     }
 
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await Promise.all(run.sessions.map(({ close }) => close()));
     run.sessions.length = 0;
   }

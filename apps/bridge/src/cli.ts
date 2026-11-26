@@ -89,6 +89,7 @@ const status = async () => {
     say(`${pairing.bridge.name} (${pairing.url}, ${pairing.workspace.name})`);
 
     try {
+      // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
       const answer = await standing(pairing);
 
       say(

@@ -27,6 +27,7 @@ const tell = async (notices: readonly DesktopNotice[]) => {
   const bridge = desktopBridge();
 
   for (const notice of notices) {
+    // oxlint-disable-next-line no-await-in-loop -- notices show in the order they arrived
     await bridge?.notify(notice);
   }
 };

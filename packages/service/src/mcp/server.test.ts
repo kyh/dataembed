@@ -192,6 +192,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     });
 
     for (const era of ERAS) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const client = await clientWith(`Claude Code (${era})`, DEFAULT_KEY_SCOPE, { era });
       assert.equal(client.getServerVersion()?.name, MCP_SERVER_NAME, era);
       const instructions = client.getInstructions() ?? "";
@@ -325,7 +326,9 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     const expected = reachable.filter((tool) => tool.listed);
 
     for (const era of ERAS) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const defaults = await clientWith(`Cursor (${era})`, DEFAULT_KEY_SCOPE, { era });
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const { tools } = await defaults.listTools();
       assert.deepEqual(
         tools.map((tool) => tool.name),
@@ -353,6 +356,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.equal(byName.get("records_create")?.annotations?.destructiveHint, false);
       assert.equal(byName.get("records_delete")?.annotations?.destructiveHint, true);
       assert.deepEqual(
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         [...(await reachableTools(defaults))],
         reachable.map((tool) => tool.name),
         era,
@@ -414,9 +418,12 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
   test("serves the skills its scope reaches as skill:// resources, over skills/list and skills/get, and through skills_get, in either era", async () => {
     for (const era of ERAS) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const reader = await clientWith(`Reader (${era})`, "read", { era });
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const writer = await clientWith(`Writer (${era})`, "write", { era });
 
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const { resources } = await reader.listResources();
       assert.deepEqual(
         resources.map((resource) => resource.uri),
@@ -424,6 +431,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         era,
       );
 
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const resource = await writer.readResource({ uri: "skill://importing-records/SKILL.md" });
       const [read] = resource.contents;
 
@@ -440,6 +448,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
             }),
           ),
         })
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         .parse(await writer.request({ method: "skills/list", params: {} }, z.looseObject({})));
 
       assert.deepEqual(
@@ -449,6 +458,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       );
       assert.match(listed.skills[0]?.resources[0]?.digest ?? "", /^sha256:[0-9a-f]{64}$/u);
 
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         writer.request(
           { method: "skills/get", params: { uri: "skill://changing-schema/SKILL.md" } },
@@ -457,6 +467,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         { message: /No skill at skill:\/\/changing-schema/u },
       );
 
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const viaCall = await reader.callTool({
         arguments: { input: { name: "pipeline-review" }, name: "skills_get" },
         name: "tools_call",
@@ -464,6 +475,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
       assert.match(textOf(viaCall), /# Reviewing a pipeline/u);
       assert.match(
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await callError(reader, "skills_get", { name: "dedupe-records" }),
         /^There is no skill named dedupe-records for this credential\./u,
       );
@@ -509,8 +521,10 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
   test("invalid input and service refusals are tool errors with the service's words, in either era", async () => {
     for (const era of ERAS) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const client = await clientWith(`Scripts (${era})`, "read", { era });
       assert.match(
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await callError(client, "records_list", {
           filter: { conditions: [{ field: "shoe_size", operator: "eq", value: "9" }] },
           object: "people",
@@ -518,6 +532,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         /^People has no field "shoe_size"/u,
       );
       assert.match(
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await callError(client, "records_list", { limit: 1000, object: "people" }),
         /^Invalid input for records_list: limit: /u,
       );
@@ -585,6 +600,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     assert.equal(body.error.message, "This API key has been revoked.");
 
     for (const era of ERAS) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(connect(token, era), UnauthorizedError, era);
     }
   });
@@ -593,6 +609,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     const { token } = await keyWith("Probe", "read");
 
     for (const method of ["GET", "DELETE"] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const response = await bodyless(method, { authorization: `Bearer ${token}` });
       assert.equal(response.status, 405, method);
       assert.equal(response.headers.get("allow"), "POST");

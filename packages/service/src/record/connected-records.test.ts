@@ -456,6 +456,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       ];
 
       for (const [operator, value, expected] of cases) {
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         const page = await listRecords(workspace(), {
           filter: { conditions: [{ field: fieldId, operator, value }], join: "and" },
           object: "deals",

@@ -55,6 +55,7 @@ const statuses = async (count: number, path: string, request: AuthRequest) => {
   const seen: number[] = [];
 
   for (let index = 0; index < count; index += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     const response = await send(path, request);
     seen.push(response.status);
   }
@@ -158,6 +159,7 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
     const registered: number[] = [];
 
     for (let attempt = 0; attempt < 11; attempt += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
       const response = await register();
       registered.push(response.status);
     }
@@ -183,6 +185,7 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
     const exchanged: number[] = [];
 
     for (let attempt = 0; attempt < 61; attempt += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
       const response = await token();
       exchanged.push(response.status);
     }
@@ -202,6 +205,7 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
     const real = freshIp();
 
     for (let attempt = 0; attempt < 11; attempt += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
       const response = await send("/sign-in/email", {
         body: { email, password: "wrong-password" },
         forwardedFor: `${freshIp()}, ${real}, 10.0.0.5`,

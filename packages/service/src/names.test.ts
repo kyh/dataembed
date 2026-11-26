@@ -90,6 +90,7 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
       updateField(fixture.owner.workspace, { field, label, object });
 
     for (const label of ["name", "NAME", " Name ", "Ｎａｍｅ"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         rename(label),
         conflictSaying('People already has a field called "'),
@@ -190,6 +191,7 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
       "Ｗａｒｅｈｏｕｓｅ",
       `Ware${ZERO_WIDTH_JOINER}house`,
     ]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const found = await getDataSource(workspace, ref);
       assert.equal(found.dataSource.id, second.id, ref);
     }

@@ -508,13 +508,18 @@ export const runCopy = async (
       await tx.unsafe(`SET LOCAL statement_timeout = ${COPY_STATEMENT_TIMEOUT_MS}`);
 
       for (const statement of run.statements.before) {
+        // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
         await tx.unsafe(statement);
       }
 
       for (const [index, { into, out }] of run.plan.commands.entries()) {
+        // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
         const reading = await source.unsafe(out).readable();
+        // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
         const writing = await tx.unsafe(into).writable();
+        // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
         await run.onRows(index, 0);
+        // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
         await pipeline(
           reading,
           counted((rows) => run.onRows(index, rows)),
@@ -523,6 +528,7 @@ export const runCopy = async (
       }
 
       for (const statement of run.statements.after) {
+        // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
         await tx.unsafe(statement);
       }
     });

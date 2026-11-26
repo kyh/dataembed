@@ -100,7 +100,9 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     });
 
     for (const token of ["de_not-a-real-key", "some-other-token", "deo_an-oauth-like-token"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const client = await clientFor({ headers: bearer(token), session });
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(client.workspaces.get({ workspace: fixture.slug }), {
         code: "UNAUTHORIZED",
       });

@@ -245,6 +245,7 @@ const fetchTypeClosure = async (tx: Transaction, oids: readonly number[]) => {
   let pending = [...new Set(oids)];
 
   for (let round = 0; round < MAX_DOMAIN_DEPTH && pending.length > 0; round += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
     const rows = await fetchRows(tx, typesQuery(pending), typeSchema);
 
     for (const row of rows) {

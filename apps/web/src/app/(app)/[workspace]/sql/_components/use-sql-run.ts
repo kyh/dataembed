@@ -356,6 +356,7 @@ export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent
       statement = statementRunning(current)
     ) {
       const settled = current;
+      // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
       const next = nextRun(settled, await eventOf(settled, statement, controller.signal));
       setRun((shown) => (shown === settled ? next : shown));
       current = next;

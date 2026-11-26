@@ -88,7 +88,9 @@ export const mobile: Check = {
     await shown(page.getByRole("main").locator("aside").getByRole("heading", { name: "Deals" }));
 
     for (const path of pagesOf(slug)) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await visit(run, page, path);
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assertNoSidewaysScroll(page);
     }
 
@@ -120,16 +122,19 @@ const assertGatedControls = async (run: Run, person: Person) => {
   const { close, page } = await open(run, person, path);
 
   for (const request of ["first", "second"]) {
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     const html = await serverHtml(person, path);
 
     for (const control of GATED_ON_HOME) {
       assert.equal(
         html.includes(control.html),
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await control.shows(page),
         `${control.name} renders on the server as on the page (${person.email}, ${request} request)`,
       );
     }
 
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await reload(page);
   }
 
@@ -148,7 +153,9 @@ const requestTwice = async (run: Run, person: Person, paths: Set<string>) => {
   const { close, page } = await open(run, person, `/${run.shared.slug}`);
 
   for (const path of paths) {
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await visit(run, page, path);
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await reload(page);
   }
 
@@ -192,6 +199,7 @@ const assertTitledByWhatTheyShow = async (run: Run) => {
   ];
 
   for (const { path, title } of titles) {
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     const html = await serverHtml(run.owner, path);
     assert.ok(html.includes(`<title>${title} | Dataembed</title>`), `${path} is titled ${title}`);
   }

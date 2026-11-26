@@ -74,7 +74,7 @@ const given = (() => {
     return fail(["--hints confirms a data loss, which only --unguarded pushes."]);
   }
 
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- drizzle-kit parses every hint with its own strict schema before it reads one, and answers a bad one with an invalid_hints error
+  // oxlint-disable-next-line typescript/consistent-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- drizzle-kit parses every hint with its own strict schema before it reads one, and answers a bad one with an invalid_hints error
   return parsed as Hint[];
 })();
 
@@ -92,6 +92,7 @@ for (let round = 0; round < ROUNDS && plan.kind === "answer"; round += 1) {
   hints.push(...plan.hints);
   created.push(...plan.created);
   losses.push(...plan.losses);
+  // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
   plan = await dryRun(hints);
 }
 

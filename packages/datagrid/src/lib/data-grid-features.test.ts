@@ -641,6 +641,7 @@ describe("row deletion", () => {
     for (const options of [{ readOnly: true }, { canEditCells: false }]) {
       const { deletes, table } = createGrid(options);
       assert.equal(table.getCanDeleteRows(), true);
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await table.deleteRows(["r1"]);
       assert.deepEqual(deletes, [["r1"]]);
     }
@@ -857,6 +858,7 @@ describe("data grid selection", () => {
       setUp(grid.table);
       const shown = highlighted(grid.table);
       grid.clipboard.text = "Initech";
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await grid.table.pasteCells();
       assert.deepEqual(cleared(grid.writes), filled, name);
       assert.ok(
@@ -1289,6 +1291,7 @@ describe("adding a row", () => {
 
     for (const [added, options, columnId] of cases) {
       const { table } = createGrid({ onRowAdd: () => added });
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await table.addRow(options);
       assert.deepEqual(table.getSelection().focus, { columnId, rowId: "new1" });
     }
@@ -1361,6 +1364,7 @@ describe("adding a row", () => {
       });
 
       assert.deepEqual(table.getRowAddStatus(), { kind: "unavailable" });
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await table.addRow();
     }
 

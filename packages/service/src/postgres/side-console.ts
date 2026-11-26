@@ -162,6 +162,7 @@ export const sideConsole = (sql: DataSourceSql) => {
 
       for (const statement of statements) {
         try {
+          // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
           const { result, stop } = await execute(statement);
           results.push(result);
 

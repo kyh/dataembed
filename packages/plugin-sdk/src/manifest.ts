@@ -90,7 +90,7 @@ export const definePluginManifest = <
     Object.freeze(declarations);
   }
 
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- an omitted part takes its type parameter's default (no settings, no contributions), which is exactly what fills it here; the parts given pass through as typed
+  // oxlint-disable-next-line typescript/consistent-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- an omitted part takes its type parameter's default (no settings, no contributions), which is exactly what fills it here; the parts given pass through as typed
   return Object.freeze({
     ...manifest,
     contributes: Object.freeze(contributes),

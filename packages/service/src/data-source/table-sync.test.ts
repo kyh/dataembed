@@ -513,6 +513,7 @@ ALTER TABLE ${S}.audit_log ADD COLUMN id serial PRIMARY KEY;`,
     const prompt = { ai: { prompt: "Which plan is {{name}} on?" } };
 
     for (const field of ["plan_code", "tier"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await updateField(fixture.workspace, {
         config: prompt,
         field,

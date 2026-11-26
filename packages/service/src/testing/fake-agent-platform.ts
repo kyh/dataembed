@@ -173,6 +173,7 @@ export const createFakeAgentPlatform = () => {
     wake(state);
 
     for (const [index, event] of facts.entries()) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await hook?.({
         auth: eveAuthOf(state.caller),
         eveSessionId: sessionId,
@@ -185,6 +186,7 @@ export const createFakeAgentPlatform = () => {
       state.compactionsQueued -= 1;
 
       for (const step of compactionLines()) {
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await record(sessionId, step);
       }
     }
@@ -210,6 +212,7 @@ export const createFakeAgentPlatform = () => {
     await record(sessionId, steering === null ? [started, consumed] : [consumed]);
 
     for (const facts of script?.(message, turnId) ?? []) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await record(sessionId, facts);
     }
 
@@ -244,6 +247,7 @@ export const createFakeAgentPlatform = () => {
       }
 
       for (const step of compactionLines()) {
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await record(sessionId, step);
       }
     },
@@ -366,6 +370,7 @@ export const createFakeAgentPlatform = () => {
             } else if (state.ended || signal?.aborted) {
               return;
             } else {
+              // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
               await arrived.promise;
               arrived = Promise.withResolvers<null>();
             }

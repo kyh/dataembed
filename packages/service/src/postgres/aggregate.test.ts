@@ -173,12 +173,14 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
     const counts = new Set<string>();
 
     for (const timeZone of ["UTC", "Pacific/Auckland", "America/Los_Angeles"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const result = await aggregate({
         groupBy: [{ bucket: "month", column: "closed_at" }],
         measures: [{ fn: "count" }, { column: "closed_at", fn: "min" }],
         timeZone,
       });
 
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const expected = await truth(
         `SELECT date_trunc('month', closed_at AT TIME ZONE '${timeZone}')::date::text AS k0,
            count(*)::text AS m0,

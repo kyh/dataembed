@@ -1138,7 +1138,7 @@ const waitForRows = async (
     attempt < ROWS_ADD_POLL_ATTEMPTS && isCurrent() && !getIsLoaded();
     attempt += 1
   ) {
-    // oxlint-disable-next-line promise/avoid-new -- setTimeout has no promise form in browsers
+    // oxlint-disable-next-line promise/avoid-new, no-await-in-loop -- setTimeout has no promise form in browsers, and each poll waits on the one before
     await new Promise((resolve) => {
       setTimeout(resolve, ROWS_ADD_POLL_INTERVAL_MS);
     });

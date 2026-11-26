@@ -198,6 +198,7 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
     const client = sessionClientFor(mine.userId);
 
     for (const { call, label } of BY_ID_CALLS) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(call(client, mine.slug, theirIds), hasCode("NOT_FOUND"), label);
     }
 

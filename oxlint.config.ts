@@ -76,7 +76,6 @@ export default defineConfig({
   rules: {
     "dataembed/no-unexplained-effect": "error",
     "dataembed/require-suppression-reason": "error",
-    "anti-slop/require-safety-comment-for-type-assertion": "off",
     "landmines-testing/no-fixed-sleep": [
       "error",
       {
@@ -97,7 +96,6 @@ export default defineConfig({
         },
       },
     ],
-    "no-await-in-loop": "off",
     "sort-imports": ["error", { ignoreCase: true, ignoreDeclarationSort: true }],
     "typescript/consistent-type-assertions": ["error", { assertionStyle: "never" }],
   },

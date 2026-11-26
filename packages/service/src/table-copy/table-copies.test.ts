@@ -313,20 +313,24 @@ describe("table copies", { skip: dbSuiteSkip }, () => {
 
   test("a target that doesn't allow schema changes is refused, read-only or not", async () => {
     for (const accessMode of ["read_only", "read_write"] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await setTargetAccess(accessMode);
 
       try {
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         const plan = await owner().tableCopies.plan({
           ...copyOf("into_empty", BOTH),
           workspace: workspace(),
         });
 
         assert.match(plan.refusal ?? "", /doesn't allow schema changes/u, accessMode);
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await refusedWith(
           owner().tableCopies.create({ ...copyOf("into_empty", BOTH), workspace: workspace() }),
           "FORBIDDEN",
         );
       } finally {
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await setTargetAccess("schema_write");
       }
     }

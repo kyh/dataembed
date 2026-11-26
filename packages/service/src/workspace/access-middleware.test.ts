@@ -336,10 +336,14 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     for (const role of roles) {
       const userId = people[role];
       const { workspaceId } = fixture;
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       sessions[role] = await createAgentSession(workspaceId, userId);
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const memberId = await membershipOf(workspaceId, userId);
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const key = await insertTestKey({ memberId, userId, workspaceId }, "read");
       keys[role] = key.id;
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const app = await connectTestApp({ userId, workspaceId }, "Claude via Someone");
       apps[role] = app.connectedAppId;
       connectedAppsByRole.set(role, app);
@@ -354,6 +358,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     }
 
     for (const userId of extraUsers) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await db.delete(users).where(eq(users.id, userId));
     }
 
@@ -391,7 +396,9 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
         const where = `${principal.label} → ${testCase.path.join(".")}`;
         const access = declared(testCase.path);
         const expected = refusal(principal, access);
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         const result = await outcome(testCase.call(client, fixture.slug));
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await keepStanding(people[principal.role], principal.role);
 
         if (expected === null) {
@@ -435,11 +442,13 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       copilotOf("owner"),
     ]) {
       const client = routerClientFor(principal.principal);
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const { workspace } = await client.workspaces.get({ workspace: fixture.slug });
       assert.equal(workspace.id, fixture.workspaceId, principal.label);
 
       for (const named of [other.slug, "nowhere-abcdef"]) {
         assert.deepEqual(
+          // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
           await outcome(client.workspaces.get({ workspace: named })),
           {
             code: "FORBIDDEN",
@@ -462,11 +471,13 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   test("a viewer's key or app holding write hears that viewers only read, and reads", async () => {
     for (const principal of [keyOf("viewer", "write"), connectedAppOf("viewer", "admin")]) {
       const client = routerClientFor(principal.principal);
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         client.records.delete({ object: "companies", recordIds: ["x"], workspace: fixture.slug }),
         { code: "FORBIDDEN", message: VIEWERS_ONLY_READ },
         principal.label,
       );
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const { objects } = await client.objects.list({ workspace: fixture.slug });
       assert.ok(objects.length > 0, principal.label);
 
@@ -499,6 +510,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
 
     for (const principal of [copilotOf("viewer"), keyOf("viewer", "write")]) {
       assert.deepEqual(
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await outcome(routerClientFor(principal.principal).views.update(tweak)),
         { code: "FORBIDDEN", message: VIEWERS_ONLY_READ },
         principal.label,
@@ -550,6 +562,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       base.use(requireSession).handler(() => "reached"),
       base.use(allowAnyone).handler(() => "reached"),
     ]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(call(undeclared, undefined, { context }), {
         code: "INTERNAL_SERVER_ERROR",
         message: "This operation declares no access, so nobody may call it.",
@@ -617,6 +630,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
         const context: ORPCContext = { headers: new Headers(), principal: agent.principal };
 
         for (const input of inputs) {
+          // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
           await assert.rejects(
             call(procedure, input, { context }),
             { code: "FORBIDDEN", message: operation.access.reason },
@@ -671,6 +685,7 @@ describe("callers without a credential", () => {
 
     for (const principal of callers) {
       const context: ORPCContext = { headers: new Headers(), principal };
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.equal(await call(open, undefined, { context }), "reached", principal.kind);
     }
 
@@ -739,6 +754,7 @@ describe("callers without a credential", () => {
     ];
 
     for (const [misserved, message] of rows) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(misserved(), { code: "INTERNAL_SERVER_ERROR", message });
     }
   });
@@ -753,6 +769,7 @@ describe("callers without a credential", () => {
       revoked.records.list({ object: "people", workspace: "" }),
       revoked.workspaces.list({}),
     ]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(pending, {
         code: "UNAUTHORIZED",
         message: "This API key has been revoked.",

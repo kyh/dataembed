@@ -147,7 +147,7 @@ export const definePluginServer = <
   manifest: M,
   parts: PluginServerParts<M, A>,
 ) => ({
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- the one erasure: the registry parses each action's input with its own schema, checks its target's kind before execute, and builds contexts whose settings were parsed with the manifest's
+  // oxlint-disable-next-line typescript/consistent-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- the one erasure: the registry parses each action's input with its own schema, checks its target's kind before execute, and builds contexts whose settings were parsed with the manifest's
   ...(parts as Omit<PluginServerDefinition, "manifest">),
   manifest,
 });

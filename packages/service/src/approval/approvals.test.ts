@@ -178,11 +178,13 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     for (const { kind, label, principal } of askers) {
       const name = `Renamed by ${kind}`;
 
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const held = await heldAs(
         routerClientFor(principal).workspaces.setName({ name, workspace: fixture.slug }),
       );
 
       assert.match(held.summary, /^Rename the workspace/u, kind);
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const row = await storedRow(held.id);
       assert.deepEqual(
         [row.procedure, row.requesterKind, row.requesterLabel, row.status],
@@ -550,6 +552,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     });
 
     for (const status of APPROVAL_STATUSES) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const filtered = await client.approvals.list({ status, workspace: fixture.slug });
       assert.deepEqual(
         filtered.approvals.map((one) => one.id),
@@ -591,6 +594,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
 
     for (const [purpose, fields] of refused) {
       const constraint = checkNameOf(approvals, purpose);
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(heldAndStored("Refused", fields), violatesCheck(constraint), constraint);
     }
   });

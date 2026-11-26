@@ -329,6 +329,7 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
     );
 
     for (const expression of ["size <> '' ); DROP TABLE companies; --", "(size", "a /* b */"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await refusedWith(
         preview({ object: "companies", ops: [{ expression, op: "addCheck" }] }),
         "BAD_REQUEST",
@@ -379,13 +380,17 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
     const op = { object: "companies", ops: [{ column: "size", op: "dropColumn" as const }] };
 
     for (const accessMode of ["read_only", "read_write"] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await setAccess(accessMode);
 
       try {
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         const { refusal } = await preview(op);
         assert.match(refusal ?? "", /doesn't allow schema changes/u, accessMode);
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await refusedWith(alter(op), "FORBIDDEN", /doesn't allow schema changes/u);
       } finally {
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await setAccess("schema_write");
       }
     }

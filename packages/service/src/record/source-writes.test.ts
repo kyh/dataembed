@@ -124,12 +124,15 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
     const source = fixture.owner.workspace;
 
     for (const slug of TABLES) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const { object } = await getObject(source, slug);
 
       if (DESIGNATED.has(slug)) {
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         await setObjectKey(source, { object: object.id, keyColumns: ["id"] });
       }
 
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const loaded = await getObject(source, slug);
       objects.set(slug, {
         columns: new Map(

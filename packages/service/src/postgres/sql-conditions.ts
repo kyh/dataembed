@@ -36,6 +36,7 @@ export const withSqlConditions = async <T>(
 
   for (const condition of conditions) {
     try {
+      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
       await tx.query({
         params: [],
         text: `SELECT 1 FROM ${tableOf(query.object)} WHERE ${sqlConditionText(condition)} LIMIT 0`,

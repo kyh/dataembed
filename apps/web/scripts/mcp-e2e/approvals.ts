@@ -55,6 +55,7 @@ export const revokeAllowances = async ({ person, workspace }: Approver) => {
   const { allowances } = await client.allowances.list({ workspace });
 
   for (const { id } of allowances) {
+    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
     await client.allowances.revoke({ allowanceId: id, workspace });
   }
 

@@ -55,6 +55,7 @@ describe("the Mac app's menu", () => {
 
     for (const path of ["/", "/docs", "/workspaces", "/auth/login"]) {
       at(path);
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await choose("open-settings");
     }
 

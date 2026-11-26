@@ -174,6 +174,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
   test("every surface reads its defaults", async () => {
     for (const surface of LAYOUT_SURFACES) {
       const input = surface === "record" ? record("companies") : { surface };
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const { layout: resolved } = await getLayout(fixture.workspace, input, options);
       assert.equal(resolved.surface, surface);
       assert.deepEqual(resolved.layers, { everyone: empty, me: empty });

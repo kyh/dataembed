@@ -19,9 +19,13 @@ const converse = async (dock: Locator) => {
   const message = dock.getByRole("textbox", { name: "Message the copilot" });
 
   for (const text of [QUESTION, FOLLOW_UP]) {
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await message.fill(text);
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await message.press("Enter");
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await shown(dock.getByText(text, { exact: true }));
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await shown(dock.getByText(answerTo(text), { exact: true }));
   }
 
@@ -40,8 +44,11 @@ const sandboxKeepsFiles = async (dock: Locator) => {
   const answers = dock.getByText(new RegExp(`^${MOCK_MODEL_REPLY}`, "u"));
 
   for (const [index, command] of COMMANDS.entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await message.fill(command);
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await message.press("Enter");
+    // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
     await shown(answers.nth(index));
   }
 

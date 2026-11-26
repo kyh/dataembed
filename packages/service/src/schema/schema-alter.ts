@@ -527,6 +527,7 @@ const planAlter = async (workspace: WorkspaceContext, input: SchemaAlterInput) =
   const alters: DdlAlter[] = [];
 
   for (const op of input.ops) {
+    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
     alters.push(await resolveOp(state, source, op));
   }
 
@@ -550,6 +551,7 @@ export const previewSchemaAlter = async (workspace: WorkspaceContext, input: Sch
 const carryRenames = (workspace: WorkspaceContext, plan: AlterPlan) =>
   db.transaction(async (tx) => {
     for (const [from, to] of plan.renames.columns) {
+      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
       await tx
         .update(fields)
         .set({ sourceColumn: to })

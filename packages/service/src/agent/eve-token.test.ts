@@ -42,6 +42,7 @@ const signedAsOurs = (payload: Record<string, number | string>) =>
 describe("eve tokens", () => {
   test("a token names its person, workspace, sessions and session number until it expires", async (context) => {
     for (const subject of [creating, acting]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.deepEqual(await verifyEveToken(await mintEveToken(subject)), { ok: true, subject });
     }
 
@@ -78,6 +79,7 @@ describe("eve tokens", () => {
       "",
       "not-a-token",
     ]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.deepEqual(await verifyEveToken(forged), invalid, forged);
     }
   });
@@ -100,6 +102,7 @@ describe("eve tokens", () => {
       await signedAsOurs({ ...claims, eveSessionNumber: 0 }),
       await signedAsOurs({ email: "someone@example.com", name: "Someone", sub: "user-1" }),
     ]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.deepEqual(await verifyEveToken(token), invalid, token);
     }
   });

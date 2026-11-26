@@ -235,6 +235,7 @@ const SLUG_ATTEMPTS = 3;
 
 const insertWorkspace = async (tx: DbTransaction, values: { createdAt: Date; name: string }) => {
   for (let attempt = 1; attempt <= SLUG_ATTEMPTS; attempt += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
     const [created] = await tx
       .insert(workspaces)
       .values({ ...values, slug: workspaceSlug(values.name, randomSlugSuffix()) })

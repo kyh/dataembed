@@ -114,6 +114,7 @@ export const runRelay = async (
         owned.controller.abort();
       }
 
+      // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
       await Promise.all(running.map((owned) => owned.running));
     }
   };
@@ -124,6 +125,7 @@ export const runRelay = async (
     passwords,
     post: async (frames) => {
       for (const body of inBodies(frames)) {
+        // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
         await transport.post(body);
       }
     },
@@ -167,6 +169,7 @@ export const runRelay = async (
   try {
     while (!signal.aborted) {
       try {
+        // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
         await transport.poll(signal, onFrames, onReached);
       } catch (error) {
         if (signal.aborted) {
@@ -185,6 +188,7 @@ export const runRelay = async (
           kind: "reconnecting",
           message: `${message}; trying again in ${wait}s`,
         });
+        // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
         await sleep(wait * 1000, undefined, { signal }).catch(() => null);
       }
     }

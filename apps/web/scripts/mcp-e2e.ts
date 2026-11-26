@@ -66,6 +66,7 @@ try {
   await join(owner, admin, workspace.slug, "admin");
 
   for (const person of [member, spare]) {
+    // oxlint-disable-next-line no-await-in-loop -- each step depends on the one before
     await join(owner, person, workspace.slug);
   }
 

@@ -196,6 +196,7 @@ describe("layers", { skip: dbSuiteSkip }, () => {
     const refusedByTarget = violatesCheck(checkNameOf(layerTable, "target"));
 
     for (const row of refused) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(db.insert(layerTable).values(row), refusedByTarget);
     }
   });

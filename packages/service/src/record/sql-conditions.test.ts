@@ -182,6 +182,7 @@ describe("SQL conditions on a connected Postgres", { skip: dbSuiteSkip }, () => 
 
   test("what the schema refuses never reaches the database", async () => {
     for (const sql of ["true; DELETE FROM deals", "amount > $1", "amount > ?", "true) OR (true"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         listRecords(workspace(), {
           filter: sqlFilter(sql),

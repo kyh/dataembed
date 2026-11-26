@@ -188,6 +188,7 @@ describe("a frame's bridge", () => {
 
     for (const [index, [path, message]] of Object.entries(refusals).entries()) {
       frame.post({ id: index, input: { object: "deals" }, path, type: "call" });
+      // oxlint-disable-next-line no-await-in-loop -- a stream is read in order, one frame at a time
       assert.deepEqual(await frame.next(), {
         error: { code: "FORBIDDEN", message },
         id: index,
@@ -236,6 +237,7 @@ describe("a frame's bridge", () => {
 
     for (const [id, object] of ["deals", "people"].entries()) {
       frame.post({ id, input: { object }, path: "records.list", type: "call" });
+      // oxlint-disable-next-line no-await-in-loop -- a stream is read in order, one frame at a time
       assert.deepEqual(await frame.next(), { data: PAGE, id, ok: true, type: "result" });
     }
 
@@ -291,6 +293,7 @@ describe("a frame's bridge", () => {
         path: "records.create",
         type: "call",
       });
+      // oxlint-disable-next-line no-await-in-loop -- a stream is read in order, one frame at a time
       assert.partialDeepStrictEqual(await frame.next(), { id, ok });
     }
 
@@ -357,6 +360,7 @@ describe("a frame's bridge", () => {
     frame.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
 
     while (queryClient.getQueryCache().getAll().length === 0) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await setImmediate();
     }
 
@@ -382,6 +386,7 @@ describe("a frame's bridge", () => {
     const objects = Array.from({ length: MAX_READS_OBSERVED + 1 }, (_, index) => `o${index}`);
 
     for (const [id, object] of objects.slice(0, -1).entries()) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await read(id, object);
     }
 

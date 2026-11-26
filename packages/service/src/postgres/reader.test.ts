@@ -66,6 +66,7 @@ describe("test()", () => {
     ];
 
     for (const [cause, kind, message] of cases) {
+      // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
       const result = await createPostgresReader(failing(cause)).test();
       assert.deepEqual(result, { kind, message, ok: false });
     }
@@ -78,6 +79,7 @@ describe("test()", () => {
     );
 
     for (const cause of [unknownSetting, toDataSourceError(unknownSetting)]) {
+      // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
       const result = await createPostgresReader(failing(cause)).test();
       assert.deepEqual(result, {
         kind: "unknown",
@@ -89,6 +91,7 @@ describe("test()", () => {
 
   test("a failure never shows raw error text", async () => {
     for (const cause of [new Error("password=hunter2 host=10.0.0.5"), "password=hunter2"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const result = await createPostgresReader(failing(cause)).test();
       assert.deepEqual(result, {
         kind: "unknown",

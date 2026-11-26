@@ -106,6 +106,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     await fixture.customer.unsafe(`TRUNCATE ${fixture.S}.people RESTART IDENTITY`);
 
     for (const [email, name, team] of SEED) {
+      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
       await fixture.customer.unsafe(
         `INSERT INTO ${fixture.S}.people (email, name, team) VALUES ($1, $2, $3)`,
         [email, name, team],

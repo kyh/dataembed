@@ -166,6 +166,7 @@ describe("an approval's state", () => {
 
     for (const [name, row, now, expected] of stored) {
       assert.deepEqual(approvalStateAt(row, now), expected, name);
+      // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
       const view = await toApproval(owner, row, now, null);
       assert.equal(view.status, expected.status, name);
       assert.equal("decide" in view, expected.status === "pending", `${name}: decide`);
@@ -351,6 +352,7 @@ describe("deciding an approval", () => {
     ];
 
     for (const [name, reader, row, approve, reject] of verdicts) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const verdict = await approvability(reader, row);
       assert.deepEqual(
         verdict.ok ? { ok: true } : { code: verdict.code, reason: verdict.reason },
@@ -358,6 +360,7 @@ describe("deciding an approval", () => {
         name,
       );
       assert.deepEqual(
+        // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
         decideOf(await toApproval(reader, row, NOW, null)),
         { approve: shown(approve), reject: shown(reject) },
         name,
@@ -410,6 +413,7 @@ describe("deciding an approval", () => {
     ];
 
     for (const [name, reader, row, expected] of readers) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.deepEqual(runOf(await toApproval(reader, row, NOW, null)), expected, name);
     }
   });

@@ -29,6 +29,7 @@ const readRows = async ({ fields, onPage, query, signal, workspace }: ReadOption
   let cursor: string | undefined;
 
   do {
+    // oxlint-disable-next-line no-await-in-loop -- each page needs the previous page's cursor
     const page = await orpc.records.list.call(
       {
         fields: fields.map((field) => field.id),

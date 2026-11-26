@@ -263,6 +263,7 @@ const writeSteps = async (
   for (const step of steps) {
     if (step.kind === "row") {
       const compiled = statements[step.index];
+      // oxlint-disable-next-line no-await-in-loop -- statements run in order on one transaction's connection
       const result = compiled ? await tx.query(compiled) : [];
       const [row] = result;
 
@@ -280,6 +281,7 @@ const writeSteps = async (
 
     const { members, statement } = step;
 
+    // oxlint-disable-next-line no-await-in-loop -- each page needs the previous page's cursor
     const result = await steppingDown(stepDown, "locked", isBatchRefused, () =>
       tx.query(statement),
     );
@@ -474,9 +476,11 @@ const planInsert = (object: ObjectBinding, rows: readonly InsertRow[]) => {
         continue;
       }
 
+      // oxlint-disable-next-line no-await-in-loop -- each page needs the previous page's cursor
       await insertQueued();
       const { members, statement } = step;
 
+      // oxlint-disable-next-line no-await-in-loop -- each page needs the previous page's cursor
       const result = await steppingDown(stepDown, "locked", isBatchRefused, () =>
         tx.query(statement),
       );

@@ -235,6 +235,7 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
 
   test("a source that doesn't allow schema changes runs none", async () => {
     for (const accessMode of ["read_only", "read_write"] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(
         sourceWith(accessMode).applySchema(
           addColumn(deals, { kind: "plain", name: "nope", type: "text" }),

@@ -287,6 +287,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     ];
 
     for (const [authorization, proofJwt, error] of refusals) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const response = await mcpCall(authorization, proofJwt);
       assert.equal(response.status, 401, `${authorization.split(" ")[0]} ${error}`);
       assert.match(
@@ -496,8 +497,10 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     );
 
     for (const scope of [undefined, "offline_access"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const unnamed = await tryConsent(adminPerson, scope);
       assert.equal(unnamed.response.status, 403, scope);
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.match(await descriptionOf(unnamed.response), /name the scope/u);
     }
 
@@ -833,6 +836,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.ok(bGrant);
 
     for (const app of [bGrant.id, "No such app"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       await assert.rejects(asPerson(a).connectedApps.revoke({ app, workspace: a.slug }), {
         code: "NOT_FOUND",
       });
@@ -988,6 +992,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     for (const path of DISABLED_OAUTH_PATHS) {
       const cookie = owner.headers.get("cookie") ?? "";
 
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const posted = await authFetch(path, {
         body: JSON.stringify({ client_id: "x", id: "x", update: { scopes: ["admin"] } }),
         headers: { "content-type": "application/json", cookie },
@@ -995,6 +1000,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       });
 
       assert.equal(posted.status, 404, `POST ${path}`);
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const read = await authFetch(`${path}?id=x&client_id=x`, { headers: { cookie } });
       assert.equal(read.status, 404, `GET ${path}`);
     }

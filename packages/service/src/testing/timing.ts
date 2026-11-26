@@ -26,10 +26,12 @@ export const until = async (
   const deadline = Date.now() + timeoutMs;
 
   while (Date.now() < deadline) {
+    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
     if (await check()) {
       return;
     }
 
+    // oxlint-disable-next-line no-await-in-loop -- each poll or retry waits on the one before
     await sleep(intervalMs);
   }
 

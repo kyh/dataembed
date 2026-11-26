@@ -37,6 +37,7 @@ const raised = async (sqlstate: string) => {
 describe("an unavailable database", { skip: dbSuiteSkip }, () => {
   test("is a connection that failed, or a server out of resources or shutting down, however wrapped", async () => {
     for (const sqlstate of ["08006", "53200", "53300", "57P01", "57P02", "57P03"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const failure = await raised(sqlstate);
       assert.equal(isDatabaseUnavailable(failure), true, sqlstate);
       assert.ok(failure.cause instanceof postgres.PostgresError);
@@ -58,6 +59,7 @@ describe("an unavailable database", { skip: dbSuiteSkip }, () => {
 
   test("a data source refusing or ending sessions is a connection failure, not a rejected query", async () => {
     for (const sqlstate of ["08006", "53300", "57P01", "57P02", "57P03"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const failure = await raised(sqlstate);
       const error = toDataSourceError(failure.cause);
       assert.equal(error.code, "connection", sqlstate);
@@ -67,6 +69,7 @@ describe("an unavailable database", { skip: dbSuiteSkip }, () => {
 
   test("a data source that deadlocks or fails serialization is busy: the source's BAD_GATEWAY, not our outage", async () => {
     for (const sqlstate of ["40001", "40P01"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       const failure = await raised(sqlstate);
       const error = toDataSourceError(failure.cause);
       assert.equal(error.code, "busy", sqlstate);
@@ -78,6 +81,7 @@ describe("an unavailable database", { skip: dbSuiteSkip }, () => {
 
   test("isn't a query the server rejected, nor anything else", async () => {
     for (const sqlstate of ["22P05", "23505", "40001", "57014"]) {
+      // oxlint-disable-next-line no-await-in-loop -- cases run one at a time against shared state, so a failure names its case
       assert.equal(isDatabaseUnavailable(await raised(sqlstate)), false, sqlstate);
     }
 
