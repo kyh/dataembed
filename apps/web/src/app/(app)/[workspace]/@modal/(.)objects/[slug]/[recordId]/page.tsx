@@ -8,6 +8,8 @@ export const metadata: Metadata = {
   title: "Record",
 };
 
+export const instant = false;
+
 /** A record link followed within the workspace: the record in a sheet over the page it was on. */
 const Page = ({ params }: PageProps<"/[workspace]/objects/[slug]/[recordId]">) => (
   <Suspense fallback={<RecordBodySkeleton variant="sheet" />}>
