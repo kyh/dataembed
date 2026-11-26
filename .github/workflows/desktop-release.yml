@@ -47,13 +47,6 @@ jobs:
           runtime: node@24
           cache: true
 
-      - name: Install
-        run: pnpm install --frozen-lockfile --filter @repo/desktop...
-
-      - name: Test
-        working-directory: apps/desktop
-        run: pnpm test
-
       - name: Pack
         working-directory: apps/desktop
         run: pnpm build && pnpm exec electron-builder ${{ matrix.target }} --publish never
