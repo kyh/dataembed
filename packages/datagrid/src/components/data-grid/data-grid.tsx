@@ -388,7 +388,8 @@ const SkeletonRows = ({ rowSize, width }: { rowSize: number; width: number }) =>
 );
 
 const TailRow = ({ rowSize, tail, top }: { rowSize: number; tail: GridTail; top: number }) => {
-  const className = "absolute inset-s-0 flex items-center gap-2 px-3 text-sm text-muted-foreground";
+  const className =
+    "absolute inset-s-0 flex items-center gap-2 px-3 text-[13px] text-muted-foreground";
 
   switch (tail.kind) {
     case "none": {
@@ -466,7 +467,7 @@ const AddRowFooter = ({ footerRef, onAdd, rowAdd, rowIndex, width }: AddRowFoote
         <div
           role="gridcell"
           tabIndex={0}
-          className="relative flex h-9 grow items-center bg-muted/30 transition-colors hover:bg-muted/50 focus:bg-muted/50 focus:outline-none"
+          className="relative flex h-11 grow items-center transition-colors hover:bg-muted/50 focus:bg-muted/50 focus:outline-none"
           style={{ minWidth: width, width }}
           aria-busy={isAdding || undefined}
           aria-disabled={isAdding || undefined}
@@ -475,7 +476,7 @@ const AddRowFooter = ({ footerRef, onAdd, rowAdd, rowIndex, width }: AddRowFoote
         >
           <div className="sticky inset-s-0 flex items-center gap-2 px-3 text-muted-foreground">
             {isAdding ? <Spinner className="size-3.5" /> : <PlusIcon className="size-3.5" />}
-            <span className="text-sm">
+            <span className="text-[13px]">
               {rowAdd.kind === "adding" ? getAddingLabel(rowAdd.count) : "Add row"}
             </span>
           </div>

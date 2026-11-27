@@ -20,7 +20,7 @@ export const besideOccupantOf = (layout: Layout) => {
 };
 
 const DOCK =
-  "hidden w-[22rem] shrink-0 flex-col overflow-hidden rounded-[10px] border bg-background md:mr-1.5 md:mb-1.5 md:flex lg:w-[26rem]";
+  "hidden w-[22rem] shrink-0 flex-col overflow-hidden rounded-xl border bg-background shadow-xs md:mr-2 md:mb-2 md:flex lg:w-[26rem]";
 
 const BesideOccupant = ({
   beside: { asked, isDesktop, open, openMobile, setOpen, setOpenMobile, toggle },

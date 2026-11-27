@@ -2,7 +2,7 @@
 
 import type { SelectOption, SelectOptionColor } from "@repo/contract/field/field-schema";
 import { newOptionColor, selectOptionColorSchema } from "@repo/contract/field/field-schema";
-import { SelectOptionBadge } from "@repo/datagrid/components/data-grid/select-option-badge";
+import { SelectOptionDot } from "@repo/datagrid/components/data-grid/select-option-badge";
 import { Button } from "@repo/ui/components/button";
 import {
   DropdownMenu,
@@ -18,7 +18,7 @@ import { useRef, useState } from "react";
 const COLORS = selectOptionColorSchema.options;
 
 const Swatch = ({ color }: { color: SelectOptionColor }) => (
-  <SelectOptionBadge color={color} className="size-4 rounded-full p-0" aria-hidden />
+  <SelectOptionDot color={color} className="size-4" />
 );
 
 interface DraftOption {

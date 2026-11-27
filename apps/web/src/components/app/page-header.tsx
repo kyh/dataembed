@@ -39,10 +39,10 @@ export const PageHeader = ({
   tab,
   title,
 }: PageHeaderProps) => (
-  <header className={cn("flex h-12 shrink-0 items-center gap-2 border-b px-4", className)}>
+  <header className={cn("flex h-13 shrink-0 items-center gap-2 border-b ps-5 pe-3", className)}>
     <div
       className={cn(
-        "flex min-w-0 items-center gap-1.5 text-[13px]",
+        "flex min-w-0 items-center gap-2 text-sm",
         hasContent(children) ? "max-w-[40%]" : "flex-1",
       )}
     >

@@ -47,7 +47,7 @@ export const DataGridRowHeightMenu = <TData extends RowData>({
           }
         }}
       >
-        <SelectTrigger aria-label="Row height" className="[&>svg:last-child]:hidden">
+        <SelectTrigger size="sm" aria-label="Row height" className="[&>svg:last-child]:hidden">
           <SelectValue placeholder="Row height">
             {React.createElement(ROW_HEIGHT_ICONS[rowHeight])}
             {ROW_HEIGHTS[rowHeight].label}

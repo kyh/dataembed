@@ -7,10 +7,10 @@ const CELL_KEY_SEPARATOR = "\u001F";
 
 /** Each row height preset's label, pixel size and how many text lines its cells show. */
 export const ROW_HEIGHTS: Record<RowHeight, { label: string; lineCount: number; size: number }> = {
-  "extra-tall": { label: "Extra tall", lineCount: 4, size: 96 },
-  medium: { label: "Medium", lineCount: 2, size: 56 },
-  short: { label: "Short", lineCount: 1, size: 36 },
-  tall: { label: "Tall", lineCount: 3, size: 76 },
+  "extra-tall": { label: "Extra tall", lineCount: 4, size: 104 },
+  medium: { label: "Medium", lineCount: 2, size: 64 },
+  short: { label: "Short", lineCount: 1, size: 44 },
+  tall: { label: "Tall", lineCount: 3, size: 84 },
 };
 
 /** Clamps a cell's `data-grid-cell-content` to its row's lines (static, so Tailwind sees it). */

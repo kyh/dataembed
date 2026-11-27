@@ -212,7 +212,7 @@ const Column = ({
       <Button
         variant="ghost"
         size="xs"
-        className="justify-start text-muted-foreground"
+        className="justify-start px-2.5 text-muted-foreground"
         onClick={() => {
           onAddingChange(true);
         }}
@@ -227,9 +227,9 @@ const Column = ({
     <KanbanColumn
       ref={ref}
       value={columnKeyOf(column)}
-      className="h-full w-[85vw] max-w-72 shrink-0 snap-start gap-2"
+      className="h-full w-[85vw] max-w-72 shrink-0 snap-start"
     >
-      <div className="flex items-center gap-2 px-0.5">
+      <div className="flex h-8 items-center gap-2 ps-2.5 pe-1">
         <span
           aria-hidden="true"
           className={cn(
@@ -237,10 +237,13 @@ const Column = ({
             column.color ? DOT_CLASS_NAMES[column.color] : "bg-muted-foreground/40",
           )}
         />
-        <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{column.label}</h3>
+        <h3 className="min-w-0 truncate text-[13px] font-medium">{column.label}</h3>
         {count !== null && count !== "" ? (
-          <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+          <span className="rounded-md bg-background px-1.5 text-xs text-muted-foreground tabular-nums">
+            {count}
+          </span>
         ) : null}
+        <span className="flex-1" />
         <DropdownMenu>
           <DropdownMenuTrigger
             ref={moveFocus.columnMenu(columnKeyOf(column))}
@@ -259,14 +262,14 @@ const Column = ({
       </div>
       {phase.kind === "loaded" ? null : (
         <ReadFallback
-          className="px-0.5"
+          className="px-1"
           loading={<Skeleton className="h-16 w-full shrink-0 rounded-lg" />}
           read={phase}
         />
       )}
       <ul
         aria-label={listLabelOf(column.label, phase, listed.length)}
-        className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto"
+        className="flex min-h-12 flex-1 flex-col gap-1 overflow-y-auto"
       >
         {listed.map((card) => (
           <BoardCard
@@ -580,7 +583,7 @@ const Board = ({
       >
         {(cards) => (
           <>
-            <div ref={scroller} className="min-h-0 flex-1 snap-x overflow-x-auto px-4 pb-4">
+            <div ref={scroller} className="min-h-0 flex-1 snap-x overflow-x-auto px-4 py-3">
               <KanbanBoard className="h-full w-max min-w-full gap-3">
                 {shown.map((column) => {
                   const key = columnKeyOf(column);

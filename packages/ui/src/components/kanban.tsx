@@ -442,8 +442,7 @@ const KanbanColumn = (props: DraggableProps) => {
   const { element } = useDraggableElement(
     props,
     {
-      baseClassName:
-        "flex size-full flex-col gap-1.5 rounded-lg border bg-muted p-2.5 dark:bg-card",
+      baseClassName: "flex size-full flex-col gap-1 rounded-xl bg-muted p-1 dark:bg-card",
       slot: "kanban-column",
     },
     COLUMN_SORTABLE,

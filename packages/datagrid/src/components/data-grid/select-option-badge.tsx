@@ -11,35 +11,61 @@ import { ROW_HEIGHTS } from "../../lib/data-grid-layout";
 import type { CellSelectOption } from "../../lib/data-grid-types";
 import { getOptionIndex } from "../../lib/data-grid-values";
 
-const OPTION_COLOR_CLASS_NAMES: Record<SelectOptionColor, string> = {
-  amber: "border-transparent bg-amber-500/15 text-amber-800 dark:text-amber-300",
-  blue: "border-transparent bg-blue-500/15 text-blue-800 dark:text-blue-300",
-  gray: "border-transparent bg-secondary text-secondary-foreground",
-  green: "border-transparent bg-green-500/15 text-green-800 dark:text-green-300",
-  indigo: "border-transparent bg-indigo-500/15 text-indigo-800 dark:text-indigo-300",
-  orange: "border-transparent bg-orange-500/15 text-orange-800 dark:text-orange-300",
-  pink: "border-transparent bg-pink-500/15 text-pink-800 dark:text-pink-300",
-  purple: "border-transparent bg-purple-500/15 text-purple-800 dark:text-purple-300",
-  red: "border-transparent bg-red-500/15 text-red-800 dark:text-red-300",
-  teal: "border-transparent bg-teal-500/15 text-teal-800 dark:text-teal-300",
+const OPTION_DOT_CLASS_NAMES: Record<SelectOptionColor, string> = {
+  amber: "bg-amber-500",
+  blue: "bg-blue-500",
+  gray: "bg-muted-foreground/60",
+  green: "bg-green-500",
+  indigo: "bg-indigo-500",
+  orange: "bg-orange-500",
+  pink: "bg-pink-500",
+  purple: "bg-purple-500",
+  red: "bg-red-500",
+  teal: "bg-teal-500",
 };
 
-interface SelectOptionBadgeProps extends React.ComponentProps<"span"> {
-  color?: SelectOptionColor;
+/** An option's color as a dot: in its chip, and as the swatch that picks it. */
+export const SelectOptionDot = ({
+  className,
+  color,
+}: {
+  className?: string;
+  color: SelectOptionColor;
+}) => (
+  <span
+    aria-hidden="true"
+    className={cn(
+      "inline-block size-1.5 shrink-0 rounded-full align-middle",
+      OPTION_DOT_CLASS_NAMES[color],
+      className,
+    )}
+  />
+);
+
+interface SelectOptionBadgeProps extends Omit<React.ComponentProps<"span">, "color"> {
+  /** The option's color, shown as a dot before the label; none for a chip such as "+N". */
+  color?: SelectOptionColor | null;
 }
 
-/** A select/multi-select value chip in its option color. */
-export const SelectOptionBadge = ({ className, color, ...props }: SelectOptionBadgeProps) => (
+/** A select/multi-select value chip: a neutral pill with its option's color as a dot. */
+export const SelectOptionBadge = ({
+  children,
+  className,
+  color = "gray",
+  ...props
+}: SelectOptionBadgeProps) => (
   <span
     data-slot="select-option-badge"
     className={cn(
       badgeVariants({ variant: "secondary" }),
-      "h-auto max-w-full px-1.5 py-px",
-      OPTION_COLOR_CLASS_NAMES[color ?? "gray"],
+      "h-auto max-w-full gap-0 rounded-md px-1.5 py-px text-foreground",
       className,
     )}
     {...props}
-  />
+  >
+    {color === null ? null : <SelectOptionDot color={color} className="me-1.5" />}
+    {children}
+  </span>
 );
 
 interface OptionBadgeProps extends Omit<SelectOptionBadgeProps, "children" | "color"> {
@@ -93,7 +119,9 @@ export const SelectOptionBadgeList = ({
         </SelectOptionBadge>
       ))}
       {hiddenCount > 0 && (
-        <SelectOptionBadge className="text-muted-foreground">+{hiddenCount}</SelectOptionBadge>
+        <SelectOptionBadge color={null} className="text-muted-foreground">
+          +{hiddenCount}
+        </SelectOptionBadge>
       )}
     </div>
   );

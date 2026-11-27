@@ -63,14 +63,14 @@ const BoardCardBody = ({
     <KanbanItem
       render={<li />}
       value={card.id}
-      className="group/card relative rounded-lg border bg-card text-sm shadow-xs"
+      className="group/card relative rounded-[10px] border bg-card text-[13px] shadow-xs"
     >
       <KanbanItemHandle
         aria-label={movable ? `Move ${title}` : title}
         disabled={!movable}
-        className="absolute inset-0 rounded-lg focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-100"
+        className="absolute inset-0 rounded-[10px] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-100"
       />
-      <div className="pointer-events-none relative flex flex-col gap-1.5 p-2.5">
+      <div className="pointer-events-none relative flex flex-col gap-1.5 p-3">
         <div className="flex items-start gap-1">
           <RecordLink
             object={object}
@@ -141,5 +141,7 @@ const BoardCardBody = ({
 export const BoardCard = memo(BoardCardBody);
 
 export const CardPreview = ({ title }: { title: string }) => (
-  <div className="w-64 rounded-lg border bg-card p-2.5 text-sm font-medium shadow-lg">{title}</div>
+  <div className="w-64 rounded-[10px] border bg-card p-3 text-[13px] font-medium shadow-lg">
+    {title}
+  </div>
 );

@@ -170,13 +170,13 @@ const RecordContent = ({ fields, object, recordId, slug, variant }: RecordConten
       )}
       <div className="@container flex min-h-0 flex-1 flex-col">
         <div className="grid min-h-0 flex-1 content-start grid-cols-1 overflow-y-auto [grid-template-areas:'title'_'side'_'main'] @[900px]:grid-cols-[minmax(0,1fr)_372px] @[900px]:grid-rows-[auto_minmax(0,1fr)] @[900px]:overflow-hidden @[900px]:[grid-template-areas:'title_side'_'main_side']">
-          <div className="min-w-0 px-4 pt-5 md:px-8 [grid-area:title]">
+          <div className="min-w-0 px-5 pt-5 [grid-area:title]">
             <RecordTitleCard object={object} title={title} />
           </div>
-          <aside className="min-w-0 border-y px-2 py-3 [grid-area:side] @[900px]:overflow-y-auto @[900px]:border-y-0 @[900px]:border-l @[900px]:px-3 @[900px]:py-4">
+          <aside className="mt-5 min-w-0 border-y px-3 py-3 [grid-area:side] @[900px]:mt-0 @[900px]:overflow-y-auto @[900px]:border-y-0 @[900px]:border-l @[900px]:px-3 @[900px]:py-4">
             <LayoutPlace place="record.side" context={context} />
           </aside>
-          <div className="flex min-w-0 flex-col px-4 pt-4 pb-10 md:px-8 [grid-area:main] @[900px]:overflow-y-auto">
+          <div className="flex min-w-0 flex-col px-5 pt-4 pb-10 [grid-area:main] @[900px]:overflow-y-auto">
             <LayoutPlace place="record.tabs" context={context} />
           </div>
         </div>

@@ -391,7 +391,9 @@ export const DataGridFilterMenu = ({
   return (
     <Sortable value={items} getItemValue={getItemKey} onValueChange={onReorder}>
       <Popover open={open} onOpenChange={onOpenChange}>
-        <PopoverTrigger render={<Button variant="outline" onKeyDown={onTriggerKeyDown} />}>
+        <PopoverTrigger
+          render={<Button variant="outline" size="sm" onKeyDown={onTriggerKeyDown} />}
+        >
           <ListFilterIcon className="text-muted-foreground" />
           Filter
           {activeCount > 0 && (

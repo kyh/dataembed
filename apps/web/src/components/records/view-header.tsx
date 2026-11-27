@@ -19,6 +19,7 @@ import {
 } from "@repo/ui/components/dropdown-menu";
 import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
+import { hasContent } from "@repo/ui/lib/has-content";
 import {
   DicesIcon,
   EllipsisIcon,
@@ -166,9 +167,13 @@ const MoreMenu = ({
     </DropdownMenu>
   ) : null;
 
+const TOOLBAR =
+  "flex h-12 shrink-0 items-center overflow-x-auto border-b px-5 [scrollbar-width:none] [&_[data-slot=input-group]]:border-border [&_[data-slot=input-group]]:bg-background [&_[data-slot=input-group]]:shadow-xs [&_[data-slot=select-trigger]]:border-border [&_[data-slot=select-trigger]]:bg-background [&_[data-slot=select-trigger]]:shadow-xs [&_[data-slot=select-trigger]]:hover:bg-muted";
+
 /**
- * A records page's header in one row: the object and the count its view type gives, the view's
- * controls (the children), then plugin actions, Import and Seed under More, and the type's "Add".
+ * A records page's header: the object, the count its view type gives, plugin actions, Import and
+ * Seed under More, and the type's "Add"; then the view's controls (the children) in a row of
+ * their own.
  */
 export const ViewHeader = ({
   add,
@@ -180,44 +185,46 @@ export const ViewHeader = ({
   onRunAction,
   onSeed,
 }: ViewHeaderProps) => (
-  <PageHeader
-    icon={<Icon name={object.icon} />}
-    tab={{ title: object.labelPlural }}
-    title={
-      <span className="flex items-center gap-2">
-        {object.labelPlural}
-        {count !== undefined && count !== null && count !== "" ? (
-          <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
-            {count}
-          </span>
-        ) : null}
-        <ReadOnlyBadge object={object} />
-      </span>
-    }
-    actions={
-      <>
-        <SetKeyLink object={object} />
-        <MoreMenu
-          objectActions={objectActions}
-          onImport={onImport}
-          onRunAction={onRunAction}
-          onSeed={onSeed}
-        />
-        {add ? (
-          <Button
-            size="sm"
-            loading={add.pending}
-            onClick={() => {
-              add.onClick();
-            }}
-          >
-            <PlusIcon />
-            <span className="max-sm:sr-only">Add {object.labelSingular.toLowerCase()}</span>
-          </Button>
-        ) : null}
-      </>
-    }
-  >
-    {children}
-  </PageHeader>
+  <>
+    <PageHeader
+      icon={<Icon name={object.icon} />}
+      tab={{ title: object.labelPlural }}
+      title={
+        <span className="flex items-center gap-2.5">
+          {object.labelPlural}
+          {count !== undefined && count !== null && count !== "" ? (
+            <span className="flex items-center gap-2.5 font-normal text-muted-foreground tabular-nums">
+              <span aria-hidden="true" className="h-4 w-px bg-border" />
+              {count}
+            </span>
+          ) : null}
+          <ReadOnlyBadge object={object} />
+        </span>
+      }
+      actions={
+        <>
+          <SetKeyLink object={object} />
+          <MoreMenu
+            objectActions={objectActions}
+            onImport={onImport}
+            onRunAction={onRunAction}
+            onSeed={onSeed}
+          />
+          {add ? (
+            <Button
+              size="sm"
+              loading={add.pending}
+              onClick={() => {
+                add.onClick();
+              }}
+            >
+              <PlusIcon />
+              <span className="max-sm:sr-only">Add {object.labelSingular.toLowerCase()}</span>
+            </Button>
+          ) : null}
+        </>
+      }
+    />
+    {hasContent(children) ? <div className={TOOLBAR}>{children}</div> : null}
+  </>
 );
