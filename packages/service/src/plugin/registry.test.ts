@@ -157,6 +157,19 @@ describe("plugin load errors", () => {
     });
   });
 
+  test("duplicate_id: a theme sharing its id with its plugin's panel", () => {
+    refuses("duplicate_id", () => {
+      registryWith([
+        {
+          manifest: testManifest("zz-both", {
+            panels: [{ icon: "box", id: "dusk", place: "home", title: "Dusk" }],
+            themes: [{ id: "dusk", theme: {}, title: "Dusk" }],
+          }),
+        },
+      ]);
+    });
+  });
+
   test("unbound_contribution: a declared sample of a plugin listed with no server entry", () => {
     refuses("unbound_contribution", () => {
       registryWith([

@@ -361,6 +361,14 @@ class RegistryBuilder {
         throw loadError("invalid_manifest", manifest.id, `theme "${declaration.id}" doesn't parse`);
       }
 
+      if (manifest.contributes.panels?.some((panel) => panel.id === declaration.id) === true) {
+        throw loadError(
+          "duplicate_id",
+          manifest.id,
+          `theme "${declaration.id}" shares its id with a panel: a layout op names either by it`,
+        );
+      }
+
       this.claim("themes", manifest.id, contributionId(manifest, "themes", declaration.id));
     }
 
