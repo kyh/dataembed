@@ -14,22 +14,31 @@ const NOUN = { one: "deal", other: "deals" };
 
 type ExactCount = React.ComponentProps<typeof DataGridRowCount>["exactCount"];
 
+type Noun = React.ComponentProps<typeof DataGridRowCount>["noun"];
+
 const Count = ({
   exactCount,
+  noun,
   rows,
   status,
 }: {
   exactCount?: ExactCount;
+  noun: Noun;
   rows: { id: string }[];
   status: GridRowsStatus;
 }) => {
   const { table } = useDataGrid({ columns: [], data: rows, getRowId: (row) => row.id });
 
-  return <DataGridRowCount exactCount={exactCount} noun={NOUN} status={status} table={table} />;
+  return <DataGridRowCount exactCount={exactCount} noun={noun} status={status} table={table} />;
 };
 
-const rowCount = (rows: { id: string }[], status: GridRowsStatus, exactCount?: ExactCount) =>
-  renderToStaticMarkup(<Count exactCount={exactCount} rows={rows} status={status} />);
+const rowCount = (
+  rows: { id: string }[],
+  status: GridRowsStatus,
+  exactCount?: ExactCount,
+  noun: Noun = NOUN,
+) =>
+  renderToStaticMarkup(<Count exactCount={exactCount} noun={noun} rows={rows} status={status} />);
 
 const text = (markup: string) => markup.replaceAll(/<[^>]*>/gu, "");
 
@@ -80,6 +89,17 @@ describe("the row count", () => {
     assert.equal(
       text(rowCount(TWO, ready({ count: 10_000, kind: "at_least" }))),
       "2 of 10,000+ deals",
+    );
+  });
+
+  it("leaves the noun out where the page already names the rows", () => {
+    assert.equal(
+      text(rowCount(TWO, ready({ count: 1200, kind: "exact" }), undefined, null)),
+      "2 of 1,200",
+    );
+    assert.equal(
+      text(rowCount(TWO, ready(null, { kind: "available", load: () => {} }), undefined, null)),
+      "2+",
     );
   });
 

@@ -29,7 +29,7 @@ export interface ViewHeaderProps {
   add?: { onClick: () => void; pending: boolean };
   /** The type's own controls, after the host's search, filter and sort. */
   children?: ReactNode;
-  count?: string | null;
+  count?: ReactNode;
 }
 
 export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject<Record<string, z.ZodType>>> {
