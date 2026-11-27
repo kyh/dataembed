@@ -2,7 +2,7 @@ export const TOKEN_PLACEHOLDER = "de_your_api_key";
 
 const SERVER_NAME = "dataembed";
 
-export const mcpEndpoint = (origin: string) => `${origin}/api/mcp`;
+export const mcpEndpoint = (origin: string) => `${origin}/mcp`;
 
 export const apiBaseUrl = (origin: string) => `${origin}/api/v1`;
 

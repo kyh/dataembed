@@ -47,7 +47,7 @@ built except a hosted sample server: the sample database runs locally for now.
   Opus 5.5 unless a workspace's admins pick another), with our tools, fetch, the model's own web
   search, and a sandbox for code.
 - **Parity by construction.** The agent reaches dataembed only through the tools external agents
-  (Claude Code, Cursor, claude.ai) use over `/api/mcp`, built from the API contract and run in
+  (Claude Code, Cursor, claude.ai) use over `/mcp`, built from the API contract and run in
   process as its person, in its workspace.
 - **Undo first, approve what can't be undone.** Reversible writes (record edits, view, layout and
   plugin changes) run at once and show Undo. Irreversible ones (deletes, schema changes,

@@ -33,8 +33,7 @@ const STEPS = [
     title: "Enrich",
   },
   {
-    detail:
-      "Work in the grid or the SQL console, ask the copilot, or point your agent at /api/mcp.",
+    detail: "Work in the grid or the SQL console, ask the copilot, or point your agent at /mcp.",
     title: "Operate",
   },
 ];

@@ -23,9 +23,9 @@ import { grantorStanding, standingColumns } from "../workspace/standing";
 export const OAUTH_TOKEN_PREFIX = "deo_";
 
 /** The protected resource the tokens are for: the MCP server (RFC 8707 audience). */
-export const MCP_RESOURCE = `${APP_URL}/api/mcp`;
+export const MCP_RESOURCE = `${APP_URL}/mcp`;
 
-export const MCP_RESOURCE_METADATA_URL = `${APP_URL}/.well-known/oauth-protected-resource/api/mcp`;
+export const MCP_RESOURCE_METADATA_URL = `${APP_URL}/.well-known/oauth-protected-resource/mcp`;
 
 /** A grant lists every level up to the one allowed; it acts with the highest. */
 export const OAUTH_SCOPES: readonly string[] = [...SCOPES, "offline_access"];

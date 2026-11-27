@@ -76,7 +76,7 @@ people on `/operator`, or invite them from Settings → Members.
 A workspace's pages sit below its slug (`/<slug>/objects/companies`); `/workspaces` opens the
 last one used. An oRPC call is `POST /api/orpc/<namespace>/<procedure>` with the cookie, an
 `origin` header and a `{"json": …}` body whose input names the workspace (`"workspace":"<slug>"`).
-External agents use `/api/mcp` over OAuth or with a workspace API key
+External agents use `/mcp` over OAuth or with a workspace API key
 (`Authorization: Bearer de_…`, made at `/<slug>/settings/ai`): scopes are `read`, `write` (a new
 key's default) and `admin`, each including the one before.
 
@@ -98,12 +98,12 @@ tools, a rename held as an approval, the owner's approve, the rename stored.
 
 ## Platform matrix
 
-| Surface                               | Dev command                | Agent-verifiable at runtime?                            |
-| ------------------------------------- | -------------------------- | ------------------------------------------------------- |
-| Web (Next.js, :3000)                  | `pnpm dev:web`             | **Yes** — Playwright / agent-browser                    |
-| MCP + OpenAPI (`/api/mcp`, `/api/v1`) | runs inside `pnpm dev:web` | **Yes** — any MCP client, or `curl` with an API key     |
-| AI (eve, AI Gateway)                  | runs inside `pnpm dev:web` | On the mock model only; for real, the owner's smoke run |
-| Mac app (Electron, `apps/desktop`)    | `pnpm dev:desktop`         | No — a native window; its main process is unit-tested   |
+| Surface                            | Dev command                | Agent-verifiable at runtime?                            |
+| ---------------------------------- | -------------------------- | ------------------------------------------------------- |
+| Web (Next.js, :3000)               | `pnpm dev:web`             | **Yes** — Playwright / agent-browser                    |
+| MCP + OpenAPI (`/mcp`, `/api/v1`)  | runs inside `pnpm dev:web` | **Yes** — any MCP client, or `curl` with an API key     |
+| AI (eve, AI Gateway)               | runs inside `pnpm dev:web` | On the mock model only; for real, the owner's smoke run |
+| Mac app (Electron, `apps/desktop`) | `pnpm dev:desktop`         | No — a native window; its main process is unit-tested   |
 
 `pnpm dev:desktop` starts the web app and opens the window on it, at `http://localhost:$PORT`
 (3000 when unset), signed in apart from any browser. It waits for that port. Updates are off under

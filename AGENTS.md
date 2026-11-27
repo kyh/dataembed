@@ -84,7 +84,9 @@ calling work done, walk this list and say which entries applied.
 - **States of a read.** Loading, empty, refused, failed (`readStateOf`, `ReadFallback`), and
   narrow screens.
 - **What agents are told.** Tool descriptions, the instructions, `workspaces.describe`. They are
-  budgeted in tokens (`agent-surface.test.ts`).
+  budgeted in tokens (`agent-surface.test.ts`). `server.json` is `/mcp`'s MCP Registry entry
+  (`com.dataembed/crm`), not yet published: `mcp-publisher publish` needs a DNS-verified
+  `mcp-publisher login dns --domain dataembed.com`, the owner's.
 - **The Mac app.** It shows the deployed web app, so a web change reaches it with the deploy, while
   the shell (`apps/desktop`) changes only with a release and installed copies lag. What may load in
   any of its windows, frames included, is `apps/desktop/src/main/navigation.ts`: our origin, GitHub's

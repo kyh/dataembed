@@ -13,7 +13,7 @@ choices a change could quietly undo; module headers hold the detail. A bare path
    database holds config, credentials, the activity log and agent bookkeeping, never a copy of a
    row.
 2. **An AI built in.** One agent on eve does every AI job, on any model the Vercel AI Gateway
-   serves. It reaches dataembed only through the tools external agents get over `/api/mcp`, built
+   serves. It reaches dataembed only through the tools external agents get over `/mcp`, built
    from the contract and called in process. An editor's one-shot assist (SQL completion, edit and
    fix, Ask AI filter) is one model call through the gateway, with no agent and no tools.
 3. **A view layer people shape.** Views, page layouts and workspace plugins resolve as defaults,
@@ -137,7 +137,7 @@ procedure is missing or mistyped. Each feature is a `<feature>-schema.ts` and a
 | --------------------------------------- | ------------------------- | ----------------------------------- |
 | `/api/orpc`                             | oRPC, for the web app     | the session cookie; a bearer is 401 |
 | `/api/v1`                               | OpenAPI (`/openapi.json`) | API key `de_…`, or the cookie       |
-| `/api/mcp`                              | MCP, stateless            | API key, OAuth `deo_…`              |
+| `/mcp`                                  | MCP, stateless            | API key, OAuth `deo_…`              |
 | `/eve/v1`                               | eve, for the app alone    | a token minted per call             |
 | `/api/cron/*`                           | Vercel Cron               | the `CRON_SECRET` bearer            |
 | `/api/hooks/automations/<automationId>` | an automation's webhook   | its secret, bearer or `?secret=`    |
