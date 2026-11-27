@@ -30,7 +30,7 @@
           }
         }
       },
-      "description": "A greeting and a box that asks the copilot, with questions to start from.",
+      "description": "A box that asks the copilot, with questions to start from.",
       "icon": "sparkles",
       "id": "today",
       "place": "home",
