@@ -16,7 +16,7 @@ import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types"
 import { getOptionCellValue, getOptionIndex } from "../../../lib/data-grid-values";
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 import { OptionBadge, SelectOptionBadge } from "../select-option-badge";
-import { CELL_PADDING, NO_OPTIONS } from "./editor-layout";
+import { CELL_BLOCK_PADDING, CELL_PADDING, NO_OPTIONS } from "./editor-layout";
 import { getPopoverEditEnds } from "./popover-edit-ends";
 
 /** One option picked from a list: a pick saves at once and ends the edit. */
@@ -62,7 +62,7 @@ export const SelectCell = <TData extends RowData>(props: DataGridCellProps<TData
             alignItemWithTrigger={false}
             align="start"
             alignOffset={-CELL_PADDING}
-            sideOffset={-CELL_PADDING}
+            sideOffset={-CELL_BLOCK_PADDING}
             style={{ minWidth: `calc(var(--anchor-width) + ${CELL_PADDING * 2}px)` }}
             finalFocus={onFinalFocus}
           >

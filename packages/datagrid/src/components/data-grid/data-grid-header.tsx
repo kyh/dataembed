@@ -73,7 +73,7 @@ const HeaderCellContent = <TData extends RowData>({
   return (
     <div
       className={cn(
-        "size-full h-11 px-3 py-3 group-focus-within/header:ring-1 group-focus-within/header:ring-ring group-focus-within/header:ring-inset",
+        "size-full h-9 px-3 py-2 group-focus-within/header:ring-1 group-focus-within/header:ring-ring group-focus-within/header:ring-inset",
         className,
       )}
     >

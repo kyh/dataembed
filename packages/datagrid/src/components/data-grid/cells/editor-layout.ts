@@ -1,7 +1,10 @@
 import type { CellSelectOption } from "../../../lib/data-grid-types";
 
-/** The cell's padding (px-3 py-3), so an editor can line up with the cell edge. */
+/** The cell's inline padding (px-3), so an editor can line up with the cell's side. */
 export const CELL_PADDING = 12;
+
+/** The cell's block padding (py-2), so an editor can line up with the cell's top. */
+export const CELL_BLOCK_PADDING = 8;
 
 /** A popover `sideOffset` that overlaps the cell: the editor's top edge sits on the cell's. */
 export const coverAnchor = ({ anchor }: { anchor: { height: number } }) => -anchor.height;

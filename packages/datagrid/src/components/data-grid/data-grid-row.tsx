@@ -135,7 +135,7 @@ const DataGridUtilityCellImpl = <TData extends RowData>({
       data-focused={isFocused ? "" : undefined}
       tabIndex={-1}
       onFocus={onFocus}
-      className={cn("size-full px-3 py-3 text-[13px] outline-none", {
+      className={cn("size-full px-3 py-2 text-[13px] outline-none", {
         "bg-primary/10": isRowSelected,
         "ring-1 ring-ring ring-inset": isFocused,
       })}

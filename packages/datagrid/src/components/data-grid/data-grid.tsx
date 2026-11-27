@@ -467,7 +467,7 @@ const AddRowFooter = ({ footerRef, onAdd, rowAdd, rowIndex, width }: AddRowFoote
         <div
           role="gridcell"
           tabIndex={0}
-          className="relative flex h-11 grow items-center transition-colors hover:bg-muted/50 focus:bg-muted/50 focus:outline-none"
+          className="relative flex h-9 grow items-center transition-colors hover:bg-muted/50 focus:bg-muted/50 focus:outline-none"
           style={{ minWidth: width, width }}
           aria-busy={isAdding || undefined}
           aria-disabled={isAdding || undefined}
