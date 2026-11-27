@@ -34,7 +34,7 @@ const NUMBER = String.raw`\d{1,3}(?:\.\d{1,4})?`;
 const ALPHA = String.raw`(?: \/ ${NUMBER}%?)?`;
 
 const COLOR_PATTERN = new RegExp(
-  String.raw`^(?:#[0-9a-f]{6}|#[0-9a-f]{8}|oklch\(${NUMBER}%? ${NUMBER} ${NUMBER}${ALPHA}\))$`,
+  String.raw`^(?:#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8}|oklch\(${NUMBER}%? ${NUMBER} ${NUMBER}${ALPHA}\))$`,
   "u",
 );
 

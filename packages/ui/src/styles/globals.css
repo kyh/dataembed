@@ -121,8 +121,8 @@
   --ui-text: 0.8125rem;
   /* Tailwind's own font variables, over its defaults: the root layout's next/font faces (with
      their size-matched fallbacks), which a theme swaps for others of the catalog. */
-  --font-sans: var(--font-geist);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-geist, ui-sans-serif, system-ui, sans-serif);
+  --font-mono: var(--font-geist-mono, ui-monospace, monospace);
   --heading-font: var(--font-sans);
   /* The app's frame (title bar and gutters) behind its cards, the sidebar one step lighter, and
      the washes a row takes on hover and when selected, and the open tab on the frame, all mixed from

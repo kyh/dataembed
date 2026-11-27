@@ -29,10 +29,12 @@ describe("themeStyleOf", () => {
 });
 
 describe("themeSchema", () => {
-  test("takes hex and oklch colors", () => {
+  test("takes hex in either case and oklch colors", () => {
     assert.ok(
       themeSchema.safeParse({
-        colors: { light: { background: "oklch(98.9% 0.004 95)", primary: "#ff5000" } },
+        colors: {
+          light: { accent: "#FF5000CC", background: "oklch(98.9% 0.004 95)", primary: "#ff5000" },
+        },
       }).success,
     );
     assert.ok(

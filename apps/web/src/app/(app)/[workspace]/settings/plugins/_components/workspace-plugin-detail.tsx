@@ -254,11 +254,20 @@ export const WorkspacePluginPage = ({
       <Diagnostics plugin={plugin} />
       <SettingsCard
         title="What it adds"
-        description="Sections on its pages. Place, hide or move them with Customize on each page."
+        description="Sections on its pages, placed with Customize on each page, and themes, picked in Appearance."
       >
         <ul className="flex flex-col divide-y">
           {plugin.panels.map((panel) => (
             <PanelRow key={panel.id} panel={panel} />
+          ))}
+          {plugin.themes.map((theme) => (
+            <ContributionRow
+              key={theme.id}
+              icon="palette"
+              title={theme.title}
+              badges={<Badge variant="secondary">Theme</Badge>}
+              description={theme.description}
+            />
           ))}
         </ul>
       </SettingsCard>

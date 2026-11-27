@@ -72,7 +72,7 @@ describe("a workspace plugin's manifest", () => {
 
     assert.equal(issuesOf(manifestOf(many)).length, 1);
     assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL, FRAME_PANEL])), [
-      "panels.1.id: Ids are unique: board is used twice",
+      "panels.1.id: Ids are unique across panels and themes: board is used twice",
     ]);
     assert.notDeepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, place: "beside" }])), []);
   });
@@ -89,7 +89,10 @@ describe("a workspace plugin's manifest", () => {
       "panels: A plugin adds at least one panel or theme",
     ]);
     assert.deepEqual(issuesOf(manifestOf([], { themes: [theme, theme] })), [
-      "themes.1.id: Ids are unique: dusk is used twice",
+      "themes.1.id: Ids are unique across panels and themes: dusk is used twice",
+    ]);
+    assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL], { themes: [{ ...theme, id: "board" }] })), [
+      "themes.0.id: Ids are unique across panels and themes: board is used twice",
     ]);
     assert.notDeepEqual(
       issuesOf(manifestOf([], { themes: [{ ...theme, theme: { radius: "big" } }] })),
@@ -173,7 +176,16 @@ describe("a workspace plugin's manifest", () => {
         { id: "deals", kind: "spec", place: "record.side", title: "Open deals" },
         { id: "board", kind: "frame", place: "home", title: "Board" },
       ],
+      themes: [],
     });
+    assert.deepEqual(
+      manifestSummaryOf(
+        jsonValueSchema.parse(
+          manifestOf([], { themes: [{ id: "dusk", theme: {}, title: "Dusk" }] }),
+        ),
+      )?.themes,
+      [{ id: "dusk", title: "Dusk" }],
+    );
     assert.equal(manifestSummaryOf({ name: "Pipeline" }), null);
   });
 

@@ -256,6 +256,24 @@ const ShellNavigationBody = ({ user, variant }: ShellNavigationProps) => {
   );
 };
 
+/** The `tabs` frame's shell editor: one for the bar's Customize button and the column it edits in. */
+export const ShellEditor = ({ children }: { children: ReactNode }) => {
+  const editor = useLayoutEditor(SHELL, parseOptions);
+
+  return <LayoutEditorProvider editor={editor}>{children}</LayoutEditorProvider>;
+};
+
+/** Under `ShellEditor`, while editing: the rail, the sidebars and beside, left of the page. */
+export const ShellEditorColumn = () => {
+  const { mode } = useLayoutEditorContext();
+
+  return mode.kind === "editing" ? (
+    <aside data-sidebar="" data-shell-nav="" className={SIDEBAR_COLUMN}>
+      <SidebarEditor />
+    </aside>
+  ) : null;
+};
+
 /** The sidebar's column beside the rail: on the frame, left of the page's card. */
 export const SIDEBAR_COLUMN =
   "hidden w-60 shrink-0 flex-col overflow-hidden text-sidebar-foreground md:mb-2 md:flex";

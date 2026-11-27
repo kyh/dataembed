@@ -50,6 +50,15 @@ describe("a layout's theme", () => {
     ).theme;
 
     assert.deepEqual([mine?.id, mine?.setBy], [MINE.id, "me"]);
+
+    const everyonesOnly = resolveTheme(
+      input({
+        layers: { everyone, me: { ...EMPTY_LAYOUT_DOC, theme: MINE.id } },
+        through: "everyone",
+      }),
+    ).theme;
+
+    assert.deepEqual([everyonesOnly?.id, everyonesOnly?.setBy], [SPOT.id, "everyone"]);
   });
 
   test("falls through a pick whose theme is gone, and says so", () => {

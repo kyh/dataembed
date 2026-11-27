@@ -39,6 +39,7 @@ const manifestOf = (title: string, id = "ws-pipeline") =>
 const summaryOf = (title: string) => ({
   name: "Pipeline",
   panels: [{ id: "board", kind: "spec", place: "home", title }],
+  themes: [],
 });
 
 describe("workspace plugins", { skip: dbSuiteSkip }, () => {
@@ -214,7 +215,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
         entry.kind === "layer_updated" && entry.cleared !== true ? entry.after : null,
       ),
       [{ manifest: { base: summaryOf("Board"), value: summaryOf("Renamed") } }],
-      "the log lists a manifest's panels, not their bodies",
+      "the log lists a manifest's panels and themes, not their bodies",
     );
     await owner().activity.undo({ ...workspace(), activityIds });
     assert.equal(await titleFor(owner()), "Board");

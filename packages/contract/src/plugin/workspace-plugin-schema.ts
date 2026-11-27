@@ -68,17 +68,18 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       });
     }
 
-    for (const kind of ["panels", "themes"] as const) {
-      const ids = manifest[kind].map((entry) => entry.id);
+    const ids = [
+      ...manifest.panels.map(({ id }, index) => ({ id, index, kind: "panels" })),
+      ...manifest.themes.map(({ id }, index) => ({ id, index, kind: "themes" })),
+    ];
 
-      for (const [index, id] of ids.entries()) {
-        if (ids.indexOf(id) !== index) {
-          context.addIssue({
-            code: "custom",
-            message: `Ids are unique: ${id} is used twice`,
-            path: [kind, index, "id"],
-          });
-        }
+    for (const [at, { id, index, kind }] of ids.entries()) {
+      if (ids.findIndex((entry) => entry.id === id) !== at) {
+        context.addIssue({
+          code: "custom",
+          message: `Ids are unique across panels and themes: ${id} is used twice`,
+          path: [kind, index, "id"],
+        });
       }
     }
 
@@ -125,6 +126,7 @@ const panelSummarySchema = z.object({
 
 const manifestSummarySchema = z.object({
   name: z.string(),
+  themes: z.array(z.object({ id: z.string(), title: z.string() })).default([]),
   panels: z.array(
     z
       .object({

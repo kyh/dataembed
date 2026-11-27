@@ -9,6 +9,7 @@ import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
 import type { ReactNode } from "react";
 
+import { CustomizeButton } from "@/components/layout/customize-button";
 import { SectionPanel } from "@/components/layout/layout-place";
 import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugin-host/registry";
@@ -19,7 +20,7 @@ import { SidebarNavigateContext } from "./sidebar-navigate-context";
 import { useWorkspaceSlug } from "./workspace-provider";
 
 const TAB =
-  "flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 aria-expanded:bg-card aria-expanded:text-foreground aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-xs";
+  "flex h-8 items-center gap-1.5 rounded-md px-2.5 text-(length:--ui-text) text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 aria-expanded:bg-card aria-expanded:text-foreground aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-xs";
 
 const shownIn = (sections: readonly ResolvedSection[] | undefined) =>
   sections?.filter((section) => section.shown) ?? [];
@@ -76,7 +77,8 @@ const SearchButton = () => {
 
 /**
  * The `tabs` frame's bar: the workspace's name, then the rail's links and the sidebars as one row of
- * tabs centered across the top, then search, what's beside the page and the account.
+ * tabs centered across the top, then Customize, search, what's beside the page and the account.
+ * It renders under `ShellEditor`, whose column edits the sections while Customize is on.
  */
 export const ShellTabs = ({ end, name }: { end: ReactNode; name: ReactNode }) => {
   const slug = useWorkspaceSlug();
@@ -105,6 +107,7 @@ export const ShellTabs = ({ end, name }: { end: ReactNode; name: ReactNode }) =>
         ))}
       </nav>
       <div className="flex flex-1 items-center justify-end gap-1">
+        <CustomizeButton label="Customize tabs" />
         <SearchButton />
         <NavStyleContext value="tab">{end}</NavStyleContext>
       </div>
