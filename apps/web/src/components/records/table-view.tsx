@@ -2,7 +2,6 @@
 
 import { deleteRecordsPrompt } from "@repo/contract/object/object-schema";
 import type { CrmRecord } from "@repo/contract/record/record-schema";
-import { countLabel } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
@@ -81,7 +80,6 @@ export const TableView = ({
   const list = useRecordList(listQuery, object);
   const [peek, setPeek] = useState<CellPosition | null>(null);
   const exact = useExactCount(listQuery, list.status);
-  const total = exact.total ?? list.total;
   const references = useReferenceLabels(list.referenceLabels);
 
   const {
@@ -241,7 +239,14 @@ export const TableView = ({
                 pending: rowAdd.kind === "adding",
               }
         }
-        count={total ? countLabel(total) : null}
+        count={
+          <DataGridRowCount
+            table={grid.table}
+            status={exact.status}
+            exactCount={exact.offer}
+            noun={null}
+          />
+        }
       >
         <DataGridRowHeightMenu table={grid.table} />
         {toolbar.customization.mine.includes("rowHeight") ? (
@@ -253,16 +258,6 @@ export const TableView = ({
           />
         ) : null}
         <DataGridViewMenu table={grid.table} />
-        <DataGridRowCount
-          table={grid.table}
-          status={exact.status}
-          exactCount={exact.offer}
-          noun={{
-            one: object.labelSingular.toLowerCase(),
-            other: object.labelPlural.toLowerCase(),
-          }}
-          className="hidden text-xs sm:block"
-        />
         <ExportMenu
           disabled={list.total?.count === 0}
           progress={exportProgress}

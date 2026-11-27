@@ -192,9 +192,12 @@ export const ViewHeader = ({
       title={
         <span className="flex items-center gap-2.5">
           {object.labelPlural}
-          {count !== undefined && count !== null && count !== "" ? (
+          {hasContent(count) ? (
             <span className="flex items-center gap-2.5 font-normal text-muted-foreground tabular-nums">
-              <span aria-hidden="true" className="h-4 w-px bg-border" />
+              <span
+                aria-hidden="true"
+                className="h-4 w-px bg-border [&:has(+[data-slot=data-grid-row-count]:empty)]:hidden"
+              />
               {count}
             </span>
           ) : null}
