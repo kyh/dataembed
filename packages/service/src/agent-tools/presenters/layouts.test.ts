@@ -78,6 +78,8 @@ const LAYOUT: Layout = {
     { occupant: null, sections: [], place: "record.tabs" },
   ],
   surface: "record",
+  theme: null,
+  themes: [],
 };
 
 const SLUGS = new Map([

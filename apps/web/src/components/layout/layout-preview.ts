@@ -5,7 +5,9 @@ import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import { resolveLayout } from "@repo/contract/layout/resolve-layout";
 
 export const titleIn = (layout: Layout) => (id: string) =>
-  layout.contributions.find((contribution) => contribution.id === id)?.title ?? id;
+  layout.contributions.find((contribution) => contribution.id === id)?.title ??
+  layout.themes.find((theme) => theme.id === id)?.title ??
+  id;
 
 type Preview = { layout: Layout; ok: true } | { error: string; ok: false };
 
@@ -28,6 +30,7 @@ export const previewLayout = (
     ops,
     parseOptions,
     surface: layout.surface,
+    themes: layout.themes,
   });
 
   if (!applied.ok) {
@@ -39,6 +42,7 @@ export const previewLayout = (
     layers: { ...layers, me: applied.doc },
     parseOptions,
     surface: layout.surface,
+    themes: layout.themes,
   });
 
   return {

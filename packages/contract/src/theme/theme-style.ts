@@ -6,7 +6,7 @@ const LIGHT_SELECTOR = ":root:not(.dark),:root:has(.light)";
 const DARK_SELECTOR = ":root.dark:not(:has(.light))";
 
 const FONT_VARIABLES = {
-  heading: "--font-heading",
+  heading: "--heading-font",
   mono: "--font-mono",
   sans: "--font-sans",
 } as const;

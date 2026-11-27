@@ -20,7 +20,7 @@ describe("themeStyleOf", () => {
     assert.equal(
       style,
       [
-        ':root:root{--font-sans:var(--font-geist);--font-heading:Georgia, "Times New Roman", serif;--spacing:0.28rem;--ui-text:0.875rem;}',
+        ':root:root{--font-sans:var(--font-geist);--heading-font:Georgia, "Times New Roman", serif;--spacing:0.28rem;--ui-text:0.875rem;}',
         ":root:not(.dark),:root:has(.light){--primary:#ff5000;}",
         ":root.dark:not(:has(.light)){--primary:#ff7a33;}",
       ].join(""),
@@ -58,10 +58,7 @@ describe("themeSchema", () => {
   });
 
   test("refuses a token, font or size outside its catalog", () => {
-    assert.equal(
-      themeSchema.safeParse({ colors: { light: { "--x": "#000000" } } }).success,
-      false,
-    );
+    assert.equal(themeSchema.safeParse({ colors: { light: { "--x": "#000000" } } }).success, false);
     assert.equal(themeSchema.safeParse({ fonts: { sans: "comic-sans" } }).success, false);
     assert.equal(themeSchema.safeParse({ spacing: 1 }).success, false);
   });

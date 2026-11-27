@@ -15,7 +15,13 @@ export const pluginTierSchema = z.enum(["core", "default"]);
 
 export type PluginTier = z.infer<typeof pluginTierSchema>;
 
-export const CONTRIBUTION_KINDS = ["dataSourceTypes", "panels", "samples", "viewTypes"] as const;
+export const CONTRIBUTION_KINDS = [
+  "dataSourceTypes",
+  "panels",
+  "samples",
+  "themes",
+  "viewTypes",
+] as const;
 
 export type ContributionKind = (typeof CONTRIBUTION_KINDS)[number];
 

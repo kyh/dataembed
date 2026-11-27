@@ -25,8 +25,10 @@ import { resolveLayout, UNPLACED_ORDER } from "@repo/contract/layout/resolve-lay
 import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
 import type { LayoutSurface } from "@repo/contract/plugin/places";
 import { placesOf } from "@repo/contract/plugin/places";
+import { contributionId } from "@repo/contract/plugin/type-id";
 import type { WhenFacts } from "@repo/contract/plugin/when";
 import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
+import type { ThemeSummary } from "@repo/contract/theme/theme-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { db } from "@repo/db/drizzle-client";
 
@@ -178,6 +180,35 @@ const contributionsOf = (
   ];
 };
 
+const themesOf = (registry: PluginRegistry, { availability, plugins }: ContributionReads) => [
+  ...[...registry.plugins.values()].flatMap(({ manifest }) =>
+    availability.isOn(manifest.id)
+      ? (manifest.contributes.themes ?? []).map(
+          (contribution) =>
+            ({
+              description: contribution.description ?? null,
+              id: contributionId(manifest, "themes", contribution.id),
+              pluginId: manifest.id,
+              theme: contribution.theme,
+              title: contribution.title,
+            }) satisfies ThemeSummary,
+        )
+      : [],
+  ),
+  ...plugins.flatMap((plugin) =>
+    plugin.manifest.themes.map(
+      (contribution) =>
+        ({
+          description: contribution.description ?? null,
+          id: `${plugin.id}/${contribution.id}`,
+          pluginId: plugin.id,
+          theme: contribution.theme,
+          title: contribution.title,
+        }) satisfies ThemeSummary,
+    ),
+  ),
+];
+
 const layerTargetOf = (page: Page) =>
   (page.surface === "record"
     ? { kind: "record", objectId: page.object.id }
@@ -188,12 +219,7 @@ const docsOf = (layers: Layers) => ({
   me: layoutDocOf(valuesOf(liveMine(layers))),
 });
 
-const toLayout = (
-  target: Target,
-  contributions: LayoutContributionSummary[],
-  layers: Layers,
-  parseOptions: OptionsParser,
-) => {
+const toLayout = ({ contributions, parseOptions, target, themes }: OpenTarget, layers: Layers) => {
   const docs = docsOf(layers);
 
   const resolved = resolveLayout({
@@ -201,6 +227,7 @@ const toLayout = (
     layers: docs,
     parseOptions,
     surface: target.surface,
+    themes,
   });
 
   const layer = (audience: Audience) => ({
@@ -223,6 +250,8 @@ const toLayout = (
     offered: resolved.offered,
     places: resolved.places,
     surface: target.surface,
+    theme: resolved.theme,
+    themes: resolved.themes,
   };
 };
 
@@ -242,6 +271,7 @@ const openPage = async (workspace: WorkspaceContext, page: Page, options: Layout
     parseOptions: panelOptionsParser(registry, fields),
     registry,
     target,
+    themes: target.surface === "shell" ? themesOf(registry, { availability, plugins }) : [],
   };
 };
 
@@ -254,12 +284,12 @@ export const getLayout = async (
 ) => {
   const page = await pageOf(workspace, input);
 
-  const [{ contributions, parseOptions, target }, layers] = await Promise.all([
+  const [opened, layers] = await Promise.all([
     openPage(workspace, page, options),
     readLayers(db, workspace, layerTargetOf(page)),
   ]);
 
-  return { layout: toLayout(target, contributions, layers, parseOptions) };
+  return { layout: toLayout(opened, layers) };
 };
 
 const withFieldIds = (ops: readonly LayoutOp[], target: Target, registry: PluginRegistry) =>
@@ -283,7 +313,7 @@ const withFieldIds = (ops: readonly LayoutOp[], target: Target, registry: Plugin
   });
 
 const opsChange = (
-  { contributions, parseOptions, target }: OpenTarget,
+  { contributions, parseOptions, target, themes }: OpenTarget,
   layers: Layers,
   audience: Audience,
   ops: readonly LayoutOp[],
@@ -297,6 +327,7 @@ const opsChange = (
     ops,
     parseOptions,
     surface: target.surface,
+    themes,
   });
 
   if (!applied.ok) {
@@ -329,7 +360,7 @@ export const updateLayout = async (
 
   return {
     activityIds,
-    layout: toLayout(opened.target, opened.contributions, after, opened.parseOptions),
+    layout: toLayout(opened, after),
   };
 };
 
@@ -370,6 +401,6 @@ export const saveLayoutForEveryone = async (
 
   return {
     activityIds,
-    layout: toLayout(opened.target, opened.contributions, after, opened.parseOptions),
+    layout: toLayout(opened, after),
   };
 };

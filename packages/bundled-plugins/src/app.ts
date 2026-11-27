@@ -20,6 +20,7 @@ export const BUNDLED_APPS = {
   kanban: kanbanApp,
   "postgres-source": postgresSourceApp,
   "sales-sample": null,
+  themes: null,
   "web-search": webSearchApp,
 } as const satisfies Record<Exclude<BundledId, InAppPluginId>, PluginAppDefinition | null>;
 

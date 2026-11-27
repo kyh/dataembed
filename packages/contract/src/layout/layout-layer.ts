@@ -9,8 +9,9 @@ import { compactItem, layoutDocSchema } from "./layout-schema";
 
 export const sectionPath = (sectionId: string) => keyedPath("section", sectionId);
 export const orderPath = (place: PlaceId) => keyedPath("order", place);
+export const THEME_PATH = "theme";
 
-const { items: itemsSchema, order: orderSchema } = layoutDocSchema.shape;
+const { items: itemsSchema, order: orderSchema, theme: themeSchema } = layoutDocSchema.shape;
 
 export const layoutValuesOf = (doc: LayoutDoc) => {
   const values: [string, JsonValue][] = Object.entries(doc.items).map(([id, item]) => [
@@ -26,6 +27,10 @@ export const layoutValuesOf = (doc: LayoutDoc) => {
     }
   }
 
+  if (doc.theme !== undefined) {
+    values.push([THEME_PATH, doc.theme]);
+  }
+
   return Object.fromEntries(values);
 };
 
@@ -34,6 +39,11 @@ export const layoutDocOf = (values: Readonly<LayerValues>) => {
   const doc: LayoutDoc = { items: {}, order: {} };
 
   for (const [path, value] of Object.entries(values)) {
+    if (path === THEME_PATH) {
+      doc.theme = themeSchema.safeParse(value).data;
+      continue;
+    }
+
     const section = keyOf(path, "section");
     const place = keyOf(path, "order");
 

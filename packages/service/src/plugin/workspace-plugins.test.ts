@@ -186,7 +186,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
       owner().plugins.update({ ...workspace(), manifest }),
       hasCode("NOT_FOUND", /No plugin ws-frame/u),
     );
-    const misplaced = { ...manifestOf("Board"), panels: [{ ...frame.panels[0], place: "side" }] };
+    const misplaced = { ...manifestOf("Board"), panels: [{ ...frame.panels?.[0], place: "side" }] };
     await assert.rejects(
       owner().plugins.update({ ...workspace(), manifest: misplaced }),
       hasCode("BAD_REQUEST", /Pipeline can't work as written:\n- panels\[0\]\.place: /u),

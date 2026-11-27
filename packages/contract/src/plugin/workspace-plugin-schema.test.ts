@@ -61,7 +61,7 @@ describe("a workspace plugin's manifest", () => {
     assert.deepEqual(issuesOf(manifestOf([SPEC_PANEL, FRAME_PANEL])), []);
   });
 
-  test("is named ws-, holds 1 to 10 panels with unique ids, and nothing beside", () => {
+  test("is named ws-, holds up to 10 panels with unique ids, and nothing beside", () => {
     assert.equal(issuesOf(manifestOf([SPEC_PANEL], { id: "pipeline" })).length, 1);
     assert.equal(issuesOf(manifestOf([])).length, 1);
 
@@ -72,9 +72,29 @@ describe("a workspace plugin's manifest", () => {
 
     assert.equal(issuesOf(manifestOf(many)).length, 1);
     assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL, FRAME_PANEL])), [
-      "panels.1.id: Panel ids are unique: board is used twice",
+      "panels.1.id: Ids are unique: board is used twice",
     ]);
     assert.notDeepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, place: "beside" }])), []);
+  });
+
+  test("may hold only themes, but not nothing", () => {
+    const theme = {
+      id: "dusk",
+      theme: { colors: { light: { primary: "#336699" } } },
+      title: "Dusk",
+    };
+
+    assert.deepEqual(issuesOf(manifestOf([], { themes: [theme] })), []);
+    assert.deepEqual(issuesOf(manifestOf([])), [
+      "panels: A plugin adds at least one panel or theme",
+    ]);
+    assert.deepEqual(issuesOf(manifestOf([], { themes: [theme, theme] })), [
+      "themes.1.id: Ids are unique: dusk is used twice",
+    ]);
+    assert.notDeepEqual(
+      issuesOf(manifestOf([], { themes: [{ ...theme, theme: { radius: "big" } }] })),
+      [],
+    );
   });
 
   test("keeps when to a record page's panels, and a body to its kinds", () => {

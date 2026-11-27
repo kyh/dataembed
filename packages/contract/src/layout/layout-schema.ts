@@ -7,6 +7,7 @@ import type { LayoutSurface, PlaceId } from "../plugin/places";
 import { layoutSurfaceSchema, placeIdSchema } from "../plugin/places";
 import { pluginTierSchema, qualifiedIdSchema } from "../plugin/type-id";
 import { contributionStateSchema } from "../plugin/when";
+import { themeSummarySchema } from "../theme/theme-schema";
 import { jsonObjectSchema } from "../value/value-schema";
 
 export const MAX_LAYOUT_SECTIONS = 100;
@@ -14,6 +15,10 @@ const MAX_LAYOUT_OPS = 50;
 export const MAX_SECTION_OPTIONS_CHARS = 16_000;
 
 const sectionIdSchema = qualifiedIdSchema.describe("A section id, <pluginId>/<id>");
+
+const themeIdSchema = qualifiedIdSchema.describe(
+  "A theme's id, <pluginId>/<id>, as layouts_get's themes give it",
+);
 
 const layoutItemSchema = z.strictObject({
   hidden: z.boolean().optional(),
@@ -35,6 +40,7 @@ export const layoutDocSchema = z
     items: z.record(sectionIdSchema, layoutItemSchema),
     /** Sections it doesn't name keep their places, after. */
     order: z.partialRecord(placeIdSchema, z.array(sectionIdSchema).max(MAX_LAYOUT_SECTIONS)),
+    theme: themeIdSchema.optional(),
   })
   .refine((doc) => Object.keys(doc.items).length <= MAX_LAYOUT_SECTIONS, {
     message: `A layout changes at most ${MAX_LAYOUT_SECTIONS} sections`,
@@ -45,7 +51,7 @@ export type LayoutDoc = z.infer<typeof layoutDocSchema>;
 export const EMPTY_LAYOUT_DOC: LayoutDoc = { items: {}, order: {} };
 
 export const isCustomized = (doc: LayoutDoc) =>
-  Object.keys(doc.items).length > 0 || Object.keys(doc.order).length > 0;
+  Object.keys(doc.items).length > 0 || Object.keys(doc.order).length > 0 || doc.theme !== undefined;
 
 const position = {
   after: sectionIdSchema.optional().describe("Place it right after this section"),
@@ -82,15 +88,20 @@ export const layoutOpSchema = z.discriminatedUnion("op", [
   z.strictObject({
     id: sectionIdSchema
       .optional()
-      .describe("Undo only this section's changes in this layer; omit to undo them all"),
+      .describe(
+        "Undo only this section's changes, or with the theme's id only its pick, in this layer; omit to undo them all",
+      ),
     op: z.literal("reset"),
   }),
+  z
+    .strictObject({ id: themeIdSchema, op: z.literal("theme") })
+    .describe("Pick the theme the whole app wears (surface shell only)"),
 ]);
 
 export type LayoutOp = z.infer<typeof layoutOpSchema>;
 
 const surfaceField = layoutSurfaceSchema.describe(
-  "shell: the sidebar and the column beside the page; home: the home page; record: an object's record page (give object)",
+  "shell: the rail, the sidebars, the column beside the page and the theme; home: the home page; record: an object's record page (give object)",
 );
 
 const objectField = objectRefSchema
@@ -150,6 +161,7 @@ export type SaveLayoutForEveryoneInput = z.infer<typeof saveLayoutForEveryoneInp
 
 const layoutDiagnosticCodeSchema = z.enum([
   "UNKNOWN_SECTION",
+  "UNKNOWN_THEME",
   "PLUGIN_OFF",
   "NOT_APPLICABLE",
   "WRONG_PLACE",
@@ -221,6 +233,10 @@ const layoutLayerSchema = z.object({
   doc: layoutDocSchema,
 });
 
+const resolvedThemeSchema = themeSummarySchema.extend({ setBy: layerSourceSchema });
+
+export type ResolvedTheme = z.infer<typeof resolvedThemeSchema>;
+
 export const layoutSchema = z.object({
   contributions: z.array(layoutContributionSummarySchema),
   diagnostics: z.array(layoutDiagnosticSchema),
@@ -229,6 +245,10 @@ export const layoutSchema = z.object({
   offered: z.array(z.string()),
   places: z.array(resolvedPlaceSchema),
   surface: layoutSurfaceSchema,
+  theme: resolvedThemeSchema
+    .nullable()
+    .describe("The theme the app wears and which layer picked it; null on home and record pages"),
+  themes: z.array(themeSummarySchema).describe("Every theme a theme op can pick (surface shell)"),
 });
 
 export type Layout = z.infer<typeof layoutSchema>;

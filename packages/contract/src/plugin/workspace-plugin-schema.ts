@@ -5,6 +5,7 @@ import { iconNameSchema, storedIconSchema } from "../icon";
 import type { LayerEntries, Layers } from "../layer/layer-schema";
 import { liveMine } from "../layer/layers";
 import { utf8Length } from "../text";
+import { themeContributionSchema } from "../theme/theme-schema";
 import type { JsonValue } from "../value/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema";
 import type { PanelAccessAt } from "./frame-bridge";
@@ -18,6 +19,7 @@ import { uiSpecSchema, validateUiSpec } from "./ui-spec";
 import { storedWhenSchema } from "./when";
 
 export const MAX_WORKSPACE_PLUGIN_PANELS = 10;
+const MAX_WORKSPACE_PLUGIN_THEMES = 5;
 const WORKSPACE_PLUGIN_MAX_BYTES = 512 * 1024;
 
 export const isWorkspacePluginId = (id: string | null) => id?.startsWith("ws-") === true;
@@ -44,22 +46,39 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
     id: workspacePluginIdSchema.describe("ws- and kebab-case (ws-pipeline): names it for good"),
     panels: z
       .array(workspacePanelSchema)
-      .min(1)
       .max(MAX_WORKSPACE_PLUGIN_PANELS)
+      .default([])
       .describe(
         'Its sections. Each is placed where default.order puts it (lower first), or only offered in "Add section" without one',
       ),
+    themes: z
+      .array(themeContributionSchema)
+      .max(MAX_WORKSPACE_PLUGIN_THEMES)
+      .default([])
+      .describe(
+        "Its themes: colors, fonts, sizes and the frame, each over the base theme. One applies once a layout's theme op picks it (surface shell)",
+      ),
   })
   .superRefine((manifest, context) => {
-    const ids = manifest.panels.map((panel) => panel.id);
+    if (manifest.panels.length === 0 && manifest.themes.length === 0) {
+      context.addIssue({
+        code: "custom",
+        message: "A plugin adds at least one panel or theme",
+        path: ["panels"],
+      });
+    }
 
-    for (const [index, id] of ids.entries()) {
-      if (ids.indexOf(id) !== index) {
-        context.addIssue({
-          code: "custom",
-          message: `Panel ids are unique: ${id} is used twice`,
-          path: ["panels", index, "id"],
-        });
+    for (const kind of ["panels", "themes"] as const) {
+      const ids = manifest[kind].map((entry) => entry.id);
+
+      for (const [index, id] of ids.entries()) {
+        if (ids.indexOf(id) !== index) {
+          context.addIssue({
+            code: "custom",
+            message: `Ids are unique: ${id} is used twice`,
+            path: [kind, index, "id"],
+          });
+        }
       }
     }
 
@@ -186,6 +205,7 @@ export const workspacePluginSummarySchema = z.object({
   name: z.string(),
   origin: z.literal("workspace"),
   panels: z.array(panelSummarySchema),
+  themes: z.array(themeContributionSchema),
   updatedAt: z.string(),
   version: workspacePluginVersionSchema,
 });

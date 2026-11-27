@@ -12,6 +12,7 @@ import type { IconName } from "@repo/contract/icon";
 import type { RecordWrite } from "@repo/contract/object/object-schema";
 import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
 import { contributionId } from "@repo/contract/plugin/type-id";
+import { themeContributionSchema } from "@repo/contract/theme/theme-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { isJsonObject, jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
 import type { PanelContribution } from "@repo/plugin-sdk/contributions/panels";
@@ -353,6 +354,14 @@ class RegistryBuilder {
       }
 
       this.samples.push({ ...base, binding, declaration });
+    }
+
+    for (const declaration of manifest.contributes.themes ?? []) {
+      if (!themeContributionSchema.safeParse(declaration).success) {
+        throw loadError("invalid_manifest", manifest.id, `theme "${declaration.id}" doesn't parse`);
+      }
+
+      this.claim("themes", manifest.id, contributionId(manifest, "themes", declaration.id));
     }
 
     for (const declaration of manifest.contributes.dataSourceTypes ?? []) {

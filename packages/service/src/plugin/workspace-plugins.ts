@@ -18,6 +18,8 @@ import {
   workspacePluginDiagnostics,
   workspacePluginManifestSchema,
 } from "@repo/contract/plugin/workspace-plugin-schema";
+import type { ThemeContribution } from "@repo/contract/theme/theme-schema";
+import { themeContributionSchema } from "@repo/contract/theme/theme-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
 import { db } from "@repo/db/drizzle-client";
@@ -44,6 +46,7 @@ interface StoredManifest {
   icon: WorkspacePluginSummary["icon"];
   name: string;
   panels: StoredPanel[];
+  themes: ThemeContribution[];
 }
 
 const storedIdentitySchema = z.object({
@@ -51,6 +54,7 @@ const storedIdentitySchema = z.object({
   icon: storedIconSchema,
   name: z.string(),
   panels: z.array(jsonValueSchema),
+  themes: z.array(jsonValueSchema).default([]),
 });
 
 const storedManifestOf = (pluginId: string, value: JsonValue) => {
@@ -72,7 +76,17 @@ const storedManifestOf = (pluginId: string, value: JsonValue) => {
     return parsed.success ? [parsed.data] : [];
   });
 
-  return { ...identity.data, panels };
+  const themes = identity.data.themes.flatMap((theme, index) => {
+    const parsed = themeContributionSchema.safeParse(theme);
+
+    if (!parsed.success) {
+      warnUnreadableOnce("workspace-plugins", `${pluginId} themes[${index}]`, parsed.error);
+    }
+
+    return parsed.success ? [parsed.data] : [];
+  });
+
+  return { ...identity.data, panels, themes };
 };
 
 export interface ResolvedWorkspacePlugin {
@@ -161,6 +175,7 @@ const toWorkspacePluginSummary = ({ id, manifest, updatedAt, version }: Resolved
       ...declaration,
       body: body.kind === "spec" ? { kind: "spec" } : { calls: body.calls, kind: "frame" },
     })),
+    themes: manifest.themes,
     updatedAt: updatedAt.toISOString(),
     version,
   }) satisfies WorkspacePluginSummary;

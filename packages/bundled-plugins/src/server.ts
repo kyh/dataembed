@@ -17,5 +17,6 @@ export const BUNDLED_SERVERS = {
   kanban: null,
   "postgres-source": null,
   "sales-sample": salesSampleServer,
+  themes: null,
   "web-search": webSearchServer,
 } as const satisfies Record<BundledId, PluginServerDefinition | null>;

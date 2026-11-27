@@ -29,6 +29,7 @@
     "@repo/plugin-postgres-source": "workspace:^",
     "@repo/plugin-sales-sample": "workspace:^",
     "@repo/plugin-sdk": "workspace:^",
+    "@repo/plugin-themes": "workspace:^",
     "@repo/plugin-web-search": "workspace:^",
     "zod": "catalog:"
   },

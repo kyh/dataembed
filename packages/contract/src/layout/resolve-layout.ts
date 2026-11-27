@@ -2,6 +2,8 @@ import type { Audience, LayerSource } from "../layer/layer-schema";
 import { AUDIENCES } from "../layer/layer-schema";
 import type { LayoutSurface, PlaceId } from "../plugin/places";
 import { isAdditivePlace, PLACES, placesOf } from "../plugin/places";
+import { resolveTheme } from "../theme/resolve-theme";
+import type { ThemeSummary } from "../theme/theme-schema";
 import type { JsonObject } from "../value/value-schema";
 import type {
   LayoutContributionSummary,
@@ -21,6 +23,7 @@ export interface ResolveLayoutInput {
   layers: Readonly<Record<Audience, LayoutDoc>>;
   parseOptions: OptionsParser;
   surface: LayoutSurface;
+  themes?: readonly ThemeSummary[];
   through?: Audience;
 }
 
@@ -45,7 +48,7 @@ export const UNPLACED_ORDER = 100;
 export const SURFACE_NAMES: Record<LayoutSurface, string> = {
   home: "the home page",
   record: "the record page",
-  shell: "the sidebar and the column beside the page",
+  shell: "the rail, the sidebars and the column beside the page",
 };
 
 const layersThrough = (through: Audience | undefined) =>
@@ -273,9 +276,12 @@ const toResolvedSection = (placement: Readonly<Placement>) => ({
 export const resolveLayout = (input: ResolveLayoutInput) => {
   const arrangement = arrangeSections(input);
   const placeIds = placesOf(input.surface);
+  const theme = resolveTheme(input);
 
   return {
-    diagnostics: arrangement.diagnostics,
+    diagnostics: [...arrangement.diagnostics, ...theme.diagnostics],
+    theme: theme.theme,
+    themes: input.surface === "shell" ? [...(input.themes ?? [])] : [],
     offered: placeIds.flatMap((place) =>
       placementsIn(arrangement, place)
         .filter(

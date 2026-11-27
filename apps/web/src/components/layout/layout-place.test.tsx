@@ -52,6 +52,7 @@ const PLUGIN: WorkspacePluginDetail = {
       title: "Board",
     },
   ],
+  themes: [],
   updatedAt: "2026-11-01T00:00:00.000Z",
   version: "everyone",
 };

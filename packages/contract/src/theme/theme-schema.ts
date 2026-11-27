@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { localIdSchema } from "../plugin/type-id";
+
 export const COLOR_TOKENS = [
   "background",
   "foreground",
@@ -30,6 +32,7 @@ export type ColorToken = z.infer<typeof colorTokenSchema>;
 
 const NUMBER = String.raw`\d{1,3}(?:\.\d{1,4})?`;
 const ALPHA = String.raw`(?: \/ ${NUMBER}%?)?`;
+
 const COLOR_PATTERN = new RegExp(
   String.raw`^(?:#[0-9a-f]{6}|#[0-9a-f]{8}|oklch\(${NUMBER}%? ${NUMBER} ${NUMBER}${ALPHA}\))$`,
   "u",
@@ -94,7 +97,9 @@ export const themeSchema = z.strictObject({
     .min(0.2)
     .max(0.35)
     .optional()
-    .describe("The spacing unit in rem, which every padding, gap and control size scales by; the base is 0.25"),
+    .describe(
+      "The spacing unit in rem, which every padding, gap and control size scales by; the base is 0.25",
+    ),
   uiText: z
     .number()
     .min(0.6875)
@@ -108,3 +113,22 @@ export type Theme = z.infer<typeof themeSchema>;
 export const BASE_FRAME: Frame = "sidebar";
 
 export const frameOf = (theme: Theme) => theme.frame ?? BASE_FRAME;
+
+export const themeContributionSchema = z.strictObject({
+  description: z.string().trim().min(1).max(280).optional(),
+  id: localIdSchema.describe("Local id; the theme's full id is <pluginId>/<id>"),
+  theme: themeSchema,
+  title: z.string().trim().min(1).max(60),
+});
+
+export type ThemeContribution = z.infer<typeof themeContributionSchema>;
+
+export const themeSummarySchema = z.object({
+  description: z.string().nullable(),
+  id: z.string().describe("<pluginId>/<id>, what a layout's theme op takes"),
+  pluginId: z.string(),
+  theme: themeSchema,
+  title: z.string(),
+});
+
+export type ThemeSummary = z.infer<typeof themeSummarySchema>;

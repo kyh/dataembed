@@ -96,6 +96,10 @@ const announcementOf = (op: LayoutOp, layout: Layout) => {
       return `${title} hidden`;
     }
 
+    case "theme": {
+      return `Theme set to ${title}`;
+    }
+
     case "move":
     case "show": {
       const place = layout.places.find((candidate) =>

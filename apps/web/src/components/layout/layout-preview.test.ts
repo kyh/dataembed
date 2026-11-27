@@ -23,6 +23,8 @@ const LAYOUT: Layout = {
   offered: [],
   places: [],
   surface: "home",
+  theme: null,
+  themes: [],
 };
 
 const shownIn = (layout: Layout) =>
