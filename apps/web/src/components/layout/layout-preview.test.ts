@@ -22,6 +22,8 @@ const LAYOUT: Layout = {
   object: null,
   offered: [],
   places: [],
+  set: null,
+  sets: [],
   surface: "home",
   theme: null,
   themes: [],

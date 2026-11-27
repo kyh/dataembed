@@ -1,0 +1,23 @@
+{
+  "description": "The app's built-in set: an off-white page, grey panels, near-black ink and Geist, dense tables, the rail and its sidebars.",
+  "icon": "palette",
+  "id": "ws-fieldnote",
+  "name": "Fieldnote",
+  "sets": [
+    {
+      "description": "Warm and flat: the rail and its sidebars on the left, dense tables, the home page as it ships.",
+      "frame": "sidebar",
+      "id": "set",
+      "theme": "ws-fieldnote/theme",
+      "title": "Fieldnote"
+    }
+  ],
+  "themes": [
+    {
+      "description": "An off-white page, grey panels, near-black ink and Geist: the base theme as it is.",
+      "id": "theme",
+      "theme": {},
+      "title": "Fieldnote"
+    }
+  ]
+}

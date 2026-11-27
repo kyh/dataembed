@@ -8,7 +8,6 @@ import { manifest as coreViews } from "@repo/plugin-core-views/manifest";
 import { manifest as kanban } from "@repo/plugin-kanban/manifest";
 import { manifest as postgresSource } from "@repo/plugin-postgres-source/manifest";
 import { manifest as salesSample } from "@repo/plugin-sales-sample/manifest";
-import { manifest as themes } from "@repo/plugin-themes/manifest";
 import { manifest as webSearch } from "@repo/plugin-web-search/manifest";
 
 /** In display order, core first. */
@@ -17,7 +16,6 @@ export const BUNDLED_MANIFESTS = [
   coreRecord,
   coreHome,
   coreNav,
-  themes,
   postgresSource,
   salesSample,
   kanban,

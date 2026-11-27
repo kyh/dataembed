@@ -5,8 +5,9 @@ import { audienceSchema, layerSourceSchema } from "../layer/layer-schema";
 import { objectRefSchema } from "../object/object-ref";
 import type { LayoutSurface, PlaceId } from "../plugin/places";
 import { layoutSurfaceSchema, placeIdSchema } from "../plugin/places";
-import { pluginTierSchema, qualifiedIdSchema } from "../plugin/type-id";
+import { localIdSchema, pluginTierSchema, qualifiedIdSchema } from "../plugin/type-id";
 import { contributionStateSchema } from "../plugin/when";
+import { utf8Length } from "../text";
 import { themeSummarySchema } from "../theme/theme-schema";
 import { jsonObjectSchema } from "../value/value-schema";
 
@@ -19,6 +20,8 @@ const sectionIdSchema = qualifiedIdSchema.describe("A section id, <pluginId>/<id
 const themeIdSchema = qualifiedIdSchema.describe(
   "A theme's id, <pluginId>/<id>, as layouts_get's themes give it",
 );
+
+const setIdSchema = qualifiedIdSchema;
 
 const layoutItemSchema = z.strictObject({
   hidden: z.boolean().optional(),
@@ -35,23 +38,95 @@ export const compactItem = ({ hidden, options, place }: LayoutItem) => ({
   ...(place !== undefined && { place }),
 });
 
+const sectionFields = {
+  items: z.record(sectionIdSchema, layoutItemSchema),
+  order: z
+    .partialRecord(placeIdSchema, z.array(sectionIdSchema).max(MAX_LAYOUT_SECTIONS))
+    .describe("Sections it doesn't name keep their places, after"),
+};
+
+const SECTIONS_LIMIT = {
+  message: `A layout changes at most ${MAX_LAYOUT_SECTIONS} sections`,
+};
+
+const withinSections = (doc: { items: Readonly<Record<string, LayoutItem>> }) =>
+  Object.keys(doc.items).length <= MAX_LAYOUT_SECTIONS;
+
 export const layoutDocSchema = z
   .strictObject({
-    items: z.record(sectionIdSchema, layoutItemSchema),
-    /** Sections it doesn't name keep their places, after. */
-    order: z.partialRecord(placeIdSchema, z.array(sectionIdSchema).max(MAX_LAYOUT_SECTIONS)),
+    ...sectionFields,
+    set: setIdSchema.optional(),
     theme: themeIdSchema.optional(),
   })
-  .refine((doc) => Object.keys(doc.items).length <= MAX_LAYOUT_SECTIONS, {
-    message: `A layout changes at most ${MAX_LAYOUT_SECTIONS} sections`,
-  });
+  .refine(withinSections, SECTIONS_LIMIT);
 
 export type LayoutDoc = z.infer<typeof layoutDocSchema>;
 
 export const EMPTY_LAYOUT_DOC: LayoutDoc = { items: {}, order: {} };
 
 export const isCustomized = (doc: LayoutDoc) =>
-  Object.keys(doc.items).length > 0 || Object.keys(doc.order).length > 0 || doc.theme !== undefined;
+  Object.keys(doc.items).length > 0 ||
+  Object.keys(doc.order).length > 0 ||
+  doc.set !== undefined ||
+  doc.theme !== undefined;
+
+const FRAMES = ["sidebar", "tabs"] as const;
+
+const frameSchema = z
+  .enum(FRAMES)
+  .describe(
+    "sidebar: the rail and its sidebars on the left; tabs: the same sections as tabs across the top, the page centered",
+  );
+
+export type Frame = z.infer<typeof frameSchema>;
+
+const setLayoutSchema = z
+  .strictObject({
+    items: sectionFields.items.default({}),
+    order: sectionFields.order.default({}),
+  })
+  .refine(withinSections, SECTIONS_LIMIT)
+  .describe(
+    "Sections as a layout's layer writes them: by id, hidden, place and options; order by place. Everyone's and each person's changes apply over it",
+  );
+
+const MAX_SET_BYTES = 64 * 1024;
+
+/**
+ * A set: a way the whole app is laid out and looks. Picked on the shell, it stands in for the
+ * Defaults layer of the shell and the home page; everyone's and each person's changes apply over it.
+ */
+export const setContributionSchema = z
+  .strictObject({
+    description: z.string().trim().min(1).max(280).optional(),
+    frame: frameSchema.optional().describe("The app's frame; sidebar without one"),
+    id: localIdSchema.describe("Local id; the set's full id is <pluginId>/<id>"),
+    layouts: z
+      .strictObject({ home: setLayoutSchema.optional(), shell: setLayoutSchema.optional() })
+      .optional()
+      .describe("The home page and the shell as the set lays them out"),
+    theme: themeIdSchema
+      .optional()
+      .describe("The theme it wears, <pluginId>/<id>, its own plugin's or another's"),
+    title: z.string().trim().min(1).max(60),
+  })
+  .refine((set) => utf8Length(JSON.stringify(set)) <= MAX_SET_BYTES, {
+    message: `A set is at most ${MAX_SET_BYTES / 1024} KB as JSON`,
+  });
+
+export type SetContribution = z.infer<typeof setContributionSchema>;
+
+const setSummarySchema = z.object({
+  description: z.string().nullable(),
+  frame: frameSchema,
+  id: z.string().describe("<pluginId>/<id>, what a layout's set op takes"),
+  layouts: z.object({ home: layoutDocSchema, shell: layoutDocSchema }),
+  pluginId: z.string(),
+  theme: z.string().nullable(),
+  title: z.string(),
+});
+
+export type SetSummary = z.infer<typeof setSummarySchema>;
 
 const position = {
   after: sectionIdSchema.optional().describe("Place it right after this section"),
@@ -89,19 +164,24 @@ export const layoutOpSchema = z.discriminatedUnion("op", [
     id: sectionIdSchema
       .optional()
       .describe(
-        "Undo only this section's changes, or with the theme's id only its pick, in this layer; omit to undo them all",
+        "Undo only this section's changes, or with a set's or theme's id only its pick, in this layer; omit to undo them all",
       ),
     op: z.literal("reset"),
   }),
   z
     .strictObject({ id: themeIdSchema, op: z.literal("theme") })
     .describe("Pick the theme the whole app wears (surface shell only)"),
+  z
+    .strictObject({ id: setIdSchema, op: z.literal("set") })
+    .describe(
+      "Pick the set: the frame, theme, shell and home page under every change (surface shell only)",
+    ),
 ]);
 
 export type LayoutOp = z.infer<typeof layoutOpSchema>;
 
 const surfaceField = layoutSurfaceSchema.describe(
-  "shell: the rail, the sidebars, the column beside the page and the theme; home: the home page; record: an object's record page (give object)",
+  "shell: the rail, the sidebars, the column beside the page, the set and the theme; home: the home page; record: an object's record page (give object)",
 );
 
 const objectField = objectRefSchema
@@ -148,7 +228,7 @@ export const saveLayoutForEveryoneInput = z
       .union([z.literal(true), z.array(sectionIdSchema).min(1).max(MAX_LAYOUT_SECTIONS)])
       .optional()
       .describe(
-        "true: every change of yours to this page becomes everyone's; or the sections (or the theme) whose changes do. Yours then follow everyone's",
+        "true: every change of yours to this page becomes everyone's; or the sections (or the set or theme) whose changes do. Yours then follow everyone's",
       ),
     surface: surfaceField,
   })
@@ -162,6 +242,7 @@ export type SaveLayoutForEveryoneInput = z.infer<typeof saveLayoutForEveryoneInp
 const layoutDiagnosticCodeSchema = z.enum([
   "UNKNOWN_SECTION",
   "UNKNOWN_THEME",
+  "UNKNOWN_SET",
   "PLUGIN_OFF",
   "NOT_APPLICABLE",
   "WRONG_PLACE",
@@ -173,7 +254,7 @@ export type LayoutDiagnosticCode = z.infer<typeof layoutDiagnosticCodeSchema>;
 const layoutDiagnosticSchema = z.object({
   code: layoutDiagnosticCodeSchema,
   id: z.string(),
-  layer: audienceSchema,
+  layer: layerSourceSchema.describe("default: the set's"),
   message: z.string(),
 });
 
@@ -237,6 +318,10 @@ const resolvedThemeSchema = themeSummarySchema.extend({ setBy: layerSourceSchema
 
 export type ResolvedTheme = z.infer<typeof resolvedThemeSchema>;
 
+const resolvedSetSchema = setSummarySchema.extend({ setBy: layerSourceSchema });
+
+export type ResolvedSet = z.infer<typeof resolvedSetSchema>;
+
 export const layoutSchema = z.object({
   contributions: z.array(layoutContributionSummarySchema),
   diagnostics: z.array(layoutDiagnosticSchema),
@@ -244,6 +329,10 @@ export const layoutSchema = z.object({
   object: z.object({ id: z.string(), labelPlural: z.string(), slug: z.string() }).nullable(),
   offered: z.array(z.string()),
   places: z.array(resolvedPlaceSchema),
+  set: resolvedSetSchema
+    .nullable()
+    .describe("The set the app wears and which layer picked it; null on record pages"),
+  sets: z.array(setSummarySchema).describe("Every set a set op can pick (surface shell)"),
   surface: layoutSurfaceSchema,
   theme: resolvedThemeSchema
     .nullable()

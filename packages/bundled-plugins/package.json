@@ -8,7 +8,8 @@
     "./server": "./src/server.ts",
     "./app": "./src/app.ts",
     "./field-types": "./src/field-types.ts",
-    "./core-views": "./src/core-views.ts"
+    "./core-views": "./src/core-views.ts",
+    "./built-in-workspace-plugins": "./src/built-in-workspace-plugins.ts"
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo node_modules",
@@ -29,7 +30,6 @@
     "@repo/plugin-postgres-source": "workspace:^",
     "@repo/plugin-sales-sample": "workspace:^",
     "@repo/plugin-sdk": "workspace:^",
-    "@repo/plugin-themes": "workspace:^",
     "@repo/plugin-web-search": "workspace:^",
     "zod": "catalog:"
   },

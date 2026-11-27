@@ -1,0 +1,94 @@
+{
+  "description": "A built-in set with a personal CRM's calm: tabs across the top, an orange-red accent, serif headings, and a Today home that starts with a question.",
+  "icon": "palette",
+  "id": "ws-youspot",
+  "name": "YouSpot",
+  "panels": [
+    {
+      "body": {
+        "kind": "spec",
+        "spec": {
+          "root": {
+            "children": [
+              {
+                "text": "Ask about anything in this workspace: the answer opens beside the page.",
+                "tone": "muted",
+                "type": "text"
+              },
+              {
+                "placeholder": "Ask anything",
+                "prompts": [
+                  "What changed this week?",
+                  "Who haven't we heard from lately?",
+                  "What should I follow up on?"
+                ],
+                "type": "ask"
+              }
+            ],
+            "gap": "sm",
+            "type": "stack"
+          }
+        }
+      },
+      "description": "A greeting and a box that asks the copilot, with questions to start from.",
+      "icon": "sparkles",
+      "id": "today",
+      "place": "home",
+      "title": "Today"
+    }
+  ],
+  "sets": [
+    {
+      "description": "Tabs across the top, the page centered, roomier controls, and a Today home: a question first, then what happened and where things are.",
+      "frame": "tabs",
+      "id": "set",
+      "layouts": {
+        "home": {
+          "items": {
+            "core-home/get-started": { "hidden": true },
+            "ws-youspot/today": { "hidden": false }
+          },
+          "order": { "home": ["ws-youspot/today", "core-home/activity", "core-home/objects"] }
+        }
+      },
+      "theme": "ws-youspot/theme",
+      "title": "YouSpot"
+    }
+  ],
+  "themes": [
+    {
+      "description": "A white page, an orange-red accent, serif headings and roomier controls.",
+      "id": "theme",
+      "theme": {
+        "colors": {
+          "dark": {
+            "primary": "#ff6a2b",
+            "primary-foreground": "#ffffff",
+            "ring": "#ff6a2b66"
+          },
+          "light": {
+            "accent": "#f5f5f4",
+            "background": "#fcfcfb",
+            "border": "#e7e3e0",
+            "card": "#ffffff",
+            "foreground": "#0f0a08",
+            "input": "#d8d3d0",
+            "muted": "#f5f5f4",
+            "muted-foreground": "#6b675e",
+            "popover": "#ffffff",
+            "primary": "#ff4800",
+            "primary-foreground": "#ffffff",
+            "ring": "#ff480066",
+            "shell-frame": "#ffffff",
+            "sidebar": "#fcfcfb"
+          }
+        },
+        "fonts": { "heading": "georgia", "sans": "geist" },
+        "radius": 0.5625,
+        "spacing": 0.27,
+        "uiText": 0.875
+      },
+      "title": "YouSpot"
+    }
+  ]
+}

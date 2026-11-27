@@ -63,16 +63,6 @@ const contributionsOf = (plugin: LoadedPlugin, registry: PluginRegistry) => {
           title: sample.title,
         }) satisfies PluginContributionSummary,
     ),
-    ...(manifest.contributes.themes ?? []).map(
-      (theme) =>
-        ({
-          description: theme.description ?? null,
-          icon: "palette",
-          id: contributionId(manifest, "themes", theme.id),
-          kind: "themes",
-          title: theme.title,
-        }) satisfies PluginContributionSummary,
-    ),
     ...own(registry.viewTypes.values()).map(
       ({ declaration, id, optionsSchema }) =>
         ({

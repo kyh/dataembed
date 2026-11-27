@@ -19,7 +19,7 @@ const themeOf = (id: string, title: string) =>
   }) satisfies ThemeSummary;
 
 const BASE = themeOf(DEFAULT_THEME_ID, "Fieldnote");
-const SPOT = themeOf("themes/youspot", "YouSpot");
+const SPOT = themeOf("ws-youspot/theme", "YouSpot");
 const MINE = themeOf("ws-dusk/dusk", "Dusk");
 const THEMES = [BASE, SPOT, MINE];
 
@@ -33,37 +33,38 @@ const input = (overrides: Partial<ResolveLayoutInput> = {}) =>
     ...overrides,
   }) satisfies ResolveLayoutInput;
 
+const theme = (overrides: Partial<ResolveLayoutInput> = {}) =>
+  resolveTheme({ ...input(overrides), set: null });
+
 const apply = (ops: Parameters<typeof applyLayoutOps>[0]["ops"]) =>
   applyLayoutOps({ ...input(), audience: "me", ops });
 
 describe("a layout's theme", () => {
   test("is the default until a layer picks one, and the nearer layer wins", () => {
-    assert.equal(resolveTheme(input()).theme?.id, DEFAULT_THEME_ID);
-    assert.equal(resolveTheme(input()).theme?.setBy, "default");
+    assert.equal(theme().theme?.id, DEFAULT_THEME_ID);
+    assert.equal(theme().theme?.setBy, "default");
 
     const everyone = { ...EMPTY_LAYOUT_DOC, theme: SPOT.id };
-    const picked = resolveTheme(input({ layers: { everyone, me: EMPTY_LAYOUT_DOC } })).theme;
+    const picked = theme({ layers: { everyone, me: EMPTY_LAYOUT_DOC } }).theme;
     assert.deepEqual([picked?.id, picked?.setBy], [SPOT.id, "everyone"]);
 
-    const mine = resolveTheme(
-      input({ layers: { everyone, me: { ...EMPTY_LAYOUT_DOC, theme: MINE.id } } }),
-    ).theme;
+    const mine = theme({
+      layers: { everyone, me: { ...EMPTY_LAYOUT_DOC, theme: MINE.id } },
+    }).theme;
 
     assert.deepEqual([mine?.id, mine?.setBy], [MINE.id, "me"]);
 
-    const everyonesOnly = resolveTheme(
-      input({
-        layers: { everyone, me: { ...EMPTY_LAYOUT_DOC, theme: MINE.id } },
-        through: "everyone",
-      }),
-    ).theme;
+    const everyonesOnly = theme({
+      layers: { everyone, me: { ...EMPTY_LAYOUT_DOC, theme: MINE.id } },
+      through: "everyone",
+    }).theme;
 
     assert.deepEqual([everyonesOnly?.id, everyonesOnly?.setBy], [SPOT.id, "everyone"]);
   });
 
   test("falls through a pick whose theme is gone, and says so", () => {
     const gone = { ...EMPTY_LAYOUT_DOC, theme: "ws-gone/night" };
-    const resolved = resolveTheme(input({ layers: { everyone: EMPTY_LAYOUT_DOC, me: gone } }));
+    const resolved = theme({ layers: { everyone: EMPTY_LAYOUT_DOC, me: gone } });
 
     assert.equal(resolved.theme?.id, DEFAULT_THEME_ID);
     assert.deepEqual(
@@ -73,7 +74,7 @@ describe("a layout's theme", () => {
   });
 
   test("is only the shell's", () => {
-    assert.equal(resolveTheme(input({ surface: "home" })).theme, null);
+    assert.equal(theme({ surface: "home" }).theme, null);
   });
 
   test("a theme op picks one, a reset by its id drops the pick, and it round-trips the layer", () => {
@@ -90,12 +91,12 @@ describe("a layout's theme", () => {
     assert.ok(dropped.ok);
     assert.equal(dropped.doc.theme, undefined);
 
-    const unknown = apply([{ id: "themes/neon", op: "theme" }]);
+    const unknown = apply([{ id: "ws-neon/theme", op: "theme" }]);
 
     assert.ok(!unknown.ok);
     assert.match(
       unknown.message,
-      /"themes\/neon" isn't a theme here\. The themes: themes\/fieldnote/u,
+      /"ws-neon\/theme" isn't a theme here\. The themes: ws-fieldnote\/theme/u,
     );
   });
 

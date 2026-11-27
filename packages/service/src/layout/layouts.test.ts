@@ -69,10 +69,6 @@ const pages = definePluginManifest({
       { default: { order: 10 }, icon: "house", id: "home", place: "sidebar", title: "Home" },
       { default: { order: 10 }, icon: "list", id: "objects", place: "home", title: "Objects" },
     ],
-    themes: [
-      { id: "calm", theme: {}, title: "Calm" },
-      { id: "loud", theme: { colors: { light: { primary: "#ff4800" } } }, title: "Loud" },
-    ],
   },
   description: "Test sections.",
   icon: "box",
@@ -260,63 +256,101 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     assert.equal(idsIn(await read(member), "record.side").includes(GLANCE), false);
   });
 
-  test("the shell wears a theme: the default, a person's pick, everyone's, a workspace plugin's", async () => {
+  test("the shell wears a set and a theme: the built-in default, a person's pick, everyone's, a workspace plugin's", async () => {
     const shell = { surface: "shell" } as const;
+    const home = { surface: "home" } as const;
+    const OBJECTS = "test-pages/objects";
 
     const wornBy = async (workspace: WorkspaceContext) => {
       const { layout } = await getLayout(workspace, shell, options);
 
-      return [layout.theme?.id, layout.theme?.setBy];
+      return [layout.set?.id, layout.set?.setBy, layout.theme?.id, layout.theme?.setBy];
+    };
+
+    const homeOf = async (workspace: WorkspaceContext) => {
+      const { layout } = await getLayout(workspace, home, options);
+
+      return layout.places.flatMap((place) =>
+        place.sections.filter(({ shown }) => shown).map(({ id }) => id),
+      );
     };
 
     const first = await getLayout(fixture.workspace, shell, options);
     assert.deepEqual(
-      first.layout.themes.map((theme) => theme.id),
-      ["test-pages/calm", "test-pages/loud"],
+      first.layout.sets.map((set) => set.id),
+      ["ws-fieldnote/set", "ws-youspot/set"],
     );
-    assert.deepEqual(await wornBy(fixture.workspace), ["test-pages/calm", "default"]);
+    assert.deepEqual(
+      first.layout.themes.map((theme) => theme.id),
+      ["ws-fieldnote/theme", "ws-youspot/theme"],
+    );
+    const fieldnote = ["ws-fieldnote/set", "default", "ws-fieldnote/theme", "default"];
+    assert.deepEqual(await wornBy(fixture.workspace), fieldnote);
+    assert.deepEqual(await homeOf(fixture.workspace), [OBJECTS]);
     const recordPage = await read(fixture.workspace);
-    assert.deepEqual(recordPage.themes, []);
+    assert.deepEqual([recordPage.set, recordPage.sets, recordPage.themes], [null, [], []]);
 
-    await update(member, { ...shell, ops: [{ id: "test-pages/loud", op: "theme" }] });
-    assert.deepEqual(await wornBy(member), ["test-pages/loud", "me"]);
-    assert.deepEqual(await wornBy(fixture.workspace), ["test-pages/calm", "default"]);
+    await update(member, { ...shell, ops: [{ id: "ws-youspot/set", op: "set" }] });
+    assert.deepEqual(await wornBy(member), ["ws-youspot/set", "me", "ws-youspot/theme", "default"]);
+    const worn = await getLayout(member, shell, options);
+    assert.equal(worn.layout.set?.frame, "tabs");
+    assert.deepEqual(await homeOf(member), ["ws-youspot/today", OBJECTS]);
+    assert.deepEqual(await wornBy(fixture.workspace), fieldnote);
+    assert.deepEqual(await homeOf(fixture.workspace), [OBJECTS]);
 
-    await update(fixture.workspace, { ...shell, ops: [{ id: "test-pages/loud", op: "theme" }] });
-    await saveForEveryone(fixture.workspace, { ...shell, promote: ["test-pages/loud"] });
-    assert.deepEqual(await wornBy(fixture.workspace), ["test-pages/loud", "everyone"]);
+    await update(member, { ...home, ops: [{ id: "ws-youspot/today", op: "hide" }] });
+    assert.deepEqual(await homeOf(member), [OBJECTS]);
+    await update(member, { ...home, ops: [{ op: "reset" }] });
+
+    await update(fixture.workspace, { ...shell, ops: [{ id: "ws-youspot/theme", op: "theme" }] });
+    await saveForEveryone(fixture.workspace, { ...shell, promote: ["ws-youspot/theme"] });
+    assert.deepEqual(await wornBy(fixture.workspace), [
+      "ws-fieldnote/set",
+      "default",
+      "ws-youspot/theme",
+      "everyone",
+    ]);
 
     await createWorkspacePlugin(member, {
       manifest: {
-        description: "A dusky theme.",
+        description: "A dusky set.",
         icon: "palette",
         id: "ws-dusk",
         name: "Dusk",
+        sets: [{ frame: "tabs", id: "set", theme: "ws-dusk/dusk", title: "Dusk" }],
         themes: [
           { id: "dusk", theme: { colors: { light: { primary: "#336699" } } }, title: "Dusk" },
         ],
       },
     });
 
-    await update(member, { ...shell, ops: [{ id: "ws-dusk/dusk", op: "theme" }] });
-    assert.deepEqual(await wornBy(member), ["ws-dusk/dusk", "me"]);
+    await update(member, { ...shell, ops: [{ id: "ws-dusk/set", op: "set" }] });
+    assert.deepEqual(await wornBy(member), ["ws-dusk/set", "me", "ws-youspot/theme", "everyone"]);
 
     await assert.rejects(
-      update(fixture.workspace, { ...shell, ops: [{ id: "ws-dusk/dusk", op: "theme" }] }),
-      hasCode("BAD_REQUEST", /"ws-dusk\/dusk" isn't a theme here/u),
+      update(fixture.workspace, { ...shell, ops: [{ id: "ws-dusk/set", op: "set" }] }),
+      hasCode("BAD_REQUEST", /"ws-dusk\/set" isn't a set here/u),
+    );
+
+    await assert.rejects(
+      update(fixture.workspace, { ...home, ops: [{ id: "ws-youspot/set", op: "set" }] }),
+      hasCode("BAD_REQUEST", /pick it on the shell/u),
     );
 
     await resetWorkspacePlugin(member, { pluginId: "ws-dusk" });
     const fallen = await getLayout(member, shell, options);
-    assert.deepEqual(await wornBy(member), ["test-pages/loud", "everyone"]);
+    assert.deepEqual(
+      await wornBy(member),
+      fieldnote.with(2, "ws-youspot/theme").with(3, "everyone"),
+    );
     assert.deepEqual(
       fallen.layout.diagnostics.map(({ code, layer }) => [code, layer]),
-      [["UNKNOWN_THEME", "me"]],
+      [["UNKNOWN_SET", "me"]],
     );
 
     await update(member, { ...shell, ops: [{ op: "reset" }] });
     await saveForEveryone(fixture.workspace, { ...shell, ops: [{ op: "reset" }] });
-    assert.deepEqual(await wornBy(member), ["test-pages/calm", "default"]);
+    assert.deepEqual(await wornBy(member), fieldnote);
   });
 
   test("a record layout is the same read by slug or id, and names its object's slug", async () => {
@@ -492,7 +526,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       }),
       hasCode(
         "BAD_REQUEST",
-        `ops[0] (hide): "test-pages/nowhere" isn't a section of the home page. Its sections: test-pages/objects.`,
+        `ops[0] (hide): "test-pages/nowhere" isn't a section of the home page. Its sections: test-pages/objects, ws-youspot/today.`,
       ),
     );
   });

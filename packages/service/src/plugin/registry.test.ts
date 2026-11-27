@@ -53,13 +53,13 @@ const board = {
 } as const;
 
 describe("plugin registry", () => {
-  test("loads all 12 bundled plugins in bundled order, once", () => {
+  test("loads all 11 bundled plugins in bundled order, once", () => {
     const { plugins } = getPluginRegistry();
     assert.deepEqual(
       [...plugins.keys()],
       BUNDLED_MANIFESTS.map((manifest) => manifest.id),
     );
-    assert.equal(plugins.size, 12);
+    assert.equal(plugins.size, 11);
     assert.equal(getPluginRegistry(), getPluginRegistry());
   });
 
@@ -154,19 +154,6 @@ describe("plugin load errors", () => {
     const plain = testManifest("zz-plain", {});
     refuses("duplicate_id", () => {
       registryWith([{ manifest: plain }, { manifest: plain }]);
-    });
-  });
-
-  test("duplicate_id: a theme sharing its id with its plugin's panel", () => {
-    refuses("duplicate_id", () => {
-      registryWith([
-        {
-          manifest: testManifest("zz-both", {
-            panels: [{ icon: "box", id: "dusk", place: "home", title: "Dusk" }],
-            themes: [{ id: "dusk", theme: {}, title: "Dusk" }],
-          }),
-        },
-      ]);
     });
   });
 

@@ -5,15 +5,23 @@ import type {
   WorkspacePluginDetail,
   WorkspacePluginVersion,
 } from "@repo/contract/plugin/workspace-plugin-schema";
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { freeCopyIdOf, workspacePluginCopyOf } from "@repo/contract/plugin/workspace-plugin-schema";
+import { pluginSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import type { AlertHandle } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
-import { useMutation } from "@tanstack/react-query";
-import { CodeIcon, LayoutTemplateIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import {
+  CodeIcon,
+  CopyIcon,
+  LayoutTemplateIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { useUndo } from "@/components/activity/use-undo";
@@ -32,26 +40,72 @@ const frameCallsOf = (plugin: WorkspacePluginDetail) => [
 ];
 
 const VERSION_NOTES = {
+  built_in:
+    "Every workspace has it as it ships. Duplicate it to make a copy of your own to change.",
   everyone: null,
   mine: "Only you see it until an owner or admin saves it for everyone.",
   mine_over_everyone: "You see your own version; everyone else sees everyone's.",
 } as const satisfies Record<WorkspacePluginVersion, string | null>;
 
+const DuplicateButton = ({ plugin }: { plugin: WorkspacePluginDetail }) => {
+  const workspace = useWorkspaceSlug();
+  const router = useRouter();
+  const mayCreate = useMayCall(["plugins", "create"]);
+  const listed = useQuery(orpc.plugins.list.queryOptions({ input: { workspace } })).data;
+
+  const duplicate = useMutation(
+    orpc.plugins.create.mutationOptions({
+      onSuccess: ({ plugin: copy }) => {
+        router.push(pluginSettingsHref(workspace, copy.id));
+      },
+    }),
+  );
+
+  if (!mayCreate) {
+    return <WorkspacePluginVersionBadge version="built_in" />;
+  }
+
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={listed === undefined || duplicate.isPending}
+      onClick={() => {
+        const taken = new Set(listed?.plugins.map(({ id }) => id));
+        const id = freeCopyIdOf(plugin.id, taken);
+
+        duplicate.mutate({
+          manifest: workspacePluginCopyOf(plugin, { id, name: `${plugin.name} copy` }),
+          workspace,
+        });
+      }}
+    >
+      <CopyIcon />
+      Duplicate
+    </Button>
+  );
+};
+
 const VersionControl = ({
   onReset,
   onSaveForEveryone,
   pending,
-  version,
+  plugin,
 }: {
   onReset: () => void;
   onSaveForEveryone: () => void;
   pending: boolean;
-  version: WorkspacePluginVersion;
+  plugin: WorkspacePluginDetail;
 }) => {
   const mayShare = useMayCall(["plugins", "saveForEveryone"]);
   const share = mayShare ? onSaveForEveryone : undefined;
+  const { version } = plugin;
 
   switch (version) {
+    case "built_in": {
+      return <DuplicateButton plugin={plugin} />;
+    }
+
     case "everyone": {
       return <WorkspacePluginVersionBadge version={version} />;
     }
@@ -229,14 +283,14 @@ export const WorkspacePluginPage = ({
       actions={
         <div className="flex items-center gap-2">
           <VersionControl
-            version={plugin.version}
+            plugin={plugin}
             pending={reset.isPending || save.isPending}
             onReset={() => {
               reset.mutate(ref);
             }}
             onSaveForEveryone={confirmSave}
           />
-          {mayDelete ? (
+          {mayDelete && plugin.version !== "built_in" ? (
             <Button variant="destructive" size="sm" onClick={confirmDelete}>
               <Trash2Icon />
               Delete
@@ -246,7 +300,9 @@ export const WorkspacePluginPage = ({
       }
     >
       <div className="-mt-3 flex flex-wrap items-center gap-2">
-        <Badge variant="secondary">Made in this workspace</Badge>
+        <Badge variant="secondary">
+          {plugin.version === "built_in" ? "Built in" : "Made in this workspace"}
+        </Badge>
         {VERSION_NOTES[plugin.version] === null ? null : (
           <span className="text-xs text-muted-foreground">{VERSION_NOTES[plugin.version]}</span>
         )}
@@ -254,11 +310,20 @@ export const WorkspacePluginPage = ({
       <Diagnostics plugin={plugin} />
       <SettingsCard
         title="What it adds"
-        description="Sections on its pages, placed with Customize on each page, and themes, picked in Appearance."
+        description="Sections on its pages, placed with Customize on each page, and sets and themes, picked in Appearance."
       >
         <ul className="flex flex-col divide-y">
           {plugin.panels.map((panel) => (
             <PanelRow key={panel.id} panel={panel} />
+          ))}
+          {plugin.sets.map((set) => (
+            <ContributionRow
+              key={set.id}
+              icon="layers"
+              title={set.title}
+              badges={<Badge variant="secondary">Set</Badge>}
+              description={set.description}
+            />
           ))}
           {plugin.themes.map((theme) => (
             <ContributionRow

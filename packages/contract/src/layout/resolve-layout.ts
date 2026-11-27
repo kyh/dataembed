@@ -1,5 +1,4 @@
 import type { Audience, LayerSource } from "../layer/layer-schema";
-import { AUDIENCES } from "../layer/layer-schema";
 import type { LayoutSurface, PlaceId } from "../plugin/places";
 import { isAdditivePlace, PLACES, placesOf } from "../plugin/places";
 import { resolveTheme } from "../theme/resolve-theme";
@@ -11,7 +10,10 @@ import type {
   LayoutDiagnosticCode,
   LayoutDoc,
   LayoutItem,
+  ResolvedSet,
+  SetSummary,
 } from "./layout-schema";
+import { layersThrough, resolveSet } from "./resolve-set";
 
 export type OptionsParser = (
   id: string,
@@ -22,6 +24,9 @@ export interface ResolveLayoutInput {
   contributions: readonly LayoutContributionSummary[];
   layers: Readonly<Record<Audience, LayoutDoc>>;
   parseOptions: OptionsParser;
+  /** The set the home page follows, as the shell resolves it; the shell resolves its own. */
+  set?: ResolvedSet | null;
+  sets?: readonly SetSummary[];
   surface: LayoutSurface;
   themes?: readonly ThemeSummary[];
   through?: Audience;
@@ -51,8 +56,15 @@ export const SURFACE_NAMES: Record<LayoutSurface, string> = {
   shell: "the rail, the sidebars and the column beside the page",
 };
 
-const layersThrough = (through: Audience | undefined) =>
-  through === undefined ? AUDIENCES : AUDIENCES.slice(0, AUDIENCES.indexOf(through) + 1);
+const wornSet = (
+  input: Pick<ResolveLayoutInput, "layers" | "set" | "sets" | "surface" | "through">,
+) => {
+  if (input.surface === "shell") {
+    return resolveSet({ picks: input.layers, sets: input.sets, through: input.through });
+  }
+
+  return { diagnostics: [], set: input.surface === "home" ? (input.set ?? null) : null };
+};
 
 const defaultOrderOf = (contribution: LayoutContributionSummary) =>
   contribution.default.placed ? contribution.default.order : UNPLACED_ORDER;
@@ -107,7 +119,7 @@ const arranger = (input: ResolveLayoutInput) => {
   const diagnostics: LayoutDiagnostic[] = [];
   const reported = new Set<string>();
 
-  const report = (layer: Audience, code: LayoutDiagnosticCode, id: string, message: string) => {
+  const report = (layer: LayerSource, code: LayoutDiagnosticCode, id: string, message: string) => {
     const key = `${layer}\0${code}\0${id}`;
 
     if (!reported.has(key)) {
@@ -116,7 +128,7 @@ const arranger = (input: ResolveLayoutInput) => {
     }
   };
 
-  const referenced = (layer: Audience, id: string) => {
+  const referenced = (layer: LayerSource, id: string) => {
     const placement = sections.get(id);
 
     if (!placement) {
@@ -139,7 +151,7 @@ const arranger = (input: ResolveLayoutInput) => {
     return placement;
   };
 
-  const applyPlace = (layer: Audience, placement: Placement, place: PlaceId) => {
+  const applyPlace = (layer: LayerSource, placement: Placement, place: PlaceId) => {
     if (place === placement.place) {
       return;
     }
@@ -165,7 +177,7 @@ const arranger = (input: ResolveLayoutInput) => {
     placement.place = place;
   };
 
-  const applyOptions = (layer: Audience, placement: Placement, options: JsonObject) => {
+  const applyOptions = (layer: LayerSource, placement: Placement, options: JsonObject) => {
     const { id, title } = placement.contribution;
     const parsed = parseOptions(id, options);
 
@@ -182,7 +194,7 @@ const arranger = (input: ResolveLayoutInput) => {
     }
   };
 
-  const applyItem = (layer: Audience, id: string, item: LayoutItem) => {
+  const applyItem = (layer: LayerSource, id: string, item: LayoutItem) => {
     const placement = referenced(layer, id);
 
     if (!placement) {
@@ -205,7 +217,7 @@ const arranger = (input: ResolveLayoutInput) => {
     }
   };
 
-  const applyOrder = (layer: Audience, place: PlaceId, pinned: readonly string[]) => {
+  const applyOrder = (layer: LayerSource, place: PlaceId, pinned: readonly string[]) => {
     const current = order.get(place) ?? [];
 
     const first = [...new Set(pinned)].filter(
@@ -223,7 +235,7 @@ const arranger = (input: ResolveLayoutInput) => {
     order.set(place, [...first, ...current.filter((id) => !first.includes(id))]);
   };
 
-  const applyLayer = (layer: Audience, doc: LayoutDoc) => {
+  const applyLayer = (layer: LayerSource, doc: Pick<LayoutDoc, "items" | "order">) => {
     for (const [id, item] of Object.entries(doc.items)) {
       applyItem(layer, id, item);
     }
@@ -242,6 +254,11 @@ const arranger = (input: ResolveLayoutInput) => {
 
 export const arrangeSections = (input: ResolveLayoutInput) => {
   const { applyLayer, arrangement } = arranger(input);
+  const { set } = wornSet(input);
+
+  if (set !== null && input.surface !== "record") {
+    applyLayer("default", set.layouts[input.surface]);
+  }
 
   for (const layer of layersThrough(input.through)) {
     applyLayer(layer, input.layers[layer]);
@@ -276,12 +293,20 @@ const toResolvedSection = (placement: Readonly<Placement>) => ({
 export const resolveLayout = (input: ResolveLayoutInput) => {
   const arrangement = arrangeSections(input);
   const placeIds = placesOf(input.surface);
-  const theme = resolveTheme(input);
+  const worn = wornSet(input);
+  const theme = resolveTheme({ ...input, set: worn.set });
+  const shell = input.surface === "shell";
 
   return {
-    diagnostics: [...arrangement.diagnostics, ...theme.diagnostics],
+    diagnostics: [
+      ...arrangement.diagnostics,
+      ...(shell ? worn.diagnostics : []),
+      ...theme.diagnostics,
+    ],
+    set: worn.set,
+    sets: shell ? [...(input.sets ?? [])] : [],
     theme: theme.theme,
-    themes: input.surface === "shell" ? [...(input.themes ?? [])] : [],
+    themes: shell ? [...(input.themes ?? [])] : [],
     offered: placeIds.flatMap((place) =>
       placementsIn(arrangement, place)
         .filter(

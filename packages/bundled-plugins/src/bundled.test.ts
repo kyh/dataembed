@@ -8,7 +8,7 @@ import { BUNDLED_MANIFESTS } from "./manifests";
 
 const MANIFESTS: readonly PluginManifest[] = BUNDLED_MANIFESTS;
 
-const fullIds = (kind: "dataSourceTypes" | "panels" | "samples" | "themes" | "viewTypes") =>
+const fullIds = (kind: "dataSourceTypes" | "panels" | "samples" | "viewTypes") =>
   MANIFESTS.flatMap((manifest) =>
     (manifest.contributes[kind] ?? []).map((declared) =>
       contributionId(manifest, kind, declared.id),
@@ -26,15 +26,7 @@ describe("bundled plugins", () => {
     );
     assert.deepEqual(
       BUNDLED_MANIFESTS.filter((manifest) => manifest.tier === "core").map(({ id }) => id),
-      [
-        "core-views",
-        "core-record",
-        "core-home",
-        "core-nav",
-        "themes",
-        "postgres-source",
-        "sales-sample",
-      ],
+      ["core-views", "core-record", "core-home", "core-nav", "postgres-source", "sales-sample"],
     );
   });
 
@@ -55,6 +47,5 @@ describe("bundled plugins", () => {
       "copilot/dock",
     ]);
     assert.deepEqual(fullIds("samples"), ["sales-sample/sales"]);
-    assert.deepEqual(fullIds("themes"), ["themes/fieldnote", "themes/youspot"]);
   });
 });

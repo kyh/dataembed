@@ -49,6 +49,12 @@ A workspace plugin is up to 10 **panels**, each a section in one place: `home`, 
 
 <Places />
 
+### Sets and themes
+
+A workspace plugin can also add up to 5 **themes** (colors per mode, fonts, radius, spacing, text size) and up to 5 **sets**: a `frame` (`sidebar` or `tabs`), a `theme` by its full id (`"my-plugin/dusk"`) and `layouts` for `shell` and `home`, each `items` (hide, show, options) and `order` per place, as a layout's changes are written. People pick them in [Appearance](./customize.mdx#sets-and-themes); agents with the `set` and `theme` ops of `layouts_update` on the shell.
+
+**Fieldnote** and **YouSpot** are built this way: built-in workspace plugins, listed first under **Made in this workspace** with a **Built in** badge. Nothing can change or delete them; **Duplicate** copies one under a new id, yours to change.
+
 ### Specs
 
 A panel's body is a **spec** (prefer it) or a **frame**. A spec is JSON: `data` names what to read, `root` lays it out from the catalog's nodes:

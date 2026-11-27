@@ -10,9 +10,11 @@ import { applyLayoutOps } from "@repo/contract/layout/apply-layout-ops";
 import { layoutDocOf, layoutValuesOf, promotablePaths } from "@repo/contract/layout/layout-layer";
 import type {
   LayoutContributionSummary,
+  LayoutDoc,
   LayoutOp,
   LayoutTarget,
   SaveLayoutForEveryoneInput,
+  SetSummary,
   UpdateLayoutInput,
 } from "@repo/contract/layout/layout-schema";
 import {
@@ -22,10 +24,10 @@ import {
 } from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import { resolveLayout, UNPLACED_ORDER } from "@repo/contract/layout/resolve-layout";
+import { resolveSet } from "@repo/contract/layout/resolve-set";
 import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
 import type { LayoutSurface } from "@repo/contract/plugin/places";
 import { placesOf } from "@repo/contract/plugin/places";
-import { contributionId } from "@repo/contract/plugin/type-id";
 import type { WhenFacts } from "@repo/contract/plugin/when";
 import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
 import type { ThemeSummary } from "@repo/contract/theme/theme-schema";
@@ -180,22 +182,8 @@ const contributionsOf = (
   ];
 };
 
-const themesOf = (registry: PluginRegistry, { availability, plugins }: ContributionReads) => [
-  ...[...registry.plugins.values()].flatMap(({ manifest }) =>
-    availability.isOn(manifest.id)
-      ? (manifest.contributes.themes ?? []).map(
-          (contribution) =>
-            ({
-              description: contribution.description ?? null,
-              id: contributionId(manifest, "themes", contribution.id),
-              pluginId: manifest.id,
-              theme: contribution.theme,
-              title: contribution.title,
-            }) satisfies ThemeSummary,
-        )
-      : [],
-  ),
-  ...plugins.flatMap((plugin) =>
+const themesOf = (plugins: readonly ResolvedWorkspacePlugin[]) =>
+  plugins.flatMap((plugin) =>
     plugin.manifest.themes.map(
       (contribution) =>
         ({
@@ -206,8 +194,31 @@ const themesOf = (registry: PluginRegistry, { availability, plugins }: Contribut
           title: contribution.title,
         }) satisfies ThemeSummary,
     ),
-  ),
-];
+  );
+
+const setLayoutOf = (layout: Pick<LayoutDoc, "items" | "order"> | undefined) => ({
+  items: layout?.items ?? {},
+  order: layout?.order ?? {},
+});
+
+const setsOf = (plugins: readonly ResolvedWorkspacePlugin[]) =>
+  plugins.flatMap((plugin) =>
+    plugin.manifest.sets.map(
+      (contribution) =>
+        ({
+          description: contribution.description ?? null,
+          frame: contribution.frame ?? "sidebar",
+          id: `${plugin.id}/${contribution.id}`,
+          layouts: {
+            home: setLayoutOf(contribution.layouts?.home),
+            shell: setLayoutOf(contribution.layouts?.shell),
+          },
+          pluginId: plugin.id,
+          theme: contribution.theme ?? null,
+          title: contribution.title,
+        }) satisfies SetSummary,
+    ),
+  );
 
 const layerTargetOf = (page: Page) =>
   (page.surface === "record"
@@ -219,13 +230,18 @@ const docsOf = (layers: Layers) => ({
   me: layoutDocOf(valuesOf(liveMine(layers))),
 });
 
-const toLayout = ({ contributions, parseOptions, target, themes }: OpenTarget, layers: Layers) => {
+const toLayout = (
+  { contributions, parseOptions, set, sets, target, themes }: OpenTarget,
+  layers: Layers,
+) => {
   const docs = docsOf(layers);
 
   const resolved = resolveLayout({
     contributions,
     layers: docs,
     parseOptions,
+    set,
+    sets,
     surface: target.surface,
     themes,
   });
@@ -249,6 +265,8 @@ const toLayout = ({ contributions, parseOptions, target, themes }: OpenTarget, l
           },
     offered: resolved.offered,
     places: resolved.places,
+    set: resolved.set,
+    sets: resolved.sets,
     surface: target.surface,
     theme: resolved.theme,
     themes: resolved.themes,
@@ -258,20 +276,24 @@ const toLayout = ({ contributions, parseOptions, target, themes }: OpenTarget, l
 const openPage = async (workspace: WorkspaceContext, page: Page, options: LayoutOptions) => {
   const registry = registryOf(options);
 
-  const [fields, availability, plugins] = await Promise.all([
+  const [fields, availability, plugins, shell] = await Promise.all([
     page.object === null ? [] : loadFieldRows(db, workspace.workspaceId, page.object.id),
     loadPluginAvailability(workspace.workspaceId, { registry }),
     resolveWorkspacePlugins(workspace),
+    page.surface === "home" ? readLayers(db, workspace, { kind: "shell" }) : null,
   ]);
 
   const target: Target = { ...page, fields };
+  const sets = setsOf(plugins);
 
   return {
     contributions: contributionsOf(target, registry, { availability, plugins }),
     parseOptions: panelOptionsParser(registry, fields),
     registry,
+    set: shell === null ? null : resolveSet({ picks: docsOf(shell), sets }).set,
+    sets: target.surface === "shell" ? sets : [],
     target,
-    themes: target.surface === "shell" ? themesOf(registry, { availability, plugins }) : [],
+    themes: target.surface === "shell" ? themesOf(plugins) : [],
   };
 };
 
@@ -313,7 +335,7 @@ const withFieldIds = (ops: readonly LayoutOp[], target: Target, registry: Plugin
   });
 
 const opsChange = (
-  { contributions, parseOptions, target, themes }: OpenTarget,
+  { contributions, parseOptions, set, sets, target, themes }: OpenTarget,
   layers: Layers,
   audience: Audience,
   ops: readonly LayoutOp[],
@@ -326,6 +348,8 @@ const opsChange = (
     layers: docs,
     ops,
     parseOptions,
+    set,
+    sets,
     surface: target.surface,
     themes,
   });

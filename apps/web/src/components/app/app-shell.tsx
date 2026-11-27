@@ -1,6 +1,5 @@
 "use client";
 
-import { frameOf } from "@repo/contract/theme/theme-schema";
 import { Button } from "@repo/ui/components/button";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 import { useQuery } from "@tanstack/react-query";
@@ -38,10 +37,10 @@ const TABS_CONTENT = "flex min-w-0 flex-1 flex-col overflow-hidden bg-background
 const useFrame = () => {
   const workspace = useWorkspaceSlug();
 
-  const theme = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }))
-    .data?.layout.theme;
+  const set = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }))
+    .data?.layout.set;
 
-  return frameOf(theme?.theme ?? {});
+  return set?.frame ?? "sidebar";
 };
 
 export const AppShellSkeleton = () => (

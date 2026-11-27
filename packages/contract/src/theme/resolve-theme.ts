@@ -1,20 +1,24 @@
-import { AUDIENCES } from "../layer/layer-schema";
-import type { LayoutDiagnostic, ResolvedTheme } from "../layout/layout-schema";
+import type { LayerSource } from "../layer/layer-schema";
+import type { LayoutDiagnostic, ResolvedSet, ResolvedTheme } from "../layout/layout-schema";
 import type { ResolveLayoutInput } from "../layout/resolve-layout";
+import { layersThrough } from "../layout/resolve-set";
 
-/** The theme every workspace wears until a layer picks another. */
-export const DEFAULT_THEME_ID = "themes/fieldnote";
+/** The theme a workspace wears when neither a layer nor its set picks one that is there. */
+export const DEFAULT_THEME_ID = "ws-fieldnote/theme";
 
 /**
- * The nearer layer's pick wins, among the layers `through` reads; a pick no theme answers to any
- * longer falls through, reported.
+ * The nearer layer's pick wins, among the layers `through` reads, then the set's; a pick no theme
+ * answers to any longer falls through, reported.
  */
 export const resolveTheme = ({
   layers,
+  set,
   surface,
   themes = [],
   through,
-}: Pick<ResolveLayoutInput, "layers" | "surface" | "themes" | "through">) => {
+}: Pick<ResolveLayoutInput, "layers" | "surface" | "themes" | "through"> & {
+  set: ResolvedSet | null;
+}) => {
   const diagnostics: LayoutDiagnostic[] = [];
 
   if (surface !== "shell") {
@@ -23,11 +27,14 @@ export const resolveTheme = ({
 
   const byId = new Map(themes.map((theme) => [theme.id, theme]));
 
-  const read =
-    through === undefined ? AUDIENCES : AUDIENCES.slice(0, AUDIENCES.indexOf(through) + 1);
+  const picks: { id: string | undefined; layer: LayerSource }[] = [
+    ...layersThrough(through)
+      .toReversed()
+      .map((layer) => ({ id: layers[layer].theme, layer })),
+    { id: set?.theme ?? undefined, layer: "default" },
+  ];
 
-  for (const layer of read.toReversed()) {
-    const id = layers[layer].theme;
+  for (const { id, layer } of picks) {
     const picked = id === undefined ? undefined : byId.get(id);
 
     if (picked !== undefined) {
@@ -39,7 +46,7 @@ export const resolveTheme = ({
         code: "UNKNOWN_THEME",
         id,
         layer,
-        message: `No theme ${id} any longer: its plugin is gone or off.`,
+        message: `No theme ${id} any longer: its plugin is gone.`,
       });
     }
   }

@@ -69,14 +69,6 @@ const fontIdSchema = z.enum(FONT_IDS);
 
 export const FONT_ROLES = ["sans", "heading", "mono"] as const;
 
-const FRAMES = ["sidebar", "tabs"] as const;
-
-const frameSchema = z
-  .enum(FRAMES)
-  .describe(
-    "sidebar: the rail and its sidebars on the left; tabs: the same sections as tabs across the top, the page centered",
-  );
-
 /**
  * A theme: what it sets over the base theme (Brightlight's tokens in `@repo/ui/globals.css`),
  * nothing more. An empty theme is the base.
@@ -86,7 +78,6 @@ export const themeSchema = z.strictObject({
     .strictObject({ dark: paletteSchema.optional(), light: paletteSchema.optional() })
     .optional(),
   fonts: z.partialRecord(z.enum(FONT_ROLES), fontIdSchema).optional(),
-  frame: frameSchema.optional(),
   radius: z.number().min(0).max(1.5).optional().describe("Corner radius in rem; the base is 0.5"),
   spacing: z
     .number()
@@ -105,10 +96,6 @@ export const themeSchema = z.strictObject({
 });
 
 export type Theme = z.infer<typeof themeSchema>;
-
-const BASE_FRAME = "sidebar" satisfies (typeof FRAMES)[number];
-
-export const frameOf = (theme: Theme) => theme.frame ?? BASE_FRAME;
 
 export const themeContributionSchema = z.strictObject({
   description: z.string().trim().min(1).max(280).optional(),

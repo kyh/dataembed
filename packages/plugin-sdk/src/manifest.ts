@@ -3,7 +3,6 @@ import type { PluginCategory } from "@repo/contract/plugin/plugin-schema";
 import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
 import { CONTRIBUTION_KINDS, localIdSchema, pluginIdSchema } from "@repo/contract/plugin/type-id";
 import type { ContributionWhen } from "@repo/contract/plugin/when";
-import type { ThemeContribution } from "@repo/contract/theme/theme-schema";
 import { z } from "zod";
 
 import type { DataSourceTypeContribution } from "./contributions/data-source-types";
@@ -17,7 +16,6 @@ export interface Contributes {
   dataSourceTypes?: readonly DataSourceTypeContribution[];
   panels?: readonly PanelContribution[];
   samples?: readonly SampleContribution[];
-  themes?: readonly ThemeContribution[];
   viewTypes?: readonly ViewTypeContribution[];
 }
 

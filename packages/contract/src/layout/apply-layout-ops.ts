@@ -41,7 +41,12 @@ const normalized = (doc: LayoutDoc) => {
     }
   }
 
-  return { items, order, ...(doc.theme !== undefined && { theme: doc.theme }) };
+  return {
+    items,
+    order,
+    ...(doc.set !== undefined && { set: doc.set }),
+    ...(doc.theme !== undefined && { theme: doc.theme }),
+  };
 };
 
 const withoutSection = (doc: LayoutDoc, id: string) => {
@@ -54,6 +59,7 @@ const withoutSection = (doc: LayoutDoc, id: string) => {
   return normalized({
     items: Object.fromEntries(Object.entries(doc.items).filter(([key]) => key !== id)),
     order,
+    set: doc.set,
     theme: doc.theme,
   });
 };
@@ -169,25 +175,49 @@ const sectionIdsOf = (contributions: readonly LayoutContributionSummary[]) =>
     )
     .map((contribution) => contribution.id);
 
-const pickTheme = (input: ApplyLayoutOpsInput, doc: LayoutDoc, id: string) => {
+const PICK_NOUNS = { set: "set", theme: "theme" } as const;
+
+const pick = (
+  input: ApplyLayoutOpsInput,
+  doc: LayoutDoc,
+  op: Extract<LayoutOp, { op: "set" | "theme" }>,
+) => {
+  const noun = PICK_NOUNS[op.op];
+
   if (input.surface !== "shell") {
     return refused(
-      `A theme is the whole app's: pick it on the shell, not ${SURFACE_NAMES[input.surface]}.`,
+      `A ${noun} is the whole app's: pick it on the shell, not ${SURFACE_NAMES[input.surface]}.`,
     );
   }
 
-  const themes = input.themes ?? [];
+  const offered = (op.op === "set" ? input.sets : input.themes) ?? [];
 
-  return themes.some((theme) => theme.id === id)
-    ? ({ doc: { ...doc, theme: id }, ok: true } satisfies AppliedOps)
+  return offered.some((candidate) => candidate.id === op.id)
+    ? ({ doc: { ...doc, [op.op]: op.id }, ok: true } satisfies AppliedOps)
     : refused(
-        `"${id}" isn't a theme here. The themes: ${themes.map((theme) => theme.id).join(", ") || "none"}.`,
+        `"${op.id}" isn't a ${noun} here. The ${noun}s: ${offered.map((candidate) => candidate.id).join(", ") || "none"}.`,
       );
 };
 
+const withoutPick = (doc: LayoutDoc, id: string) => {
+  if (doc.set === id) {
+    const { set: _dropped, ...rest } = doc;
+
+    return rest;
+  }
+
+  if (doc.theme === id) {
+    const { theme: _dropped, ...rest } = doc;
+
+    return rest;
+  }
+
+  return null;
+};
+
 const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp) => {
-  if (op.op === "theme") {
-    return pickTheme(input, doc, op.id);
+  if (op.op === "theme" || op.op === "set") {
+    return pick(input, doc, op);
   }
 
   if (op.op === "reset") {
@@ -195,10 +225,10 @@ const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp) => {
       return { doc: EMPTY_LAYOUT_DOC, ok: true } satisfies AppliedOps;
     }
 
-    if (doc.theme !== undefined && doc.theme === op.id) {
-      const { theme: _dropped, ...rest } = doc;
+    const unpicked = withoutPick(doc, op.id);
 
-      return { doc: rest, ok: true } satisfies AppliedOps;
+    if (unpicked !== null) {
+      return { doc: unpicked, ok: true } satisfies AppliedOps;
     }
 
     if (
