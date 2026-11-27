@@ -34,6 +34,7 @@ import { StatCard } from "@/components/charts/stat-card";
 import type { Aggregate } from "@/components/charts/use-aggregate";
 import { orpc } from "@/orpc/client";
 
+import { SpecAsk } from "./spec-ask";
 import { SpecButton } from "./spec-button";
 import type { BindingState } from "./use-spec-data";
 import { useBindings } from "./use-spec-data";
@@ -134,7 +135,7 @@ const Grid = ({ children, node }: { children: ReactNode; node: UiNodeOf<"grid"> 
 );
 
 const HEADINGS = {
-  2: { Tag: "h2", className: "text-base font-semibold" },
+  2: { Tag: "h2", className: "font-heading text-base font-semibold" },
   3: { Tag: "h3", className: "text-sm font-semibold" },
   4: { Tag: "h4", className: "text-sm font-medium text-muted-foreground" },
 } as const;
@@ -442,6 +443,10 @@ export const SpecNode = ({ node }: { node: UiNode }) => {
 
     case "aggregateStat": {
       return <SpecAggregateStat node={node} />;
+    }
+
+    case "ask": {
+      return <SpecAsk node={node} />;
     }
 
     default: {

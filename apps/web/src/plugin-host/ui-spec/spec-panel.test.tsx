@@ -167,11 +167,12 @@ describe("a spec panel", () => {
 
     const shown = {
       aggregateStat: [">All deals&#x27; value</span>", 'tabular-nums">15000</span>'],
+      ask: ['placeholder="Ask about this company"', ">What&#x27;s stalling?</button>"],
       badge: ">42</span>",
       button: ">Mark as key account</button>",
       chart: '<figure aria-label="Count by stage"',
       grid: "sm:grid-cols-3",
-      heading: '<h2 class="text-base font-semibold">Pipeline</h2>',
+      heading: '<h2 class="font-heading text-base font-semibold">Pipeline</h2>',
       link: [
         '<a href="/workspace/objects/deals">All deals</a>',
         'href="/workspace/objects/deals/42">This deal</a>',
