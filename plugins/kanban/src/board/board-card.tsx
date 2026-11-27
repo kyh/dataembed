@@ -63,7 +63,7 @@ const BoardCardBody = ({
     <KanbanItem
       render={<li />}
       value={card.id}
-      className="group/card relative rounded-[10px] border bg-card text-[13px] shadow-xs"
+      className="group/card relative rounded-[10px] border bg-card text-(length:--ui-text) shadow-xs"
     >
       <KanbanItemHandle
         aria-label={movable ? `Move ${title}` : title}
@@ -141,7 +141,7 @@ const BoardCardBody = ({
 export const BoardCard = memo(BoardCardBody);
 
 export const CardPreview = ({ title }: { title: string }) => (
-  <div className="w-64 rounded-[10px] border bg-card p-3 text-[13px] font-medium shadow-lg">
+  <div className="w-64 rounded-[10px] border bg-card p-3 text-(length:--ui-text) font-medium shadow-lg">
     {title}
   </div>
 );

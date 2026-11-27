@@ -27,7 +27,7 @@ export const AppShellSkeleton = () => (
   <div className={FRAME}>
     <div className="hidden h-11 shrink-0 md:block" />
     <div className="flex min-h-0 flex-1">
-      <div className="hidden w-[52px] shrink-0 md:block" />
+      <div className="hidden w-13 shrink-0 md:block" />
       <aside data-sidebar="" className={SIDEBAR_COLUMN}>
         <SidebarSectionsSkeleton />
       </aside>

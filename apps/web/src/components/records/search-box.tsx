@@ -30,7 +30,7 @@ export const SearchBox = ({ onChange, placeholder, value }: SearchBoxProps) => {
         <SearchIcon />
       </InputGroupAddon>
       <InputGroupInput
-        className="h-full text-[13px] md:text-[13px]"
+        className="h-full text-(length:--ui-text) md:text-(length:--ui-text)"
         value={text.value}
         maxLength={200}
         placeholder={placeholder}

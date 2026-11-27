@@ -144,7 +144,7 @@ export const DataGridCellPreview = <TData extends RowData>({
       aria-selected={isSelected}
       data-slot="data-grid-cell-preview"
       className={cn(
-        "size-full cursor-default px-3 py-2 text-start text-[13px]",
+        "size-full cursor-default px-3 py-2 text-start text-(length:--ui-text)",
         CELL_CONTENT_CLAMP[rowHeight],
         { "bg-primary/10": isSelected },
       )}

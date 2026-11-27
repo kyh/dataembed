@@ -176,7 +176,7 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
             {initial}
           </DropdownMenuTrigger>
         ) : (
-          <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-fill-selected">
+          <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-(length:--ui-text) outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-fill-selected">
             {initial}
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium">{workspaceName}</span>

@@ -119,6 +119,7 @@
   --chart-4: oklch(0.48 0.151 40);
   --chart-5: oklch(0.6 0.118 334);
   --radius: 0.5rem;
+  --ui-text: 0.8125rem;
   /* The app's frame (title bar and gutters) behind its cards, the sidebar one step lighter, and
      the washes a row takes on hover and when selected, and the open tab on the frame, all mixed from
      the palette. */

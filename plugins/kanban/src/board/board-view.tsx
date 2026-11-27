@@ -237,7 +237,7 @@ const Column = ({
             column.color ? DOT_CLASS_NAMES[column.color] : "bg-muted-foreground/40",
           )}
         />
-        <h3 className="min-w-0 truncate text-[13px] font-medium">{column.label}</h3>
+        <h3 className="min-w-0 truncate text-(length:--ui-text) font-medium">{column.label}</h3>
         {count !== null && count !== "" ? (
           <span className="rounded-md bg-background px-1.5 text-xs text-muted-foreground tabular-nums">
             {count}

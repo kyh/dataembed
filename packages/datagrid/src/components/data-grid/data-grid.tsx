@@ -389,7 +389,7 @@ const SkeletonRows = ({ rowSize, width }: { rowSize: number; width: number }) =>
 
 const TailRow = ({ rowSize, tail, top }: { rowSize: number; tail: GridTail; top: number }) => {
   const className =
-    "absolute inset-s-0 flex items-center gap-2 px-3 text-[13px] text-muted-foreground";
+    "absolute inset-s-0 flex items-center gap-2 px-3 text-(length:--ui-text) text-muted-foreground";
 
   switch (tail.kind) {
     case "none": {
@@ -476,7 +476,7 @@ const AddRowFooter = ({ footerRef, onAdd, rowAdd, rowIndex, width }: AddRowFoote
         >
           <div className="sticky inset-s-0 flex items-center gap-2 px-3 text-muted-foreground">
             {isAdding ? <Spinner className="size-3.5" /> : <PlusIcon className="size-3.5" />}
-            <span className="text-[13px]">
+            <span className="text-(length:--ui-text)">
               {rowAdd.kind === "adding" ? getAddingLabel(rowAdd.count) : "Add row"}
             </span>
           </div>

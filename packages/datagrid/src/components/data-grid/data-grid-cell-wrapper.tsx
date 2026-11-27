@@ -85,7 +85,7 @@ export const DataGridCellWrapper = <TData extends RowData>({
       data-selected={isSelected ? "" : undefined}
       tabIndex={isFocused ? 0 : -1}
       className={cn(
-        "size-full px-3 py-2 text-start text-[13px] outline-none has-data-[slot=checkbox]:pt-2.5",
+        "size-full px-3 py-2 text-start text-(length:--ui-text) outline-none has-data-[slot=checkbox]:pt-2.5",
         !isEditing && CELL_CONTENT_CLAMP[rowHeight],
         {
           "bg-primary/10": isSelected && !isEditing,
