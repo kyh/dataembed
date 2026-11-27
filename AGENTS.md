@@ -85,8 +85,11 @@ calling work done, walk this list and say which entries applied.
   narrow screens.
 - **What agents are told.** Tool descriptions, the instructions, `workspaces.describe`. They are
   budgeted in tokens (`agent-surface.test.ts`). `server.json` is `/mcp`'s MCP Registry entry
-  (`com.dataembed/crm`), not yet published: `mcp-publisher publish` needs a DNS-verified
-  `mcp-publisher login dns --domain dataembed.com`, the owner's.
+  (`com.dataembed/crm`, DNS-verified). Republish with `mcp-publisher publish` only when that
+  metadata changes, bumping `version` first (the registry refuses a republished one). A 401 means
+  logging in again with the DNS key, kept outside the repo at
+  `~/.config/dataembed/mcp-registry-ed25519.pem` on the maintainer's machine:
+  `mcp-publisher login dns --domain dataembed.com --private-key "$(openssl pkey -in <pem> -outform DER | tail -c 32 | xxd -p -c 64)"`.
 - **The Mac app.** It shows the deployed web app, so a web change reaches it with the deploy, while
   the shell (`apps/desktop`) changes only with a release and installed copies lag. What may load in
   any of its windows, frames included, is `apps/desktop/src/main/navigation.ts`: our origin, GitHub's
