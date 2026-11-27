@@ -9,7 +9,7 @@ import { compactItem, layoutDocSchema } from "./layout-schema";
 
 export const sectionPath = (sectionId: string) => keyedPath("section", sectionId);
 export const orderPath = (place: PlaceId) => keyedPath("order", place);
-export const THEME_PATH = "theme";
+const THEME_PATH = "theme";
 
 const { items: itemsSchema, order: orderSchema, theme: themeSchema } = layoutDocSchema.shape;
 
@@ -67,12 +67,16 @@ export const layoutDocOf = (values: Readonly<LayerValues>) => {
   return doc;
 };
 
-/** A pinned order that names one of them is promoted whole. */
+/** A pinned order that names one of them is promoted whole; a theme's id promotes its pick. */
 export const promotablePaths = (me: LayerEntries, sectionIds: readonly string[]) => {
   const ids = new Set(sectionIds);
 
   return Object.entries(me)
     .filter(([path, { value }]) => {
+      if (path === THEME_PATH) {
+        return isText(value) && ids.has(value);
+      }
+
       const section = keyOf(path, "section");
 
       if (section !== null) {

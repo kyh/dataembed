@@ -50,3 +50,20 @@ export const themeStyleOf = (theme: Theme) =>
     rule(LIGHT_SELECTOR, paletteDeclarations(theme.colors?.light)),
     rule(DARK_SELECTOR, paletteDeclarations(theme.colors?.dark)),
   ].join("");
+
+/**
+ * The same over an element marked `data-theme-preview="<id>"`, which the base tokens also cover:
+ * a preview of the theme beside the one the app wears. The id is a theme's, of a closed alphabet.
+ */
+export const themePreviewStyleOf = (theme: Theme, id: string) => {
+  const scope = `[data-theme-preview="${id.replaceAll(/[^a-z0-9/_-]/gu, "")}"]`;
+
+  return [
+    rule(scope, [
+      ...fontDeclarations(theme.fonts),
+      ...sizeDeclarations(theme),
+      ...paletteDeclarations(theme.colors?.light),
+    ]),
+    rule(`.dark ${scope}`, paletteDeclarations(theme.colors?.dark)),
+  ].join("");
+};

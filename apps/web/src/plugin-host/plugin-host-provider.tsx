@@ -18,8 +18,12 @@ import type { ReactNode } from "react";
 
 import { ActivityUndo } from "@/components/activity/activity-undo";
 import { useUndo } from "@/components/activity/use-undo";
-import { railLinkClassName, NavLink as SidebarNavLink } from "@/components/app/nav-link";
-import { RailContext } from "@/components/app/rail-context";
+import {
+  railLinkClassName,
+  NavLink as SidebarNavLink,
+  tabLinkClassName,
+} from "@/components/app/nav-link";
+import { NavStyleContext } from "@/components/app/nav-style-context";
 import { ReadFallback } from "@/components/app/read-fallback";
 import { SidebarNavigateContext } from "@/components/app/sidebar-navigate-context";
 import { TimeAgo } from "@/components/app/time-ago";
@@ -34,6 +38,12 @@ import { orpc } from "@/orpc/client";
 
 import { appRegistry } from "./registry";
 
+const NAV_LINK_CLASS_NAMES = {
+  list: undefined,
+  rail: railLinkClassName,
+  tab: tabLinkClassName,
+} as const;
+
 const Link = ({ children, className, href }: LinkProps) => (
   <NextLink href={href} className={className} onNavigate={use(SidebarNavigateContext)}>
     {children}
@@ -45,7 +55,7 @@ const NavLink = ({ children, href, matchPrefix }: NavLinkProps) => (
     href={href}
     matchPrefix={matchPrefix}
     onNavigate={use(SidebarNavigateContext)}
-    className={use(RailContext) ? railLinkClassName : undefined}
+    className={NAV_LINK_CLASS_NAMES[use(NavStyleContext)]}
   >
     {children}
   </SidebarNavLink>

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { localIdSchema } from "../plugin/type-id";
 
-export const COLOR_TOKENS = [
+const COLOR_TOKENS = [
   "background",
   "foreground",
   "card",
@@ -26,7 +26,7 @@ export const COLOR_TOKENS = [
   "sidebar",
 ] as const;
 
-export const colorTokenSchema = z.enum(COLOR_TOKENS);
+const colorTokenSchema = z.enum(COLOR_TOKENS);
 
 export type ColorToken = z.infer<typeof colorTokenSchema>;
 
@@ -38,8 +38,8 @@ const COLOR_PATTERN = new RegExp(
   "u",
 );
 
-/** Only a hex or an oklch() literal, so a theme's value can never escape its declaration. */
-export const colorValueSchema = z
+// WARNING: values are written raw into a <style>; widen this only to literals that cannot close a declaration.
+const colorValueSchema = z
   .string()
   .regex(COLOR_PATTERN, "Expected #rrggbb, #rrggbbaa or oklch(L C H), e.g. oklch(62% 0.21 38)");
 
@@ -52,12 +52,12 @@ export const FONTS = {
   "geist-mono": { family: "var(--font-geist-mono)", title: "Geist Mono" },
   inter: { family: "var(--font-inter)", title: "Inter" },
   "instrument-serif": { family: "var(--font-instrument-serif)", title: "Instrument Serif" },
-  georgia: { family: 'Georgia, "Times New Roman", serif', title: "Georgia" },
+  georgia: { family: "Georgia, Times New Roman, serif", title: "Georgia" },
 } as const satisfies Record<string, { family: string; title: string }>;
 
 export type FontId = keyof typeof FONTS;
 
-export const FONT_IDS = [
+const FONT_IDS = [
   "geist",
   "geist-mono",
   "inter",
@@ -69,17 +69,13 @@ const fontIdSchema = z.enum(FONT_IDS);
 
 export const FONT_ROLES = ["sans", "heading", "mono"] as const;
 
-export type FontRole = (typeof FONT_ROLES)[number];
+const FRAMES = ["sidebar", "tabs"] as const;
 
-export const FRAMES = ["sidebar", "tabs"] as const;
-
-export const frameSchema = z
+const frameSchema = z
   .enum(FRAMES)
   .describe(
     "sidebar: the rail and its sidebars on the left; tabs: the same sections as tabs across the top, the page centered",
   );
-
-export type Frame = z.infer<typeof frameSchema>;
 
 /**
  * A theme: what it sets over the base theme (Brightlight's tokens in `@repo/ui/globals.css`),
@@ -110,7 +106,7 @@ export const themeSchema = z.strictObject({
 
 export type Theme = z.infer<typeof themeSchema>;
 
-export const BASE_FRAME: Frame = "sidebar";
+const BASE_FRAME = "sidebar" satisfies (typeof FRAMES)[number];
 
 export const frameOf = (theme: Theme) => theme.frame ?? BASE_FRAME;
 

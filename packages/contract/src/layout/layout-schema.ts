@@ -148,7 +148,7 @@ export const saveLayoutForEveryoneInput = z
       .union([z.literal(true), z.array(sectionIdSchema).min(1).max(MAX_LAYOUT_SECTIONS)])
       .optional()
       .describe(
-        "true: every change of yours to this page becomes everyone's; or the sections whose changes do. Yours then follow everyone's",
+        "true: every change of yours to this page becomes everyone's; or the sections (or the theme) whose changes do. Yours then follow everyone's",
       ),
     surface: surfaceField,
   })

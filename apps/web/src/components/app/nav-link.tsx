@@ -28,6 +28,10 @@ const navLinkClassName =
 export const railLinkClassName =
   "relative flex size-9 items-center justify-center rounded-[10px] text-[0px] text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-[18px] [&_svg]:shrink-0 aria-[current=page]:bg-fill-selected aria-[current=page]:text-foreground";
 
+/** In the `tabs` frame's bar: the icon and the label, the page's tab raised like a card. */
+export const tabLinkClassName =
+  "flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-xs";
+
 const NavLinkAnchor = ({
   active,
   children,

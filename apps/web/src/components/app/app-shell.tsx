@@ -1,12 +1,15 @@
 "use client";
 
+import { frameOf } from "@repo/contract/theme/theme-schema";
 import { Button } from "@repo/ui/components/button";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
+import { useQuery } from "@tanstack/react-query";
 import { MenuIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { BesideToggle } from "@/components/beside/beside-toggle";
+import { orpc } from "@/orpc/client";
 
 import {
   ShellNavigation,
@@ -15,13 +18,29 @@ import {
   useWorkspaceName,
 } from "./app-sidebar";
 import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu";
+import { ShellTabs } from "./shell-tabs";
 import { SidebarNavigateContext } from "./sidebar-navigate-context";
+import { ThemeStyle } from "./theme-style";
 import { TitleBar } from "./title-bar";
+import { useWorkspaceSlug } from "./workspace-provider";
 
 const FRAME = "flex h-dvh flex-col overflow-hidden bg-background md:bg-shell-frame";
 
 const CONTENT =
   "flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:mr-2 md:mb-2 md:rounded-xl md:border md:shadow-xs";
+
+const TABS_FRAME = "flex h-dvh flex-col overflow-hidden bg-background";
+
+const TABS_CONTENT = "flex min-w-0 flex-1 flex-col overflow-hidden bg-background";
+
+const useFrame = () => {
+  const workspace = useWorkspaceSlug();
+
+  const theme = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }))
+    .data?.layout.theme;
+
+  return frameOf(theme?.theme ?? {});
+};
 
 export const AppShellSkeleton = () => (
   <div className={FRAME}>
@@ -62,6 +81,7 @@ interface AppShellProps {
 export const AppShell = ({ beside, children, user }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const name = useWorkspaceName();
+  const tabs = useFrame() === "tabs";
 
   const closeMenu = () => {
     setMenuOpen(false);
@@ -69,11 +89,24 @@ export const AppShell = ({ beside, children, user }: AppShellProps) => {
 
   return (
     <CommandMenuProvider>
-      <div className={FRAME}>
-        <TitleBar />
+      <ThemeStyle />
+      <div className={tabs ? TABS_FRAME : FRAME}>
+        {tabs ? (
+          <ShellTabs
+            name={name}
+            end={
+              <>
+                <BesideToggle />
+                {user}
+              </>
+            }
+          />
+        ) : (
+          <TitleBar />
+        )}
         <div className="flex min-h-0 flex-1">
-          <ShellNavigation variant="window" user={user} />
-          <div className={CONTENT}>
+          {tabs ? null : <ShellNavigation variant="window" user={user} />}
+          <div className={tabs ? TABS_CONTENT : CONTENT}>
             <div className="flex h-11 shrink-0 items-center gap-1 border-b px-2 md:hidden">
               <Button
                 variant="ghost"

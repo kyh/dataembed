@@ -299,14 +299,20 @@ and each answers what it changed, for undo.
   (`@repo/contract/plugin/places.ts`); plugins declare the panels. `resolveLayout`
   (`@repo/contract/layout`) places them, then applies both layers. `layouts.update` applies ops
   (hide, show, move, configure, reset) to Just-me; `layouts.saveForEveryone` is admin.
+- **Themes.** A theme (`@repo/contract/theme`) is data a plugin contributes, a workspace plugin
+  too: colors per mode, fonts from a closed catalog, radius, the spacing unit, the UI text size and
+  the frame (`sidebar` or `tabs`), each over the base tokens in `@repo/ui/globals.css`. The shell
+  layout's `theme` path picks one, layered like its sections; `layouts.get` answers it resolved.
+  Every value parses to a closed type before `themeStyleOf` writes it into a stylesheet, so a
+  theme can't inject CSS.
 - **In the app** a click saves to Just-me, best effort; a chip
   (`apps/web/src/components/layout/just-me-chip.tsx`) marks where the viewer differs from
   everyone, with Reset and Save for everyone.
 
 ## Plugins
 
-**Bundled.** Eleven, compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
-core-views, core-record, core-home, core-nav, postgres-source, sales-sample, kanban, copilot,
+**Bundled.** Twelve, compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
+core-views, core-record, core-home, core-nav, themes, postgres-source, sales-sample, kanban, copilot,
 ai-fill, web-search, copilot-instructions. core-views is only a manifest; its table and chart bind
 in `apps/web/src/plugin-host/core-views.tsx`. Field types aren't a plugin: a closed set keyed by
 `CORE_FIELD_TYPES`, held in `packages/field-types` (a library no plugin may import, with no
@@ -317,7 +323,7 @@ core-views, a server entry, an app entry or both, each added beside the others i
 
 - `manifest.ts`, client-safe data: id, tier (`core` always on, `default` on until an admin turns
   it off), settings, `requiresAi`, and `contributes`: view types, panels, data source types,
-  samples.
+  samples, themes.
 - `server.ts` (`definePluginServer`): data typed against the manifest: a binding for each
   declared sample (a missing or extra one doesn't compile), actions keyed by id, and instructions.
   One rule, `actionOfferProblem` (`@repo/contract/action/action-offer`), says where an action

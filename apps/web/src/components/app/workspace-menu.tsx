@@ -47,7 +47,7 @@ import { orpc } from "@/orpc/client";
 
 import { useWorkspaceName } from "./app-sidebar";
 import { DesktopNotificationsToggle } from "./desktop-notifications";
-import { RailContext } from "./rail-context";
+import { NavStyleContext } from "./nav-style-context";
 import { SidebarNavigateContext } from "./sidebar-navigate-context";
 import { useWorkspaceSlug } from "./workspace-provider";
 
@@ -131,6 +131,8 @@ interface WorkspaceMenuProps {
   name: string;
 }
 
+const MENU_SIDES = { list: "top", rail: "right", tab: "bottom" } as const;
+
 /**
  * The workspace and the person in it, as Paradev's organization menu at the rail's foot: the
  * workspace's settings and members, another workspace or a new one, their account, the theme, the
@@ -150,7 +152,8 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
   const workspace = useWorkspaceSlug();
   const workspaceName = useWorkspaceName();
   const onNavigate = use(SidebarNavigateContext);
-  const inRail = use(RailContext);
+  const navStyle = use(NavStyleContext);
+  const inRail = navStyle !== "list";
   const [creating, setCreating] = useState(false);
   const person = name.trim() || email;
 
@@ -186,7 +189,7 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
           </DropdownMenuTrigger>
         )}
         <DropdownMenuContent
-          side={inRail ? "right" : "top"}
+          side={MENU_SIDES[navStyle]}
           align={inRail ? "end" : "start"}
           className="w-60"
         >

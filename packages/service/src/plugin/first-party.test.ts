@@ -50,6 +50,7 @@ describe("first-party plugins without the deployment's agent", { skip: dbSuiteSk
         ["core-record", "core", ON],
         ["core-home", "core", ON],
         ["core-nav", "core", ON],
+        ["themes", "core", ON],
         ["postgres-source", "core", ON],
         ["sales-sample", "core", ON],
         ["kanban", "default", ON],

@@ -69,6 +69,10 @@ const pages = definePluginManifest({
       { default: { order: 10 }, icon: "house", id: "home", place: "sidebar", title: "Home" },
       { default: { order: 10 }, icon: "list", id: "objects", place: "home", title: "Objects" },
     ],
+    themes: [
+      { id: "calm", theme: {}, title: "Calm" },
+      { id: "loud", theme: { colors: { light: { primary: "#ff4800" } } }, title: "Loud" },
+    ],
   },
   description: "Test sections.",
   icon: "box",
@@ -254,6 +258,65 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     await update(member, { ...record("companies"), ops: [{ op: "reset" }] });
     await resetWorkspacePlugin(member, { pluginId: "ws-glance" });
     assert.equal(idsIn(await read(member), "record.side").includes(GLANCE), false);
+  });
+
+  test("the shell wears a theme: the default, a person's pick, everyone's, a workspace plugin's", async () => {
+    const shell = { surface: "shell" } as const;
+
+    const wornBy = async (workspace: WorkspaceContext) => {
+      const { layout } = await getLayout(workspace, shell, options);
+
+      return [layout.theme?.id, layout.theme?.setBy];
+    };
+
+    const first = await getLayout(fixture.workspace, shell, options);
+    assert.deepEqual(
+      first.layout.themes.map((theme) => theme.id),
+      ["test-pages/calm", "test-pages/loud"],
+    );
+    assert.deepEqual(await wornBy(fixture.workspace), ["test-pages/calm", "default"]);
+    const recordPage = await read(fixture.workspace);
+    assert.deepEqual(recordPage.themes, []);
+
+    await update(member, { ...shell, ops: [{ id: "test-pages/loud", op: "theme" }] });
+    assert.deepEqual(await wornBy(member), ["test-pages/loud", "me"]);
+    assert.deepEqual(await wornBy(fixture.workspace), ["test-pages/calm", "default"]);
+
+    await update(fixture.workspace, { ...shell, ops: [{ id: "test-pages/loud", op: "theme" }] });
+    await saveForEveryone(fixture.workspace, { ...shell, promote: ["test-pages/loud"] });
+    assert.deepEqual(await wornBy(fixture.workspace), ["test-pages/loud", "everyone"]);
+
+    await createWorkspacePlugin(member, {
+      manifest: {
+        description: "A dusky theme.",
+        icon: "palette",
+        id: "ws-dusk",
+        name: "Dusk",
+        themes: [
+          { id: "dusk", theme: { colors: { light: { primary: "#336699" } } }, title: "Dusk" },
+        ],
+      },
+    });
+
+    await update(member, { ...shell, ops: [{ id: "ws-dusk/dusk", op: "theme" }] });
+    assert.deepEqual(await wornBy(member), ["ws-dusk/dusk", "me"]);
+
+    await assert.rejects(
+      update(fixture.workspace, { ...shell, ops: [{ id: "ws-dusk/dusk", op: "theme" }] }),
+      hasCode("BAD_REQUEST", /"ws-dusk\/dusk" isn't a theme here/u),
+    );
+
+    await resetWorkspacePlugin(member, { pluginId: "ws-dusk" });
+    const fallen = await getLayout(member, shell, options);
+    assert.deepEqual(await wornBy(member), ["test-pages/loud", "everyone"]);
+    assert.deepEqual(
+      fallen.layout.diagnostics.map(({ code, layer }) => [code, layer]),
+      [["UNKNOWN_THEME", "me"]],
+    );
+
+    await update(member, { ...shell, ops: [{ op: "reset" }] });
+    await saveForEveryone(fixture.workspace, { ...shell, ops: [{ op: "reset" }] });
+    assert.deepEqual(await wornBy(member), ["test-pages/calm", "default"]);
   });
 
   test("a record layout is the same read by slug or id, and names its object's slug", async () => {

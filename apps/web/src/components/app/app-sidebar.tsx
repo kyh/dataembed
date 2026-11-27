@@ -28,7 +28,7 @@ import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
 
 import { useOpenCommandMenu } from "./command-menu";
-import { RailContext } from "./rail-context";
+import { NavStyleContext } from "./nav-style-context";
 import { useSidebar } from "./sidebar-provider";
 import { useWorkspaceSlug } from "./workspace-provider";
 
@@ -202,7 +202,7 @@ const ShellNavigationBody = ({ user, variant }: ShellNavigationProps) => {
   const editing = mode.kind === "editing";
 
   const buttons = (
-    <RailContext value>
+    <NavStyleContext value="rail">
       {railSections(layout).map((section) => (
         <RailTip key={section.id} title={section.title}>
           <SectionPanel context={{}} section={section} />
@@ -218,7 +218,7 @@ const ShellNavigationBody = ({ user, variant }: ShellNavigationProps) => {
           }}
         />
       ))}
-    </RailContext>
+    </NavStyleContext>
   );
 
   const sidebar = editing ? <SidebarEditor /> : <OpenSidebar section={open} />;
@@ -244,7 +244,7 @@ const ShellNavigationBody = ({ user, variant }: ShellNavigationProps) => {
       >
         {buttons}
         <div className="mt-auto flex flex-col items-center">
-          <RailContext value>{user}</RailContext>
+          <NavStyleContext value="rail">{user}</NavStyleContext>
         </div>
       </nav>
       {editing || !collapsed ? (

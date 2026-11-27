@@ -87,7 +87,8 @@
 }
 
 :root,
-.light {
+.light,
+[data-theme-preview] {
   /* Brightlight's warm palette: an off-white page, white cards, grey panels and near-black ink,
      with no accent colour. */
   --background: oklch(97.6% 0.004 95);
@@ -140,7 +141,8 @@
   --sidebar-ring: var(--ring);
 }
 
-.dark:not(:has(.light)) {
+.dark:not(:has(.light)),
+.dark [data-theme-preview] {
   /* The same warm hues stepped dark: ink grounds, grey panels one step up, off-white text. Not
      while a light island (`.light`, the site) is shown, so the canvas behind it matches. */
   --background: oklch(17% 0.005 70);
