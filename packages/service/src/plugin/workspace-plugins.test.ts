@@ -110,9 +110,9 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
       plugin.origin === "workspace" && plugin.version === "built_in" ? [plugin.id] : [],
     );
 
-    assert.deepEqual(builtIn, ["ws-fieldnote", "ws-youspot"]);
+    assert.deepEqual(builtIn, ["ws-query", "ws-today"]);
 
-    const { plugin } = await member().plugins.get({ ...workspace(), pluginId: "ws-youspot" });
+    const { plugin } = await member().plugins.get({ ...workspace(), pluginId: "ws-today" });
     assert.ok(plugin.origin === "workspace");
     assert.deepEqual(plugin.diagnostics, []);
     assert.deepEqual(
@@ -123,14 +123,14 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     const copy = {
       description: plugin.description,
       icon: plugin.icon,
-      id: "ws-youspot",
+      id: "ws-today",
       name: plugin.name,
       panels: plugin.panels,
       templates: plugin.templates,
       themes: plugin.themes,
     };
 
-    const builtInRef = { ...workspace(), pluginId: "ws-youspot" };
+    const builtInRef = { ...workspace(), pluginId: "ws-today" };
 
     await Promise.all([
       assert.rejects(

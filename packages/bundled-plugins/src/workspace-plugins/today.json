@@ -1,8 +1,8 @@
 {
-  "description": "A built-in template with a personal CRM's calm: tabs across the top, an orange-red accent, serif headings, and a Today home that starts with a question.",
+  "description": "A built-in template with a personal CRM's calm: tabs across the top, an orange-red accent, serif headings, and a home page that starts with a question.",
   "icon": "palette",
-  "id": "ws-youspot",
-  "name": "YouSpot",
+  "id": "ws-today",
+  "name": "Today",
   "panels": [
     {
       "body": {
@@ -32,27 +32,27 @@
       },
       "description": "A box that asks the copilot, with questions to start from.",
       "icon": "sparkles",
-      "id": "today",
+      "id": "ask",
       "place": "home",
-      "title": "Today"
+      "title": "Ask"
     }
   ],
   "templates": [
     {
-      "description": "Tabs across the top, the page centered, roomier controls, and a Today home: a question first, then what happened and where things are.",
+      "description": "Tabs across the top, the page centered, roomier controls, and a home page with a question first, then what happened and where things are.",
       "frame": "tabs",
       "id": "template",
       "layouts": {
         "home": {
           "items": {
             "core-home/get-started": { "hidden": true },
-            "ws-youspot/today": { "hidden": false }
+            "ws-today/ask": { "hidden": false }
           },
-          "order": { "home": ["ws-youspot/today", "core-home/activity", "core-home/objects"] }
+          "order": { "home": ["ws-today/ask", "core-home/activity", "core-home/objects"] }
         }
       },
-      "theme": "ws-youspot/theme",
-      "title": "YouSpot"
+      "theme": "ws-today/theme",
+      "title": "Today"
     }
   ],
   "themes": [
@@ -88,7 +88,7 @@
         "spacing": 0.27,
         "uiText": 0.875
       },
-      "title": "YouSpot"
+      "title": "Today"
     }
   ]
 }

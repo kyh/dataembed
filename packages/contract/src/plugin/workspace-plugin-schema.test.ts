@@ -339,10 +339,10 @@ describe("workspacePluginDiagnostics", () => {
 
 describe("a workspace plugin's copy", () => {
   test("takes the first free id, and moves the references to its own contributions", () => {
-    assert.equal(freeCopyIdOf("ws-youspot", new Set()), "ws-youspot-copy");
+    assert.equal(freeCopyIdOf("ws-today", new Set()), "ws-today-copy");
     assert.equal(
-      freeCopyIdOf("ws-youspot", new Set(["ws-youspot-copy", "ws-youspot-copy-2"])),
-      "ws-youspot-copy-3",
+      freeCopyIdOf("ws-today", new Set(["ws-today-copy", "ws-today-copy-2"])),
+      "ws-today-copy-3",
     );
 
     const copy = workspacePluginCopyOf(

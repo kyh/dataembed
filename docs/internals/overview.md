@@ -307,7 +307,7 @@ and each answers what it changed, for undo.
   for home: the worn template's docs are the Defaults layer those surfaces resolve under Everyone and
   Just-me, so picking one changes what everyone's and each person's changes apply over, not the
   changes. The shell layout's `template` and `theme` paths pick them (`resolveTemplate`, `resolveTheme`); a
-  theme pick wears over the template's own. Fieldnote and YouSpot are built-in workspace plugins, JSON
+  theme pick wears over the template's own. Query and Today are built-in workspace plugins, JSON
   in `packages/bundled-plugins/src/workspace-plugins`, held to the same manifest check, so a template
   a person builds has nothing they lack.
 - **In the app** a click saves to Just-me, best effort; a chip

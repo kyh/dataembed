@@ -8,7 +8,7 @@ import type {
 } from "./layout-schema";
 
 /** The template every workspace wears until a layer picks another. */
-export const DEFAULT_TEMPLATE_ID = "ws-fieldnote/template";
+export const DEFAULT_TEMPLATE_ID = "ws-query/template";
 
 export const layersThrough = (through: Audience | undefined) =>
   through === undefined ? AUDIENCES : AUDIENCES.slice(0, AUDIENCES.indexOf(through) + 1);

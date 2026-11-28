@@ -4,7 +4,7 @@ import type { ResolveLayoutInput } from "../layout/resolve-layout";
 import { layersThrough } from "../layout/resolve-template";
 
 /** The theme a workspace wears when neither a layer nor its template picks one that is there. */
-export const DEFAULT_THEME_ID = "ws-fieldnote/theme";
+export const DEFAULT_THEME_ID = "ws-query/theme";
 
 /**
  * The nearer layer's pick wins, among the layers `through` reads, then the template's; a pick no theme

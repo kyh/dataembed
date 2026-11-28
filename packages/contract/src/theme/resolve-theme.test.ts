@@ -18,8 +18,8 @@ const themeOf = (id: string, title: string) =>
     title,
   }) satisfies ThemeSummary;
 
-const BASE = themeOf(DEFAULT_THEME_ID, "Fieldnote");
-const SPOT = themeOf("ws-youspot/theme", "YouSpot");
+const BASE = themeOf(DEFAULT_THEME_ID, "Query");
+const SPOT = themeOf("ws-today/theme", "Today");
 const MINE = themeOf("ws-dusk/dusk", "Dusk");
 const THEMES = [BASE, SPOT, MINE];
 
@@ -96,7 +96,7 @@ describe("a layout's theme", () => {
     assert.ok(!unknown.ok);
     assert.match(
       unknown.message,
-      /"ws-neon\/theme" isn't a theme here\. The themes: ws-fieldnote\/theme/u,
+      /"ws-neon\/theme" isn't a theme here\. The themes: ws-query\/theme/u,
     );
   });
 

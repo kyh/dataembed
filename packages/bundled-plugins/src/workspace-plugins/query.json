@@ -1,15 +1,15 @@
 {
   "description": "The app's built-in template: an off-white page, grey panels, near-black ink and Geist, dense tables, the rail and its sidebars.",
   "icon": "palette",
-  "id": "ws-fieldnote",
-  "name": "Fieldnote",
+  "id": "ws-query",
+  "name": "Query",
   "templates": [
     {
       "description": "Warm and flat: the rail and its sidebars on the left, dense tables, the home page as it ships.",
       "frame": "sidebar",
       "id": "template",
-      "theme": "ws-fieldnote/theme",
-      "title": "Fieldnote"
+      "theme": "ws-query/theme",
+      "title": "Query"
     }
   ],
   "themes": [
@@ -17,7 +17,7 @@
       "description": "An off-white page, grey panels, near-black ink and Geist: the base theme as it is.",
       "id": "theme",
       "theme": {},
-      "title": "Fieldnote"
+      "title": "Query"
     }
   ]
 }

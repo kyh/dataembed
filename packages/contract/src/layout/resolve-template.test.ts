@@ -13,12 +13,12 @@ import { DEFAULT_TEMPLATE_ID } from "./resolve-template";
 
 const OBJECTS = "core-home/objects";
 const ACTIVITY = "core-home/activity";
-const TODAY = "ws-youspot/today";
+const ASK_SECTION = "ws-today/ask";
 
 const HOME_SECTIONS = [
   section(OBJECTS, { order: 10, place: "home", title: "Objects" }),
   section(ACTIVITY, { order: 30, place: "home", title: "Recent activity" }),
-  section(TODAY, { order: null, place: "home", title: "Today" }),
+  section(ASK_SECTION, { order: null, place: "home", title: "Ask" }),
 ];
 
 const templateOf = (id: string, partial: Partial<TemplateSummary> = {}) =>
@@ -33,22 +33,25 @@ const templateOf = (id: string, partial: Partial<TemplateSummary> = {}) =>
     ...partial,
   }) satisfies TemplateSummary;
 
-const FIELDNOTE = templateOf(DEFAULT_TEMPLATE_ID, {
-  theme: "ws-fieldnote/theme",
-  title: "Fieldnote",
+const QUERY = templateOf(DEFAULT_TEMPLATE_ID, {
+  theme: "ws-query/theme",
+  title: "Query",
 });
 
-const YOUSPOT = templateOf("ws-youspot/template", {
+const TODAY = templateOf("ws-today/template", {
   frame: "tabs",
   layouts: {
-    home: doc({ items: { [TODAY]: { hidden: false } }, order: { home: [TODAY, ACTIVITY] } }),
+    home: doc({
+      items: { [ASK_SECTION]: { hidden: false } },
+      order: { home: [ASK_SECTION, ACTIVITY] },
+    }),
     shell: EMPTY_LAYOUT_DOC,
   },
-  theme: "ws-youspot/theme",
-  title: "YouSpot",
+  theme: "ws-today/theme",
+  title: "Today",
 });
 
-const TEMPLATES = [FIELDNOTE, YOUSPOT];
+const TEMPLATES = [QUERY, TODAY];
 
 const themeOf = (id: string) =>
   ({
@@ -59,11 +62,7 @@ const themeOf = (id: string) =>
     title: id,
   }) satisfies ThemeSummary;
 
-const THEMES = [
-  themeOf("ws-fieldnote/theme"),
-  themeOf("ws-youspot/theme"),
-  themeOf("ws-dusk/dusk"),
-];
+const THEMES = [themeOf("ws-query/theme"), themeOf("ws-today/theme"), themeOf("ws-dusk/dusk")];
 
 const NONE = { everyone: EMPTY_LAYOUT_DOC, me: EMPTY_LAYOUT_DOC };
 
@@ -105,17 +104,17 @@ describe("a layout's template", () => {
       [DEFAULT_TEMPLATE_ID, "default"],
     );
 
-    const everyones = shell({ layers: picking(YOUSPOT.id, "everyone") }).template;
-    assert.deepEqual([everyones?.id, everyones?.setBy], [YOUSPOT.id, "everyone"]);
+    const everyones = shell({ layers: picking(TODAY.id, "everyone") }).template;
+    assert.deepEqual([everyones?.id, everyones?.setBy], [TODAY.id, "everyone"]);
 
     const mine = shell({
       layers: {
-        everyone: { ...EMPTY_LAYOUT_DOC, template: YOUSPOT.id },
-        me: { ...EMPTY_LAYOUT_DOC, template: FIELDNOTE.id },
+        everyone: { ...EMPTY_LAYOUT_DOC, template: TODAY.id },
+        me: { ...EMPTY_LAYOUT_DOC, template: QUERY.id },
       },
     }).template;
 
-    assert.deepEqual([mine?.id, mine?.setBy], [FIELDNOTE.id, "me"]);
+    assert.deepEqual([mine?.id, mine?.setBy], [QUERY.id, "me"]);
   });
 
   test("falls through a pick whose template is gone, and says so on the shell", () => {
@@ -131,16 +130,16 @@ describe("a layout's template", () => {
   test("wears its theme under a layer's theme pick", () => {
     assert.deepEqual(
       [
-        shell({ layers: picking(YOUSPOT.id) }).theme?.id,
-        shell({ layers: picking(YOUSPOT.id) }).theme?.setBy,
+        shell({ layers: picking(TODAY.id) }).theme?.id,
+        shell({ layers: picking(TODAY.id) }).theme?.setBy,
       ],
-      ["ws-youspot/theme", "default"],
+      ["ws-today/theme", "default"],
     );
 
     const over = shell({
       layers: {
         everyone: EMPTY_LAYOUT_DOC,
-        me: { ...EMPTY_LAYOUT_DOC, template: YOUSPOT.id, theme: "ws-dusk/dusk" },
+        me: { ...EMPTY_LAYOUT_DOC, template: TODAY.id, theme: "ws-dusk/dusk" },
       },
     }).theme;
 
@@ -150,10 +149,10 @@ describe("a layout's template", () => {
   test("lays out the home page as its Defaults layer", () => {
     assert.deepEqual(shownOn(home()), [`${OBJECTS}:default`, `${ACTIVITY}:default`]);
 
-    const worn = home({ template: { ...YOUSPOT, setBy: "me" } });
-    assert.equal(worn.template?.id, YOUSPOT.id);
+    const worn = home({ template: { ...TODAY, setBy: "me" } });
+    assert.equal(worn.template?.id, TODAY.id);
     assert.deepEqual(shownOn(worn), [
-      `${TODAY}:default`,
+      `${ASK_SECTION}:default`,
       `${ACTIVITY}:default`,
       `${OBJECTS}:default`,
     ]);
@@ -161,8 +160,11 @@ describe("a layout's template", () => {
 
   test("leaves everyone's and each person's changes over it", () => {
     const hidden = home({
-      layers: { everyone: doc({ items: { [TODAY]: { hidden: true } } }), me: EMPTY_LAYOUT_DOC },
-      template: { ...YOUSPOT, setBy: "me" },
+      layers: {
+        everyone: doc({ items: { [ASK_SECTION]: { hidden: true } } }),
+        me: EMPTY_LAYOUT_DOC,
+      },
+      template: { ...TODAY, setBy: "me" },
     });
 
     assert.deepEqual(shownOn(hidden), [`${ACTIVITY}:default`, `${OBJECTS}:default`]);
@@ -179,16 +181,16 @@ describe("a layout's template", () => {
       themes: THEMES,
     } as const;
 
-    const picked = applyLayoutOps({ ...input, ops: [{ id: YOUSPOT.id, op: "template" }] });
+    const picked = applyLayoutOps({ ...input, ops: [{ id: TODAY.id, op: "template" }] });
     assert.ok(picked.ok);
-    assert.equal(picked.doc.template, YOUSPOT.id);
+    assert.equal(picked.doc.template, TODAY.id);
     assert.deepEqual(layoutDocOf(layoutValuesOf(picked.doc)), picked.doc);
 
     const dropped = applyLayoutOps({
       ...input,
       ops: [
-        { id: YOUSPOT.id, op: "template" },
-        { id: YOUSPOT.id, op: "reset" },
+        { id: TODAY.id, op: "template" },
+        { id: TODAY.id, op: "reset" },
       ],
     });
 
@@ -199,13 +201,13 @@ describe("a layout's template", () => {
     assert.ok(!unknown.ok);
     assert.match(
       unknown.message,
-      /"ws-neon\/template" isn't a template here\. The templates: ws-fieldnote\/template/u,
+      /"ws-neon\/template" isn't a template here\. The templates: ws-query\/template/u,
     );
 
     const offShell = applyLayoutOps({
       ...input,
       contributions: HOME_SECTIONS,
-      ops: [{ id: YOUSPOT.id, op: "template" }],
+      ops: [{ id: TODAY.id, op: "template" }],
       surface: "home",
     });
 
