@@ -62,9 +62,9 @@
       "theme": {
         "colors": {
           "dark": {
-            "primary": "#ff6a2b",
+            "primary": "#d63c00",
             "primary-foreground": "#ffffff",
-            "ring": "#ff6a2b66"
+            "ring": "#d63c0066"
           },
           "light": {
             "accent": "#f5f5f4",
@@ -76,9 +76,9 @@
             "muted": "#f5f5f4",
             "muted-foreground": "#6b675e",
             "popover": "#ffffff",
-            "primary": "#ff4800",
+            "primary": "#d63c00",
             "primary-foreground": "#ffffff",
-            "ring": "#ff480066",
+            "ring": "#d63c0066",
             "shell-frame": "#ffffff",
             "sidebar": "#fcfcfb"
           }
