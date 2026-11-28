@@ -21,7 +21,7 @@ const themeIdSchema = qualifiedIdSchema.describe(
   "A theme's id, <pluginId>/<id>, as layouts_get's themes give it",
 );
 
-const setIdSchema = qualifiedIdSchema;
+const templateIdSchema = qualifiedIdSchema;
 
 const layoutItemSchema = z.strictObject({
   hidden: z.boolean().optional(),
@@ -55,7 +55,7 @@ const withinSections = (doc: { items: Readonly<Record<string, LayoutItem>> }) =>
 export const layoutDocSchema = z
   .strictObject({
     ...sectionFields,
-    set: setIdSchema.optional(),
+    template: templateIdSchema.optional(),
     theme: themeIdSchema.optional(),
   })
   .refine(withinSections, SECTIONS_LIMIT);
@@ -67,7 +67,7 @@ export const EMPTY_LAYOUT_DOC: LayoutDoc = { items: {}, order: {} };
 export const isCustomized = (doc: LayoutDoc) =>
   Object.keys(doc.items).length > 0 ||
   Object.keys(doc.order).length > 0 ||
-  doc.set !== undefined ||
+  doc.template !== undefined ||
   doc.theme !== undefined;
 
 const FRAMES = ["sidebar", "tabs"] as const;
@@ -80,7 +80,7 @@ const frameSchema = z
 
 export type Frame = z.infer<typeof frameSchema>;
 
-const setLayoutSchema = z
+const templateLayoutSchema = z
   .strictObject({
     items: sectionFields.items.default({}),
     order: sectionFields.order.default({}),
@@ -90,43 +90,46 @@ const setLayoutSchema = z
     "Sections as a layout's layer writes them: by id, hidden, place and options; order by place. Everyone's and each person's changes apply over it",
   );
 
-const MAX_SET_BYTES = 64 * 1024;
+const MAX_TEMPLATE_BYTES = 64 * 1024;
 
 /**
- * A set: a way the whole app is laid out and looks. Picked on the shell, it stands in for the
+ * A template: a way the whole app is laid out and looks. Picked on the shell, it stands in for the
  * Defaults layer of the shell and the home page; everyone's and each person's changes apply over it.
  */
-export const setContributionSchema = z
+export const templateContributionSchema = z
   .strictObject({
     description: z.string().trim().min(1).max(280).optional(),
     frame: frameSchema.optional().describe("The app's frame; sidebar without one"),
-    id: localIdSchema.describe("Local id; the set's full id is <pluginId>/<id>"),
+    id: localIdSchema.describe("Local id; the template's full id is <pluginId>/<id>"),
     layouts: z
-      .strictObject({ home: setLayoutSchema.optional(), shell: setLayoutSchema.optional() })
+      .strictObject({
+        home: templateLayoutSchema.optional(),
+        shell: templateLayoutSchema.optional(),
+      })
       .optional()
-      .describe("The home page and the shell as the set lays them out"),
+      .describe("The home page and the shell as the template lays them out"),
     theme: themeIdSchema
       .optional()
       .describe("The theme it wears, <pluginId>/<id>, its own plugin's or another's"),
     title: z.string().trim().min(1).max(60),
   })
-  .refine((set) => utf8Length(JSON.stringify(set)) <= MAX_SET_BYTES, {
-    message: `A set is at most ${MAX_SET_BYTES / 1024} KB as JSON`,
+  .refine((template) => utf8Length(JSON.stringify(template)) <= MAX_TEMPLATE_BYTES, {
+    message: `A template is at most ${MAX_TEMPLATE_BYTES / 1024} KB as JSON`,
   });
 
-export type SetContribution = z.infer<typeof setContributionSchema>;
+export type TemplateContribution = z.infer<typeof templateContributionSchema>;
 
-const setSummarySchema = z.object({
+const templateSummarySchema = z.object({
   description: z.string().nullable(),
   frame: frameSchema,
-  id: z.string().describe("<pluginId>/<id>, what a layout's set op takes"),
+  id: z.string().describe("<pluginId>/<id>, what a layout's template op takes"),
   layouts: z.object({ home: layoutDocSchema, shell: layoutDocSchema }),
   pluginId: z.string(),
   theme: z.string().nullable(),
   title: z.string(),
 });
 
-export type SetSummary = z.infer<typeof setSummarySchema>;
+export type TemplateSummary = z.infer<typeof templateSummarySchema>;
 
 const position = {
   after: sectionIdSchema.optional().describe("Place it right after this section"),
@@ -164,7 +167,7 @@ export const layoutOpSchema = z.discriminatedUnion("op", [
     id: sectionIdSchema
       .optional()
       .describe(
-        "Undo only this section's changes, or with a set's or theme's id only its pick, in this layer; omit to undo them all",
+        "Undo only this section's changes, or by a template's or theme's id its pick, in this layer; omit to undo them all",
       ),
     op: z.literal("reset"),
   }),
@@ -172,16 +175,16 @@ export const layoutOpSchema = z.discriminatedUnion("op", [
     .strictObject({ id: themeIdSchema, op: z.literal("theme") })
     .describe("Pick the theme the whole app wears (surface shell only)"),
   z
-    .strictObject({ id: setIdSchema, op: z.literal("set") })
+    .strictObject({ id: templateIdSchema, op: z.literal("template") })
     .describe(
-      "Pick the set: the frame, theme, shell and home page under every change (surface shell only)",
+      "Pick the template: frame, theme, shell and home under every change (surface shell only)",
     ),
 ]);
 
 export type LayoutOp = z.infer<typeof layoutOpSchema>;
 
 const surfaceField = layoutSurfaceSchema.describe(
-  "shell: the rail, the sidebars, the column beside the page, the set and the theme; home: the home page; record: an object's record page (give object)",
+  "shell: the rail, the sidebars, the column beside the page, its template and theme; home: the home page; record: an object's record page (give object)",
 );
 
 const objectField = objectRefSchema
@@ -228,7 +231,7 @@ export const saveLayoutForEveryoneInput = z
       .union([z.literal(true), z.array(sectionIdSchema).min(1).max(MAX_LAYOUT_SECTIONS)])
       .optional()
       .describe(
-        "true: every change of yours to this page becomes everyone's; or the sections (or the set or theme) whose changes do. Yours then follow everyone's",
+        "true: every change of yours to this page becomes everyone's; or the sections (or the template or theme) whose changes do. Yours then follow everyone's",
       ),
     surface: surfaceField,
   })
@@ -242,7 +245,7 @@ export type SaveLayoutForEveryoneInput = z.infer<typeof saveLayoutForEveryoneInp
 const layoutDiagnosticCodeSchema = z.enum([
   "UNKNOWN_SECTION",
   "UNKNOWN_THEME",
-  "UNKNOWN_SET",
+  "UNKNOWN_TEMPLATE",
   "PLUGIN_OFF",
   "NOT_APPLICABLE",
   "WRONG_PLACE",
@@ -254,7 +257,7 @@ export type LayoutDiagnosticCode = z.infer<typeof layoutDiagnosticCodeSchema>;
 const layoutDiagnosticSchema = z.object({
   code: layoutDiagnosticCodeSchema,
   id: z.string(),
-  layer: layerSourceSchema.describe("default: the set's"),
+  layer: layerSourceSchema.describe("default: the template's"),
   message: z.string(),
 });
 
@@ -318,9 +321,9 @@ const resolvedThemeSchema = themeSummarySchema.extend({ setBy: layerSourceSchema
 
 export type ResolvedTheme = z.infer<typeof resolvedThemeSchema>;
 
-const resolvedSetSchema = setSummarySchema.extend({ setBy: layerSourceSchema });
+const resolvedTemplateSchema = templateSummarySchema.extend({ setBy: layerSourceSchema });
 
-export type ResolvedSet = z.infer<typeof resolvedSetSchema>;
+export type ResolvedTemplate = z.infer<typeof resolvedTemplateSchema>;
 
 export const layoutSchema = z.object({
   contributions: z.array(layoutContributionSummarySchema),
@@ -329,10 +332,12 @@ export const layoutSchema = z.object({
   object: z.object({ id: z.string(), labelPlural: z.string(), slug: z.string() }).nullable(),
   offered: z.array(z.string()),
   places: z.array(resolvedPlaceSchema),
-  set: resolvedSetSchema
+  template: resolvedTemplateSchema
     .nullable()
-    .describe("The set the app wears and which layer picked it; null on record pages"),
-  sets: z.array(setSummarySchema).describe("Every set a set op can pick (surface shell)"),
+    .describe("The template the app wears and which layer picked it; null on record pages"),
+  templates: z
+    .array(templateSummarySchema)
+    .describe("Every template a template op can pick (surface shell)"),
   surface: layoutSurfaceSchema,
   theme: resolvedThemeSchema
     .nullable()

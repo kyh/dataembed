@@ -39,7 +39,7 @@ const manifestOf = (title: string, id = "ws-pipeline") =>
 const summaryOf = (title: string) => ({
   name: "Pipeline",
   panels: [{ id: "board", kind: "spec", place: "home", title }],
-  sets: [],
+  templates: [],
   themes: [],
 });
 
@@ -116,8 +116,8 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     assert.ok(plugin.origin === "workspace");
     assert.deepEqual(plugin.diagnostics, []);
     assert.deepEqual(
-      plugin.sets.map(({ id }) => id),
-      ["set"],
+      plugin.templates.map(({ id }) => id),
+      ["template"],
     );
 
     const copy = {
@@ -126,7 +126,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
       id: "ws-youspot",
       name: plugin.name,
       panels: plugin.panels,
-      sets: plugin.sets,
+      templates: plugin.templates,
       themes: plugin.themes,
     };
 

@@ -1,5 +1,5 @@
 {
-  "description": "A built-in set with a personal CRM's calm: tabs across the top, an orange-red accent, serif headings, and a Today home that starts with a question.",
+  "description": "A built-in template with a personal CRM's calm: tabs across the top, an orange-red accent, serif headings, and a Today home that starts with a question.",
   "icon": "palette",
   "id": "ws-youspot",
   "name": "YouSpot",
@@ -37,11 +37,11 @@
       "title": "Today"
     }
   ],
-  "sets": [
+  "templates": [
     {
       "description": "Tabs across the top, the page centered, roomier controls, and a Today home: a question first, then what happened and where things are.",
       "frame": "tabs",
-      "id": "set",
+      "id": "template",
       "layouts": {
         "home": {
           "items": {

@@ -44,7 +44,7 @@ const normalized = (doc: LayoutDoc) => {
   return {
     items,
     order,
-    ...(doc.set !== undefined && { set: doc.set }),
+    ...(doc.template !== undefined && { template: doc.template }),
     ...(doc.theme !== undefined && { theme: doc.theme }),
   };
 };
@@ -59,7 +59,7 @@ const withoutSection = (doc: LayoutDoc, id: string) => {
   return normalized({
     items: Object.fromEntries(Object.entries(doc.items).filter(([key]) => key !== id)),
     order,
-    set: doc.set,
+    template: doc.template,
     theme: doc.theme,
   });
 };
@@ -175,12 +175,12 @@ const sectionIdsOf = (contributions: readonly LayoutContributionSummary[]) =>
     )
     .map((contribution) => contribution.id);
 
-const PICK_NOUNS = { set: "set", theme: "theme" } as const;
+const PICK_NOUNS = { template: "template", theme: "theme" } as const;
 
 const pick = (
   input: ApplyLayoutOpsInput,
   doc: LayoutDoc,
-  op: Extract<LayoutOp, { op: "set" | "theme" }>,
+  op: Extract<LayoutOp, { op: "template" | "theme" }>,
 ) => {
   const noun = PICK_NOUNS[op.op];
 
@@ -190,7 +190,7 @@ const pick = (
     );
   }
 
-  const offered = (op.op === "set" ? input.sets : input.themes) ?? [];
+  const offered = (op.op === "template" ? input.templates : input.themes) ?? [];
 
   return offered.some((candidate) => candidate.id === op.id)
     ? ({ doc: { ...doc, [op.op]: op.id }, ok: true } satisfies AppliedOps)
@@ -200,8 +200,8 @@ const pick = (
 };
 
 const withoutPick = (doc: LayoutDoc, id: string) => {
-  if (doc.set === id) {
-    const { set: _dropped, ...rest } = doc;
+  if (doc.template === id) {
+    const { template: _dropped, ...rest } = doc;
 
     return rest;
   }
@@ -216,7 +216,7 @@ const withoutPick = (doc: LayoutDoc, id: string) => {
 };
 
 const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp) => {
-  if (op.op === "theme" || op.op === "set") {
+  if (op.op === "theme" || op.op === "template") {
     return pick(input, doc, op);
   }
 

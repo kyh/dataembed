@@ -9,14 +9,14 @@ import { compactItem, layoutDocSchema } from "./layout-schema";
 
 export const sectionPath = (sectionId: string) => keyedPath("section", sectionId);
 export const orderPath = (place: PlaceId) => keyedPath("order", place);
-const PICKS = ["set", "theme"] as const;
+const PICKS = ["template", "theme"] as const;
 
 const isPick = (path: string) => PICKS.some((pick) => pick === path);
 
 const {
   items: itemsSchema,
   order: orderSchema,
-  set: setSchema,
+  template: templateSchema,
   theme: themeSchema,
 } = layoutDocSchema.shape;
 
@@ -55,8 +55,8 @@ export const layoutDocOf = (values: Readonly<LayerValues>) => {
       continue;
     }
 
-    if (path === "set") {
-      doc.set = setSchema.safeParse(value).data;
+    if (path === "template") {
+      doc.template = templateSchema.safeParse(value).data;
       continue;
     }
 
@@ -83,7 +83,7 @@ export const layoutDocOf = (values: Readonly<LayerValues>) => {
   return doc;
 };
 
-/** A pinned order that names one of them is promoted whole; a set's or theme's id promotes its pick. */
+/** A pinned order that names one of them is promoted whole; a template's or theme's id promotes its pick. */
 export const promotablePaths = (me: LayerEntries, sectionIds: readonly string[]) => {
   const ids = new Set(sectionIds);
 

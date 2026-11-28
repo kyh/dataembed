@@ -43,7 +43,7 @@ const nounsOf = (plugin: PluginSummary) =>
   (plugin.origin === "workspace"
     ? [
         ...plugin.panels.map(() => "section"),
-        ...plugin.sets.map(() => "set"),
+        ...plugin.templates.map(() => "template"),
         ...plugin.themes.map(() => "theme"),
       ]
     : [

@@ -4,12 +4,12 @@ import { describe, test } from "node:test";
 import type { ThemeSummary } from "../theme/theme-schema";
 import { applyLayoutOps } from "./apply-layout-ops";
 import { layoutDocOf, layoutValuesOf } from "./layout-layer";
-import type { LayoutDoc, SetSummary } from "./layout-schema";
+import type { LayoutDoc, TemplateSummary } from "./layout-schema";
 import { EMPTY_LAYOUT_DOC } from "./layout-schema";
 import { doc, keepOptions, section, SHELL_SECTIONS } from "./layout.fixture";
 import type { ResolveLayoutInput } from "./resolve-layout";
 import { resolveLayout } from "./resolve-layout";
-import { DEFAULT_SET_ID } from "./resolve-set";
+import { DEFAULT_TEMPLATE_ID } from "./resolve-template";
 
 const OBJECTS = "core-home/objects";
 const ACTIVITY = "core-home/activity";
@@ -21,7 +21,7 @@ const HOME_SECTIONS = [
   section(TODAY, { order: null, place: "home", title: "Today" }),
 ];
 
-const setOf = (id: string, partial: Partial<SetSummary> = {}) =>
+const templateOf = (id: string, partial: Partial<TemplateSummary> = {}) =>
   ({
     description: null,
     frame: "sidebar",
@@ -31,11 +31,14 @@ const setOf = (id: string, partial: Partial<SetSummary> = {}) =>
     theme: null,
     title: id,
     ...partial,
-  }) satisfies SetSummary;
+  }) satisfies TemplateSummary;
 
-const FIELDNOTE = setOf(DEFAULT_SET_ID, { theme: "ws-fieldnote/theme", title: "Fieldnote" });
+const FIELDNOTE = templateOf(DEFAULT_TEMPLATE_ID, {
+  theme: "ws-fieldnote/theme",
+  title: "Fieldnote",
+});
 
-const YOUSPOT = setOf("ws-youspot/set", {
+const YOUSPOT = templateOf("ws-youspot/template", {
   frame: "tabs",
   layouts: {
     home: doc({ items: { [TODAY]: { hidden: false } }, order: { home: [TODAY, ACTIVITY] } }),
@@ -45,7 +48,7 @@ const YOUSPOT = setOf("ws-youspot/set", {
   title: "YouSpot",
 });
 
-const SETS = [FIELDNOTE, YOUSPOT];
+const TEMPLATES = [FIELDNOTE, YOUSPOT];
 
 const themeOf = (id: string) =>
   ({
@@ -64,9 +67,9 @@ const THEMES = [
 
 const NONE = { everyone: EMPTY_LAYOUT_DOC, me: EMPTY_LAYOUT_DOC };
 
-const picking = (set: string | undefined, layer: "everyone" | "me" = "me") => ({
+const picking = (template: string | undefined, layer: "everyone" | "me" = "me") => ({
   ...NONE,
-  [layer]: { ...EMPTY_LAYOUT_DOC, ...(set !== undefined && { set }) } satisfies LayoutDoc,
+  [layer]: { ...EMPTY_LAYOUT_DOC, ...(template !== undefined && { template }) } satisfies LayoutDoc,
 });
 
 const shell = (overrides: Partial<ResolveLayoutInput> = {}) =>
@@ -74,7 +77,7 @@ const shell = (overrides: Partial<ResolveLayoutInput> = {}) =>
     contributions: SHELL_SECTIONS,
     layers: NONE,
     parseOptions: keepOptions,
-    sets: SETS,
+    templates: TEMPLATES,
     surface: "shell",
     themes: THEMES,
     ...overrides,
@@ -85,7 +88,7 @@ const home = (overrides: Partial<ResolveLayoutInput> = {}) =>
     contributions: HOME_SECTIONS,
     layers: NONE,
     parseOptions: keepOptions,
-    sets: SETS,
+    templates: TEMPLATES,
     surface: "home",
     ...overrides,
   });
@@ -95,30 +98,33 @@ const shownOn = (layout: ReturnType<typeof resolveLayout>) =>
     place.sections.filter(({ shown }) => shown).map(({ id, setBy }) => `${id}:${setBy}`),
   );
 
-describe("a layout's set", () => {
-  test("is the default set until a layer picks one, and the nearer layer wins", () => {
-    assert.deepEqual([shell().set?.id, shell().set?.setBy], [DEFAULT_SET_ID, "default"]);
+describe("a layout's template", () => {
+  test("is the default template until a layer picks one, and the nearer layer wins", () => {
+    assert.deepEqual(
+      [shell().template?.id, shell().template?.setBy],
+      [DEFAULT_TEMPLATE_ID, "default"],
+    );
 
-    const everyones = shell({ layers: picking(YOUSPOT.id, "everyone") }).set;
+    const everyones = shell({ layers: picking(YOUSPOT.id, "everyone") }).template;
     assert.deepEqual([everyones?.id, everyones?.setBy], [YOUSPOT.id, "everyone"]);
 
     const mine = shell({
       layers: {
-        everyone: { ...EMPTY_LAYOUT_DOC, set: YOUSPOT.id },
-        me: { ...EMPTY_LAYOUT_DOC, set: FIELDNOTE.id },
+        everyone: { ...EMPTY_LAYOUT_DOC, template: YOUSPOT.id },
+        me: { ...EMPTY_LAYOUT_DOC, template: FIELDNOTE.id },
       },
-    }).set;
+    }).template;
 
     assert.deepEqual([mine?.id, mine?.setBy], [FIELDNOTE.id, "me"]);
   });
 
-  test("falls through a pick whose set is gone, and says so on the shell", () => {
-    const resolved = shell({ layers: picking("ws-gone/set") });
+  test("falls through a pick whose template is gone, and says so on the shell", () => {
+    const resolved = shell({ layers: picking("ws-gone/template") });
 
-    assert.equal(resolved.set?.id, DEFAULT_SET_ID);
+    assert.equal(resolved.template?.id, DEFAULT_TEMPLATE_ID);
     assert.deepEqual(
       resolved.diagnostics.map(({ code, layer }) => [code, layer]),
-      [["UNKNOWN_SET", "me"]],
+      [["UNKNOWN_TEMPLATE", "me"]],
     );
   });
 
@@ -134,7 +140,7 @@ describe("a layout's set", () => {
     const over = shell({
       layers: {
         everyone: EMPTY_LAYOUT_DOC,
-        me: { ...EMPTY_LAYOUT_DOC, set: YOUSPOT.id, theme: "ws-dusk/dusk" },
+        me: { ...EMPTY_LAYOUT_DOC, template: YOUSPOT.id, theme: "ws-dusk/dusk" },
       },
     }).theme;
 
@@ -144,8 +150,8 @@ describe("a layout's set", () => {
   test("lays out the home page as its Defaults layer", () => {
     assert.deepEqual(shownOn(home()), [`${OBJECTS}:default`, `${ACTIVITY}:default`]);
 
-    const worn = home({ set: { ...YOUSPOT, setBy: "me" } });
-    assert.equal(worn.set?.id, YOUSPOT.id);
+    const worn = home({ template: { ...YOUSPOT, setBy: "me" } });
+    assert.equal(worn.template?.id, YOUSPOT.id);
     assert.deepEqual(shownOn(worn), [
       `${TODAY}:default`,
       `${ACTIVITY}:default`,
@@ -156,51 +162,54 @@ describe("a layout's set", () => {
   test("leaves everyone's and each person's changes over it", () => {
     const hidden = home({
       layers: { everyone: doc({ items: { [TODAY]: { hidden: true } } }), me: EMPTY_LAYOUT_DOC },
-      set: { ...YOUSPOT, setBy: "me" },
+      template: { ...YOUSPOT, setBy: "me" },
     });
 
     assert.deepEqual(shownOn(hidden), [`${ACTIVITY}:default`, `${OBJECTS}:default`]);
   });
 
-  test("a set op picks one, a reset by its id drops the pick, and it round-trips the layer", () => {
+  test("a template op picks one, a reset by its id drops the pick, and it round-trips the layer", () => {
     const input = {
       audience: "me",
       contributions: SHELL_SECTIONS,
       layers: NONE,
       parseOptions: keepOptions,
-      sets: SETS,
+      templates: TEMPLATES,
       surface: "shell",
       themes: THEMES,
     } as const;
 
-    const picked = applyLayoutOps({ ...input, ops: [{ id: YOUSPOT.id, op: "set" }] });
+    const picked = applyLayoutOps({ ...input, ops: [{ id: YOUSPOT.id, op: "template" }] });
     assert.ok(picked.ok);
-    assert.equal(picked.doc.set, YOUSPOT.id);
+    assert.equal(picked.doc.template, YOUSPOT.id);
     assert.deepEqual(layoutDocOf(layoutValuesOf(picked.doc)), picked.doc);
 
     const dropped = applyLayoutOps({
       ...input,
       ops: [
-        { id: YOUSPOT.id, op: "set" },
+        { id: YOUSPOT.id, op: "template" },
         { id: YOUSPOT.id, op: "reset" },
       ],
     });
 
     assert.ok(dropped.ok);
-    assert.equal(dropped.doc.set, undefined);
+    assert.equal(dropped.doc.template, undefined);
 
-    const unknown = applyLayoutOps({ ...input, ops: [{ id: "ws-neon/set", op: "set" }] });
+    const unknown = applyLayoutOps({ ...input, ops: [{ id: "ws-neon/template", op: "template" }] });
     assert.ok(!unknown.ok);
-    assert.match(unknown.message, /"ws-neon\/set" isn't a set here\. The sets: ws-fieldnote\/set/u);
+    assert.match(
+      unknown.message,
+      /"ws-neon\/template" isn't a template here\. The templates: ws-fieldnote\/template/u,
+    );
 
     const offShell = applyLayoutOps({
       ...input,
       contributions: HOME_SECTIONS,
-      ops: [{ id: YOUSPOT.id, op: "set" }],
+      ops: [{ id: YOUSPOT.id, op: "template" }],
       surface: "home",
     });
 
     assert.ok(!offShell.ok);
-    assert.match(offShell.message, /A set is the whole app's: pick it on the shell/u);
+    assert.match(offShell.message, /A template is the whole app's: pick it on the shell/u);
   });
 });

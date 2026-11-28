@@ -14,7 +14,7 @@ import type {
   LayoutOp,
   LayoutTarget,
   SaveLayoutForEveryoneInput,
-  SetSummary,
+  TemplateSummary,
   UpdateLayoutInput,
 } from "@repo/contract/layout/layout-schema";
 import {
@@ -24,7 +24,7 @@ import {
 } from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import { resolveLayout, UNPLACED_ORDER } from "@repo/contract/layout/resolve-layout";
-import { resolveSet } from "@repo/contract/layout/resolve-set";
+import { resolveTemplate } from "@repo/contract/layout/resolve-template";
 import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
 import type { LayoutSurface } from "@repo/contract/plugin/places";
 import { placesOf } from "@repo/contract/plugin/places";
@@ -196,27 +196,27 @@ const themesOf = (plugins: readonly ResolvedWorkspacePlugin[]) =>
     ),
   );
 
-const setLayoutOf = (layout: Pick<LayoutDoc, "items" | "order"> | undefined) => ({
+const templateLayoutOf = (layout: Pick<LayoutDoc, "items" | "order"> | undefined) => ({
   items: layout?.items ?? {},
   order: layout?.order ?? {},
 });
 
-const setsOf = (plugins: readonly ResolvedWorkspacePlugin[]) =>
+const templatesOf = (plugins: readonly ResolvedWorkspacePlugin[]) =>
   plugins.flatMap((plugin) =>
-    plugin.manifest.sets.map(
+    plugin.manifest.templates.map(
       (contribution) =>
         ({
           description: contribution.description ?? null,
           frame: contribution.frame ?? "sidebar",
           id: `${plugin.id}/${contribution.id}`,
           layouts: {
-            home: setLayoutOf(contribution.layouts?.home),
-            shell: setLayoutOf(contribution.layouts?.shell),
+            home: templateLayoutOf(contribution.layouts?.home),
+            shell: templateLayoutOf(contribution.layouts?.shell),
           },
           pluginId: plugin.id,
           theme: contribution.theme ?? null,
           title: contribution.title,
-        }) satisfies SetSummary,
+        }) satisfies TemplateSummary,
     ),
   );
 
@@ -231,7 +231,7 @@ const docsOf = (layers: Layers) => ({
 });
 
 const toLayout = (
-  { contributions, parseOptions, set, sets, target, themes }: OpenTarget,
+  { contributions, parseOptions, template, templates, target, themes }: OpenTarget,
   layers: Layers,
 ) => {
   const docs = docsOf(layers);
@@ -240,8 +240,8 @@ const toLayout = (
     contributions,
     layers: docs,
     parseOptions,
-    set,
-    sets,
+    template,
+    templates,
     surface: target.surface,
     themes,
   });
@@ -265,8 +265,8 @@ const toLayout = (
           },
     offered: resolved.offered,
     places: resolved.places,
-    set: resolved.set,
-    sets: resolved.sets,
+    template: resolved.template,
+    templates: resolved.templates,
     surface: target.surface,
     theme: resolved.theme,
     themes: resolved.themes,
@@ -284,14 +284,14 @@ const openPage = async (workspace: WorkspaceContext, page: Page, options: Layout
   ]);
 
   const target: Target = { ...page, fields };
-  const sets = setsOf(plugins);
+  const templates = templatesOf(plugins);
 
   return {
     contributions: contributionsOf(target, registry, { availability, plugins }),
     parseOptions: panelOptionsParser(registry, fields),
     registry,
-    set: shell === null ? null : resolveSet({ picks: docsOf(shell), sets }).set,
-    sets: target.surface === "shell" ? sets : [],
+    template: shell === null ? null : resolveTemplate({ picks: docsOf(shell), templates }).template,
+    templates: target.surface === "shell" ? templates : [],
     target,
     themes: target.surface === "shell" ? themesOf(plugins) : [],
   };
@@ -335,7 +335,7 @@ const withFieldIds = (ops: readonly LayoutOp[], target: Target, registry: Plugin
   });
 
 const opsChange = (
-  { contributions, parseOptions, set, sets, target, themes }: OpenTarget,
+  { contributions, parseOptions, template, templates, target, themes }: OpenTarget,
   layers: Layers,
   audience: Audience,
   ops: readonly LayoutOp[],
@@ -348,8 +348,8 @@ const opsChange = (
     layers: docs,
     ops,
     parseOptions,
-    set,
-    sets,
+    template,
+    templates,
     surface: target.surface,
     themes,
   });

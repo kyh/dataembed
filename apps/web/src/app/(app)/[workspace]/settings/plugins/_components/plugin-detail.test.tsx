@@ -28,7 +28,7 @@ const MINE: WorkspacePluginDetail = {
   name: "Pipeline",
   origin: "workspace",
   panels: [],
-  sets: [],
+  templates: [],
   themes: [],
   updatedAt: "2026-11-11T09:00:00.000Z",
   version: "mine",

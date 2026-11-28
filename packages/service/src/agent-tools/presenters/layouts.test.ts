@@ -78,8 +78,8 @@ const LAYOUT: Layout = {
     { occupant: null, sections: [], place: "record.tabs" },
   ],
   surface: "record",
-  set: null,
-  sets: [],
+  template: null,
+  templates: [],
   theme: null,
   themes: [],
 };

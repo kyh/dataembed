@@ -6,7 +6,7 @@ import { resolveLayout } from "@repo/contract/layout/resolve-layout";
 
 export const titleIn = (layout: Layout) => (id: string) =>
   layout.contributions.find((contribution) => contribution.id === id)?.title ??
-  layout.sets.find((set) => set.id === id)?.title ??
+  layout.templates.find((template) => template.id === id)?.title ??
   layout.themes.find((theme) => theme.id === id)?.title ??
   id;
 
@@ -30,8 +30,8 @@ export const previewLayout = (
     layers,
     ops,
     parseOptions,
-    set: layout.set,
-    sets: layout.sets,
+    template: layout.template,
+    templates: layout.templates,
     surface: layout.surface,
     themes: layout.themes,
   });
@@ -44,8 +44,8 @@ export const previewLayout = (
     contributions: layout.contributions,
     layers: { ...layers, me: applied.doc },
     parseOptions,
-    set: layout.set,
-    sets: layout.sets,
+    template: layout.template,
+    templates: layout.templates,
     surface: layout.surface,
     themes: layout.themes,
   });

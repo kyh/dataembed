@@ -74,7 +74,7 @@ describe("a workspace plugin's manifest", () => {
 
     assert.equal(issuesOf(manifestOf(many)).length, 1);
     assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL, FRAME_PANEL])), [
-      "panels.1.id: Ids are unique across panels, themes and sets: board is used twice",
+      "panels.1.id: Ids are unique across panels, themes and templates: board is used twice",
     ]);
     assert.notDeepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, place: "beside" }])), []);
   });
@@ -88,13 +88,13 @@ describe("a workspace plugin's manifest", () => {
 
     assert.deepEqual(issuesOf(manifestOf([], { themes: [theme] })), []);
     assert.deepEqual(issuesOf(manifestOf([])), [
-      "panels: A plugin adds at least one panel, theme or set",
+      "panels: A plugin adds at least one panel, theme or template",
     ]);
     assert.deepEqual(issuesOf(manifestOf([], { themes: [theme, theme] })), [
-      "themes.1.id: Ids are unique across panels, themes and sets: dusk is used twice",
+      "themes.1.id: Ids are unique across panels, themes and templates: dusk is used twice",
     ]);
     assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL], { themes: [{ ...theme, id: "board" }] })), [
-      "themes.0.id: Ids are unique across panels, themes and sets: board is used twice",
+      "themes.0.id: Ids are unique across panels, themes and templates: board is used twice",
     ]);
     assert.notDeepEqual(
       issuesOf(manifestOf([], { themes: [{ ...theme, theme: { radius: "big" } }] })),
@@ -102,8 +102,8 @@ describe("a workspace plugin's manifest", () => {
     );
   });
 
-  test("may hold a set: a frame, a theme, and the shell and home page as it lays them out", () => {
-    const set = {
+  test("may hold a template: a frame, a theme, and the shell and home page as it lays them out", () => {
+    const template = {
       frame: "tabs",
       id: "calm",
       layouts: { home: { items: { "ws-pipeline/board": { hidden: false } } } },
@@ -111,13 +111,19 @@ describe("a workspace plugin's manifest", () => {
       title: "Calm",
     };
 
-    assert.deepEqual(issuesOf(manifestOf([], { sets: [set] })), []);
-    assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL], { sets: [{ ...set, id: "board" }] })), [
-      "sets.0.id: Ids are unique across panels, themes and sets: board is used twice",
-    ]);
-    assert.notDeepEqual(issuesOf(manifestOf([], { sets: [{ ...set, frame: "floating" }] })), []);
+    assert.deepEqual(issuesOf(manifestOf([], { templates: [template] })), []);
+    assert.deepEqual(
+      issuesOf(manifestOf([FRAME_PANEL], { templates: [{ ...template, id: "board" }] })),
+      ["templates.0.id: Ids are unique across panels, themes and templates: board is used twice"],
+    );
     assert.notDeepEqual(
-      issuesOf(manifestOf([], { sets: [{ ...set, layouts: { record: { items: {} } } }] })),
+      issuesOf(manifestOf([], { templates: [{ ...template, frame: "floating" }] })),
+      [],
+    );
+    assert.notDeepEqual(
+      issuesOf(
+        manifestOf([], { templates: [{ ...template, layouts: { record: { items: {} } } }] }),
+      ),
       [],
     );
   });
@@ -198,7 +204,7 @@ describe("a workspace plugin's manifest", () => {
         { id: "deals", kind: "spec", place: "record.side", title: "Open deals" },
         { id: "board", kind: "frame", place: "home", title: "Board" },
       ],
-      sets: [],
+      templates: [],
       themes: [],
     });
     assert.deepEqual(
@@ -346,9 +352,9 @@ describe("a workspace plugin's copy", () => {
         id: "ws-calm",
         name: "Calm",
         panels: [],
-        sets: [
+        templates: [
           {
-            id: "set",
+            id: "template",
             layouts: { home: { items: { "ws-calm/today": { hidden: false } }, order: {} } },
             theme: "ws-calm/theme",
             title: "Calm",

@@ -299,16 +299,16 @@ and each answers what it changed, for undo.
   (`@repo/contract/plugin/places.ts`); plugins declare the panels. `resolveLayout`
   (`@repo/contract/layout`) places them, then applies both layers. `layouts.update` applies ops
   (hide, show, move, configure, reset) to Just-me; `layouts.saveForEveryone` is admin.
-- **Sets and themes.** Both are data a workspace plugin contributes. A theme
+- **Templates and themes.** Both are data a workspace plugin contributes. A theme
   (`@repo/contract/theme`) is only the look: colors per mode, fonts from a closed catalog, radius,
   the spacing unit and the UI text size, each over the base tokens in `@repo/ui/globals.css`. Every
   value parses to a closed type before `themeStyleOf` writes it into a stylesheet, so a theme can't
-  inject CSS. A set is a frame (`sidebar` or `tabs`), a theme and a layout doc for the shell and
-  for home: the worn set's docs are the Defaults layer those surfaces resolve under Everyone and
+  inject CSS. A template is a frame (`sidebar` or `tabs`), a theme and a layout doc for the shell and
+  for home: the worn template's docs are the Defaults layer those surfaces resolve under Everyone and
   Just-me, so picking one changes what everyone's and each person's changes apply over, not the
-  changes. The shell layout's `set` and `theme` paths pick them (`resolveSet`, `resolveTheme`); a
-  theme pick wears over the set's own. Fieldnote and YouSpot are built-in workspace plugins, JSON
-  in `packages/bundled-plugins/src/workspace-plugins`, held to the same manifest check, so a set
+  changes. The shell layout's `template` and `theme` paths pick them (`resolveTemplate`, `resolveTheme`); a
+  theme pick wears over the template's own. Fieldnote and YouSpot are built-in workspace plugins, JSON
+  in `packages/bundled-plugins/src/workspace-plugins`, held to the same manifest check, so a template
   a person builds has nothing they lack.
 - **In the app** a click saves to Just-me, best effort; a chip
   (`apps/web/src/components/layout/just-me-chip.tsx`) marks where the viewer differs from

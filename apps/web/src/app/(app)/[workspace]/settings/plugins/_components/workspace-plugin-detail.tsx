@@ -310,19 +310,19 @@ export const WorkspacePluginPage = ({
       <Diagnostics plugin={plugin} />
       <SettingsCard
         title="What it adds"
-        description="Sections on its pages, placed with Customize on each page, and sets and themes, picked in Appearance."
+        description="Sections on its pages, placed with Customize on each page, and templates and themes, picked in Appearance."
       >
         <ul className="flex flex-col divide-y">
           {plugin.panels.map((panel) => (
             <PanelRow key={panel.id} panel={panel} />
           ))}
-          {plugin.sets.map((set) => (
+          {plugin.templates.map((template) => (
             <ContributionRow
-              key={set.id}
+              key={template.id}
               icon="layers"
-              title={set.title}
-              badges={<Badge variant="secondary">Set</Badge>}
-              description={set.description}
+              title={template.title}
+              badges={<Badge variant="secondary">Template</Badge>}
+              description={template.description}
             />
           ))}
           {plugin.themes.map((theme) => (

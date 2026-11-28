@@ -3,7 +3,7 @@
 import type {
   Frame,
   LayoutOp,
-  ResolvedSet,
+  ResolvedTemplate,
   ResolvedTheme,
 } from "@repo/contract/layout/layout-schema";
 import type { ThemeSummary } from "@repo/contract/theme/theme-schema";
@@ -66,11 +66,11 @@ const SOURCE_LABELS = {
   default: "The workspace's default",
   everyone: "Picked for everyone",
   me: "Picked just for you",
-} as const satisfies Record<ResolvedSet["setBy"], string>;
+} as const satisfies Record<ResolvedTemplate["setBy"], string>;
 
 const THEME_SOURCE_LABELS = {
   ...SOURCE_LABELS,
-  default: "The set's own",
+  default: "The template's own",
 } as const satisfies Record<ResolvedTheme["setBy"], string>;
 
 const Choice = ({
@@ -138,7 +138,9 @@ const usePick = () => {
     );
   };
 
-  const chipFor = (picked: { id: string; setBy: ResolvedSet["setBy"]; title: string } | null) =>
+  const chipFor = (
+    picked: { id: string; setBy: ResolvedTemplate["setBy"]; title: string } | null,
+  ) =>
     picked?.setBy === "me" ? (
       <JustMeChip
         pending={pick.isPending || share.isPending}
@@ -169,36 +171,40 @@ export const AppearanceSettings = () => {
   const layout = useLayout(SHELL);
   const { chipFor, pending, write } = usePick();
   const themeOf = (id: string | null) => layout.themes.find((theme) => theme.id === id);
-  const frame = layout.set?.frame ?? "sidebar";
+  const frame = layout.template?.frame ?? "sidebar";
 
   return (
     <SettingsPage
       title="Appearance"
-      description="How the app is laid out and how it looks. Picking changes it for you; any plugin, your workspace's own too, can add sets and themes."
+      description="How the app is laid out and how it looks. Picking changes it for you; any plugin, your workspace's own too, can add templates and themes."
     >
       <SettingsCard
-        title="Set"
+        title="Template"
         description={
           <>
-            A set is a frame, a theme, and the sidebar and home page as it lays them out: the
-            defaults your workspace&apos;s changes and yours apply over. {chipFor(layout.set)}
+            A template is a frame, a theme, and the sidebar and home page as it lays them out: the
+            defaults your workspace&apos;s changes and yours apply over. {chipFor(layout.template)}
           </>
         }
       >
         <ul className={GRID}>
-          {layout.sets.map((set) => (
+          {layout.templates.map((template) => (
             <Choice
-              key={set.id}
-              title={set.title}
-              description={set.description}
+              key={template.id}
+              title={template.title}
+              description={template.description}
               disabled={pending}
-              note={layout.set === null ? null : SOURCE_LABELS[layout.set.setBy]}
-              worn={set.id === layout.set?.id}
+              note={layout.template === null ? null : SOURCE_LABELS[layout.template.setBy]}
+              worn={template.id === layout.template?.id}
               onPick={() => {
-                write({ id: set.id, op: "set" }, `Set changed to ${set.title}`);
+                write({ id: template.id, op: "template" }, `Template changed to ${template.title}`);
               }}
             >
-              <Preview frame={set.frame} id={set.id} theme={themeOf(set.theme) ?? EMPTY_THEME} />
+              <Preview
+                frame={template.frame}
+                id={template.id}
+                theme={themeOf(template.theme) ?? EMPTY_THEME}
+              />
             </Choice>
           ))}
         </ul>
@@ -207,8 +213,8 @@ export const AppearanceSettings = () => {
         title="Theme"
         description={
           <>
-            Colors, fonts and sizes. The set wears its own; pick another to wear it over the set.{" "}
-            {chipFor(layout.theme)}
+            Colors, fonts and sizes. The template wears its own; pick another to wear it over the
+            template. {chipFor(layout.theme)}
           </>
         }
       >

@@ -4,7 +4,7 @@ import { activityIdsSchema } from "../activity/activity-schema";
 import { iconNameSchema, storedIconSchema } from "../icon";
 import type { LayerEntries, Layers } from "../layer/layer-schema";
 import { liveMine } from "../layer/layers";
-import { setContributionSchema } from "../layout/layout-schema";
+import { templateContributionSchema } from "../layout/layout-schema";
 import { utf8Length } from "../text";
 import { themeContributionSchema } from "../theme/theme-schema";
 import type { JsonValue } from "../value/value-schema";
@@ -21,7 +21,7 @@ import { storedWhenSchema } from "./when";
 
 export const MAX_WORKSPACE_PLUGIN_PANELS = 10;
 const MAX_WORKSPACE_PLUGIN_THEMES = 5;
-const MAX_WORKSPACE_PLUGIN_SETS = 5;
+const MAX_WORKSPACE_PLUGIN_TEMPLATES = 5;
 const WORKSPACE_PLUGIN_MAX_BYTES = 512 * 1024;
 
 export const isWorkspacePluginId = (id: string | null) => id?.startsWith("ws-") === true;
@@ -58,25 +58,25 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       .max(MAX_WORKSPACE_PLUGIN_THEMES)
       .default([])
       .describe(
-        "Its themes: colors, fonts and sizes, each over the base theme. One applies once a set wears it or a layout's theme op picks it (surface shell)",
+        "Its themes: colors, fonts and sizes, each over the base theme. One applies once a template wears it or a layout's theme op picks it (surface shell)",
       ),
-    sets: z
-      .array(setContributionSchema)
-      .max(MAX_WORKSPACE_PLUGIN_SETS)
+    templates: z
+      .array(templateContributionSchema)
+      .max(MAX_WORKSPACE_PLUGIN_TEMPLATES)
       .default([])
       .describe(
-        "Its sets: a frame, a theme, and the shell and home page as it lays them out, with its own panels or any others. One applies once a layout's set op picks it (surface shell)",
+        "Its templates: a frame, a theme, and the shell and home page as it lays them out, with any panels. A layout's template op picks one (surface shell)",
       ),
   })
   .superRefine((manifest, context) => {
     if (
       manifest.panels.length === 0 &&
       manifest.themes.length === 0 &&
-      manifest.sets.length === 0
+      manifest.templates.length === 0
     ) {
       context.addIssue({
         code: "custom",
-        message: "A plugin adds at least one panel, theme or set",
+        message: "A plugin adds at least one panel, theme or template",
         path: ["panels"],
       });
     }
@@ -84,14 +84,14 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
     const ids = [
       ...manifest.panels.map(({ id }, index) => ({ id, index, kind: "panels" })),
       ...manifest.themes.map(({ id }, index) => ({ id, index, kind: "themes" })),
-      ...manifest.sets.map(({ id }, index) => ({ id, index, kind: "sets" })),
+      ...manifest.templates.map(({ id }, index) => ({ id, index, kind: "templates" })),
     ];
 
     for (const [at, { id, index, kind }] of ids.entries()) {
       if (ids.findIndex((entry) => entry.id === id) !== at) {
         context.addIssue({
           code: "custom",
-          message: `Ids are unique across panels, themes and sets: ${id} is used twice`,
+          message: `Ids are unique across panels, themes and templates: ${id} is used twice`,
           path: [kind, index, "id"],
         });
       }
@@ -140,7 +140,7 @@ const panelSummarySchema = z.object({
 
 const manifestSummarySchema = z.object({
   name: z.string(),
-  sets: z.array(z.object({ id: z.string(), title: z.string() })).default([]),
+  templates: z.array(z.object({ id: z.string(), title: z.string() })).default([]),
   themes: z.array(z.object({ id: z.string(), title: z.string() })).default([]),
   panels: z.array(
     z
@@ -222,7 +222,7 @@ export const workspacePluginSummarySchema = z.object({
   name: z.string(),
   origin: z.literal("workspace"),
   panels: z.array(panelSummarySchema),
-  sets: z.array(setContributionSchema),
+  templates: z.array(templateContributionSchema),
   themes: z.array(themeContributionSchema),
   updatedAt: z.string(),
   version: workspacePluginVersionSchema,
@@ -359,18 +359,18 @@ export const freeCopyIdOf = (pluginId: string, taken: ReadonlySet<string>) => {
 
 /**
  * What Duplicate creates: the plugin's manifest under another id and name, each reference its
- * sets and themes make to its own contributions moved to the copy's.
+ * templates and themes make to its own contributions moved to the copy's.
  */
 export const workspacePluginCopyOf = (
   plugin: Pick<
     WorkspacePluginDetail,
-    "description" | "icon" | "id" | "name" | "panels" | "sets" | "themes"
+    "description" | "icon" | "id" | "name" | "panels" | "templates" | "themes"
   >,
   copy: { id: string; name: string },
 ) => {
   const own = JSON.stringify({
     panels: plugin.panels,
-    sets: plugin.sets,
+    templates: plugin.templates,
     themes: plugin.themes,
   }).replaceAll(`"${plugin.id}/`, `"${copy.id}/`);
 

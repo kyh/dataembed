@@ -4,8 +4,8 @@ import { accessAt } from "@repo/contract";
 import { storedIconSchema } from "@repo/contract/icon";
 import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
 import { promote, withMine } from "@repo/contract/layer/layers";
-import type { SetContribution } from "@repo/contract/layout/layout-schema";
-import { setContributionSchema } from "@repo/contract/layout/layout-schema";
+import type { TemplateContribution } from "@repo/contract/layout/layout-schema";
+import { templateContributionSchema } from "@repo/contract/layout/layout-schema";
 import type {
   StoredPanel,
   WorkspacePluginDiagnostic,
@@ -49,7 +49,7 @@ interface StoredManifest {
   icon: WorkspacePluginSummary["icon"];
   name: string;
   panels: StoredPanel[];
-  sets: SetContribution[];
+  templates: TemplateContribution[];
   themes: ThemeContribution[];
 }
 
@@ -58,7 +58,7 @@ const storedIdentitySchema = z.object({
   icon: storedIconSchema,
   name: z.string(),
   panels: z.array(jsonValueSchema),
-  sets: z.array(jsonValueSchema).default([]),
+  templates: z.array(jsonValueSchema).default([]),
   themes: z.array(jsonValueSchema).default([]),
 });
 
@@ -86,12 +86,16 @@ const storedManifestOf = (pluginId: string, value: JsonValue) => {
     return null;
   }
 
-  const { panels, sets, themes } = identity.data;
+  const { panels, templates, themes } = identity.data;
 
   return {
     ...identity.data,
     panels: eachParsed(storedPanelSchema, panels, (index) => `${pluginId} panels[${index}]`),
-    sets: eachParsed(setContributionSchema, sets, (index) => `${pluginId} sets[${index}]`),
+    templates: eachParsed(
+      templateContributionSchema,
+      templates,
+      (index) => `${pluginId} templates[${index}]`,
+    ),
     themes: eachParsed(themeContributionSchema, themes, (index) => `${pluginId} themes[${index}]`),
   };
 };
@@ -241,7 +245,7 @@ const toWorkspacePluginSummary = ({ id, manifest, updatedAt, version }: Resolved
       ...declaration,
       body: body.kind === "spec" ? { kind: "spec" } : { calls: body.calls, kind: "frame" },
     })),
-    sets: manifest.sets,
+    templates: manifest.templates,
     themes: manifest.themes,
     updatedAt: updatedAt.toISOString(),
     version,

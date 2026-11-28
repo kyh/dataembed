@@ -1,23 +1,23 @@
 import type { LayerSource } from "../layer/layer-schema";
-import type { LayoutDiagnostic, ResolvedSet, ResolvedTheme } from "../layout/layout-schema";
+import type { LayoutDiagnostic, ResolvedTemplate, ResolvedTheme } from "../layout/layout-schema";
 import type { ResolveLayoutInput } from "../layout/resolve-layout";
-import { layersThrough } from "../layout/resolve-set";
+import { layersThrough } from "../layout/resolve-template";
 
-/** The theme a workspace wears when neither a layer nor its set picks one that is there. */
+/** The theme a workspace wears when neither a layer nor its template picks one that is there. */
 export const DEFAULT_THEME_ID = "ws-fieldnote/theme";
 
 /**
- * The nearer layer's pick wins, among the layers `through` reads, then the set's; a pick no theme
+ * The nearer layer's pick wins, among the layers `through` reads, then the template's; a pick no theme
  * answers to any longer falls through, reported.
  */
 export const resolveTheme = ({
   layers,
-  set,
+  template,
   surface,
   themes = [],
   through,
 }: Pick<ResolveLayoutInput, "layers" | "surface" | "themes" | "through"> & {
-  set: ResolvedSet | null;
+  template: ResolvedTemplate | null;
 }) => {
   const diagnostics: LayoutDiagnostic[] = [];
 
@@ -31,7 +31,7 @@ export const resolveTheme = ({
     ...layersThrough(through)
       .toReversed()
       .map((layer) => ({ id: layers[layer].theme, layer })),
-    { id: set?.theme ?? undefined, layer: "default" },
+    { id: template?.theme ?? undefined, layer: "default" },
   ];
 
   for (const { id, layer } of picks) {

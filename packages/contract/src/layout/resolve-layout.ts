@@ -10,10 +10,10 @@ import type {
   LayoutDiagnosticCode,
   LayoutDoc,
   LayoutItem,
-  ResolvedSet,
-  SetSummary,
+  ResolvedTemplate,
+  TemplateSummary,
 } from "./layout-schema";
-import { layersThrough, resolveSet } from "./resolve-set";
+import { layersThrough, resolveTemplate } from "./resolve-template";
 
 export type OptionsParser = (
   id: string,
@@ -24,9 +24,9 @@ export interface ResolveLayoutInput {
   contributions: readonly LayoutContributionSummary[];
   layers: Readonly<Record<Audience, LayoutDoc>>;
   parseOptions: OptionsParser;
-  /** The set the home page follows, as the shell resolves it; the shell resolves its own. */
-  set?: ResolvedSet | null;
-  sets?: readonly SetSummary[];
+  /** The template the home page follows, as the shell resolves it; the shell resolves its own. */
+  template?: ResolvedTemplate | null;
+  templates?: readonly TemplateSummary[];
   surface: LayoutSurface;
   themes?: readonly ThemeSummary[];
   through?: Audience;
@@ -56,14 +56,18 @@ export const SURFACE_NAMES: Record<LayoutSurface, string> = {
   shell: "the rail, the sidebars and the column beside the page",
 };
 
-const wornSet = (
-  input: Pick<ResolveLayoutInput, "layers" | "set" | "sets" | "surface" | "through">,
+const wornTemplate = (
+  input: Pick<ResolveLayoutInput, "layers" | "template" | "templates" | "surface" | "through">,
 ) => {
   if (input.surface === "shell") {
-    return resolveSet({ picks: input.layers, sets: input.sets, through: input.through });
+    return resolveTemplate({
+      picks: input.layers,
+      templates: input.templates,
+      through: input.through,
+    });
   }
 
-  return { diagnostics: [], set: input.surface === "home" ? (input.set ?? null) : null };
+  return { diagnostics: [], template: input.surface === "home" ? (input.template ?? null) : null };
 };
 
 const defaultOrderOf = (contribution: LayoutContributionSummary) =>
@@ -254,10 +258,10 @@ const arranger = (input: ResolveLayoutInput) => {
 
 export const arrangeSections = (input: ResolveLayoutInput) => {
   const { applyLayer, arrangement } = arranger(input);
-  const { set } = wornSet(input);
+  const { template } = wornTemplate(input);
 
-  if (set !== null && input.surface !== "record") {
-    applyLayer("default", set.layouts[input.surface]);
+  if (template !== null && input.surface !== "record") {
+    applyLayer("default", template.layouts[input.surface]);
   }
 
   for (const layer of layersThrough(input.through)) {
@@ -293,8 +297,8 @@ const toResolvedSection = (placement: Readonly<Placement>) => ({
 export const resolveLayout = (input: ResolveLayoutInput) => {
   const arrangement = arrangeSections(input);
   const placeIds = placesOf(input.surface);
-  const worn = wornSet(input);
-  const theme = resolveTheme({ ...input, set: worn.set });
+  const worn = wornTemplate(input);
+  const theme = resolveTheme({ ...input, template: worn.template });
   const shell = input.surface === "shell";
 
   return {
@@ -303,8 +307,8 @@ export const resolveLayout = (input: ResolveLayoutInput) => {
       ...(shell ? worn.diagnostics : []),
       ...theme.diagnostics,
     ],
-    set: worn.set,
-    sets: shell ? [...(input.sets ?? [])] : [],
+    template: worn.template,
+    templates: shell ? [...(input.templates ?? [])] : [],
     theme: theme.theme,
     themes: shell ? [...(input.themes ?? [])] : [],
     offered: placeIds.flatMap((place) =>

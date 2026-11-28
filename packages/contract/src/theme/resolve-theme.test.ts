@@ -34,7 +34,7 @@ const input = (overrides: Partial<ResolveLayoutInput> = {}) =>
   }) satisfies ResolveLayoutInput;
 
 const theme = (overrides: Partial<ResolveLayoutInput> = {}) =>
-  resolveTheme({ ...input(overrides), set: null });
+  resolveTheme({ ...input(overrides), template: null });
 
 const apply = (ops: Parameters<typeof applyLayoutOps>[0]["ops"]) =>
   applyLayoutOps({ ...input(), audience: "me", ops });

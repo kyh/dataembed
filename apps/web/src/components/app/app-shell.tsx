@@ -37,10 +37,11 @@ const TABS_CONTENT = "flex min-w-0 flex-1 flex-col overflow-hidden bg-background
 const useFrame = () => {
   const workspace = useWorkspaceSlug();
 
-  const set = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }))
-    .data?.layout.set;
+  const template = useQuery(
+    orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }),
+  ).data?.layout.template;
 
-  return set?.frame ?? "sidebar";
+  return template?.frame ?? "sidebar";
 };
 
 export const AppShellSkeleton = () => (
