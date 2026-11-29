@@ -17,12 +17,12 @@ const SelectCheckbox = ({ checked, className, rowNumber, ...props }: SelectCheck
   const id = React.useId();
 
   return (
-    <div className="group relative -my-1.5 -ms-3 -me-2 h-[calc(100%+0.75rem)] py-1.5 ps-3 pe-2">
+    <div className="group relative -my-2 -ms-3 -me-2 h-[calc(100%+1rem)] py-2 ps-3 pe-2">
       {rowNumber === undefined ? null : (
         <div
           aria-hidden="true"
           className={cn(
-            "pointer-events-none absolute inset-s-3 top-1.5 flex size-4 translate-y-[3.5px] items-center justify-center text-xs text-muted-foreground tabular-nums group-hover:opacity-0 group-has-focus-visible:opacity-0",
+            "pointer-events-none absolute inset-s-3 top-2 flex size-4 translate-y-[2px] items-center justify-center text-xs text-muted-foreground tabular-nums group-hover:opacity-0 group-has-focus-visible:opacity-0",
             checked === true && "opacity-0",
           )}
         >
@@ -36,7 +36,7 @@ const SelectCheckbox = ({ checked, className, rowNumber, ...props }: SelectCheck
         tabIndex={-1}
         checked={checked}
         className={cn(
-          "relative translate-y-[3.5px] transition-none hover:border-primary/40",
+          "relative translate-y-[2px] transition-none hover:border-primary/40",
           rowNumber !== undefined &&
             "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-checked:opacity-100",
           className,

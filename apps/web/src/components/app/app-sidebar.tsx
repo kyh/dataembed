@@ -161,7 +161,7 @@ const SidebarSearch = () => {
     <button
       type="button"
       onClick={openCommandMenu}
-      className="group flex h-7 w-full items-center gap-2 rounded-md px-2 text-[13px] font-medium text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0"
+      className="group flex h-7.5 w-full items-center gap-2 rounded-lg px-2 text-[13px] font-medium text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0"
     >
       <SearchIcon strokeWidth={1.5} />
       <span className="flex-1 text-left">Search</span>
@@ -179,7 +179,7 @@ const OpenSidebar = ({ section }: { section: ResolvedSection | null }) => (
     </div>
     {section ? (
       <>
-        <h2 className="flex h-7 shrink-0 items-center px-4 text-xs font-medium text-muted-foreground">
+        <h2 className="mt-1 flex h-7 shrink-0 items-center px-4 text-[13px] font-medium text-muted-foreground">
           {section.title}
         </h2>
         <nav
@@ -256,9 +256,9 @@ const ShellNavigationBody = ({ user, variant }: ShellNavigationProps) => {
   );
 };
 
-/** The sidebar's column beside the rail: joined to the page's card, as Paradev's shell has it. */
+/** The sidebar's column beside the rail: on the frame, left of the page's card. */
 export const SIDEBAR_COLUMN =
-  "hidden w-60 shrink-0 flex-col overflow-hidden rounded-l-[10px] border-y border-l border-sidebar-border bg-sidebar text-sidebar-foreground md:mb-1.5 md:flex";
+  "hidden w-60 shrink-0 flex-col overflow-hidden text-sidebar-foreground md:mb-2 md:flex";
 
 const ShellNavigationLayout = (props: ShellNavigationProps) => {
   const editor = useLayoutEditor(SHELL, parseOptions);

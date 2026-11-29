@@ -21,7 +21,7 @@ import { TitleBar } from "./title-bar";
 const FRAME = "flex h-dvh flex-col overflow-hidden bg-background md:bg-shell-frame";
 
 const CONTENT =
-  "flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:mr-1.5 md:mb-1.5 md:rounded-[10px] md:border md:[[data-sidebar]+&]:rounded-l-none";
+  "flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:mr-2 md:mb-2 md:rounded-xl md:border md:shadow-xs";
 
 export const AppShellSkeleton = () => (
   <div className={FRAME}>
@@ -55,8 +55,8 @@ interface AppShellProps {
 
 /**
  * The window, after Superego's and in Paradev's frame: a title bar across the top with the open
- * pages' tabs, then the rail, the open sidebar joined to the page's card, and what's beside the
- * page as a card of its own. Below `md` the frame goes: a top bar, and the rail and sidebar in a
+ * pages' tabs, then the rail and the open sidebar on the frame, the page's card, and what's beside
+ * the page as a card of its own. Below `md` the frame goes: a top bar, and the rail and sidebar in a
  * sheet.
  */
 export const AppShell = ({ beside, children, user }: AppShellProps) => {

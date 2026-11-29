@@ -243,7 +243,7 @@ export const DataGridColumnHeader = <TData extends RowData>({
         <DropdownMenuTrigger
           tabIndex={-1}
           className={cn(
-            "flex size-full items-center justify-between gap-2 p-2 text-sm outline-none hover:bg-accent/40 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:bg-accent/40 [&_svg]:size-4",
+            "flex size-full h-9 items-center justify-between gap-2 px-3 text-[13px] font-medium text-muted-foreground outline-none hover:bg-accent/40 hover:text-foreground data-popup-open:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:bg-accent/40 [&_svg]:size-4",
             isAnyColumnResizing && "pointer-events-none",
             className,
           )}

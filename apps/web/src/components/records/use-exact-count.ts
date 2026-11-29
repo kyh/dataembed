@@ -59,6 +59,5 @@ export const useExactCount = (query: ObjectViewQuery, status: GridRowsStatus) =>
       },
     },
     status: counts ? { ...status, total } : status,
-    total,
   };
 };

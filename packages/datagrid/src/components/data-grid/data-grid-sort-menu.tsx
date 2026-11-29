@@ -2,13 +2,13 @@
 
 import type { SortDirection, SortItem } from "@repo/contract/filter/filter-schema";
 import { MAX_SORTS } from "@repo/contract/filter/filter-schema";
-import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
+import { ButtonGroup, ButtonGroupText } from "@repo/ui/components/button-group";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Sortable, SortableContent, SortableOverlay } from "@repo/ui/components/sortable";
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { ArrowDownUpIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowDownUpIcon, ArrowUpIcon } from "lucide-react";
 import * as React from "react";
 
 import type { SvgIcon } from "../../lib/data-grid-types";
@@ -122,7 +122,11 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
     }
   };
 
-  const hasSorts = value.length > 0;
+  const [first] = value;
+  const firstLabel = fields.find((field) => field.id === first?.field)?.label ?? "Unknown field";
+  const DirectionIcon = first?.direction === "desc" ? ArrowDownIcon : ArrowUpIcon;
+  const moreLabel = value.length > 1 ? ` +${value.length - 1}` : "";
+  const hasSorts = first !== undefined;
 
   return (
     <Sortable
@@ -133,15 +137,28 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
       }}
     >
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger render={<Button variant="outline" onKeyDown={onTriggerKeyDown} />}>
-          <ArrowDownUpIcon className="text-muted-foreground" />
-          Sort
-          {hasSorts && (
-            <Badge variant="secondary" className="h-4.5 px-1.5 font-mono text-[10px]">
-              {value.length}
-            </Badge>
-          )}
-        </PopoverTrigger>
+        {hasSorts ? (
+          <ButtonGroup>
+            <ButtonGroupText>Sort by</ButtonGroupText>
+            <PopoverTrigger
+              render={<Button variant="outline" size="sm" onKeyDown={onTriggerKeyDown} />}
+              aria-label={`Sort by ${firstLabel} ${first?.direction === "desc" ? "descending" : "ascending"}${moreLabel}`}
+            >
+              {firstLabel}
+              <DirectionIcon className="text-muted-foreground" />
+              {moreLabel === "" ? null : (
+                <span className="text-muted-foreground tabular-nums">{moreLabel.trim()}</span>
+              )}
+            </PopoverTrigger>
+          </ButtonGroup>
+        ) : (
+          <PopoverTrigger
+            render={<Button variant="outline" size="sm" onKeyDown={onTriggerKeyDown} />}
+          >
+            <ArrowDownUpIcon className="text-muted-foreground" />
+            Sort
+          </PopoverTrigger>
+        )}
         <PopoverContent
           align="start"
           aria-labelledby={`${menuId}-title`}
