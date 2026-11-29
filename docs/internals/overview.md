@@ -355,7 +355,9 @@ person changes one by copying its manifest under an id of their own (**Duplicate
   of nodes from a closed catalog, drawn with the app's components. No code: named bindings read
   procedures and buttons call them, through the viewer's client (`procedureUtilsAt`), only those a
   frame may call. The catalog only grows (stored specs carry no version); a node this build can't
-  draw is salvaged in place.
+  draw is salvaged in place. A node joins it with its example (`UI_SPEC_EXAMPLES`, keyed by node
+  type so a missing one doesn't compile): agents get every example with `plugins.manifestSchema`,
+  and Settings → Plugins → Components draws each live, the same spec agents start from.
 - **Frame** (`@repo/contract/plugin/frame-bridge.ts`, `apps/web/src/plugin-host/frame`): author HTML
   in an iframe sandboxed to `allow-scripts` (an opaque origin: no cookies, no storage) under a CSP
   that refuses fetches, reaching the app only through a `MessagePort` its document makes and posts

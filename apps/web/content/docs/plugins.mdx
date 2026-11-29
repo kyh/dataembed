@@ -1,7 +1,7 @@
 ---
 title: Plugins
 description: The plugins Dataembed ships, and building your own by asking — panels as a UI spec or a sandboxed frame.
-modified: 2026-11-27
+modified: 2026-11-29
 ---
 
 The [field types](./objects-and-fields.mdx#field-types) are built in; every other feature ships as a plugin: view types, the sections of each page, actions, agent instructions, data source types. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
@@ -61,12 +61,14 @@ A panel's body is a **spec** (prefer it) or a **frame**. A spec is JSON: `data` 
 
 <UiSpecCatalog />
 
-- **Bindings** (`data`, up to 20): a read the agent tools offer, by its procedure (`records.list`, `records.aggregate`, `objects.get`) and its input without `workspace`. A node shows one with `"data": "<key>"`, or a value of it with `{ "$data": "<key>", "path": "total.count" }`.
+**Settings → Plugins → Components** draws every node live from the example agents are given, over your workspace's records (the examples use the sample's companies, people and deals), with its spec beside it.
+
+- **Bindings** (`data`, up to 20): a read the agent tools offer, by its procedure (`records.list`, `records.get`, `records.aggregate`, `objects.get`) and its input without `workspace`. A node shows one with `"data": "<key>"`, or a value of it with `{ "$data": "<key>", "path": "total.count" }`.
 - **On a record page**, `{ "$context": "recordId" }` and `{ "$context": "object" }` stand for the record shown and its object's slug, anywhere in an input.
 - **Buttons** make one write that can be undone (`records.update`, `views.update`); one that may overwrite data asks the viewer first. Nothing irreversible, nothing admin, nothing that reaches outside the workspace.
 - **Links** go to a record, an object, or an `https` page in a new tab.
 - **Ask** opens a new copilot thread beside the page with the viewer's question, or a prompt they picked, in its box. Nothing is sent until they send it.
-- **Limits:** 64 KB, 200 nodes, 8 levels deep, 50 children per node, 12 columns per table. The whole manifest: 512 KB.
+- **Limits:** 64 KB, 200 nodes, 8 levels deep, 50 children per node, 8 tabs, 12 columns per table, 30 fields per record. The whole manifest: 512 KB.
 
 Everything runs as the viewer: a panel never shows what its viewer can't read.
 

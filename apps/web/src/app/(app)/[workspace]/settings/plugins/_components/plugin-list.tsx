@@ -3,7 +3,7 @@
 import type { BundledPluginSummary, PluginSummary } from "@repo/contract/plugin/plugin-schema";
 import { isBundled } from "@repo/contract/plugin/plugin-schema";
 import type { WorkspacePluginSummary } from "@repo/contract/plugin/workspace-plugin-schema";
-import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
+import { pluginComponentsHref, pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
@@ -175,7 +175,15 @@ export const PluginList = () => {
       </ul>
       <SettingsGroup
         title="Made in this workspace"
-        description="Sections the copilot or an agent built for this workspace. Each is its maker's own until an admin saves it for everyone."
+        description={
+          <>
+            Sections the copilot or an agent built for this workspace, from the app&apos;s{" "}
+            <Link href={pluginComponentsHref(workspace)} className="underline underline-offset-4">
+              components
+            </Link>
+            . Each is its maker&apos;s own until an admin saves it for everyone.
+          </>
+        }
       >
         {made.length === 0 ? (
           <p className="text-sm text-muted-foreground">

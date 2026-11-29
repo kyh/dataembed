@@ -61,6 +61,11 @@ const OPEN_DEALS: RecordPage = {
   total: { count: 3, kind: "exact" },
 };
 
+const THIS_DEAL = {
+  record: { id: "7", values: { "field-amount": 9000, "field-name": "Initech expansion" } },
+  referenceLabels: {},
+};
+
 const AGGREGATES = {
   allDealsValue: {
     groups: [{ keys: [], values: [15_000] }],
@@ -117,6 +122,17 @@ const clientWith = ({ aggregates = false, deals }: Answers) => {
     );
   }
 
+  const thisDeal = resolveInput(FIXTURE.data?.thisDeal?.input ?? {}, COMPANY);
+
+  if (thisDeal) {
+    client.setQueryData(
+      procedureUtilsAt(["records", "get"]).queryKey({
+        input: { ...thisDeal, workspace: WORKSPACE },
+      }),
+      jsonValueSchema.parse(THIS_DEAL),
+    );
+  }
+
   client.setQueryData(
     orpc.objects.get.queryKey({ input: { object: "deals", workspace: WORKSPACE } }),
     DEALS,
@@ -170,6 +186,8 @@ describe("a spec panel", () => {
       ask: ['placeholder="Ask about this company"', ">What&#x27;s stalling?</button>"],
       badge: ">42</span>",
       button: ">Mark as key account</button>",
+      callout: ['role="note"', '<p class="font-medium">Heads up</p>', ">Renewal is due.</p>"],
+      card: ['<h3 class="text-sm font-medium">Account</h3>', ">3</p>"],
       chart: '<figure aria-label="Count by stage"',
       grid: "sm:grid-cols-3",
       heading: '<h2 class="font-heading text-base font-semibold">Pipeline</h2>',
@@ -182,8 +200,16 @@ describe("a spec panel", () => {
         '<li><a href="/workspace/objects/deals/42">Acme renewal</a></li>',
         '<li><a href="/workspace/objects/deals/43">Globex pilot</a></li>',
       ],
+      progress: [
+        ">Open deals toward 10</",
+        `>${formatNumberCellValue(0.3, { style: "percent" })}</span>`,
+      ],
+      recordFields: ['truncate text-muted-foreground">Amount</dt>', ">9000</dd>"],
       recordTable: ['font-medium">Deal</th>', 'font-medium">Amount</th>', ">12000</td>"],
+      separator: 'data-slot="separator"',
       stack: "flex-row flex-wrap items-center gap-2",
+      tabs: [">Progress</button>", ">Notes</button>"],
+      tag: ['data-slot="select-option-badge"', ">Customer</span>"],
       stat: [
         ">Open deals</span>",
         'tabular-nums">3</span>',
@@ -212,8 +238,8 @@ describe("a spec panel", () => {
     const html = render(FIXTURE, null, { deals: OPEN_DEALS });
     assert.equal(
       countOf(html, "It shows on a record&#x27;s page"),
-      5,
-      "the stat, badge, list, table and chart",
+      8,
+      "the stat, badge, list, table, chart, card, record fields and progress",
     );
     assert.ok(html.includes('title="It works on a record&#x27;s page"'));
     assert.ok(!html.includes(`>${NO_VALUE}<`));
@@ -297,7 +323,7 @@ describe("a spec panel", () => {
       );
 
     await settledUntil(() => retries().length > 0);
-    assert.equal(retries().length, 4, "the stat, badge, list and table");
+    assert.equal(retries().length, 6, "the stat, badge, list, table, card and progress");
     assert.ok(page.container.textContent?.includes(failureOf(SERVER_FAULT).message));
 
     await settled(() => retries()[0]?.click());

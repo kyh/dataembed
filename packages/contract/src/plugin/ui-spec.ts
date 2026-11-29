@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { Access } from "../access";
 import { fieldRefSchema } from "../field/field-ref";
-import { currencyCodeSchema } from "../field/field-schema";
+import { currencyCodeSchema, selectOptionColorSchema } from "../field/field-schema";
 import { slugSchema } from "../object/object-schema";
 import { procedureNameSchema, procedurePathOf } from "../procedure-path";
 import { MAX_AGGREGATE_MEASURES } from "../record/aggregate-schema";
@@ -25,7 +25,11 @@ export const UI_SPEC_LIMITS = {
   columns: 12,
   /** Of nested nodes, the root's 1. */
   depth: 8,
+  /** Of one record's fields. */
+  fields: 30,
   nodes: 200,
+  /** Of one tabs node. */
+  tabs: 8,
 } as const;
 
 const SPEC_CONTEXT_KEYS = ["object", "recordId"] as const;
@@ -212,6 +216,55 @@ const askNodeSchema = z
     "A box that asks the copilot: what the viewer types, or a prompt they pick, opens a new thread beside the page with it in its box, for them to send",
   );
 
+const separatorNodeSchema = z
+  .strictObject({ type: z.literal("separator") })
+  .describe("A line between the parts of a panel");
+
+const tagNodeSchema = z
+  .strictObject({
+    color: selectOptionColorSchema.optional().describe("Its dot's color; default gray"),
+    text: textSchema,
+    type: z.literal("tag"),
+  })
+  .describe("A label as a select field's option shows it: a chip with a colored dot");
+
+const recordFieldsNodeSchema = z
+  .strictObject({
+    data: bindingKeySchema.describe("A records.get binding"),
+    fields: z
+      .array(fieldRefSchema)
+      .min(1)
+      .max(UI_SPEC_LIMITS.fields)
+      .optional()
+      .describe("The fields to show, by slug, in order; default every field"),
+    type: z.literal("recordFields"),
+  })
+  .describe("One record's fields as labels and values, each drawn as its field type shows it");
+
+const progressNodeSchema = z
+  .strictObject({
+    label: z.string().trim().min(1).max(60),
+    max: z
+      .union([z.number().positive(), dataRefSchema])
+      .optional()
+      .describe("What full is; default 100"),
+    type: z.literal("progress"),
+    value: z.union([z.number(), dataRefSchema]),
+  })
+  .describe("How far a number is toward its max, as a bar with its label and percent");
+
+const calloutNodeSchema = z
+  .strictObject({
+    text: textSchema,
+    title: z.string().trim().min(1).max(100).optional(),
+    tone: z
+      .enum(["default", "warning", "destructive"])
+      .optional()
+      .describe("Default default; warning for a caution, destructive for a problem"),
+    type: z.literal("callout"),
+  })
+  .describe("A note set apart from the rest: a tip, a caution or a problem");
+
 /** Additive only: stored specs carry no version and must keep parsing. */
 export const uiNodeSchema = z.discriminatedUnion("type", [
   z
@@ -233,6 +286,34 @@ export const uiNodeSchema = z.discriminatedUnion("type", [
       type: z.literal("grid"),
     })
     .describe("Its children in equal columns"),
+  z
+    .strictObject({
+      get children() {
+        return z.array(uiNodeSchema).min(1).max(UI_SPEC_LIMITS.children);
+      },
+      description: textSchema.optional(),
+      title: textSchema.optional(),
+      type: z.literal("card"),
+    })
+    .describe("Its children, in a column, on a panel of their own under an optional title"),
+  z
+    .strictObject({
+      get tabs() {
+        return z
+          .array(
+            z.strictObject({
+              get content() {
+                return uiNodeSchema;
+              },
+              label: z.string().trim().min(1).max(40),
+            }),
+          )
+          .min(2)
+          .max(UI_SPEC_LIMITS.tabs);
+      },
+      type: z.literal("tabs"),
+    })
+    .describe("Tabs, each a label and one node (a stack for several), the first shown at first"),
   headingNodeSchema,
   textNodeSchema,
   badgeNodeSchema,
@@ -244,6 +325,11 @@ export const uiNodeSchema = z.discriminatedUnion("type", [
   chartNodeSchema,
   aggregateStatNodeSchema,
   askNodeSchema,
+  separatorNodeSchema,
+  tagNodeSchema,
+  recordFieldsNodeSchema,
+  progressNodeSchema,
+  calloutNodeSchema,
 ]);
 
 export type UiNode = z.infer<typeof uiNodeSchema>;
@@ -258,16 +344,33 @@ interface PlacedNode {
   path: string;
 }
 
+/** A node's own nodes, each with where it sits under it. */
+export const childNodesOf = (node: UiNode) => {
+  switch (node.type) {
+    case "stack":
+    case "grid":
+    case "card": {
+      return node.children.map((child, index) => ({ at: `.children[${index}]`, node: child }));
+    }
+
+    case "tabs": {
+      return node.tabs.map((tab, index) => ({ at: `.tabs[${index}].content`, node: tab.content }));
+    }
+
+    default: {
+      return [] satisfies { at: string; node: UiNode }[];
+    }
+  }
+};
+
 const placedNodes = (root: UiNode) => {
   const placed: PlacedNode[] = [];
 
   const visit = (node: UiNode, path: string, depth: number) => {
     placed.push({ depth, node, path });
 
-    if (node.type === "stack" || node.type === "grid") {
-      for (const [index, child] of node.children.entries()) {
-        visit(child, `${path}.children[${index}]`, depth + 1);
-      }
+    for (const child of childNodesOf(node)) {
+      visit(child.node, `${path}${child.at}`, depth + 1);
     }
   };
 
@@ -440,23 +543,45 @@ const inputDiagnostics = (input: JsonObject | undefined, path: string, recordPan
 
 const isDataRef = (value: string | number | DataRef): value is DataRef => typeof value === "object";
 
-const dataRefsAt = (value: string | number | DataRef, at: string) =>
-  isDataRef(value) ? [{ path: at, ref: value }] : [];
+const dataRefsAt = (value: string | number | DataRef | undefined, at: string) =>
+  value !== undefined && isDataRef(value) ? [{ path: at, ref: value }] : [];
 
-const dataRefsOf = (node: UiNode, path: string) => {
+const valueRefsOf = (node: UiNode, path: string) => {
   switch (node.type) {
     case "heading":
     case "text":
-    case "badge": {
+    case "badge":
+    case "tag":
+    case "callout": {
       return dataRefsAt(node.text, `${path}.text`);
+    }
+
+    case "card": {
+      return [
+        ...dataRefsAt(node.title, `${path}.title`),
+        ...dataRefsAt(node.description, `${path}.description`),
+      ];
     }
 
     case "stat": {
       return dataRefsAt(node.value, `${path}.value`);
     }
 
+    case "progress": {
+      return [...dataRefsAt(node.value, `${path}.value`), ...dataRefsAt(node.max, `${path}.max`)];
+    }
+
+    default: {
+      return [] satisfies { path: string; ref: DataRef }[];
+    }
+  }
+};
+
+const boundRefsOf = (node: UiNode, path: string) => {
+  switch (node.type) {
     case "recordList":
     case "recordTable":
+    case "recordFields":
     case "chart":
     case "aggregateStat": {
       return [{ path: `${path}.data`, ref: { $data: node.data } }] satisfies {
@@ -465,20 +590,16 @@ const dataRefsOf = (node: UiNode, path: string) => {
       }[];
     }
 
-    case "stack":
-    case "grid":
-    case "link":
-    case "button":
-    case "ask": {
-      return [] satisfies { path: string; ref: DataRef }[];
-    }
-
     default: {
-      const exhaustive: never = node;
-      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
+      return [] satisfies { path: string; ref: DataRef }[];
     }
   }
 };
+
+const dataRefsOf = (node: UiNode, path: string) => [
+  ...valueRefsOf(node, path),
+  ...boundRefsOf(node, path),
+];
 
 const namesObject = (binding: DataBinding) => {
   const object = binding.input?.object;
@@ -486,16 +607,22 @@ const namesObject = (binding: DataBinding) => {
   return object !== undefined && (isText(object) || contextRefOf(object) === "object");
 };
 
+type LaidOutRead = "records.aggregate" | "records.get" | "records.list" | null;
+
 const readLaidOutBy = (node: UiNode) => {
   switch (node.type) {
     case "recordList":
     case "recordTable": {
-      return "records.list" satisfies "records.aggregate" | "records.list" | null;
+      return "records.list" satisfies LaidOutRead;
+    }
+
+    case "recordFields": {
+      return "records.get" satisfies LaidOutRead;
     }
 
     case "chart":
     case "aggregateStat": {
-      return "records.aggregate" satisfies "records.aggregate" | "records.list" | null;
+      return "records.aggregate" satisfies LaidOutRead;
     }
 
     default: {

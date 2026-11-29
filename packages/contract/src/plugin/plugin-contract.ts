@@ -12,6 +12,7 @@ import {
   setPluginEnabledInput,
   updatePluginSettingsInput,
 } from "./plugin-schema";
+import { uiSpecExampleSchema } from "./ui-spec-examples";
 import {
   workspacePluginManifestInput,
   workspacePluginRefInput,
@@ -88,12 +89,12 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "The JSON Schema of a workspace plugin's manifest, which plugins_create and plugins_update take: its identity, panels and their places, and bodies, a spec's catalog of nodes with their props, bindings and actions included.",
+          "The JSON Schema of the manifest plugins_create and plugins_update take (identity, panels, places, bodies, the spec catalog's nodes, bindings and actions), and a working example spec per node",
         summary: "Get the plugin manifest schema",
       }),
       access(AGENT_READ),
     )
-    .output(z.object({ schema: jsonObjectSchema })),
+    .output(z.object({ examples: z.array(uiSpecExampleSchema), schema: jsonObjectSchema })),
 
   reset: workspaceBase
     .meta(

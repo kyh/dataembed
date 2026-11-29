@@ -1,3 +1,4 @@
+import { uiSpecExamplesOf } from "@repo/contract/plugin/ui-spec-examples";
 import { isWorkspacePluginId } from "@repo/contract/plugin/workspace-plugin-schema";
 
 import { os, requireWorkspace } from "../orpc";
@@ -36,6 +37,7 @@ export const pluginRouter = {
     return { plugins: [...bundled, ...workspace] };
   }),
   manifestSchema: plugins.manifestSchema.handler(() => ({
+    examples: uiSpecExamplesOf(),
     schema: WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA,
   })),
   reset: plugins.reset.handler(

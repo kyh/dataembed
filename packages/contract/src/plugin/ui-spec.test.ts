@@ -8,6 +8,7 @@ import type { JsonObject } from "../value/value-schema";
 import type { FrameCallAccess } from "./frame-bridge";
 import type { UiNode, UiNodeType } from "./ui-spec";
 import {
+  childNodesOf,
   resolveInput,
   UI_SPEC_LIMITS,
   uiNodeSchema,
@@ -20,6 +21,7 @@ import { UI_SPEC_FIXTURE } from "./ui-spec.fixture";
 const ACCESS = new Map<string, FrameCallAccess>([
   ["records.list", { callers: "agents", kind: "read" }],
   ["records.aggregate", { callers: "agents", kind: "read" }],
+  ["records.get", { callers: "agents", kind: "read" }],
   ["objects.get", { callers: "agents", kind: "read" }],
   ["apiKeys.list", { callers: "people", kind: "read" }],
   ["records.update", { callers: "agents", kind: "write" }],
@@ -46,6 +48,8 @@ const openDeals = { input: { object: "deals" }, procedure: "records.list" };
 const listOf = (data: string) => ({ data, type: "recordList" }) satisfies JsonObject;
 const chartOf = (data: string) => ({ data, type: "chart" }) satisfies JsonObject;
 
+const fieldsOf = (data: string) => ({ data, type: "recordFields" }) satisfies JsonObject;
+
 const statOf = (data: string) =>
   ({ data, label: "Deals", type: "aggregateStat" }) satisfies JsonObject;
 
@@ -68,7 +72,7 @@ const fixture = uiSpecSchema.parse(UI_SPEC_FIXTURE);
 
 const typesIn: (node: UiNode) => UiNodeType[] = (node: UiNode) => [
   node.type,
-  ...(node.type === "stack" || node.type === "grid" ? node.children.flatMap(typesIn) : []),
+  ...childNodesOf(node).flatMap((child) => typesIn(child.node)),
 ];
 
 describe("the fixture", () => {
@@ -87,6 +91,7 @@ describe("the fixture", () => {
       [
         "data.dealsByStage.input.filter.conditions[0].value",
         "data.openDeals.input.filter.conditions[0].value",
+        "data.thisDeal.input.recordId",
         "root.children[6].children[3].action.input.object",
         "root.children[6].children[3].action.input.records[0].recordId",
       ],
@@ -257,6 +262,55 @@ describe("validateUiSpec", () => {
         path: "data.nameless.input.object",
       },
     ]);
+  });
+
+  test("record fields show a records.get binding that names its object", () => {
+    assert.deepEqual(diagnosticsOf(specOf([fieldsOf("openDeals")], { openDeals })), [
+      { message: "openDeals must be a records.get binding", path: "root.children[0].data" },
+    ]);
+
+    const deal = {
+      input: { object: { $context: "object" }, recordId: { $context: "recordId" } },
+      procedure: "records.get",
+    };
+
+    assert.deepEqual(diagnosticsOf(specOf([fieldsOf("deal")], { deal })), []);
+  });
+
+  test("a tab's node is checked where it sits, under the tab", () => {
+    const tabs = {
+      tabs: [
+        { content: { text: { $data: "missing" }, type: "text" }, label: "One" },
+        { content: listOf("openDeals"), label: "Two" },
+      ],
+      type: "tabs",
+    } satisfies JsonObject;
+
+    assert.deepEqual(diagnosticsOf(specOf([tabs], { openDeals })), [
+      { message: "No binding missing in data", path: "root.children[0].tabs[0].content.text" },
+    ]);
+
+    assert.notDeepEqual(
+      issuesOf(specOf([{ tabs: [{ content: listOf("openDeals"), label: "Only" }], type: "tabs" }])),
+      [],
+    );
+  });
+
+  test("a card's title and a progress bar's value and max take $data refs", () => {
+    const card = {
+      children: [{ max: { $data: "b" }, label: "Done", type: "progress", value: { $data: "a" } }],
+      title: { $data: "c" },
+      type: "card",
+    } satisfies JsonObject;
+
+    assert.deepEqual(
+      diagnosticsOf(specOf([card])).map(({ path }) => path),
+      [
+        "root.children[0].title",
+        "root.children[0].children[0].value",
+        "root.children[0].children[0].max",
+      ],
+    );
   });
 
   test("an input never names the workspace, and uses $ only for a context ref", () => {
