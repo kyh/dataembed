@@ -9,9 +9,7 @@
 @source "../**/*.{ts,tsx}";
 
 @theme inline {
-  /* `--font-sans` and `--font-mono` are Tailwind's own; the app's root layout overrides both on
-     <html> with next/font variables of the same names, which carry the size-matched fallbacks. */
-  --font-heading: var(--font-sans);
+  --font-heading: var(--heading-font);
 
   --color-shell-frame: var(--shell-frame);
   --color-fill-hover: var(--fill-hover);
@@ -89,7 +87,8 @@
 }
 
 :root,
-.light {
+.light,
+[data-theme-preview] {
   /* Brightlight's warm palette: an off-white page, white cards, grey panels and near-black ink,
      with no accent colour. */
   --background: oklch(97.6% 0.004 95);
@@ -119,6 +118,12 @@
   --chart-4: oklch(0.48 0.151 40);
   --chart-5: oklch(0.6 0.118 334);
   --radius: 0.5rem;
+  --ui-text: 0.8125rem;
+  /* Tailwind's own font variables, over its defaults: the root layout's next/font faces (with
+     their size-matched fallbacks), which a theme swaps for others of the catalog. */
+  --font-sans: var(--font-geist, ui-sans-serif, system-ui, sans-serif);
+  --font-mono: var(--font-geist-mono, ui-monospace, monospace);
+  --heading-font: var(--font-sans);
   /* The app's frame (title bar and gutters) behind its cards, the sidebar one step lighter, and
      the washes a row takes on hover and when selected, and the open tab on the frame, all mixed from
      the palette. */
@@ -136,7 +141,8 @@
   --sidebar-ring: var(--ring);
 }
 
-.dark:not(:has(.light)) {
+.dark:not(:has(.light)),
+.dark [data-theme-preview] {
   /* The same warm hues stepped dark: ink grounds, grey panels one step up, off-white text. Not
      while a light island (`.light`, the site) is shown, so the canvas behind it matches. */
   --background: oklch(17% 0.005 70);

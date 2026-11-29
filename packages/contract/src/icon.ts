@@ -62,6 +62,7 @@ export const ICON_NAMES = [
   "list-checks",
   "list-restart",
   "message-square-text",
+  "palette",
   "panel-left",
   "phone",
   "plug",

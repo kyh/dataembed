@@ -39,6 +39,8 @@ const manifestOf = (title: string, id = "ws-pipeline") =>
 const summaryOf = (title: string) => ({
   name: "Pipeline",
   panels: [{ id: "board", kind: "spec", place: "home", title }],
+  templates: [],
+  themes: [],
 });
 
 describe("workspace plugins", { skip: dbSuiteSkip }, () => {
@@ -62,7 +64,9 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
   const workspaceIdsFor = async (client: ReturnType<typeof sessionClientFor>) => {
     const { plugins } = await client.plugins.list(workspace());
 
-    return plugins.filter((plugin) => plugin.origin === "workspace").map((plugin) => plugin.id);
+    return plugins
+      .filter((plugin) => plugin.origin === "workspace" && plugin.version !== "built_in")
+      .map((plugin) => plugin.id);
   };
 
   before(async () => {
@@ -97,6 +101,58 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     assert.equal(saved.plugin.version, "everyone");
     assert.deepEqual(await workspaceIdsFor(member()), ["ws-pipeline"]);
     assert.equal(await titleFor(member()), "Board");
+  });
+
+  test("built in plugins are every workspace's, changed only as a copy under an id of one's own", async () => {
+    const { plugins } = await member().plugins.list(workspace());
+
+    const builtIn = plugins.flatMap((plugin) =>
+      plugin.origin === "workspace" && plugin.version === "built_in" ? [plugin.id] : [],
+    );
+
+    assert.deepEqual(builtIn, ["ws-query", "ws-today"]);
+
+    const { plugin } = await member().plugins.get({ ...workspace(), pluginId: "ws-today" });
+    assert.ok(plugin.origin === "workspace");
+    assert.deepEqual(plugin.diagnostics, []);
+    assert.deepEqual(
+      plugin.templates.map(({ id }) => id),
+      ["template"],
+    );
+
+    const copy = {
+      description: plugin.description,
+      icon: plugin.icon,
+      id: "ws-today",
+      name: plugin.name,
+      panels: plugin.panels,
+      templates: plugin.templates,
+      themes: plugin.themes,
+    };
+
+    const builtInRef = { ...workspace(), pluginId: "ws-today" };
+
+    await Promise.all([
+      assert.rejects(
+        member().plugins.create({ ...workspace(), manifest: copy }),
+        hasCode("BAD_REQUEST"),
+      ),
+      assert.rejects(
+        member().plugins.update({ ...workspace(), manifest: copy }),
+        hasCode("BAD_REQUEST"),
+      ),
+      assert.rejects(member().plugins.reset(builtInRef), hasCode("BAD_REQUEST")),
+      assert.rejects(owner().plugins.saveForEveryone(builtInRef), hasCode("BAD_REQUEST")),
+      assert.rejects(owner().plugins.delete(builtInRef), hasCode("BAD_REQUEST")),
+    ]);
+
+    const mine = await owner().plugins.create({
+      ...workspace(),
+      manifest: { ...copy, id: "ws-my-spot", name: "My spot" },
+    });
+
+    assert.equal(mine.plugin.version, "mine");
+    await owner().plugins.delete({ ...workspace(), pluginId: "ws-my-spot" });
   });
 
   test("a member's own version shows over everyone's for them alone, until they reset it", async () => {
@@ -186,7 +242,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
       owner().plugins.update({ ...workspace(), manifest }),
       hasCode("NOT_FOUND", /No plugin ws-frame/u),
     );
-    const misplaced = { ...manifestOf("Board"), panels: [{ ...frame.panels[0], place: "side" }] };
+    const misplaced = { ...manifestOf("Board"), panels: [{ ...frame.panels?.[0], place: "side" }] };
     await assert.rejects(
       owner().plugins.update({ ...workspace(), manifest: misplaced }),
       hasCode("BAD_REQUEST", /Pipeline can't work as written:\n- panels\[0\]\.place: /u),
@@ -214,7 +270,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
         entry.kind === "layer_updated" && entry.cleared !== true ? entry.after : null,
       ),
       [{ manifest: { base: summaryOf("Board"), value: summaryOf("Renamed") } }],
-      "the log lists a manifest's panels, not their bodies",
+      "the log lists a manifest's panels and themes, not their bodies",
     );
     await owner().activity.undo({ ...workspace(), activityIds });
     assert.equal(await titleFor(owner()), "Board");

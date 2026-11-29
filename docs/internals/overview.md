@@ -299,6 +299,17 @@ and each answers what it changed, for undo.
   (`@repo/contract/plugin/places.ts`); plugins declare the panels. `resolveLayout`
   (`@repo/contract/layout`) places them, then applies both layers. `layouts.update` applies ops
   (hide, show, move, configure, reset) to Just-me; `layouts.saveForEveryone` is admin.
+- **Templates and themes.** Both are data a workspace plugin contributes. A theme
+  (`@repo/contract/theme`) is only the look: colors per mode, fonts from a closed catalog, radius,
+  the spacing unit and the UI text size, each over the base tokens in `@repo/ui/globals.css`. Every
+  value parses to a closed type before `themeStyleOf` writes it into a stylesheet, so a theme can't
+  inject CSS. A template is a frame (`sidebar` or `tabs`), a theme and a layout doc for the shell and
+  for home: the worn template's docs are the Defaults layer those surfaces resolve under Everyone and
+  Just-me, so picking one changes what everyone's and each person's changes apply over, not the
+  changes. The shell layout's `template` and `theme` paths pick them (`resolveTemplate`, `resolveTheme`); a
+  theme pick wears over the template's own. Query and Today are built-in workspace plugins, JSON
+  in `packages/bundled-plugins/src/workspace-plugins`, held to the same manifest check, so a template
+  a person builds has nothing they lack.
 - **In the app** a click saves to Just-me, best effort; a chip
   (`apps/web/src/components/layout/just-me-chip.tsx`) marks where the viewer differs from
   everyone, with Reset and Save for everyone.
@@ -337,6 +348,8 @@ drops it, `plugins.saveForEveryone` and `plugins.delete` are admin. It has no se
 panel, in an additive place, is a spec or a frame. The runtime's `workspace-plugins.ts` checks a
 manifest when written and again before everyone gets it; agents read the catalog with
 `plugins.manifestSchema`.
+Built-ins (version `built_in`) are listed first in every workspace and refuse every write; a
+person changes one by copying its manifest under an id of their own (**Duplicate**).
 
 - **Spec** (`@repo/contract/plugin/ui-spec.ts`, drawn by `apps/web/src/plugin-host/ui-spec`): a tree
   of nodes from a closed catalog, drawn with the app's components. No code: named bindings read

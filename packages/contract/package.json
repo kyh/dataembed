@@ -46,6 +46,7 @@
     "./table-copy/*": "./src/table-copy/*.ts",
     "./text": "./src/text.ts",
     "./thread/*": "./src/thread/*.ts",
+    "./theme/*": "./src/theme/*.ts",
     "./value/*": "./src/value/*.ts",
     "./view-link/*": "./src/view-link/*.ts",
     "./view/*": "./src/view/*.ts",

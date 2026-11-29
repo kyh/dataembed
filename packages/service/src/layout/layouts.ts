@@ -10,9 +10,11 @@ import { applyLayoutOps } from "@repo/contract/layout/apply-layout-ops";
 import { layoutDocOf, layoutValuesOf, promotablePaths } from "@repo/contract/layout/layout-layer";
 import type {
   LayoutContributionSummary,
+  LayoutDoc,
   LayoutOp,
   LayoutTarget,
   SaveLayoutForEveryoneInput,
+  TemplateSummary,
   UpdateLayoutInput,
 } from "@repo/contract/layout/layout-schema";
 import {
@@ -22,11 +24,13 @@ import {
 } from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import { resolveLayout, UNPLACED_ORDER } from "@repo/contract/layout/resolve-layout";
+import { resolveTemplate } from "@repo/contract/layout/resolve-template";
 import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
 import type { LayoutSurface } from "@repo/contract/plugin/places";
 import { placesOf } from "@repo/contract/plugin/places";
 import type { WhenFacts } from "@repo/contract/plugin/when";
 import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
+import type { ThemeSummary } from "@repo/contract/theme/theme-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { db } from "@repo/db/drizzle-client";
 
@@ -178,6 +182,44 @@ const contributionsOf = (
   ];
 };
 
+const themesOf = (plugins: readonly ResolvedWorkspacePlugin[]) =>
+  plugins.flatMap((plugin) =>
+    plugin.manifest.themes.map(
+      (contribution) =>
+        ({
+          description: contribution.description ?? null,
+          id: `${plugin.id}/${contribution.id}`,
+          pluginId: plugin.id,
+          theme: contribution.theme,
+          title: contribution.title,
+        }) satisfies ThemeSummary,
+    ),
+  );
+
+const templateLayoutOf = (layout: Pick<LayoutDoc, "items" | "order"> | undefined) => ({
+  items: layout?.items ?? {},
+  order: layout?.order ?? {},
+});
+
+const templatesOf = (plugins: readonly ResolvedWorkspacePlugin[]) =>
+  plugins.flatMap((plugin) =>
+    plugin.manifest.templates.map(
+      (contribution) =>
+        ({
+          description: contribution.description ?? null,
+          frame: contribution.frame ?? "sidebar",
+          id: `${plugin.id}/${contribution.id}`,
+          layouts: {
+            home: templateLayoutOf(contribution.layouts?.home),
+            shell: templateLayoutOf(contribution.layouts?.shell),
+          },
+          pluginId: plugin.id,
+          theme: contribution.theme ?? null,
+          title: contribution.title,
+        }) satisfies TemplateSummary,
+    ),
+  );
+
 const layerTargetOf = (page: Page) =>
   (page.surface === "record"
     ? { kind: "record", objectId: page.object.id }
@@ -189,10 +231,8 @@ const docsOf = (layers: Layers) => ({
 });
 
 const toLayout = (
-  target: Target,
-  contributions: LayoutContributionSummary[],
+  { contributions, parseOptions, template, templates, target, themes }: OpenTarget,
   layers: Layers,
-  parseOptions: OptionsParser,
 ) => {
   const docs = docsOf(layers);
 
@@ -200,7 +240,10 @@ const toLayout = (
     contributions,
     layers: docs,
     parseOptions,
+    template,
+    templates,
     surface: target.surface,
+    themes,
   });
 
   const layer = (audience: Audience) => ({
@@ -222,26 +265,35 @@ const toLayout = (
           },
     offered: resolved.offered,
     places: resolved.places,
+    template: resolved.template,
+    templates: resolved.templates,
     surface: target.surface,
+    theme: resolved.theme,
+    themes: resolved.themes,
   };
 };
 
 const openPage = async (workspace: WorkspaceContext, page: Page, options: LayoutOptions) => {
   const registry = registryOf(options);
 
-  const [fields, availability, plugins] = await Promise.all([
+  const [fields, availability, plugins, shell] = await Promise.all([
     page.object === null ? [] : loadFieldRows(db, workspace.workspaceId, page.object.id),
     loadPluginAvailability(workspace.workspaceId, { registry }),
     resolveWorkspacePlugins(workspace),
+    page.surface === "home" ? readLayers(db, workspace, { kind: "shell" }) : null,
   ]);
 
   const target: Target = { ...page, fields };
+  const templates = templatesOf(plugins);
 
   return {
     contributions: contributionsOf(target, registry, { availability, plugins }),
     parseOptions: panelOptionsParser(registry, fields),
     registry,
+    template: shell === null ? null : resolveTemplate({ picks: docsOf(shell), templates }).template,
+    templates: target.surface === "shell" ? templates : [],
     target,
+    themes: target.surface === "shell" ? themesOf(plugins) : [],
   };
 };
 
@@ -254,12 +306,12 @@ export const getLayout = async (
 ) => {
   const page = await pageOf(workspace, input);
 
-  const [{ contributions, parseOptions, target }, layers] = await Promise.all([
+  const [opened, layers] = await Promise.all([
     openPage(workspace, page, options),
     readLayers(db, workspace, layerTargetOf(page)),
   ]);
 
-  return { layout: toLayout(target, contributions, layers, parseOptions) };
+  return { layout: toLayout(opened, layers) };
 };
 
 const withFieldIds = (ops: readonly LayoutOp[], target: Target, registry: PluginRegistry) =>
@@ -283,7 +335,7 @@ const withFieldIds = (ops: readonly LayoutOp[], target: Target, registry: Plugin
   });
 
 const opsChange = (
-  { contributions, parseOptions, target }: OpenTarget,
+  { contributions, parseOptions, template, templates, target, themes }: OpenTarget,
   layers: Layers,
   audience: Audience,
   ops: readonly LayoutOp[],
@@ -296,7 +348,10 @@ const opsChange = (
     layers: docs,
     ops,
     parseOptions,
+    template,
+    templates,
     surface: target.surface,
+    themes,
   });
 
   if (!applied.ok) {
@@ -329,7 +384,7 @@ export const updateLayout = async (
 
   return {
     activityIds,
-    layout: toLayout(opened.target, opened.contributions, after, opened.parseOptions),
+    layout: toLayout(opened, after),
   };
 };
 
@@ -370,6 +425,6 @@ export const saveLayoutForEveryone = async (
 
   return {
     activityIds,
-    layout: toLayout(opened.target, opened.contributions, after, opened.parseOptions),
+    layout: toLayout(opened, after),
   };
 };

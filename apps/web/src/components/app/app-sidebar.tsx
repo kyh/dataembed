@@ -28,7 +28,7 @@ import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
 
 import { useOpenCommandMenu } from "./command-menu";
-import { RailContext } from "./rail-context";
+import { NavStyleContext } from "./nav-style-context";
 import { useSidebar } from "./sidebar-provider";
 import { useWorkspaceSlug } from "./workspace-provider";
 
@@ -161,7 +161,7 @@ const SidebarSearch = () => {
     <button
       type="button"
       onClick={openCommandMenu}
-      className="group flex h-7.5 w-full items-center gap-2 rounded-lg px-2 text-[13px] font-medium text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0"
+      className="group flex h-7.5 w-full items-center gap-2 rounded-lg px-2 text-(length:--ui-text) font-medium text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0"
     >
       <SearchIcon strokeWidth={1.5} />
       <span className="flex-1 text-left">Search</span>
@@ -179,7 +179,7 @@ const OpenSidebar = ({ section }: { section: ResolvedSection | null }) => (
     </div>
     {section ? (
       <>
-        <h2 className="mt-1 flex h-7 shrink-0 items-center px-4 text-[13px] font-medium text-muted-foreground">
+        <h2 className="mt-1 flex h-7 shrink-0 items-center px-4 text-(length:--ui-text) font-medium text-muted-foreground">
           {section.title}
         </h2>
         <nav
@@ -202,7 +202,7 @@ const ShellNavigationBody = ({ user, variant }: ShellNavigationProps) => {
   const editing = mode.kind === "editing";
 
   const buttons = (
-    <RailContext value>
+    <NavStyleContext value="rail">
       {railSections(layout).map((section) => (
         <RailTip key={section.id} title={section.title}>
           <SectionPanel context={{}} section={section} />
@@ -218,7 +218,7 @@ const ShellNavigationBody = ({ user, variant }: ShellNavigationProps) => {
           }}
         />
       ))}
-    </RailContext>
+    </NavStyleContext>
   );
 
   const sidebar = editing ? <SidebarEditor /> : <OpenSidebar section={open} />;
@@ -240,11 +240,11 @@ const ShellNavigationBody = ({ user, variant }: ShellNavigationProps) => {
       <nav
         aria-label="Rail"
         data-shell-nav=""
-        className="hidden w-[52px] shrink-0 flex-col items-center gap-1.5 pt-1 pb-2 md:flex"
+        className="hidden w-13 shrink-0 flex-col items-center gap-1.5 pt-1 pb-2 md:flex"
       >
         {buttons}
         <div className="mt-auto flex flex-col items-center">
-          <RailContext value>{user}</RailContext>
+          <NavStyleContext value="rail">{user}</NavStyleContext>
         </div>
       </nav>
       {editing || !collapsed ? (
@@ -254,6 +254,24 @@ const ShellNavigationBody = ({ user, variant }: ShellNavigationProps) => {
       ) : null}
     </>
   );
+};
+
+/** The `tabs` frame's shell editor: one for the bar's Customize button and the column it edits in. */
+export const ShellEditor = ({ children }: { children: ReactNode }) => {
+  const editor = useLayoutEditor(SHELL, parseOptions);
+
+  return <LayoutEditorProvider editor={editor}>{children}</LayoutEditorProvider>;
+};
+
+/** Under `ShellEditor`, while editing: the rail, the sidebars and beside, left of the page. */
+export const ShellEditorColumn = () => {
+  const { mode } = useLayoutEditorContext();
+
+  return mode.kind === "editing" ? (
+    <aside data-sidebar="" data-shell-nav="" className={SIDEBAR_COLUMN}>
+      <SidebarEditor />
+    </aside>
+  ) : null;
 };
 
 /** The sidebar's column beside the rail: on the frame, left of the page's card. */
@@ -275,7 +293,7 @@ const ShellNavigationSkeleton = ({ variant }: { variant: ShellNavVariant }) =>
     <SidebarSectionsSkeleton />
   ) : (
     <>
-      <div className="hidden w-[52px] shrink-0 md:block" />
+      <div className="hidden w-13 shrink-0 md:block" />
       <aside data-sidebar="" className={SIDEBAR_COLUMN}>
         <SidebarSectionsSkeleton />
       </aside>

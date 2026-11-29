@@ -58,7 +58,7 @@ const TitleBarTab = ({
 }) => (
   <div
     className={cn(
-      "group flex h-7 w-[156px] shrink-0 items-center rounded-md pr-1 text-xs",
+      "group flex h-7 w-39 shrink-0 items-center rounded-md pr-1 text-xs",
       active
         ? "bg-shell-tab-selected text-foreground ring-1 ring-input"
         : "text-muted-foreground hover:bg-fill-hover hover:text-foreground",

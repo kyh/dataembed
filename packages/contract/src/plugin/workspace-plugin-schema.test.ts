@@ -10,11 +10,13 @@ import type { ShownWorkspacePlugin } from "./workspace-plugin-schema";
 import {
   changedPluginName,
   checkWorkspacePluginManifest,
+  freeCopyIdOf,
   isWorkspacePluginId,
   manifestSummaryOf,
   MAX_WORKSPACE_PLUGIN_PANELS,
   shownWorkspacePlugin,
   storedPanelSchema,
+  workspacePluginCopyOf,
   workspacePluginDiagnostics,
   workspacePluginManifestSchema,
 } from "./workspace-plugin-schema";
@@ -61,7 +63,7 @@ describe("a workspace plugin's manifest", () => {
     assert.deepEqual(issuesOf(manifestOf([SPEC_PANEL, FRAME_PANEL])), []);
   });
 
-  test("is named ws-, holds 1 to 10 panels with unique ids, and nothing beside", () => {
+  test("is named ws-, holds up to 10 panels with unique ids, and nothing beside", () => {
     assert.equal(issuesOf(manifestOf([SPEC_PANEL], { id: "pipeline" })).length, 1);
     assert.equal(issuesOf(manifestOf([])).length, 1);
 
@@ -72,9 +74,58 @@ describe("a workspace plugin's manifest", () => {
 
     assert.equal(issuesOf(manifestOf(many)).length, 1);
     assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL, FRAME_PANEL])), [
-      "panels.1.id: Panel ids are unique: board is used twice",
+      "panels.1.id: Ids are unique across panels, themes and templates: board is used twice",
     ]);
     assert.notDeepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, place: "beside" }])), []);
+  });
+
+  test("may hold only themes, but not nothing", () => {
+    const theme = {
+      id: "dusk",
+      theme: { colors: { light: { primary: "#336699" } } },
+      title: "Dusk",
+    };
+
+    assert.deepEqual(issuesOf(manifestOf([], { themes: [theme] })), []);
+    assert.deepEqual(issuesOf(manifestOf([])), [
+      "panels: A plugin adds at least one panel, theme or template",
+    ]);
+    assert.deepEqual(issuesOf(manifestOf([], { themes: [theme, theme] })), [
+      "themes.1.id: Ids are unique across panels, themes and templates: dusk is used twice",
+    ]);
+    assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL], { themes: [{ ...theme, id: "board" }] })), [
+      "themes.0.id: Ids are unique across panels, themes and templates: board is used twice",
+    ]);
+    assert.notDeepEqual(
+      issuesOf(manifestOf([], { themes: [{ ...theme, theme: { radius: "big" } }] })),
+      [],
+    );
+  });
+
+  test("may hold a template: a frame, a theme, and the shell and home page as it lays them out", () => {
+    const template = {
+      frame: "tabs",
+      id: "calm",
+      layouts: { home: { items: { "ws-pipeline/board": { hidden: false } } } },
+      theme: "ws-pipeline/dusk",
+      title: "Calm",
+    };
+
+    assert.deepEqual(issuesOf(manifestOf([], { templates: [template] })), []);
+    assert.deepEqual(
+      issuesOf(manifestOf([FRAME_PANEL], { templates: [{ ...template, id: "board" }] })),
+      ["templates.0.id: Ids are unique across panels, themes and templates: board is used twice"],
+    );
+    assert.notDeepEqual(
+      issuesOf(manifestOf([], { templates: [{ ...template, frame: "floating" }] })),
+      [],
+    );
+    assert.notDeepEqual(
+      issuesOf(
+        manifestOf([], { templates: [{ ...template, layouts: { record: { items: {} } } }] }),
+      ),
+      [],
+    );
   });
 
   test("keeps when to a record page's panels, and a body to its kinds", () => {
@@ -153,7 +204,17 @@ describe("a workspace plugin's manifest", () => {
         { id: "deals", kind: "spec", place: "record.side", title: "Open deals" },
         { id: "board", kind: "frame", place: "home", title: "Board" },
       ],
+      templates: [],
+      themes: [],
     });
+    assert.deepEqual(
+      manifestSummaryOf(
+        jsonValueSchema.parse(
+          manifestOf([], { themes: [{ id: "dusk", theme: {}, title: "Dusk" }] }),
+        ),
+      )?.themes,
+      [{ id: "dusk", title: "Dusk" }],
+    );
     assert.equal(manifestSummaryOf({ name: "Pipeline" }), null);
   });
 
@@ -273,5 +334,40 @@ describe("workspacePluginDiagnostics", () => {
 
     assert.equal(stored.length, 1);
     assert.equal(stored[0]?.path, "panels[0].body.spec.root.type");
+  });
+});
+
+describe("a workspace plugin's copy", () => {
+  test("takes the first free id, and moves the references to its own contributions", () => {
+    assert.equal(freeCopyIdOf("ws-today", new Set()), "ws-today-copy");
+    assert.equal(
+      freeCopyIdOf("ws-today", new Set(["ws-today-copy", "ws-today-copy-2"])),
+      "ws-today-copy-3",
+    );
+
+    const copy = workspacePluginCopyOf(
+      {
+        description: "Calm.",
+        icon: "palette",
+        id: "ws-calm",
+        name: "Calm",
+        panels: [],
+        templates: [
+          {
+            id: "template",
+            layouts: { home: { items: { "ws-calm/today": { hidden: false } }, order: {} } },
+            theme: "ws-calm/theme",
+            title: "Calm",
+          },
+        ],
+        themes: [{ id: "theme", theme: {}, title: "Calm" }],
+      },
+      { id: "ws-calm-copy", name: "Calm copy" },
+    );
+
+    assert.ok(workspacePluginManifestSchema.safeParse(copy).success);
+    assert.equal(copy.id, "ws-calm-copy");
+    assert.match(JSON.stringify(copy), /"ws-calm-copy\/today".*"ws-calm-copy\/theme"/u);
+    assert.doesNotMatch(JSON.stringify(copy), /"ws-calm\//u);
   });
 });

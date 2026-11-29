@@ -50,7 +50,7 @@ export const RecordSheetHeader = ({
   <div className="flex h-12 shrink-0 items-center gap-1 border-b ps-4 pe-2">
     <NextLink
       href={crumb.href}
-      className="min-w-0 truncate text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:underline"
+      className="min-w-0 truncate text-(length:--ui-text) text-muted-foreground outline-none hover:text-foreground focus-visible:underline"
     >
       {crumb.label}
     </NextLink>

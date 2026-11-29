@@ -47,7 +47,7 @@ import { orpc } from "@/orpc/client";
 
 import { useWorkspaceName } from "./app-sidebar";
 import { DesktopNotificationsToggle } from "./desktop-notifications";
-import { RailContext } from "./rail-context";
+import { NavStyleContext } from "./nav-style-context";
 import { SidebarNavigateContext } from "./sidebar-navigate-context";
 import { useWorkspaceSlug } from "./workspace-provider";
 
@@ -131,6 +131,8 @@ interface WorkspaceMenuProps {
   name: string;
 }
 
+const MENU_SIDES = { list: "top", rail: "right", tab: "bottom" } as const;
+
 /**
  * The workspace and the person in it, as Paradev's organization menu at the rail's foot: the
  * workspace's settings and members, another workspace or a new one, their account, the theme, the
@@ -150,7 +152,8 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
   const workspace = useWorkspaceSlug();
   const workspaceName = useWorkspaceName();
   const onNavigate = use(SidebarNavigateContext);
-  const inRail = use(RailContext);
+  const navStyle = use(NavStyleContext);
+  const inRail = navStyle !== "list";
   const [creating, setCreating] = useState(false);
   const person = name.trim() || email;
 
@@ -176,7 +179,7 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
             {initial}
           </DropdownMenuTrigger>
         ) : (
-          <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-fill-selected">
+          <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-(length:--ui-text) outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-fill-selected">
             {initial}
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium">{workspaceName}</span>
@@ -186,7 +189,7 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
           </DropdownMenuTrigger>
         )}
         <DropdownMenuContent
-          side={inRail ? "right" : "top"}
+          side={MENU_SIDES[navStyle]}
           align={inRail ? "end" : "start"}
           className="w-60"
         >

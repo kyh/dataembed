@@ -65,7 +65,7 @@ export const LoadingState = ({ className, label }: LoadingStateProps) => (
     className={cn("flex w-fit items-center gap-2.5 text-muted-foreground", className)}
   >
     <LoaderGrid />
-    <span className="shimmer text-[13px] font-medium">{label}</span>
+    <span className="shimmer text-(length:--ui-text) font-medium">{label}</span>
     <Elapsed />
   </output>
 );

@@ -22,7 +22,7 @@ const ButtonGroupText = ({ className, render, ...props }: useRender.ComponentPro
     props: mergeProps<"div">(
       {
         className: cn(
-          "flex items-center gap-1.5 rounded-md border bg-background px-2.5 text-[13px] text-muted-foreground shadow-xs [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-3.5",
+          "flex items-center gap-1.5 rounded-md border bg-background px-2.5 text-(length:--ui-text) text-muted-foreground shadow-xs [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-3.5",
           className,
         ),
       },

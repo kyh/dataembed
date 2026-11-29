@@ -2,7 +2,7 @@ import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import { Toaster } from "@repo/ui/components/sonner";
 import { TooltipProvider } from "@repo/ui/components/tooltip";
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Instrument_Serif, Inter } from "next/font/google";
 
 import { DesktopMenuListener } from "@/components/app/desktop-menu-listener";
 import { DesktopUpdates } from "@/components/app/desktop-updates";
@@ -15,14 +15,33 @@ import "./styles/globals.css";
 const geist = Geist({
   display: "swap",
   subsets: ["latin"],
-  variable: "--font-sans",
+  variable: "--font-geist",
 });
 
 const geistMono = Geist_Mono({
   display: "swap",
   subsets: ["latin"],
-  variable: "--font-mono",
+  variable: "--font-geist-mono",
 });
+
+const inter = Inter({
+  display: "swap",
+  preload: false,
+  subsets: ["latin"],
+  variable: "--font-inter",
+});
+
+const instrumentSerif = Instrument_Serif({
+  display: "swap",
+  preload: false,
+  subsets: ["latin"],
+  variable: "--font-instrument-serif",
+  weight: "400",
+});
+
+const FONT_VARIABLES = [geist, geistMono, inter, instrumentSerif]
+  .map((font) => font.variable)
+  .join(" ");
 
 export const metadata: Metadata = {
   appleWebApp: { capable: false, title: siteConfig.name },
@@ -51,7 +70,7 @@ export const viewport: Viewport = {
 };
 
 const RootLayout = (props: LayoutProps<"/">) => (
-  <html lang="en" className={`${geist.variable} ${geistMono.variable}`} suppressHydrationWarning>
+  <html lang="en" className={FONT_VARIABLES} suppressHydrationWarning>
     <body className="bg-background text-foreground font-sans antialiased">
       <ThemeProvider>
         <TooltipProvider>

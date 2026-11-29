@@ -76,6 +76,7 @@ export const CoreBadge = () => (
 );
 
 const VERSION_BADGES = {
+  built_in: { icon: BlocksIcon, label: "Built in" },
   everyone: { icon: UsersIcon, label: "Everyone" },
   mine: { icon: UserIcon, label: "Just me" },
   mine_over_everyone: { icon: UserPenIcon, label: "Changed for me" },

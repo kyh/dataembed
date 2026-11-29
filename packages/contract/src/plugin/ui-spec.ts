@@ -192,6 +192,26 @@ const buttonNodeSchema = z
   })
   .describe("A button that makes a write");
 
+const askNodeSchema = z
+  .strictObject({
+    placeholder: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe("The box's hint; default Ask anything"),
+    prompts: z
+      .array(z.string().trim().min(1).max(100))
+      .max(4)
+      .optional()
+      .describe("Questions offered under the box, each one click away"),
+    type: z.literal("ask"),
+  })
+  .describe(
+    "A box that asks the copilot: what the viewer types, or a prompt they pick, opens a new thread beside the page with it in its box, for them to send",
+  );
+
 /** Additive only: stored specs carry no version and must keep parsing. */
 export const uiNodeSchema = z.discriminatedUnion("type", [
   z
@@ -223,6 +243,7 @@ export const uiNodeSchema = z.discriminatedUnion("type", [
   buttonNodeSchema,
   chartNodeSchema,
   aggregateStatNodeSchema,
+  askNodeSchema,
 ]);
 
 export type UiNode = z.infer<typeof uiNodeSchema>;
@@ -447,7 +468,8 @@ const dataRefsOf = (node: UiNode, path: string) => {
     case "stack":
     case "grid":
     case "link":
-    case "button": {
+    case "button":
+    case "ask": {
       return [] satisfies { path: string; ref: DataRef }[];
     }
 

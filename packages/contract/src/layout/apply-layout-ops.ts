@@ -41,7 +41,12 @@ const normalized = (doc: LayoutDoc) => {
     }
   }
 
-  return { items, order };
+  return {
+    items,
+    order,
+    ...(doc.template !== undefined && { template: doc.template }),
+    ...(doc.theme !== undefined && { theme: doc.theme }),
+  };
 };
 
 const withoutSection = (doc: LayoutDoc, id: string) => {
@@ -54,6 +59,8 @@ const withoutSection = (doc: LayoutDoc, id: string) => {
   return normalized({
     items: Object.fromEntries(Object.entries(doc.items).filter(([key]) => key !== id)),
     order,
+    template: doc.template,
+    theme: doc.theme,
   });
 };
 
@@ -168,10 +175,60 @@ const sectionIdsOf = (contributions: readonly LayoutContributionSummary[]) =>
     )
     .map((contribution) => contribution.id);
 
+const PICK_NOUNS = { template: "template", theme: "theme" } as const;
+
+const pick = (
+  input: ApplyLayoutOpsInput,
+  doc: LayoutDoc,
+  op: Extract<LayoutOp, { op: "template" | "theme" }>,
+) => {
+  const noun = PICK_NOUNS[op.op];
+
+  if (input.surface !== "shell") {
+    return refused(
+      `A ${noun} is the whole app's: pick it on the shell, not ${SURFACE_NAMES[input.surface]}.`,
+    );
+  }
+
+  const offered = (op.op === "template" ? input.templates : input.themes) ?? [];
+
+  return offered.some((candidate) => candidate.id === op.id)
+    ? ({ doc: { ...doc, [op.op]: op.id }, ok: true } satisfies AppliedOps)
+    : refused(
+        `"${op.id}" isn't a ${noun} here. The ${noun}s: ${offered.map((candidate) => candidate.id).join(", ") || "none"}.`,
+      );
+};
+
+const withoutPick = (doc: LayoutDoc, id: string) => {
+  if (doc.template === id) {
+    const { template: _dropped, ...rest } = doc;
+
+    return rest;
+  }
+
+  if (doc.theme === id) {
+    const { theme: _dropped, ...rest } = doc;
+
+    return rest;
+  }
+
+  return null;
+};
+
 const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp) => {
+  if (op.op === "theme" || op.op === "template") {
+    return pick(input, doc, op);
+  }
+
   if (op.op === "reset") {
     if (op.id === undefined) {
       return { doc: EMPTY_LAYOUT_DOC, ok: true } satisfies AppliedOps;
+    }
+
+    const unpicked = withoutPick(doc, op.id);
+
+    if (unpicked !== null) {
+      return { doc: unpicked, ok: true } satisfies AppliedOps;
     }
 
     if (

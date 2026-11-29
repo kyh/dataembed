@@ -67,6 +67,7 @@ export const UI_SPEC_FIXTURE = {
         type: "stack",
       },
       { data: "dealsByStage", empty: "No deals yet", kind: "pie", type: "chart" },
+      { placeholder: "Ask about this company", prompts: ["What's stalling?"], type: "ask" },
     ],
     type: "stack",
   },

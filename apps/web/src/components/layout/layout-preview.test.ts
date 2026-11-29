@@ -22,7 +22,11 @@ const LAYOUT: Layout = {
   object: null,
   offered: [],
   places: [],
+  template: null,
+  templates: [],
   surface: "home",
+  theme: null,
+  themes: [],
 };
 
 const shownIn = (layout: Layout) =>

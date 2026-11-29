@@ -60,6 +60,27 @@ export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>
       layout.places.map((place) => [place.place, place.sections.map(presentSection)]),
     ),
     surface: layout.surface,
+    ...(layout.template !== null && {
+      template: {
+        id: layout.template.id,
+        setBy: layout.template.setBy,
+        title: layout.template.title,
+      },
+    }),
+    ...(layout.surface === "shell" && {
+      templates: layout.templates.map(({ description, frame, id, theme, title }) => ({
+        description,
+        frame,
+        id,
+        theme,
+        title,
+      })),
+      theme:
+        layout.theme === null
+          ? null
+          : { id: layout.theme.id, setBy: layout.theme.setBy, title: layout.theme.title },
+      themes: toJson(layout.themes),
+    }),
   };
 };
 

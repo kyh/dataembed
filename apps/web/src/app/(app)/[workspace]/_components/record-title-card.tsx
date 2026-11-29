@@ -9,7 +9,7 @@ export const RecordTitleCard = ({ object, title }: { object: CrmObject; title: s
     </span>
     <div className="min-w-0">
       <h2 className="truncate text-lg font-medium">{title}</h2>
-      <p className="text-[13px] text-muted-foreground">{object.labelSingular}</p>
+      <p className="text-(length:--ui-text) text-muted-foreground">{object.labelSingular}</p>
     </div>
   </div>
 );
