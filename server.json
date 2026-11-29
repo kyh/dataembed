@@ -1,0 +1,30 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.dataembed/crm",
+  "title": "dataembed CRM",
+  "description": "A CRM over your own Postgres: search, read, edit and chart its records, views and schema.",
+  "version": "1.0.0",
+  "websiteUrl": "https://www.dataembed.com",
+  "icons": [
+    {
+      "src": "https://www.dataembed.com/icon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"]
+    },
+    {
+      "src": "https://www.dataembed.com/favicon/web-app-manifest-512x512.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
+  "repository": {
+    "url": "https://github.com/kyh/dataembed",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://www.dataembed.com/mcp"
+    }
+  ]
+}

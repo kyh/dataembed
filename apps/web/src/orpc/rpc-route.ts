@@ -13,14 +13,14 @@ import {
 } from "@/orpc/http";
 
 const WEB_APP_ONLY =
-  "This endpoint serves the web app's session only. With an API key, call /api/v1 (OpenAPI) or /api/mcp.";
+  "This endpoint serves the web app's session only. With an API key, call /api/v1 (OpenAPI) or /mcp.";
 
 /**
  * The web app's calls, at `/api/orpc` and, where a stream needs a longer `maxDuration`, at that
  * procedure's own path below it. No CORS headers: the web app reaches this same-origin with its
  * cookie, and credentialed CORS would hand a cross-origin page authenticated access. Its routes
  * export only POST, so GET, the one method a cookie-bearing navigation can reach, never gets here.
- * A bearer is refused: API keys work on `/api/v1` and `/api/mcp`, where each is held to its request limit.
+ * A bearer is refused: API keys work on `/api/v1` and `/mcp`, where each is held to its request limit.
  */
 export const rpcRoute = ({ streamMs }: { streamMs: number }) => {
   const handler = new RPCHandler(appRouter, {

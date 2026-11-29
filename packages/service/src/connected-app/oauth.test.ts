@@ -253,13 +253,13 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(as.grant_types_supported, ["authorization_code", "refresh_token"]);
   });
 
-  test("/api/mcp challenges an unknown OAuth token as invalid", async () => {
+  test("/mcp challenges an unknown OAuth token as invalid", async () => {
     const bad = await mcpCall("Bearer deo_not-a-token");
     assert.equal(bad.status, 401);
     assert.match(bad.headers.get("www-authenticate") ?? "", /error="invalid_token"/u);
   });
 
-  test("an app holding a DPoP key gets tokens bound to it, which /api/mcp takes only with a fresh proof of that key", async () => {
+  test("an app holding a DPoP key gets tokens bound to it, which /mcp takes only with a fresh proof of that key", async () => {
     const dee = await person("Dee");
     const key = dpopKey();
 
@@ -972,7 +972,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("each connected app is held to its own request limit on /api/mcp", async () => {
+  test("each connected app is held to its own request limit on /mcp", async () => {
     const owner = await person("Quinn");
 
     const tokens = await connectApp(owner, {
@@ -992,7 +992,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     await db.delete(rateLimits).where(eq(rateLimits.key, credentialLimitKey(connectedAppId)));
   });
 
-  test("/api/v1 and /api/orpc refuse an app's token, cookie or not: it is for /api/mcp only", async () => {
+  test("/api/v1 and /api/orpc refuse an app's token, cookie or not: it is for /mcp only", async () => {
     const owner = await person("Uma");
 
     const tokens = await connectApp(owner, {

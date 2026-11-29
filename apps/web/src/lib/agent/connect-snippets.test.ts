@@ -13,21 +13,21 @@ const ORIGIN = "https://crm.example.com";
 const TOKEN = "de_abc123";
 
 describe("connection snippets", () => {
-  test("point MCP clients at /api/mcp, signing in or with the key as a bearer", () => {
-    assert.equal(mcpEndpoint(ORIGIN), "https://crm.example.com/api/mcp");
+  test("point MCP clients at /mcp, signing in or with the key as a bearer", () => {
+    assert.equal(mcpEndpoint(ORIGIN), "https://crm.example.com/mcp");
     assert.equal(
       claudeCodeSignInCommand(ORIGIN),
-      "claude mcp add --transport http dataembed https://crm.example.com/api/mcp",
+      "claude mcp add --transport http dataembed https://crm.example.com/mcp",
     );
     assert.equal(
       claudeCodeCommand(ORIGIN, TOKEN),
-      'claude mcp add --transport http dataembed https://crm.example.com/api/mcp --header "Authorization: Bearer de_abc123"',
+      'claude mcp add --transport http dataembed https://crm.example.com/mcp --header "Authorization: Bearer de_abc123"',
     );
     assert.deepEqual(JSON.parse(mcpServersJson(ORIGIN, TOKEN)), {
       mcpServers: {
         dataembed: {
           headers: { Authorization: "Bearer de_abc123" },
-          url: "https://crm.example.com/api/mcp",
+          url: "https://crm.example.com/mcp",
         },
       },
     });

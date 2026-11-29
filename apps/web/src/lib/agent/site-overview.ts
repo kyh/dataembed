@@ -32,7 +32,7 @@ export const whenToUse = (origin: string) =>
     },
     {
       label: "Letting your own agent operate the CRM",
-      text: `point an MCP client at ${origin}/api/mcp and sign in (or give it a workspace API key from ${AI_SETTINGS_LOCATION}), or call the JSON API at ${origin}/api/v1 described by ${origin}/openapi.json with a key`,
+      text: `point an MCP client at ${origin}/mcp and sign in (or give it a workspace API key from ${AI_SETTINGS_LOCATION}), or call the JSON API at ${origin}/api/v1 described by ${origin}/openapi.json with a key`,
     },
     {
       label: "Not a fit",
@@ -42,9 +42,9 @@ export const whenToUse = (origin: string) =>
 
 export const agentEndpoints = [
   {
-    href: "/api/mcp",
-    label: "/api/mcp",
-    text: "MCP server (Streamable HTTP, stateless) with a tool for each operation of the app an agent can do (`workspaces_describe`, `records_list`, `records_update`, …), the same tools the app's own agent uses, limited to the credential's scope and its person's role — authenticated by signing in (OAuth 2.1, discovered from `/.well-known/oauth-protected-resource/api/mcp`) or with an API key (`Authorization: Bearer de_…`)",
+    href: "/mcp",
+    label: "/mcp",
+    text: "MCP server (Streamable HTTP, stateless) with a tool for each operation of the app an agent can do (`workspaces_describe`, `records_list`, `records_update`, …), the same tools the app's own agent uses, limited to the credential's scope and its person's role — authenticated by signing in (OAuth 2.1, discovered from `/.well-known/oauth-protected-resource/mcp`) or with an API key (`Authorization: Bearer de_…`)",
   },
   {
     href: "/openapi.json",

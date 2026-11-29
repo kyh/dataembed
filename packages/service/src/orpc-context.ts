@@ -60,7 +60,7 @@ export interface ORPCContext {
 const NOT_AN_API_KEY = `Authenticate with a dataembed API key: Authorization: Bearer de_… (create one in ${AI_SETTINGS_LOCATION}).`;
 
 const notForThisApi = (token: string) =>
-  `This ${token} is for the MCP server (/api/mcp) only. This API takes a dataembed API key: Authorization: Bearer de_… (create one in ${AI_SETTINGS_LOCATION}).`;
+  `This ${token} is for the MCP server (/mcp) only. This API takes a dataembed API key: Authorization: Bearer de_… (create one in ${AI_SETTINGS_LOCATION}).`;
 
 const bearerPrincipal = async (token: string) => {
   if (isOAuthToken(token)) {

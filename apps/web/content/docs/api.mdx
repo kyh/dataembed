@@ -1,7 +1,7 @@
 ---
 title: API
 description: The JSON API behind the app — operations, API keys, errors, undo and approvals.
-modified: 2026-11-22
+modified: 2026-11-27
 ---
 
 The app, the copilot and the MCP server all run on one typed API, open to scripts with an API key. [`/openapi.json`](/openapi.json) (OpenAPI 3.1) has every operation's input **and response schema**.
@@ -125,4 +125,4 @@ These are for people signed in; a key gets `FORBIDDEN` with the reason:
 
 <ExcludedOperations />
 
-A database password is write-only: never returned. Agents that speak MCP use the same key at `/api/mcp`; see [Agents](./agents.mdx).
+A database password is write-only: never returned. Agents that speak MCP use the same key at `/mcp`; see [Agents](./agents.mdx).

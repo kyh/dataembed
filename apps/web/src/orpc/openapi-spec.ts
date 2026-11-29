@@ -21,7 +21,7 @@ const DESCRIPTION = [
   `Authenticate scripts and agents with a workspace API key (\`Authorization: Bearer de_…\`, created in ${AI_SETTINGS_LOCATION}). A key acts in its own workspace for the person who made it, with the scope it was given (listed under the \`apiKey\` scheme), capped by their role now; changes are recorded under the key's name.`,
   "Each operation's `x-dataembed-access` says who may call it: `callers` (`agents`: API keys too; `people`: only someone signed in; `anyone`: no credential needed), the `scope` a key needs, `ownerOnly` when only an owner's key may call it, and `irreversible` when nothing undoes it.",
   "The `people` operations — a person's workspaces and invitations, approvals, the copilot's threads, the SQL console's table list, the operators' waitlist — need the session cookie (the `sessionCookie` scheme) and refuse API keys; those in a workspace name it like any other.",
-  "Agents that speak MCP can use the same API key at /api/mcp instead, or connect there by signing in (OAuth); the access tokens of apps connected that way work only at /api/mcp.",
+  "Agents that speak MCP can use the same API key at /mcp instead, or connect there by signing in (OAuth); the access tokens of apps connected that way work only at /mcp.",
 ].join("\n\n");
 
 const API_KEY_DESCRIPTION = [

@@ -48,7 +48,7 @@ describe("renderLlmsTxt", () => {
   });
 
   test("sends agents to this deployment's MCP server and API, never another host", () => {
-    assert.ok(body.includes(`point an MCP client at ${ORIGIN}/api/mcp`));
+    assert.ok(body.includes(`point an MCP client at ${ORIGIN}/mcp`));
     assert.ok(body.includes(`the JSON API at ${ORIGIN}/api/v1`));
     assert.doesNotMatch(body, /dataembed\.com/u);
   });

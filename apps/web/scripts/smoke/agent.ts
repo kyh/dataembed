@@ -14,7 +14,7 @@ const toolIndexSchema = z.object({ tools: z.array(z.object({ name: z.string() })
 
 /** An outside agent on an API key, over MCP as agents reach it. */
 export const connectAgent = async (origin: string, bearer: string) => {
-  const transport = new StreamableHTTPClientTransport(new URL(`${origin}/api/mcp`), {
+  const transport = new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), {
     authProvider: { token: async () => await Promise.resolve(bearer) },
     fetch: runFetch,
   });

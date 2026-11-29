@@ -26,7 +26,7 @@ describe("renderHomeMarkdown", () => {
   });
 
   test("points agents at this deployment's MCP server", () => {
-    assert.ok(body.includes(`${ORIGIN}/api/mcp`));
+    assert.ok(body.includes(`${ORIGIN}/mcp`));
     assert.doesNotMatch(body, /www\.dataembed\.com/u);
   });
 

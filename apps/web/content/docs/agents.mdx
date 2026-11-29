@@ -1,7 +1,7 @@
 ---
 title: Agents
 description: The copilot and the model it runs on, automations that run on their own, approvals for what can't be undone, MCP servers your agents use, and connecting your own agent over MCP.
-modified: 2026-11-24
+modified: 2026-11-27
 ---
 
 Every agent works on a workspace the same way: through Dataembed's **MCP server**, with the tools its scope and its person's role allow, logged under its name, undoable where the change is. That includes the copilot.
@@ -61,14 +61,14 @@ A person signed in does these themselves, after a confirmation, without an appro
 
 ## Bring your own agent
 
-Claude, ChatGPT, Claude Code, Cursor and other MCP clients connect to `https://<your-dataembed>/api/mcp`. **Settings → AI & agents** shows the URL and ready-to-copy snippets.
+Claude, ChatGPT, Claude Code, Cursor and other MCP clients connect to `https://<your-dataembed>/mcp`. **Settings → AI & agents** shows the URL and ready-to-copy snippets.
 
 ### Sign in (OAuth)
 
 Add the URL as a custom connector or MCP server. Claude Code:
 
 ```bash
-claude mcp add --transport http dataembed https://<your-dataembed>/api/mcp
+claude mcp add --transport http dataembed https://<your-dataembed>/mcp
 ```
 
 The app sends you to Dataembed to sign in, pick the workspace and approve what it may do: one [scope](#scopes), starting at the highest it asked for below `admin` (only owners and admins are offered `admin`, and a viewer only `read`). An app that names a verified domain shows it; one that registered itself shows **Unverified app**. It then acts **as you**, with your role now; its changes show as "Claude via Ada". Access tokens last an hour and refresh for 30 days; an app that uses DPoP gets tokens bound to its key.
@@ -80,7 +80,7 @@ The app sends you to Dataembed to sign in, pick the workspace and approve what i
 For clients that only send a header, and scripts. Owners and admins **Create API key** in **Settings → AI & agents**: a name, a scope (`write` by default), an optional expiry. The key (`de_…`) is shown once. It acts for its creator with their role now; one key per agent, so each can be revoked alone.
 
 ```bash
-claude mcp add --transport http dataembed https://<your-dataembed>/api/mcp \
+claude mcp add --transport http dataembed https://<your-dataembed>/mcp \
   --header "Authorization: Bearer de_your_api_key"
 ```
 
@@ -89,7 +89,7 @@ claude mcp add --transport http dataembed https://<your-dataembed>/api/mcp \
   "mcpServers": {
     "dataembed": {
       "headers": { "Authorization": "Bearer de_your_api_key" },
-      "url": "https://<your-dataembed>/api/mcp"
+      "url": "https://<your-dataembed>/mcp"
     }
   }
 }
@@ -154,4 +154,4 @@ These are for people signed in, in the app: they act outside one workspace, wide
 - An agent never grants more than it holds: a key made by a key gets no higher scope, expires no later and is revoked with it.
 - Nobody changes their own role, and only an owner makes or changes owners.
 - The current role always applies: demote a key's creator and its admin tools stop at once.
-- `/api/mcp` and `/api/v1` refuse browser requests from other sites; each credential makes at most 300 requests a minute, each request in a batch counted.
+- `/mcp` and `/api/v1` refuse browser requests from other sites; each credential makes at most 300 requests a minute, each request in a batch counted.

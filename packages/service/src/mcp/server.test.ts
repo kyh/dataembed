@@ -43,7 +43,7 @@ import {
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { handleMcpRequest, MCP_SERVER_NAME } from "./server";
 
-const ENDPOINT = "http://localhost:3000/api/mcp";
+const ENDPOINT = "http://localhost:3000/mcp";
 
 const MODERN_REVISION = "2026-07-28";
 

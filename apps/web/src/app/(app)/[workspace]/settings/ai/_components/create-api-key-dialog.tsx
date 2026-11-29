@@ -119,9 +119,7 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
           <div className="flex min-h-0 min-w-0 flex-col gap-6">
             <DialogHeader>
               <DialogTitle>“{create.data.apiKey.name}” is ready</DialogTitle>
-              <DialogDescription>
-                Use it as a bearer token at /api/mcp or /api/v1.
-              </DialogDescription>
+              <DialogDescription>Use it as a bearer token at /mcp or /api/v1.</DialogDescription>
             </DialogHeader>
             <CreatedKey origin={origin} token={create.data.token} />
             <DialogFooter>
