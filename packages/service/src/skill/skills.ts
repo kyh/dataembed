@@ -66,7 +66,7 @@ const buildingPlugins: Skill = {
     "",
     "1. Read plugins_manifest_schema first: the manifest's identity, panels and bodies, and an example spec for every node of the catalog (cards, tabs, tables, a record's fields, charts, stats, progress, tags, callouts…). Compose from those nodes, starting from their examples.",
     "2. Read what the panel will show with the read tools it will bind to (records_list, objects_get, records_aggregate for a chart or a total), so its bindings name real fields.",
-    '3. Prefer a spec body: nodes of the app\'s catalog showing data its bindings read through read tools, a node showing one with { $data: key, path }, a record panel\'s input naming its record with { $context: "recordId" } or "object". Use a frame body (your own HTML with inline scripts calling its declared procedures through window.dataembed) only for what the catalog can\'t draw.',
+    '3. Prefer a spec body: nodes of the app\'s catalog showing data its bindings read through read tools, a node showing one with { $data: key, path }, a record panel\'s input naming its record with { $context: "recordId" } or "object". Use a frame body (your own HTML with inline scripts calling its declared procedures through window.dataembed, styled with the de- classes its schema lists) only for what the catalog can\'t draw.',
     "4. Place it with default.order, then call plugins_create.",
     "5. A manifest that can't work is refused with each problem and where it is (panels[0].body.spec.data.deals.procedure): fix those and call again.",
     "6. To change it, plugins_get, then plugins_update with the whole manifest again.",

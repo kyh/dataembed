@@ -1,0 +1,78 @@
+import type { SelectOptionColor } from "../field/field-schema";
+
+const OPTION_DOTS = {
+  amber: "#f59e0b",
+  blue: "#3b82f6",
+  gray: "color-mix(in oklab, var(--muted-foreground) 60%, transparent)",
+  green: "#22c55e",
+  indigo: "#6366f1",
+  orange: "#f97316",
+  pink: "#ec4899",
+  purple: "#a855f7",
+  red: "#ef4444",
+  teal: "#14b8a6",
+} satisfies Record<SelectOptionColor, string>;
+
+/**
+ * What a frame's author can style with, by class, so its HTML looks like the app's components:
+ * each rule reads the theme tokens the host sets on the frame's root (`--background`, `--primary`…),
+ * which these defaults stand in for until it does. The author's own styles come after and win.
+ */
+export const FRAME_CLASSES = {
+  "de-badge": "A short label; data-color (a select option color) adds its dot, as a tag",
+  "de-button":
+    "A button; data-variant secondary, outline or destructive (default primary), disabled dims it",
+  "de-callout": "A note set apart; data-tone warning or destructive",
+  "de-card": "A grey panel of its own, its children in a column",
+  "de-grid": "Children in equal columns that wrap on a narrow panel",
+  "de-heading": "A section title",
+  "de-input": "A text box, or a select",
+  "de-muted": "Secondary text",
+  "de-progress": "On a <progress>: a thin bar",
+  "de-row": "Children in a row that wraps",
+  "de-separator": "On an <hr>: a line between parts",
+  "de-stack": "Children in a column",
+  "de-stat": "A number with its label: de-stat-label, then de-stat-value",
+  "de-table": "On a <table>: muted headers, ruled rows",
+} as const;
+
+const dotRules = Object.entries(OPTION_DOTS)
+  .map(([color, value]) => `[data-color="${color}"]{--de-dot:${value}}`)
+  .join("");
+
+export const FRAME_STYLES = [
+  ":root{--background:#fafaf9;--foreground:#1c1917;--card:#fff;--primary:#1c1917;--primary-foreground:#fafaf9;--secondary:#f0efed;--secondary-foreground:#1c1917;--muted:#f0efed;--muted-foreground:#78716c;--destructive:#dc2626;--border:#e7e5e4;--input:#e7e5e4;--ring:#a8a29e;--radius:0.625rem}",
+  ":root{color-scheme:var(--color-scheme,normal);font:13px/1.5 ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;color:var(--foreground)}",
+  "body{margin:0;background:transparent}",
+  "a{color:var(--primary);text-underline-offset:4px}",
+  ".de-stack{display:flex;flex-direction:column;gap:16px}",
+  ".de-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}",
+  ".de-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}",
+  ".de-card{display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:calc(var(--radius) + 4px);background:var(--muted)}",
+  ".de-heading{margin:0;font-size:14px;font-weight:500}",
+  ".de-muted{color:var(--muted-foreground)}",
+  ".de-stat{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid var(--border);border-radius:var(--radius)}",
+  ".de-stat-label{font-size:12px;color:var(--muted-foreground)}",
+  ".de-stat-value{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}",
+  ".de-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 10px;border:1px solid transparent;border-radius:var(--radius);background:var(--primary);color:var(--primary-foreground);font:inherit;font-weight:500;cursor:pointer}",
+  '.de-button[data-variant="secondary"]{background:var(--secondary);color:var(--secondary-foreground)}',
+  '.de-button[data-variant="outline"]{background:transparent;border-color:var(--border);color:var(--foreground)}',
+  '.de-button[data-variant="destructive"]{background:var(--destructive);color:#fff}',
+  ".de-button:disabled{opacity:.5;cursor:default}",
+  ".de-input{height:28px;padding:0 8px;border:1px solid var(--input);border-radius:var(--radius);background:transparent;color:inherit;font:inherit}",
+  ".de-button:focus-visible,.de-input:focus-visible{outline:2px solid var(--ring);outline-offset:1px}",
+  ".de-badge{display:inline-flex;align-items:center;gap:6px;width:fit-content;padding:1px 6px;border-radius:6px;background:var(--secondary);color:var(--secondary-foreground);font-size:12px;font-weight:500}",
+  '.de-badge[data-color]::before{content:"";width:6px;height:6px;border-radius:999px;background:var(--de-dot)}',
+  dotRules,
+  ".de-table{width:100%;border-collapse:collapse}",
+  ".de-table th{text-align:left;font-size:12px;font-weight:500;color:var(--muted-foreground);background:color-mix(in oklab,var(--muted) 50%,transparent)}",
+  ".de-table th,.de-table td{padding:8px 12px;border-bottom:1px solid var(--border)}",
+  ".de-callout{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:var(--radius);background:var(--muted)}",
+  '.de-callout[data-tone="warning"]{background:color-mix(in oklab,#f59e0b 12%,transparent)}',
+  '.de-callout[data-tone="destructive"]{background:color-mix(in oklab,var(--destructive) 10%,transparent);color:var(--destructive)}',
+  ".de-progress{appearance:none;width:100%;height:6px;border:0;border-radius:999px;background:var(--muted);overflow:hidden}",
+  ".de-progress::-webkit-progress-bar{background:var(--muted)}",
+  ".de-progress::-webkit-progress-value{background:var(--primary)}",
+  ".de-progress::-moz-progress-bar{background:var(--primary)}",
+  ".de-separator{border:0;border-top:1px solid var(--border);margin:0}",
+].join("");

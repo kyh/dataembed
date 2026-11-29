@@ -139,7 +139,7 @@ Everything runs as the viewer: a panel never shows what its viewer can't read.
 
 ### Frames
 
-When the catalog can't draw it, a panel can be a **frame**: up to 256 KB of HTML, scripts and styles inline, in a sandboxed iframe (`allow-scripts` only, no fetches, images only as `data:` URLs), styled with the app's theme. It declares up to 20 `calls`, under the same rules as a spec's bindings and buttons, and reaches the app only through `window.dataembed`:
+When the catalog can't draw it, a panel can be a **frame**: up to 256 KB of HTML, scripts and styles inline, in a sandboxed iframe (`allow-scripts` only, no fetches, images only as `data:` URLs), styled with the app's theme. Classes such as `de-card`, `de-button`, `de-table`, `de-badge` (with `data-color`), `de-stat` and `de-callout` make its HTML look like the app's own components; **Settings → Plugins → Components** shows them all in a live frame, and the manifest's schema lists every one. It declares up to 20 `calls`, under the same rules as a spec's bindings and buttons, and reaches the app only through `window.dataembed`:
 
 - `call(procedure, input)`: runs a declared call as the viewer. While the page is out of view, as the viewer works elsewhere, calls wait and toasts are dropped; `invalidate` fires as it shows again;
 - `context`, and `on("context" | "invalidate", handler)`: the record shown, and when what it read may have changed;

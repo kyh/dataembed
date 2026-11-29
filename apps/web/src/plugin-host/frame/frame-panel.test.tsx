@@ -456,12 +456,17 @@ describe("a frame panel", () => {
 });
 
 describe("themeTokensOf", () => {
-  test("reads the app's theme variables, leaving out those the page lacks", () => {
+  test("reads the app's theme variables and color scheme, leaving out those the page lacks", () => {
     const style = {
       getPropertyValue: (name: string) =>
-        ({ "--primary": " oklch(0.2 0 0) ", "--radius": "0.5rem" })[name] ?? "",
+        ({ "--primary": " oklch(0.2 0 0) ", "--radius": "0.5rem", "color-scheme": "dark" })[name] ??
+        "",
     };
 
-    assert.deepEqual(themeTokensOf(style), { primary: "oklch(0.2 0 0)", radius: "0.5rem" });
+    assert.deepEqual(themeTokensOf(style), {
+      "color-scheme": "dark",
+      primary: "oklch(0.2 0 0)",
+      radius: "0.5rem",
+    });
   });
 });
