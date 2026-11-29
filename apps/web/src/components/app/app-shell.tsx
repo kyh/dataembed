@@ -3,13 +3,11 @@
 import type { Frame } from "@repo/contract/layout/layout-schema";
 import { Button } from "@repo/ui/components/button";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
-import { useQuery } from "@tanstack/react-query";
 import { MenuIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import { BesideToggle } from "@/components/beside/beside-toggle";
-import { orpc } from "@/orpc/client";
 
 import {
   ShellEditor,
@@ -24,7 +22,7 @@ import { ShellTabs } from "./shell-tabs";
 import { SidebarNavigateContext } from "./sidebar-navigate-context";
 import { ThemeStyle } from "./theme-style";
 import { TitleBar } from "./title-bar";
-import { useWorkspaceSlug } from "./workspace-provider";
+import { useFrame } from "./use-frame";
 
 const RAIL_FRAME = "flex h-dvh flex-col overflow-hidden bg-background md:bg-shell-frame";
 
@@ -34,16 +32,6 @@ const RAIL_CONTENT =
 const FLAT_FRAME = "flex h-dvh flex-col overflow-hidden bg-background";
 
 const FLAT_CONTENT = "flex min-w-0 flex-1 flex-col overflow-hidden bg-background";
-
-const useFrame = () => {
-  const workspace = useWorkspaceSlug();
-
-  const template = useQuery(
-    orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }),
-  ).data?.layout.template;
-
-  return template?.frame ?? "sidebar";
-};
 
 export const AppShellSkeleton = () => (
   <div className={FLAT_FRAME}>

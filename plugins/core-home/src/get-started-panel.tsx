@@ -3,6 +3,7 @@
 import { isListed } from "@repo/contract/object/object-schema";
 import { Link, useHost, useMayCall, useObjects } from "@repo/plugin-sdk/app";
 import { Icon } from "@repo/ui/components/icon";
+import { TileIcon, tileVariants } from "@repo/ui/components/tile";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowRightIcon, CheckIcon } from "lucide-react";
 
@@ -10,21 +11,18 @@ import type { Step } from "./steps";
 import { memberSteps, SETUP_PROCEDURE, setupSteps } from "./steps";
 
 const StepCard = ({ step }: { step: Step }) => (
-  <Link
-    href={step.href}
-    className="group flex flex-col gap-2 rounded-xl bg-muted p-4 text-left text-foreground outline-none transition-colors hover:bg-border focus-visible:ring-2 focus-visible:ring-ring/50"
-  >
+  <Link href={step.href} className={tileVariants({ className: "flex-col gap-2 p-4 text-left" })}>
     <div className="flex w-full items-center justify-between">
-      <span className="flex size-8 items-center justify-center rounded-md bg-card text-muted-foreground">
-        <Icon name={step.icon} className="size-4" />
-      </span>
+      <TileIcon>
+        <Icon name={step.icon} />
+      </TileIcon>
       {step.done === true ? (
         <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
           <CheckIcon className="size-3.5" />
           Done
         </span>
       ) : (
-        <ArrowRightIcon className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+        <ArrowRightIcon className="size-4 text-muted-foreground transition-transform group-hover/tile:translate-x-0.5" />
       )}
     </div>
     <div>

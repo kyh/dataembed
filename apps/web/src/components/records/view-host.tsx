@@ -55,7 +55,7 @@ const HostHeader = ({ add, children, count }: ViewTypeHeaderProps) => {
   const host = useViewHost();
 
   return (
-    <ViewHeader {...host.header} add={add} count={count}>
+    <ViewHeader {...host.header} add={add} count={count} views={host.views}>
       <ViewToolbar {...host.toolbar}>{children}</ViewToolbar>
     </ViewHeader>
   );
@@ -380,33 +380,7 @@ export const ViewHost = ({
         sortFields,
         sorts: config.sorts,
       },
-    }),
-    [
-      actions,
-      clearSearch,
-      config,
-      customization,
-      discard,
-      filterFields,
-      flush,
-      grid,
-      maySeed,
-      object,
-      plugins,
-      props,
-      runAction,
-      saveStatus,
-      searchText,
-      sortFields,
-      update,
-      view,
-    ],
-  );
-
-  return (
-    <ViewHostContext value={host}>
-      <ViewBody props={props} viewType={viewType} />
-      <div className="flex h-10 shrink-0 items-center border-t bg-shell-frame px-2">
+      views: (
         <ViewSwitcher
           active={view}
           fields={detail.fields}
@@ -419,7 +393,38 @@ export const ViewHost = ({
           renamingId={renamingViewId}
           views={views}
         />
-      </div>
+      ),
+    }),
+    [
+      actions,
+      clearSearch,
+      config,
+      customization,
+      detail.fields,
+      discard,
+      filterFields,
+      flush,
+      grid,
+      maySeed,
+      object,
+      onRenamingViewChange,
+      onSelectView,
+      plugins,
+      props,
+      renamingViewId,
+      runAction,
+      saveStatus,
+      searchText,
+      sortFields,
+      update,
+      view,
+      views,
+    ],
+  );
+
+  return (
+    <ViewHostContext value={host}>
+      <ViewBody props={props} viewType={viewType} />
       <FieldEditorSheet
         field={editing}
         onClose={() => {

@@ -13,7 +13,6 @@ import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
 import type { ReactNode } from "react";
 
-import { BesideToggle } from "@/components/beside/beside-toggle";
 import { CustomizeButton } from "@/components/layout/customize-button";
 import {
   LayoutEditorProvider,
@@ -113,7 +112,6 @@ const ShellSidebarBody = ({ user, variant }: ShellSidebarProps) => {
     <>
       <div className="flex h-13 shrink-0 items-center gap-1 border-b border-sidebar-border px-2">
         <div className="min-w-0 flex-1">{user}</div>
-        {variant === "window" ? <BesideToggle /> : null}
       </div>
       {mode.kind === "editing" ? (
         <SidebarEditor />

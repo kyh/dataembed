@@ -29,6 +29,7 @@ import {
   UploadIcon,
 } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/app/page-header";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -123,7 +124,12 @@ export interface ViewHeaderProps extends ViewTypeHeaderProps {
   onRunAction: (action: PluginActionSummary) => void;
   /** Opens Seed test records; null when the viewer may not, or records can't be added. */
   onSeed: (() => void) | null;
+  /** The object's views, in a row of their own under the title. */
+  views?: ReactNode;
 }
+
+const VIEWS_ROW =
+  "flex h-10 shrink-0 items-center border-b px-5 max-md:px-3 [&_[role=tablist]]:gap-1";
 
 const MoreMenu = ({
   objectActions,
@@ -172,8 +178,8 @@ const TOOLBAR =
 
 /**
  * A records page's header: the object, the count its view type gives, plugin actions, Import and
- * Seed under More, and the type's "Add"; then the view's controls (the children) in a row of
- * their own.
+ * Seed under More, and the type's "Add"; then the object's views, and the view's controls (the
+ * children), each in a row of their own.
  */
 export const ViewHeader = ({
   add,
@@ -184,6 +190,7 @@ export const ViewHeader = ({
   onImport,
   onRunAction,
   onSeed,
+  views,
 }: ViewHeaderProps) => (
   <>
     <PageHeader
@@ -228,6 +235,7 @@ export const ViewHeader = ({
         </>
       }
     />
+    {hasContent(views) ? <div className={VIEWS_ROW}>{views}</div> : null}
     {hasContent(children) ? <div className={TOOLBAR}>{children}</div> : null}
   </>
 );
