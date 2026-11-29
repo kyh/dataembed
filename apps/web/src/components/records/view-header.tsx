@@ -168,7 +168,7 @@ const MoreMenu = ({
   ) : null;
 
 const TOOLBAR =
-  "flex h-10 shrink-0 items-center overflow-x-auto border-b px-5 [scrollbar-width:none] [&_[data-slot=input-group]]:border-border [&_[data-slot=input-group]]:bg-background [&_[data-slot=input-group]]:shadow-xs [&_[data-slot=select-trigger]]:border-border [&_[data-slot=select-trigger]]:bg-background [&_[data-slot=select-trigger]]:shadow-xs [&_[data-slot=select-trigger]]:hover:bg-muted";
+  "flex shrink-0 items-center border-b px-5 max-md:px-3 max-md:py-2 md:h-10 [&_[data-slot=input-group]]:border-border [&_[data-slot=input-group]]:bg-background [&_[data-slot=input-group]]:shadow-xs [&_[data-slot=select-trigger]]:border-border [&_[data-slot=select-trigger]]:bg-background [&_[data-slot=select-trigger]]:shadow-xs [&_[data-slot=select-trigger]]:hover:bg-muted";
 
 /**
  * A records page's header: the object, the count its view type gives, plugin actions, Import and

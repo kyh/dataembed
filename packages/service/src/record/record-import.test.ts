@@ -23,12 +23,15 @@ import { sessionClientFor } from "../testing/router-client";
 import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
 
 const FIXTURE = (S: string) => `
+  CREATE TABLE ${S}.squads (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text);
   CREATE TABLE ${S}.people (
     id serial PRIMARY KEY,
     email text,
     name text NOT NULL CHECK (name <> 'Refused'),
-    team text
+    team text,
+    squad_id uuid REFERENCES ${S}.squads (id)
   );
+  INSERT INTO ${S}.squads (name) VALUES ('Red'), ('Blue'), ('Twin'), ('Twin');
 `;
 
 const SEED = [
@@ -68,6 +71,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
   let objectId: string;
   let teamId: string;
+  let squadId: string;
 
   const owner = () => sessionClientFor(fixture.owner.userId);
 
@@ -106,6 +110,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     const described = await getObject(fixture.owner.workspace, "people");
     objectId = described.object.id;
     teamId = described.fields.find((row) => row.sourceColumn === "team")?.id ?? "";
+    squadId = described.fields.find((row) => row.sourceColumn === "squad_id")?.id ?? "";
   });
 
   beforeEach(async () => {
@@ -323,6 +328,57 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     );
     assert.deepEqual(await people(), stored);
     assert.deepEqual(await importEntries(), []);
+  });
+
+  test("a reference given by its record's name imports as that record's id", async () => {
+    const squads = z
+      .array(z.object({ id: z.string(), name: z.string() }))
+      .parse(await fixture.customer.unsafe(`SELECT id::text, name FROM ${fixture.S}.squads`));
+
+    const red = squads.find((squad) => squad.name === "Red")?.id ?? "";
+    const blue = squads.find((squad) => squad.name === "Blue")?.id ?? "";
+
+    const checked = await importRows(
+      [
+        { name: "Cy", squad_id: "Red" },
+        { name: "Dee", squad_id: blue },
+        { name: "Eve", squad_id: "Green" },
+        { name: "Fay", squad_id: "Twin" },
+      ],
+      { dryRun: true },
+    );
+
+    assert.ok(checked.dryRun);
+    assert.equal(checked.inserted, 2);
+    assert.deepEqual(
+      checked.failures.map(({ fieldId, index, message }) => ({ fieldId, index, message })),
+      [
+        { fieldId: squadId, index: 2, message: "No squad has the name “Green”." },
+        {
+          fieldId: squadId,
+          index: 3,
+          message: "Several squads have the name “Twin”: give the one you mean by its id.",
+        },
+      ],
+    );
+
+    await importRows([
+      { name: "Cy", squad_id: "Red" },
+      { name: "Dee", squad_id: blue },
+    ]);
+
+    const stored = z
+      .array(z.object({ name: z.string(), squad: z.string() }))
+      .parse(
+        await fixture.customer.unsafe(
+          `SELECT name, squad_id::text AS squad FROM ${fixture.S}.people WHERE squad_id IS NOT NULL ORDER BY id`,
+        ),
+      );
+
+    assert.deepEqual(stored, [
+      { name: "Cy", squad: red },
+      { name: "Dee", squad: blue },
+    ]);
   });
 
   test("an agent's import names each failing row from 1, its field by slug", async () => {

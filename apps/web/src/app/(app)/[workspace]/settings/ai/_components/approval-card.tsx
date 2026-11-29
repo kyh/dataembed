@@ -190,49 +190,55 @@ const Actions = ({
   const locked = responding !== null;
   const { kind, label } = approval.requester;
   const tool = agentToolAt(approval.procedure)?.summary ?? approval.procedure;
+  const forWhom = ` “${tool}” for ${label}`;
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      <span className="mr-auto text-xs text-muted-foreground">
+    <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+      <span className="mr-auto min-w-0 grow basis-60 text-xs text-muted-foreground">
         {approve.ok
           ? `Runs at once as ${label}, and can't be undone.${ALWAYS_LASTS[kind]}`
           : approve.reason}
       </span>
-      {reject.ok ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={locked}
-          loading={responding === "deny"}
-          onClick={onDeny}
-        >
-          Deny
-        </Button>
-      ) : null}
-      {approve.ok ? (
-        <>
+      <div className="flex max-w-full min-w-0 items-center gap-2">
+        {reject.ok ? (
           <Button
             type="button"
             variant="outline"
             size="sm"
             disabled={locked}
-            loading={responding === "alwaysAllow"}
-            onClick={onAlwaysAllow}
+            loading={responding === "deny"}
+            onClick={onDeny}
           >
-            Always allow “{tool}” for {label}
+            Deny
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={locked}
-            loading={responding === "allowOnce"}
-            onClick={onAllowOnce}
-          >
-            Allow once
-          </Button>
-        </>
-      ) : null}
+        ) : null}
+        {approve.ok ? (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={locked}
+              loading={responding === "alwaysAllow"}
+              className="min-w-0 shrink gap-1"
+              title={`Always allow${forWhom}`}
+              onClick={onAlwaysAllow}
+            >
+              <span className="shrink-0">Always allow</span>
+              <span className="truncate @max-xl:hidden">{forWhom}</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={locked}
+              loading={responding === "allowOnce"}
+              onClick={onAllowOnce}
+            >
+              Allow once
+            </Button>
+          </>
+        ) : null}
+      </div>
     </div>
   );
 };
@@ -241,7 +247,7 @@ export const ApprovalCard = ({ approval, ...respond }: Respond & { approval: App
   const badge = badgeOf(approval);
 
   return (
-    <article className="flex flex-col gap-3 rounded-lg border p-4">
+    <article className="@container flex flex-col gap-3 rounded-lg border p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-1">
           <h4 className="font-medium break-words">{approval.summary}</h4>

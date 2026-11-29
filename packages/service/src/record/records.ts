@@ -139,7 +139,7 @@ const loadObject = async (workspace: ActingContext, ref: string) =>
 
 type OpenReached = (objectId: string) => Promise<OpenedObject>;
 
-const reachedObjects: (opened: OpenedObject) => OpenReached = (opened: OpenedObject) => {
+export const reachedObjects: (opened: OpenedObject) => OpenReached = (opened: OpenedObject) => {
   const openings = new Map([[opened.object.id, Promise.resolve(opened)]]);
 
   return async (objectId) => {
