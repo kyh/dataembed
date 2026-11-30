@@ -1,6 +1,6 @@
 import type { SelectOptionColor } from "../field/field-schema";
 
-const OPTION_DOTS = {
+const OPTION_TINTS = {
   amber: "#f59e0b",
   blue: "#3b82f6",
   gray: "color-mix(in oklab, var(--muted-foreground) 60%, transparent)",
@@ -19,7 +19,7 @@ const OPTION_DOTS = {
  * which these defaults stand in for until it does. The author's own styles come after and win.
  */
 export const FRAME_CLASSES = {
-  "de-badge": "A short label; data-color (a select option color) adds its dot, as a tag",
+  "de-badge": "A short label; data-color (a select option color) tints it, as a tag",
   "de-button":
     "A button; data-variant secondary, outline or destructive (default primary), disabled dims it",
   "de-callout": "A note set apart; data-tone warning or destructive",
@@ -36,8 +36,8 @@ export const FRAME_CLASSES = {
   "de-table": "On a <table>: muted headers, ruled rows",
 } as const;
 
-const dotRules = Object.entries(OPTION_DOTS)
-  .map(([color, value]) => `[data-color="${color}"]{--de-dot:${value}}`)
+const tintRules = Object.entries(OPTION_TINTS)
+  .map(([color, value]) => `[data-color="${color}"]{--de-tint:${value}}`)
   .join("");
 
 export const FRAME_STYLES = [
@@ -62,8 +62,8 @@ export const FRAME_STYLES = [
   ".de-input{height:28px;padding:0 8px;border:1px solid var(--input);border-radius:var(--radius);background:transparent;color:inherit;font:inherit}",
   ".de-button:focus-visible,.de-input:focus-visible{outline:2px solid var(--ring);outline-offset:1px}",
   ".de-badge{display:inline-flex;align-items:center;gap:6px;width:fit-content;padding:1px 6px;border-radius:6px;background:var(--secondary);color:var(--secondary-foreground);font-size:12px;font-weight:500}",
-  '.de-badge[data-color]::before{content:"";width:6px;height:6px;border-radius:999px;background:var(--de-dot)}',
-  dotRules,
+  '.de-badge[data-color]:not([data-color="gray"]){background:color-mix(in oklab,var(--de-tint) 16%,transparent);color:color-mix(in oklab,var(--de-tint) 65%,var(--foreground))}',
+  tintRules,
   ".de-table{width:100%;border-collapse:collapse}",
   ".de-table th{text-align:left;font-size:12px;font-weight:500;color:var(--muted-foreground);background:color-mix(in oklab,var(--muted) 50%,transparent)}",
   ".de-table th,.de-table td{padding:8px 12px;border-bottom:1px solid var(--border)}",

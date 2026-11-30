@@ -11,9 +11,9 @@ describe("a frame's styles", () => {
     }
   });
 
-  test("give a badge's dot every select option color", () => {
+  test("tint a badge in every select option color", () => {
     for (const color of selectOptionColorSchema.options) {
-      assert.ok(FRAME_STYLES.includes(`[data-color="${color}"]{--de-dot:`), color);
+      assert.ok(FRAME_STYLES.includes(`[data-color="${color}"]{--de-tint:`), color);
     }
   });
 

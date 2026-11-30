@@ -222,11 +222,11 @@ const separatorNodeSchema = z
 
 const tagNodeSchema = z
   .strictObject({
-    color: selectOptionColorSchema.optional().describe("Its dot's color; default gray"),
+    color: selectOptionColorSchema.optional().describe("Its tint; default gray"),
     text: textSchema,
     type: z.literal("tag"),
   })
-  .describe("A label as a select field's option shows it: a chip with a colored dot");
+  .describe("A label as a select field's option shows it: a chip tinted in its color");
 
 const recordFieldsNodeSchema = z
   .strictObject({
