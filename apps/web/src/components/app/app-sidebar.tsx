@@ -52,6 +52,9 @@ const SHELL: LayoutTarget = { surface: "shell" };
 
 const parseOptions = panelOptionsParser([]);
 
+const SIDEBAR_COLUMN =
+  "hidden w-60 shrink-0 flex-col overflow-hidden text-sidebar-foreground md:mb-2 md:flex";
+
 const RAIL_BUTTON =
   "flex size-9 items-center justify-center rounded-[10px] text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-[18px] aria-pressed:bg-fill-selected aria-pressed:text-foreground";
 
@@ -141,7 +144,8 @@ interface ShellNavigationProps {
   variant: ShellNavVariant;
 }
 
-const SidebarEditor = () => (
+/** The rail, the sidebars and beside as Customize edits them, in place of the sidebar. */
+export const SidebarEditor = () => (
   <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2 pb-2">
     <LayoutEditorToolbar />
     <div className="px-2 pb-2 empty:hidden">
@@ -273,10 +277,6 @@ export const ShellEditorColumn = () => {
     </aside>
   ) : null;
 };
-
-/** The sidebar's column beside the rail: on the frame, left of the page's card. */
-export const SIDEBAR_COLUMN =
-  "hidden w-60 shrink-0 flex-col overflow-hidden text-sidebar-foreground md:mb-2 md:flex";
 
 const ShellNavigationLayout = (props: ShellNavigationProps) => {
   const editor = useLayoutEditor(SHELL, parseOptions);

@@ -326,7 +326,7 @@ export const ViewSwitcher = ({
         className={cn(
           "group/tab flex h-7 shrink-0 items-center rounded-md text-xs",
           isActive
-            ? "bg-shell-tab-selected text-foreground ring-1 ring-input"
+            ? "bg-shell-tab-selected text-foreground shadow-xs ring-1 ring-input"
             : "text-muted-foreground hover:bg-fill-hover hover:text-foreground",
         )}
       >

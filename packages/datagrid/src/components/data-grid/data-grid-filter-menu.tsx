@@ -395,7 +395,7 @@ export const DataGridFilterMenu = ({
           render={<Button variant="outline" size="sm" onKeyDown={onTriggerKeyDown} />}
         >
           <ListFilterIcon className="text-muted-foreground" />
-          Filter
+          <span className="max-sm:sr-only">Filter</span>
           {activeCount > 0 && (
             <Badge variant="secondary" className="h-4.5 px-1.5 font-mono text-[10px]">
               {activeCount}

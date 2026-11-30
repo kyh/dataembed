@@ -1012,7 +1012,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       routerClientFor(context.principal).workspaces.get({ workspace: owner.slug }),
       {
         code: "UNAUTHORIZED",
-        message: /for the MCP server \(\/api\/mcp\) only/u,
+        message: /for the MCP server \(\/mcp\) only/u,
       },
     );
   });

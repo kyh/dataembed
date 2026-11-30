@@ -37,7 +37,7 @@ export const DataGridViewMenu = <TData extends RowData>({
             render={<Button aria-label="Toggle columns" variant="outline" size="sm" />}
           >
             <Settings2Icon className="text-muted-foreground" />
-            View
+            <span className="max-sm:sr-only">View</span>
           </FacetedTrigger>
           <FacetedContent align="end" className="w-56">
             <FacetedInput placeholder="Search fields..." />

@@ -1,7 +1,7 @@
 ---
 title: Objects and fields
 description: Tables as objects, columns as fields, rows as records. Field types, adding tables and columns, views, import, test records.
-modified: 2026-11-25
+modified: 2026-11-29
 ---
 
 An **object** is a table of a [data source](./data-sources.mdx), a **field** one of its columns, a **record** one of its rows. Every value lives in your database; Dataembed keeps only each object's and field's settings.
@@ -96,6 +96,8 @@ The row count is exact up to 10,000 records. Past that it is an estimate (**~1,2
 1. Map each column to a field, or **Don't import**.
 2. **Find existing records by**: the key or one field, and **When a row matches one**: **Skip the row**, **Update the record** or **Stop the import**.
 3. **Check** runs it without writing and lists failures by row (the header is row 1); then **Import**, or **Import N, leave out M**.
+
+A reference column takes the related record's id or its label: a deal's **Company** can be `Acme`. A label no record has, or several share, fails its row.
 
 Rows go in batches of 500, each all or none. Updated records can be undone; added ones are final.
 

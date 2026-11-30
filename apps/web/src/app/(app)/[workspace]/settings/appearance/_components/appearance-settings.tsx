@@ -40,7 +40,8 @@ const Preview = ({
     className="flex h-28 overflow-hidden rounded-lg border bg-background font-sans text-foreground"
   >
     <style>{themePreviewStyleOf(theme.theme, id)}</style>
-    {frame === "tabs" ? null : <div className="w-8 shrink-0 bg-shell-frame" />}
+    {frame === "rail" ? <div className="w-8 shrink-0 bg-shell-frame" /> : null}
+    {frame === "sidebar" ? <div className="w-10 shrink-0 border-r bg-sidebar" /> : null}
     <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
       {frame === "tabs" ? (
         <div className="flex justify-center gap-1">

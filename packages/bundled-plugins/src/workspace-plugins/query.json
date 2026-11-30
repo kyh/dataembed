@@ -1,11 +1,11 @@
 {
-  "description": "The app's built-in template: an off-white page, grey panels, near-black ink and Geist, dense tables, the rail and its sidebars.",
+  "description": "The app's built-in template: one sidebar on the left, the page flush and white beside it, cool greys, hairline borders, Inter and a blue accent.",
   "icon": "palette",
   "id": "ws-query",
   "name": "Query",
   "templates": [
     {
-      "description": "Warm and flat: the rail and its sidebars on the left, dense tables, the home page as it ships.",
+      "description": "One sidebar holding everything, the page flush beside it, dense tables with hairline borders, the home page as it ships.",
       "frame": "sidebar",
       "id": "template",
       "theme": "ws-query/theme",
@@ -14,9 +14,46 @@
   ],
   "themes": [
     {
-      "description": "An off-white page, grey panels, near-black ink and Geist: the base theme as it is.",
+      "description": "A white page on a faintly grey sidebar, cool greys, hairline borders, Inter, tight corners and a blue accent.",
       "id": "theme",
-      "theme": {},
+      "theme": {
+        "colors": {
+          "dark": {
+            "accent": "#222326",
+            "background": "#141517",
+            "border": "#2a2b2f",
+            "card": "#1a1b1e",
+            "foreground": "#ececee",
+            "input": "#34353a",
+            "muted": "#222326",
+            "muted-foreground": "#93959b",
+            "popover": "#1a1b1e",
+            "primary": "#2f6fe8",
+            "primary-foreground": "#ffffff",
+            "ring": "#2f6fe866",
+            "shell-frame": "#111214",
+            "sidebar": "#111214"
+          },
+          "light": {
+            "accent": "#f4f5f6",
+            "background": "#ffffff",
+            "border": "#eeeff1",
+            "card": "#ffffff",
+            "foreground": "#1c1d1f",
+            "input": "#dcdbdd",
+            "muted": "#f4f5f6",
+            "muted-foreground": "#6f7176",
+            "popover": "#ffffff",
+            "primary": "#266df0",
+            "primary-foreground": "#ffffff",
+            "ring": "#266df066",
+            "shell-frame": "#fbfbfb",
+            "sidebar": "#fbfbfb"
+          }
+        },
+        "fonts": { "heading": "inter", "sans": "inter" },
+        "radius": 0.375
+      },
       "title": "Query"
     }
   ]

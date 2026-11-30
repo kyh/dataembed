@@ -6,6 +6,7 @@ import { changedPluginName } from "@repo/contract/plugin/workspace-plugin-schema
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { ActivityUndo, RecordLink, TimeAgo, useHost, useObjects } from "@repo/plugin-sdk/app";
 import { Icon } from "@repo/ui/components/icon";
+import { Tile } from "@repo/ui/components/tile";
 import { useSuspenseQuery } from "@tanstack/react-query";
 
 type LayerEntry = Extract<ActivityEntry, { kind: "layer_updated" }>;
@@ -218,14 +219,14 @@ export const ActivityPanel = () => {
 
   if (entries.length === 0) {
     return (
-      <p className="rounded-xl bg-muted px-4 py-8 text-center text-sm text-muted-foreground">
+      <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
         Edits, new records and notes show up here.
       </p>
     );
   }
 
   return (
-    <ul className="divide-y divide-background rounded-xl bg-muted">
+    <Tile render={<ul />} className="flex-col divide-y">
       {entries.map((entry) => {
         const object = entry.objectId === null ? undefined : objectsById.get(entry.objectId);
         const { subject, verb } = describe(entry);
@@ -262,6 +263,6 @@ export const ActivityPanel = () => {
           </li>
         );
       })}
-    </ul>
+    </Tile>
   );
 };

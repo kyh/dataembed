@@ -7,6 +7,7 @@ import { pluralNoun } from "@repo/contract/text";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { Link, useHost, useObjects } from "@repo/plugin-sdk/app";
 import { Icon } from "@repo/ui/components/icon";
+import { TileIcon, tileVariants } from "@repo/ui/components/tile";
 import { ArrowRightIcon } from "lucide-react";
 
 const objectSubtitle = (object: CrmObject) =>
@@ -17,10 +18,12 @@ const objectSubtitle = (object: CrmObject) =>
 const NoObjects = ({ href, text }: { href: string; text: string }) => (
   <Link
     href={href}
-    className="group flex items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground outline-none transition-colors hover:bg-border focus-visible:ring-2 focus-visible:ring-ring/50"
+    className={tileVariants({
+      className: "items-center justify-between gap-3 px-4 py-3 text-sm text-muted-foreground",
+    })}
   >
     {text}
-    <ArrowRightIcon className="size-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
+    <ArrowRightIcon className="size-4 shrink-0 transition-transform group-hover/tile:translate-x-0.5" />
   </Link>
 );
 
@@ -53,11 +56,11 @@ export const ObjectsPanel = () => {
         <Link
           key={object.id}
           href={objectHref(slug, object.slug)}
-          className="flex items-center gap-3 rounded-xl bg-muted px-3 py-2.5 outline-none transition-colors hover:bg-border focus-visible:ring-2 focus-visible:ring-ring/50"
+          className={tileVariants({ className: "items-center gap-3 px-3 py-2.5" })}
         >
-          <span className="flex size-8 items-center justify-center rounded-md bg-card">
-            <Icon name={object.icon} className="size-4" />
-          </span>
+          <TileIcon className="text-foreground">
+            <Icon name={object.icon} />
+          </TileIcon>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium">{object.labelPlural}</span>
             <span className="block truncate text-xs text-muted-foreground">

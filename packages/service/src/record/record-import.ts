@@ -34,6 +34,7 @@ import {
   updatedEntries,
   withRecordErrors,
 } from "./records";
+import { referencesByName } from "./reference-names";
 
 type Match = { fields: FieldRow[]; kind: "key" } | { field: FieldRow; kind: "value" };
 
@@ -271,7 +272,7 @@ const rowOutcome = (
 
 const planOf = async (opened: OpenedObject, input: ImportRecordsInput, match: Match) => {
   const plan: Plan = { failures: [], inserts: [], skipped: 0, updates: [] };
-  const parsed: ParsedRow[] = [];
+  const valued: ParsedRow[] = [];
 
   for (const [index, values] of input.rows.entries()) {
     try {
@@ -280,12 +281,26 @@ const planOf = async (opened: OpenedObject, input: ImportRecordsInput, match: Ma
       if (writes.every((write) => write.value === null)) {
         plan.failures.push({ fieldId: null, index, message: "It has no values." });
       } else {
-        parsed.push({ index, writes });
+        valued.push({ index, writes });
       }
     } catch (error) {
       plan.failures.push(failureOf(opened, index, error));
     }
   }
+
+  const named = await referencesByName(opened, valued);
+
+  const parsed = valued.flatMap((row) => {
+    const outcome = named.get(row.index);
+
+    if (outcome?.kind === "fail") {
+      plan.failures.push({ ...outcome.failure, index: row.index });
+
+      return [];
+    }
+
+    return [{ index: row.index, writes: outcome?.writes ?? row.writes }];
+  });
 
   const matched = await lookUp(opened, match, parsed);
 
