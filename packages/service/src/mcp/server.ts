@@ -40,6 +40,12 @@ import { skillsFor } from "../skill/skill-catalog";
 import type { Skill } from "../skill/skills";
 import type { CredentialWorkspace } from "../workspace/workspace-context";
 import { credentialWorkspace } from "../workspace/workspace-context";
+import {
+  approvalAskedFor,
+  approvalStateVerifier,
+  askToApprove,
+  outcomeOfApproval,
+} from "./approval-elicitation";
 import { agentInstructions } from "./instructions";
 import { registerSkills, SKILLS_TOOL, skillsToolResult } from "./skills";
 import {
@@ -125,13 +131,17 @@ const createMcpServer = ({ instructions, origin, principal, skills, tools }: Ser
       version: MCP_SERVER_VERSION,
       websiteUrl: MCP_SERVER_WEBSITE,
     },
-    { capabilities: { tools: { listChanged: false } }, instructions },
+    {
+      capabilities: { tools: { listChanged: false } },
+      instructions,
+      requestState: { verify: approvalStateVerifier(principal) },
+    },
   );
 
   server.setRequestHandler("tools/list", () => ({
     tools: [...tools.filter((tool) => tool.listed).map(listedTool), ...META_TOOLS],
   }));
-  server.setRequestHandler("tools/call", async ({ params }) => {
+  server.setRequestHandler("tools/call", async ({ params }, ctx) => {
     const args = params.arguments ?? {};
 
     if (params.name === SEARCH_TOOL) {
@@ -162,7 +172,16 @@ const createMcpServer = ({ instructions, origin, principal, skills, tools }: Ser
       );
     }
 
-    return toolResultOf(await callAgentTool(principal, tool, input, origin));
+    const asking = { ctx, origin, principal, toolName: name };
+    const askedFor = approvalAskedFor(asking);
+
+    if (askedFor !== null) {
+      return toolResultOf(await outcomeOfApproval(asking, askedFor));
+    }
+
+    const outcome = await callAgentTool(principal, tool, input, origin);
+
+    return (await askToApprove(asking, outcome)) ?? toolResultOf(outcome);
   });
 
   registerSkills(server, skills);

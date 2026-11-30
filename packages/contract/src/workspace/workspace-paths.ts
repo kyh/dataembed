@@ -83,6 +83,13 @@ export const settingsRootHref = (workspace: string) => workspacePath(workspace, 
 export const settingsHref = (workspace: string, section: SettingsSectionId) =>
   `${settingsRootHref(workspace)}/${section}` satisfies `/${string}`;
 
+/** The panels of Settings → AI & agents a link opens. */
+export const AI_PANEL_IDS = { approvals: "approvals", automations: "automations" } as const;
+
+/** Where an owner or admin decides what agents asked for. */
+export const approvalsHref = (workspace: string) =>
+  `${settingsHref(workspace, "ai")}#${AI_PANEL_IDS.approvals}` satisfies `/${string}`;
+
 const settingsPageHref = (workspace: string, section: SettingsSectionId, id: string) =>
   `${settingsHref(workspace, section)}/${encodeURIComponent(id)}` satisfies `/${string}`;
 

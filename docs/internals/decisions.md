@@ -100,7 +100,11 @@ the owner: say so before you do.
 - **Undo first, approve what can't be undone.** Reversible writes run at once with Undo; an
   `irreversible` call from anything but a person's session waits for any admin: one gate for all.
   An admin may allow one requester one tool for good (a thread or job: until it ends; a key or
-  app: until revoked), and its calls still pass that gate, logged as approvals it ran.
+  app: until revoked), and its calls still pass that gate, logged as approvals it ran. Over MCP, a
+  held call from an owner's or admin's credential to a 2026-07-28 host that opens URLs is a
+  URL-mode elicitation of Approvals, once per call, and its retry answers the approval, never a
+  second call: the person still approves signed in. Not a form-mode Approve: what a host answers a
+  form is the client's word, so any client could approve its own agent's call.
 - **Parity by construction.** `callers: "agents"` makes a procedure an MCP and copilot tool, both
   built from the one agent catalog: no hand-written tool can drift from the contract.
 - **List the everyday tools, find the rest.** Every tool's schema up front cost an owner's session
