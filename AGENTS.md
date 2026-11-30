@@ -55,7 +55,7 @@ pnpm dev:web                           # → localhost:3000/auth/login (not /sig
 pnpm dev:desktop                       # the Mac app's window on the local web app, started too
 ```
 
-Node 24. In a cloud sandbox read
+Node 26. In a cloud sandbox read
 [Fresh clone and cloud sessions](docs/operations/development.md#fresh-clone-and-cloud-sessions)
 first: Postgres won't run as root, and turbo can fail with `Exec format error`; both have a one-line
 fix there. The same page has headless sign-in, every command and every env rule.

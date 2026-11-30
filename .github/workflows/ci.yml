@@ -50,7 +50,7 @@ jobs:
 
       - uses: pnpm/setup@v2
         with:
-          runtime: node@24
+          runtime: node@26
           cache: true
 
       # Fails when the lockfile is out of date, or when a patch (patches/) no longer applies to the
@@ -113,7 +113,7 @@ jobs:
 
       - uses: pnpm/setup@v2
         with:
-          runtime: node@24
+          runtime: node@26
           cache: true
 
       - name: Install

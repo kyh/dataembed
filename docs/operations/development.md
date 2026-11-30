@@ -31,8 +31,9 @@ A clone has everything but `node_modules`, `.env` and `.env.local`.
 `BETTER_AUTH_SECRET` of 32+ characters), since the build loads the database client, which throws
 without one. Four things a cloud sandbox gets wrong, and their fixes:
 
-- **Node.** The repo needs Node 24 (`engines`), and eve refuses anything older. If `node -v` says
-  22, put a Node 24 first on `PATH`. In Claude's cloud sessions the SessionStart hook in
+- **Node.** The repo needs Node 26 (`engines`), and eve refuses anything older than 24. pnpm
+  downloads Node 26 and runs every script on it (`runtimeOnFail` in `pnpm-workspace.yaml`); only a
+  bare `node` uses the one on `PATH`. In Claude's cloud sessions the SessionStart hook in
   `.claude/settings.json` puts `/opt/node24/bin` first, for its `pnpm install` and the session.
 - **Postgres as root.** Postgres refuses to run as root, which is how cloud sessions run, so
   `pnpm db:start` fails with "PostgreSQL cannot be run as root". In Claude's cloud sessions the

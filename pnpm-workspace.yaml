@@ -83,6 +83,9 @@ catalog:
 
 linkWorkspacePackages: true
 
+# package.json says `warn` so npm and npx keep working on another Node; pnpm downloads the pinned one.
+runtimeOnFail: download
+
 allowBuilds:
   "@mongodb-js/zstd": false
   "@tailwindcss/oxide": true
