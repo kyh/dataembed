@@ -47,6 +47,8 @@ jobs:
       SAMPLE_DATABASE_URL: &sample-url postgresql://postgres:postgres@127.0.0.1:5432/samples
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - uses: pnpm/setup@v2
         with:
@@ -110,6 +112,8 @@ jobs:
       RUNTIME_ORIGIN: http://localhost:3100
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - uses: pnpm/setup@v2
         with:
