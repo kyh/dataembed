@@ -3,8 +3,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { z } from "zod";
 
-import { desktopRelease } from "../apps/web/src/lib/desktop-release";
-import { siteConfig } from "../apps/web/src/lib/site-config";
+import { desktopRelease } from "../apps/web/src/lib/desktop-release.ts";
+import { siteConfig } from "../apps/web/src/lib/site-config.ts";
 
 const WAIT_MS = 20 * 60 * 1000;
 

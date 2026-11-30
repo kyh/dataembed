@@ -52,7 +52,7 @@ export const startTlsServer = async (target: { host: string; port: number }) => 
   const accept = (client: Socket) => {
     track(client);
     client.once("data", (first) => {
-      if (!first.equals(SSL_REQUEST)) {
+      if (!Buffer.isBuffer(first) || !first.equals(SSL_REQUEST)) {
         client.destroy();
 
         return;

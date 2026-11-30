@@ -58,6 +58,49 @@ const pluginApiBoundary = {
   },
 } satisfies OxlintOverride;
 
+const noDatabase = {
+  group: ["@repo/db", "@repo/db/**"],
+  message: "Only @repo/service talks to our Postgres. Go through an oRPC procedure.",
+};
+
+const noService = {
+  group: ["@repo/service", "@repo/service/**"],
+  message: "@repo/service is server code. Type against @repo/contract.",
+};
+
+const noNode = {
+  group: ["node:*"],
+  message: "@repo/contract ships to browsers. Node built-ins belong in @repo/service.",
+};
+
+const packageWalls = [
+  {
+    excludeFiles: ["**/*.test.ts", "**/*.test.tsx"],
+    files: ["apps/web/**"],
+    rules: { "no-restricted-imports": ["error", { patterns: [noDatabase] }] },
+  },
+  {
+    files: [
+      "apps/bridge/**",
+      "apps/desktop/**",
+      "packages/{bundled-plugins,contract,datagrid,plugin-sdk,ui}/**",
+    ],
+    rules: { "no-restricted-imports": ["error", { patterns: [noDatabase, noService] }] },
+  },
+  {
+    excludeFiles: ["**/*.test.ts"],
+    files: ["packages/contract/src/**"],
+    rules: { "no-restricted-imports": ["error", { patterns: [noDatabase, noService, noNode] }] },
+  },
+] satisfies OxlintOverride[];
+
+const nodeRunSources = {
+  files: ["scripts/**", "packages/db/scripts/**", "packages/lint/**"],
+  rules: {
+    "import/extensions": ["error", "always", { checkTypeImports: true, ignorePackages: true }],
+  },
+} satisfies OxlintOverride;
+
 const eveToolSlots = {
   files: ["apps/web/agent/tools/**"],
   rules: { "unicorn/filename-case": "off" },
@@ -65,11 +108,13 @@ const eveToolSlots = {
 
 export default defineConfig({
   extends: [core, react, antiSlop, landmines],
-  ignorePatterns: [...(core.ignorePatterns ?? []), ".claude", ".codex"],
+  ignorePatterns: [...(core.ignorePatterns ?? []), ".agents", ".claude", ".codex"],
   jsPlugins: [...landmines.jsPlugins, "./packages/lint/src/index.ts"],
   options: { denyWarnings: true, reportUnusedDisableDirectives: "error", typeAware: true },
   overrides: [
     pluginApiBoundary,
+    ...packageWalls,
+    nodeRunSources,
     eveToolSlots,
     { files: nextPackages, plugins: next.plugins, rules: next.rules },
   ],

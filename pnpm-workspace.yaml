@@ -22,6 +22,7 @@ catalog:
   "@orpc/server": 2.0.0-beta.50
   "@orpc/tanstack-query": 2.0.0-beta.50
   "@orpc/zod": 2.0.0-beta.50
+  "@oxlint/plugins": 1.94.0
   "@shadcn/react": 0.3.1
   "@sindresorhus/slugify": ^3.0.1
   "@tailwindcss/postcss": ^4.3.5
@@ -35,7 +36,7 @@ catalog:
   "@tanstack/table-core": 9.3.1
   "@types/big.js": ^7.0.0
   "@types/negotiator": 0.6.5
-  "@types/node": ^24.19.2
+  "@types/node": ^26.6.6
   "@types/papaparse": ^5.5.2
   "@types/pluralize": ^0.0.33
   "@types/react": ^19.3.0
@@ -61,6 +62,7 @@ catalog:
   negotiator: 1.1.0
   next: ^16.4.6
   next-themes: ^0.4.6
+  oxlint: 1.94.0
   p-map: 7.1.1
   p-timeout: 8.1.0
   papaparse: ^5.7.1
