@@ -151,16 +151,24 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
     await platform.compact(caller, "sess_1");
     await platform.cancel(caller, "sess_1");
     assert.equal(await platform.end(caller, "sess_1"), "ended");
+    const asked = requests.filter(({ method }) => method === "POST");
     assert.deepEqual(
-      requests.map(({ method, path }) => `${method} ${path}`),
+      asked.map(({ path }) => path),
       [
-        "POST /eve/v1/session/sess_1",
-        "POST /eve/v1/session/sess_1/compact",
-        "POST /eve/v1/session/sess_1/cancel",
-        "POST /eve/v1/session/sess_1/end",
+        "/eve/v1/session/sess_1",
+        "/eve/v1/session/sess_1/compact",
+        "/eve/v1/session/sess_1/cancel",
+        "/eve/v1/session/sess_1/end",
       ],
     );
-    assert.deepEqual(requests[0]?.body, { clientContext: pageContext, message: "And next month?" });
+    assert.deepEqual(
+      requests
+        .filter(({ method }) => method !== "POST")
+        .map(({ method, path }) => `${method} ${path}`),
+      ["GET /eve/v1/session/sess_1/stream"],
+      "eve's client opens the session's stream beside a send, and nothing else is asked",
+    );
+    assert.deepEqual(asked[0]?.body, { clientContext: pageContext, message: "And next month?" });
 
     await runInOrder(requests, async (request) => {
       assert.deepEqual(await subjectOf(request), { ...caller, eveSessionId: "sess_1" });
@@ -276,15 +284,14 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
   });
 
   test("a preview's protection is bypassed with its secret, when the deployment has one", async (t) => {
-    process.env.VERCEL_AUTOMATION_BYPASS_SECRET = "bypass-secret";
-
-    try {
-      const requests = stubEve(t, () => receipt("sess_1"));
-      await platform.cancel(caller, "sess_1");
-      assert.equal(requests[0]?.headers.get("x-vercel-protection-bypass"), "bypass-secret");
-    } finally {
-      Reflect.deleteProperty(process.env, "VERCEL_AUTOMATION_BYPASS_SECRET");
-    }
+    const requests = stubEve(t, () => receipt("sess_1"));
+    const preview = deploymentAgentPlatform({ VERCEL_AUTOMATION_BYPASS_SECRET: "bypass-secret" });
+    await preview.cancel(caller, "sess_1");
+    await platform.cancel(caller, "sess_1");
+    assert.deepEqual(
+      requests.map(({ headers }) => headers.get("x-vercel-protection-bypass")),
+      ["bypass-secret", null],
+    );
   });
 });
 

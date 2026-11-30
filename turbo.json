@@ -1,5 +1,5 @@
 {
-  "$schema": "https://turborepo.org/schema.json",
+  "$schema": "https://turborepo.dev/schema.json",
   "agentGuidance": false,
   "ui": "tui",
   "tasks": {
@@ -17,12 +17,6 @@
       "dependsOn": ["^topo"],
       "outputs": [".cache/tsbuildinfo.json"]
     },
-    "format": {
-      "outputs": []
-    },
-    "format:fix": {
-      "cache": false
-    },
     "test": {
       "cache": false,
       "passThroughEnv": ["TEST_POSTGRES_URL", "TEST_DATASOURCE_URL"]
@@ -37,6 +31,7 @@
   "globalDependencies": [".env", ".env.database"],
   "globalEnv": [
     "POSTGRES_URL",
+    "POSTGRES_URL_NON_POOLING",
     "BETTER_AUTH_SECRET",
     "BETTER_AUTH_URL",
     "AUTH_TRUSTED_PROXIES",
@@ -61,6 +56,7 @@
     "VERCEL",
     "VERCEL_ENV",
     "VERCEL_URL",
-    "VERCEL_PROJECT_PRODUCTION_URL"
+    "VERCEL_PROJECT_PRODUCTION_URL",
+    "VERCEL_AUTOMATION_BYPASS_SECRET"
   ]
 }

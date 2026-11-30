@@ -1,7 +1,7 @@
 export const SPOOFABLE_CLIENT_IP_WARNING =
   "auth rate limits trust X-Forwarded-For; set AUTH_TRUSTED_PROXIES or AUTH_CLIENT_IP_HEADER behind a proxy";
 
-const VERCEL_IP_HEADERS = ["x-vercel-forwarded-for", "x-forwarded-for"];
+const VERCEL_IP_HEADER = "x-vercel-forwarded-for";
 
 interface ClientIpSettings {
   header: string | undefined;
@@ -36,7 +36,7 @@ export const clientIpConfig = ({ header, trustedProxies, vercel }: ClientIpSetti
 
   if (vercel) {
     return {
-      ipAddress: { ipAddressHeaders: [...VERCEL_IP_HEADERS] },
+      ipAddress: { ipAddressHeaders: [VERCEL_IP_HEADER] },
       spoofable: false,
     } satisfies ClientIpConfig;
   }

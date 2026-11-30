@@ -5,6 +5,7 @@ import type { ReconnectOptions, SessionStreamEvent } from "eve/client";
 import { z } from "zod";
 
 import { APP_URL } from "../auth/app-url";
+import { env } from "../env";
 import type { EveTokenSubject } from "./eve-token";
 import { eveOperationId, mintEveToken } from "./eve-token";
 
@@ -166,21 +167,14 @@ const calling = async <T>(request: () => Promise<T>) => {
   }
 };
 
-const bypassHeaders = () => {
-  const secret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+type DeploymentEnv = Pick<typeof env, "VERCEL_AUTOMATION_BYPASS_SECRET">;
 
+const bypassHeadersOf = ({ VERCEL_AUTOMATION_BYPASS_SECRET: secret }: DeploymentEnv) => {
   const headers: Record<string, string> =
     secret === undefined ? {} : { "x-vercel-protection-bypass": secret };
 
   return headers;
 };
-
-const clientFor = (caller: AgentCaller, eveSessionId: string | null) =>
-  new Client({
-    auth: { bearer: async () => await mintEveToken({ ...caller, eveSessionId }) },
-    baseUrl: APP_URL,
-    headers: bypassHeaders(),
-  });
 
 const createdSchema = z
   .object({ deliveryId: z.string().min(1), sessionId: z.string().min(1) })
@@ -193,8 +187,17 @@ const pageContextOf = ({ pageContext }: AgentMessage) =>
     ? {}
     : { clientContext: pageContext };
 
-export const deploymentAgentPlatform = () =>
-  ({
+export const deploymentAgentPlatform = (source: DeploymentEnv = env) => {
+  const headers = bypassHeadersOf(source);
+
+  const clientFor = (caller: AgentCaller, eveSessionId: string | null) =>
+    new Client({
+      auth: { bearer: async () => await mintEveToken({ ...caller, eveSessionId }) },
+      baseUrl: APP_URL,
+      headers,
+    });
+
+  return {
     cancel: async (caller, sessionId) => {
       await calling(async () => {
         await clientFor(caller, sessionId).sessions.attach(sessionId).cancel();
@@ -270,4 +273,5 @@ export const deploymentAgentPlatform = () =>
         }
       },
     }),
-  }) satisfies AgentPlatform;
+  } satisfies AgentPlatform;
+};

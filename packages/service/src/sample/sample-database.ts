@@ -67,7 +67,7 @@ const unavailable = () =>
   });
 
 const runAll = async (server: SampleServer, statements: readonly string[]) => {
-  if (server.connection.sslMode === "disable" && process.env.NODE_ENV === "production") {
+  if (server.connection.sslMode === "disable" && env.NODE_ENV === "production") {
     console.warn(
       "[sample] The sample server is reached without TLS: set SAMPLE_DATABASE_CA, or sslmode in SAMPLE_DATABASE_URL, unless it is local.",
     );

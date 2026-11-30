@@ -31,7 +31,7 @@ export const emailModeOf = (
   return (production ? { kind: "off" } : { kind: "log" }) satisfies EmailMode;
 };
 
-export const EMAIL_MODE = emailModeOf(env, process.env.NODE_ENV === "production");
+export const EMAIL_MODE = emailModeOf(env, env.NODE_ENV === "production");
 
 const TEST_SENDER_WARNING =
   "EMAIL_FROM is on resend.dev, which only delivers to the Resend account's own address: sign-in codes and invitations won't reach anyone else. Set it to an address on a domain verified in Resend";

@@ -5,6 +5,7 @@ import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import postgres from "postgres";
 
+import { env } from "../env";
 import { CONNECTION_ERROR_MESSAGES, connectionError } from "./errors";
 import { isBlockedAddress } from "./ip-address";
 
@@ -39,7 +40,10 @@ type HostLookup = (hostname: string) => Promise<string[]>;
  */
 export type HostTrust = "deployment" | "private" | "public";
 
+type DeploymentEnv = Pick<typeof env, "NODE_ENV" | "POSTGRES_URL">;
+
 interface ResolveHostOptions {
+  deployment?: DeploymentEnv;
   lookup?: HostLookup;
   trust: HostTrust;
 }
@@ -55,14 +59,14 @@ const systemLookup: HostLookup = async (hostname) => {
   return results.map((result) => result.address);
 };
 
-const isProduction = () => process.env.NODE_ENV === "production";
+const isProduction = ({ NODE_ENV }: Pick<DeploymentEnv, "NODE_ENV">) => NODE_ENV === "production";
 
-const privateHostMessage = () =>
-  isProduction()
+const privateHostMessage = (deployment: DeploymentEnv) =>
+  isProduction(deployment)
     ? CONNECTION_ERROR_MESSAGES.blocked_host
     : `${CONNECTION_ERROR_MESSAGES.blocked_host} ${PRIVATE_HOST_HINT}`;
 
-const blockedHost = (message = privateHostMessage()) => connectionError("blocked_host", message);
+const blockedHost = (message: string) => connectionError("blocked_host", message);
 
 export const normalizeHost = (host: string) => {
   const trimmed = host.trim();
@@ -83,9 +87,9 @@ export const normalizeHost = (host: string) => {
   return candidate.toLowerCase();
 };
 
-const ownLogin = () => {
+const ownLogin = ({ POSTGRES_URL }: Pick<DeploymentEnv, "POSTGRES_URL">) => {
   try {
-    const url = new URL(process.env.POSTGRES_URL ?? "");
+    const url = new URL(POSTGRES_URL ?? "");
 
     return {
       database: decodeURIComponent(url.pathname.slice(1)),
@@ -97,8 +101,8 @@ const ownLogin = () => {
   }
 };
 
-const isOwnLogin = ({ database, host, username }: HostLogin) => {
-  const own = ownLogin();
+const isOwnLogin = ({ database, host, username }: HostLogin, deployment: DeploymentEnv) => {
+  const own = ownLogin(deployment);
 
   return (
     own?.host === host &&
@@ -111,8 +115,9 @@ export const resolveHost = async (login: HostLogin, options: ResolveHostOptions)
   const hostname = normalizeHost(login.host);
   const literal = isIP(hostname) !== 0;
   const checked = options.trust === "public";
+  const deployment = options.deployment ?? env;
 
-  if (checked && isOwnLogin({ ...login, host: hostname })) {
+  if (checked && isOwnLogin({ ...login, host: hostname }, deployment)) {
     throw blockedHost(OWN_DATABASE_MESSAGE);
   }
 
@@ -137,7 +142,7 @@ export const resolveHost = async (login: HostLogin, options: ResolveHostOptions)
   }
 
   if (checked && addresses.some(isBlockedAddress)) {
-    throw blockedHost();
+    throw blockedHost(privateHostMessage(deployment));
   }
 
   const resolved: ResolvedHost = { address, addresses, servername: literal ? null : hostname };
@@ -150,7 +155,7 @@ export const tlsOptionsFor = (
   target: Pick<ResolvedHost, "address" | "servername">,
   ca: string | null,
   trust: HostTrust,
-  production = isProduction(),
+  production = isProduction(env),
 ) => {
   const identity =
     target.servername === null ? { host: target.address } : { servername: target.servername };

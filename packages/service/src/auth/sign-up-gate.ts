@@ -24,7 +24,7 @@ export const signUpGateOf = ({
 
 export const SIGN_UP_GATE = signUpGateOf({
   operators: env.OPERATOR_EMAILS,
-  vercel: Boolean(process.env.VERCEL),
+  vercel: env.VERCEL !== undefined,
 });
 
 export const SIGN_UP_NOT_APPROVED_MESSAGE =

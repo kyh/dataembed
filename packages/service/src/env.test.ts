@@ -4,12 +4,14 @@ import { describe, test } from "node:test";
 
 import { z } from "zod";
 
-import { ENV_KEYS, parseEnv } from "./env";
+import { ENV_KEYS, parseEnv, PLATFORM_ENV_KEYS } from "./env";
 
-const TURBO_ONLY = ["POSTGRES_URL", "PORT"];
-const EXAMPLE_ONLY = ["POSTGRES_URL", "POSTGRES_URL_NON_POOLING"];
+const READ_BY_TURBO = ["CI"];
 
-const turboSchema = z.object({ globalEnv: z.array(z.string()) });
+const turboSchema = z.object({
+  globalEnv: z.array(z.string()),
+  globalPassThroughEnv: z.array(z.string()),
+});
 
 const repoFile = (name: string) =>
   readFileSync(new URL(`../../../${name}`, import.meta.url), "utf-8");
@@ -61,12 +63,29 @@ describe("env", () => {
     assert.throws(() => parseAuthUrl("crm.example.com"), /Invalid URL/u);
   });
 
-  test("turbo.json's globalEnv and .env.example name every key env.ts reads, and nothing else", () => {
-    const { globalEnv } = turboSchema.parse(JSON.parse(repoFile("turbo.json")));
-    assert.deepEqual(globalEnv.toSorted(), [...ENV_KEYS, ...TURBO_ONLY].toSorted());
+  test("a blank platform or connection value reads as unset", () => {
+    const blank = parseEnv({
+      NODE_ENV: "",
+      POSTGRES_URL_NON_POOLING: " ",
+      VERCEL: "",
+      VERCEL_URL: "",
+    });
+
     assert.deepEqual(
-      exampleKeys(repoFile(".env.example")).toSorted(),
-      [...ENV_KEYS, ...EXAMPLE_ONLY].toSorted(),
+      [blank.NODE_ENV, blank.POSTGRES_URL_NON_POOLING, blank.VERCEL, blank.VERCEL_URL],
+      [undefined, undefined, undefined, undefined],
     );
+    assert.equal(parseEnv({ PORT: " 3100 " }).PORT, "3100");
+    assert.throws(() => parseEnv({ PORT: "http" }), /PORT must be a port number/u);
+  });
+
+  test("turbo.json and .env.example name every key env.ts reads, and nothing else", () => {
+    const turbo = turboSchema.parse(JSON.parse(repoFile("turbo.json")));
+    assert.deepEqual(turbo.globalEnv.toSorted(), ENV_KEYS.toSorted());
+    assert.deepEqual(
+      turbo.globalPassThroughEnv.toSorted(),
+      [...PLATFORM_ENV_KEYS, ...READ_BY_TURBO].toSorted(),
+    );
+    assert.deepEqual(exampleKeys(repoFile(".env.example")).toSorted(), ENV_KEYS.toSorted());
   });
 });

@@ -22,9 +22,9 @@ describe("clientIpConfig", () => {
     );
   });
 
-  test("Vercel's headers by default on Vercel; elsewhere X-Forwarded-For, flagged spoofable", () => {
+  test("Vercel's own header alone on Vercel; elsewhere X-Forwarded-For, flagged spoofable", () => {
     assert.deepEqual(clientIpConfig({ header: undefined, trustedProxies: [], vercel: true }), {
-      ipAddress: { ipAddressHeaders: ["x-vercel-forwarded-for", "x-forwarded-for"] },
+      ipAddress: { ipAddressHeaders: ["x-vercel-forwarded-for"] },
       spoofable: false,
     });
     assert.deepEqual(clientIpConfig({ header: undefined, trustedProxies: [], vercel: false }), {

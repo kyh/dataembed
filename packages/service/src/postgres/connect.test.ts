@@ -15,28 +15,16 @@ const READER = { database: "crm", username: "reader" };
 
 const loginTo = (host: string, login = READER) => ({ ...login, host });
 
-const refusedAsPrivate = async () => await resolveHost(loginTo("127.0.0.1"), { trust: "public" });
+const deployed = (deployment: { NODE_ENV?: string; POSTGRES_URL?: string }) => ({
+  NODE_ENV: undefined,
+  POSTGRES_URL: undefined,
+  ...deployment,
+});
+
+const refusedAsPrivate = async (NODE_ENV: string) =>
+  await resolveHost(loginTo("127.0.0.1"), { deployment: deployed({ NODE_ENV }), trust: "public" });
 
 const hasMessage = (pattern: RegExp) => (thrown: Error) => pattern.test(thrown.message);
-
-const withEnvironment = async (
-  name: "NODE_ENV" | "POSTGRES_URL",
-  value: string,
-  work: () => Promise<void>,
-) => {
-  const previous = process.env[name];
-  process.env[name] = value;
-
-  try {
-    await work();
-  } finally {
-    if (previous === undefined) {
-      Reflect.deleteProperty(process.env, name);
-    } else {
-      process.env[name] = previous;
-    }
-  }
-};
 
 const withCode = (code: string) => Object.assign(new Error(`failure ${code}`), { code });
 
@@ -215,23 +203,19 @@ describe("resolveHost", () => {
 
   describe("a private address", () => {
     test("in development, the refusal names the setting that lifts it", async () => {
-      await withEnvironment("NODE_ENV", "development", async () => {
-        await assert.rejects(refusedAsPrivate(), hasMessage(/private or reserved/u));
-        await assert.rejects(
-          refusedAsPrivate(),
-          hasMessage(/DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true and restart/u),
-        );
-      });
+      await assert.rejects(refusedAsPrivate("development"), hasMessage(/private or reserved/u));
+      await assert.rejects(
+        refusedAsPrivate("development"),
+        hasMessage(/DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true and restart/u),
+      );
     });
 
     test("in production it doesn't: only whoever runs the server could use it", async () => {
-      await withEnvironment("NODE_ENV", "production", async () => {
-        await assert.rejects(refusedAsPrivate(), hasMessage(/private or reserved/u));
-        await assert.rejects(refusedAsPrivate(), (thrown: Error) => {
-          assert.doesNotMatch(thrown.message, /DATA_SOURCE_ALLOW_PRIVATE_HOSTS/u);
+      await assert.rejects(refusedAsPrivate("production"), hasMessage(/private or reserved/u));
+      await assert.rejects(refusedAsPrivate("production"), (thrown: Error) => {
+        assert.doesNotMatch(thrown.message, /DATA_SOURCE_ALLOW_PRIVATE_HOSTS/u);
 
-          return true;
-        });
+        return true;
       });
     });
   });
@@ -239,76 +223,71 @@ describe("resolveHost", () => {
   describe("our own database", () => {
     const POOLER = "aws-0-us-east-1.pooler.supabase.com";
     const OURS = `postgresql://postgres.ours:secret@${POOLER}:6543/postgres`;
-    const options = { lookup: lookupTo(["8.8.8.8"]), trust: "public" } as const;
+    const reached = { lookup: lookupTo(["8.8.8.8"]), trust: "public" } as const;
+
+    const runningOn = (POSTGRES_URL: string) => ({
+      ...reached,
+      deployment: deployed({ POSTGRES_URL }),
+    });
+
+    const options = runningOn(OURS);
     const ownLogin = { database: "postgres", username: "postgres.ours" };
 
     test("is refused for what it is, not as a private address", async () => {
-      await withEnvironment("POSTGRES_URL", OURS, async () => {
-        await assert.rejects(
-          resolveHost(loginTo(POOLER.toUpperCase(), ownLogin), options),
-          (thrown: Error) => {
-            assert.equal(connectionKindOf(thrown), "blocked_host");
-            assert.match(thrown.message, /database Dataembed itself runs on/u);
-            assert.doesNotMatch(thrown.message, /private or reserved/u);
+      await assert.rejects(
+        resolveHost(loginTo(POOLER.toUpperCase(), ownLogin), options),
+        (thrown: Error) => {
+          assert.equal(connectionKindOf(thrown), "blocked_host");
+          assert.match(thrown.message, /database Dataembed itself runs on/u);
+          assert.doesNotMatch(thrown.message, /private or reserved/u);
 
-            return true;
-          },
-        );
-      });
+          return true;
+        },
+      );
     });
 
     test("another tenant of a shared pooler's host isn't ours", async () => {
-      await withEnvironment("POSTGRES_URL", OURS, async () => {
-        await runInOrder(
-          [
-            { database: "postgres", username: "postgres.theirs" },
-            { database: "theirs", username: "postgres.ours" },
-          ],
-          async (login) => {
-            const resolved = await resolveHost(loginTo(POOLER, login), options);
-            assert.equal(resolved.address, "8.8.8.8", login.username);
-          },
-        );
-      });
+      await runInOrder(
+        [
+          { database: "postgres", username: "postgres.theirs" },
+          { database: "theirs", username: "postgres.ours" },
+        ],
+        async (login) => {
+          const resolved = await resolveHost(loginTo(POOLER, login), options);
+          assert.equal(resolved.address, "8.8.8.8", login.username);
+        },
+      );
     });
 
     test("reads the URL's escapes, as the driver does", async () => {
       const url = "postgresql://app%40corp:secret@db.example.com/my%20crm";
-      await withEnvironment("POSTGRES_URL", url, async () => {
-        await assert.rejects(
-          resolveHost(
-            loginTo("db.example.com", { database: "my crm", username: "app@corp" }),
-            options,
-          ),
-          hasConnectionKind("blocked_host"),
-        );
-      });
+      await assert.rejects(
+        resolveHost(
+          loginTo("db.example.com", { database: "my crm", username: "app@corp" }),
+          runningOn(url),
+        ),
+        hasConnectionKind("blocked_host"),
+      );
     });
 
     test("what the URL leaves out matches anything: it could be any of them", async () => {
-      await withEnvironment("POSTGRES_URL", "postgresql://db.example.com", async () => {
-        await assert.rejects(
-          resolveHost(loginTo("db.example.com"), options),
-          hasConnectionKind("blocked_host"),
-        );
-      });
+      await assert.rejects(
+        resolveHost(loginTo("db.example.com"), runningOn("postgresql://db.example.com")),
+        hasConnectionKind("blocked_host"),
+      );
     });
 
     test("a URL that can't be read refuses nothing", async () => {
       await runInOrder(["not a url", ""], async (url) => {
-        await withEnvironment("POSTGRES_URL", url, async () => {
-          const resolved = await resolveHost(loginTo("db.example.com"), options);
-          assert.equal(resolved.address, "8.8.8.8");
-        });
+        const resolved = await resolveHost(loginTo("db.example.com"), runningOn(url));
+        assert.equal(resolved.address, "8.8.8.8");
       });
     });
 
     test("development's setting lifts it, as does the deployment's own host", async () => {
-      await withEnvironment("POSTGRES_URL", OURS, async () => {
-        await runInOrder(["private", "deployment"] as const, async (trust) => {
-          const resolved = await resolveHost(loginTo(POOLER, ownLogin), { ...options, trust });
-          assert.equal(resolved.address, "8.8.8.8", trust);
-        });
+      await runInOrder(["private", "deployment"] as const, async (trust) => {
+        const resolved = await resolveHost(loginTo(POOLER, ownLogin), { ...options, trust });
+        assert.equal(resolved.address, "8.8.8.8", trust);
       });
     });
   });
