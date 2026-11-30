@@ -211,8 +211,8 @@ catalogs:
       specifier: ^21.0.4
       version: 21.0.4
     '@kyh/tsconfig':
-      specifier: ^1.3.0
-      version: 1.3.0
+      specifier: ^1.4.0
+      version: 1.4.0
     '@modelcontextprotocol/client':
       specifier: ^2.4.0
       version: 2.4.0
@@ -479,7 +479,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -497,7 +497,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@repo/bridge':
         specifier: workspace:^
         version: link:../bridge
@@ -681,7 +681,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@modelcontextprotocol/client':
         specifier: 'catalog:'
         version: 2.4.0
@@ -781,7 +781,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -821,7 +821,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@orpc/client':
         specifier: 'catalog:'
         version: 2.0.0-beta.50
@@ -891,7 +891,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@tanstack/table-core':
         specifier: 'catalog:'
         version: 9.3.1
@@ -928,7 +928,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -989,7 +989,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -1011,7 +1011,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -1048,7 +1048,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@orpc/client':
         specifier: 'catalog:'
         version: 2.0.0-beta.50
@@ -1145,7 +1145,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@repo/bridge':
         specifier: workspace:^
         version: link:../../apps/bridge
@@ -1239,7 +1239,7 @@ importers:
         version: 21.0.4
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@repo/contract':
         specifier: workspace:*
         version: link:../contract
@@ -1291,7 +1291,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -1340,7 +1340,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -1371,7 +1371,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -1402,7 +1402,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -1442,7 +1442,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -1485,7 +1485,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -1513,7 +1513,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -1550,7 +1550,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -1599,7 +1599,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -1624,7 +1624,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -1655,7 +1655,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -2518,8 +2518,10 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@kyh/tsconfig@1.3.0':
-    resolution: {integrity: sha512-O68Z4IsHsbDpTQAMzYf/0G4GPya3v6O1bqJm25R6pytzsveTyOtjBIkKFmHw9TCxNofeBdd9vjOmRi4IeawGsg==}
+  '@kyh/tsconfig@1.4.0':
+    resolution: {integrity: sha512-5JcekXy/0vVdgnYLjX8VhhqKf39TpNzMynD1a0mAi2jcXEgSg8Rc0VK66D65ROq5cpDQvnYK8HVDY5YTLuApSA==}
+    peerDependencies:
+      typescript: '>=5.8'
 
   '@lezer/common@1.5.5':
     resolution: {integrity: sha512-Pw7PVCndruF1pb3ebCxpSVpkMHSDjwRCLcTRw+RizUKco5QbWylwq2g4lnG/RYN7yTTQDXE9F77MwtkAyphrjg==}
@@ -9343,7 +9345,9 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@kyh/tsconfig@1.3.0': {}
+  '@kyh/tsconfig@1.4.0(typescript@7.0.2)':
+    dependencies:
+      typescript: 7.0.2
 
   '@lezer/common@1.5.5': {}
 
