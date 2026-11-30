@@ -29,6 +29,7 @@ import {
   hostMessageSchema,
   panelCallVerdict,
 } from "./frame-bridge";
+import { FRAME_STYLES } from "./frame-styles";
 
 const CSP_META = `<meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}">`;
 
@@ -79,6 +80,15 @@ describe("frameDocument", () => {
   test("takes only a nonce that stays a nonce in the bootstrap", () => {
     assert.throws(() => frameDocument("", '"</script><script>alert(1)//'));
     assert.throws(() => frameDocument("", "short"));
+  });
+
+  test("the app's styles follow the bootstrap, before the author's markup and its styles", () => {
+    const html = '<style>.de-card{background:red}</style><div class="de-card"></div>';
+    const document = frameDocument(html, NONCE);
+    const styles = `<style>${FRAME_STYLES}</style>`;
+
+    assert.ok(document.indexOf("</script>") < document.indexOf(styles));
+    assert.ok(document.indexOf(styles) < document.indexOf(html));
   });
 
   test("the bootstrap ends only where its script does", () => {

@@ -7,6 +7,7 @@ import { procedureNameSchema, procedurePathOf } from "../procedure-path";
 import { recordIdSchema } from "../record/record-ref";
 import { utf8Length } from "../text";
 import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema";
+import { FRAME_CLASSES, FRAME_STYLES } from "./frame-styles";
 
 export const FRAME_HTML_MAX_BYTES = 256 * 1024;
 const MAX_FRAME_CALLS = 20;
@@ -25,7 +26,13 @@ export const frameBodySchema = z.strictObject({
     .refine((html) => utf8Length(html) <= FRAME_HTML_MAX_BYTES, {
       message: `At most ${FRAME_HTML_MAX_BYTES / 1024} KB of HTML`,
     })
-    .describe("The frame's HTML, scripts and styles inline; window.dataembed reaches the app"),
+    .describe(
+      `The frame's HTML, scripts and styles inline; window.dataembed reaches the app. Style it as the app with these classes, on the app's theme: ${Object.entries(
+        FRAME_CLASSES,
+      )
+        .map(([name, use]) => `${name} (${use})`)
+        .join("; ")}`,
+    ),
   kind: z.literal("frame"),
 });
 
@@ -191,7 +198,7 @@ const frameBootstrap = (nonce: string) => `(() => {
  * can only narrow it). `nonce` is the host's, fresh for each document it writes.
  */
 export const frameDocument = (html: string, nonce: string) =>
-  `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><script>${frameBootstrap(frameNonceSchema.parse(nonce))}</script></head><body>${html}</body></html>`;
+  `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><script>${frameBootstrap(frameNonceSchema.parse(nonce))}</script><style>${FRAME_STYLES}</style></head><body>${html}</body></html>`;
 
 export interface FrameCallAccess {
   callers: Access["callers"];

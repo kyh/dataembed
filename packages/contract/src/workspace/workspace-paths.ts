@@ -98,6 +98,10 @@ export const OBJECT_TAB_PARAM = "tab";
 export const pluginSettingsHref = (workspace: string, pluginId: string) =>
   settingsPageHref(workspace, "plugins", pluginId);
 
+/** The catalog a workspace plugin's spec is built from, each node drawn from its example. */
+export const pluginComponentsHref = (workspace: string) =>
+  `${settingsHref(workspace, "plugins")}/components` satisfies `/${string}`;
+
 export const workspaceOfPath = (pathname: string) => {
   const [, first = ""] = pathname.split("/", 2);
 

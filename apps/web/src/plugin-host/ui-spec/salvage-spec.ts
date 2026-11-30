@@ -18,17 +18,26 @@ const salvageNode = (value: JsonValue) => {
   }
 
   const node = jsonObjectSchema.safeParse(value).data;
-  const children = node?.children;
 
-  if (node !== undefined && Array.isArray(children)) {
-    const rebuilt = uiNodeSchema.safeParse({ ...node, children: children.map(salvageNode) });
-
-    if (rebuilt.success) {
-      return rebuilt.data;
-    }
+  if (node === undefined) {
+    return UNDRAWABLE_NODE;
   }
 
-  return UNDRAWABLE_NODE;
+  const { children, tabs } = node;
+
+  const rebuilt = uiNodeSchema.safeParse({
+    ...node,
+    ...(Array.isArray(children) && { children: children.map(salvageNode) }),
+    ...(Array.isArray(tabs) && { tabs: tabs.map(salvageTab) }),
+  });
+
+  return rebuilt.success ? rebuilt.data : UNDRAWABLE_NODE;
+};
+
+const salvageTab: (value: JsonValue) => JsonValue = (value: JsonValue) => {
+  const tab = jsonObjectSchema.safeParse(value).data;
+
+  return tab?.content === undefined ? value : { ...tab, content: salvageNode(tab.content) };
 };
 
 /**

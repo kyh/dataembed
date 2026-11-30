@@ -10,20 +10,30 @@ import {
   aggregateRecordsInput,
   aggregateResultSchema,
 } from "@repo/contract/record/aggregate-schema";
-import type { CrmRecord } from "@repo/contract/record/record-schema";
-import { crmRecordSchema } from "@repo/contract/record/record-schema";
+import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
+import {
+  crmRecordSchema,
+  referenceIdOf,
+  referenceLabelOf,
+  referenceLabelsSchema,
+} from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { isText } from "@repo/contract/value/value-schema";
 import { objectHref, recordHref } from "@repo/contract/workspace/workspace-paths";
+import { SelectOptionBadge } from "@repo/datagrid/components/data-grid/select-option-badge";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import { Link, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type { ReadState } from "@repo/plugin-sdk/read-state";
 import { joinReads, readStateOf, unreadable } from "@repo/plugin-sdk/read-state";
 import { Badge } from "@repo/ui/components/badge";
+import { Progress, ProgressLabel } from "@repo/ui/components/progress";
+import { Separator } from "@repo/ui/components/separator";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
+import { CircleAlertIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { z } from "zod";
 
@@ -218,12 +228,21 @@ const useBoundObject = (key: string, binding: BindingState) => {
     : read;
 };
 
-const recordPageSchema = z.object({ records: z.array(crmRecordSchema) });
+const recordPageSchema = z.object({
+  records: z.array(crmRecordSchema),
+  referenceLabels: referenceLabelsSchema.default({}),
+});
+
+const oneRecordSchema = z.object({
+  record: crmRecordSchema,
+  referenceLabels: referenceLabelsSchema.default({}),
+});
 
 interface BoundRecords {
   fields: readonly Field[];
   object: CrmObject;
   records: readonly CrmRecord[];
+  referenceLabels: ReferenceLabels;
 }
 
 const useBoundRecords = (key: string) => {
@@ -238,9 +257,75 @@ const useBoundRecords = (key: string) => {
     const page = recordPageSchema.safeParse(answer);
 
     return page.success
-      ? { data: { fields, object: crmObject, records: page.data.records }, kind: "ready" }
+      ? { data: { fields, object: crmObject, ...page.data }, kind: "ready" }
       : unreadable(`${key} isn't a page of records`);
   }) satisfies ReadState<BoundRecords>;
+};
+
+const useBoundRecord = (key: string) => {
+  const binding = useBindings()(key);
+  const object = useBoundObject(key, binding);
+
+  if (binding.status === "unavailable") {
+    return unreadable(binding.reason);
+  }
+
+  return joinReads(binding.read, object, (answer, { fields }) => {
+    const one = oneRecordSchema.safeParse(answer);
+
+    return one.success
+      ? { data: { fields, ...one.data }, kind: "ready" }
+      : unreadable(`${key} isn't one record`);
+  });
+};
+
+const optionsOf = (value: JsonValue | undefined) => {
+  if (value === undefined) {
+    return [];
+  }
+
+  if (isText(value)) {
+    return [value];
+  }
+
+  return Array.isArray(value) ? value.filter(isText) : [];
+};
+
+const SpecFieldValue = ({
+  field,
+  referenceLabels,
+  value,
+}: {
+  field: Field;
+  referenceLabels: ReferenceLabels;
+  value: JsonValue | undefined;
+}) => {
+  const host = useHost();
+  const { options, reference } = field.config;
+
+  if (options !== undefined && (field.type === "select" || field.type === "multi_select")) {
+    return (
+      <span className="inline-flex flex-wrap gap-1">
+        {optionsOf(value).map((shown) => {
+          const option = options.find((candidate) => candidate.value === shown);
+
+          return (
+            <SelectOptionBadge key={shown} color={option?.color}>
+              {option?.label ?? shown}
+            </SelectOptionBadge>
+          );
+        })}
+      </span>
+    );
+  }
+
+  const id = reference === undefined ? null : referenceIdOf(value);
+
+  if (reference !== undefined && id !== null) {
+    return referenceLabelOf(referenceLabels, reference.targetObjectId, id);
+  }
+
+  return host.fields.format(field, value) || NO_VALUE;
 };
 
 const RecordList = ({ node }: { node: UiNodeOf<"recordList"> }) => {
@@ -278,7 +363,7 @@ const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
     return <ReadFallback read={read} loading={<Skeleton className="h-16 w-full" />} />;
   }
 
-  const { fields, object, records } = read.data;
+  const { fields, object, records, referenceLabels } = read.data;
 
   if (records.length === 0) {
     return <Notice>{node.empty ?? `No ${object.labelPlural.toLowerCase()}`}</Notice>;
@@ -309,7 +394,11 @@ const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
               </td>
               {columns.map((field) => (
                 <td key={field.id} className="px-3 py-2">
-                  {host.fields.format(field, record.values[field.id])}
+                  <SpecFieldValue
+                    field={field}
+                    referenceLabels={referenceLabels}
+                    value={record.values[field.id]}
+                  />
                 </td>
               ))}
             </tr>
@@ -388,23 +477,139 @@ const SpecLink = ({ node }: { node: UiNodeOf<"link"> }) => {
   );
 };
 
-/**
- * The catalog's components: each node of a spec as the app's own UI draws it. A node type this
- * build lacks can't reach here: the spec's schema refuses it.
- */
-export const SpecNode = ({ node }: { node: UiNode }) => {
+const RecordFields = ({ node }: { node: UiNodeOf<"recordFields"> }) => {
+  const read = useBoundRecord(node.data);
+
+  if (read.kind !== "ready") {
+    return <ReadFallback read={read} loading={<Skeleton className="h-24 w-full" />} />;
+  }
+
+  const { fields, record, referenceLabels } = read.data;
+
+  const shown =
+    node.fields === undefined
+      ? fields.filter((field) => !field.hidden && !field.missing)
+      : node.fields.flatMap((ref) => findRef(fields, ref) ?? []);
+
+  return (
+    <dl className="grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-4 gap-y-2 text-sm">
+      {shown.map((field) => (
+        <div key={field.id} className="contents">
+          <dt className="truncate text-muted-foreground">{field.label}</dt>
+          <dd className="min-w-0 break-words">
+            <SpecFieldValue
+              field={field}
+              referenceLabels={referenceLabels}
+              value={record.values[field.id]}
+            />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+};
+
+const SpecCard = ({ children, node }: { children: ReactNode; node: UiNodeOf<"card"> }) => (
+  <section className="flex flex-col gap-3 rounded-xl bg-muted p-4">
+    {node.title === undefined && node.description === undefined ? null : (
+      <header className="flex flex-col gap-0.5">
+        {node.title === undefined ? null : (
+          <h3 className="text-sm font-medium">
+            <ShownText value={node.title} />
+          </h3>
+        )}
+        {node.description === undefined ? null : (
+          <p className="text-xs text-muted-foreground">
+            <ShownText value={node.description} />
+          </p>
+        )}
+      </header>
+    )}
+    <div className="flex flex-col gap-4">{children}</div>
+  </section>
+);
+
+const SpecTabs = ({ node }: { node: UiNodeOf<"tabs"> }) => (
+  <Tabs defaultValue={0} className="gap-3">
+    <TabsList variant="line">
+      {node.tabs.map((tab, index) => (
+        <TabsTrigger key={index} value={index}>
+          {tab.label}
+        </TabsTrigger>
+      ))}
+    </TabsList>
+    {node.tabs.map((tab, index) => (
+      <TabsContent key={index} value={index}>
+        <SpecNode node={tab.content} />
+      </TabsContent>
+    ))}
+  </Tabs>
+);
+
+const SpecTag = ({ node }: { node: UiNodeOf<"tag"> }) => (
+  <SelectOptionBadge color={node.color ?? "gray"} className="w-fit">
+    <ShownText value={node.text} />
+  </SelectOptionBadge>
+);
+
+const SpecProgress = ({ node }: { node: UiNodeOf<"progress"> }) => {
+  const value = useShown(node.value);
+  const max = useShown(node.max ?? 100);
+
+  const read = joinReads(value, max, (shownValue, shownMax) =>
+    isNumber(shownValue) && isNumber(shownMax) && shownMax > 0
+      ? {
+          data: { max: shownMax, value: Math.min(Math.max(shownValue, 0), shownMax) },
+          kind: "ready",
+        }
+      : unreadable(`${node.label} needs a number and a max above 0`),
+  ) satisfies ReadState<{ max: number; value: number }>;
+
+  if (read.kind !== "ready") {
+    return <ReadFallback read={read} loading={<Skeleton className="h-8 w-full" />} />;
+  }
+
+  return (
+    <Progress value={read.data.value} max={read.data.max} className="gap-2">
+      <ProgressLabel className="flex-1 text-sm font-normal">{node.label}</ProgressLabel>
+      <span className="text-sm text-muted-foreground tabular-nums">
+        {formatNumberCellValue(read.data.value / read.data.max, { style: "percent" })}
+      </span>
+    </Progress>
+  );
+};
+
+const CALLOUT_TONES = {
+  default: { className: "bg-muted", Icon: InfoIcon },
+  destructive: { className: "bg-destructive/10 text-destructive", Icon: CircleAlertIcon },
+  warning: {
+    className: "bg-amber-500/10 text-amber-900 dark:text-amber-200",
+    Icon: TriangleAlertIcon,
+  },
+} as const;
+
+const SpecCallout = ({ node }: { node: UiNodeOf<"callout"> }) => {
+  const { className, Icon } = CALLOUT_TONES[node.tone ?? "default"];
+
+  return (
+    <div role="note" className={cn("flex gap-2.5 rounded-lg px-3 py-2.5 text-sm", className)}>
+      <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        {node.title === undefined ? null : <p className="font-medium">{node.title}</p>}
+        <p className={cn(node.title !== undefined && "opacity-80")}>
+          <ShownText value={node.text} />
+        </p>
+      </div>
+    </div>
+  );
+};
+
+const SpecLeaf = ({
+  node,
+}: {
+  node: Exclude<UiNode, { type: "stack" | "grid" | "card" | "tabs" }>;
+}) => {
   switch (node.type) {
-    case "stack":
-    case "grid": {
-      const children = node.children.map((child, index) => <SpecNode key={index} node={child} />);
-
-      return node.type === "stack" ? (
-        <Stack node={node}>{children}</Stack>
-      ) : (
-        <Grid node={node}>{children}</Grid>
-      );
-    }
-
     case "heading": {
       return <Heading node={node} />;
     }
@@ -449,8 +654,58 @@ export const SpecNode = ({ node }: { node: UiNode }) => {
       return <SpecAsk node={node} />;
     }
 
+    case "separator": {
+      return <Separator />;
+    }
+
+    case "tag": {
+      return <SpecTag node={node} />;
+    }
+
+    case "recordFields": {
+      return <RecordFields node={node} />;
+    }
+
+    case "progress": {
+      return <SpecProgress node={node} />;
+    }
+
+    case "callout": {
+      return <SpecCallout node={node} />;
+    }
+
     default: {
       return node satisfies never;
     }
   }
 };
+
+/**
+ * The catalog's components: each node of a spec as the app's own UI draws it. A node type this
+ * build lacks can't reach here: the spec's schema refuses it.
+ */
+export const SpecNode = ({ node }: { node: UiNode }) => {
+  switch (node.type) {
+    case "stack": {
+      return <Stack node={node}>{node.children.map(childNode)}</Stack>;
+    }
+
+    case "grid": {
+      return <Grid node={node}>{node.children.map(childNode)}</Grid>;
+    }
+
+    case "card": {
+      return <SpecCard node={node}>{node.children.map(childNode)}</SpecCard>;
+    }
+
+    case "tabs": {
+      return <SpecTabs node={node} />;
+    }
+
+    default: {
+      return <SpecLeaf node={node} />;
+    }
+  }
+};
+
+const childNode = (child: UiNode, index: number) => <SpecNode key={index} node={child} />;

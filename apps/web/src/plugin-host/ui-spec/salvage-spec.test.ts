@@ -36,6 +36,40 @@ describe("salvageSpec", () => {
     });
   });
 
+  test("salvages a tab's node in place, inside a card", () => {
+    const spec: JsonValue = {
+      root: {
+        children: [
+          {
+            tabs: [
+              { content: HEADING, label: "One" },
+              { content: { type: "sparkline" }, label: "Two" },
+            ],
+            type: "tabs",
+          },
+        ],
+        title: "Deals",
+        type: "card",
+      },
+    };
+
+    assert.deepEqual(salvageSpec(spec), {
+      root: {
+        children: [
+          {
+            tabs: [
+              { content: HEADING, label: "One" },
+              { content: UNDRAWABLE_NODE, label: "Two" },
+            ],
+            type: "tabs",
+          },
+        ],
+        title: "Deals",
+        type: "card",
+      },
+    });
+  });
+
   test("drops data it can't read, and gives up on a spec without a root", () => {
     assert.deepEqual(salvageSpec({ data: { deals: { procedure: 7 } }, root: HEADING }), {
       root: HEADING,

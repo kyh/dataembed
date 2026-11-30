@@ -27,6 +27,10 @@ export const UI_SPEC_FIXTURE = {
       },
       procedure: "records.list",
     },
+    thisDeal: {
+      input: { object: "deals", recordId: { $context: "recordId" } },
+      procedure: "records.get",
+    },
   },
   root: {
     children: [
@@ -68,6 +72,32 @@ export const UI_SPEC_FIXTURE = {
       },
       { data: "dealsByStage", empty: "No deals yet", kind: "pie", type: "chart" },
       { placeholder: "Ask about this company", prompts: ["What's stalling?"], type: "ask" },
+      {
+        children: [
+          { color: "green", text: "Customer", type: "tag" },
+          { type: "separator" },
+          { text: "Renewal is due.", title: "Heads up", tone: "warning", type: "callout" },
+          { data: "thisDeal", fields: ["amount"], type: "recordFields" },
+        ],
+        description: { $data: "openDeals", path: "total.count" },
+        title: "Account",
+        type: "card",
+      },
+      {
+        tabs: [
+          {
+            content: {
+              label: "Open deals toward 10",
+              max: 10,
+              type: "progress",
+              value: { $data: "openDeals", path: "total.count" },
+            },
+            label: "Progress",
+          },
+          { content: { text: "Notes go here.", type: "text" }, label: "Notes" },
+        ],
+        type: "tabs",
+      },
     ],
     type: "stack",
   },

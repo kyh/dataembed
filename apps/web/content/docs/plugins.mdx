@@ -61,12 +61,14 @@ A panel's body is a **spec** (prefer it) or a **frame**. A spec is JSON: `data` 
 
 <UiSpecCatalog />
 
-- **Bindings** (`data`, up to 20): a read the agent tools offer, by its procedure (`records.list`, `records.aggregate`, `objects.get`) and its input without `workspace`. A node shows one with `"data": "<key>"`, or a value of it with `{ "$data": "<key>", "path": "total.count" }`.
+**Settings → Plugins → Components** draws every node live from the example agents are given, over your workspace's records (the examples use the sample's companies, people and deals), with its spec beside it.
+
+- **Bindings** (`data`, up to 20): a read the agent tools offer, by its procedure (`records.list`, `records.get`, `records.aggregate`, `objects.get`) and its input without `workspace`. A node shows one with `"data": "<key>"`, or a value of it with `{ "$data": "<key>", "path": "total.count" }`.
 - **On a record page**, `{ "$context": "recordId" }` and `{ "$context": "object" }` stand for the record shown and its object's slug, anywhere in an input.
 - **Buttons** make one write that can be undone (`records.update`, `views.update`); one that may overwrite data asks the viewer first. Nothing irreversible, nothing admin, nothing that reaches outside the workspace.
 - **Links** go to a record, an object, or an `https` page in a new tab.
 - **Ask** opens a new copilot thread beside the page with the viewer's question, or a prompt they picked, in its box. Nothing is sent until they send it.
-- **Limits:** 64 KB, 200 nodes, 8 levels deep, 50 children per node, 12 columns per table. The whole manifest: 512 KB.
+- **Limits:** 64 KB, 200 nodes, 8 levels deep, 50 children per node, 8 tabs, 12 columns per table, 30 fields per record. The whole manifest: 512 KB.
 
 Everything runs as the viewer: a panel never shows what its viewer can't read.
 
@@ -137,7 +139,7 @@ Everything runs as the viewer: a panel never shows what its viewer can't read.
 
 ### Frames
 
-When the catalog can't draw it, a panel can be a **frame**: up to 256 KB of HTML, scripts and styles inline, in a sandboxed iframe (`allow-scripts` only, no fetches, images only as `data:` URLs), styled with the app's theme. It declares up to 20 `calls`, under the same rules as a spec's bindings and buttons, and reaches the app only through `window.dataembed`:
+When the catalog can't draw it, a panel can be a **frame**: up to 256 KB of HTML, scripts and styles inline, in a sandboxed iframe (`allow-scripts` only, no fetches, images only as `data:` URLs), styled with the app's theme. Classes such as `de-card`, `de-button`, `de-table`, `de-badge` (with `data-color`), `de-stat` and `de-callout` make its HTML look like the app's own components; **Settings → Plugins → Components** shows them all in a live frame, and the manifest's schema lists every one. It declares up to 20 `calls`, under the same rules as a spec's bindings and buttons, and reaches the app only through `window.dataembed`:
 
 - `call(procedure, input)`: runs a declared call as the viewer. While the page is out of view, as the viewer works elsewhere, calls wait and toasts are dropped; `invalidate` fires as it shows again;
 - `context`, and `on("context" | "invalidate", handler)`: the record shown, and when what it read may have changed;

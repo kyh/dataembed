@@ -38,12 +38,22 @@ const THEME_TOKENS = [
   "input",
   "ring",
   "radius",
+  "chart-1",
+  "chart-2",
+  "chart-3",
+  "chart-4",
+  "chart-5",
 ] as const;
+
+const PROPERTY_TOKENS = ["color-scheme"] as const;
 
 export const themeTokensOf = (style: Pick<CSSStyleDeclaration, "getPropertyValue">) =>
   Object.fromEntries(
-    THEME_TOKENS.flatMap((name) => {
-      const value = style.getPropertyValue(`--${name}`).trim();
+    [
+      ...THEME_TOKENS.map((name) => [name, `--${name}`] as const),
+      ...PROPERTY_TOKENS.map((name) => [name, name] as const),
+    ].flatMap(([name, property]) => {
+      const value = style.getPropertyValue(property).trim();
 
       return value === "" ? [] : [[name, value]];
     }),
