@@ -81,6 +81,8 @@ catalog:
   vary: 1.1.2
   zod: ^4.6.7
 
+catalogPrune: true
+
 linkWorkspacePackages: true
 
 # package.json says `warn` so npm and npx keep working on another Node; pnpm downloads the pinned one.
@@ -96,3 +98,9 @@ allowBuilds:
 
 patchedDependencies:
   postgres@3.4.9: patches/postgres@3.4.9.patch
+
+# Stated although 1440 is pnpm's default: only an explicit value is strict. The
+# built-in one falls back to a version inside the cooldown when no older one
+# satisfies the range, which a pinned or freshly bumped range always hits.
+minimumReleaseAge: 1440
+minimumReleaseAgeExcludePrune: true
