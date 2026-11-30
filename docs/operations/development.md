@@ -14,7 +14,7 @@ pnpm dev:web          # â†’ http://localhost:3000
 `pnpm bootstrap` is safe to re-run. When there is no `.env`, it copies `.env.example` (the local
 defaults) with a fresh `BETTER_AUTH_SECRET`. `pnpm db:start` runs local Supabase as a native process, Postgres alone
 (`packages/db/supabase/config.toml`), and writes `POSTGRES_URL` and `SAMPLE_DATABASE_URL` (a
-`sample` database on the same server) into the gitignored `.env.local`, which wins over `.env`.
+`sample` database on the same server) into the gitignored `.env.database`, which wins over `.env`.
 Then `pnpm db:push` and `pnpm db:seed`. `pnpm db:stop` keeps the data; `pnpm db:reset` rebuilds it
 empty, pushes and seeds. The native runtime needs macOS 14+ on Apple silicon or Linux with glibc
 2.35+. Elsewhere, set `POSTGRES_URL` to a Postgres 15+ of your own and run
@@ -24,7 +24,7 @@ Liveness: `curl -s -o /dev/null -w '%{http_code}\n' localhost:3000/auth/login` â
 
 ## Fresh clone and cloud sessions
 
-A clone has everything but `node_modules`, `.env` and `.env.local`.
+A clone has everything but `node_modules`, `.env` and `.env.database`.
 `.codex/environments/environment.toml` runs `pnpm i` only: until `pnpm bootstrap`, a sandbox runs
 `pnpm verify` but no authed or data flow, and `pnpm build` only with the placeholders CI sets (a
 `POSTGRES_URL` such as `postgresql://placeholder@127.0.0.1:5432/placeholder` and a
@@ -129,7 +129,7 @@ pnpm knip             # exports, files and dependencies nothing uses
 pnpm agent:smoke      # one real agent thread (owner only: real tokens, never CI or an agent)
 pnpm desktop:release  # build, sign, notarize a Mac release (owner only; agents run --check alone)
 
-# DB (local: db:start writes POSTGRES_URL and SAMPLE_DATABASE_URL into .env.local)
+# DB (local: db:start writes POSTGRES_URL and SAMPLE_DATABASE_URL into .env.database)
 pnpm db:start         # local Supabase as a native process (no Docker); db:stop keeps the data
 pnpm db:reset         # rebuild it empty, push, seed
 pnpm db:push          # push Drizzle schema
@@ -153,7 +153,7 @@ as text, while a row still holds that value. Rewrite those rows first, right bef
 
 ## Env
 
-Uses `.env.local` then `.env` at root (`dotenv -e ../../.env.local -e ../../.env`).
+Uses `.env.database` then `.env` at root (`dotenv -e ../../.env.database -e ../../.env`).
 `.env.example` names every key and what it turns on. `packages/service/src/env.ts` parses that
 package's keys once; every key is optional or defaulted, so a missing one disables a feature
 instead of crashing boot. A key added there also goes in `turbo.json` `globalEnv` (only it lets a

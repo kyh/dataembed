@@ -14,7 +14,7 @@
     "start": "pnpm with-env next start",
     "test": "POSTGRES_URL=postgresql://placeholder@127.0.0.1:5432/placeholder node --import tsx --test 'src/**/*.test.{ts,tsx}'",
     "typecheck": "next typegen && tsc --noEmit",
-    "with-env": "dotenv -e ../../.env.local -e ../../.env --"
+    "with-env": "dotenv -e ../../.env.database -e ../../.env --"
   },
   "dependencies": {
     "@base-ui/utils": "catalog:",

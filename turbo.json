@@ -34,7 +34,7 @@
       "cache": false
     }
   },
-  "globalDependencies": [".env", ".env.local"],
+  "globalDependencies": [".env", ".env.database"],
   "globalEnv": [
     "POSTGRES_URL",
     "BETTER_AUTH_SECRET",

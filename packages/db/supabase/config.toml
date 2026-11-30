@@ -9,7 +9,7 @@ enabled = false
 
 [db]
 # Off the CLI's default block (54321–54329), which other local stacks on this machine hold.
-# `pnpm db:start` writes the URL into .env.local, so nothing else names the port.
+# `pnpm db:start` writes the URL into .env.database, so nothing else names the port.
 port = 54522
 shadow_port = 54520
 # Keep it the same major as production (`SHOW server_version;` there) and CI's postgres:17.

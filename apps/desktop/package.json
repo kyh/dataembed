@@ -9,7 +9,7 @@
   "scripts": {
     "build": "electron-vite build",
     "clean": "git clean -xdf .cache .turbo .output node_modules",
-    "dev": "dotenv -e ../../.env.local -e ../../.env -- electron-vite dev --watch",
+    "dev": "dotenv -e ../../.env.database -e ../../.env -- electron-vite dev --watch",
     "package": "electron-vite build && electron-builder",
     "test": "node --import tsx --test 'src/**/*.test.ts'",
     "typecheck": "tsc --noEmit"
