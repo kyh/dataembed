@@ -17,7 +17,7 @@ How this repo does it, and the public guide each choice follows. Each row is a c
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | One default catalog holds every version two or more workspaces share, `oxlint` and `@oxlint/plugins` at one version included. `catalogPrune` drops an entry no manifest uses. | `pnpm-workspace.yaml` | [Catalogs](https://pnpm.io/catalogs), [Settings: catalogPrune](https://pnpm.io/settings/other#catalogprune)             |
 | Releases wait 24 hours. The age is set explicitly, which makes it strict: pnpm fails rather than fall back to a too-new version.                                              | `pnpm-workspace.yaml` | [Settings: minimumReleaseAgeStrict](https://pnpm.io/settings/dependency-resolution#minimumreleaseagestrict)             |
-| An exception is an exact version under `minimumReleaseAgeExclude`. `minimumReleaseAgeExcludePrune` removes it once it has aged in.                                            | `pnpm-workspace.yaml` | [Settings: minimumReleaseAgeExcludePrune](https://pnpm.io/settings/dependency-resolution#minimumreleaseageexcludeprune) |
+| An exception is an exact version under `minimumReleaseAgeExclude`. `minimumReleaseAgeExcludePrune` drops it once the lockfile no longer has it.                               | `pnpm-workspace.yaml` | [Settings: minimumReleaseAgeExcludePrune](https://pnpm.io/settings/dependency-resolution#minimumreleaseageexcludeprune) |
 
 ## Turborepo
 
