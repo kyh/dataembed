@@ -34,7 +34,7 @@ without one. Four things a cloud sandbox gets wrong, and their fixes:
 - **Node.** The repo needs Node 26 (`engines`), and eve refuses anything older than 24. pnpm
   downloads Node 26 and runs every script on it (`runtimeOnFail` in `pnpm-workspace.yaml`); only a
   bare `node` uses the one on `PATH`. In Claude's cloud sessions the SessionStart hook in
-  `.claude/settings.json` puts `/opt/node24/bin` first, for its `pnpm install` and the session.
+  `.claude/settings.json` runs `pnpm install`.
 - **Postgres as root.** Postgres refuses to run as root, which is how cloud sessions run, so
   `pnpm db:start` fails with "PostgreSQL cannot be run as root". In Claude's cloud sessions the
   SessionStart hook creates a `supabase-postgres` user and exports `SUPABASE_NATIVE_POSTGRES_USER`
