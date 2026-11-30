@@ -6,6 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import postgres from "postgres";
 import { z } from "zod";
 
+import { dbSuiteSkip } from "./db-suite";
 import type { PgProxy } from "./pg-proxy";
 import { COMMIT, startPgProxy, targetOf } from "./pg-proxy";
 import { until } from "./timing";
@@ -17,7 +18,6 @@ const backendSchema = z.object({
 });
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;
-const skip = databaseUrl !== undefined && databaseUrl !== "" ? false : "TEST_POSTGRES_URL is unset";
 
 interface Watched {
   error: Error | null;
@@ -42,7 +42,7 @@ const watch = (work: Promise<unknown>) => {
   return state;
 };
 
-describe("pg-proxy stall, blackhole and lost replies", { skip }, () => {
+describe("pg-proxy stall, blackhole and lost replies", { skip: dbSuiteSkip }, () => {
   let proxy: PgProxy;
   let direct: postgres.Sql;
 
