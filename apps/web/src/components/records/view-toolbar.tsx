@@ -163,7 +163,7 @@ export const ViewToolbar = ({
   const { mine, pending, reset, saveForEveryone } = customization;
 
   return (
-    <div className="flex min-w-max flex-1 items-center gap-1.5">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 md:flex-nowrap">
       <SearchBox placeholder={searchPlaceholder} value={search} onChange={onSearch} />
       <DataGridFilterMenu
         assist={assist}

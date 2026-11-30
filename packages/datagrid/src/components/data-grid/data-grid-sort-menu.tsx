@@ -139,7 +139,7 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
       <Popover open={open} onOpenChange={setOpen}>
         {hasSorts ? (
           <ButtonGroup>
-            <ButtonGroupText>Sort by</ButtonGroupText>
+            <ButtonGroupText className="max-sm:hidden">Sort by</ButtonGroupText>
             <PopoverTrigger
               render={<Button variant="outline" size="sm" onKeyDown={onTriggerKeyDown} />}
               aria-label={`Sort by ${firstLabel} ${first?.direction === "desc" ? "descending" : "ascending"}${moreLabel}`}
@@ -156,7 +156,7 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
             render={<Button variant="outline" size="sm" onKeyDown={onTriggerKeyDown} />}
           >
             <ArrowDownUpIcon className="text-muted-foreground" />
-            Sort
+            <span className="max-sm:sr-only">Sort</span>
           </PopoverTrigger>
         )}
         <PopoverContent

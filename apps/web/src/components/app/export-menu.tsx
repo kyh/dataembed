@@ -29,7 +29,7 @@ export const ExportMenu = ({ disabled, onCancel, onExport, progress }: ExportMen
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={disabled} />}>
         <DownloadIcon />
-        Export
+        <span className="max-sm:sr-only">Export</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {EXPORT_FORMATS.map(({ format, label }) => (
