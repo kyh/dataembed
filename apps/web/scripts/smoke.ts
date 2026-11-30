@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { connectAgent } from "./smoke/agent";
 import { runFetch } from "./smoke/client-address";
+import { mcpConformance } from "./smoke/mcp-conformance";
 import { api, browserFetch, firstWorkspace, giveSample, signIn } from "./smoke/people";
 
 const keyTokenOf = z.object({ token: z.string().startsWith("de_") });
@@ -57,6 +58,18 @@ await step("an agent with a key lists the tools and reads records over MCP", asy
   } finally {
     await agent.close();
   }
+});
+
+await step("MCP passes MCPJam conformance on both protocol eras", async () => {
+  const made = await api(owner).apiKeys.create({
+    name: "Conformance",
+    scope: "read",
+    workspace: slug,
+  });
+
+  const { token } = keyTokenOf.parse(made);
+  const failed = await mcpConformance(`${origin}/mcp`, token);
+  assert.deepEqual(failed, [], `MCPJam failed on ${failed.join(", ")}`);
 });
 
 console.log(`All passed (${((Date.now() - started) / 1000).toFixed(1)}s).`);

@@ -37,8 +37,10 @@ and `pnpm dev:desktop` opens it for a person to look at.
 
 **The smoke.** `apps/web/scripts/smoke.ts` is what every push runs past the gate, in CI's `smoke`
 job on `next start`, in seconds: the app and the agent answer, a new person connects the sample
-and reads its records, the workspace page renders signed in, and an API key lists the tools and
-reads records over MCP. It needs no browser. Against a running server:
+and reads its records, the workspace page renders signed in, an API key lists the tools and
+reads records over MCP, and `/mcp` passes MCPJam's protocol, MCP Apps and Tasks suites on both
+protocol eras (`smoke/mcp-conformance.ts`, `@mcpjam/cli` fetched by `pnpm dlx`, not a dependency).
+It needs no browser. Against a running server:
 
 ```sh
 RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web smoke
