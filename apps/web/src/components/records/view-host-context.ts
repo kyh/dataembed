@@ -9,6 +9,7 @@ import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 import type { ColumnDef } from "@tanstack/react-table";
 import { createContext, use } from "react";
+import type { ReactNode } from "react";
 
 import type { ActionRunner } from "@/plugin-host/action-runner";
 
@@ -35,10 +36,12 @@ export interface TableGrid {
 export interface ViewHostValue {
   clearSearch: () => void;
   grid: TableGrid;
-  header: Omit<ViewHeaderProps, "add" | "children" | "count">;
+  header: Omit<ViewHeaderProps, "add" | "children" | "count" | "views">;
   props: HostViewTypeProps;
   runAction: ActionRunner["run"];
   toolbar: Omit<ViewToolbarProps, "children">;
+  /** The object's views as tabs, under the page header. */
+  views: ReactNode;
 }
 
 export const ViewHostContext = createContext<ViewHostValue | null>(null);

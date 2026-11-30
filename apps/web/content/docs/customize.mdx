@@ -1,7 +1,7 @@
 ---
 title: Customize
 description: Change views, page layouts, the template and theme, and plugins for yourself or for everyone, by hand or by asking, and undo any of it.
-modified: 2026-11-27
+modified: 2026-11-29
 ---
 
 Four things are yours to change: an object's **views**, the **layout** of a page (the sidebar, home, a record page), the **template and theme** and the **workspace plugins**. Each has layers:
@@ -18,7 +18,7 @@ The fastest way is to ask the copilot (**⌘J** / **Ctrl+J**): _"group this boar
 
 ## Views
 
-An object's views are tabs along the bottom of its page, as sheets are in a spreadsheet. Change a view's filters (in the filter menu, or with a cell's **Filter by this value** and a column's **Values**), sorts, columns or type and it changes for you only: the tab's tooltip says "You changed this view: only you see your changes", the toolbar marks each part you changed **Yours** (click it to see everyone's), and its **Just me · Save for everyone · Reset** chip saves your changes for everyone (owners and admins) or drops them.
+An object's views are tabs in a row under its page's title. Change a view's filters (in the filter menu, or with a cell's **Filter by this value** and a column's **Values**), sorts, columns or type and it changes for you only: the tab's tooltip says "You changed this view: only you see your changes", the toolbar marks each part you changed **Yours** (click it to see everyone's), and its **Just me · Save for everyone · Reset** chip saves your changes for everyone (owners and admins) or drops them.
 
 **Ask AI**, at the top of the filter menu, takes a description of the rows you want ("won deals over $10k, biggest first") and sets the view's filters, and a sort if you asked for one, for you only, with **Undo**. It is one call to the workspace's model that reads the object's fields and their options, never its records; it counts in the workspace's AI use under **Ask AI filters**, and is refused while AI isn't set up or the Copilot plugin is off. **Write a SQL condition**, in the same menu, takes a Postgres expression instead ([SQL conditions](./query.mdx#sql-conditions)).
 
@@ -65,7 +65,7 @@ Outside edit mode, a page or a sidebar you changed shows **Just me · Save for e
 
 **Settings → Appearance** has two lists.
 
-- **Template**: the frame (the rail and its sidebars on the left, or the same sections as tabs across the top), a theme, and how it lays out the sidebar and home. A template is the starting point, the **Defaults** layer: your workspace's changes and yours still apply over it. The app ships two, **Query** (the default) and **Today**, whose home page opens with a box that asks the copilot.
+- **Template**: the frame (one sidebar on the left with every section in it, a rail of icons with one sidebar at a time, or the same sections as tabs across the top), a theme, and how it lays out the sidebar and home. A template is the starting point, the **Defaults** layer: your workspace's changes and yours still apply over it. The app ships two, **Query** (the default) and **Today**, whose home page opens with a box that asks the copilot.
 - **Theme**: colors, fonts and sizes. The template wears its own; pick another to wear it over the template.
 
 Clicking one wears it for you at once, with **Undo**; **Just me · Save for everyone · Reset** beside each list shares your pick (owners and admins) or drops it. Query and Today are built-in plugins, the same in every workspace: to change one, open it in **Settings → Plugins** and choose **Duplicate**, or ask the copilot (_"a template like Today but green, with deals on home"_). Light, dark or system stays your own choice, in the workspace menu.

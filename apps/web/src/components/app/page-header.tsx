@@ -4,6 +4,7 @@ import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { PageBesideToggle } from "./page-beside-toggle";
 import { PageTab } from "./page-tab";
 
 interface Crumb {
@@ -71,5 +72,6 @@ export const PageHeader = ({
       <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
     ) : null}
     {tab ? <PageTab section={tab.section} title={tab.title} /> : null}
+    <PageBesideToggle />
   </header>
 );
