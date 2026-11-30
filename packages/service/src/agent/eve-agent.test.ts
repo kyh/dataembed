@@ -148,7 +148,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     const started = await sessionContext(auth, new Date("2026-03-01T23:59:00Z"));
     assert.ok(
       started.includes(
-        `a copilot conversation in dataembed's side panel, with Moe (member of the workspace "${fixture.slug}")`,
+        `a copilot conversation beside dataembed's pages, with Moe (member of the workspace "${fixture.slug}")`,
       ),
       started,
     );

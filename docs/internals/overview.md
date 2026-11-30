@@ -594,7 +594,8 @@ one per workspace, kept after the workspace connects its own; nothing rebuilds i
 
 - `pnpm verify`: typecheck, lint (every rule an error), format, knip (nothing exported, listed
   or kept that nothing uses), and `node:test` in every package, `apps/desktop`'s too.
-- Suites needing Postgres skip without `TEST_POSTGRES_URL` (`testing/db-suite.ts`); connected
+- Suites needing Postgres run on `TEST_POSTGRES_URL`, which `pnpm db:start` writes, and skip
+  without it; with `CI` set they throw instead (`testing/db-suite.ts`). Connected
   sources use `TEST_DATASOURCE_URL`, sample suites `SAMPLE_DATABASE_URL`. Fixtures are in
   `testing/`: a throwaway workspace with the Sales tables (`testing/workspace.fixture.ts`), the
   router as a principal (`testing/router-client.ts`), the fake platform.

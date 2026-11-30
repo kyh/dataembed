@@ -8,6 +8,7 @@ import { ORPCError } from "@orpc/server";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import { runInOrder } from "@repo/contract/run-in-order";
 import type { createTableCopyInput, TableCopy } from "@repo/contract/table-copy/table-copy-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
@@ -21,7 +22,7 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor, sessionClientFor } from "../testing/router-client";
-import { jsonRows, sourceConnection } from "../testing/source-database";
+import { sourceConnection } from "../testing/source-database";
 import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
@@ -52,6 +53,8 @@ const FIXTURE = (S: string) => `
 `;
 
 type Copy = z.input<typeof createTableCopyInput>;
+
+const copiedRows = z.array(z.object({ row: jsonObjectSchema }));
 
 const refusedWith = async (call: Promise<unknown>, code: string, message?: RegExp) => {
   await assert.rejects(call, (error: Error) => {
@@ -109,7 +112,13 @@ describe("table copies", { skip: dbSuiteSkip }, () => {
   };
 
   const rowsOf = async (table: string) =>
-    jsonRows(await fixture.customer.unsafe(`SELECT * FROM ${T}.${table} ORDER BY id`));
+    copiedRows
+      .parse(
+        await fixture.customer.unsafe(
+          `SELECT to_jsonb(copied) AS "row" FROM ${T}.${table} AS copied ORDER BY id`,
+        ),
+      )
+      .map(({ row }) => row);
 
   const constraintsOf = async (table: string) => {
     const rows = await fixture.customer.unsafe(
@@ -193,10 +202,10 @@ describe("table copies", { skip: dbSuiteSkip }, () => {
 
     const companies = await rowsOf("companies");
     assert.deepEqual(
-      companies.map((row) => [row.name, row.tier, row.tags, row.name_length]),
+      companies.map((row) => [row.name, row.tier, row.tags, row.founded, row.name_length]),
       [
-        ["Acme", "pro", ["a", "b c"], 4],
-        ["Globex", "free", null, 6],
+        ["Acme", "pro", ["a", "b c"], "2001-02-03", 4],
+        ["Globex", "free", null, null, 6],
       ],
     );
     const people = await rowsOf("people");

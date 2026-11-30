@@ -241,7 +241,7 @@ const ciJob = async (runner: Runner) => {
   await step(runner, "Lint", ["lint"], env);
   await step(runner, "Format", ["format"], env);
   await step(runner, "Knip", ["knip"], env);
-  await step(runner, "Push schema", ["db:push"], { ...env, POSTGRES_URL: database });
+  await step(runner, "Push test schema", ["-F", "db", "push:test"], env);
   await step(runner, "Push schema again (must change nothing)", ["-F", "db", "push:check"], {
     ...env,
     POSTGRES_URL: database,
