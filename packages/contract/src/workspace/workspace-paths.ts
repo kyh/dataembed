@@ -46,6 +46,25 @@ export const VIEW_PARAM = "view";
 export const viewHref = (workspace: string, objectSlug: string, viewId: string) =>
   `${objectHref(workspace, objectSlug)}?${VIEW_PARAM}=${encodeURIComponent(viewId)}` satisfies `/${string}`;
 
+/** A workspace plugin's page, its params in the query. */
+export const pageHref = (
+  workspace: string,
+  pluginId: string,
+  pageId: string,
+  params: Readonly<Record<string, string>> = {},
+) => {
+  const query = new URLSearchParams(params).toString();
+
+  const path = workspacePath(
+    workspace,
+    `/pages/${encodeURIComponent(pluginId)}/${encodeURIComponent(pageId)}`,
+  );
+
+  return (query === "" ? path : `${path}?${query}`) satisfies `/${string}`;
+};
+
+export const pagesPath = (workspace: string) => workspacePath(workspace, "/pages");
+
 export const sqlHref = (workspace: string) => workspacePath(workspace, "/sql");
 
 export const SAVED_QUERY_PARAM = "saved";

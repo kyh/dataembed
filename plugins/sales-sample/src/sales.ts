@@ -1,5 +1,8 @@
 import type { SelectOptionColor } from "@repo/contract/field/field-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { SampleServerBinding } from "@repo/plugin-sdk/contributions/samples";
+
+import salesPages from "./sales-pages.json" with { type: "json" };
 
 const option = (value: string, label: string, color: SelectOptionColor) => ({
   color,
@@ -169,6 +172,7 @@ export const SALES: SampleServerBinding = {
     deals: { icon: "handshake" },
     people: { icon: "user" },
   },
+  plugin: jsonObjectSchema.parse(salesPages),
   sql: SQL,
   views: [
     { name: "Pipeline", options: { groupBy: "stage" }, table: "deals", type: "kanban/board" },

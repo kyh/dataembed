@@ -11,6 +11,7 @@ import {
   changedPluginName,
   checkWorkspacePluginManifest,
   freeCopyIdOf,
+  isListedPage,
   isWorkspacePluginId,
   manifestSummaryOf,
   MAX_WORKSPACE_PLUGIN_PANELS,
@@ -74,7 +75,7 @@ describe("a workspace plugin's manifest", () => {
 
     assert.equal(issuesOf(manifestOf(many)).length, 1);
     assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL, FRAME_PANEL])), [
-      "panels.1.id: Ids are unique across panels, themes and templates: board is used twice",
+      "panels.1.id: Ids are unique across panels, pages, themes and templates: board is used twice",
     ]);
     assert.notDeepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, place: "beside" }])), []);
   });
@@ -88,13 +89,13 @@ describe("a workspace plugin's manifest", () => {
 
     assert.deepEqual(issuesOf(manifestOf([], { themes: [theme] })), []);
     assert.deepEqual(issuesOf(manifestOf([])), [
-      "panels: A plugin adds at least one panel, theme or template",
+      "panels: A plugin adds at least one panel, page, theme or template",
     ]);
     assert.deepEqual(issuesOf(manifestOf([], { themes: [theme, theme] })), [
-      "themes.1.id: Ids are unique across panels, themes and templates: dusk is used twice",
+      "themes.1.id: Ids are unique across panels, pages, themes and templates: dusk is used twice",
     ]);
     assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL], { themes: [{ ...theme, id: "board" }] })), [
-      "themes.0.id: Ids are unique across panels, themes and templates: board is used twice",
+      "themes.0.id: Ids are unique across panels, pages, themes and templates: board is used twice",
     ]);
     assert.notDeepEqual(
       issuesOf(manifestOf([], { themes: [{ ...theme, theme: { radius: "big" } }] })),
@@ -114,7 +115,9 @@ describe("a workspace plugin's manifest", () => {
     assert.deepEqual(issuesOf(manifestOf([], { templates: [template] })), []);
     assert.deepEqual(
       issuesOf(manifestOf([FRAME_PANEL], { templates: [{ ...template, id: "board" }] })),
-      ["templates.0.id: Ids are unique across panels, themes and templates: board is used twice"],
+      [
+        "templates.0.id: Ids are unique across panels, pages, themes and templates: board is used twice",
+      ],
     );
     assert.notDeepEqual(
       issuesOf(manifestOf([], { templates: [{ ...template, frame: "floating" }] })),
@@ -289,14 +292,14 @@ describe("shownWorkspacePlugin", () => {
 describe("workspacePluginDiagnostics", () => {
   test("a manifest that works has none", () => {
     const manifest = workspacePluginManifestSchema.parse(manifestOf([SPEC_PANEL, FRAME_PANEL]));
-    assert.deepEqual(workspacePluginDiagnostics(manifest.panels, accessAt), []);
+    assert.deepEqual(workspacePluginDiagnostics(manifest, accessAt), []);
   });
 
   test("names each call a frame may never make, by where it is declared", () => {
     const calls = ["records.list", "dataSources.testConnection", "views.create", "plugins.create"];
 
     const diagnostics = workspacePluginDiagnostics(
-      [{ body: { calls, html: "<p></p>", kind: "frame" }, place: "home" }],
+      { pages: [], panels: [{ body: { calls, html: "<p></p>", kind: "frame" }, place: "home" }] },
       accessAt,
     );
 
@@ -316,7 +319,7 @@ describe("workspacePluginDiagnostics", () => {
 
     assert.deepEqual(
       workspacePluginDiagnostics(
-        [{ body: { kind: "spec", spec: { root: button } }, place: "home" }],
+        { pages: [], panels: [{ body: { kind: "spec", spec: { root: button } }, place: "home" }] },
         accessAt,
       ),
       [
@@ -328,7 +331,10 @@ describe("workspacePluginDiagnostics", () => {
     );
 
     const stored = workspacePluginDiagnostics(
-      [{ body: { kind: "spec", spec: { root: { type: "sparkline" } } }, place: "home" }],
+      {
+        pages: [],
+        panels: [{ body: { kind: "spec", spec: { root: { type: "sparkline" } } }, place: "home" }],
+      },
       accessAt,
     );
 
@@ -351,6 +357,7 @@ describe("a workspace plugin's copy", () => {
         icon: "palette",
         id: "ws-calm",
         name: "Calm",
+        pages: [],
         panels: [],
         templates: [
           {
@@ -369,5 +376,79 @@ describe("a workspace plugin's copy", () => {
     assert.equal(copy.id, "ws-calm-copy");
     assert.match(JSON.stringify(copy), /"ws-calm-copy\/today".*"ws-calm-copy\/theme"/u);
     assert.doesNotMatch(JSON.stringify(copy), /"ws-calm\//u);
+  });
+});
+
+describe("a workspace plugin's pages", () => {
+  const overview = {
+    body: {
+      kind: "spec",
+      spec: {
+        data: {
+          company: {
+            input: { object: "companies", recordId: { $param: "company" } },
+            procedure: "records.get",
+          },
+        },
+        root: { data: "company", type: "recordFields" },
+      },
+    },
+    icon: "building-2",
+    id: "account",
+    params: { company: { description: "A company's id" } },
+    title: "Account",
+  };
+
+  const review = {
+    body: {
+      kind: "spec",
+      spec: {
+        data: { companies: { input: { object: "companies" }, procedure: "records.list" } },
+        root: {
+          data: "companies",
+          open: { page: "account", param: "company" },
+          type: "recordTable",
+          columns: ["industry"],
+        },
+      },
+    },
+    icon: "chart-line",
+    id: "review",
+    title: "Review",
+  };
+
+  test("a plugin of pages alone checks, each page's spec held to its own params", () => {
+    assert.deepEqual(
+      checkWorkspacePluginManifest(manifestOf([], { pages: [review, overview] }), accessAt),
+      {
+        manifest: workspacePluginManifestSchema.parse(
+          manifestOf([], { pages: [review, overview] }),
+        ),
+        ok: true,
+      },
+    );
+
+    const checked = checkWorkspacePluginManifest(manifestOf([], { pages: [review] }), accessAt);
+
+    assert.deepEqual(checked.ok ? [] : checked.diagnostics.map(({ path }) => path), [
+      "pages[0].body.spec.root.open.page",
+    ]);
+  });
+
+  test("a frame page takes no params, and ids are unique across panels and pages", () => {
+    const frame = { ...overview, body: FRAME_PANEL.body };
+
+    assert.deepEqual(issuesOf(manifestOf([], { pages: [frame] })), [
+      "pages.0.params: A frame page takes no params: only a spec reads them",
+    ]);
+    assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL], { pages: [{ ...review, id: "board" }] })), [
+      "pages.0.id: Ids are unique across panels, pages, themes and templates: board is used twice",
+    ]);
+  });
+
+  test("the sidebar lists a page unless it needs a param", () => {
+    assert.equal(isListedPage({ params: {} }), true);
+    assert.equal(isListedPage({ params: { tab: { description: "A tab", optional: true } } }), true);
+    assert.equal(isListedPage({ params: overview.params }), false);
   });
 });

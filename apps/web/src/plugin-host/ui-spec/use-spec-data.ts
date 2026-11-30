@@ -1,8 +1,15 @@
 "use client";
 
 import { accessAt } from "@repo/contract";
-import type { DataBinding, SpecContext, UiSpec } from "@repo/contract/plugin/ui-spec";
-import { bindingProblem, resolveInput } from "@repo/contract/plugin/ui-spec";
+import type {
+  DataBinding,
+  InputRef,
+  PageIndex,
+  SpecContext,
+  SpecParams,
+  UiSpec,
+} from "@repo/contract/plugin/ui-spec";
+import { bindingProblem, resolveInputOrMissing } from "@repo/contract/plugin/ui-spec";
 import { procedurePathOf } from "@repo/contract/procedure-path";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { useHost } from "@repo/plugin-sdk/app";
@@ -21,13 +28,32 @@ export type BindingState =
   | { reason: string; status: "unavailable" }
   | { input: JsonObject; read: ReadState<JsonValue>; status: "readable" };
 
-interface SpecScope {
-  bindings: ReadonlyMap<string, BindingState>;
-  /** The record page the panel shows on; null on any other. */
-  context: SpecContext | null;
+/** The plugin a spec is part of, and which part: what its page links open and "Change this…" names. */
+export interface SpecSource {
+  pages: PageIndex;
+  part: { id: string; kind: "page" | "panel"; title: string };
+  pluginId: string;
+  pluginName: string;
 }
 
-export const SpecScopeContext = createContext<SpecScope>({ bindings: new Map(), context: null });
+interface SpecScope {
+  bindings: ReadonlyMap<string, BindingState>;
+  /** The record page it shows on; null on any other. */
+  context: SpecContext | null;
+  /** The page's params, as its URL gives them; none on a panel. */
+  params: SpecParams;
+  /** Null where it is no plugin's (the Components gallery). */
+  source: SpecSource | null;
+}
+
+const NO_PARAMS: SpecParams = {};
+
+export const SpecScopeContext = createContext<SpecScope>({
+  bindings: new Map(),
+  context: null,
+  params: NO_PARAMS,
+  source: null,
+});
 
 /**
  * Looks a binding up by key, so a node can call it after deciding a value is a ref. A stored spec
@@ -45,6 +71,10 @@ export const useBindings: () => (key: string) => BindingState = () => {
 
 export const useSpecContext: () => SpecContext | null = () => use(SpecScopeContext).context;
 
+export const useSpecParams: () => SpecParams = () => use(SpecScopeContext).params;
+
+export const useSpecSource: () => SpecSource | null = () => use(SpecScopeContext).source;
+
 type Plan =
   | { key: string; reason: string; status: "unavailable" }
   | { input: JsonObject; key: string; procedure: string; status: "readable" };
@@ -52,37 +82,53 @@ type Plan =
 const isReadable = (plan: Plan): plan is Extract<Plan, { status: "readable" }> =>
   plan.status === "readable";
 
+/** Why a binding or a button can't run here: `verb` is what it does there (shows, works). */
+export const unresolvedReason = (missing: InputRef, verb: string) =>
+  missing.kind === "context"
+    ? `It ${verb} on a record's page`
+    : `It needs the page's ${missing.name}, which its URL doesn't give`;
+
 const planOf: (
   key: string,
   binding: DataBinding,
-  context: SpecContext | null,
+  scope: Pick<SpecScope, "context" | "params">,
   workspace: string,
-) => Plan = (key: string, binding: DataBinding, context: SpecContext | null, workspace: string) => {
+) => Plan = (
+  key: string,
+  binding: DataBinding,
+  scope: Pick<SpecScope, "context" | "params">,
+  workspace: string,
+) => {
   const problem = bindingProblem(binding.procedure, accessAt);
 
   if (problem !== null) {
     return { key, reason: problem, status: "unavailable" };
   }
 
-  const input = resolveInput(binding.input ?? {}, context);
+  const resolved = resolveInputOrMissing(binding.input ?? {}, scope.context, scope.params);
 
-  return input === null
-    ? { key, reason: "It shows on a record's page", status: "unavailable" }
-    : { input: { ...input, workspace }, key, procedure: binding.procedure, status: "readable" };
+  return resolved.ok
+    ? {
+        input: { ...resolved.input, workspace },
+        key,
+        procedure: binding.procedure,
+        status: "readable",
+      }
+    : { key, reason: unresolvedReason(resolved.missing, "shows"), status: "unavailable" };
 };
 
 /**
  * Reads a spec's bindings as the viewer, through the queries (and the cache) the app's own reads
  * use: a write that invalidates one reads it again.
  */
-export const useSpecData: (data: UiSpec["data"], context: SpecContext | null) => SpecScope = (
+export const useSpecData: (
   data: UiSpec["data"],
-  context: SpecContext | null,
-) => {
+  where: Omit<SpecScope, "bindings">,
+) => SpecScope = (data: UiSpec["data"], where: Omit<SpecScope, "bindings">) => {
   const { slug } = useHost();
 
   const plans = Object.entries(data ?? {}).map(([key, binding]) =>
-    planOf(key, binding, context, slug),
+    planOf(key, binding, where, slug),
   );
 
   const readable = plans.filter(isReadable);
@@ -112,6 +158,6 @@ export const useSpecData: (data: UiSpec["data"], context: SpecContext | null) =>
         ];
       }),
     ),
-    context,
+    ...where,
   };
 };

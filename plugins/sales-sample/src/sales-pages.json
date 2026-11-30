@@ -1,0 +1,410 @@
+{
+  "description": "The Sales sample's pages: a pipeline review over every deal, and an overview of each account.",
+  "icon": "chart-line",
+  "id": "ws-sales",
+  "name": "Sales pages",
+  "pages": [
+    {
+      "id": "pipeline",
+      "title": "Pipeline review",
+      "icon": "chart-line",
+      "description": "What's open, what's won, and what closes next.",
+      "body": {
+        "kind": "spec",
+        "spec": {
+          "data": {
+            "openValue": {
+              "procedure": "records.aggregate",
+              "input": {
+                "object": "deals",
+                "filter": {
+                  "conditions": [
+                    {
+                      "field": "stage",
+                      "operator": "inArray",
+                      "value": ["lead", "qualified", "proposal"]
+                    }
+                  ]
+                },
+                "measures": [
+                  {
+                    "field": "amount",
+                    "fn": "sum"
+                  }
+                ]
+              }
+            },
+            "wonValue": {
+              "procedure": "records.aggregate",
+              "input": {
+                "object": "deals",
+                "filter": {
+                  "conditions": [
+                    {
+                      "field": "stage",
+                      "operator": "eq",
+                      "value": "won"
+                    }
+                  ]
+                },
+                "measures": [
+                  {
+                    "field": "amount",
+                    "fn": "sum"
+                  }
+                ]
+              }
+            },
+            "openDeals": {
+              "procedure": "records.aggregate",
+              "input": {
+                "object": "deals",
+                "filter": {
+                  "conditions": [
+                    {
+                      "field": "stage",
+                      "operator": "inArray",
+                      "value": ["lead", "qualified", "proposal"]
+                    }
+                  ]
+                },
+                "measures": [
+                  {
+                    "fn": "count"
+                  }
+                ]
+              }
+            },
+            "byStage": {
+              "procedure": "records.aggregate",
+              "input": {
+                "object": "deals",
+                "groupBy": [
+                  {
+                    "field": "stage"
+                  }
+                ],
+                "measures": [
+                  {
+                    "field": "amount",
+                    "fn": "sum"
+                  }
+                ]
+              }
+            },
+            "closing": {
+              "procedure": "records.list",
+              "input": {
+                "object": "deals",
+                "filter": {
+                  "conditions": [
+                    {
+                      "field": "stage",
+                      "operator": "inArray",
+                      "value": ["lead", "qualified", "proposal"]
+                    }
+                  ]
+                },
+                "sorts": [
+                  {
+                    "field": "close_date",
+                    "direction": "asc"
+                  }
+                ],
+                "limit": 6
+              }
+            },
+            "companies": {
+              "procedure": "records.list",
+              "input": {
+                "object": "companies",
+                "sorts": [
+                  {
+                    "field": "annual_revenue",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 8
+              }
+            }
+          },
+          "root": {
+            "type": "stack",
+            "gap": "lg",
+            "children": [
+              {
+                "type": "grid",
+                "columns": 3,
+                "children": [
+                  {
+                    "type": "aggregateStat",
+                    "data": "openValue",
+                    "label": "Open pipeline"
+                  },
+                  {
+                    "type": "aggregateStat",
+                    "data": "wonValue",
+                    "label": "Won"
+                  },
+                  {
+                    "type": "aggregateStat",
+                    "data": "openDeals",
+                    "label": "Open deals"
+                  }
+                ]
+              },
+              {
+                "type": "grid",
+                "columns": 2,
+                "children": [
+                  {
+                    "type": "card",
+                    "title": "By stage",
+                    "description": "Deal value in each stage",
+                    "children": [
+                      {
+                        "type": "chart",
+                        "data": "byStage",
+                        "kind": "bar"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "card",
+                    "title": "Closing next",
+                    "description": "Open deals, soonest first",
+                    "children": [
+                      {
+                        "type": "recordTable",
+                        "data": "closing",
+                        "columns": ["stage", "amount", "close_date"]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "card",
+                "title": "Accounts",
+                "description": "Each opens on its own overview",
+                "children": [
+                  {
+                    "type": "recordTable",
+                    "data": "companies",
+                    "columns": ["industry", "employees", "annual_revenue"],
+                    "open": {
+                      "page": "company",
+                      "param": "company"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "company",
+      "title": "Account overview",
+      "icon": "building-2",
+      "description": "One account: its deals, its people and what they're worth.",
+      "params": {
+        "company": {
+          "description": "A company's record id"
+        }
+      },
+      "body": {
+        "kind": "spec",
+        "spec": {
+          "data": {
+            "company": {
+              "procedure": "records.get",
+              "input": {
+                "object": "companies",
+                "recordId": {
+                  "$param": "company"
+                }
+              }
+            },
+            "dealValue": {
+              "procedure": "records.aggregate",
+              "input": {
+                "object": "deals",
+                "filter": {
+                  "conditions": [
+                    {
+                      "field": "company",
+                      "operator": "eq",
+                      "value": {
+                        "$param": "company"
+                      }
+                    },
+                    {
+                      "field": "stage",
+                      "operator": "inArray",
+                      "value": ["lead", "qualified", "proposal"]
+                    }
+                  ]
+                },
+                "measures": [
+                  {
+                    "field": "amount",
+                    "fn": "sum"
+                  }
+                ]
+              }
+            },
+            "wonValue": {
+              "procedure": "records.aggregate",
+              "input": {
+                "object": "deals",
+                "filter": {
+                  "conditions": [
+                    {
+                      "field": "company",
+                      "operator": "eq",
+                      "value": {
+                        "$param": "company"
+                      }
+                    },
+                    {
+                      "field": "stage",
+                      "operator": "eq",
+                      "value": "won"
+                    }
+                  ]
+                },
+                "measures": [
+                  {
+                    "field": "amount",
+                    "fn": "sum"
+                  }
+                ]
+              }
+            },
+            "deals": {
+              "procedure": "records.list",
+              "input": {
+                "object": "deals",
+                "filter": {
+                  "conditions": [
+                    {
+                      "field": "company",
+                      "operator": "eq",
+                      "value": {
+                        "$param": "company"
+                      }
+                    }
+                  ]
+                },
+                "sorts": [
+                  {
+                    "field": "close_date",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 20
+              }
+            },
+            "people": {
+              "procedure": "records.list",
+              "input": {
+                "object": "people",
+                "filter": {
+                  "conditions": [
+                    {
+                      "field": "company",
+                      "operator": "eq",
+                      "value": {
+                        "$param": "company"
+                      }
+                    }
+                  ]
+                },
+                "limit": 20
+              }
+            }
+          },
+          "root": {
+            "type": "stack",
+            "gap": "lg",
+            "children": [
+              {
+                "type": "link",
+                "label": "\u2190 Pipeline review",
+                "to": {
+                  "page": "pipeline"
+                }
+              },
+              {
+                "type": "grid",
+                "columns": 3,
+                "children": [
+                  {
+                    "type": "aggregateStat",
+                    "data": "dealValue",
+                    "label": "Open pipeline"
+                  },
+                  {
+                    "type": "aggregateStat",
+                    "data": "wonValue",
+                    "label": "Won"
+                  },
+                  {
+                    "type": "stat",
+                    "label": "Deals",
+                    "value": {
+                      "$data": "deals",
+                      "path": "total.count"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "grid",
+                "columns": 2,
+                "children": [
+                  {
+                    "type": "card",
+                    "title": "Account",
+                    "children": [
+                      {
+                        "type": "recordFields",
+                        "data": "company",
+                        "fields": ["name", "industry", "employees", "annual_revenue", "domain"]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "card",
+                    "title": "People",
+                    "children": [
+                      {
+                        "type": "recordList",
+                        "data": "people",
+                        "empty": "No one at this account yet"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "card",
+                "title": "Deals",
+                "children": [
+                  {
+                    "type": "recordTable",
+                    "data": "deals",
+                    "columns": ["stage", "amount", "close_date"],
+                    "empty": "No deals with this account yet"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

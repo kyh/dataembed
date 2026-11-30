@@ -59,6 +59,14 @@ export const toTurnContext = (context: PageContext, path: string) => {
       break;
     }
 
+    case "plugin": {
+      page.page = context.page;
+      page.pluginId = context.pluginId;
+      page.pageId = context.pageId;
+      page.params = { ...context.params };
+      break;
+    }
+
     default: {
       return context satisfies never;
     }
@@ -76,6 +84,10 @@ export const describeTurnContext = (
     case null:
     case "home": {
       return null;
+    }
+
+    case "plugin": {
+      return context.title;
     }
 
     case "object":

@@ -7,6 +7,7 @@ import { promote, withMine } from "@repo/contract/layer/layers";
 import type { TemplateContribution } from "@repo/contract/layout/layout-schema";
 import { templateContributionSchema } from "@repo/contract/layout/layout-schema";
 import type {
+  StoredPage,
   StoredPanel,
   WorkspacePluginDiagnostic,
   WorkspacePluginReset,
@@ -16,6 +17,7 @@ import type {
 import {
   checkWorkspacePluginManifest,
   shownWorkspacePlugin,
+  storedPageSchema,
   storedPanelSchema,
   WORKSPACE_PLUGIN_LAYER_PATH,
   workspacePluginDiagnostics,
@@ -34,6 +36,7 @@ import { badRequest, conflict, notFound, warnUnreadableOnce } from "../errors";
 import type { LayerChangeEntry, PluginLayers } from "../layer/layers";
 import {
   deletePluginLayers,
+  insertEveryoneLayer,
   readPluginLayers,
   undoLayerChange,
   writeLayers,
@@ -48,6 +51,7 @@ interface StoredManifest {
   description: string;
   icon: WorkspacePluginSummary["icon"];
   name: string;
+  pages: StoredPage[];
   panels: StoredPanel[];
   templates: TemplateContribution[];
   themes: ThemeContribution[];
@@ -57,6 +61,7 @@ const storedIdentitySchema = z.object({
   description: z.string(),
   icon: storedIconSchema,
   name: z.string(),
+  pages: z.array(jsonValueSchema).default([]),
   panels: z.array(jsonValueSchema),
   templates: z.array(jsonValueSchema).default([]),
   themes: z.array(jsonValueSchema).default([]),
@@ -86,10 +91,11 @@ const storedManifestOf = (pluginId: string, value: JsonValue) => {
     return null;
   }
 
-  const { panels, templates, themes } = identity.data;
+  const { pages, panels, templates, themes } = identity.data;
 
   return {
     ...identity.data,
+    pages: eachParsed(storedPageSchema, pages, (index) => `${pluginId} pages[${index}]`),
     panels: eachParsed(storedPanelSchema, panels, (index) => `${pluginId} panels[${index}]`),
     templates: eachParsed(
       templateContributionSchema,
@@ -241,6 +247,10 @@ const toWorkspacePluginSummary = ({ id, manifest, updatedAt, version }: Resolved
     id,
     name: manifest.name,
     origin: "workspace",
+    pages: manifest.pages.map(({ body, ...declaration }) => ({
+      ...declaration,
+      body: body.kind === "spec" ? { kind: "spec" } : { calls: body.calls, kind: "frame" },
+    })),
     panels: manifest.panels.map(({ body, ...declaration }) => ({
       ...declaration,
       body: body.kind === "spec" ? { kind: "spec" } : { calls: body.calls, kind: "frame" },
@@ -262,7 +272,8 @@ export const getWorkspacePlugin = async (workspace: WorkspaceContext, pluginId: 
 
   return {
     ...toWorkspacePluginSummary(resolved),
-    diagnostics: workspacePluginDiagnostics(resolved.manifest.panels, accessAt),
+    diagnostics: workspacePluginDiagnostics(resolved.manifest, accessAt),
+    pages: resolved.manifest.pages,
     panels: resolved.manifest.panels,
   };
 };
@@ -279,8 +290,7 @@ const unworkable = (name: string, diagnostics: readonly WorkspacePluginDiagnosti
 const assertStillWorkable = (pluginId: string, value: JsonValue) => {
   const manifest = storedManifestOf(pluginId, value);
 
-  const diagnostics =
-    manifest === null ? [] : workspacePluginDiagnostics(manifest.panels, accessAt);
+  const diagnostics = manifest === null ? [] : workspacePluginDiagnostics(manifest, accessAt);
 
   if (manifest === null || diagnostics.length > 0) {
     throw unworkable(manifest?.name ?? pluginId, diagnostics);
@@ -349,6 +359,22 @@ export const updateWorkspacePlugin = async (
   workspace: WorkspaceContext,
   input: { manifest: JsonObject },
 ) => await writeMine(workspace, input.manifest, "present");
+
+/**
+ * A sample's plugin, saved for everyone in the transaction that builds the sample: its manifest was
+ * checked when the registry loaded. A workspace that has one by its id already keeps its own.
+ */
+export const installSamplePlugin = async (
+  executor: DbExecutor,
+  workspaceId: string,
+  manifest: JsonObject,
+) => {
+  const parsed = workspacePluginManifestSchema.parse(manifest);
+
+  await insertEveryoneLayer(executor, workspaceId, targetOf(parsed.id), {
+    [WORKSPACE_PLUGIN_LAYER_PATH]: jsonObjectSchema.parse(parsed),
+  });
+};
 
 export const WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA: JsonObject = inputJsonSchema(
   workspacePluginManifestSchema,

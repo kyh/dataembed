@@ -34,5 +34,10 @@ export interface SampleServerBinding {
   fields?: Readonly<Record<string, SampleFieldDisplay>>;
   /** By table. */
   objects?: Readonly<Record<string, { icon: IconName }>>;
+  /**
+   * A workspace plugin's manifest, saved for everyone when the sample is built: pages and panels
+   * over its tables, which the workspace changes like any plugin of its own.
+   */
+  plugin?: JsonObject;
   views?: readonly SampleView[];
 }

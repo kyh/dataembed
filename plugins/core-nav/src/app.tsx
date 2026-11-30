@@ -1,4 +1,5 @@
 import {
+  pagesPath,
   schemaHref,
   settingsRootHref,
   sqlHref,
@@ -10,6 +11,7 @@ import { HomeLink } from "./home-link";
 import { manifest } from "./manifest";
 import { ObjectsOptionsForm } from "./objects-options-form";
 import { ObjectsSection } from "./objects-section";
+import { PagesSection } from "./pages-section";
 import { QueryLink } from "./query-link";
 import { SettingsLink } from "./settings-link";
 
@@ -24,6 +26,10 @@ export default definePluginApp(manifest, {
       Component: ObjectsSection,
       OptionsForm: ObjectsOptionsForm,
       opensAt: ({ pathname, slug }) => isAtOrBelow(pathname, workspacePath(slug, "/objects")),
+    },
+    pages: {
+      Component: PagesSection,
+      opensAt: ({ pathname, slug }) => isAtOrBelow(pathname, pagesPath(slug)),
     },
     query: {
       Component: QueryLink,

@@ -138,7 +138,14 @@ export type PageContext =
   | { page: null }
   | { page: "home"; sections: readonly string[] }
   | { objectSlug: string; page: "object"; selectedRecordIds: readonly string[]; viewId: string }
-  | { objectSlug: string; page: "record"; recordId: string; sections: readonly string[] };
+  | { objectSlug: string; page: "record"; recordId: string; sections: readonly string[] }
+  | {
+      page: "plugin";
+      pageId: string;
+      params: Readonly<Record<string, string>>;
+      pluginId: string;
+      title: string;
+    };
 
 export const NO_PAGE: PageContext = { page: null };
 

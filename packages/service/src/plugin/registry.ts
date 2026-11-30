@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
+import { accessAt } from "@repo/contract";
 import type { ActionTargetKind } from "@repo/contract/action/action-schema";
 import type { FieldRefOption } from "@repo/contract/field/field-ref";
 import {
@@ -12,6 +13,7 @@ import type { IconName } from "@repo/contract/icon";
 import type { RecordWrite } from "@repo/contract/object/object-schema";
 import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
 import { contributionId } from "@repo/contract/plugin/type-id";
+import { checkWorkspacePluginManifest } from "@repo/contract/plugin/workspace-plugin-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { isJsonObject, jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
 import type { PanelContribution } from "@repo/plugin-sdk/contributions/panels";
@@ -388,6 +390,17 @@ class RegistryBuilder {
       if (view) {
         throw fail(
           `has the view "${view.name}" of the type "${view.type}", which no plugin declares`,
+        );
+      }
+
+      const plugin =
+        binding.plugin === undefined
+          ? null
+          : checkWorkspacePluginManifest(binding.plugin, accessAt);
+
+      if (plugin !== null && !plugin.ok) {
+        throw fail(
+          `brings a plugin that doesn't check: ${plugin.diagnostics.map(({ message, path }) => `${path}: ${message}`).join("; ")}`,
         );
       }
     }

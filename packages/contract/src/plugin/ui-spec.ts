@@ -15,6 +15,7 @@ import type { PanelAccessAt } from "./frame-bridge";
 import { panelCallVerdict } from "./frame-bridge";
 import type { PlaceId } from "./places";
 import { isRecordPlace } from "./places";
+import { localIdSchema } from "./type-id";
 
 export const UI_SPEC_LIMITS = {
   bindings: 20,
@@ -28,6 +29,8 @@ export const UI_SPEC_LIMITS = {
   /** Of one record's fields. */
   fields: 30,
   nodes: 200,
+  /** Of one page. */
+  params: 5,
   /** Of one tabs node. */
   tabs: 8,
 } as const;
@@ -37,6 +40,48 @@ const SPEC_CONTEXT_KEYS = ["object", "recordId"] as const;
 type SpecContextKey = (typeof SPEC_CONTEXT_KEYS)[number];
 
 export type SpecContext = Readonly<Record<SpecContextKey, string>>;
+
+/** A page's params as its URL gives them. */
+export type SpecParams = Readonly<Record<string, string>>;
+
+const paramNameSchema = z
+  .string()
+  .regex(/^[a-z][A-Za-z0-9]{0,39}$/u, "Expected camelCase, at most 40 characters")
+  .describe("A page's param, by its name (company)");
+
+export const pageParamsSchema = z
+  .record(
+    paramNameSchema,
+    z.strictObject({
+      description: z.string().trim().min(1).max(200).describe("What it names: A company's id"),
+      optional: z
+        .boolean()
+        .optional()
+        .describe("Default false: without it the page asks for it and reads nothing"),
+    }),
+  )
+  .refine(
+    (params) => Object.keys(params).length <= UI_SPEC_LIMITS.params,
+    `At most ${UI_SPEC_LIMITS.params} params`,
+  )
+  .describe(
+    'What the page\'s URL names (?company=7); its spec reads one with { "$param": "company" } anywhere in an input',
+  );
+
+export type PageParams = z.infer<typeof pageParamsSchema>;
+
+/** What a link to a page needs of it: its params. */
+interface PageSignature {
+  params: PageParams;
+}
+
+/** Its plugin's pages by local id: what a spec's links may open. */
+export type PageIndex = ReadonlyMap<string, PageSignature>;
+
+/** Where a spec draws: a panel in a place, or a page with its params. */
+export type SpecHome = PlaceId | { page: PageSignature };
+
+const isPageHome = (home: SpecHome): home is { page: PageSignature } => typeof home === "object";
 
 const bindingKeySchema = z
   .string()
@@ -60,7 +105,7 @@ const dataRefSchema = z
 export type DataRef = z.infer<typeof dataRefSchema>;
 
 const inputSchema = jsonObjectSchema.describe(
-  'The procedure\'s input, without workspace (the host names it). On a record page\'s panel, { "$context": "recordId" } or { "$context": "object" } stands for the record shown or its object\'s slug, anywhere in it',
+  'The procedure\'s input, without workspace (the host names it). On a record page\'s panel, { "$context": "recordId" } or { "$context": "object" } stands for the record shown or its object\'s slug, anywhere in it; on a page, { "$param": "<name>" } for one of its params',
 );
 
 const dataBindingSchema = z.strictObject({
@@ -85,13 +130,48 @@ const actionSchema = z
   })
   .describe("The write the button makes; one that may overwrite data asks the viewer first");
 
+const paramRefSchema = z.strictObject({ $param: paramNameSchema });
+
+const buildSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .describe(
+    "For a page not built yet: what it shows. The first click asks the copilot to build it; once it exists, clicks open it",
+  );
+
+const pageIdSchema = localIdSchema.describe("A page of this plugin, by its id");
+
 const linkTargetSchema = z.union([
   z.strictObject({ object: slugSchema, recordId: recordIdSchema }).describe("A record's page"),
   z.strictObject({ object: slugSchema }).describe("An object's records"),
   z
     .strictObject({ href: z.url({ protocol: /^https$/u }).max(2000) })
     .describe("A page outside the app, opened in a new tab"),
+  z
+    .strictObject({
+      build: buildSchema.optional(),
+      page: pageIdSchema,
+      params: z
+        .record(paramNameSchema, z.union([z.string().max(500), paramRefSchema]))
+        .optional()
+        .describe(
+          'Its params: literal text, or { "$param": "<name>" } to pass on one of this page\'s',
+        ),
+    })
+    .describe("A page of this plugin"),
 ]);
+
+const openSchema = z
+  .strictObject({
+    build: buildSchema.optional(),
+    page: pageIdSchema,
+    param: paramNameSchema.describe("The page's param each record's id fills"),
+  })
+  .describe("Opens each record on a page of this plugin instead of its own (an account overview)");
+
+export type PageOpen = z.infer<typeof openSchema>;
 
 const headingNodeSchema = z
   .strictObject({
@@ -134,6 +214,7 @@ const recordListNodeSchema = z
   .strictObject({
     data: bindingKeySchema.describe("A records.list binding"),
     empty: z.string().max(200).optional().describe("Shown when it lists none"),
+    open: openSchema.optional(),
     type: z.literal("recordList"),
   })
   .describe("Records by their titles, each opening its page");
@@ -147,6 +228,7 @@ const recordTableNodeSchema = z
       .describe("The fields to show, by slug; each record's title comes first"),
     data: bindingKeySchema.describe("A records.list binding"),
     empty: z.string().max(200).optional().describe("Shown when it lists none"),
+    open: openSchema.optional(),
     type: z.literal("recordTable"),
   })
   .describe("Records as rows, a field per column");
@@ -185,7 +267,7 @@ const linkNodeSchema = z
     to: linkTargetSchema,
     type: z.literal("link"),
   })
-  .describe("A link to a page of the app, or a literal https one");
+  .describe("A link to a page of the app or of this plugin, or a literal https one");
 
 const buttonNodeSchema = z
   .strictObject({
@@ -443,26 +525,59 @@ export const actionProblem = (name: string, accessAt: PanelAccessAt) =>
 const isContextKey = (value: JsonValue | undefined): value is SpecContextKey =>
   SPEC_CONTEXT_KEYS.some((key) => key === value);
 
-const contextRefOf = (value: JsonValue) =>
-  isJsonObject(value) && Object.keys(value).length === 1 && isContextKey(value.$context)
-    ? value.$context
-    : undefined;
+export type InputRef = { key: SpecContextKey; kind: "context" } | { kind: "param"; name: string };
 
-/** Null when a ref can't resolve: no record off a record page. */
-export const resolveInput = (input: JsonObject, context: SpecContext | null) => {
-  let missing = false;
+const inputRefOf = (value: JsonValue) => {
+  if (!isJsonObject(value) || Object.keys(value).length !== 1) {
+    return null;
+  }
+
+  if (isContextKey(value.$context)) {
+    return { key: value.$context, kind: "context" } satisfies InputRef;
+  }
+
+  const name = value.$param;
+
+  return name !== undefined && isText(name) ? ({ kind: "param", name } satisfies InputRef) : null;
+};
+
+const refValueOf = (ref: InputRef, context: SpecContext | null, params: SpecParams) => {
+  if (ref.kind === "context") {
+    return context?.[ref.key];
+  }
+
+  return Object.hasOwn(params, ref.name) ? params[ref.name] : undefined;
+};
+
+const contextRefOf = (value: JsonValue) => {
+  const ref = inputRefOf(value);
+
+  return ref?.kind === "context" ? ref.key : undefined;
+};
+
+type ResolvedInput = { input: JsonObject; ok: true } | { missing: InputRef; ok: false };
+
+/** The input with each ref put in, or the first ref it can't: no record off a record page, a param the URL lacks. */
+export const resolveInputOrMissing = (
+  input: JsonObject,
+  context: SpecContext | null,
+  params: SpecParams = {},
+) => {
+  let missing: InputRef | null = null;
 
   const resolve: (value: JsonValue) => JsonValue = (value: JsonValue) => {
-    const key = contextRefOf(value);
+    const ref = inputRefOf(value);
 
-    if (key !== undefined) {
-      if (context === null) {
-        missing = true;
+    if (ref !== null) {
+      const resolved = refValueOf(ref, context, params);
+
+      if (resolved === undefined) {
+        missing ??= ref;
 
         return null;
       }
 
-      return context[key];
+      return resolved;
     }
 
     if (Array.isArray(value)) {
@@ -478,7 +593,20 @@ export const resolveInput = (input: JsonObject, context: SpecContext | null) => 
     Object.entries(input).map(([key, value]) => [key, resolve(value)]),
   );
 
-  return missing ? null : resolved;
+  return (
+    missing === null ? { input: resolved, ok: true } : { missing, ok: false }
+  ) satisfies ResolvedInput;
+};
+
+/** Null when a ref can't resolve. */
+export const resolveInput = (
+  input: JsonObject,
+  context: SpecContext | null,
+  params: SpecParams = {},
+) => {
+  const resolved = resolveInputOrMissing(input, context, params);
+
+  return resolved.ok ? resolved.input : null;
 };
 
 export const valueAt = (answer: JsonValue, path?: string) => {
@@ -503,7 +631,23 @@ interface UiSpecDiagnostic {
   path: string;
 }
 
-const inputDiagnostics = (input: JsonObject | undefined, path: string, recordPanel: boolean) => {
+const refDiagnostic = (ref: InputRef, at: string, home: SpecHome) => {
+  if (ref.kind === "context") {
+    return isPageHome(home) || !isRecordPlace(home)
+      ? [{ message: "Only a record page's panel has a $context", path: at }]
+      : [];
+  }
+
+  if (!isPageHome(home)) {
+    return [{ message: "Only a page has a $param", path: at }];
+  }
+
+  return Object.hasOwn(home.page.params, ref.name)
+    ? []
+    : [{ message: `The page has no param ${ref.name}: declare it in its params`, path: at }];
+};
+
+const inputDiagnostics = (input: JsonObject | undefined, path: string, home: SpecHome) => {
   if (input === undefined) {
     return [];
   }
@@ -514,10 +658,10 @@ const inputDiagnostics = (input: JsonObject | undefined, path: string, recordPan
       : [];
 
   const visit = (value: JsonValue, at: string) => {
-    if (contextRefOf(value) !== undefined) {
-      if (!recordPanel) {
-        diagnostics.push({ message: "Only a record page's panel has a $context", path: at });
-      }
+    const ref = inputRefOf(value);
+
+    if (ref !== null) {
+      diagnostics.push(...refDiagnostic(ref, at, home));
     } else if (Array.isArray(value)) {
       for (const [index, item] of value.entries()) {
         visit(item, `${at}[${index}]`);
@@ -526,7 +670,7 @@ const inputDiagnostics = (input: JsonObject | undefined, path: string, recordPan
       for (const [key, item] of Object.entries(value)) {
         if (key.startsWith("$")) {
           diagnostics.push({
-            message: `Only { "$context": "recordId" } or { "$context": "object" } may use $`,
+            message: `Only { "$context": "recordId" }, { "$context": "object" } or { "$param": "<name>" } may use $`,
             path: `${at}.${key}`,
           });
         } else {
@@ -539,6 +683,69 @@ const inputDiagnostics = (input: JsonObject | undefined, path: string, recordPan
   visit(input, path);
 
   return diagnostics;
+};
+
+const missingPageMessage = (page: string) =>
+  `No page ${page} in this plugin: add it, or say in build what it shows so the first click asks the copilot to build it`;
+
+const linkDiagnostics = (
+  to: Extract<UiNodeOf<"link">["to"], { page: string }>,
+  path: string,
+  home: SpecHome,
+  pages: PageIndex,
+) => {
+  const given = to.params ?? {};
+  const params = inputDiagnostics(given, `${path}.to.params`, home);
+  const target = pages.get(to.page);
+
+  if (target === undefined) {
+    return to.build === undefined
+      ? [...params, { message: missingPageMessage(to.page), path: `${path}.to.page` }]
+      : params;
+  }
+
+  const unknown = Object.keys(given)
+    .filter((name) => !Object.hasOwn(target.params, name))
+    .map((name) => ({
+      message: `Page ${to.page} has no param ${name}`,
+      path: `${path}.to.params.${name}`,
+    }));
+
+  const needed = Object.entries(target.params)
+    .filter(([name, param]) => param.optional !== true && !Object.hasOwn(given, name))
+    .map(([name]) => ({
+      message: `Page ${to.page} needs its param ${name}`,
+      path: `${path}.to.params`,
+    }));
+
+  return [...params, ...unknown, ...needed];
+};
+
+const openDiagnostics = (open: PageOpen | undefined, path: string, pages: PageIndex) => {
+  if (open === undefined) {
+    return [];
+  }
+
+  const target = pages.get(open.page);
+
+  if (target === undefined) {
+    return open.build === undefined
+      ? [{ message: missingPageMessage(open.page), path: `${path}.open.page` }]
+      : [];
+  }
+
+  if (!Object.hasOwn(target.params, open.param)) {
+    return [
+      { message: `Page ${open.page} has no param ${open.param}`, path: `${path}.open.param` },
+    ];
+  }
+
+  return Object.entries(target.params)
+    .filter(([name, param]) => name !== open.param && param.optional !== true)
+    .map(([name]) => ({
+      message: `Page ${open.page} needs ${name} too, and a record gives only ${open.param}: make ${name} optional`,
+      path: `${path}.open`,
+    }));
 };
 
 const isDataRef = (value: string | number | DataRef): value is DataRef => typeof value === "object";
@@ -669,9 +876,16 @@ const laidOutDiagnostics = (node: UiNode, path: string, key: string, binding: Da
   ) satisfies UiSpecDiagnostic[];
 };
 
-/** Empty when it renders as written; every message says what to change. */
-export const validateUiSpec = (spec: UiSpec, accessAt: PanelAccessAt, place: PlaceId) => {
-  const recordPanel = isRecordPlace(place);
+/**
+ * Empty when it renders as written; every message says what to change. `pages` are its plugin's:
+ * what its links and record lists may open.
+ */
+export const validateUiSpec = (
+  spec: UiSpec,
+  accessAt: PanelAccessAt,
+  home: SpecHome,
+  pages: PageIndex = new Map(),
+) => {
   const bindings = new Map(Object.entries(spec.data ?? {}));
   const diagnostics: UiSpecDiagnostic[] = [];
 
@@ -682,7 +896,7 @@ export const validateUiSpec = (spec: UiSpec, accessAt: PanelAccessAt, place: Pla
       diagnostics.push({ message: problem, path: `data.${key}.procedure` });
     }
 
-    diagnostics.push(...inputDiagnostics(binding.input, `data.${key}.input`, recordPanel));
+    diagnostics.push(...inputDiagnostics(binding.input, `data.${key}.input`, home));
   }
 
   const shown = new Set<string>();
@@ -706,7 +920,15 @@ export const validateUiSpec = (spec: UiSpec, accessAt: PanelAccessAt, place: Pla
         diagnostics.push({ message: problem, path: `${path}.action.call` });
       }
 
-      diagnostics.push(...inputDiagnostics(node.action.input, `${path}.action.input`, recordPanel));
+      diagnostics.push(...inputDiagnostics(node.action.input, `${path}.action.input`, home));
+    }
+
+    if (node.type === "link" && "page" in node.to) {
+      diagnostics.push(...linkDiagnostics(node.to, path, home, pages));
+    }
+
+    if (node.type === "recordList" || node.type === "recordTable") {
+      diagnostics.push(...openDiagnostics(node.open, path, pages));
     }
   }
 
