@@ -6,19 +6,19 @@ import { pluralize } from "@repo/contract/text";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
-import { toast } from "@repo/ui/components/sonner";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { PlusIcon, WorkflowIcon } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 
-import { CopyButton } from "@/components/app/code-snippet";
-import { TimeAgo } from "@/components/app/time-ago";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { AutomationDialog } from "@/components/automations/automation-dialog";
-import { automationTriggerSummary } from "@/components/automations/automation-trigger-summary";
-import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
-import { orpc } from "@/orpc/client";
+import { CopyButton } from "#/components/app/code-snippet.tsx";
+import { TimeAgo } from "#/components/app/time-ago.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { AutomationDialog } from "#/components/automations/automation-dialog.tsx";
+import { automationTriggerSummary } from "#/components/automations/automation-trigger-summary.ts";
+import { EmptyNote, SettingsTable } from "#/components/settings/settings-table.tsx";
+import { orpc } from "#/orpc/client.ts";
 
 const RUN_STATUS_LABELS = {
   cancelled: "Cancelled",

@@ -7,15 +7,15 @@ import {
 } from "@repo/contract/workspace/display-name";
 import { Button } from "@repo/ui/components/button";
 import { FieldGroup } from "@repo/ui/components/field";
-import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { toast } from "sonner";
 import { z } from "zod";
 
-import { authClient } from "@/auth/auth-client";
-import { SettingsCard, SettingsPage } from "@/components/settings/settings-page";
+import { authClient } from "#/auth/auth-client.ts";
+import { SettingsCard, SettingsPage } from "#/components/settings/settings-page.tsx";
 
 interface AccountSettingsProps {
   email: string;

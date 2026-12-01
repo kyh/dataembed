@@ -1,11 +1,11 @@
 "use client";
 
-import { toast } from "@repo/ui/components/sonner";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback } from "react";
+import { toast } from "sonner";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 export const toastUndo = (
   message: string,

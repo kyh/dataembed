@@ -27,28 +27,28 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@repo/ui/components/sheet";
-import { toast } from "@repo/ui/components/sonner";
 import { Switch } from "@repo/ui/components/switch";
 import { busyClose } from "@repo/ui/lib/busy-close";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useSelector } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { createElement, useId, useState } from "react";
+import { toast } from "sonner";
 
-import { useUndo } from "@/components/activity/use-undo";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { useDeleteField } from "@/components/fields/use-delete-field";
-import { RenameColumnButton, RetypeColumnButton } from "@/components/schema/alter-dialogs";
-import { AlterButton, useMayAlter } from "@/components/schema/schema-alter";
+import { useUndo } from "#/components/activity/use-undo.ts";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { useDeleteField } from "#/components/fields/use-delete-field.ts";
+import { RenameColumnButton, RetypeColumnButton } from "#/components/schema/alter-dialogs.tsx";
+import { AlterButton, useMayAlter } from "#/components/schema/schema-alter.tsx";
+import { NOTHING_PREVIEWED } from "#/components/schema/schema-change-state.ts";
 import {
   SchemaPreviewPanel,
   useSchemaChange,
   useSchemaPreview,
-} from "@/components/schema/schema-change";
-import { NOTHING_PREVIEWED } from "@/components/schema/schema-change-state";
-import { orpc } from "@/orpc/client";
-import type { ClientFieldType } from "@/plugin-host/registry";
-import { appRegistry } from "@/plugin-host/registry";
+} from "#/components/schema/schema-change.tsx";
+import { orpc } from "#/orpc/client.ts";
+import type { ClientFieldType } from "#/plugin-host/registry.ts";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
 const draftConfigOf = (field: Field) => {
   const { reference, ...parts } = field.config;

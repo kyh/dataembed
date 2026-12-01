@@ -6,17 +6,17 @@ import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { toast } from "@repo/ui/components/sonner";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { MailIcon } from "lucide-react";
+import { toast } from "sonner";
 
-import { CopyButton } from "@/components/app/code-snippet";
-import { LocalDate } from "@/components/app/local-date";
-import { ReadFallback } from "@/components/app/read-fallback";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
-import { INVITATION_EMAIL_NOTES, ROLE_LABELS } from "@/components/workspace/role-labels";
-import { orpc } from "@/orpc/client";
+import { CopyButton } from "#/components/app/code-snippet.tsx";
+import { LocalDate } from "#/components/app/local-date.tsx";
+import { ReadFallback } from "#/components/app/read-fallback.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { EmptyNote, SettingsTable } from "#/components/settings/settings-table.tsx";
+import { INVITATION_EMAIL_NOTES, ROLE_LABELS } from "#/components/workspace/role-labels.ts";
+import { orpc } from "#/orpc/client.ts";
 
 const toastResent = ({ email, status }: PendingInvitation, emailDelivery: EmailDelivery) => {
   const renewed = status === "open";

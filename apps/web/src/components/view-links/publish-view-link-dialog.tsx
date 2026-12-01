@@ -19,14 +19,14 @@ import {
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { Input } from "@repo/ui/components/input";
-import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useMutation } from "@tanstack/react-query";
 import { CopyIcon } from "lucide-react";
+import { toast } from "sonner";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { contractRule } from "@/components/forms/contract-rule";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { contractRule } from "#/components/forms/contract-rule.ts";
+import { orpc } from "#/orpc/client.ts";
 
 const EXPIRY_ITEMS = [
   { label: "1 day", value: "1" },

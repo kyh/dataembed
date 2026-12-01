@@ -13,40 +13,40 @@ import { sqlErrorData } from "@repo/contract/sql/sql-schema";
 import type { SqlStatement } from "@repo/contract/sql/sql-statements";
 import { statementAt, statementsOf } from "@repo/contract/sql/sql-statements";
 import { statementKind } from "@repo/contract/sql/statement-kind";
-import { toast } from "@repo/ui/components/sonner";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { mutationOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
 import type { RefObject } from "react";
+import { toast } from "sonner";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { useAskCopilot } from "@/components/beside/use-ask-copilot";
-import { SHORTCUTS } from "@/lib/shortcuts";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { useAskCopilot } from "#/components/beside/use-ask-copilot.ts";
+import { SHORTCUTS } from "#/lib/shortcuts.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { SaveQueryDialog } from "./save-query-dialog";
-import { savedQueryLayer } from "./saved-queries-menu";
-import type { SqlEditTarget, SqlProposal } from "./sql-ai";
-import { AiPrompt, SqlDiff } from "./sql-ai";
-import { SqlCodeDialog } from "./sql-code-dialog";
-import type { SqlEditorHandle } from "./sql-editor";
-import { formatSql } from "./sql-format";
-import { SqlPlan } from "./sql-plan";
-import { RunResult, RunStatus, settledOf, SqlErrorNotice } from "./sql-run-view";
-import { SqlToolbar } from "./sql-toolbar";
-import { confirmWrites } from "./sql-write-confirm";
-import type { SqlHistoryEntry } from "./use-sql-history";
-import type { SqlLogEntry } from "./use-sql-log";
-import type { SqlRun, SqlRunFailed, SqlRunMode } from "./use-sql-run";
-import { useSqlRun } from "./use-sql-run";
-import type { SqlTab, SqlTabsAction } from "./use-sql-tabs";
+import { SaveQueryDialog } from "./save-query-dialog.tsx";
+import { savedQueryLayer } from "./saved-queries-menu.tsx";
+import type { SqlEditTarget, SqlProposal } from "./sql-ai.tsx";
+import { AiPrompt, SqlDiff } from "./sql-ai.tsx";
+import { SqlCodeDialog } from "./sql-code-dialog.tsx";
+import type { SqlEditorHandle } from "./sql-editor.tsx";
+import { formatSql } from "./sql-format.ts";
+import { SqlPlan } from "./sql-plan.tsx";
+import { RunResult, RunStatus, settledOf, SqlErrorNotice } from "./sql-run-view.tsx";
+import { SqlToolbar } from "./sql-toolbar.tsx";
+import { confirmWrites } from "./sql-write-confirm.tsx";
+import type { SqlHistoryEntry } from "./use-sql-history.ts";
+import type { SqlLogEntry } from "./use-sql-log.ts";
+import type { SqlRun, SqlRunFailed, SqlRunMode } from "./use-sql-run.ts";
+import { useSqlRun } from "./use-sql-run.ts";
+import type { SqlTab, SqlTabsAction } from "./use-sql-tabs.ts";
 
 export const EDITOR_HEIGHT = "h-40";
 
 const SqlEditor = dynamic(
   async () => {
-    const { SqlEditor: Editor } = await import("./sql-editor");
+    const { SqlEditor: Editor } = await import("./sql-editor.tsx");
 
     return Editor;
   },

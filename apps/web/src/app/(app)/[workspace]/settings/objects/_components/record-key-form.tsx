@@ -6,14 +6,14 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
-import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useMutation } from "@tanstack/react-query";
 import { KeyRoundIcon } from "lucide-react";
 import { useId } from "react";
+import { toast } from "sonner";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 const keyColumnsOf = (fields: Field[]) =>
   fields.filter(hasLiveColumn).toSorted((a, b) => a.position - b.position);

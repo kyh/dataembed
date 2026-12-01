@@ -3,16 +3,16 @@
 import type { Field } from "@repo/contract/field/field-schema";
 import { formatCount } from "@repo/contract/text";
 import type { JsonValue } from "@repo/contract/value/value-schema";
-import { toast } from "@repo/ui/components/sonner";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import type { ExportFormat } from "@/lib/export-rows";
-import { downloadTable, MAX_EXPORT_ROWS } from "@/lib/export-rows";
-import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import type { ExportFormat } from "#/lib/export-rows.ts";
+import { downloadTable, MAX_EXPORT_ROWS } from "#/lib/export-rows.ts";
+import { showError } from "#/lib/show-error.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import type { ObjectViewQuery } from "./use-record-list";
+import type { ObjectViewQuery } from "./use-record-list.ts";
 
 const EXPORT_PAGE_SIZE = 200;
 

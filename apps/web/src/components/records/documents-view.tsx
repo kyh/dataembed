@@ -6,7 +6,6 @@ import { isVisibleField } from "@repo/contract/field/field-schema";
 import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { countLabel } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
-import type { JsonObject } from "@repo/contract/value/value-schema";
 import { valueText } from "@repo/contract/value/value-text";
 import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 import { Button } from "@repo/ui/components/button";
@@ -14,22 +13,12 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { ChevronsDownUpIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useState } from "react";
 
-import { ReadFallback } from "@/components/app/read-fallback";
+import { ReadFallback } from "#/components/app/read-fallback.tsx";
 
-import { useRecordList } from "./use-record-list";
+import { recordDocument } from "./record-values.ts";
+import { useRecordList } from "./use-record-list.ts";
 
 type DocumentsViewProps = ViewTypeProps<typeof documentsOptions>;
-
-/** A record as JSON keyed by its fields' slugs, empty ones included: what the card shows. */
-export const recordDocument = (row: CrmRecord, fields: readonly Pick<Field, "id" | "slug">[]) => {
-  const document: JsonObject = {};
-
-  for (const field of fields) {
-    document[field.slug] = row.values[field.id] ?? null;
-  }
-
-  return document;
-};
 
 const DocumentCard = ({
   fields,

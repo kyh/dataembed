@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { dehydrate, hydrate, QueryClient, QueryObserver } from "@tanstack/react-query";
 
-import { adoptPrefetched } from "./hydrate-queries";
+import { adoptPrefetched } from "./adopt-prefetched.ts";
 
 const KEY = ["objects", "list"];
 

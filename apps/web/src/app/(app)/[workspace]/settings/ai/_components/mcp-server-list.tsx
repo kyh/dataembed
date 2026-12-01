@@ -6,21 +6,21 @@ import { useWorkspaceRole } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
-import { toast } from "@repo/ui/components/sonner";
 import { Switch } from "@repo/ui/components/switch";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { PlusIcon, ServerIcon } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
+import { EmptyNote, SettingsTable } from "#/components/settings/settings-table.tsx";
+import { orpc } from "#/orpc/client.ts";
 
-import { AddMcpServerDialog } from "./add-mcp-server-dialog";
-import type { McpServerCheck } from "./mcp-server-check-note";
-import { McpServerCheckNote } from "./mcp-server-check-note";
+import { AddMcpServerDialog } from "./add-mcp-server-dialog.tsx";
+import type { McpServerCheck } from "./mcp-server-check-note.tsx";
+import { McpServerCheckNote } from "./mcp-server-check-note.tsx";
 
 const ServerRow = ({
   check,

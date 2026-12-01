@@ -4,14 +4,14 @@ import { setImmediate as settle } from "node:timers/promises";
 
 import { ORPCError } from "@orpc/client";
 import type { ImportResult } from "@repo/contract/record/import-schema";
-import { toast } from "@repo/ui/components/sonner";
 import { MutationObserver, QueryObserver } from "@tanstack/react-query";
 import type { MutationOptions, QueryClient, QueryKey } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { z } from "zod";
 
-import { orpc } from "./client";
-import { createQueryClient, shouldRetryQuery } from "./query-client";
-import { showRead } from "./query-client.test-utils";
+import { orpc } from "./client.ts";
+import { showRead } from "./query-client.test-utils.ts";
+import { createQueryClient, shouldRetryQuery } from "./query-client.ts";
 
 const options = createQueryClient().getDefaultOptions();
 const { serializeData } = options.dehydrate ?? {};

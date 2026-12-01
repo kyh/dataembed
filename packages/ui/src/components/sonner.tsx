@@ -6,8 +6,6 @@ import { useTheme } from "next-themes";
 import { Toaster as Sonner } from "sonner";
 import type { ToasterProps } from "sonner";
 
-export { toast } from "sonner";
-
 const toastStyle: React.CSSProperties & Record<`--${string}`, string> = {
   "--border-radius": "var(--radius)",
   "--normal-bg": "var(--popover)",

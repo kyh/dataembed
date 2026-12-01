@@ -2,14 +2,14 @@
 
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
-import { toast } from "@repo/ui/components/sonner";
 import { noop } from "@tanstack/react-query";
 import { createAtom } from "@tanstack/react-store";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { toast } from "sonner";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { desktopBridge } from "@/lib/desktop-bridge";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { desktopBridge } from "#/lib/desktop-bridge.ts";
 
 /**
  * The connection string a `postgres://` link brought, until the connect dialog it opens closes.

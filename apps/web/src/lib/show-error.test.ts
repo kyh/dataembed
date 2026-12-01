@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/client";
-import { toast } from "@repo/ui/components/sonner";
+import { toast } from "sonner";
 
-import { isRefusal, showError } from "./show-error";
+import { isRefusal, showError } from "./show-error.ts";
 
 const lastToast = () => {
   const shown = toast.getHistory().at(-1);

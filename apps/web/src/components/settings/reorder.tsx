@@ -4,16 +4,6 @@ import { Button } from "@repo/ui/components/button";
 import { arrayMove } from "@repo/ui/components/sortable";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 
-/** Items `ids` doesn't name go after, as they were. */
-export const inOrder = <Item extends { id: string }>(
-  items: readonly Item[],
-  ids: readonly string[],
-) => {
-  const rank = new Map(ids.map((id, index) => [id, index]));
-
-  return items.toSorted((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
-};
-
 /**
  * Moves `ids[index]` one place up or down. Off while a move saves (the list shows its new order
  * meanwhile), so two whole-list moves never race.

@@ -7,7 +7,6 @@ import { SAVED_QUERY_PARAM, settingsHref, sqlHref } from "@repo/contract/workspa
 import { buttonVariants } from "@repo/ui/components/button";
 import { Label } from "@repo/ui/components/label";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { toast } from "@repo/ui/components/sonner";
 import { Switch } from "@repo/ui/components/switch";
 import { readStored, writeStored } from "@repo/ui/lib/stored";
 import { useHotkey } from "@tanstack/react-hotkeys";
@@ -16,20 +15,21 @@ import { SquareTerminalIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useState } from "react";
+import { toast } from "sonner";
 
-import { PageHeader } from "@/components/app/page-header";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { SHORTCUTS } from "@/lib/shortcuts";
-import { orpc } from "@/orpc/client";
+import { PageHeader } from "#/components/app/page-header.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { SHORTCUTS } from "#/lib/shortcuts.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { SqlLogSheet } from "./sql-log-sheet";
-import { SqlTabBar } from "./sql-tab-bar";
-import { EDITOR_HEIGHT, SqlTabBody } from "./sql-tab-body";
-import type { SqlHistoryEntry } from "./use-sql-history";
-import { useSqlHistory } from "./use-sql-history";
-import { useSqlLog } from "./use-sql-log";
-import type { SqlTab } from "./use-sql-tabs";
-import { useSqlTabs } from "./use-sql-tabs";
+import { SqlLogSheet } from "./sql-log-sheet.tsx";
+import { SqlTabBar } from "./sql-tab-bar.tsx";
+import { EDITOR_HEIGHT, SqlTabBody } from "./sql-tab-body.tsx";
+import type { SqlHistoryEntry } from "./use-sql-history.ts";
+import { useSqlHistory } from "./use-sql-history.ts";
+import { useSqlLog } from "./use-sql-log.ts";
+import type { SqlTab } from "./use-sql-tabs.ts";
+import { useSqlTabs } from "./use-sql-tabs.ts";
 
 const TITLE = "SQL console";
 

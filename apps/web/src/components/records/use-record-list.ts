@@ -6,7 +6,6 @@ import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema"
 import { mergeReferenceLabels, withTotal } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
-import { toast } from "@repo/ui/components/sonner";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -15,22 +14,23 @@ import {
 } from "@tanstack/react-query";
 import type { InfiniteData } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 
-import { toastUndo } from "@/components/activity/use-undo";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { toastUndo } from "#/components/activity/use-undo.ts";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 import {
   inRecordPages,
   storeRecords,
   usePendingValues,
   withPendingValues,
-} from "./optimistic-writes";
-import { rowsStatusOf } from "./rows-status";
-import type { ActivityIds, UndoDirection, UndoStep } from "./undo-steps";
-import { undoSteps } from "./undo-steps";
-import type { NewRowsAt } from "./written-records";
-import { withCreatedRows } from "./written-records";
+} from "./optimistic-writes.ts";
+import { rowsStatusOf } from "./rows-status.ts";
+import type { ActivityIds, UndoDirection, UndoStep } from "./undo-steps.ts";
+import { undoSteps } from "./undo-steps.ts";
+import type { NewRowsAt } from "./written-records.ts";
+import { withCreatedRows } from "./written-records.ts";
 
 const PAGE_SIZE = 100;
 const NO_ROWS: CrmRecord[] = [];
