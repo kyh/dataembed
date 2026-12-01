@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -12,23 +12,23 @@ import { agentSessions, approvals } from "@repo/db/drizzle-schema";
 import { rateLimits, users } from "@repo/db/drizzle-schema-auth";
 import type { Fact } from "eve/events";
 
-import { findAgentTool } from "../agent-tools/registry";
-import { agentInstructions, toolGuide } from "../mcp/instructions";
-import { setPluginEnabled, updatePluginSettings } from "../plugin/plugins";
-import { agentSessionLimitKey, RATE_LIMITS } from "../rate-limit";
-import { agentSessionRow, createAgentSession } from "../testing/agent-sessions";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { eveAuthOf } from "../testing/fake-agent-platform";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { findAgentTool } from "../agent-tools/registry.ts";
+import { agentInstructions, toolGuide } from "../mcp/instructions.ts";
+import { setPluginEnabled, updatePluginSettings } from "../plugin/plugins.ts";
+import { agentSessionLimitKey, RATE_LIMITS } from "../rate-limit.ts";
+import { agentSessionRow, createAgentSession } from "../testing/agent-sessions.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { eveAuthOf } from "../testing/fake-agent-platform.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   closeTestPools,
   createTestWorkspace,
   setMemberRole,
-} from "../testing/workspace.fixture";
-import { archiveThreadEvents, threadHistory } from "../thread/thread-archive";
-import { BUDGET_HOOK } from "../thread/thread-events";
-import { credentialWorkspace } from "../workspace/workspace-context";
+} from "../testing/workspace.fixture.ts";
+import { archiveThreadEvents, threadHistory } from "../thread/thread-archive.ts";
+import { BUDGET_HOOK } from "../thread/thread-events.ts";
+import { credentialWorkspace } from "../workspace/workspace-context.ts";
 import {
   agentCallModelOutput,
   agentToolNamesFor,
@@ -38,8 +38,8 @@ import {
   saveEveFact,
   sessionContext,
   sessionOpening,
-} from "./eve-agent";
-import { agentSessionPrincipal } from "./session-principal";
+} from "./eve-agent.ts";
+import { agentSessionPrincipal } from "./session-principal.ts";
 
 const RENAME = toolNameOf(["workspaces", "setName"]);
 
@@ -148,7 +148,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     const started = await sessionContext(auth, new Date("2026-03-01T23:59:00Z"));
     assert.ok(
       started.includes(
-        `a copilot conversation in dataembed's side panel, with Moe (member of the workspace "${fixture.slug}")`,
+        `a copilot conversation beside dataembed's pages, with Moe (member of the workspace "${fixture.slug}")`,
       ),
       started,
     );

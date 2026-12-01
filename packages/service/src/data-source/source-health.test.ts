@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -9,19 +9,19 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
 
-import { sealSecret } from "../crypto/secret-box";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { violatesCheck } from "../testing/errors";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import type { DataSourceRow } from "./data-source-dto";
+import { sealSecret } from "../crypto/secret-box.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { violatesCheck } from "../testing/errors.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import type { DataSourceRow } from "./data-source-dto.ts";
 import {
   healthOf,
   MISMATCH_RESYNC_MS,
   saveHealth,
   STALE_SYNC_MS,
   startSync,
-} from "./source-health";
+} from "./source-health.ts";
 
 const BORN = new Date("2026-01-01T00:00:00.000Z");
 const NOW = new Date("2026-01-01T01:00:00.000Z");

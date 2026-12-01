@@ -3,7 +3,7 @@ import { after, describe, test } from "node:test";
 
 import { db } from "@repo/db/drizzle-client";
 
-import { getAuth } from "./auth";
+import { getAuth } from "./auth.ts";
 
 describe("auth cookies", () => {
   after(async () => {

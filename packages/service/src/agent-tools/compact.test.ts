@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { recordLabel } from "./compact";
+import { recordLabel } from "./compact.ts";
 
 describe("recordLabel", () => {
   test("reads any field as the grid shows it, and an empty one as no label", () => {

@@ -8,7 +8,7 @@ import { threadEventSchema } from "@repo/contract/thread/thread-event-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { CallSettledData, Fact, JsonValue } from "eve/events";
 
-import { outcomeOfError } from "../agent-tools/call-outcome";
+import { outcomeOfError } from "../agent-tools/call-outcome.ts";
 import {
   BUDGET_HOOK,
   comparePositions,
@@ -16,7 +16,7 @@ import {
   parseCursor,
   recordedThreadEvent,
   textStreamer,
-} from "./thread-events";
+} from "./thread-events.ts";
 
 const at = { index: 1, line: 7, session: 2 };
 

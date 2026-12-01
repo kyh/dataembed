@@ -1,9 +1,9 @@
-import type { Audience, LayerSource } from "../layer/layer-schema";
-import type { LayoutSurface, PlaceId } from "../plugin/places";
-import { isAdditivePlace, PLACES, placesOf } from "../plugin/places";
-import { resolveTheme } from "../theme/resolve-theme";
-import type { ThemeSummary } from "../theme/theme-schema";
-import type { JsonObject } from "../value/value-schema";
+import type { Audience, LayerSource } from "../layer/layer-schema.ts";
+import type { LayoutSurface, PlaceId } from "../plugin/places.ts";
+import { isAdditivePlace, PLACES, placesOf } from "../plugin/places.ts";
+import { resolveTheme } from "../theme/resolve-theme.ts";
+import type { ThemeSummary } from "../theme/theme-schema.ts";
+import type { JsonObject } from "../value/value-schema.ts";
 import type {
   LayoutContributionSummary,
   LayoutDiagnostic,
@@ -12,8 +12,8 @@ import type {
   LayoutItem,
   ResolvedTemplate,
   TemplateSummary,
-} from "./layout-schema";
-import { layersThrough, resolveTemplate } from "./resolve-template";
+} from "./layout-schema.ts";
+import { layersThrough, resolveTemplate } from "./resolve-template.ts";
 
 export type OptionsParser = (
   id: string,

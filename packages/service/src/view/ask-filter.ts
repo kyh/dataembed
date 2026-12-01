@@ -11,15 +11,15 @@ import {
 import type { AskFilterInput } from "@repo/contract/view/view-schema";
 import { z } from "zod";
 
-import type { OneShotRuntime } from "../ai/one-shot";
-import { callModelOnce, requireOneShotRuntime, workspaceStrongModel } from "../ai/one-shot";
-import { FILTER_SECTIONS, section } from "../ai/prompt-sections";
-import { badRequest } from "../errors";
-import type { FieldRow } from "../field/field-dto";
-import { registeredFieldType } from "../field/field-types";
-import type { ObjectRow } from "../object/object-dto";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { resolveViewRow, updateView } from "./views";
+import type { OneShotRuntime } from "../ai/one-shot.ts";
+import { callModelOnce, requireOneShotRuntime, workspaceStrongModel } from "../ai/one-shot.ts";
+import { FILTER_SECTIONS, section } from "../ai/prompt-sections.ts";
+import { badRequest } from "../errors.ts";
+import type { FieldRow } from "../field/field-dto.ts";
+import { registeredFieldType } from "../field/field-types.ts";
+import type { ObjectRow } from "../object/object-dto.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { resolveViewRow, updateView } from "./views.ts";
 
 const SKETCH_OPTIONS = 50;
 const FILTER_TOKENS = 1000;

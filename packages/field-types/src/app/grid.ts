@@ -6,8 +6,8 @@ import { jsonFromText, jsonText } from "@repo/contract/value/value-text";
 import type { CellOpts } from "@repo/datagrid/lib/data-grid-types";
 import type { FieldGridBinding } from "@repo/plugin-sdk/contributions/field-type-app";
 
-import { AMOUNT_EXPECTED, NUMBER_EXPECTED } from "../values";
-import { currencyFormatOf } from "./format";
+import { AMOUNT_EXPECTED, NUMBER_EXPECTED } from "../values.ts";
+import { currencyFormatOf } from "./format.ts";
 
 type Builtin = (field: Field) => CellOpts;
 

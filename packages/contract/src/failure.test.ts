@@ -3,8 +3,8 @@ import { describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/client";
 
-import type { Failure } from "./failure";
-import { failureOf, isRetryable } from "./failure";
+import type { Failure } from "./failure.ts";
+import { failureOf, isRetryable } from "./failure.ts";
 
 const TRANSIENT_MESSAGE = "This couldn't load. Trying again usually fixes it.";
 

@@ -39,15 +39,15 @@ import {
 import { memo } from "react";
 import type { ComponentProps, ReactElement } from "react";
 
-import type { ToolCall } from "./thread-state";
+import type { ToolCall } from "./thread-state.ts";
 import {
   alwaysAllowNote,
   approvalGroups,
   describeToolCall,
   heldOutcome,
   heldRefetchMs,
-} from "./tool-display";
-import type { ApprovalValue, ToolIcon, ToolLabel, ToolStatus } from "./tool-display";
+} from "./tool-display.ts";
+import type { ApprovalValue, ToolIcon, ToolLabel, ToolStatus } from "./tool-display.ts";
 
 const IRREVERSIBLE_NOTE = "It can't be undone. Allowed, it runs at once as the copilot.";
 

@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { ORPCError, ValidationError } from "@orpc/server";
 
-import { outcomeOfError } from "./call-outcome";
+import { outcomeOfError } from "./call-outcome.ts";
 
 const issues = [{ message: "Expected string", path: ["record", "values", "name"] }];
 

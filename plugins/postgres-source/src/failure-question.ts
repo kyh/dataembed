@@ -3,7 +3,7 @@ import type {
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
 
-import type { ConnectionDraft } from "./connection-draft";
+import type { ConnectionDraft } from "./connection-draft.ts";
 
 export const ERROR_TITLES: Record<ConnectionErrorKind, string> = {
   auth: "The user or password was rejected",

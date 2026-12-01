@@ -4,8 +4,8 @@ import { describe, test } from "node:test";
 import { isCalendarDate } from "@repo/contract/value/value-schema";
 import { isEmailText, isIsoTimestamp, valueText } from "@repo/contract/value/value-text";
 
-import type { SeedContext, SeedField } from "./seed-values";
-import { seedValueFor } from "./seed-values";
+import type { SeedContext, SeedField } from "./seed-values.ts";
+import { seedValueFor } from "./seed-values.ts";
 
 const field = (overrides: Partial<SeedField>) =>
   ({

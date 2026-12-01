@@ -4,10 +4,10 @@ import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { members, sessions, workspaces } from "@repo/db/drizzle-schema-auth";
 
-import type { Session } from "../auth/auth";
-import { lastWorkspaceIdOf } from "../auth/auth-schema";
-import type { CredentialPrincipal, RequestPrincipal } from "../orpc-context";
-import { credentialWorkspace, sessionWorkspace } from "./workspace-context";
+import { lastWorkspaceIdOf } from "../auth/auth-schema.ts";
+import type { Session } from "../auth/auth.ts";
+import type { CredentialPrincipal, RequestPrincipal } from "../orpc-context.ts";
+import { credentialWorkspace, sessionWorkspace } from "./workspace-context.ts";
 
 /** The answer doesn't tell "removed" from "doesn't exist". */
 export const NOT_A_MEMBER_MESSAGE = "You're not a member of this workspace.";

@@ -4,14 +4,14 @@
   "type": "module",
   "scripts": {
     "agent:smoke": "pnpm -F @repo/web agent:smoke",
-    "bridge": "tsx apps/bridge/src/cli.ts",
+    "bridge": "node apps/bridge/src/cli.ts",
     "build": "turbo run build",
-    "ci:local": "tsx scripts/ci-local.ts",
+    "ci:local": "node scripts/ci-local.ts",
     "clean": "git clean -xdf node_modules",
     "clean:workspaces": "turbo run clean",
     "db:start": "pnpm -F db start",
-    "deploy:check": "tsx scripts/deploy-check.ts",
-    "desktop:release": "tsx scripts/desktop-release.ts",
+    "deploy:check": "node scripts/deploy-check.ts",
+    "desktop:release": "node scripts/desktop-release.ts",
     "db:stop": "pnpm -F db stop",
     "db:reset": "pnpm -F db reset && pnpm db:seed",
     "db:push": "pnpm -F db push",
@@ -24,31 +24,38 @@
     "dev:web": "turbo run dev -F @repo/web",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
-    "format": "oxfmt --check && turbo run format",
-    "format:fix": "oxfmt --write && turbo run format:fix",
+    "format": "oxfmt --check",
+    "format:fix": "oxfmt --write",
     "knip": "NODE_ENV=production POSTGRES_URL=postgresql://placeholder@127.0.0.1:5432/placeholder knip",
     "typecheck": "tsc --noEmit && turbo run typecheck",
     "test": "turbo run test",
     "verify": "pnpm typecheck && pnpm lint && pnpm format && pnpm knip && pnpm test",
-    "bootstrap": "tsx scripts/bootstrap.ts"
+    "bootstrap": "node scripts/bootstrap.ts"
   },
   "devDependencies": {
     "@interfere/landmines": "^0.1.1",
+    "@kyh/tsconfig": "catalog:",
     "@types/node": "catalog:",
     "@vercel/blob": "^2.9.0",
     "knip": "^6.47.0",
     "oxfmt": "^0.73.0",
-    "oxlint": "^1.94.0",
+    "oxlint": "catalog:",
     "oxlint-tsgolint": "^7.0.2008",
     "postgres": "catalog:",
-    "tsx": "catalog:",
     "turbo": "^2.11.13",
     "typescript": "catalog:",
     "ultracite": "8.3.1",
     "zod": "catalog:"
   },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "26.x",
+      "onFail": "warn"
+    }
+  },
   "engines": {
-    "node": "24.x"
+    "node": "26.x"
   },
   "packageManager": "pnpm@12.23.0"
 }

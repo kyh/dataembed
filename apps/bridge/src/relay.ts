@@ -6,12 +6,12 @@ import type { CopyJob, CopyReport, RemoteLogin } from "@repo/contract/bridge/bri
 import { pollWhile } from "@repo/contract/poll-while";
 import { runInOrder } from "@repo/contract/run-in-order";
 
-import { BridgeRefusedError, poll, post, report, stop } from "./client";
-import type { Pairing } from "./config";
-import { startCopy } from "./copy-job";
-import type { PasswordVault } from "./passwords";
-import { fileVault } from "./passwords";
-import { createSessions } from "./sessions";
+import { BridgeRefusedError, poll, post, report, stop } from "./client.ts";
+import type { Pairing } from "./config.ts";
+import { startCopy } from "./copy-job.ts";
+import type { PasswordVault } from "./passwords.ts";
+import { fileVault } from "./passwords.ts";
+import { createSessions } from "./sessions.ts";
 
 const SWEEP_MS = 30_000;
 const MAX_BACKOFF_S = 30;

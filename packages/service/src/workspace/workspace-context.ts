@@ -4,7 +4,7 @@ import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 import type { Actor } from "@repo/contract/value/value-schema";
 
-import type { CredentialPrincipal } from "../orpc-context";
+import type { CredentialPrincipal } from "../orpc-context.ts";
 
 interface AgentSessionRef {
   id: string;

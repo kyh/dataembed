@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { JsonObject, JsonValue } from "../value/value-schema";
-import type { LayerEntries, Layers } from "./layer-schema";
+import type { JsonObject, JsonValue } from "../value/value-schema.ts";
+import type { LayerEntries, Layers } from "./layer-schema.ts";
 import {
   LAYER_TARGET_KINDS,
   layerEntriesSchema,
   layerTargetSchema,
   MAX_LAYER_PATHS,
-} from "./layer-schema";
+} from "./layer-schema.ts";
 import {
   changedEntries,
   changedPaths,
@@ -21,7 +21,7 @@ import {
   undoPatch,
   withEveryone,
   withMine,
-} from "./layers";
+} from "./layers.ts";
 
 const inOrder = (...entries: [string, JsonValue][]) => Object.fromEntries(entries);
 

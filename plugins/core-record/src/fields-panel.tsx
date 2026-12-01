@@ -7,8 +7,8 @@ import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import { Icon } from "@repo/ui/components/icon";
 import { useMemo } from "react";
 
-import { fieldsToShow } from "./fields";
-import type { FieldsOptions } from "./manifest";
+import { fieldsToShow } from "./fields.ts";
+import type { FieldsOptions } from "./manifest.ts";
 
 export const FieldsPanel = ({
   context,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { parsePgpass, parsePgService, pgpassLines, pgpassPasswordFor } from "./pgpass";
+import { parsePgpass, parsePgService, pgpassLines, pgpassPasswordFor } from "./pgpass.ts";
 
 describe(".pgpass", () => {
   test("reads each line's host, port, database and user, its escapes and wildcards", () => {

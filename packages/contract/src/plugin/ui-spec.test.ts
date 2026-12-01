@@ -3,10 +3,11 @@ import { describe, test } from "node:test";
 
 import { z } from "zod";
 
-import { accessAt } from "../index";
-import type { JsonObject } from "../value/value-schema";
-import type { FrameCallAccess } from "./frame-bridge";
-import type { UiNode, UiNodeType } from "./ui-spec";
+import { accessAt } from "../index.ts";
+import type { JsonObject } from "../value/value-schema.ts";
+import type { FrameCallAccess } from "./frame-bridge.ts";
+import { UI_SPEC_FIXTURE } from "./ui-spec.fixture.ts";
+import type { UiNode, UiNodeType } from "./ui-spec.ts";
 import {
   childNodesOf,
   resolveInput,
@@ -15,8 +16,7 @@ import {
   uiSpecSchema,
   validateUiSpec,
   valueAt,
-} from "./ui-spec";
-import { UI_SPEC_FIXTURE } from "./ui-spec.fixture";
+} from "./ui-spec.ts";
 
 const ACCESS = new Map<string, FrameCallAccess>([
   ["records.list", { callers: "agents", kind: "read" }],

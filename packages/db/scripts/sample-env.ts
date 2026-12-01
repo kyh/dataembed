@@ -3,7 +3,7 @@ import { parseEnv } from "node:util";
 
 import postgres from "postgres";
 
-const ENV_FILE = new URL("../../../.env.local", import.meta.url);
+const ENV_FILE = new URL("../../../.env.database", import.meta.url);
 const SAMPLE_DATABASE = "sample";
 
 const written = readFileSync(ENV_FILE, "utf-8");
@@ -11,7 +11,7 @@ const env = parseEnv(written);
 const appUrl = env.POSTGRES_URL;
 
 if (appUrl === undefined || appUrl === "") {
-  throw new Error("db:start wrote no POSTGRES_URL to .env.local.");
+  throw new Error("db:start wrote no POSTGRES_URL to .env.database.");
 }
 
 const sql = postgres(appUrl, { max: 1, connection: { client_min_messages: "error" } });

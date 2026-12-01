@@ -50,7 +50,7 @@ The relay's LISTEN needs a direct connection: behind a transaction pooler, set
 On a Mac with the app: **Settings → Data sources → This Mac → Use this Mac**. That's the pairing,
 an owner's or admin's click with no code.
 
-Anywhere else: Node 24 and a checkout of this repository, then `pnpm install`. Or, without a
+Anywhere else: Node 26 and a checkout of this repository, then `pnpm install`. Or, without a
 checkout, build the one-file bundle here (`pnpm -F @repo/bridge bundle`) and copy
 `apps/bridge/dist/dataembed-bridge.mjs` over: `node dataembed-bridge.mjs <command>` takes the same
 commands as `pnpm bridge`.

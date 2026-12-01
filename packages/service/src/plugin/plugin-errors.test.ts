@@ -9,7 +9,11 @@ import { getTableName } from "drizzle-orm";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import { QueryBuilder } from "drizzle-orm/pg-core";
 
-import { DATABASE_ERROR_MESSAGE, pluginFailureMessage, toPluginClientError } from "./plugin-errors";
+import {
+  DATABASE_ERROR_MESSAGE,
+  pluginFailureMessage,
+  toPluginClientError,
+} from "./plugin-errors.ts";
 
 const postgresError = (message: string) => {
   const error = new Error(message);

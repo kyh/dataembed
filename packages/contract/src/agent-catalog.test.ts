@@ -14,8 +14,8 @@ import {
   procedureAt,
   SUBJECT_KEYS,
   WRITE_ONLY_MASK,
-} from "./agent-catalog";
-import { procedureNameOf } from "./procedure-path";
+} from "./agent-catalog.ts";
+import { procedureNameOf } from "./procedure-path.ts";
 
 const toolNamed = (name: string) => {
   const tool = agentToolNamed(name);

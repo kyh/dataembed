@@ -1,14 +1,14 @@
 import { z } from "zod";
 
-import { fieldRefSchema } from "../field/field-ref";
-import { iconNameSchema } from "../icon";
-import { jobSchema } from "../job/job-schema";
-import { objectRefSchema } from "../object/object-ref";
-import { recordWriteSchema } from "../object/object-schema";
-import { pluginIdSchema } from "../plugin/type-id";
-import { recordIdSchema } from "../record/record-ref";
-import { MAX_RECORDS_PER_WRITE } from "../record/record-schema";
-import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema";
+import { fieldRefSchema } from "../field/field-ref.ts";
+import { iconNameSchema } from "../icon.ts";
+import { jobSchema } from "../job/job-schema.ts";
+import { objectRefSchema } from "../object/object-ref.ts";
+import { recordWriteSchema } from "../object/object-schema.ts";
+import { pluginIdSchema } from "../plugin/type-id.ts";
+import { recordIdSchema } from "../record/record-ref.ts";
+import { MAX_RECORDS_PER_WRITE } from "../record/record-schema.ts";
+import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema.ts";
 
 export const actionTargetKindSchema = z.enum(["workspace", "object", "records", "field"]);
 

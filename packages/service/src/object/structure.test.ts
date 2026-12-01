@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -8,20 +8,20 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources, objects } from "@repo/db/drizzle-schema";
 
-import { authenticateApiKey } from "../api-key/api-key-auth";
-import { createApiKey } from "../api-key/api-keys";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode, tableChanged } from "../testing/errors";
-import { routerClientFor, sessionClientFor } from "../testing/router-client";
-import { sourceAdmin } from "../testing/source-database";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { authenticateApiKey } from "../api-key/api-key-auth.ts";
+import { createApiKey } from "../api-key/api-keys.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode, tableChanged } from "../testing/errors.ts";
+import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
+import { sourceAdmin } from "../testing/source-database.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   alterSalesSample,
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
   salesSchemaOf,
-} from "../testing/workspace.fixture";
+} from "../testing/workspace.fixture.ts";
 
 const EXTRAS = `
   CREATE TYPE deal_priority AS ENUM ('low', 'high', 'it''s urgent');

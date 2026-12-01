@@ -86,7 +86,7 @@ Sign in as `dev@dataembed.local` with the code `pnpm sign-in-code` prints (devel
 emailed one too). `pnpm bootstrap` is safe to re-run: it copies
 `.env.example` to `.env` with a fresh `BETTER_AUTH_SECRET`, then `pnpm db:start` runs local
 Supabase as a native process (no Docker; macOS 14+ on Apple silicon or Linux with glibc 2.35+),
-with a second database for the sample, and writes both URLs into `.env.local`. Elsewhere, point `POSTGRES_URL` at a
+with a database for the tests and one for the sample, and writes their URLs into `.env.database`. Elsewhere, point `POSTGRES_URL` at a
 Postgres 15+ of your own and run `pnpm db:push && pnpm db:seed`. Locally, sign-up is open while
 `OPERATOR_EMAILS` is unset. [`.env.example`](.env.example) lists every key; [AGENTS.md](AGENTS.md)
 is the guide for whoever changes the code, and [docs/internals](docs/internals/overview.md) the

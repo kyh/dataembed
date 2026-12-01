@@ -7,7 +7,7 @@ import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import type { ComponentType } from "react";
 import type { z } from "zod";
 
-import type { ComponentBinding } from "./base";
+import type { ComponentBinding } from "./base.ts";
 
 /** Shares its declaration with workspace plugins'; without a `default` place it sorts at 100. */
 export type PanelContribution<O extends z.ZodObject = z.ZodObject<Record<string, z.ZodType>>> =

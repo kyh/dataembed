@@ -4,14 +4,14 @@ import type { ActionTarget, ActionTargetKind } from "@repo/contract/action/actio
 import { db } from "@repo/db/drizzle-client";
 import type { ResolvedTarget } from "@repo/plugin-sdk/server";
 
-import { assertTablePresent } from "../data-source/drift";
-import { badRequest } from "../errors";
-import { assertCan } from "../object/capabilities";
-import { loadObjectSchema, resolveField } from "../object/metadata";
-import { toObjectSchema } from "../object/object-dto";
-import { canonicalRecordIds } from "../record/records";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import type { RegisteredAction } from "./registry";
+import { assertTablePresent } from "../data-source/drift.ts";
+import { badRequest } from "../errors.ts";
+import { assertCan } from "../object/capabilities.ts";
+import { loadObjectSchema, resolveField } from "../object/metadata.ts";
+import { toObjectSchema } from "../object/object-dto.ts";
+import { canonicalRecordIds } from "../record/records.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { RegisteredAction } from "./registry.ts";
 
 type TargetField = keyof ActionTarget;
 

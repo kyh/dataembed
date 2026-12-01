@@ -1,4 +1,4 @@
-import "./testing/test-env";
+import "./testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -10,11 +10,11 @@ import { db } from "@repo/db/drizzle-client";
 import { workspaces } from "@repo/db/drizzle-schema-auth";
 import postgres from "postgres";
 
-import { isUniqueViolation, toClientError } from "./errors";
-import { causesOf, isDatabaseUnavailable, toDataSourceError } from "./postgres/driver-error";
-import { connectionKindOf, DataSourceError } from "./postgres/errors";
-import { dbSuiteSkip } from "./testing/db-suite";
-import { closeTestPools } from "./testing/workspace.fixture";
+import { isUniqueViolation, toClientError } from "./errors.ts";
+import { causesOf, isDatabaseUnavailable, toDataSourceError } from "./postgres/driver-error.ts";
+import { connectionKindOf, DataSourceError } from "./postgres/errors.ts";
+import { dbSuiteSkip } from "./testing/db-suite.ts";
+import { closeTestPools } from "./testing/workspace.fixture.ts";
 
 after(async () => {
   await closeTestPools();

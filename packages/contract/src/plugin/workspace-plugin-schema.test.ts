@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { accessAt } from "../index";
-import type { Layers } from "../layer/layer-schema";
-import type { JsonObject } from "../value/value-schema";
-import { jsonValueSchema } from "../value/value-schema";
-import { UI_SPEC_FIXTURE } from "./ui-spec.fixture";
-import type { ShownWorkspacePlugin } from "./workspace-plugin-schema";
+import { accessAt } from "../index.ts";
+import type { Layers } from "../layer/layer-schema.ts";
+import type { JsonObject } from "../value/value-schema.ts";
+import { jsonValueSchema } from "../value/value-schema.ts";
+import { UI_SPEC_FIXTURE } from "./ui-spec.fixture.ts";
+import type { ShownWorkspacePlugin } from "./workspace-plugin-schema.ts";
 import {
   changedPluginName,
   checkWorkspacePluginManifest,
@@ -19,7 +19,7 @@ import {
   workspacePluginCopyOf,
   workspacePluginDiagnostics,
   workspacePluginManifestSchema,
-} from "./workspace-plugin-schema";
+} from "./workspace-plugin-schema.ts";
 
 const named = (name: string) => ({ value: { name, panels: [] } });
 

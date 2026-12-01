@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -10,19 +10,19 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
 
-import { listObjects } from "../object/objects";
-import { listRecords } from "../record/records";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture, heldViewSql, holdReads } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { startPgProxy, targetOf } from "../testing/pg-proxy";
-import { routerClientFor } from "../testing/router-client";
-import { backendOf, waiterOn } from "../testing/row-locks";
-import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
-import { timed, until } from "../testing/timing";
-import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
-import { disconnectDataSource, updateConnection, updateDataSource } from "./data-sources";
+import { listObjects } from "../object/objects.ts";
+import { listRecords } from "../record/records.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture, heldViewSql, holdReads } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { startPgProxy, targetOf } from "../testing/pg-proxy.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import { backendOf, waiterOn } from "../testing/row-locks.ts";
+import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database.ts";
+import { timed, until } from "../testing/timing.ts";
+import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture.ts";
+import { disconnectDataSource, updateConnection, updateDataSource } from "./data-sources.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);

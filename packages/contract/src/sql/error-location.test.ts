@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { errorLocation, locationAt } from "./error-location";
+import { errorLocation, locationAt } from "./error-location.ts";
 
 test("an error's position is its line and the column under it", () => {
   const sql = "select id,\n  nme\nfrom deals";

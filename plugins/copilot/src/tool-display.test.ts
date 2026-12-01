@@ -12,8 +12,8 @@ import {
   describeToolCall,
   heldOutcome,
   heldRefetchMs,
-} from "./tool-display";
-import type { ApprovalValue } from "./tool-display";
+} from "./tool-display.ts";
+import type { ApprovalValue } from "./tool-display.ts";
 
 const shownAs = (text: string) => ({ kind: "text", text });
 const shownNone = (text: string) => ({ kind: "none", text });

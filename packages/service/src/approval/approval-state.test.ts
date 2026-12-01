@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -11,23 +11,23 @@ import type { MemberRole } from "@repo/contract/member/member-schema";
 import { runInOrder } from "@repo/contract/run-in-order";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 
-import { createSecretBox, sealSecret } from "../crypto/secret-box";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
+import { createSecretBox, sealSecret } from "../crypto/secret-box.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context.ts";
 import {
   approvalAffectedRecordsAad,
   approvalInputAad,
   approvalResultAad,
   hashApprovalInput,
-} from "./approval-requests";
-import type { ApprovalState, StoredApproval } from "./approval-state";
+} from "./approval-requests.ts";
+import type { ApprovalState, StoredApproval } from "./approval-state.ts";
 import {
   approvability,
   approvalStateAt,
   requesterOf,
   RUN_DEADLINE_MS,
   toApproval,
-} from "./approval-state";
+} from "./approval-state.ts";
 
 const WORKSPACE_ID = randomUUID();
 const NOW = new Date("2026-11-09T12:00:00Z");

@@ -3,8 +3,8 @@ import type { TestContext } from "node:test";
 
 import { z } from "zod";
 
-import { authFetch } from "./oauth";
-import { cookieOf } from "./people";
+import { authFetch } from "./oauth.ts";
+import { cookieOf } from "./people.ts";
 
 export interface GitHubPerson {
   email: string;

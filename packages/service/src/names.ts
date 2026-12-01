@@ -7,7 +7,7 @@ import {
 } from "@repo/contract/workspace/display-name";
 import type { NAME_INDEXES } from "@repo/db/drizzle-schema";
 
-import { badRequest, nameTaken, uniqueViolationOf } from "./errors";
+import { badRequest, nameTaken, uniqueViolationOf } from "./errors.ts";
 
 export const storableLabel = (label: string, what: string) => {
   const collapsed = collapseDisplayText(label);

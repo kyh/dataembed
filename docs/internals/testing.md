@@ -11,10 +11,20 @@ Static gate (CI runs it too):
 pnpm verify           # typecheck · lint · format · knip · test
 ```
 
-- **Tests** are `node:test` + tsx. Database suites run when `TEST_POSTGRES_URL` points at a
-  Postgres with the schema pushed and skip otherwise; `TEST_DATASOURCE_URL` optionally points the
-  data-source suites at a separate "customer" database. Never module-mock; never skip a test to get
-  past a failure.
+- **Tests** are `node:test`, on plain `node` wherever every file a test loads is `.ts` with its
+  extension written (contract, service, db, bridge, plugin-sdk, most plugins), and on `tsx` where
+  one loads `.tsx`, uses the `@/` alias, or is the Electron shell.
+- **Database suites** run against `TEST_POSTGRES_URL`: a second database, `test`, on the branch's
+  local Postgres. `pnpm db:start` writes its URL into `.env.database`, `pnpm db:push` creates it
+  when missing and pushes the schema to it, and the `test` scripts of `packages/service`,
+  `apps/web` and `apps/bridge` load that file, so after `pnpm bootstrap` a plain `pnpm test` runs
+  them. Without the variable they skip; with `CI` set the helper throws instead
+  (`packages/service/src/testing/db-suite.ts`), and it throws when the app's own connection
+  (`POSTGRES_URL`) names another database than the test one. Suites don't truncate: each makes a
+  workspace and schemas of its own and removes them, so a run leaves the database as it found it
+  and the dev database is never written. `TEST_DATASOURCE_URL` optionally points the data-source
+  suites at a separate "customer" database. Never module-mock; never skip a test to get past a
+  failure.
 - **Counting.** `pnpm test` stops at the first failing package: use
   `pnpm exec turbo run test --continue`.
 - **Route types.** `apps/web`'s typecheck runs `next typegen` first. A bare `tsc` there caches

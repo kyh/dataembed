@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { fieldRefSchema } from "../field/field-ref";
-import type { FilterVariant } from "../field/field-schema";
-import { filterGroupSchema, sortDirectionSchema } from "../filter/filter-schema";
-import { objectRefSchema } from "../object/object-ref";
-import { listRecordsInput, referenceLabelsSchema } from "./record-schema";
+import { fieldRefSchema } from "../field/field-ref.ts";
+import type { FilterVariant } from "../field/field-schema.ts";
+import { filterGroupSchema, sortDirectionSchema } from "../filter/filter-schema.ts";
+import { objectRefSchema } from "../object/object-ref.ts";
+import { listRecordsInput, referenceLabelsSchema } from "./record-schema.ts";
 
 export const AGGREGATE_FUNCTIONS = ["count", "sum", "avg", "min", "max"] as const;
 export const aggregateFunctionSchema = z.enum(AGGREGATE_FUNCTIONS);

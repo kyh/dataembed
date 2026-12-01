@@ -13,22 +13,27 @@ import { db } from "@repo/db/drizzle-client";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 import { fields as fieldTable, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
 
-import { insertActivity } from "../activity/activity-log";
-import { badRequest, conflict, notFound } from "../errors";
-import type { ConfigChanges } from "../layer/config-changes";
-import { changedKeys, undoneKeys } from "../layer/config-changes";
-import { mergeConfigPatch } from "../layer/config-patch";
-import { fieldLabelTaken, storableLabel, withNameIndex } from "../names";
-import { loadObjectSchema, noSuchField, requireObjectRow, resolveField } from "../object/metadata";
-import { fieldLabelColumns } from "../object/metadata-store";
-import { toCrmObject } from "../object/object-dto";
-import { bindColumn } from "../postgres/type-map";
-import { definitionOf } from "../record/records";
-import { planReorder, positionCase } from "../reorder";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import type { FieldRow } from "./field-dto";
-import { toField } from "./field-dto";
-import { parseFieldConfig } from "./field-types";
+import { insertActivity } from "../activity/activity-log.ts";
+import { badRequest, conflict, notFound } from "../errors.ts";
+import type { ConfigChanges } from "../layer/config-changes.ts";
+import { changedKeys, undoneKeys } from "../layer/config-changes.ts";
+import { mergeConfigPatch } from "../layer/config-patch.ts";
+import { fieldLabelTaken, storableLabel, withNameIndex } from "../names.ts";
+import { fieldLabelColumns } from "../object/metadata-store.ts";
+import {
+  loadObjectSchema,
+  noSuchField,
+  requireObjectRow,
+  resolveField,
+} from "../object/metadata.ts";
+import { toCrmObject } from "../object/object-dto.ts";
+import { bindColumn } from "../postgres/type-map.ts";
+import { definitionOf } from "../record/records.ts";
+import { planReorder, positionCase } from "../reorder.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { FieldRow } from "./field-dto.ts";
+import { toField } from "./field-dto.ts";
+import { parseFieldConfig } from "./field-types.ts";
 
 const requireFieldOf = async (workspaceId: string, input: FieldRefInput) => {
   const { fields, dataSource, object } = await loadObjectSchema(db, workspaceId, input.object);

@@ -12,27 +12,27 @@ import { db } from "@repo/db/drizzle-client";
 import type { DbTransaction } from "@repo/db/drizzle-client";
 import { dataSources, fields as fieldTable, objects, views } from "@repo/db/drizzle-schema";
 
-import { scheduleBackground } from "../background";
-import { conflict, isUniqueViolation, notFound } from "../errors";
-import type { FieldRow } from "../field/field-dto";
-import { freeName, withSuffix } from "../names";
-import { loadFieldRowsByObject, sameColumns } from "../object/metadata";
+import { scheduleBackground } from "../background.ts";
+import { conflict, isUniqueViolation, notFound } from "../errors.ts";
+import type { FieldRow } from "../field/field-dto.ts";
+import { freeName, withSuffix } from "../names.ts";
 import {
   insertFieldRows,
   insertObjectRow,
   nextPositionOf,
   objectNamesOf,
-} from "../object/metadata-store";
-import type { ObjectRow } from "../object/object-dto";
-import { designateKey } from "../object/object-key";
-import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../postgres/source";
-import { fieldTypeOf } from "../postgres/type-map";
-import { prepareFirstObjects } from "../sample/sample-presets";
-import type { DataSourceRow } from "./data-source-dto";
-import { toSlug, uniqueSlug } from "./slugs";
-import { openSource } from "./source-handle";
-import type { SyncAttempt, SyncCandidate, SyncTrigger } from "./source-health";
-import { isSyncDue, isSyncing, saveHealth, startSync } from "./source-health";
+} from "../object/metadata-store.ts";
+import { loadFieldRowsByObject, sameColumns } from "../object/metadata.ts";
+import type { ObjectRow } from "../object/object-dto.ts";
+import { designateKey } from "../object/object-key.ts";
+import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../postgres/source.ts";
+import { fieldTypeOf } from "../postgres/type-map.ts";
+import { prepareFirstObjects } from "../sample/sample-presets.ts";
+import type { DataSourceRow } from "./data-source-dto.ts";
+import { toSlug, uniqueSlug } from "./slugs.ts";
+import { openSource } from "./source-handle.ts";
+import type { SyncAttempt, SyncCandidate, SyncTrigger } from "./source-health.ts";
+import { isSyncDue, isSyncing, saveHealth, startSync } from "./source-health.ts";
 
 const LABEL_COLUMNS = [
   "name",

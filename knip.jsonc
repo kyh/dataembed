@@ -41,6 +41,7 @@
           "exports",
           "types",
         ],
+        "src/lib/utils.ts": ["exports"],
       },
     },
     "packages/datagrid": {

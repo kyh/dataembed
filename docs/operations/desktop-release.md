@@ -19,7 +19,7 @@ and updates to it, but copies that already updated keep it.
 ## One-time setup
 
 Every secret below lives in a password manager and reaches the release only as an environment
-variable of the shell you release from: never in the repo, `.env` or `.env.local`, which dev tasks
+variable of the shell you release from: never in the repo, `.env` or `.env.database`, which dev tasks
 load. The script checks that each is set and never prints one.
 
 ### 1. The Developer ID certificate

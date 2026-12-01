@@ -3,9 +3,9 @@ import { createHash } from "node:crypto";
 import type { SortDirection } from "@repo/contract/filter/filter-schema";
 import { z } from "zod";
 
-import type { Comparable } from "./binding";
-import { validationError } from "./errors";
-import type { ParamList } from "./sql";
+import type { Comparable } from "./binding.ts";
+import { validationError } from "./errors.ts";
+import type { ParamList } from "./sql.ts";
 
 const MAX_CURSOR_LENGTH = 8192;
 export const MAX_CURSOR_OFFSET = 100_000;

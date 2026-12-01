@@ -9,10 +9,10 @@ import type {
 } from "@repo/contract/bridge/bridge-protocol";
 import { runInOrder } from "@repo/contract/run-in-order";
 
-import type { Connection } from "./database";
-import { connectTo, destroyConnection, EXTENDED } from "./database";
-import { resolveRemote, resolveTarget } from "./host-check";
-import type { PasswordVault } from "./passwords";
+import type { Connection } from "./database.ts";
+import { connectTo, destroyConnection, EXTENDED } from "./database.ts";
+import { resolveRemote, resolveTarget } from "./host-check.ts";
+import type { PasswordVault } from "./passwords.ts";
 
 const PROGRESS_EVERY_MS = 1000;
 const HEARTBEAT_MS = 60_000;

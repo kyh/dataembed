@@ -1,4 +1,4 @@
-import type { SelectOptionColor } from "../field/field-schema";
+import type { SelectOptionColor } from "../field/field-schema.ts";
 
 const OPTION_TINTS = {
   amber: "#f59e0b",

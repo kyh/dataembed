@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { RecordWrite, WriteAccess } from "../object/object-schema";
-import type { ActionPlace, OfferedAction } from "./action-offer";
-import { actionOfferProblem } from "./action-offer";
+import type { RecordWrite, WriteAccess } from "../object/object-schema.ts";
+import type { ActionPlace, OfferedAction } from "./action-offer.ts";
+import { actionOfferProblem } from "./action-offer.ts";
 
 const REFUSED: WriteAccess = {
   allowed: false,

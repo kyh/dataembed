@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -11,15 +11,15 @@ import { db } from "@repo/db/drizzle-client";
 import { members, sessions } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { lastWorkspaceIdOf } from "../auth/auth-schema";
-import { appRouter } from "../root-router";
-import { dbSuiteSkip } from "../testing/db-suite";
-import type { SignedUpPerson } from "../testing/people";
-import { removePeople, sessionOf, signUp } from "../testing/people";
-import { fakeSession } from "../testing/session";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { NOT_A_MEMBER_MESSAGE, resolveWorkspace } from "./resolve-workspace";
+import { lastWorkspaceIdOf } from "../auth/auth-schema.ts";
+import { appRouter } from "../root-router.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import type { SignedUpPerson } from "../testing/people.ts";
+import { removePeople, sessionOf, signUp } from "../testing/people.ts";
+import { fakeSession } from "../testing/session.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import { NOT_A_MEMBER_MESSAGE, resolveWorkspace } from "./resolve-workspace.ts";
 
 after(closeTestPools);
 

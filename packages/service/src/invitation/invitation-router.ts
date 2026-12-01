@@ -5,9 +5,9 @@ import {
   inviteMember,
   listPendingInvitations,
   revokeInvitation,
-} from "../member/members";
-import { os, requireSession, requireWorkspace } from "../orpc";
-import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
+} from "../member/members.ts";
+import { os, requireSession, requireWorkspace } from "../orpc.ts";
+import { RATE_LIMITS, takeRateLimit } from "../rate-limit.ts";
 
 const inWorkspace = os.invitations.use(requireWorkspace);
 const signedIn = os.invitations.use(requireSession);

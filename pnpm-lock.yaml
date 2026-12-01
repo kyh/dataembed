@@ -211,8 +211,8 @@ catalogs:
       specifier: ^21.0.4
       version: 21.0.4
     '@kyh/tsconfig':
-      specifier: ^1.3.0
-      version: 1.3.0
+      specifier: ^1.4.0
+      version: 1.4.0
     '@modelcontextprotocol/client':
       specifier: ^2.4.0
       version: 2.4.0
@@ -237,6 +237,9 @@ catalogs:
     '@orpc/zod':
       specifier: 2.0.0-beta.50
       version: 2.0.0-beta.50
+    '@oxlint/plugins':
+      specifier: 1.94.0
+      version: 1.94.0
     '@shadcn/react':
       specifier: 0.3.1
       version: 0.3.1
@@ -277,8 +280,8 @@ catalogs:
       specifier: 0.6.5
       version: 0.6.5
     '@types/node':
-      specifier: ^24.19.2
-      version: 24.19.2
+      specifier: ^26.6.6
+      version: 26.6.11
     '@types/papaparse':
       specifier: ^5.5.2
       version: 5.5.2
@@ -354,6 +357,9 @@ catalogs:
     next-themes:
       specifier: ^0.4.6
       version: 0.4.6
+    oxlint:
+      specifier: 1.94.0
+      version: 1.94.0
     p-map:
       specifier: 7.1.1
       version: 7.1.1
@@ -422,20 +428,26 @@ importers:
       '@interfere/landmines':
         specifier: ^0.1.1
         version: 0.1.1(oxlint@1.94.0(oxlint-tsgolint@7.0.2008))
+      '@kyh/tsconfig':
+        specifier: 'catalog:'
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       '@vercel/blob':
         specifier: ^2.9.0
         version: 2.9.0
       knip:
         specifier: ^6.47.0
         version: 6.47.0
+      node:
+        specifier: runtime:26.x
+        version: runtime:26.13.1
       oxfmt:
         specifier: ^0.73.0
         version: 0.73.0
       oxlint:
-        specifier: ^1.94.0
+        specifier: 'catalog:'
         version: 1.94.0(oxlint-tsgolint@7.0.2008)
       oxlint-tsgolint:
         specifier: ^7.0.2008
@@ -443,9 +455,6 @@ importers:
       postgres:
         specifier: 'catalog:'
         version: 3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7)
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       turbo:
         specifier: ^2.11.13
         version: 2.11.13
@@ -476,16 +485,16 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
+      dotenv-cli:
+        specifier: 'catalog:'
+        version: 11.1.0
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -494,7 +503,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@repo/bridge':
         specifier: workspace:^
         version: link:../bridge
@@ -503,7 +512,7 @@ importers:
         version: link:../../packages/contract
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       dotenv-cli:
         specifier: 'catalog:'
         version: 11.1.0
@@ -518,7 +527,7 @@ importers:
         version: 6.8.11(supports-color@7.2.0)
       electron-vite:
         specifier: ^6.0.0
-        version: 6.0.0(supports-color@7.2.0)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 6.0.0(supports-color@7.2.0)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       tsx:
         specifier: 'catalog:'
         version: 4.23.15
@@ -527,7 +536,7 @@ importers:
         version: 7.0.2
       vite:
         specifier: ^8.3.8
-        version: 8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
+        version: 8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -539,7 +548,7 @@ importers:
         version: 0.5.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@better-auth/oauth-provider':
         specifier: 'catalog:'
-        version: 1.7.27(@better-auth/core@1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-auth@1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(better-call@1.4.6(zod@4.6.7))
+        version: 1.7.27(@better-auth/core@1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-auth@1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(better-call@1.4.6(zod@4.6.7))
       '@codemirror/lang-sql':
         specifier: 'catalog:'
         version: 6.10.0
@@ -570,9 +579,6 @@ importers:
       '@repo/datagrid':
         specifier: workspace:*
         version: link:../../packages/datagrid
-      '@repo/db':
-        specifier: workspace:*
-        version: link:../../packages/db
       '@repo/plugin-sdk':
         specifier: workspace:^
         version: link:../../packages/plugin-sdk
@@ -611,7 +617,7 @@ importers:
         version: 7.0.179(zod@4.6.7)
       better-auth:
         specifier: 'catalog:'
-        version: 1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -623,16 +629,16 @@ importers:
         version: 8.0.4
       eve:
         specifier: 'catalog:'
-        version: 1.3.0(ai@7.0.179(zod@4.6.7))(just-bash@3.6.1(supports-color@7.2.0))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 1.3.0(ai@7.0.179(zod@4.6.7))(just-bash@3.6.1(supports-color@7.2.0))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       fumadocs-core:
         specifier: ^16.19.5
-        version: 16.19.6(@mdx-js/mdx@3.1.1(supports-color@7.2.0))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)(zod@4.6.7)
+        version: 16.19.6(@mdx-js/mdx@3.1.1(supports-color@7.2.0))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)(zod@4.6.7)
       fumadocs-mdx:
         specifier: ^15.6.4
-        version: 15.6.4(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react@19.3.0)(fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1(supports-color@7.2.0))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(rolldown@1.2.16)(supports-color@7.2.0)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 15.6.4(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react@19.3.0)(fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1(supports-color@7.2.0))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(rolldown@1.2.16)(supports-color@7.2.0)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       fumadocs-ui:
         specifier: ^16.19.5
-        version: 16.19.6(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1(supports-color@7.2.0))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
+        version: 16.19.6(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1(supports-color@7.2.0))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
       lucide-react:
         specifier: 'catalog:'
         version: 1.77.0(@types/react@19.3.0)(react@19.3.1)
@@ -644,7 +650,7 @@ importers:
         version: 1.1.0
       next:
         specifier: 'catalog:'
-        version: 16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       next-themes:
         specifier: 'catalog:'
         version: 0.4.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -678,10 +684,13 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@modelcontextprotocol/client':
         specifier: 'catalog:'
         version: 2.4.0
+      '@repo/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@tailwindcss/postcss':
         specifier: 'catalog:'
         version: 4.3.5
@@ -693,7 +702,7 @@ importers:
         version: 0.6.5
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       '@types/papaparse':
         specifier: 'catalog:'
         version: 5.5.2
@@ -778,10 +787,10 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
@@ -818,7 +827,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@orpc/client':
         specifier: 'catalog:'
         version: 2.0.0-beta.50
@@ -827,16 +836,13 @@ importers:
         version: 7.0.0
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       '@types/pluralize':
         specifier: 'catalog:'
         version: 0.0.33
       lucide-react:
         specifier: 'catalog:'
         version: 1.77.0(@types/react@19.3.0)(react@19.3.1)
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -888,13 +894,13 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@tanstack/table-core':
         specifier: 'catalog:'
         version: 9.3.1
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       '@types/papaparse':
         specifier: 'catalog:'
         version: 5.5.2
@@ -925,10 +931,10 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       dotenv-cli:
         specifier: 'catalog:'
         version: 11.1.0
@@ -938,9 +944,6 @@ importers:
       supabase:
         specifier: 'catalog:'
         version: 2.122.1
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -986,10 +989,10 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
@@ -1003,21 +1006,18 @@ importers:
   packages/lint:
     dependencies:
       '@oxlint/plugins':
-        specifier: 1.94.0
+        specifier: 'catalog:'
         version: 1.94.0
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       oxlint:
-        specifier: ^1.94.0
-        version: 1.94.0(oxlint-tsgolint@7.0.2008)
-      tsx:
         specifier: 'catalog:'
-        version: 4.23.15
+        version: 1.94.0(oxlint-tsgolint@7.0.2008)
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1045,7 +1045,7 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@orpc/client':
         specifier: 'catalog:'
         version: 2.0.0-beta.50
@@ -1054,13 +1054,10 @@ importers:
         version: 5.108.2
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1069,16 +1066,16 @@ importers:
     dependencies:
       '@better-auth/api-key':
         specifier: 'catalog:'
-        version: 1.7.27(@better-auth/core@1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(better-auth@1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(better-call@1.4.6(zod@4.6.7))
+        version: 1.7.27(@better-auth/core@1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(better-auth@1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(better-call@1.4.6(zod@4.6.7))
       '@better-auth/cimd':
         specifier: 'catalog:'
-        version: 1.7.27(6f6fe02a40a14448f182b146ed1965c5)
+        version: 1.7.27(b09bae4f0e166e23b3e9b24dcd0fde83)
       '@better-auth/drizzle-adapter':
         specifier: 'catalog:'
         version: 1.7.27(@better-auth/core@1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))
       '@better-auth/oauth-provider':
         specifier: 'catalog:'
-        version: 1.7.27(@better-auth/core@1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-auth@1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(better-call@1.4.6(zod@4.6.7))
+        version: 1.7.27(@better-auth/core@1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-auth@1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(better-call@1.4.6(zod@4.6.7))
       '@faker-js/faker':
         specifier: 'catalog:'
         version: 10.6.0
@@ -1108,13 +1105,13 @@ importers:
         version: 7.0.179(zod@4.6.7)
       better-auth:
         specifier: 'catalog:'
-        version: 1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       drizzle-orm:
         specifier: 'catalog:'
         version: 1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)
       eve:
         specifier: 'catalog:'
-        version: 1.3.0(ai@7.0.179(zod@4.6.7))(just-bash@3.6.1(supports-color@7.2.0))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 1.3.0(ai@7.0.179(zod@4.6.7))(just-bash@3.6.1(supports-color@7.2.0))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       ipaddr.js:
         specifier: 'catalog:'
         version: 2.5.0
@@ -1123,7 +1120,7 @@ importers:
         version: 11.5.3
       next:
         specifier: 'catalog:'
-        version: 16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       p-map:
         specifier: 'catalog:'
         version: 7.1.1
@@ -1142,19 +1139,16 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@repo/bridge':
         specifier: workspace:^
         version: link:../../apps/bridge
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       dotenv-cli:
         specifier: 'catalog:'
         version: 11.1.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1236,7 +1230,7 @@ importers:
         version: 21.0.4
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@repo/contract':
         specifier: workspace:*
         version: link:../contract
@@ -1245,7 +1239,7 @@ importers:
         version: 4.3.5
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
@@ -1288,16 +1282,13 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1337,10 +1328,10 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
@@ -1368,10 +1359,10 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1399,16 +1390,13 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1439,16 +1427,13 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1482,16 +1467,13 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1510,10 +1492,10 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1547,10 +1529,10 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
@@ -1596,16 +1578,13 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1621,10 +1600,10 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1652,16 +1631,13 @@ importers:
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
-        version: 1.3.0
+        version: 1.4.0(typescript@7.0.2)
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.2
+        version: 26.6.11
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -2515,8 +2491,10 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@kyh/tsconfig@1.3.0':
-    resolution: {integrity: sha512-O68Z4IsHsbDpTQAMzYf/0G4GPya3v6O1bqJm25R6pytzsveTyOtjBIkKFmHw9TCxNofeBdd9vjOmRi4IeawGsg==}
+  '@kyh/tsconfig@1.4.0':
+    resolution: {integrity: sha512-5JcekXy/0vVdgnYLjX8VhhqKf39TpNzMynD1a0mAi2jcXEgSg8Rc0VK66D65ROq5cpDQvnYK8HVDY5YTLuApSA==}
+    peerDependencies:
+      typescript: '>=5.8'
 
   '@lezer/common@1.5.5':
     resolution: {integrity: sha512-Pw7PVCndruF1pb3ebCxpSVpkMHSDjwRCLcTRw+RizUKco5QbWylwq2g4lnG/RYN7yTTQDXE9F77MwtkAyphrjg==}
@@ -4371,6 +4349,9 @@ packages:
 
   '@types/node@24.19.2':
     resolution: {integrity: sha512-93d49wCWJkCyN87MxLpNN6KXPCwFw7bVUg79mGUV1OS40JGWwVCr8n61DXCSqz7CV6/VfPkb7xec7uP2M+QHWQ==}
+
+  '@types/node@26.6.11':
+    resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
 
   '@types/papaparse@5.5.2':
     resolution: {integrity: sha512-gFnFp/JMzLHCwRf7tQHrNnfhN4eYBVYYI897CGX4MY1tzY9l2aLkVyx2IlKZ/SAqDbB3I1AOZW5gTMGGsqWliA==}
@@ -6966,6 +6947,138 @@ packages:
     resolution: {integrity: sha512-zAPCKqMcnqs2nGy6nlkm7JduFseiBJy3EXHGLh+8pFR+TxGCBxxiEN21+UROU5CKwX/f4TlUcYjiM+vs/tsyxw==}
     engines: {node: '>=18'}
 
+  node@runtime:26.13.1:
+    resolution:
+      type: variations
+      variants:
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-ZeVfsT3W2dQ+JhNSbnKssb/8svPxhVmNe3bnjsI3rQM=
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-aix-ppc64.tar.gz
+          targets:
+            - cpu: ppc64
+              os: aix
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-rsJRTqHOsrpSRV6exlmG9nSaBt11nl2ypy5oiWaMlzU=
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-darwin-arm64.tar.gz
+          targets:
+            - cpu: arm64
+              os: darwin
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-gruWB4okylC5yaOPI3nmvm2HFx/NQA/BTIk0s7zpbi8=
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-darwin-x64.tar.gz
+          targets:
+            - cpu: x64
+              os: darwin
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-gKMws1QVOCh43xjUGvvRBuqJv7O+AIfWYI4omhTFzH0=
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-arm64.tar.gz
+          targets:
+            - cpu: arm64
+              os: linux
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-+Vi7pelENE1N2HMF67q6Vc21vlghGiT09qEqaua9Fu4=
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-ppc64le.tar.gz
+          targets:
+            - cpu: ppc64le
+              os: linux
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-8rrre+iCFpfnA4RGvY0GrxZMDo3LxAQ5r+hB3Gjm2N4=
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-s390x.tar.gz
+          targets:
+            - cpu: s390x
+              os: linux
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-uqI7bs2FVYBL96TocC8WNyA5FqENKG0+4W/Oi/Vje4M=
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-x64-musl.tar.gz
+          targets:
+            - cpu: x64
+              os: linux
+              libc: musl
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-UYZ03itiFyil5EhvX7O30pALs8xKqXlp7apGPbmfl3g=
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-x64.tar.gz
+          targets:
+            - cpu: x64
+              os: linux
+        - resolution:
+            archive: zip
+            bin:
+              node: node.exe
+            integrity: sha256-GB6+QxuQeHETqeT8gNOM6G03iIo1OgOG3kTShy5Iy5c=
+            prefix: node-v26.13.1-win-arm64
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-win-arm64.zip
+          targets:
+            - cpu: arm64
+              os: win32
+        - resolution:
+            archive: zip
+            bin:
+              node: node.exe
+            integrity: sha256-4u3adb+wiWVHBc9loTtYkzv9X1cUjo69qRb1iiR08fc=
+            prefix: node-v26.13.1-win-x64
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-win-x64.zip
+          targets:
+            - cpu: x64
+              os: win32
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-QmhOfxgw756q3QQGcsukG7r/lUnYNGAGmfku4e5bH7E=
+            type: binary
+            url: https://unofficial-builds.nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-arm64-musl.tar.gz
+          targets:
+            - cpu: arm64
+              os: linux
+              libc: musl
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-BL+e0+MuoTnJr1L23QaHn/b4iAVVoKoRg+8tFWwOAtM=
+            type: binary
+            url: https://unofficial-builds.nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-x64-musl.tar.gz
+          targets:
+            - cpu: x64
+              os: linux
+              libc: musl
+    version: 26.13.1
+    hasBin: true
+
   nopt@9.0.0:
     resolution: {integrity: sha512-Zhq3a+yFKrYwSBluL4H9XP3m3y5uvQkB/09CwDruCiRmR/UJYnn9W4R48ry0uGC70aeTPKLynBtscP9efFFcPw==}
     engines: {node: ^20.17.0 || >=22.9.0}
@@ -8018,6 +8131,9 @@ packages:
   undici-types@7.24.6:
     resolution: {integrity: sha512-WRNW+sJgj5OBN4/0JpHFqtqzhpbnV0GuB+OozA9gCL7a993SmU+1JBZCzLNxYsbMfIeDL+lTsphD5jN5N+n0zg==}
 
+  undici-types@8.9.0:
+    resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
+
   undici@6.29.1:
     resolution: {integrity: sha512-EvRlUt/QqAEvXdQeRMYUfwOQsfzpDztykrG2owGEE/rBOBoYv9uF39ZzsNDh4lTFHhTr2XOZjKkYgueD12ZmGA==}
     engines: {node: '>=18.17'}
@@ -8598,19 +8714,19 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.0
 
-  '@better-auth/api-key@1.7.27(@better-auth/core@1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(better-auth@1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(better-call@1.4.6(zod@4.6.7))':
+  '@better-auth/api-key@1.7.27(@better-auth/core@1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(better-auth@1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(better-call@1.4.6(zod@4.6.7))':
     dependencies:
       '@better-auth/core': 1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5)
       '@better-auth/utils': 0.5.1
-      better-auth: 1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      better-auth: 1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       better-call: 1.4.6(zod@4.6.7)
       zod: 4.6.7
 
-  '@better-auth/cimd@1.7.27(6f6fe02a40a14448f182b146ed1965c5)':
+  '@better-auth/cimd@1.7.27(b09bae4f0e166e23b3e9b24dcd0fde83)':
     dependencies:
       '@better-auth/core': 1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5)
-      '@better-auth/oauth-provider': 1.7.27(@better-auth/core@1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-auth@1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(better-call@1.4.6(zod@4.6.7))
-      better-auth: 1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@better-auth/oauth-provider': 1.7.27(@better-auth/core@1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-auth@1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(better-call@1.4.6(zod@4.6.7))
+      better-auth: 1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       better-call: 1.4.6(zod@4.6.7)
 
   '@better-auth/core@1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5)':
@@ -8648,12 +8764,12 @@ snapshots:
       '@better-auth/core': 1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5)
       '@better-auth/utils': 0.5.1
 
-  '@better-auth/oauth-provider@1.7.27(@better-auth/core@1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-auth@1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(better-call@1.4.6(zod@4.6.7))':
+  '@better-auth/oauth-provider@1.7.27(@better-auth/core@1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-auth@1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(better-call@1.4.6(zod@4.6.7))':
     dependencies:
       '@better-auth/core': 1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5)
       '@better-auth/utils': 0.5.1
       '@better-fetch/fetch': 1.3.3
-      better-auth: 1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      better-auth: 1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       better-call: 1.4.6(zod@4.6.7)
       jose: 6.2.17
       zod: 4.6.7
@@ -9063,7 +9179,7 @@ snapshots:
 
   '@happy-dom/global-registrator@21.0.4':
     dependencies:
-      '@types/node': 24.19.2
+      '@types/node': 26.6.11
       happy-dom: 21.0.4
     transitivePeerDependencies:
       - bufferutil
@@ -9208,7 +9324,9 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@kyh/tsconfig@1.3.0': {}
+  '@kyh/tsconfig@1.4.0(typescript@7.0.2)':
+    dependencies:
+      typescript: 7.0.2
 
   '@lezer/common@1.5.5': {}
 
@@ -10601,7 +10719,7 @@ snapshots:
     dependencies:
       '@types/http-cache-semantics': 4.2.0
       '@types/keyv': 3.1.4
-      '@types/node': 24.19.2
+      '@types/node': 26.6.11
       '@types/responselike': 1.0.3
 
   '@types/d3-array@3.2.2': {}
@@ -10655,7 +10773,7 @@ snapshots:
 
   '@types/fs-extra@9.0.13':
     dependencies:
-      '@types/node': 24.19.2
+      '@types/node': 26.6.11
 
   '@types/hast@3.0.5':
     dependencies:
@@ -10665,7 +10783,7 @@ snapshots:
 
   '@types/keyv@3.1.4':
     dependencies:
-      '@types/node': 24.19.2
+      '@types/node': 26.6.11
 
   '@types/mdast@4.0.4':
     dependencies:
@@ -10681,9 +10799,13 @@ snapshots:
     dependencies:
       undici-types: 7.24.6
 
+  '@types/node@26.6.11':
+    dependencies:
+      undici-types: 8.9.0
+
   '@types/papaparse@5.5.2':
     dependencies:
-      '@types/node': 24.19.2
+      '@types/node': 26.6.11
 
   '@types/pluralize@0.0.33': {}
 
@@ -10697,7 +10819,7 @@ snapshots:
 
   '@types/responselike@1.0.3':
     dependencies:
-      '@types/node': 24.19.2
+      '@types/node': 26.6.11
 
   '@types/unist@2.0.11': {}
 
@@ -10709,13 +10831,13 @@ snapshots:
 
   '@types/vary@1.1.3':
     dependencies:
-      '@types/node': 24.19.2
+      '@types/node': 26.6.11
 
   '@types/whatwg-mimetype@3.0.2': {}
 
   '@types/ws@8.18.2':
     dependencies:
-      '@types/node': 24.19.2
+      '@types/node': 26.6.11
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     optional: true
@@ -11039,7 +11161,7 @@ snapshots:
 
   baseline-browser-mapping@2.11.37: {}
 
-  better-auth@1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  better-auth@1.7.27(drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       '@better-auth/core': 1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5)
       '@better-auth/drizzle-adapter': 1.7.27(@better-auth/core@1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.17)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))
@@ -11061,7 +11183,7 @@ snapshots:
     optionalDependencies:
       drizzle-kit: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7))
       drizzle-orm: 1.0.0-rc.5(postgres@3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7))(sql.js@1.16.0)(zod@4.6.7)
-      next: 16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next: 16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
     transitivePeerDependencies:
@@ -11119,7 +11241,7 @@ snapshots:
 
   buffer-image-size@0.6.4:
     dependencies:
-      '@types/node': 24.19.2
+      '@types/node': 26.6.11
 
   buffer@5.7.1:
     dependencies:
@@ -11614,7 +11736,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron-vite@6.0.0(supports-color@7.2.0)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
+  electron-vite@6.0.0(supports-color@7.2.0)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
       '@babel/core': 7.29.13(supports-color@7.2.0)
       '@babel/plugin-transform-arrow-functions': 7.29.7(@babel/core@7.29.13(supports-color@7.2.0))
@@ -11622,7 +11744,7 @@ snapshots:
       magic-string: 1.4.5
       picocolors: 1.1.1
       rolldown: 1.2.16
-      vite: 8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
+      vite: 8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
     transitivePeerDependencies:
       - supports-color
 
@@ -11792,7 +11914,7 @@ snapshots:
     dependencies:
       '@types/estree': 1.0.10
 
-  eve@1.3.0(ai@7.0.179(zod@4.6.7))(just-bash@3.6.1(supports-color@7.2.0))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
+  eve@1.3.0(ai@7.0.179(zod@4.6.7))(just-bash@3.6.1(supports-color@7.2.0))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
       ai: 7.0.179(zod@4.6.7)
       nitro: 3.0.261103-rc
@@ -11800,9 +11922,9 @@ snapshots:
       undici: 8.12.4
     optionalDependencies:
       just-bash: 3.6.1(supports-color@7.2.0)
-      next: 16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next: 16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
-      vite: 8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
+      vite: 8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
   eventemitter3@5.0.4: {}
 
@@ -12009,7 +12131,7 @@ snapshots:
   fsevents@2.3.3:
     optional: true
 
-  fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1(supports-color@7.2.0))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)(zod@4.6.7):
+  fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1(supports-color@7.2.0))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)(zod@4.6.7):
     dependencies:
       '@fumari/image-size': 0.1.1
       acorn: 8.19.0
@@ -12040,14 +12162,14 @@ snapshots:
       '@types/mdast': 4.0.4
       '@types/react': 19.3.0
       lucide-react: 1.77.0(@types/react@19.3.0)(react@19.3.1)
-      next: 16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next: 16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       zod: 4.6.7
     transitivePeerDependencies:
       - supports-color
 
-  fumadocs-mdx@15.6.4(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react@19.3.0)(fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1(supports-color@7.2.0))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(rolldown@1.2.16)(supports-color@7.2.0)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
+  fumadocs-mdx@15.6.4(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react@19.3.0)(fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1(supports-color@7.2.0))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(rolldown@1.2.16)(supports-color@7.2.0)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
       '@mdx-js/mdx': 3.1.1(supports-color@7.2.0)
       '@standard-schema/spec': 1.1.0
@@ -12056,7 +12178,7 @@ snapshots:
       chokidar: 6.0.0
       esbuild: 0.28.2
       estree-util-value-to-estree: 3.5.0
-      fumadocs-core: 16.19.6(@mdx-js/mdx@3.1.1(supports-color@7.2.0))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)(zod@4.6.7)
+      fumadocs-core: 16.19.6(@mdx-js/mdx@3.1.1(supports-color@7.2.0))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)(zod@4.6.7)
       github-slugger: 2.0.0
       magic-string: 1.4.5
       mdast-util-from-markdown: 2.1.0(supports-color@7.2.0)
@@ -12076,14 +12198,14 @@ snapshots:
       '@types/mdast': 4.0.4
       '@types/mdx': 2.0.14
       '@types/react': 19.3.0
-      next: 16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next: 16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       rolldown: 1.2.16
-      vite: 8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
+      vite: 8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
     transitivePeerDependencies:
       - supports-color
 
-  fumadocs-ui@16.19.6(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1(supports-color@7.2.0))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5):
+  fumadocs-ui@16.19.6(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1(supports-color@7.2.0))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5):
     dependencies:
       '@fuma-translate/react': 1.0.2(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@fumadocs/tailwind': 0.1.5(tailwindcss@4.3.5)
@@ -12099,7 +12221,7 @@ snapshots:
       '@radix-ui/react-tabs': 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       class-variance-authority: 0.7.1
       cn: 0.5.2
-      fumadocs-core: 16.19.6(@mdx-js/mdx@3.1.1(supports-color@7.2.0))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)(zod@4.6.7)
+      fumadocs-core: 16.19.6(@mdx-js/mdx@3.1.1(supports-color@7.2.0))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)(zod@4.6.7)
       lucide-react: 1.77.0(@types/react@19.3.0)(react@19.3.1)
       motion: 14.14.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       next-themes: 0.4.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -12111,7 +12233,7 @@ snapshots:
     optionalDependencies:
       '@types/mdx': 2.0.14
       '@types/react': 19.3.0
-      next: 16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next: 16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     transitivePeerDependencies:
       - '@types/react-dom'
       - remix
@@ -12231,7 +12353,7 @@ snapshots:
 
   happy-dom@21.0.4:
     dependencies:
-      '@types/node': 24.19.2
+      '@types/node': 26.6.11
       '@types/whatwg-mimetype': 3.0.2
       '@types/ws': 8.18.2
       buffer-image-size: 0.6.4
@@ -13278,7 +13400,7 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  next@16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       '@next/env': 16.4.6
       '@swc/helpers': 0.5.23
@@ -13297,7 +13419,7 @@ snapshots:
       '@next/swc-linux-x64-musl': 16.4.6
       '@next/swc-win32-arm64-msvc': 16.4.6
       '@next/swc-win32-x64-msvc': 16.4.6
-      sharp: 0.35.5(@types/node@24.19.2)
+      sharp: 0.35.5(@types/node@26.6.11)
     transitivePeerDependencies:
       - '@babel/core'
       - '@types/node'
@@ -13353,6 +13475,8 @@ snapshots:
     optional: true
 
   node-releases@2.0.64: {}
+
+  node@runtime:26.13.1: {}
 
   nopt@9.0.0:
     dependencies:
@@ -14180,7 +14304,7 @@ snapshots:
       - babel-plugin-macros
       - supports-color
 
-  sharp@0.35.5(@types/node@24.19.2):
+  sharp@0.35.5(@types/node@26.6.11):
     dependencies:
       '@img/colour': 1.1.0
       detect-libc: 2.1.2
@@ -14211,7 +14335,7 @@ snapshots:
       '@img/sharp-win32-arm64': 0.35.5
       '@img/sharp-win32-ia32': 0.35.5
       '@img/sharp-win32-x64': 0.35.5
-      '@types/node': 24.19.2
+      '@types/node': 26.6.11
     optional: true
 
   shebang-command@2.0.0:
@@ -14637,6 +14761,8 @@ snapshots:
 
   undici-types@7.24.6: {}
 
+  undici-types@8.9.0: {}
+
   undici@6.29.1: {}
 
   undici@7.29.0: {}
@@ -14766,7 +14892,7 @@ snapshots:
       d3-time: 3.1.1
       d3-timer: 3.0.2
 
-  vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1):
+  vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -14774,7 +14900,7 @@ snapshots:
       rolldown: 1.2.19
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 24.19.2
+      '@types/node': 26.6.11
       esbuild: 0.28.2
       fsevents: 2.3.3
       jiti: 2.7.0

@@ -1,4 +1,4 @@
-import "../../testing/test-env";
+import "../../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -8,7 +8,7 @@ import type { Layout, LayoutContributionSummary } from "@repo/contract/layout/la
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
-import { presentLayout } from "./layouts";
+import { presentLayout } from "./layouts.ts";
 
 const fieldsSchema = jsonObjectSchema.parse(
   z.toJSONSchema(z.object({ fields: z.array(fieldRef()).default([]) }), { io: "input" }),

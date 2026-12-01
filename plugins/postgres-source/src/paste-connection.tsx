@@ -4,8 +4,8 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@repo/ui/compon
 import { Input } from "@repo/ui/components/input";
 import { useId, useState } from "react";
 
-import type { ConnectionFill } from "./connection-string";
-import { parseConnectionString } from "./connection-string";
+import type { ConnectionFill } from "./connection-string.ts";
+import { parseConnectionString } from "./connection-string.ts";
 
 const FIELD_NAMES = [
   ["host", "host"],

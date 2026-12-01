@@ -1,9 +1,9 @@
 import { oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
 import { oauthProviderResourceClient } from "@better-auth/oauth-provider/resource-client";
 
-import { APP_URL } from "../auth/app-url";
-import { getAuth } from "../auth/auth";
-import { MCP_RESOURCE, OAUTH_ISSUER, OAUTH_SCOPES } from "./connected-app-auth";
+import { APP_URL } from "../auth/app-url.ts";
+import { getAuth } from "../auth/auth.ts";
+import { MCP_RESOURCE, OAUTH_ISSUER, OAUTH_SCOPES } from "./connected-app-auth.ts";
 
 const DISCOVERY_HEADERS = {
   "access-control-allow-origin": "*",

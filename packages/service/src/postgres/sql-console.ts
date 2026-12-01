@@ -5,17 +5,17 @@ import { commandClass, widestClass } from "@repo/contract/sql/statement-kind";
 import pTimeout from "p-timeout";
 import postgres from "postgres";
 
-import { connectionFailureOf } from "./connect";
-import { isConnectionState, toDataSourceError } from "./driver-error";
-import { connectionKindOf, lostCommitError, timeoutError } from "./errors";
+import { connectionFailureOf } from "./connect.ts";
+import { isConnectionState, toDataSourceError } from "./driver-error.ts";
+import { connectionKindOf, lostCommitError, timeoutError } from "./errors.ts";
 import {
   DEADLINE_GRACE_MS,
   localSetting,
   MIN_STATEMENT_TIMEOUT_MS,
   sessionSettings,
   SQL_STATEMENT_TIMEOUT_MS,
-} from "./limits";
-import { StatementRefusalError } from "./statement-refusal";
+} from "./limits.ts";
+import { StatementRefusalError } from "./statement-refusal.ts";
 
 export const MAX_SQL_CELL_CHARS = 10_000;
 

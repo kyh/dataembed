@@ -31,17 +31,17 @@ import {
   purgeRetired,
   purgeWorkspaceSessions,
   tombstoneSessions,
-} from "../agent/retire";
-import type { AgentRuntime } from "../agent/runtime";
-import { deploymentAgentRuntime } from "../agent/runtime";
-import { revokeKeysMadeBy } from "../api-key/api-keys";
-import { APP_URL } from "../auth/app-url";
-import { INVITATION_EXPIRES_IN_SECONDS, invitationEmail } from "../auth/invitation-email";
-import { deliverEmail } from "../auth/send-email";
-import { revokeMemberConnectedApps } from "../connected-app/connected-apps";
-import type { DataSourceRow } from "../data-source/data-source-dto";
-import { releaseSource } from "../data-source/data-sources";
-import { badRequest, forbidden, notFound } from "../errors";
+} from "../agent/retire.ts";
+import type { AgentRuntime } from "../agent/runtime.ts";
+import { deploymentAgentRuntime } from "../agent/runtime.ts";
+import { revokeKeysMadeBy } from "../api-key/api-keys.ts";
+import { APP_URL } from "../auth/app-url.ts";
+import { INVITATION_EXPIRES_IN_SECONDS, invitationEmail } from "../auth/invitation-email.ts";
+import { deliverEmail } from "../auth/send-email.ts";
+import { revokeMemberConnectedApps } from "../connected-app/connected-apps.ts";
+import type { DataSourceRow } from "../data-source/data-source-dto.ts";
+import { releaseSource } from "../data-source/data-sources.ts";
+import { badRequest, forbidden, notFound } from "../errors.ts";
 import {
   addressedTo,
   assertOpen,
@@ -50,14 +50,19 @@ import {
   closeInvitations,
   invitationStatusAt,
   openAt,
-} from "../invitation/invitations";
-import { membershipIdOf } from "../workspace/membership";
-import { ADMINS_ONLY } from "../workspace/procedure-access";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { toWorkspace } from "../workspace/workspace-dto";
-import { randomSlugSuffix, workspaceSlug } from "../workspace/workspace-slug";
-import type { Roster } from "./member-rules";
-import { actionsOn, assertMemberChange, credentialRefusals, leavePermission } from "./member-rules";
+} from "../invitation/invitations.ts";
+import { membershipIdOf } from "../workspace/membership.ts";
+import { ADMINS_ONLY } from "../workspace/procedure-access.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { toWorkspace } from "../workspace/workspace-dto.ts";
+import { randomSlugSuffix, workspaceSlug } from "../workspace/workspace-slug.ts";
+import type { Roster } from "./member-rules.ts";
+import {
+  actionsOn,
+  assertMemberChange,
+  credentialRefusals,
+  leavePermission,
+} from "./member-rules.ts";
 
 const invitedRole = (role: InvitedRole | null) => role ?? "member";
 

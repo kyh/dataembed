@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -17,32 +17,32 @@ import { db } from "@repo/db/drizzle-client";
 import { approvals } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 
-import { authenticateApiKey } from "../api-key/api-key-auth";
-import { createApiKey, revokeApiKey } from "../api-key/api-keys";
-import { sealSecret } from "../crypto/secret-box";
-import { featureRouters } from "../feature-routers";
-import { getObject } from "../object/objects";
-import type { ORPCContext, RequestPrincipal } from "../orpc-context";
-import { appRouter } from "../root-router";
-import { agentPrincipal } from "../testing/agent-sessions";
-import { approvedRun, failureOf, heldAs } from "../testing/approvals";
-import { connectTestApp } from "../testing/connected-apps";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { checkNameOf, violatesCheck } from "../testing/errors";
-import { createRecord, fieldId } from "../testing/records";
-import { routerClientFor } from "../testing/router-client";
-import { fakeSession } from "../testing/session";
-import { sourceConnection } from "../testing/source-database";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { authenticateApiKey } from "../api-key/api-key-auth.ts";
+import { createApiKey, revokeApiKey } from "../api-key/api-keys.ts";
+import { sealSecret } from "../crypto/secret-box.ts";
+import { featureRouters } from "../feature-routers.ts";
+import { getObject } from "../object/objects.ts";
+import type { ORPCContext, RequestPrincipal } from "../orpc-context.ts";
+import { appRouter } from "../root-router.ts";
+import { agentPrincipal } from "../testing/agent-sessions.ts";
+import { approvedRun, failureOf, heldAs } from "../testing/approvals.ts";
+import { connectTestApp } from "../testing/connected-apps.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { checkNameOf, violatesCheck } from "../testing/errors.ts";
+import { createRecord, fieldId } from "../testing/records.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import { fakeSession } from "../testing/session.ts";
+import { sourceConnection } from "../testing/source-database.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
   setMemberRole,
-} from "../testing/workspace.fixture";
-import { sessionWorkspace } from "../workspace/workspace-context";
-import { hashApprovalInput, toolDeclaring } from "./approval-requests";
+} from "../testing/workspace.fixture.ts";
+import { sessionWorkspace } from "../workspace/workspace-context.ts";
+import { hashApprovalInput, toolDeclaring } from "./approval-requests.ts";
 
 describe("the approvals gate's lookups", () => {
   test("each irreversible agent tool is found by the access its router procedure declares, and can be replayed", () => {

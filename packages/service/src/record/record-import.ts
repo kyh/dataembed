@@ -13,19 +13,19 @@ import { MAX_IMPORT_FAILURES } from "@repo/contract/record/import-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { canonicalJson } from "@repo/contract/value/value-text";
 
-import type { NewObjectActivity } from "../activity/activity-log";
-import { logActivity } from "../activity/activity-log";
-import { liveColumnOf } from "../data-source/drift";
-import { badRequest, badValue, toClientError } from "../errors";
-import type { FieldRow } from "../field/field-dto";
-import { assertCan, capabilitiesOf } from "../object/capabilities";
-import { resolveFields } from "../object/metadata";
-import type { ObjectRow } from "../object/object-dto";
-import { requireKey } from "../object/object-key";
-import { explicitIdOf } from "../postgres/compile";
-import type { SourceRow } from "../postgres/source";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import type { CanonicalUpdate, OpenedObject, ValueWrite } from "./records";
+import type { NewObjectActivity } from "../activity/activity-log.ts";
+import { logActivity } from "../activity/activity-log.ts";
+import { liveColumnOf } from "../data-source/drift.ts";
+import { badRequest, badValue, toClientError } from "../errors.ts";
+import type { FieldRow } from "../field/field-dto.ts";
+import { assertCan, capabilitiesOf } from "../object/capabilities.ts";
+import { resolveFields } from "../object/metadata.ts";
+import type { ObjectRow } from "../object/object-dto.ts";
+import { requireKey } from "../object/object-key.ts";
+import { explicitIdOf } from "../postgres/compile.ts";
+import type { SourceRow } from "../postgres/source.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { CanonicalUpdate, OpenedObject, ValueWrite } from "./records.ts";
 import {
   columnValues,
   loggedWrite,
@@ -33,8 +33,8 @@ import {
   parseValues,
   updatedEntries,
   withRecordErrors,
-} from "./records";
-import { referencesByName } from "./reference-names";
+} from "./records.ts";
+import { referencesByName } from "./reference-names.ts";
 
 type Match = { fields: FieldRow[]; kind: "key" } | { field: FieldRow; kind: "value" };
 

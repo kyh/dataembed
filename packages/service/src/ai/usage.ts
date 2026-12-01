@@ -4,7 +4,7 @@ import { and, countDistinct, eq, gte, sql, sum } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { aiSpend } from "@repo/db/drizzle-schema";
 
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 const monthStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 

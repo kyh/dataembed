@@ -3,7 +3,7 @@ import { truncate } from "@repo/contract/text";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { sameJson } from "@repo/contract/value/value-text";
 
-import { keyColumnsOf } from "./binding";
+import { keyColumnsOf } from "./binding.ts";
 import {
   compileDelete,
   compileGetMany,
@@ -17,9 +17,9 @@ import {
   explicitIdOf,
   readRow,
   REQUESTED_ALIAS,
-} from "./compile";
-import type { PlannedQuery, RowPlan, TextRow } from "./compile";
-import { hasErrorCode } from "./connect";
+} from "./compile.ts";
+import type { PlannedQuery, RowPlan, TextRow } from "./compile.ts";
+import { hasErrorCode } from "./connect.ts";
 import {
   conflictError,
   DataSourceError,
@@ -28,12 +28,12 @@ import {
   queryError,
   staleError,
   validationError,
-} from "./errors";
-import type { Operations } from "./operation";
-import { firstRow } from "./operation";
-import { assertWritableRecordId } from "./record-id";
-import type { ObjectBinding, SourceRow } from "./source";
-import type { Transaction } from "./transaction";
+} from "./errors.ts";
+import type { Operations } from "./operation.ts";
+import { firstRow } from "./operation.ts";
+import { assertWritableRecordId } from "./record-id.ts";
+import type { ObjectBinding, SourceRow } from "./source.ts";
+import type { Transaction } from "./transaction.ts";
 
 interface RowUpdate {
   /** An undo's guard, checked against the row under its lock: a mismatch fails the call `stale`. */

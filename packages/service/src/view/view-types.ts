@@ -3,7 +3,7 @@ import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { ViewTypeSpec } from "@repo/contract/view/view-schema";
 import type { ViewTypeContribution } from "@repo/plugin-sdk/contributions/view-types";
 
-import type { RegisteredContributionBase } from "../plugin/registry";
+import type { RegisteredContributionBase } from "../plugin/registry.ts";
 
 export interface RegisteredViewType extends RegisteredContributionBase, ViewTypeSpec {
   declaration: ViewTypeContribution;

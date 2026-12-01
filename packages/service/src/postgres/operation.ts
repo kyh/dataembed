@@ -1,11 +1,11 @@
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 
-import { compileMatchIds, readRow, REQUESTED_ALIAS } from "./compile";
-import { connectionKindOf } from "./errors";
-import type { ObjectBinding } from "./source";
-import type { SqlQuery } from "./sql";
-import type { Transaction, TransactionDriver, TransactionOptions } from "./transaction";
-import { runTransaction } from "./transaction";
+import { compileMatchIds, readRow, REQUESTED_ALIAS } from "./compile.ts";
+import { connectionKindOf } from "./errors.ts";
+import type { ObjectBinding } from "./source.ts";
+import type { SqlQuery } from "./sql.ts";
+import type { Transaction, TransactionDriver, TransactionOptions } from "./transaction.ts";
+import { runTransaction } from "./transaction.ts";
 
 export interface SourceTarget {
   driver: () => Promise<TransactionDriver> | TransactionDriver;

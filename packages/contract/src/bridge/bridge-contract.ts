@@ -1,16 +1,16 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import type { InvalidationTarget } from "../access";
-import { access } from "../access";
-import { workspaceBase } from "../base";
+import type { InvalidationTarget } from "../access.ts";
+import { access } from "../access.ts";
+import { workspaceBase } from "../base.ts";
 import {
   bridgeRefInput,
   bridgeSchema,
   createBridgeInput,
   pairBridgeInput,
   pairedBridgeSchema,
-} from "./bridge-schema";
+} from "./bridge-schema.ts";
 
 const BRIDGE_READS = ["bridges", "dataSources"] as const satisfies readonly InvalidationTarget[];
 

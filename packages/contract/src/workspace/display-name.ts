@@ -1,4 +1,4 @@
-import { truncate } from "../text";
+import { truncate } from "../text.ts";
 
 /** In UTF-16 code units: what a text input's `maxLength` counts. */
 export const WORKSPACE_NAME_MAX_LENGTH = 60;

@@ -1,8 +1,8 @@
 import { definePluginServer } from "@repo/plugin-sdk/server";
 
-import { findRecordsActionInput } from "./find-records/input";
-import { findRecordsMessage } from "./find-records/message";
-import { manifest } from "./manifest";
+import { findRecordsActionInput } from "./find-records/input.ts";
+import { findRecordsMessage } from "./find-records/message.ts";
+import { manifest } from "./manifest.ts";
 
 export default definePluginServer(manifest, {
   actions: {

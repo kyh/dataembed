@@ -2,28 +2,28 @@ import { db } from "@repo/db/drizzle-client";
 import type { Fact, Progress } from "eve/events";
 import type { ToolModelOutput } from "eve/tools";
 
-import { callAgentTool } from "../agent-tools/call";
-import type { AgentCallOutcome } from "../agent-tools/call-outcome";
-import type { AgentTool, AgentToolInput } from "../agent-tools/registry";
-import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
-import { APP_URL } from "../auth/app-url";
-import { serverHeaders, sessionServers } from "../mcp-server/mcp-servers";
-import { agentInstructions } from "../mcp/instructions";
-import { countAgentSessionRequest, RATE_LIMITS } from "../rate-limit";
-import { archiveThreadEvents, threadTranscript } from "../thread/thread-archive";
-import { recordedThreadEvent } from "../thread/thread-events";
-import { slugOf } from "../workspace/resolve-workspace";
-import { credentialWorkspace } from "../workspace/workspace-context";
-import { eveCallerOf } from "./eve-admission";
-import type { AgentRuntime, AgentSessionRow } from "./runtime";
-import { deploymentAgentRuntime } from "./runtime";
-import { agentSessionPrincipal } from "./session-principal";
+import type { AgentCallOutcome } from "../agent-tools/call-outcome.ts";
+import { callAgentTool } from "../agent-tools/call.ts";
+import type { AgentTool, AgentToolInput } from "../agent-tools/registry.ts";
+import { agentToolsFor, findAgentTool } from "../agent-tools/registry.ts";
+import { APP_URL } from "../auth/app-url.ts";
+import { serverHeaders, sessionServers } from "../mcp-server/mcp-servers.ts";
+import { agentInstructions } from "../mcp/instructions.ts";
+import { countAgentSessionRequest, RATE_LIMITS } from "../rate-limit.ts";
+import { archiveThreadEvents, threadTranscript } from "../thread/thread-archive.ts";
+import { recordedThreadEvent } from "../thread/thread-events.ts";
+import { slugOf } from "../workspace/resolve-workspace.ts";
+import { credentialWorkspace } from "../workspace/workspace-context.ts";
+import { eveCallerOf } from "./eve-admission.ts";
+import type { AgentRuntime, AgentSessionRow } from "./runtime.ts";
+import { deploymentAgentRuntime } from "./runtime.ts";
+import { agentSessionPrincipal } from "./session-principal.ts";
 import {
   applyEveTransition,
   eveTransitionOf,
   saveCopyCost,
   saveEveSessionCost,
-} from "./session-state";
+} from "./session-state.ts";
 
 /** The session's caller as eve hands it back: `ctx.session.auth.current`. */
 export type EveAuth = Parameters<typeof eveCallerOf>[0];

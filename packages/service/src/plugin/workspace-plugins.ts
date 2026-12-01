@@ -29,17 +29,17 @@ import { db } from "@repo/db/drizzle-client";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 import { z } from "zod";
 
-import { insertActivity } from "../activity/activity-log";
-import { badRequest, conflict, notFound, warnUnreadableOnce } from "../errors";
-import type { LayerChangeEntry, PluginLayers } from "../layer/layers";
+import { insertActivity } from "../activity/activity-log.ts";
+import { badRequest, conflict, notFound, warnUnreadableOnce } from "../errors.ts";
+import type { LayerChangeEntry, PluginLayers } from "../layer/layers.ts";
 import {
   deletePluginLayers,
   readPluginLayers,
   undoLayerChange,
   writeLayers,
-} from "../layer/layers";
-import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
-import { inputJsonSchema } from "./json-schema";
+} from "../layer/layers.ts";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
+import { inputJsonSchema } from "./json-schema.ts";
 
 const targetOf = (pluginId: string) => ({ kind: "plugin", pluginId }) satisfies LayerTarget;
 

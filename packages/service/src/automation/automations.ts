@@ -15,14 +15,14 @@ import { agentSessions, automations, fields, mcpServers, objects } from "@repo/d
 import { users } from "@repo/db/drizzle-schema-auth";
 import type { z } from "zod";
 
-import { APP_URL } from "../auth/app-url";
-import { badRequest, forbidden, notFound } from "../errors";
-import { presentJobRows } from "../job/jobs";
-import { loadFieldRows, requireObjectRow, resolveFields } from "../object/metadata";
-import { adminRefusal } from "../workspace/procedure-access";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import type { AutomationRow } from "./automation-runs";
-import { hookSecretHash, queuedCount, triggerOf } from "./automation-runs";
+import { APP_URL } from "../auth/app-url.ts";
+import { badRequest, forbidden, notFound } from "../errors.ts";
+import { presentJobRows } from "../job/jobs.ts";
+import { loadFieldRows, requireObjectRow, resolveFields } from "../object/metadata.ts";
+import { adminRefusal } from "../workspace/procedure-access.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { AutomationRow } from "./automation-runs.ts";
+import { hookSecretHash, queuedCount, triggerOf } from "./automation-runs.ts";
 
 const MAX_AUTOMATIONS = 50;
 const RUNS_SHOWN = 20;

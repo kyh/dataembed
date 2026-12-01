@@ -30,11 +30,11 @@ import type {
 } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
-import { firstIssueText } from "../errors";
-import { registeredFieldType } from "../field/field-types";
-import type { RegisteredViewType } from "../view/view-types";
-import { toRegisteredViewType } from "../view/view-types";
-import { inputJsonSchema } from "./json-schema";
+import { firstIssueText } from "../errors.ts";
+import { registeredFieldType } from "../field/field-types.ts";
+import type { RegisteredViewType } from "../view/view-types.ts";
+import { toRegisteredViewType } from "../view/view-types.ts";
+import { inputJsonSchema } from "./json-schema.ts";
 
 export interface RegisteredContributionBase {
   id: string;

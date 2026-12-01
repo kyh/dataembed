@@ -4,9 +4,9 @@ import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { members, users } from "@repo/db/drizzle-schema-auth";
 
-import type { AgentRequestPrincipal } from "../orpc-context";
-import { loadPluginAvailability } from "../plugin/availability";
-import { grantorStanding, standingColumns } from "../workspace/standing";
+import type { AgentRequestPrincipal } from "../orpc-context.ts";
+import { loadPluginAvailability } from "../plugin/availability.ts";
+import { grantorStanding, standingColumns } from "../workspace/standing.ts";
 
 const SESSION_PLUGIN: Record<AgentSessionKind, BundledId> = {
   automation: "copilot",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { isCronCall } from "./cron";
+import { isCronCall } from "./cron.ts";
 
 describe("cron calls", () => {
   test("only the bearer of the secret is the cron", () => {

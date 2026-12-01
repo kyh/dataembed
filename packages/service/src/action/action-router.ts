@@ -1,7 +1,7 @@
-import { deploymentAgentRuntime } from "../agent/runtime";
-import { jobStarter } from "../job/jobs";
-import { os, requireWorkspace } from "../orpc";
-import { listPluginActions, runPluginAction } from "../plugin/plugins";
+import { deploymentAgentRuntime } from "../agent/runtime.ts";
+import { jobStarter } from "../job/jobs.ts";
+import { os, requireWorkspace } from "../orpc.ts";
+import { listPluginActions, runPluginAction } from "../plugin/plugins.ts";
 
 const actions = os.actions.use(requireWorkspace);
 

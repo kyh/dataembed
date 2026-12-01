@@ -1,9 +1,9 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { callCostCents } from "./one-shot";
+import { callCostCents } from "./one-shot.ts";
 
 const usage = {
   inputTokenDetails: { cacheReadTokens: 0, cacheWriteTokens: 0, noCacheTokens: 2000 },

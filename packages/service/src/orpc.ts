@@ -5,17 +5,17 @@ import type { AgentAccess, PeopleAccess, PublicAccess } from "@repo/contract/acc
 import { getAccess } from "@repo/contract/access";
 import { actsInWorkspace, workspaceInput } from "@repo/contract/base";
 
-import { agentPlatformClientError, AgentPlatformError } from "./agent/platform";
-import { holdForApproval } from "./approval/approval-requests";
-import { resyncAfterRefusal } from "./data-source/drift";
-import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from "./errors";
-import type { ORPCContext, RequestPrincipal } from "./orpc-context";
-import { isCredential } from "./orpc-context";
-import { isDatabaseUnavailable } from "./postgres/driver-error";
-import { DataSourceError } from "./postgres/errors";
-import { assertProcedureAccess } from "./workspace/procedure-access";
-import { resolveWorkspace, unauthenticated } from "./workspace/resolve-workspace";
-import type { WorkspaceContext } from "./workspace/workspace-context";
+import { agentPlatformClientError, AgentPlatformError } from "./agent/platform.ts";
+import { holdForApproval } from "./approval/approval-requests.ts";
+import { resyncAfterRefusal } from "./data-source/drift.ts";
+import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from "./errors.ts";
+import type { ORPCContext, RequestPrincipal } from "./orpc-context.ts";
+import { isCredential } from "./orpc-context.ts";
+import { isDatabaseUnavailable } from "./postgres/driver-error.ts";
+import { DataSourceError } from "./postgres/errors.ts";
+import { assertProcedureAccess } from "./workspace/procedure-access.ts";
+import { resolveWorkspace, unauthenticated } from "./workspace/resolve-workspace.ts";
+import type { WorkspaceContext } from "./workspace/workspace-context.ts";
 
 const base = builder.$context<ORPCContext>();
 

@@ -1,7 +1,7 @@
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
-import { MAX_LIMIT } from "./find-records/input";
+import { MAX_LIMIT } from "./find-records/input.ts";
 
 export const manifest = definePluginManifest({
   category: "data",

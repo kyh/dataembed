@@ -6,7 +6,7 @@ import { getTableName } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 
-import { quoteIdent } from "../postgres/sql";
+import { quoteIdent } from "../postgres/sql.ts";
 
 export const REFUSE_FOR_GOOD = "RAISE EXCEPTION 'refused for good' USING ERRCODE = '22P05';";
 

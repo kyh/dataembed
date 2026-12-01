@@ -27,11 +27,11 @@ import { and, asc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { fields as fieldTable, objects } from "@repo/db/drizzle-schema";
 
-import type { NewRecordActivity } from "../activity/activity-log";
-import { insertActivityRow, logActivity } from "../activity/activity-log";
-import { assertTablePresent, liveColumnOf, resyncAfterRefusal } from "../data-source/drift";
-import { openSource } from "../data-source/source-handle";
-import type { ColumnField } from "../errors";
+import type { NewRecordActivity } from "../activity/activity-log.ts";
+import { insertActivityRow, logActivity } from "../activity/activity-log.ts";
+import { assertTablePresent, liveColumnOf, resyncAfterRefusal } from "../data-source/drift.ts";
+import { openSource } from "../data-source/source-handle.ts";
+import type { ColumnField } from "../errors.ts";
 import {
   badRequest,
   badValue,
@@ -39,13 +39,13 @@ import {
   notFound,
   tableChanged,
   toClientError,
-} from "../errors";
-import type { FieldRow } from "../field/field-dto";
-import { toField } from "../field/field-dto";
-import { parseFieldValue, registeredFieldType } from "../field/field-types";
-import type { WriteMode } from "../object/capabilities";
-import { assertCan, isSortable, tableName, valueWriteRefusal } from "../object/capabilities";
-import type { ObjectSchemaRows } from "../object/metadata";
+} from "../errors.ts";
+import type { FieldRow } from "../field/field-dto.ts";
+import { toField } from "../field/field-dto.ts";
+import { parseFieldValue, registeredFieldType } from "../field/field-types.ts";
+import type { WriteMode } from "../object/capabilities.ts";
+import { assertCan, isSortable, tableName, valueWriteRefusal } from "../object/capabilities.ts";
+import type { ObjectSchemaRows } from "../object/metadata.ts";
 import {
   bindingOf,
   loadObjectSchema,
@@ -54,29 +54,29 @@ import {
   resolveFields,
   resolveKeyedFields,
   sameColumns,
-} from "../object/metadata";
-import type { ObjectRow } from "../object/object-dto";
-import { toCrmObject } from "../object/object-dto";
-import { requireKey } from "../object/object-key";
-import { listObjects } from "../object/objects";
-import { isDatabaseUnavailable } from "../postgres/driver-error";
-import { DataSourceError } from "../postgres/errors";
-import type { SourceHandle } from "../postgres/handle";
-import { assertWritableRecordId, decodeRecordId } from "../postgres/record-id";
+} from "../object/metadata.ts";
+import type { ObjectRow } from "../object/object-dto.ts";
+import { toCrmObject } from "../object/object-dto.ts";
+import { requireKey } from "../object/object-key.ts";
+import { listObjects } from "../object/objects.ts";
+import { isDatabaseUnavailable } from "../postgres/driver-error.ts";
+import { DataSourceError } from "../postgres/errors.ts";
+import type { SourceHandle } from "../postgres/handle.ts";
+import { assertWritableRecordId, decodeRecordId } from "../postgres/record-id.ts";
 import type {
   ListQuery,
   MatchedId,
   ObjectBinding,
   SourceFilter,
   SourceRow,
-} from "../postgres/source";
-import type { UpdatedRows } from "../postgres/writer";
-import { viewConfigFor } from "../view/views";
-import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
-import { assertConditionAllowed } from "./filter-operators";
-import { toStorableJson, toStorableProvenance } from "./storable-text";
-import type { WriteLogEntry } from "./write-failures";
-import { logWriteFailure, objectLogName } from "./write-failures";
+} from "../postgres/source.ts";
+import type { UpdatedRows } from "../postgres/writer.ts";
+import { viewConfigFor } from "../view/views.ts";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
+import { assertConditionAllowed } from "./filter-operators.ts";
+import { toStorableJson, toStorableProvenance } from "./storable-text.ts";
+import type { WriteLogEntry } from "./write-failures.ts";
+import { logWriteFailure, objectLogName } from "./write-failures.ts";
 
 const RECORD_COUNT_CAP = 10_000;
 const COUNT_TIMEOUT_MS = 5000;

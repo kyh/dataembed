@@ -5,7 +5,7 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { connectedApps, oauthClients } from "@repo/db/drizzle-schema-auth";
 
-import type { RequestPrincipal } from "../orpc-context";
+import type { RequestPrincipal } from "../orpc-context.ts";
 
 /**
  * An app `owner` connected with every scope, as its requests carry it. `reconnect` puts the same

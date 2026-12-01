@@ -5,7 +5,7 @@ import { ORPCError, os } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 import { runInOrder } from "@repo/contract/run-in-order";
 
-import { ERROR_STATUS_MAP, errorStatusOf } from "./error-status";
+import { ERROR_STATUS_MAP, errorStatusOf } from "./error-status.ts";
 
 const statusAnswered = async (thrown: Error) => {
   const failing = os.handler(() => {

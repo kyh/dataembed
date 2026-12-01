@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { IconName } from "../icon";
+import type { IconName } from "../icon.ts";
 
 /** The proxy's matcher repeats it as a literal. */
 export const WORKSPACE_SLUG_SOURCE = "[a-z0-9]+(?:-[a-z0-9]+)*-[a-z0-9]{6}";

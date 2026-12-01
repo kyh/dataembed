@@ -1,20 +1,20 @@
 import { z } from "zod";
 
-import { fieldRefSchema } from "../field/field-ref";
-import { filterGroupSchema, sortListSchema } from "../filter/filter-schema";
-import type { LayerValues } from "../layer/layer-schema";
-import { keyedPath, keyOf } from "../layer/layers";
-import { typeIdSchema } from "../plugin/type-id";
-import type { JsonValue } from "../value/value-schema";
-import { isJsonObject } from "../value/value-schema";
-import type { ViewColumn, ViewConfig } from "./view-schema";
+import { fieldRefSchema } from "../field/field-ref.ts";
+import { filterGroupSchema, sortListSchema } from "../filter/filter-schema.ts";
+import type { LayerValues } from "../layer/layer-schema.ts";
+import { keyedPath, keyOf } from "../layer/layers.ts";
+import { typeIdSchema } from "../plugin/type-id.ts";
+import type { JsonValue } from "../value/value-schema.ts";
+import { isJsonObject } from "../value/value-schema.ts";
+import type { ViewColumn, ViewConfig } from "./view-schema.ts";
 import {
   emptyViewConfig,
   rowHeightSchema,
   TABLE_VIEW_TYPE,
   viewCommonConfigSchema,
   viewConfigSchema,
-} from "./view-schema";
+} from "./view-schema.ts";
 
 export interface ViewLayerInput {
   config?: Partial<ViewConfig>;

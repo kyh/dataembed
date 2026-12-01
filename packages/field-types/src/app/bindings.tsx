@@ -6,7 +6,7 @@ import {
   RatingConfig,
   ReferenceTargetConfig,
   SelectOptionsConfig,
-} from "./config-forms";
+} from "./config-forms.tsx";
 import {
   formatCheckbox,
   formatCurrency,
@@ -15,7 +15,7 @@ import {
   formatNumber,
   formatSelect,
   formatTimestamp,
-} from "./format";
+} from "./format.ts";
 import {
   checkboxCell,
   currencyCell,
@@ -29,11 +29,11 @@ import {
   shortTextCell,
   timestampCell,
   urlCell,
-} from "./grid";
-import { inlineEditor } from "./inline-input";
-import { CheckboxEditor, MultiSelectEditor, SelectEditor } from "./option-editors";
-import { ReferenceCell, ReferenceEditor } from "./reference";
-import { validateOptionsConfig, validatePartsConfig, validateReferenceConfig } from "./validate";
+} from "./grid.ts";
+import { inlineEditor } from "./inline-input.tsx";
+import { CheckboxEditor, MultiSelectEditor, SelectEditor } from "./option-editors.tsx";
+import { ReferenceCell, ReferenceEditor } from "./reference.tsx";
+import { validateOptionsConfig, validatePartsConfig, validateReferenceConfig } from "./validate.ts";
 
 export const CORE_FIELD_BINDINGS = {
   checkbox: {

@@ -1,5 +1,5 @@
-import type { ColorToken, Theme } from "./theme-schema";
-import { FONT_ROLES, FONTS } from "./theme-schema";
+import type { ColorToken, Theme } from "./theme-schema.ts";
+import { FONT_ROLES, FONTS } from "./theme-schema.ts";
 
 const ROOT_SELECTOR = ":root:root";
 const LIGHT_SELECTOR = ":root:not(.dark),:root:has(.light)";

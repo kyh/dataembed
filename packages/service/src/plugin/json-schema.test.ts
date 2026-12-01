@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { z } from "zod";
 
-import { inputJsonSchema } from "./json-schema";
+import { inputJsonSchema } from "./json-schema.ts";
 
 describe("inputJsonSchema", () => {
   test("a type JSON Schema can't express throws; one it can is converted once", () => {

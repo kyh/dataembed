@@ -1,8 +1,8 @@
 import type { ReadFailure } from "@repo/contract/failure";
 import { noop } from "@tanstack/react-query";
 
-import type { ReadFallbackProps } from "./app";
-import type { ReadState } from "./read-state";
+import type { ReadFallbackProps } from "./app.ts";
+import type { ReadState } from "./read-state.ts";
 
 const retry = noop;
 

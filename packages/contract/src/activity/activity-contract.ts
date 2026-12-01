@@ -1,8 +1,8 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access, AGENT_READ } from "../access";
-import { workspaceBase } from "../base";
+import { access, AGENT_READ } from "../access.ts";
+import { workspaceBase } from "../base.ts";
 import {
   activityEntrySchema,
   activityIdsSchema,
@@ -11,7 +11,7 @@ import {
   listActivityInput,
   MAX_UNDO_ENTRIES,
   undoActivityInput,
-} from "./activity-schema";
+} from "./activity-schema.ts";
 
 export const activityContract = {
   addNote: workspaceBase

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { expressionProblem, schemaAlterInput } from "./schema-alter-schema";
+import { expressionProblem, schemaAlterInput } from "./schema-alter-schema.ts";
 
 describe("expressionProblem", () => {
   test("takes one expression, semicolons and comment marks inside quotes included", () => {

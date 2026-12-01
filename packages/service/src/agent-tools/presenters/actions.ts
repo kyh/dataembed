@@ -2,11 +2,11 @@ import { call } from "@orpc/server";
 import { runActionInput } from "@repo/contract/action/action-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 
-import { appRouter } from "../../root-router";
-import { compactValue, LIST_TEXT_LIMIT } from "../compact";
-import { presentJob } from "./jobs";
-import type { Presenters } from "./presenter";
-import { presenter } from "./presenter";
+import { appRouter } from "../../root-router.ts";
+import { compactValue, LIST_TEXT_LIMIT } from "../compact.ts";
+import { presentJob } from "./jobs.ts";
+import type { Presenters } from "./presenter.ts";
+import { presenter } from "./presenter.ts";
 
 export const actionPresenters = {
   "actions.run": presenter(runActionInput, async (input, { context }) => {

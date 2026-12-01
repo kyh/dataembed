@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -7,8 +7,8 @@ import type { CredentialKind } from "@repo/contract/access";
 import { CREDENTIAL_KINDS } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 
-import type { Standing } from "./standing";
-import { grantorStanding } from "./standing";
+import type { Standing } from "./standing.ts";
+import { grantorStanding } from "./standing.ts";
 
 const LEFT: Record<CredentialKind, string> = {
   agent_session: "The person this agent session acts for is no longer a member of this workspace.",

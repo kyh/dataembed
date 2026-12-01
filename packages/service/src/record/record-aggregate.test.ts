@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -7,20 +7,20 @@ import { ORPCError } from "@orpc/server";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
-import { callAgentTool } from "../agent-tools/call";
-import { findAgentTool } from "../agent-tools/registry";
-import { getObject } from "../object/objects";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { asKey } from "../testing/people";
-import { sessionClientFor } from "../testing/router-client";
+import { callAgentTool } from "../agent-tools/call.ts";
+import { findAgentTool } from "../agent-tools/registry.ts";
+import { getObject } from "../object/objects.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { asKey } from "../testing/people.ts";
+import { sessionClientFor } from "../testing/router-client.ts";
 import {
   closeTestPools,
   createTestWorkspace,
   insertTestKey,
   testKeyPrincipal,
-} from "../testing/workspace.fixture";
+} from "../testing/workspace.fixture.ts";
 
 const FIXTURE = (S: string) => `
   CREATE TYPE ${S}.stage AS ENUM ('lead', 'won', 'lost');

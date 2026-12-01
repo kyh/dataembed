@@ -3,9 +3,9 @@ import type { JsonValue } from "@repo/contract/value/value-schema";
 import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
-import type { ORPCContext } from "../../orpc-context";
-import type { RecordLinks } from "../compact";
-import { openObjectIndex } from "../object-index";
+import type { ORPCContext } from "../../orpc-context.ts";
+import type { RecordLinks } from "../compact.ts";
+import { openObjectIndex } from "../object-index.ts";
 
 export interface PresenterLinks extends RecordLinks {
   workspaceId: string;

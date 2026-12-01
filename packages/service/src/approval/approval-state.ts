@@ -19,20 +19,20 @@ import { db } from "@repo/db/drizzle-client";
 import { approvals } from "@repo/db/drizzle-schema";
 import type { Sealed } from "@repo/db/sealed";
 
-import { SESSION_ENDED } from "../agent/session-principal";
-import { API_KEY_GONE } from "../api-key/api-key-auth";
-import { CONNECTED_APP_REVOKED } from "../connected-app/connected-app-auth";
-import { openSecret } from "../crypto/secret-box";
-import type { Refusal } from "../errors";
-import { accessRefusal, adminRefusal, procedureAccess } from "../workspace/procedure-access";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import type { Ran } from "./approval-requests";
+import { SESSION_ENDED } from "../agent/session-principal.ts";
+import { API_KEY_GONE } from "../api-key/api-key-auth.ts";
+import { CONNECTED_APP_REVOKED } from "../connected-app/connected-app-auth.ts";
+import { openSecret } from "../crypto/secret-box.ts";
+import type { Refusal } from "../errors.ts";
+import { accessRefusal, adminRefusal, procedureAccess } from "../workspace/procedure-access.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { Ran } from "./approval-requests.ts";
 import {
   approvalAffectedRecordsAad,
   approvalInputAad,
   approvalResultAad,
   hashApprovalInput,
-} from "./approval-requests";
+} from "./approval-requests.ts";
 
 /**
  * Longer than the 90 s `maxDuration` of `/api/orpc` and `/api/v1`, the routes that serve

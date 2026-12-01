@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { fieldRefSchema } from "../field/field-ref";
-import type { FilterVariant } from "../field/field-schema";
-import { isSqlCondition, sqlConditionProblem, sqlConditionSchema } from "./sql-condition";
+import { fieldRefSchema } from "../field/field-ref.ts";
+import type { FilterVariant } from "../field/field-schema.ts";
+import { isSqlCondition, sqlConditionProblem, sqlConditionSchema } from "./sql-condition.ts";
 
 const FILTER_OPERATORS = [
   "iLike",

@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -10,17 +10,17 @@ import { and, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { invitations } from "@repo/db/drizzle-schema-auth";
 
-import { dbSuiteSkip } from "../testing/db-suite";
-import { checkNameOf, hasCode, violatesCheck } from "../testing/errors";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { checkNameOf, hasCode, violatesCheck } from "../testing/errors.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   assertOpen,
   AWAITING_ANSWER,
   closeInvitations,
   invitationStatusAt,
   openAt,
-} from "./invitations";
+} from "./invitations.ts";
 
 type StoredStatus = (typeof invitations.$inferSelect)["status"];
 

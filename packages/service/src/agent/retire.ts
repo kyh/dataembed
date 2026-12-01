@@ -5,9 +5,9 @@ import type { DbExecutor } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
 import pMap from "p-map";
 
-import type { AgentPlatform } from "./platform";
-import type { AgentRuntime, AgentSessionRow } from "./runtime";
-import { callerOf } from "./runtime";
+import type { AgentPlatform } from "./platform.ts";
+import type { AgentRuntime, AgentSessionRow } from "./runtime.ts";
+import { callerOf } from "./runtime.ts";
 
 /** Nothing records an eve session on a tombstoned row, so the row as it was retired names it. */
 export type RetiredRow = Pick<

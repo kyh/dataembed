@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Access } from "./access";
+import type { Access } from "./access.ts";
 import {
   highestScope,
   isIrreversible,
@@ -9,10 +9,10 @@ import {
   roleRefusal,
   scopeReaches,
   scopesUpTo,
-} from "./access";
-import { agentCatalog, invalidationsOf, leavesWorkspace, procedureAt } from "./agent-catalog";
-import { actsInWorkspace } from "./base";
-import { accessAt, contract } from "./index";
+} from "./access.ts";
+import { agentCatalog, invalidationsOf, leavesWorkspace, procedureAt } from "./agent-catalog.ts";
+import { actsInWorkspace } from "./base.ts";
+import { accessAt, contract } from "./index.ts";
 
 interface Declared {
   access: Access;

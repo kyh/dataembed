@@ -9,9 +9,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 import { useCallback } from "react";
 
-import type { BoardColumn } from "./columns";
-import type { CardMoved, ColumnPages, WrittenValues } from "./move";
-import { groupValueOf, hasCard, moveCardInPages, undoCardMove, withStoredCard } from "./move";
+import type { BoardColumn } from "./columns.ts";
+import type { CardMoved, ColumnPages, WrittenValues } from "./move.ts";
+import { groupValueOf, hasCard, moveCardInPages, undoCardMove, withStoredCard } from "./move.ts";
 
 export interface LoadedColumn {
   column: BoardColumn;

@@ -12,7 +12,7 @@ import type { MemberRole } from "@repo/contract/member/member-schema";
 import type { ProcedurePath } from "@repo/contract/procedure-path";
 import { procedureNameOf } from "@repo/contract/procedure-path";
 
-import type { ActingContext, WorkspaceContext } from "./workspace-context";
+import type { ActingContext, WorkspaceContext } from "./workspace-context.ts";
 
 export type ProcedureCaller = Pick<ActingContext, "actor" | "role" | "scope">;
 

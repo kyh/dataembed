@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { WORKSPACE_NAME_MAX_LENGTH } from "./display-name";
-import { deleteWorkspaceInput, workspaceNameInput } from "./workspace-schema";
+import { WORKSPACE_NAME_MAX_LENGTH } from "./display-name.ts";
+import { deleteWorkspaceInput, workspaceNameInput } from "./workspace-schema.ts";
 
 const nameIssues = (name: string) =>
   workspaceNameInput.safeParse({ name }).error?.issues.map((issue) => [issue.path, issue.message]);

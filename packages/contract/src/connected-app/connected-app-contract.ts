@@ -1,9 +1,9 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access } from "../access";
-import { workspaceBase } from "../base";
-import { connectedAppRefInput, connectedAppsSchema } from "./connected-app-schema";
+import { access } from "../access.ts";
+import { workspaceBase } from "../base.ts";
+import { connectedAppRefInput, connectedAppsSchema } from "./connected-app-schema.ts";
 
 /**
  * The OAuth provider's own consent and client endpoints are disabled, so no grant changes outside

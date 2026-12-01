@@ -22,11 +22,11 @@ import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source
 import { pollWhile } from "@repo/contract/poll-while";
 import postgres from "postgres";
 
-import { connectionError, DataSourceError, passwordAsked } from "../postgres/errors";
-import type { RelayBridge } from "./relay";
-import { sendFrames, takeFrames, tunnelChannel } from "./relay";
-import type { Wakeup } from "./relay-listener";
-import { listenFor } from "./relay-listener";
+import { connectionError, DataSourceError, passwordAsked } from "../postgres/errors.ts";
+import type { Wakeup } from "./relay-listener.ts";
+import { listenFor } from "./relay-listener.ts";
+import type { RelayBridge } from "./relay.ts";
+import { sendFrames, takeFrames, tunnelChannel } from "./relay.ts";
 
 /** How a local source reaches its database: through the bridge on the computer that serves it. */
 export interface BridgeRoute {

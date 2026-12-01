@@ -8,17 +8,16 @@
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo node_modules",
-    "test": "node --import tsx --test 'src/**/*.test.ts'",
+    "test": "node --test 'src/**/*.test.ts'",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@oxlint/plugins": "1.94.0"
+    "@oxlint/plugins": "catalog:"
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
     "@types/node": "catalog:",
-    "oxlint": "^1.94.0",
-    "tsx": "catalog:",
+    "oxlint": "catalog:",
     "typescript": "catalog:"
   }
 }

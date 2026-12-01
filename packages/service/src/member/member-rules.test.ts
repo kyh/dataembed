@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -6,15 +6,15 @@ import { describe, test } from "node:test";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 import { MEMBER_ROLES } from "@repo/contract/member/member-schema";
 
-import { hasCode } from "../testing/errors";
-import { ADMINS_ONLY } from "../workspace/procedure-access";
-import type { CredentialRefusals, Member, MemberChange, Roster } from "./member-rules";
+import { hasCode } from "../testing/errors.ts";
+import { ADMINS_ONLY } from "../workspace/procedure-access.ts";
+import type { CredentialRefusals, Member, MemberChange, Roster } from "./member-rules.ts";
 import {
   actionsOn,
   assertMemberChange,
   leavePermission,
   memberChangeRefusal,
-} from "./member-rules";
+} from "./member-rules.ts";
 
 const VIEWER = "viewer";
 

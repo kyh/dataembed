@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { themeSchema } from "./theme-schema";
-import { themeStyleOf } from "./theme-style";
+import { themeSchema } from "./theme-schema.ts";
+import { themeStyleOf } from "./theme-style.ts";
 
 describe("themeStyleOf", () => {
   test("an empty theme is the base, with no rules", () => {

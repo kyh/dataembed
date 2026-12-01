@@ -23,13 +23,13 @@ import { db } from "@repo/db/drizzle-client";
 import { approvals } from "@repo/db/drizzle-schema";
 import type { Sealed } from "@repo/db/sealed";
 
-import { allowanceFor } from "../allowance/allowances";
-import { sealSecret } from "../crypto/secret-box";
-import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
-import { isCredential } from "../orpc-context";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { AGENT_ACTOR_NAMES, credentialWorkspace } from "../workspace/workspace-context";
-import { affectedRecordsOf, outcomeOf } from "./approval-describers";
+import { allowanceFor } from "../allowance/allowances.ts";
+import { sealSecret } from "../crypto/secret-box.ts";
+import type { CredentialPrincipal, ORPCContext } from "../orpc-context.ts";
+import { isCredential } from "../orpc-context.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { AGENT_ACTOR_NAMES, credentialWorkspace } from "../workspace/workspace-context.ts";
+import { affectedRecordsOf, outcomeOf } from "./approval-describers.ts";
 
 let toolsByAccess: ReadonlyMap<Access, AgentToolInfo> | null = null;
 

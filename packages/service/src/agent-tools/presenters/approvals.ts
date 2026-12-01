@@ -7,10 +7,10 @@ import {
 } from "@repo/contract/approval/approval-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 
-import { appRouter } from "../../root-router";
-import { LIST_TEXT_LIMIT, shortenedValue } from "../compact";
-import type { Presenters } from "./presenter";
-import { presenter, toJson } from "./presenter";
+import { appRouter } from "../../root-router.ts";
+import { LIST_TEXT_LIMIT, shortenedValue } from "../compact.ts";
+import type { Presenters } from "./presenter.ts";
+import { presenter, toJson } from "./presenter.ts";
 
 const withoutDecide = (approval: Approval) => {
   if (approval.status === "pending") {

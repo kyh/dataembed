@@ -1,7 +1,7 @@
-import type { LayerSource } from "../layer/layer-schema";
-import type { LayoutDiagnostic, ResolvedTemplate, ResolvedTheme } from "../layout/layout-schema";
-import type { ResolveLayoutInput } from "../layout/resolve-layout";
-import { layersThrough } from "../layout/resolve-template";
+import type { LayerSource } from "../layer/layer-schema.ts";
+import type { LayoutDiagnostic, ResolvedTemplate, ResolvedTheme } from "../layout/layout-schema.ts";
+import type { ResolveLayoutInput } from "../layout/resolve-layout.ts";
+import { layersThrough } from "../layout/resolve-template.ts";
 
 /** The theme a workspace wears when neither a layer nor its template picks one that is there. */
 export const DEFAULT_THEME_ID = "ws-query/theme";

@@ -11,15 +11,15 @@ import { activity, agentSessions } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 import type { AgentApi, JobRequest } from "@repo/plugin-sdk/server";
 
-import { jobBudgetCents } from "../agent/budgets";
-import { launchSession } from "../agent/launch";
-import type { AgentRuntime, AgentSessionRow } from "../agent/runtime";
-import { requireRuntime } from "../agent/runtime";
-import { isAtWork, phaseOf, requestCancel } from "../agent/session-state";
-import { forbidden, notFound } from "../errors";
-import { requireObjectRow } from "../object/metadata";
-import { accessRefusal, adminRefusal, procedureAccess } from "../workspace/procedure-access";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import { jobBudgetCents } from "../agent/budgets.ts";
+import { launchSession } from "../agent/launch.ts";
+import type { AgentRuntime, AgentSessionRow } from "../agent/runtime.ts";
+import { requireRuntime } from "../agent/runtime.ts";
+import { isAtWork, phaseOf, requestCancel } from "../agent/session-state.ts";
+import { forbidden, notFound } from "../errors.ts";
+import { requireObjectRow } from "../object/metadata.ts";
+import { accessRefusal, adminRefusal, procedureAccess } from "../workspace/procedure-access.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 const PROGRESS_KINDS: ActivityKind[] = ["record_created", "record_updated"];
 

@@ -1,14 +1,14 @@
 import { z } from "zod";
 
-import { pluginActionSummarySchema } from "../action/action-schema";
-import { iconNameSchema } from "../icon";
-import { jsonObjectSchema } from "../value/value-schema";
-import { placeIdSchema } from "./places";
-import { pluginIdSchema, pluginTierSchema, workspacePluginIdSchema } from "./type-id";
+import { pluginActionSummarySchema } from "../action/action-schema.ts";
+import { iconNameSchema } from "../icon.ts";
+import { jsonObjectSchema } from "../value/value-schema.ts";
+import { placeIdSchema } from "./places.ts";
+import { pluginIdSchema, pluginTierSchema, workspacePluginIdSchema } from "./type-id.ts";
 import {
   workspacePluginDetailSchema,
   workspacePluginSummarySchema,
-} from "./workspace-plugin-schema";
+} from "./workspace-plugin-schema.ts";
 
 const bundledPluginId = pluginIdSchema.describe(
   "A bundled plugin's id, as plugins_list gives it, e.g. ai-enrich",

@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -12,25 +12,25 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity, dataSources, fields, objects } from "@repo/db/drizzle-schema";
 
-import { createSecretBox } from "../crypto/secret-box";
+import { createSecretBox } from "../crypto/secret-box.ts";
 import {
   getDataSource,
   syncDataSourceRef,
   testDataSource,
   updateConnection,
-} from "../data-source/data-sources";
-import { dataSourceSecretAad } from "../data-source/secrets";
-import { getObject, updateObject } from "../object/objects";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode, tableChanged } from "../testing/errors";
-import { fieldOf } from "../testing/records";
-import { jsonRows, sourceEndpoint } from "../testing/source-database";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { createView } from "../view/views";
-import { aggregateRecords } from "./record-aggregate";
-import { listRecords, relatedRecords, searchRecords, updateRecords } from "./records";
+} from "../data-source/data-sources.ts";
+import { dataSourceSecretAad } from "../data-source/secrets.ts";
+import { getObject, updateObject } from "../object/objects.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode, tableChanged } from "../testing/errors.ts";
+import { fieldOf } from "../testing/records.ts";
+import { jsonRows, sourceEndpoint } from "../testing/source-database.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { createView } from "../view/views.ts";
+import { aggregateRecords } from "./record-aggregate.ts";
+import { listRecords, relatedRecords, searchRecords, updateRecords } from "./records.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.accounts (

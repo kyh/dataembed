@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { fieldTypeSchema } from "../field/field-schema";
-import { slugSchema } from "../object/object-schema";
+import { fieldTypeSchema } from "../field/field-schema.ts";
+import { slugSchema } from "../object/object-schema.ts";
 
 /** UI availability only: authorization stays in access meta and PluginContext. */
 export interface ContributionWhen {

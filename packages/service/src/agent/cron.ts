@@ -2,15 +2,15 @@ import { and, asc, eq, inArray, isNotNull, isNull, lt, ne } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
 
-import { pruneApprovals } from "../approval/approval-state";
-import { releaseClaims, sweepAutomations } from "../automation/automation-runs";
-import { serveCron } from "../cron";
-import { env } from "../env";
-import { pruneThreadEvents } from "../thread/thread-archive";
-import { purgeAgentSession, retiredColumns } from "./retire";
-import type { AgentRuntime } from "./runtime";
-import { deploymentAgentRuntime } from "./runtime";
-import { reconcileJob, releaseJobSession } from "./session-state";
+import { pruneApprovals } from "../approval/approval-state.ts";
+import { releaseClaims, sweepAutomations } from "../automation/automation-runs.ts";
+import { serveCron } from "../cron.ts";
+import { env } from "../env.ts";
+import { pruneThreadEvents } from "../thread/thread-archive.ts";
+import { purgeAgentSession, retiredColumns } from "./retire.ts";
+import type { AgentRuntime } from "./runtime.ts";
+import { deploymentAgentRuntime } from "./runtime.ts";
+import { reconcileJob, releaseJobSession } from "./session-state.ts";
 
 const PURGE_BATCH = 10;
 const RELEASE_BATCH = 25;

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { KeyRow } from "./key-state";
-import { keyStateOf } from "./key-state";
+import type { KeyRow } from "./key-state.ts";
+import { keyStateOf } from "./key-state.ts";
 
 const NOW = new Date("2026-06-01T12:00:00Z");
 const DAY_MS = 86_400_000;

@@ -6,12 +6,12 @@ import {
 } from "@repo/contract/workspace/workspace-paths";
 import { definePluginApp } from "@repo/plugin-sdk/app";
 
-import { HomeLink } from "./home-link";
-import { manifest } from "./manifest";
-import { ObjectsOptionsForm } from "./objects-options-form";
-import { ObjectsSection } from "./objects-section";
-import { QueryLink } from "./query-link";
-import { SettingsLink } from "./settings-link";
+import { HomeLink } from "./home-link.tsx";
+import { manifest } from "./manifest.ts";
+import { ObjectsOptionsForm } from "./objects-options-form.tsx";
+import { ObjectsSection } from "./objects-section.tsx";
+import { QueryLink } from "./query-link.tsx";
+import { SettingsLink } from "./settings-link.tsx";
 
 const isAtOrBelow = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);

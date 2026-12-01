@@ -2,10 +2,10 @@ import type { CallToolResult, Server } from "@modelcontextprotocol/server";
 import { ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import type { AgentToolInput } from "../agent-tools/registry";
-import { skillEntryOf, skillUriOf } from "../skill/skill-catalog";
-import type { Skill } from "../skill/skills";
-import { skillMarkdownOf } from "../skill/skills";
+import type { AgentToolInput } from "../agent-tools/registry.ts";
+import { skillEntryOf, skillUriOf } from "../skill/skill-catalog.ts";
+import type { Skill } from "../skill/skills.ts";
+import { skillMarkdownOf } from "../skill/skills.ts";
 
 const SKILLS_EXTENSION = "io.modelcontextprotocol/skills";
 

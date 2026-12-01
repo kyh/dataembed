@@ -15,27 +15,27 @@ import { db } from "@repo/db/drizzle-client";
 import type { DbExecutor, DbTransaction } from "@repo/db/drizzle-client";
 import { dataSources, fields as fieldTable, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
 
-import { insertActivity } from "../activity/activity-log";
-import { sourceBridgesOf } from "../bridge/bridges";
-import type { DataSourceRow } from "../data-source/data-source-dto";
-import { openSource } from "../data-source/source-handle";
-import { syncSoon } from "../data-source/table-sync";
-import { badRequest, conflict, notFound } from "../errors";
-import type { FieldRow } from "../field/field-dto";
-import type { ConfigChanges } from "../layer/config-changes";
-import { changedKeys, undoneKeys } from "../layer/config-changes";
-import { objectNameTaken, storableLabel, withNameIndex } from "../names";
-import { DataSourceError } from "../postgres/errors";
-import type { ObjectBinding } from "../postgres/source";
-import { planReorder, positionCase } from "../reorder";
-import { listViewsByObject } from "../view/views";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { forCaller } from "./capabilities";
-import { bindingOf, loadObjectSchema, noObjectNamed, resolveField } from "./metadata";
-import { objectNameColumns } from "./metadata-store";
-import type { ObjectRow } from "./object-dto";
-import { toCallerObjectSchema, toCrmObject } from "./object-dto";
-import { designateKey, keyText } from "./object-key";
+import { insertActivity } from "../activity/activity-log.ts";
+import { sourceBridgesOf } from "../bridge/bridges.ts";
+import type { DataSourceRow } from "../data-source/data-source-dto.ts";
+import { openSource } from "../data-source/source-handle.ts";
+import { syncSoon } from "../data-source/table-sync.ts";
+import { badRequest, conflict, notFound } from "../errors.ts";
+import type { FieldRow } from "../field/field-dto.ts";
+import type { ConfigChanges } from "../layer/config-changes.ts";
+import { changedKeys, undoneKeys } from "../layer/config-changes.ts";
+import { objectNameTaken, storableLabel, withNameIndex } from "../names.ts";
+import { DataSourceError } from "../postgres/errors.ts";
+import type { ObjectBinding } from "../postgres/source.ts";
+import { planReorder, positionCase } from "../reorder.ts";
+import { listViewsByObject } from "../view/views.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { forCaller } from "./capabilities.ts";
+import { objectNameColumns } from "./metadata-store.ts";
+import { bindingOf, loadObjectSchema, noObjectNamed, resolveField } from "./metadata.ts";
+import type { ObjectRow } from "./object-dto.ts";
+import { toCallerObjectSchema, toCrmObject } from "./object-dto.ts";
+import { designateKey, keyText } from "./object-key.ts";
 
 const reachableNow = async <T extends { bridgeId: string | null }>(
   workspaceId: string,

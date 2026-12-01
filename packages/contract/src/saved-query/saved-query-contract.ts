@@ -1,17 +1,17 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access, AGENT_READ } from "../access";
-import { activityIdsSchema } from "../activity/activity-schema";
-import { workspaceBase } from "../base";
-import { sqlErrorData, sqlResultSchema } from "../sql/sql-schema";
+import { access, AGENT_READ } from "../access.ts";
+import { activityIdsSchema } from "../activity/activity-schema.ts";
+import { workspaceBase } from "../base.ts";
+import { sqlErrorData, sqlResultSchema } from "../sql/sql-schema.ts";
 import {
   runSavedQueryInput,
   savedQueryRefInput,
   savedQuerySchema,
   savedQueryWrittenSchema,
   saveQueryInput,
-} from "./saved-query-schema";
+} from "./saved-query-schema.ts";
 
 const SAVED_QUERY_READS = ["savedQueries", "activity"] as const;
 

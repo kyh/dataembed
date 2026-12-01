@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { commandClass, statementKind, widestClass } from "./statement-kind";
+import { commandClass, statementKind, widestClass } from "./statement-kind.ts";
 
 const kind = (sql: string) => {
   const { class: reach, confirm, verb } = statementKind(sql);

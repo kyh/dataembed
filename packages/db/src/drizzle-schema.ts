@@ -51,10 +51,10 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { baseColumns } from "./base-columns";
-import { apiKeys, connectedApps, members, users, workspaces } from "./drizzle-schema-auth";
-import { oneOf } from "./one-of";
-import type { Sealed } from "./sealed";
+import { baseColumns } from "./base-columns.ts";
+import { apiKeys, connectedApps, members, users, workspaces } from "./drizzle-schema-auth.ts";
+import { oneOf } from "./one-of.ts";
+import type { Sealed } from "./sealed.ts";
 
 /** The unique indexes on a name: a write that breaks one is answered as the name being taken. */
 export const NAME_INDEXES = {

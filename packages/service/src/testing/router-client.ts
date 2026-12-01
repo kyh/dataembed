@@ -1,8 +1,8 @@
 import { createRouterClient } from "@orpc/server";
 
-import type { RequestPrincipal } from "../orpc-context";
-import { appRouter } from "../root-router";
-import { fakeSession } from "./session";
+import type { RequestPrincipal } from "../orpc-context.ts";
+import { appRouter } from "../root-router.ts";
+import { fakeSession } from "./session.ts";
 
 export const routerClientFor = (principal: RequestPrincipal, headers = new Headers()) =>
   createRouterClient(appRouter, { context: { headers, principal } });

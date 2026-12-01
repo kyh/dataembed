@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { makeField, makeObject } from "@repo/plugin-sdk/testing";
 
-import { fillMessage, fillTotal } from "./message";
+import { fillMessage, fillTotal } from "./message.ts";
 
 const field = makeField({ label: "Industry", slug: "industry" });
 const object = makeObject();

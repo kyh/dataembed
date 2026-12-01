@@ -3,8 +3,8 @@ import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
-import { badRequest, warnUnreadableOnce } from "../errors";
-import { inputJsonSchema } from "./json-schema";
+import { badRequest, warnUnreadableOnce } from "../errors.ts";
+import { inputJsonSchema } from "./json-schema.ts";
 
 const titledSchema = z.object({
   properties: z.record(z.string(), z.object({ title: z.string().optional() }).loose()),

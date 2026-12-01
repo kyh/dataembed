@@ -9,14 +9,14 @@ import { toolNameOf } from "@repo/contract/agent-catalog";
 import { approvalsHref } from "@repo/contract/workspace/workspace-paths";
 import { z } from "zod";
 
-import { callAgentTool } from "../agent-tools/call";
-import type { AgentCallOutcome } from "../agent-tools/call-outcome";
-import { heldOutcome } from "../agent-tools/call-outcome";
-import { findAgentTool } from "../agent-tools/registry";
-import { deriveSecret } from "../crypto/derive-secret";
-import type { CredentialPrincipal } from "../orpc-context";
-import { ownSlugOf } from "../workspace/resolve-workspace";
-import { credentialWorkspace } from "../workspace/workspace-context";
+import { callAgentTool } from "../agent-tools/call.ts";
+import type { AgentCallOutcome } from "../agent-tools/call-outcome.ts";
+import { heldOutcome } from "../agent-tools/call-outcome.ts";
+import { findAgentTool } from "../agent-tools/registry.ts";
+import { deriveSecret } from "../crypto/derive-secret.ts";
+import type { CredentialPrincipal } from "../orpc-context.ts";
+import { ownSlugOf } from "../workspace/resolve-workspace.ts";
+import { credentialWorkspace } from "../workspace/workspace-context.ts";
 
 const APPROVAL_INPUT = "approval";
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { isCalendarDate, isJsonObject, isText } from "./value-schema";
+import { isCalendarDate, isJsonObject, isText } from "./value-schema.ts";
 
 describe("isCalendarDate", () => {
   test("takes a YYYY-MM-DD day that exists", () => {

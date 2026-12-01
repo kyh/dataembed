@@ -4,11 +4,11 @@ import { isKnownTimeZone } from "@repo/contract/record/record-schema";
 import { isCalendarDate } from "@repo/contract/value/value-schema";
 import { isIsoTimestamp, isNumericText } from "@repo/contract/value/value-text";
 
-import type { PgColumn } from "./binding";
-import { columnOf, keyColumnsOf, keyComparableOf, tableOf } from "./binding";
-import { validationError } from "./errors";
-import { isUuidText, KIND_TEXT } from "./normalize";
-import { decodeRecordId } from "./record-id";
+import type { PgColumn } from "./binding.ts";
+import { columnOf, keyColumnsOf, keyComparableOf, tableOf } from "./binding.ts";
+import { validationError } from "./errors.ts";
+import { isUuidText, KIND_TEXT } from "./normalize.ts";
+import { decodeRecordId } from "./record-id.ts";
 import type {
   ListQuery,
   ObjectBinding,
@@ -16,9 +16,9 @@ import type {
   SourceCondition,
   SourceFilter,
   SqlCondition,
-} from "./source";
-import type { ParamList } from "./sql";
-import { escapeLike, LIKE_ESCAPE, quoteIdent } from "./sql";
+} from "./source.ts";
+import type { ParamList } from "./sql.ts";
+import { escapeLike, LIKE_ESCAPE, quoteIdent } from "./sql.ts";
 
 export const MAX_RECORD_IDS = 5000;
 const MAX_LIST_VALUES = 1000;

@@ -1,7 +1,7 @@
 import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source-schema";
 import postgres from "postgres";
 
-import { connectionFailureOf, hasErrorCode } from "./connect";
+import { connectionFailureOf, hasErrorCode } from "./connect.ts";
 import {
   CONNECTION_ERROR_MESSAGES,
   connectionError,
@@ -12,7 +12,7 @@ import {
   schemaMismatchError,
   timeoutError,
   validationError,
-} from "./errors";
+} from "./errors.ts";
 
 type ServerErrorRule = (error: postgres.PostgresError) => DataSourceError;
 

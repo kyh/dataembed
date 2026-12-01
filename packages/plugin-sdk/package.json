@@ -14,7 +14,7 @@
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo node_modules",
-    "test": "node --import tsx --test 'src/**/*.test.ts'",
+    "test": "node --test 'src/**/*.test.ts'",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -29,7 +29,6 @@
     "@tanstack/query-core": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
-    "tsx": "catalog:",
     "typescript": "catalog:"
   },
   "peerDependencies": {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { parseCheckInValues } from "./introspect";
+import { parseCheckInValues } from "./introspect.ts";
 
 describe("parseCheckInValues", () => {
   test("reads text and varchar IN lists, unescaping quotes", () => {

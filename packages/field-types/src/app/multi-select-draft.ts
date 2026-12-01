@@ -1,6 +1,6 @@
 import type { FieldConfig } from "@repo/contract/field/field-schema";
 
-import { allowedOptions } from "../values";
+import { allowedOptions } from "../values.ts";
 
 const sameItems = (left: readonly string[], right: readonly string[]) =>
   left.length === right.length && left.every((item, index) => item === right[index]);

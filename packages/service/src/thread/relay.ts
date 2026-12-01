@@ -5,21 +5,21 @@ import { pollWhile } from "@repo/contract/poll-while";
 import type { ThreadEvent, ThreadStreamEvent } from "@repo/contract/thread/thread-event-schema";
 import { db } from "@repo/db/drizzle-client";
 
-import type { AgentPlatform } from "../agent/platform";
-import { isEveSessionEnded } from "../agent/platform";
-import type { AgentRuntime, AgentSessionRow } from "../agent/runtime";
-import { callerOf, requireRuntime } from "../agent/runtime";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { threadHistory } from "./thread-archive";
-import type { ThreadPosition } from "./thread-events";
+import type { AgentPlatform } from "../agent/platform.ts";
+import { isEveSessionEnded } from "../agent/platform.ts";
+import type { AgentRuntime, AgentSessionRow } from "../agent/runtime.ts";
+import { callerOf, requireRuntime } from "../agent/runtime.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { threadHistory } from "./thread-archive.ts";
+import type { ThreadPosition } from "./thread-events.ts";
 import {
   comparePositions,
   cursorOf,
   parseCursor,
   recordedThreadEvent,
   textStreamer,
-} from "./thread-events";
-import { ownThread } from "./threads";
+} from "./thread-events.ts";
+import { ownThread } from "./threads.ts";
 
 const NEXT_SESSION_POLL_MS = 2000;
 

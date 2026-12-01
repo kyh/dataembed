@@ -1,4 +1,4 @@
-import "./test-env";
+import "./test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, describe, test } from "node:test";
@@ -6,10 +6,10 @@ import { after, describe, test } from "node:test";
 import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
-import { createConnectedFixture } from "./connected-source";
-import { dbSuiteSkip } from "./db-suite";
-import { sourceDatabaseUrl } from "./source-database";
-import { closeTestPools } from "./workspace.fixture";
+import { createConnectedFixture } from "./connected-source.ts";
+import { dbSuiteSkip } from "./db-suite.ts";
+import { sourceDatabaseUrl } from "./source-database.ts";
+import { closeTestPools } from "./workspace.fixture.ts";
 
 describe("the connected-source fixture", { skip: dbSuiteSkip }, () => {
   const customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => {} });

@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
@@ -8,31 +8,31 @@ import { db } from "@repo/db/drizzle-client";
 import { agentSessions, automations } from "@repo/db/drizzle-schema";
 import { members, users } from "@repo/db/drizzle-schema-auth";
 
-import { runAgentCron } from "../agent/cron";
-import type { AgentRuntime } from "../agent/runtime";
-import { applyEveTransition } from "../agent/session-state";
-import { getObject } from "../object/objects";
-import { fakeEveRuntime } from "../testing/agent-sessions";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
-import { routerClientFor } from "../testing/router-client";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { runAgentCron } from "../agent/cron.ts";
+import type { AgentRuntime } from "../agent/runtime.ts";
+import { applyEveTransition } from "../agent/session-state.ts";
+import { getObject } from "../object/objects.ts";
+import { fakeEveRuntime } from "../testing/agent-sessions.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import type { FakeAgentPlatform } from "../testing/fake-agent-platform.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
-} from "../testing/workspace.fixture";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { sessionWorkspace } from "../workspace/workspace-context";
-import { serveAutomationHook } from "./automation-hook";
+} from "../testing/workspace.fixture.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { sessionWorkspace } from "../workspace/workspace-context.ts";
+import { serveAutomationHook } from "./automation-hook.ts";
 import {
   automateAfterWrite,
   queueRecordChanges,
   receiveHook,
   sweepAutomations,
-} from "./automation-runs";
+} from "./automation-runs.ts";
 import {
   createAutomation,
   deleteAutomation,
@@ -40,7 +40,7 @@ import {
   pauseAutomation,
   resumeAutomation,
   updateAutomation,
-} from "./automations";
+} from "./automations.ts";
 
 const updated = (fieldId: string, recordId: string) => ({
   body: {

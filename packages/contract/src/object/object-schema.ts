@@ -1,11 +1,11 @@
 import { z } from "zod";
 
-import { fieldRefSchema } from "../field/field-ref";
-import { fieldConfigPatchSchema, fieldSchema } from "../field/field-schema";
-import { objectIconSchema } from "../icon";
-import { formatCount } from "../text";
-import { viewSchema } from "../view/view-schema";
-import { objectRefSchema } from "./object-ref";
+import { fieldRefSchema } from "../field/field-ref.ts";
+import { fieldConfigPatchSchema, fieldSchema } from "../field/field-schema.ts";
+import { objectIconSchema } from "../icon.ts";
+import { formatCount } from "../text.ts";
+import { viewSchema } from "../view/view-schema.ts";
+import { objectRefSchema } from "./object-ref.ts";
 
 export const recordWriteSchema = z.enum(["create", "update", "delete"]);
 

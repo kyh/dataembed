@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { emailSchema } from "../email";
-import { emailDeliverySchema } from "../email-delivery";
-import { memberRoleSchema } from "../member/member-schema";
+import { emailDeliverySchema } from "../email-delivery.ts";
+import { emailSchema } from "../email.ts";
+import { memberRoleSchema } from "../member/member-schema.ts";
 
 export const invitedRoleSchema = memberRoleSchema.exclude(["owner"]);
 

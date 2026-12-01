@@ -1,6 +1,6 @@
-import type { CrmObject, RecordWrite } from "../object/object-schema";
-import { refusedWriteMessage } from "../object/object-schema";
-import type { ActionTargetKind } from "./action-schema";
+import type { CrmObject, RecordWrite } from "../object/object-schema.ts";
+import { refusedWriteMessage } from "../object/object-schema.ts";
+import type { ActionTargetKind } from "./action-schema.ts";
 
 export interface OfferedAction {
   requires: readonly RecordWrite[];

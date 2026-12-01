@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -18,18 +18,18 @@ import {
   syncDataSourceRef,
   updateConnection,
   updateDataSource,
-} from "../data-source/data-sources";
-import { env } from "../env";
-import { deleteWorkspace } from "../member/members";
-import { getObject, listObjects } from "../object/objects";
-import { listRecords } from "../record/records";
-import { sampleSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { until } from "../testing/timing";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { buildSample, dropSample, sampleName, sampleServerOf } from "./sample-database";
-import { buildSampleStatements, dropSampleStatements } from "./sample-sql";
+} from "../data-source/data-sources.ts";
+import { env } from "../env.ts";
+import { deleteWorkspace } from "../member/members.ts";
+import { getObject, listObjects } from "../object/objects.ts";
+import { listRecords } from "../record/records.ts";
+import { sampleSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { until } from "../testing/timing.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import { buildSample, dropSample, sampleName, sampleServerOf } from "./sample-database.ts";
+import { buildSampleStatements, dropSampleStatements } from "./sample-sql.ts";
 
 describe("the sample server's URL", () => {
   const url = "postgresql://postgres.abc:pw@db.example.com:6543/postgres";

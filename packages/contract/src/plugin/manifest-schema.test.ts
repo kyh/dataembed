@@ -3,9 +3,9 @@ import { describe, test } from "node:test";
 
 import { z } from "zod";
 
-import type { JsonObject } from "../value/value-schema";
-import { pluginIdentitySchema, recordPanelDeclarationSchema } from "./manifest-schema";
-import { placesOf, recordPlaceIdSchema } from "./places";
+import type { JsonObject } from "../value/value-schema.ts";
+import { pluginIdentitySchema, recordPanelDeclarationSchema } from "./manifest-schema.ts";
+import { placesOf, recordPlaceIdSchema } from "./places.ts";
 
 const identity = {
   description: "The open deals by stage.",

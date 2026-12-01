@@ -1,7 +1,7 @@
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { ComponentType } from "react";
 
-import type { ContributionBase } from "./base";
+import type { ContributionBase } from "./base.ts";
 
 export type DataSourceTypeContribution = ContributionBase;
 

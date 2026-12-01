@@ -15,10 +15,10 @@ import {
 import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";
 import type { z } from "zod";
 
-import { SERVER_BINDINGS } from "../values";
-import type { FormatValue } from "./format";
-import { formatCurrency, formatNumber } from "./format";
-import { jsonCodec } from "./grid";
+import { SERVER_BINDINGS } from "../values.ts";
+import type { FormatValue } from "./format.ts";
+import { formatCurrency, formatNumber } from "./format.ts";
+import { jsonCodec } from "./grid.ts";
 
 /** The field types edited as text in a record's fields. */
 export type InputKind = Extract<

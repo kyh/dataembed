@@ -1,5 +1,5 @@
 /* oxlint-disable landmines-structure/colocated-tests -- a router test: it reaches the router through testing/router-client, which this rule takes for its subject */
-import "./testing/test-env";
+import "./testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -8,16 +8,16 @@ import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
 import { valueText } from "@repo/contract/value/value-text";
 
-import { dbSuiteSkip } from "./testing/db-suite";
-import { routerClientFor } from "./testing/router-client";
-import type { TestWorkspace } from "./testing/workspace.fixture";
+import { dbSuiteSkip } from "./testing/db-suite.ts";
+import { routerClientFor } from "./testing/router-client.ts";
+import type { TestWorkspace } from "./testing/workspace.fixture.ts";
 import {
   addSalesColumn,
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
   testKeyPrincipal,
-} from "./testing/workspace.fixture";
+} from "./testing/workspace.fixture.ts";
 
 const idOf = (ids: Map<string, string>, slug: string) => {
   const id = ids.get(slug);

@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { PostgresConnection } from "@repo/contract/data-source/postgres-connection";
 
-import type { ConnectionDraft } from "./connection-draft";
+import type { ConnectionDraft } from "./connection-draft.ts";
 import {
   draftOfPasted,
   draftOfSource,
@@ -12,10 +12,10 @@ import {
   routeOfHost,
   savePlan,
   testPlan,
-} from "./connection-draft";
-import { parseConnectionString } from "./connection-string";
-import { failureQuestion } from "./failure-question";
-import { summarize } from "./summarize";
+} from "./connection-draft.ts";
+import { parseConnectionString } from "./connection-string.ts";
+import { failureQuestion } from "./failure-question.ts";
+import { summarize } from "./summarize.ts";
 
 const draft = (patch: Partial<ConnectionDraft>) =>
   ({

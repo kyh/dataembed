@@ -1,24 +1,24 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
-} from "../testing/workspace.fixture";
+} from "../testing/workspace.fixture.ts";
 import {
   collectPluginInstructions,
   listPluginActions,
   listPlugins,
   runPluginAction,
   updatePluginSettings,
-} from "./plugins";
+} from "./plugins.ts";
 
 describe("first-party plugins without the deployment's agent", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;

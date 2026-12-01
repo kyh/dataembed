@@ -34,20 +34,20 @@ import type { ThemeSummary } from "@repo/contract/theme/theme-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { db } from "@repo/db/drizzle-client";
 
-import { badRequest, firstIssueText } from "../errors";
-import type { FieldRow } from "../field/field-dto";
-import { fieldRefRefusal } from "../field/field-refs";
-import { readLayers, writeLayers } from "../layer/layers";
-import { loadFieldRows, requireObjectRow } from "../object/metadata";
-import type { ObjectRow } from "../object/object-dto";
-import { requireKey } from "../object/object-key";
-import type { PluginAvailability } from "../plugin/availability";
-import { loadPluginAvailability } from "../plugin/availability";
-import type { PluginRegistry, RegisteredPanel } from "../plugin/registry";
-import { registryOf } from "../plugin/registry";
-import type { ResolvedWorkspacePlugin } from "../plugin/workspace-plugins";
-import { resolveWorkspacePlugins } from "../plugin/workspace-plugins";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import { badRequest, firstIssueText } from "../errors.ts";
+import type { FieldRow } from "../field/field-dto.ts";
+import { fieldRefRefusal } from "../field/field-refs.ts";
+import { readLayers, writeLayers } from "../layer/layers.ts";
+import { loadFieldRows, requireObjectRow } from "../object/metadata.ts";
+import type { ObjectRow } from "../object/object-dto.ts";
+import { requireKey } from "../object/object-key.ts";
+import type { PluginAvailability } from "../plugin/availability.ts";
+import { loadPluginAvailability } from "../plugin/availability.ts";
+import type { PluginRegistry, RegisteredPanel } from "../plugin/registry.ts";
+import { registryOf } from "../plugin/registry.ts";
+import type { ResolvedWorkspacePlugin } from "../plugin/workspace-plugins.ts";
+import { resolveWorkspacePlugins } from "../plugin/workspace-plugins.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 interface LayoutOptions {
   registry?: PluginRegistry;

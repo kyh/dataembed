@@ -4,18 +4,22 @@ import { and, desc, eq, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
 
-import { THREAD_BUDGET_CENTS } from "../agent/budgets";
-import { launchSession } from "../agent/launch";
-import type { AgentMessage } from "../agent/platform";
-import { agentPlatformClientError, AgentPlatformError, isEveSessionEnded } from "../agent/platform";
-import { retireAgentSessions } from "../agent/retire";
-import type { AgentRuntime, AgentSessionRow } from "../agent/runtime";
-import { callerOf, requireRuntime } from "../agent/runtime";
-import { sessionPluginOff } from "../agent/session-principal";
-import { endUnrecorded, markRotated } from "../agent/session-state";
-import { conflict, notFound, preconditionFailed } from "../errors";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { threadEntityId } from "./thread-events";
+import { THREAD_BUDGET_CENTS } from "../agent/budgets.ts";
+import { launchSession } from "../agent/launch.ts";
+import type { AgentMessage } from "../agent/platform.ts";
+import {
+  agentPlatformClientError,
+  AgentPlatformError,
+  isEveSessionEnded,
+} from "../agent/platform.ts";
+import { retireAgentSessions } from "../agent/retire.ts";
+import type { AgentRuntime, AgentSessionRow } from "../agent/runtime.ts";
+import { callerOf, requireRuntime } from "../agent/runtime.ts";
+import { sessionPluginOff } from "../agent/session-principal.ts";
+import { endUnrecorded, markRotated } from "../agent/session-state.ts";
+import { conflict, notFound, preconditionFailed } from "../errors.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { threadEntityId } from "./thread-events.ts";
 
 const MAX_TITLE_CHARS = 80;
 const MAX_THREADS_LISTED = 100;

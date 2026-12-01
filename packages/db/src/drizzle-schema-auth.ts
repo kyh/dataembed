@@ -19,8 +19,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { baseColumns } from "./base-columns";
-import { oneOf } from "./one-of";
+import { baseColumns } from "./base-columns.ts";
+import { oneOf } from "./one-of.ts";
 
 export const users = snakeCase.table.withRLS("users", {
   ...baseColumns,

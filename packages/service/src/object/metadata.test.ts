@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { NamedField } from "./metadata";
-import { resolveField, resolveFields, resolveKeyedFields } from "./metadata";
+import type { NamedField } from "./metadata.ts";
+import { resolveField, resolveFields, resolveKeyedFields } from "./metadata.ts";
 
 const field = (id: string, slug: string, label: string, hidden = false) =>
   ({

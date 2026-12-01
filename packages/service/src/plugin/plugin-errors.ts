@@ -4,8 +4,8 @@ import { ActionRefusalError } from "@repo/plugin-sdk/server";
 import { TimeoutError } from "p-timeout";
 import { z } from "zod";
 
-import { toClientError } from "../errors";
-import { causesOf } from "../postgres/driver-error";
+import { toClientError } from "../errors.ts";
+import { causesOf } from "../postgres/driver-error.ts";
 
 const MAX_MESSAGE_CHARS = 500;
 

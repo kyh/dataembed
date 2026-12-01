@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -13,19 +13,19 @@ import type { DbExecutor } from "@repo/db/drizzle-client";
 import { layers, objects, views as viewTable } from "@repo/db/drizzle-schema";
 import { workspaces } from "@repo/db/drizzle-schema-auth";
 
-import { listActivity, undoActivity } from "../activity/activity";
-import { deleteField } from "../field/fields";
-import { insertEveryoneLayer } from "../layer/layers";
-import { deleteWorkspace } from "../member/members";
-import { getObject } from "../object/objects";
-import { setPluginEnabled } from "../plugin/plugins";
-import { listRecords } from "../record/records";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode, listChanged } from "../testing/errors";
-import { fieldId } from "../testing/records";
-import { backendOf, holdObject, noWaiterOn, waiterOn } from "../testing/row-locks";
-import { timed } from "../testing/timing";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { listActivity, undoActivity } from "../activity/activity.ts";
+import { deleteField } from "../field/fields.ts";
+import { insertEveryoneLayer } from "../layer/layers.ts";
+import { deleteWorkspace } from "../member/members.ts";
+import { getObject } from "../object/objects.ts";
+import { setPluginEnabled } from "../plugin/plugins.ts";
+import { listRecords } from "../record/records.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode, listChanged } from "../testing/errors.ts";
+import { fieldId } from "../testing/records.ts";
+import { backendOf, holdObject, noWaiterOn, waiterOn } from "../testing/row-locks.ts";
+import { timed } from "../testing/timing.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   addSalesColumn,
@@ -33,10 +33,10 @@ import {
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
-} from "../testing/workspace.fixture";
-import { describeWorkspace } from "../workspace/describe";
-import { sessionWorkspace } from "../workspace/workspace-context";
-import { createView, deleteView, reorderViews, saveViewForEveryone, updateView } from "./views";
+} from "../testing/workspace.fixture.ts";
+import { describeWorkspace } from "../workspace/describe.ts";
+import { sessionWorkspace } from "../workspace/workspace-context.ts";
+import { createView, deleteView, reorderViews, saveViewForEveryone, updateView } from "./views.ts";
 
 const byTextOf = (left: string | null, right: string | null) =>
   String(left).localeCompare(String(right));

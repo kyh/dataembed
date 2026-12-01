@@ -8,11 +8,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { KeyboardEvent } from "react";
 
-import type { BoardColumn } from "./columns";
-import type { ColumnPages } from "./move";
-import { withCard } from "./move";
-import type { BoardWriteTargets } from "./use-move-card";
-import { columnWith } from "./use-move-card";
+import type { BoardColumn } from "./columns.ts";
+import type { ColumnPages } from "./move.ts";
+import { withCard } from "./move.ts";
+import type { BoardWriteTargets } from "./use-move-card.ts";
+import { columnWith } from "./use-move-card.ts";
 
 /** The fields a new record can't be added without, beyond the two a card gives: its group and title. */
 export const fieldsCardCantGive = (
