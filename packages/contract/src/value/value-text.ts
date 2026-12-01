@@ -1,7 +1,7 @@
 import { Big } from "big.js";
 
-import type { JsonValue } from "./value-schema";
-import { isCalendarDate, isJsonObject, jsonValueSchema } from "./value-schema";
+import type { JsonValue } from "./value-schema.ts";
+import { isCalendarDate, isJsonObject, jsonValueSchema } from "./value-schema.ts";
 
 const DECIMAL_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u;
 

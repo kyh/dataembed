@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -9,28 +9,28 @@ import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 
-import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability";
-import { THREAD_BUDGET_CENTS } from "../agent/budgets";
-import { sessionContext } from "../agent/eve-agent";
-import type { AgentRuntime } from "../agent/runtime";
-import { authenticateApiKey } from "../api-key/api-key-auth";
-import { setPluginEnabled } from "../plugin/plugins";
-import { agentSessionRow, fakeEveRuntime } from "../testing/agent-sessions";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { checkNameOf, hasCode, violatesCheck } from "../testing/errors";
-import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
-import { eveAuthOf, replyLines } from "../testing/fake-agent-platform";
-import { routerClientFor } from "../testing/router-client";
-import { fakeSession } from "../testing/session";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability.ts";
+import { THREAD_BUDGET_CENTS } from "../agent/budgets.ts";
+import { sessionContext } from "../agent/eve-agent.ts";
+import type { AgentRuntime } from "../agent/runtime.ts";
+import { authenticateApiKey } from "../api-key/api-key-auth.ts";
+import { setPluginEnabled } from "../plugin/plugins.ts";
+import { agentSessionRow, fakeEveRuntime } from "../testing/agent-sessions.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { checkNameOf, hasCode, violatesCheck } from "../testing/errors.ts";
+import type { FakeAgentPlatform } from "../testing/fake-agent-platform.ts";
+import { eveAuthOf, replyLines } from "../testing/fake-agent-platform.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import { fakeSession } from "../testing/session.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   closeTestPools,
   createTestWorkspace,
   insertTestKey,
-} from "../testing/workspace.fixture";
-import { sessionWorkspace } from "../workspace/workspace-context";
-import { threadHistory } from "./thread-archive";
+} from "../testing/workspace.fixture.ts";
+import { sessionWorkspace } from "../workspace/workspace-context.ts";
+import { threadHistory } from "./thread-archive.ts";
 import {
   deleteThread,
   getThread,
@@ -39,7 +39,7 @@ import {
   sendThreadMessage,
   startThread,
   THREAD_OUT_OF_BUDGET,
-} from "./threads";
+} from "./threads.ts";
 
 const codeOf = async (work: Promise<unknown>) => {
   try {

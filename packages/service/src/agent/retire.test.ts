@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
@@ -7,20 +7,20 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { users, workspaces } from "@repo/db/drizzle-schema-auth";
 
-import { getAuth } from "../auth/auth";
-import { startJob } from "../job/jobs";
-import { deleteWorkspace, leaveWorkspace, removeMember } from "../member/members";
-import { agentSessionRow, fakeEveRuntime } from "../testing/agent-sessions";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { sessionWorkspace } from "../workspace/workspace-context";
-import { runAgentCron } from "./cron";
-import { AgentPlatformError } from "./platform";
-import type { AgentRuntime } from "./runtime";
-import { agentSessionPrincipal } from "./session-principal";
+import { getAuth } from "../auth/auth.ts";
+import { startJob } from "../job/jobs.ts";
+import { deleteWorkspace, leaveWorkspace, removeMember } from "../member/members.ts";
+import { agentSessionRow, fakeEveRuntime } from "../testing/agent-sessions.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import type { FakeAgentPlatform } from "../testing/fake-agent-platform.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import { sessionWorkspace } from "../workspace/workspace-context.ts";
+import { runAgentCron } from "./cron.ts";
+import { AgentPlatformError } from "./platform.ts";
+import type { AgentRuntime } from "./runtime.ts";
+import { agentSessionPrincipal } from "./session-principal.ts";
 
 const workspaceExists = async (workspaceId: string) =>
   (await db.$count(workspaces, eq(workspaces.id, workspaceId))) > 0;

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { viewConfigPatchSchema } from "../view/view-schema";
-import type { ConditionNeed, FilterCondition, FilterGroup } from "./filter-schema";
+import { viewConfigPatchSchema } from "../view/view-schema.ts";
+import type { ConditionNeed, FilterCondition, FilterGroup } from "./filter-schema.ts";
 import {
   activeFilterGroup,
   conditionStatus,
@@ -15,7 +15,7 @@ import {
   MAX_SORTS,
   parseRelativeDate,
   sortListSchema,
-} from "./filter-schema";
+} from "./filter-schema.ts";
 
 const relative = (value: string) =>
   filterConditionSchema.safeParse({ field: "due", operator: "isRelativeToToday", value });

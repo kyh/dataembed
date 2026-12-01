@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { BridgeRow } from "./bridge-status";
-import { bridgeRefusalOf, bridgeStatusOf } from "./bridge-status";
+import type { BridgeRow } from "./bridge-status.ts";
+import { bridgeRefusalOf, bridgeStatusOf } from "./bridge-status.ts";
 
 const NOW = new Date("2026-11-22T12:00:00.000Z");
 const at = (seconds: number) => new Date(NOW.getTime() + seconds * 1000);

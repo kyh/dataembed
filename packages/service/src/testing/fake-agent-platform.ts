@@ -3,16 +3,16 @@ import { randomBytes } from "node:crypto";
 import { runInOrder } from "@repo/contract/run-in-order";
 import type { Fact, Progress } from "eve/events";
 
-import type { EvePrincipal } from "../agent/eve-admission";
-import { eveOperationId } from "../agent/eve-token";
+import type { EvePrincipal } from "../agent/eve-admission.ts";
+import { eveOperationId } from "../agent/eve-token.ts";
 import type {
   AgentCaller,
   AgentMessage,
   AgentPlatform,
   EveSessionCreated,
   EveStreamEvent,
-} from "../agent/platform";
-import { AgentPlatformError } from "../agent/platform";
+} from "../agent/platform.ts";
+import { AgentPlatformError } from "../agent/platform.ts";
 
 export interface FakeHookCall {
   auth: EvePrincipal;

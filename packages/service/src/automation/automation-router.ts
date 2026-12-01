@@ -1,4 +1,4 @@
-import { os, requireWorkspace } from "../orpc";
+import { os, requireWorkspace } from "../orpc.ts";
 import {
   createAutomation,
   deleteAutomation,
@@ -7,7 +7,7 @@ import {
   pauseAutomation,
   resumeAutomation,
   updateAutomation,
-} from "./automations";
+} from "./automations.ts";
 
 const automations = os.automations.use(requireWorkspace);
 

@@ -6,8 +6,8 @@ import path from "node:path";
 
 import { z } from "zod";
 
-import type { Found } from "./found";
-import { parsePgpass, parsePgService } from "./pgpass";
+import type { Found } from "./found.ts";
+import { parsePgpass, parsePgService } from "./pgpass.ts";
 
 const PORT_LOOK_MS = 300;
 

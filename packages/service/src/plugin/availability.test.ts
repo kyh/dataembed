@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import type { PluginStatus } from "@repo/contract/plugin/plugin-schema";
 
-import { pluginRefusal, pluginStatusOf } from "./availability";
+import { pluginRefusal, pluginStatusOf } from "./availability.ts";
 
 const NO_AI = "AI isn't available here.";
 const core = { tier: "core" } as const;

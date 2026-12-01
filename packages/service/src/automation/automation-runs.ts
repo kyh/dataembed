@@ -23,14 +23,14 @@ import { agentSessions, automations, fields } from "@repo/db/drizzle-schema";
 import { members } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { jobBudgetCents } from "../agent/budgets";
-import { startInsertedSession } from "../agent/launch";
-import type { AgentRuntime } from "../agent/runtime";
-import { deploymentAgentRuntime } from "../agent/runtime";
-import { sessionPluginOff } from "../agent/session-principal";
-import { scheduleBackground } from "../background";
-import { objectSourceRefusal } from "../bridge/bridges";
-import type { ActingContext } from "../workspace/workspace-context";
+import { jobBudgetCents } from "../agent/budgets.ts";
+import { startInsertedSession } from "../agent/launch.ts";
+import type { AgentRuntime } from "../agent/runtime.ts";
+import { deploymentAgentRuntime } from "../agent/runtime.ts";
+import { sessionPluginOff } from "../agent/session-principal.ts";
+import { scheduleBackground } from "../background.ts";
+import { objectSourceRefusal } from "../bridge/bridges.ts";
+import type { ActingContext } from "../workspace/workspace-context.ts";
 
 export type AutomationRow = typeof automations.$inferSelect;
 

@@ -6,7 +6,7 @@ import { SELECT_OPTIONS_MAX } from "@repo/contract/field/field-schema";
 import type { ViewColumn } from "@repo/contract/view/view-schema";
 import { makeField } from "@repo/plugin-sdk/testing";
 
-import { boardOptions } from "../manifest";
+import { boardOptions } from "../manifest.ts";
 import {
   allColumnsOf,
   boardColumnsOf,
@@ -18,7 +18,7 @@ import {
   withFieldHidden,
   withGroupBy,
   withGroupHidden,
-} from "./columns";
+} from "./columns.ts";
 
 const fieldNamed = (id: string, extra: Partial<Field> = {}) =>
   makeField({ id, objectId: "deals", slug: id, ...extra });

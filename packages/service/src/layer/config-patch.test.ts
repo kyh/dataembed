@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { mergeConfigPatch } from "./config-patch";
+import { mergeConfigPatch } from "./config-patch.ts";
 
 describe("mergeConfigPatch", () => {
   test("objects merge key by key, all the way down", () => {

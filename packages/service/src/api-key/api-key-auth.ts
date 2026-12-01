@@ -2,9 +2,9 @@ import { API_KEY_ERROR_CODES } from "@better-auth/api-key";
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 
-import { API_KEY_PREFIX, apiKeyAuth } from "../auth/api-key-plugin";
-import type { StatedKey } from "./key-state";
-import { EXPIRED_REFUSAL, readKeys, REVOKED_REFUSAL } from "./key-state";
+import { API_KEY_PREFIX, apiKeyAuth } from "../auth/api-key-plugin.ts";
+import type { StatedKey } from "./key-state.ts";
+import { EXPIRED_REFUSAL, readKeys, REVOKED_REFUSAL } from "./key-state.ts";
 
 const BEARER = /^Bearer\s+(?<token>\S+)$/iu;
 const INVALID_KEY = "Invalid API key.";

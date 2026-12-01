@@ -5,9 +5,9 @@ import type { FieldConfig } from "@repo/contract/field/field-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { makeField } from "@repo/plugin-sdk/testing";
 
-import type { EditAction, EditField, EditSession, InputKind } from "./edit-session";
-import { step, VIEWING, viewOf } from "./edit-session";
-import { formatCurrency, formatNumber } from "./format";
+import type { EditAction, EditField, EditSession, InputKind } from "./edit-session.ts";
+import { step, VIEWING, viewOf } from "./edit-session.ts";
+import { formatCurrency, formatNumber } from "./format.ts";
 
 process.env.TZ = "America/Los_Angeles";
 

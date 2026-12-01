@@ -16,10 +16,10 @@ import {
 } from "@repo/contract/bridge/bridge-protocol";
 import postgres from "postgres";
 
-import type { Connection } from "./database";
-import { closeReasonOf, connectTo, EXTENDED, serverErrorOf } from "./database";
-import { resolveTarget } from "./host-check";
-import type { PasswordVault } from "./passwords";
+import type { Connection } from "./database.ts";
+import { closeReasonOf, connectTo, EXTENDED, serverErrorOf } from "./database.ts";
+import { resolveTarget } from "./host-check.ts";
+import type { PasswordVault } from "./passwords.ts";
 
 const IDLE_TUNNEL_MS = 10 * 60_000;
 const IDLE_CONNECTION_MS = 60_000;

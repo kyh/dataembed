@@ -8,13 +8,13 @@ import { db } from "@repo/db/drizzle-client";
 import { bridgeFrames, bridges, dataSources, objects } from "@repo/db/drizzle-schema";
 import { members, users } from "@repo/db/drizzle-schema-auth";
 
-import { conflict, forbidden, nameTaken, notFound, uniqueViolationOf } from "../errors";
-import { membershipIdOf } from "../workspace/membership";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { mintPairing } from "./bridge-credential";
-import type { BridgeRoute } from "./bridge-session";
-import type { BridgeRow } from "./bridge-status";
-import { bridgeRefusalOf, bridgeStatusOf } from "./bridge-status";
+import { conflict, forbidden, nameTaken, notFound, uniqueViolationOf } from "../errors.ts";
+import { membershipIdOf } from "../workspace/membership.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { mintPairing } from "./bridge-credential.ts";
+import type { BridgeRoute } from "./bridge-session.ts";
+import type { BridgeRow } from "./bridge-status.ts";
+import { bridgeRefusalOf, bridgeStatusOf } from "./bridge-status.ts";
 
 const NAME_INDEX = "bridge_org_name_key_idx";
 const PAIRING_INDEX = "bridge_pairing_code_hash_idx";

@@ -7,11 +7,11 @@ import {
   parseDecimal,
 } from "@repo/contract/value/value-text";
 
-import type { PgColumn } from "./binding";
-import { validationError } from "./errors";
-import type { ColumnKind } from "./source";
-import { arrayLiteral } from "./sql";
-import { isWritableColumn } from "./type-map";
+import type { PgColumn } from "./binding.ts";
+import { validationError } from "./errors.ts";
+import type { ColumnKind } from "./source.ts";
+import { arrayLiteral } from "./sql.ts";
+import { isWritableColumn } from "./type-map.ts";
 
 const INTEGER_TEXT = /^[+-]?\d+$/u;
 

@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { fieldConfigSchema, fieldDeleteProblem, fieldSchema, newOptionColor } from "./field-schema";
-import { makeField } from "./field.fixture";
+import {
+  fieldConfigSchema,
+  fieldDeleteProblem,
+  fieldSchema,
+  newOptionColor,
+} from "./field-schema.ts";
+import { makeField } from "./field.fixture.ts";
 
 describe("newOptionColor", () => {
   test("new options take the most distinct colors first, then cycle", () => {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { emailSchema } from "../email";
+import { emailSchema } from "../email.ts";
 
 export const MEMBER_ROLES = ["owner", "admin", "member", "viewer"] as const;
 export const memberRoleSchema = z.enum(MEMBER_ROLES);

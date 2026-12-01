@@ -3,8 +3,8 @@ import { describe, test } from "node:test";
 
 import { z } from "zod";
 
-import type { PluginLoadErrorCode } from "./errors";
-import { definePluginManifest } from "./manifest";
+import type { PluginLoadErrorCode } from "./errors.ts";
+import { definePluginManifest } from "./manifest.ts";
 
 const base = {
   category: "views",

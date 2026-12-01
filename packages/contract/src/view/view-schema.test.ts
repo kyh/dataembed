@@ -3,10 +3,10 @@ import { describe, it } from "node:test";
 
 import { z } from "zod";
 
-import { fieldRef, fieldRefOptions } from "../field/field-ref";
-import type { FilterVariant } from "../field/field-schema";
-import { hasLiveColumn } from "../field/field-schema";
-import type { viewCommonConfigSchema, ViewConfig, ViewField, ViewTypeSpec } from "./view-schema";
+import { fieldRef, fieldRefOptions } from "../field/field-ref.ts";
+import type { FilterVariant } from "../field/field-schema.ts";
+import { hasLiveColumn } from "../field/field-schema.ts";
+import type { viewCommonConfigSchema, ViewConfig, ViewField, ViewTypeSpec } from "./view-schema.ts";
 import {
   commonConfigOf,
   createViewInput,
@@ -17,7 +17,7 @@ import {
   updateViewInput,
   viewConfigPatchSchema,
   viewSchema,
-} from "./view-schema";
+} from "./view-schema.ts";
 
 const NAME = "00000000-0000-4000-8000-000000000001";
 const STAGE = "00000000-0000-4000-8000-000000000002";

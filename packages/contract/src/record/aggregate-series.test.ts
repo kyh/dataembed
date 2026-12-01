@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Field } from "../field/field-schema";
-import { makeField } from "../field/field.fixture";
-import type { JsonValue } from "../value/value-schema";
-import { valueText } from "../value/value-text";
-import type { AggregateResult, AggregateSort } from "./aggregate-schema";
-import { aggregateSeries, aggregateTitle, bucketLabel, measureLabel } from "./aggregate-series";
+import type { Field } from "../field/field-schema.ts";
+import { makeField } from "../field/field.fixture.ts";
+import type { JsonValue } from "../value/value-schema.ts";
+import { valueText } from "../value/value-text.ts";
+import type { AggregateResult, AggregateSort } from "./aggregate-schema.ts";
+import { aggregateSeries, aggregateTitle, bucketLabel, measureLabel } from "./aggregate-series.ts";
 
 const STAGE = makeField({
   config: {

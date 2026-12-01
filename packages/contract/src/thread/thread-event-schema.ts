@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { jsonObjectSchema } from "../value/value-schema";
+import { jsonObjectSchema } from "../value/value-schema.ts";
 
 const THREAD_STOP_REASONS = ["endTurn", "budgetReached", "retriesExhausted", "other"] as const;
 

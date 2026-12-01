@@ -2,12 +2,12 @@ import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { isText } from "@repo/contract/value/value-schema";
 
-import type { FieldRow } from "../field/field-dto";
-import { sameColumns } from "../object/metadata";
-import { KIND_TEXT } from "../postgres/normalize";
-import type { ColumnBinding } from "../postgres/source";
-import type { OpenedObject, ValueWrite } from "./records";
-import { reachedObjects, withRecordErrors } from "./records";
+import type { FieldRow } from "../field/field-dto.ts";
+import { sameColumns } from "../object/metadata.ts";
+import { KIND_TEXT } from "../postgres/normalize.ts";
+import type { ColumnBinding } from "../postgres/source.ts";
+import type { OpenedObject, ValueWrite } from "./records.ts";
+import { reachedObjects, withRecordErrors } from "./records.ts";
 
 interface NamedTarget {
   key: ColumnBinding;

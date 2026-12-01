@@ -15,10 +15,10 @@ import { db } from "@repo/db/drizzle-client";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 import { fields as fieldTable, objects, views } from "@repo/db/drizzle-schema";
 
-import { logBestEffort } from "../activity/activity-log";
-import type { DataSourceRow } from "../data-source/data-source-dto";
-import { openSource } from "../data-source/source-handle";
-import { syncAfterResponse, syncRecorded } from "../data-source/table-sync";
+import { logBestEffort } from "../activity/activity-log.ts";
+import type { DataSourceRow } from "../data-source/data-source-dto.ts";
+import { openSource } from "../data-source/source-handle.ts";
+import { syncAfterResponse, syncRecorded } from "../data-source/table-sync.ts";
 import {
   badRequest,
   conflict,
@@ -26,21 +26,21 @@ import {
   postgresErrorOf,
   schemaRan,
   tableChanged,
-} from "../errors";
-import type { FieldRow } from "../field/field-dto";
-import { toField } from "../field/field-dto";
-import type { RegisteredFieldType } from "../field/field-types";
-import { parseFieldConfig, registeredFieldType } from "../field/field-types";
-import { fieldLabelTaken, objectNameTaken, storableLabel } from "../names";
-import { columnsRefusalOf, tableGoneMessage } from "../object/capabilities";
-import { loadFieldRows, loadObjectSchema, requireDataSourceRef } from "../object/metadata";
-import { fieldLabelColumns, objectNameColumns } from "../object/metadata-store";
-import type { ObjectRow } from "../object/object-dto";
-import { toCrmObject } from "../object/object-dto";
-import type { DdlColumn, DdlTable } from "../postgres/ddl";
-import { addColumnsStatements, createTableStatements, isKeySourceType } from "../postgres/ddl";
-import type { SqlQuery } from "../postgres/sql";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+} from "../errors.ts";
+import type { FieldRow } from "../field/field-dto.ts";
+import { toField } from "../field/field-dto.ts";
+import type { RegisteredFieldType } from "../field/field-types.ts";
+import { parseFieldConfig, registeredFieldType } from "../field/field-types.ts";
+import { fieldLabelTaken, objectNameTaken, storableLabel } from "../names.ts";
+import { columnsRefusalOf, tableGoneMessage } from "../object/capabilities.ts";
+import { fieldLabelColumns, objectNameColumns } from "../object/metadata-store.ts";
+import { loadFieldRows, loadObjectSchema, requireDataSourceRef } from "../object/metadata.ts";
+import type { ObjectRow } from "../object/object-dto.ts";
+import { toCrmObject } from "../object/object-dto.ts";
+import type { DdlColumn, DdlTable } from "../postgres/ddl.ts";
+import { addColumnsStatements, createTableStatements, isKeySourceType } from "../postgres/ddl.ts";
+import type { SqlQuery } from "../postgres/sql.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 interface PlannedColumn {
   config: FieldConfig;

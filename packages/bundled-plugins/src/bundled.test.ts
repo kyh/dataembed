@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 
-import { BUNDLED_MANIFESTS } from "./manifests";
+import { BUNDLED_MANIFESTS } from "./manifests.ts";
 
 const MANIFESTS: readonly PluginManifest[] = BUNDLED_MANIFESTS;
 

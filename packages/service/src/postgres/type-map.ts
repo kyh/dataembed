@@ -1,6 +1,6 @@
 import type { FieldType } from "@repo/contract/field/field-schema";
 
-import type { ColumnKind } from "./source";
+import type { ColumnKind } from "./source.ts";
 
 interface PgTypeInfo {
   cast: string;

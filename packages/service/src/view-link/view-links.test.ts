@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -12,20 +12,20 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { viewLinks } from "@repo/db/drizzle-schema";
 
-import { listActivity, undoActivity } from "../activity/activity";
-import { authenticateApiKey } from "../api-key/api-key-auth";
-import { createApiKey } from "../api-key/api-keys";
-import { getObject } from "../object/objects";
-import { appRouter } from "../root-router";
-import { heldAs } from "../testing/approvals";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { fieldOf } from "../testing/records";
-import { routerClientFor, sessionClientFor } from "../testing/router-client";
-import { addMember, closeTestPools, setMemberRole } from "../testing/workspace.fixture";
-import { createView, saveViewForEveryone, updateView } from "../view/views";
+import { listActivity, undoActivity } from "../activity/activity.ts";
+import { authenticateApiKey } from "../api-key/api-key-auth.ts";
+import { createApiKey } from "../api-key/api-keys.ts";
+import { getObject } from "../object/objects.ts";
+import { appRouter } from "../root-router.ts";
+import { heldAs } from "../testing/approvals.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { fieldOf } from "../testing/records.ts";
+import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
+import { addMember, closeTestPools, setMemberRole } from "../testing/workspace.fixture.ts";
+import { createView, saveViewForEveryone, updateView } from "../view/views.ts";
 import {
   listViewLinks,
   publishViewLink,
@@ -35,7 +35,7 @@ import {
   viewLinkCookieName,
   viewLinkIdOf,
   viewLinkToken,
-} from "./view-links";
+} from "./view-links.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.deals (

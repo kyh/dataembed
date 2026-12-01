@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { provenanceShown, sourceShown } from "./provenance";
+import { provenanceShown, sourceShown } from "./provenance.ts";
 
 describe("a source", () => {
   test("links to a web page, named by its title or else its host", () => {

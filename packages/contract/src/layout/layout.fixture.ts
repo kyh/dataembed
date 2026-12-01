@@ -1,11 +1,11 @@
 import { z } from "zod";
 
-import type { PlaceId } from "../plugin/places";
-import type { ContributionState } from "../plugin/when";
-import { isWorkspacePluginId } from "../plugin/workspace-plugin-schema";
-import type { LayoutContributionSummary, LayoutDoc } from "./layout-schema";
-import type { OptionsParser } from "./resolve-layout";
-import { UNPLACED_ORDER } from "./resolve-layout";
+import type { PlaceId } from "../plugin/places.ts";
+import type { ContributionState } from "../plugin/when.ts";
+import { isWorkspacePluginId } from "../plugin/workspace-plugin-schema.ts";
+import type { LayoutContributionSummary, LayoutDoc } from "./layout-schema.ts";
+import type { OptionsParser } from "./resolve-layout.ts";
+import { UNPLACED_ORDER } from "./resolve-layout.ts";
 
 interface SectionSpec {
   /** Null: offered, not placed. */

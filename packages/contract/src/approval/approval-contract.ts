@@ -1,9 +1,9 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access, AGENT_READ } from "../access";
-import { AI_SETTINGS_LOCATION } from "../ai/ai-schema";
-import { workspaceBase } from "../base";
+import { access, AGENT_READ } from "../access.ts";
+import { AI_SETTINGS_LOCATION } from "../ai/ai-schema.ts";
+import { workspaceBase } from "../base.ts";
 import {
   approvalRefInput,
   approvalSchema,
@@ -11,7 +11,7 @@ import {
   listApprovalsInput,
   ranApprovalSchema,
   rejectedApprovalSchema,
-} from "./approval-schema";
+} from "./approval-schema.ts";
 
 export const AGENT_GRANTS_REASON = `A person decides what agents may do: owners and admins approve or reject held changes and revoke allowances in ${AI_SETTINGS_LOCATION}.`;
 

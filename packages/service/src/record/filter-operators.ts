@@ -5,7 +5,7 @@ import { isOperatorAllowed, unknownOptions } from "@repo/contract/filter/filter-
 import type { FilterCondition } from "@repo/contract/filter/filter-schema";
 import { conditionOperatorsFor } from "@repo/contract/filter/filter-schema";
 
-import { badRequest } from "../errors";
+import { badRequest } from "../errors.ts";
 
 /** A select takes option values: an option's label is no value. */
 export const assertConditionAllowed = (

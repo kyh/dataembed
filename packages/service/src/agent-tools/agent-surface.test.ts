@@ -20,12 +20,12 @@ import type { JsonValue } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
-import { TOOL_GUIDE, toolGuide } from "../mcp/instructions";
-import { META_TOOLS, searchTools } from "../mcp/tool-search";
-import { SKILLS } from "../skill/skills";
-import { hasOwnPresenter } from "./presenters/index";
-import { AGENT_TOOLS, agentToolsFor, findAgentTool, listedTool } from "./registry";
-import type { AgentTool } from "./registry";
+import { TOOL_GUIDE, toolGuide } from "../mcp/instructions.ts";
+import { META_TOOLS, searchTools } from "../mcp/tool-search.ts";
+import { SKILLS } from "../skill/skills.ts";
+import { hasOwnPresenter } from "./presenters/index.ts";
+import { AGENT_TOOLS, agentToolsFor, findAgentTool, listedTool } from "./registry.ts";
+import type { AgentTool } from "./registry.ts";
 
 type WalkedProcedure = Parameters<Parameters<typeof walkProcedureContractsSync>[1]>[0];
 

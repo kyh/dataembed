@@ -1,14 +1,14 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access } from "../access";
-import { publicBase, sessionBase } from "../base";
+import { access } from "../access.ts";
+import { publicBase, sessionBase } from "../base.ts";
 import {
   joinWaitlistInput,
   OPERATOR_PATH,
   waitlistApprovedSchema,
   waitlistEntriesSchema,
-} from "./waitlist-schema";
+} from "./waitlist-schema.ts";
 
 const OPERATORS_ONLY = `Only the deployment's operators let people in, signed in on the operator page (${OPERATOR_PATH}): it opens sign-up to someone, outside any workspace.`;
 

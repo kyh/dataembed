@@ -2,13 +2,13 @@ import { fieldRef } from "@repo/contract/field/field-ref";
 import { lazy } from "react";
 import { z } from "zod";
 
-import type { AppBindings } from "./app";
-import { definePluginApp, useHost } from "./app";
-import type { DataSourceTypeAppBinding } from "./contributions/data-source-types";
-import type { PanelContribution, PanelProps } from "./contributions/panels";
-import type { ViewTypeProps } from "./contributions/view-types";
-import { definePluginManifest } from "./manifest";
-import { definePluginServer } from "./server";
+import type { AppBindings } from "./app.ts";
+import { definePluginApp, useHost } from "./app.ts";
+import type { DataSourceTypeAppBinding } from "./contributions/data-source-types.ts";
+import type { PanelContribution, PanelProps } from "./contributions/panels.ts";
+import type { ViewTypeProps } from "./contributions/view-types.ts";
+import { definePluginManifest } from "./manifest.ts";
+import { definePluginServer } from "./server.ts";
 
 const boardOptions = z.object({ groupBy: fieldRef({ types: ["select"] }) });
 const fieldsOptions = z.object({ fields: z.array(fieldRef()).default([]) });

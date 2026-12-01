@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import release from "./desktop-release.json";
+import release from "./desktop-release.json" with { type: "json" };
 
 const httpsUrl = z.url({ protocol: /^https$/u });
 

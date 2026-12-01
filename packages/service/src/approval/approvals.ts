@@ -7,16 +7,16 @@ import type { DbExecutor } from "@repo/db/drizzle-client";
 import { approvals } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 
-import { agentSessionPrincipal } from "../agent/session-principal";
-import { allow } from "../allowance/allowances";
-import { apiKeyPrincipalById } from "../api-key/api-key-auth";
-import { connectedAppPrincipalById } from "../connected-app/connected-app-auth";
-import { notFound, refusalError } from "../errors";
-import { featureRouters, procedureAtPath } from "../feature-routers";
-import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { ranOf, saveRun } from "./approval-requests";
-import type { AskerGone, StoredApproval } from "./approval-state";
+import { agentSessionPrincipal } from "../agent/session-principal.ts";
+import { allow } from "../allowance/allowances.ts";
+import { apiKeyPrincipalById } from "../api-key/api-key-auth.ts";
+import { connectedAppPrincipalById } from "../connected-app/connected-app-auth.ts";
+import { notFound, refusalError } from "../errors.ts";
+import { featureRouters, procedureAtPath } from "../feature-routers.ts";
+import type { CredentialPrincipal, ORPCContext } from "../orpc-context.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { ranOf, saveRun } from "./approval-requests.ts";
+import type { AskerGone, StoredApproval } from "./approval-state.ts";
 import {
   allowanceAgentOf,
   approvability,
@@ -31,7 +31,7 @@ import {
   toRanApproval,
   toRejectedApproval,
   waitingFirst,
-} from "./approval-state";
+} from "./approval-state.ts";
 
 const LIST_LIMIT = 100;
 

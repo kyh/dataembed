@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { activityBodySchema, activityEntrySchema } from "./activity-schema";
+import { activityBodySchema, activityEntrySchema } from "./activity-schema.ts";
 
 const VIEW = {
   createdByUserId: null,

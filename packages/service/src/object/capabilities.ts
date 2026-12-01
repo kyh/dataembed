@@ -15,11 +15,11 @@ import {
   refusedWriteMessage,
 } from "@repo/contract/object/object-schema";
 
-import type { DataSourceRow } from "../data-source/data-source-dto";
-import { badRequest, forbidden, tableChanged } from "../errors";
-import type { FieldRow } from "../field/field-dto";
-import { registeredFieldType } from "../field/field-types";
-import type { ObjectRow } from "./object-dto";
+import type { DataSourceRow } from "../data-source/data-source-dto.ts";
+import { badRequest, forbidden, tableChanged } from "../errors.ts";
+import type { FieldRow } from "../field/field-dto.ts";
+import { registeredFieldType } from "../field/field-types.ts";
+import type { ObjectRow } from "./object-dto.ts";
 
 export type WriteMode = Exclude<RecordWrite, "delete">;
 

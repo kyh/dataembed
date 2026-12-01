@@ -12,8 +12,8 @@ import { db } from "@repo/db/drizzle-client";
 import { bridges } from "@repo/db/drizzle-schema";
 import { members, workspaces } from "@repo/db/drizzle-schema-auth";
 
-import { bearerToken } from "../api-key/api-key-auth";
-import type { BridgeRow } from "./bridge-status";
+import { bearerToken } from "../api-key/api-key-auth.ts";
+import type { BridgeRow } from "./bridge-status.ts";
 
 const PAIRING_TTL_MS = 15 * 60_000;
 

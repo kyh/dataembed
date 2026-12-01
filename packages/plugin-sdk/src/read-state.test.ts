@@ -4,8 +4,8 @@ import { describe, test } from "node:test";
 import { ORPCError } from "@orpc/client";
 import { noop } from "@tanstack/react-query";
 
-import type { PagedRead, QueryRead, ReadState } from "./read-state";
-import { joinReads, nextPageOf, readFailureOf, readStateOf, unreadable } from "./read-state";
+import type { PagedRead, QueryRead, ReadState } from "./read-state.ts";
+import { joinReads, nextPageOf, readFailureOf, readStateOf, unreadable } from "./read-state.ts";
 
 const ROWS = ["Acme"];
 

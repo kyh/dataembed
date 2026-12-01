@@ -4,7 +4,7 @@ import { ORPCError } from "@orpc/server";
 import type { Approval, RanApproval } from "@repo/contract/approval/approval-schema";
 import { PENDING_APPROVAL, pendingApprovalData } from "@repo/contract/approval/approval-schema";
 
-import type { routerClientFor } from "./router-client";
+import type { routerClientFor } from "./router-client.ts";
 
 type Client = ReturnType<typeof routerClientFor>;
 

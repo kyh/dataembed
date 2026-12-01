@@ -9,10 +9,10 @@ import { db } from "@repo/db/drizzle-client";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
 
-import { bridgeRefusalOf } from "../bridge/bridge-status";
-import { toClientError } from "../errors";
-import type { DataSourceRow } from "./data-source-dto";
-import { canOpenSecrets } from "./secrets";
+import { bridgeRefusalOf } from "../bridge/bridge-status.ts";
+import { toClientError } from "../errors.ts";
+import type { DataSourceRow } from "./data-source-dto.ts";
+import { canOpenSecrets } from "./secrets.ts";
 
 /** How long a source's tables are taken as read when listed, and how long a sync's claim holds. */
 export const STALE_SYNC_MS = 5 * 60 * 1000;

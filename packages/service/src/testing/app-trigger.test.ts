@@ -1,4 +1,4 @@
-import "./test-env";
+import "./test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -7,9 +7,9 @@ import { after, describe, test } from "node:test";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
-import { alterSharedTable, withAppTrigger } from "./app-trigger";
-import { dbSuiteSkip } from "./db-suite";
-import { closeTestPools } from "./workspace.fixture";
+import { alterSharedTable, withAppTrigger } from "./app-trigger.ts";
+import { dbSuiteSkip } from "./db-suite.ts";
+import { closeTestPools } from "./workspace.fixture.ts";
 
 const functionsMarked = async (marker: string) => {
   const [row] = await db.$client.unsafe(

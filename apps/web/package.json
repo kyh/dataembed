@@ -12,9 +12,10 @@
     "dev": "pnpm with-env next dev",
     "smoke": "pnpm with-env tsx scripts/smoke.ts",
     "start": "pnpm with-env next start",
-    "test": "POSTGRES_URL=postgresql://placeholder@127.0.0.1:5432/placeholder node --import tsx --test 'src/**/*.test.{ts,tsx}'",
+    "test": "dotenv -e ../../.env.database -- pnpm test:node",
+    "test:node": "POSTGRES_URL=${TEST_POSTGRES_URL:-postgresql://placeholder@127.0.0.1:5432/placeholder} node --import tsx --test 'src/**/*.test.{ts,tsx}'",
     "typecheck": "next typegen && tsc --noEmit",
-    "with-env": "dotenv -e ../../.env.local -e ../../.env --"
+    "with-env": "dotenv -e ../../.env.database -e ../../.env --"
   },
   "dependencies": {
     "@base-ui/utils": "catalog:",
@@ -29,7 +30,6 @@
     "@repo/bundled-plugins": "workspace:*",
     "@repo/contract": "workspace:*",
     "@repo/datagrid": "workspace:*",
-    "@repo/db": "workspace:*",
     "@repo/plugin-sdk": "workspace:^",
     "@repo/service": "workspace:*",
     "@repo/ui": "workspace:*",
@@ -68,6 +68,7 @@
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
     "@modelcontextprotocol/client": "catalog:",
+    "@repo/db": "workspace:*",
     "@tailwindcss/postcss": "catalog:",
     "@types/mdx": "^2.0.14",
     "@types/negotiator": "catalog:",
@@ -83,5 +84,8 @@
     "tailwindcss": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:"
+  },
+  "engines": {
+    "node": "26.x"
   }
 }

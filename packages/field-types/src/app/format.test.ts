@@ -14,7 +14,7 @@ import {
   formatNumber,
   formatSelect,
   formatTimestamp,
-} from "./format";
+} from "./format.ts";
 
 const field = (type: string, config: Field["config"] = {}) =>
   makeField({ config, slug: "field", type });

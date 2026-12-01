@@ -1,17 +1,17 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import type { InvalidationTarget } from "../access";
-import { access, AGENT_READ } from "../access";
-import { sessionBase, workspaceBase } from "../base";
-import { describeWorkspaceInput, workspaceDescriptionSchema } from "./describe-schema";
+import type { InvalidationTarget } from "../access.ts";
+import { access, AGENT_READ } from "../access.ts";
+import { sessionBase, workspaceBase } from "../base.ts";
+import { describeWorkspaceInput, workspaceDescriptionSchema } from "./describe-schema.ts";
 import {
   deleteWorkspaceInput,
   workspaceListSchema,
   workspaceNameInput,
   workspaceSchema,
   workspaceSummarySchema,
-} from "./workspace-schema";
+} from "./workspace-schema.ts";
 
 const SIDEBAR_MENU = "People do it from the sidebar's workspace menu.";
 

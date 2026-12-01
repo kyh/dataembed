@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -25,18 +25,18 @@ import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { members, users, workspaces } from "@repo/db/drizzle-schema-auth";
 
-import { findAgentTool } from "../agent-tools/registry";
-import { isORPCError } from "../error-status";
-import { allowAnyone, requireSession, requireWorkspace } from "../orpc";
-import type { ORPCContext, RequestPrincipal } from "../orpc-context";
-import { appRouter } from "../root-router";
-import { createAgentSession } from "../testing/agent-sessions";
-import { connectTestApp } from "../testing/connected-apps";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { createRecord } from "../testing/records";
-import { routerClientFor } from "../testing/router-client";
-import { fakeSession } from "../testing/session";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { findAgentTool } from "../agent-tools/registry.ts";
+import { isORPCError } from "../error-status.ts";
+import type { ORPCContext, RequestPrincipal } from "../orpc-context.ts";
+import { allowAnyone, requireSession, requireWorkspace } from "../orpc.ts";
+import { appRouter } from "../root-router.ts";
+import { createAgentSession } from "../testing/agent-sessions.ts";
+import { connectTestApp } from "../testing/connected-apps.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { createRecord } from "../testing/records.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import { fakeSession } from "../testing/session.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   closeTestPools,
@@ -45,8 +45,8 @@ import {
   insertTestKey,
   membershipOf,
   setMemberRole,
-} from "../testing/workspace.fixture";
-import { NOT_A_MEMBER_MESSAGE } from "./resolve-workspace";
+} from "../testing/workspace.fixture.ts";
+import { NOT_A_MEMBER_MESSAGE } from "./resolve-workspace.ts";
 
 type Client = ReturnType<typeof routerClientFor>;
 

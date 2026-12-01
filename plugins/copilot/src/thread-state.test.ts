@@ -12,8 +12,8 @@ import {
   threadPhase,
   threadReducer,
   threadStartedWith,
-} from "./thread-state";
-import type { ThreadAction, ThreadState } from "./thread-state";
+} from "./thread-state.ts";
+import type { ThreadAction, ThreadState } from "./thread-state.ts";
 
 const fold = (actions: readonly ThreadAction[], from: ThreadState = EMPTY_THREAD) => {
   let state = from;

@@ -1,4 +1,4 @@
-import type { Field } from "./field-schema";
+import type { Field } from "./field-schema.ts";
 
 /** A writable, visible text field of `object-1`; override what the test is about. */
 export const makeField = (overrides: Partial<Field> & { slug: string }) =>

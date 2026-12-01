@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { LayoutContributionSummary, LayoutDoc, ResolvedPlace } from "./layout-schema";
-import { EMPTY_LAYOUT_DOC } from "./layout-schema";
+import type { LayoutContributionSummary, LayoutDoc, ResolvedPlace } from "./layout-schema.ts";
+import { EMPTY_LAYOUT_DOC } from "./layout-schema.ts";
 import {
   ACTIVITY,
   doc,
@@ -18,9 +18,9 @@ import {
   RELATED,
   section,
   SHELL_SECTIONS,
-} from "./layout.fixture";
-import type { ResolveLayoutInput } from "./resolve-layout";
-import { byDefaultPlace, resolveLayout, UNPLACED_ORDER } from "./resolve-layout";
+} from "./layout.fixture.ts";
+import type { ResolveLayoutInput } from "./resolve-layout.ts";
+import { byDefaultPlace, resolveLayout, UNPLACED_ORDER } from "./resolve-layout.ts";
 
 const resolve = (overrides: Partial<ResolveLayoutInput> = {}) =>
   resolveLayout({

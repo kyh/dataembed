@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mayCall } from "./procedure-access";
+import { mayCall } from "./procedure-access.ts";
 
 test("a person may call a procedure when their role's ceiling reaches the scope it declares", () => {
   assert.equal(mayCall(["fields", "update"], "member"), true);

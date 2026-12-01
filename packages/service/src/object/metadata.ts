@@ -8,11 +8,11 @@ import { and, asc, eq, inArray } from "@repo/db";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 import { dataSources, fields as fieldTable, objects } from "@repo/db/drizzle-schema";
 
-import type { DataSourceRow } from "../data-source/data-source-dto";
-import { badRequest, notFound } from "../errors";
-import type { FieldRow } from "../field/field-dto";
-import { bindColumn } from "../postgres/type-map";
-import type { ObjectRow } from "./object-dto";
+import type { DataSourceRow } from "../data-source/data-source-dto.ts";
+import { badRequest, notFound } from "../errors.ts";
+import type { FieldRow } from "../field/field-dto.ts";
+import { bindColumn } from "../postgres/type-map.ts";
+import type { ObjectRow } from "./object-dto.ts";
 
 const NAMES_LISTED = 40;
 

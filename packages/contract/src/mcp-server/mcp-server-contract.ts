@@ -1,15 +1,15 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access, AGENT_READ } from "../access";
-import { workspaceBase } from "../base";
+import { access, AGENT_READ } from "../access.ts";
+import { workspaceBase } from "../base.ts";
 import {
   createMcpServerInput,
   mcpServerCheckSchema,
   mcpServerRefInput,
   mcpServerSchema,
   updateMcpServerInput,
-} from "./mcp-server-schema";
+} from "./mcp-server-schema.ts";
 
 const CREDENTIALS =
   "It takes credentials, which never pass through a model: Settings > MCP servers.";

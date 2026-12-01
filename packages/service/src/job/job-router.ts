@@ -1,6 +1,6 @@
-import { deploymentAgentRuntime } from "../agent/runtime";
-import { os, requireWorkspace } from "../orpc";
-import { cancelJob, getJob, listJobs } from "./jobs";
+import { deploymentAgentRuntime } from "../agent/runtime.ts";
+import { os, requireWorkspace } from "../orpc.ts";
+import { cancelJob, getJob, listJobs } from "./jobs.ts";
 
 const inWorkspace = os.jobs.use(requireWorkspace);
 

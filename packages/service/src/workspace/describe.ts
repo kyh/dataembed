@@ -25,18 +25,18 @@ import type {
 } from "@repo/contract/workspace/describe-schema";
 import { db } from "@repo/db/drizzle-client";
 
-import { listDataSources } from "../data-source/data-sources";
-import { toField } from "../field/field-dto";
-import { loadFieldRowsByObject } from "../object/metadata";
-import { getObject, listObjects } from "../object/objects";
-import { loadPluginAvailability } from "../plugin/availability";
-import { listPluginActionsByTarget } from "../plugin/plugins";
-import type { RegistryOptions } from "../plugin/registry";
-import { getPluginRegistry } from "../plugin/registry";
-import { describeViewType } from "../view/view-types";
-import { listViewsByObject } from "../view/views";
-import { hasScope } from "./procedure-access";
-import type { WorkspaceContext } from "./workspace-context";
+import { listDataSources } from "../data-source/data-sources.ts";
+import { toField } from "../field/field-dto.ts";
+import { loadFieldRowsByObject } from "../object/metadata.ts";
+import { getObject, listObjects } from "../object/objects.ts";
+import { loadPluginAvailability } from "../plugin/availability.ts";
+import { listPluginActionsByTarget } from "../plugin/plugins.ts";
+import type { RegistryOptions } from "../plugin/registry.ts";
+import { getPluginRegistry } from "../plugin/registry.ts";
+import { describeViewType } from "../view/view-types.ts";
+import { listViewsByObject } from "../view/views.ts";
+import { hasScope } from "./procedure-access.ts";
+import type { WorkspaceContext } from "./workspace-context.ts";
 
 const MAX_OBJECTS = 50;
 const MAX_FIELDS = 60;

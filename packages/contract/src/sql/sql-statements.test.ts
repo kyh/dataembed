@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { statementAt, statementsOf } from "./sql-statements";
+import { statementAt, statementsOf } from "./sql-statements.ts";
 
 const SCRIPT = "select 1;\n\n-- the deals\nselect ';', $$a;b$$ from deals;\n\n  select 3\n";
 

@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { makeField } from "@repo/plugin-sdk/testing";
 
-import { fieldsOption, fieldsToShow } from "./fields";
+import { fieldsOption, fieldsToShow } from "./fields.ts";
 
 const name = makeField({ slug: "name" });
 const stage = makeField({ slug: "stage", type: "select" });

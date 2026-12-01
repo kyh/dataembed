@@ -3,11 +3,11 @@ import { randomBytes } from "node:crypto";
 import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
-import { connectDataSource } from "../data-source/data-sources";
-import { syncRecorded } from "../data-source/table-sync";
-import { sourceConnection, sourceDatabaseUrl } from "./source-database";
-import type { TestWorkspace } from "./workspace.fixture";
-import { connectSalesSample, createTestWorkspace } from "./workspace.fixture";
+import { connectDataSource } from "../data-source/data-sources.ts";
+import { syncRecorded } from "../data-source/table-sync.ts";
+import { sourceConnection, sourceDatabaseUrl } from "./source-database.ts";
+import type { TestWorkspace } from "./workspace.fixture.ts";
+import { connectSalesSample, createTestWorkspace } from "./workspace.fixture.ts";
 
 export interface ConnectedFixture {
   customer: postgres.Sql;

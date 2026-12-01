@@ -7,7 +7,7 @@ import type { View, ViewCommonConfig, ViewConfig } from "@repo/contract/view/vie
 import type { ComponentType, ReactNode } from "react";
 import type { z } from "zod";
 
-import type { ContributionBase, EagerBinding } from "./base";
+import type { ContributionBase, EagerBinding } from "./base.ts";
 
 export interface ViewTypeContribution<
   O extends z.ZodObject = z.ZodObject<Record<string, z.ZodType>>,

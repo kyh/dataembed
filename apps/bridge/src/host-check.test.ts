@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { addressProblem, resolveTarget, TargetRefusedError } from "./host-check";
+import { addressProblem, resolveTarget, TargetRefusedError } from "./host-check.ts";
 
 describe("what the bridge connects to", () => {
   test("loopback, private ranges, Tailscale's and public addresses pass", () => {

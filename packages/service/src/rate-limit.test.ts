@@ -1,4 +1,4 @@
-import "./testing/trusted-proxy-env";
+import "./testing/trusted-proxy-env.ts";
 
 import assert from "node:assert/strict";
 import { randomInt, randomUUID } from "node:crypto";
@@ -9,12 +9,12 @@ import { eq, inArray, like } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { rateLimits } from "@repo/db/drizzle-schema-auth";
 
-import { APP_URL } from "./auth/app-url";
-import { getAuth } from "./auth/auth";
-import type { RateLimit } from "./rate-limit";
-import { RATE_LIMITS, takeClientRateLimit, takeRateLimit } from "./rate-limit";
-import { dbSuiteSkip } from "./testing/db-suite";
-import { until } from "./testing/timing";
+import { APP_URL } from "./auth/app-url.ts";
+import { getAuth } from "./auth/auth.ts";
+import type { RateLimit } from "./rate-limit.ts";
+import { RATE_LIMITS, takeClientRateLimit, takeRateLimit } from "./rate-limit.ts";
+import { dbSuiteSkip } from "./testing/db-suite.ts";
+import { until } from "./testing/timing.ts";
 
 const limit: RateLimit = {
   id: `test-${randomUUID()}`,

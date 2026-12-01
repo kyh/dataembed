@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -10,18 +10,18 @@ import { db } from "@repo/db/drizzle-client";
 import { agentSessions, approvals, threadEvents } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
-import { sealSecret } from "../crypto/secret-box";
-import { startJob } from "../job/jobs";
-import { agentSessionRow, createAgentSession, fakeEveRuntime } from "../testing/agent-sessions";
-import { dbSuiteSkip } from "../testing/db-suite";
-import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
-import { replyLines } from "../testing/fake-agent-platform";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { archiveThreadEvents } from "../thread/thread-archive";
-import { JOB_SILENT_MS, runAgentCron, serveAgentCron, STRANDED_START_MS } from "./cron";
-import { retireAgentSessions } from "./retire";
-import type { AgentRuntime } from "./runtime";
+import { sealSecret } from "../crypto/secret-box.ts";
+import { startJob } from "../job/jobs.ts";
+import { agentSessionRow, createAgentSession, fakeEveRuntime } from "../testing/agent-sessions.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import type { FakeAgentPlatform } from "../testing/fake-agent-platform.ts";
+import { replyLines } from "../testing/fake-agent-platform.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import { archiveThreadEvents } from "../thread/thread-archive.ts";
+import { JOB_SILENT_MS, runAgentCron, serveAgentCron, STRANDED_START_MS } from "./cron.ts";
+import { retireAgentSessions } from "./retire.ts";
+import type { AgentRuntime } from "./runtime.ts";
 
 const CRON_SECRET = "cron-test-secret";
 const DAY_MS = 24 * 60 * 60 * 1000;

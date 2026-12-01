@@ -61,7 +61,7 @@ const startPostgres = () => {
     console.log(
       `\n  ${styleText("dim", "✗ Local Supabase didn't start.")} ` +
         "Its native runtime needs macOS 14+ on Apple silicon or Linux (glibc 2.35+). " +
-        "Elsewhere, run your own Postgres (15+) and set POSTGRES_URL in .env.local, " +
+        "Elsewhere, run your own Postgres (15+) and set POSTGRES_URL in .env, " +
         "then `pnpm db:push && pnpm db:seed`.",
     );
     throw error;

@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { list, put } from "@vercel/blob";
 import { z } from "zod";
 
-import { desktopRelease, desktopReleaseSchema } from "../apps/web/src/lib/desktop-release";
+import { desktopRelease, desktopReleaseSchema } from "../apps/web/src/lib/desktop-release.ts";
 
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
 const DESKTOP_DIR = path.join(ROOT_DIR, "apps/desktop");

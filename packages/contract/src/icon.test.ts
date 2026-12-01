@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { ICON_NAMES, OBJECT_ICON_NAMES } from "./icon";
+import { ICON_NAMES, OBJECT_ICON_NAMES } from "./icon.ts";
 
 describe("icon names", () => {
   test("an object's icons are among the app's, and no name is listed twice", () => {

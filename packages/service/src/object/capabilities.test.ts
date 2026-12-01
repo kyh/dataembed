@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -8,15 +8,15 @@ import { RELATION_KINDS } from "@repo/contract/data-source/data-source-schema";
 import type { CrmObject, RecordWrite } from "@repo/contract/object/object-schema";
 import { crmObjectSchema, writeRefusalOf } from "@repo/contract/object/object-schema";
 
-import type { FieldRow } from "../field/field-dto";
-import { toField } from "../field/field-dto";
-import { getRecord, listRecords, updateRecords } from "../record/records";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode, tableChanged } from "../testing/errors";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { describeField } from "../workspace/describe";
+import type { FieldRow } from "../field/field-dto.ts";
+import { toField } from "../field/field-dto.ts";
+import { getRecord, listRecords, updateRecords } from "../record/records.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode, tableChanged } from "../testing/errors.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { describeField } from "../workspace/describe.ts";
 import {
   assertCan,
   capabilitiesOf,
@@ -24,8 +24,8 @@ import {
   takesColumnsOf,
   valueWriteRefusal,
   writeAccessOf,
-} from "./capabilities";
-import { getObject } from "./objects";
+} from "./capabilities.ts";
+import { getObject } from "./objects.ts";
 
 const row = (patch: Partial<FieldRow> = {}) =>
   ({

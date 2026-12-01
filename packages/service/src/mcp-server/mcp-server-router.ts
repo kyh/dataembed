@@ -1,11 +1,11 @@
-import { os, requireWorkspace } from "../orpc";
+import { os, requireWorkspace } from "../orpc.ts";
 import {
   checkMcpServer,
   createMcpServer,
   deleteMcpServer,
   listMcpServers,
   updateMcpServer,
-} from "./mcp-servers";
+} from "./mcp-servers.ts";
 
 const servers = os.mcpServers.use(requireWorkspace);
 

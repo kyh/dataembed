@@ -7,8 +7,8 @@ import { Button } from "@repo/ui/components/button";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useQuery } from "@tanstack/react-query";
 
-import { findRecordsActionInput, MAX_LIMIT, MAX_QUERY_CHARS } from "../find-records/input";
-import { manifest } from "../manifest";
+import { findRecordsActionInput, MAX_LIMIT, MAX_QUERY_CHARS } from "../find-records/input.ts";
+import { manifest } from "../manifest.ts";
 
 const limitOf = (text: string) => (text.trim() === "" ? undefined : Number(text));
 

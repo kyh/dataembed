@@ -3,16 +3,16 @@ import type { AnyProcedureContract } from "@orpc/contract";
 import { getOpenAPIMeta } from "@orpc/openapi";
 import { z } from "zod";
 
-import type { AgentAccess, PeopleAccess } from "./access";
-import { getAccess } from "./access";
-import { workspaceInput } from "./base";
-import { accessAt, contract } from "./index";
-import type { ProcedurePath } from "./procedure-path";
-import { procedureNameOf } from "./procedure-path";
-import { pluralize, truncate } from "./text";
-import type { JsonObject, JsonValue } from "./value/value-schema";
-import { isJsonObject, isText, jsonValueSchema } from "./value/value-schema";
-import { unwrapped } from "./zod-walk";
+import type { AgentAccess, PeopleAccess } from "./access.ts";
+import { getAccess } from "./access.ts";
+import { workspaceInput } from "./base.ts";
+import { accessAt, contract } from "./index.ts";
+import type { ProcedurePath } from "./procedure-path.ts";
+import { procedureNameOf } from "./procedure-path.ts";
+import { pluralize, truncate } from "./text.ts";
+import type { JsonObject, JsonValue } from "./value/value-schema.ts";
+import { isJsonObject, isText, jsonValueSchema } from "./value/value-schema.ts";
+import { unwrapped } from "./zod-walk.ts";
 
 /** `failed`: refused, or broke. */
 export interface AgentCall {

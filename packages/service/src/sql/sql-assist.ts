@@ -3,17 +3,17 @@ import type { SourceTables } from "@repo/contract/data-source/data-source-schema
 import type { SqlAssistInput, SqlAssistTask } from "@repo/contract/sql/sql-schema";
 import { db } from "@repo/db/drizzle-client";
 
-import type { OneShotRuntime } from "../ai/one-shot";
+import type { OneShotRuntime } from "../ai/one-shot.ts";
 import {
   callModelOnce,
   quickModel,
   requireOneShotRuntime,
   workspaceStrongModel,
-} from "../ai/one-shot";
-import { section } from "../ai/prompt-sections";
-import { listSourceTables } from "../data-source/data-sources";
-import { requireDataSourceRef } from "../object/metadata";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+} from "../ai/one-shot.ts";
+import { section } from "../ai/prompt-sections.ts";
+import { listSourceTables } from "../data-source/data-sources.ts";
+import { requireDataSourceRef } from "../object/metadata.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 const MAX_SCHEMA_CHARS = 12_000;
 

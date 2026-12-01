@@ -1,10 +1,10 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import type { InvalidationTarget } from "../access";
-import { access, AGENT_READ } from "../access";
-import { activityIdsSchema } from "../activity/activity-schema";
-import { workspaceBase } from "../base";
+import type { InvalidationTarget } from "../access.ts";
+import { access, AGENT_READ } from "../access.ts";
+import { activityIdsSchema } from "../activity/activity-schema.ts";
+import { workspaceBase } from "../base.ts";
 import {
   crmObjectSchema,
   objectDetailSchema,
@@ -13,8 +13,8 @@ import {
   reorderObjectsInput,
   setObjectKeyInput,
   updateObjectInput,
-} from "./object-schema";
-import { objectDiagramSchema, tableStructureSchema } from "./structure-schema";
+} from "./object-schema.ts";
+import { objectDiagramSchema, tableStructureSchema } from "./structure-schema.ts";
 
 /** Record pages' layouts follow an object's fields too: `when`, and the fields options name. */
 export const SCHEMA_READS = [

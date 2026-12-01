@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { objectRefSchema } from "../object/object-ref";
-import { crmObjectSchema } from "../object/object-schema";
-import { columnNameSchema, MAX_SQL_NAME_LENGTH, sqlNameSchema } from "./schema-change-schema";
+import { objectRefSchema } from "../object/object-ref.ts";
+import { crmObjectSchema } from "../object/object-schema.ts";
+import { columnNameSchema, MAX_SQL_NAME_LENGTH, sqlNameSchema } from "./schema-change-schema.ts";
 
 /** Types a column can be changed to; each converts with a cast of the old value. */
 export const ALTER_COLUMN_TYPES = [

@@ -1,11 +1,11 @@
 import { z } from "zod";
 
-import { activityIdsSchema } from "../activity/activity-schema";
-import { dataSourceRefInput } from "../data-source/data-source-schema";
-import type { LayerValues } from "../layer/layer-schema";
-import { audienceSchema } from "../layer/layer-schema";
-import { keyedPath, keyOf } from "../layer/layers";
-import { sqlQueryInput } from "../sql/sql-schema";
+import { activityIdsSchema } from "../activity/activity-schema.ts";
+import { dataSourceRefInput } from "../data-source/data-source-schema.ts";
+import type { LayerValues } from "../layer/layer-schema.ts";
+import { audienceSchema } from "../layer/layer-schema.ts";
+import { keyedPath, keyOf } from "../layer/layers.ts";
+import { sqlQueryInput } from "../sql/sql-schema.ts";
 
 /** Each person's, and everyone's: a layer holds at most this many. */
 export const MAX_SAVED_QUERIES = 200;

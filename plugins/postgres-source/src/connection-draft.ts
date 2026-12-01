@@ -18,7 +18,7 @@ import type {
 } from "@repo/contract/data-source/postgres-connection";
 import type { z } from "zod";
 
-import type { ConnectionFill } from "./connection-string";
+import type { ConnectionFill } from "./connection-string.ts";
 
 /**
  * Where the database is: in the cloud, which the server reaches itself, or on a computer, whose

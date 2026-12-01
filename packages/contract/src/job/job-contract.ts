@@ -1,9 +1,9 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access, AGENT_READ } from "../access";
-import { workspaceBase } from "../base";
-import { getJobInput, jobRefInput, jobSchema, listJobsInput } from "./job-schema";
+import { access, AGENT_READ } from "../access.ts";
+import { workspaceBase } from "../base.ts";
+import { getJobInput, jobRefInput, jobSchema, listJobsInput } from "./job-schema.ts";
 
 const jobOutput = z.object({ job: jobSchema });
 

@@ -7,13 +7,13 @@ import type {
 } from "@repo/contract/bridge/bridge-protocol";
 import type postgres from "postgres";
 
-import { connectionKindOf, lostCommitError, queryError } from "../postgres/errors";
-import type { SqlQuery } from "../postgres/sql";
-import type { ConsoleOpener, ConsoleStatement } from "../postgres/sql-console";
-import { StatementRefusalError } from "../postgres/statement-refusal";
-import type { SentStatement, TransactionDriver } from "../postgres/transaction";
-import type { BridgeRoute, BridgeSession } from "./bridge-session";
-import { openBridgeSession, serverErrorOf } from "./bridge-session";
+import { connectionKindOf, lostCommitError, queryError } from "../postgres/errors.ts";
+import type { ConsoleOpener, ConsoleStatement } from "../postgres/sql-console.ts";
+import type { SqlQuery } from "../postgres/sql.ts";
+import { StatementRefusalError } from "../postgres/statement-refusal.ts";
+import type { SentStatement, TransactionDriver } from "../postgres/transaction.ts";
+import type { BridgeRoute, BridgeSession } from "./bridge-session.ts";
+import { openBridgeSession, serverErrorOf } from "./bridge-session.ts";
 
 /** What a local source's transactions open with on its bridge: its login, and whether it may write. */
 export interface BridgedBegin {

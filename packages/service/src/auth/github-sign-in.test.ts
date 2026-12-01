@@ -1,4 +1,4 @@
-import "../testing/github-env";
+import "../testing/github-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -7,12 +7,12 @@ import type { TestContext } from "node:test";
 
 import { db } from "@repo/db/drizzle-client";
 
-import { dbSuiteSkip } from "../testing/db-suite";
-import type { GitHubPerson } from "../testing/github";
-import { newGitHubPerson, signInWithGitHub } from "../testing/github";
-import { cookieOf, removePeople, sessionOf } from "../testing/people";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { getAuth } from "./auth";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import type { GitHubPerson } from "../testing/github.ts";
+import { newGitHubPerson, signInWithGitHub } from "../testing/github.ts";
+import { cookieOf, removePeople, sessionOf } from "../testing/people.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { getAuth } from "./auth.ts";
 
 const continueWithGitHub = async (t: TestContext, person: GitHubPerson, token: string) => {
   const back = await signInWithGitHub(t, person, token);

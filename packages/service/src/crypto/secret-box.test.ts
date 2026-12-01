@@ -5,8 +5,8 @@ import { describe, test } from "node:test";
 import { runInOrder } from "@repo/contract/run-in-order";
 import { symmetricEncrypt } from "better-auth/crypto";
 
-import { hkdfSecret } from "./derive-secret";
-import { createSecretBox, SecretBoxError } from "./secret-box";
+import { hkdfSecret } from "./derive-secret.ts";
+import { createSecretBox, SecretBoxError } from "./secret-box.ts";
 
 const newKey = () => randomBytes(32).toString("base64");
 const explicitKey = newKey();

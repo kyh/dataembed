@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AGENT_SESSION_KINDS } from "../agent/agent-schema";
+import { AGENT_SESSION_KINDS } from "../agent/agent-schema.ts";
 
 export const AI_SETTINGS_LOCATION = "Settings → AI & agents";
 

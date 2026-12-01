@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -10,20 +10,20 @@ import { db } from "@repo/db/drizzle-client";
 import { agentSessions, allowances, approvals } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 
-import { authenticateApiKey } from "../api-key/api-key-auth";
-import { createApiKey } from "../api-key/api-keys";
-import { revokeConnectedApp } from "../connected-app/connected-apps";
-import type { RequestPrincipal } from "../orpc-context";
-import { agentPrincipal } from "../testing/agent-sessions";
-import { heldAs } from "../testing/approvals";
-import { connectTestApp } from "../testing/connected-apps";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { checkNameOf, violatesCheck } from "../testing/errors";
-import { routerClientFor } from "../testing/router-client";
-import { fakeSession } from "../testing/session";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { allow } from "./allowances";
+import { authenticateApiKey } from "../api-key/api-key-auth.ts";
+import { createApiKey } from "../api-key/api-keys.ts";
+import { revokeConnectedApp } from "../connected-app/connected-apps.ts";
+import type { RequestPrincipal } from "../orpc-context.ts";
+import { agentPrincipal } from "../testing/agent-sessions.ts";
+import { heldAs } from "../testing/approvals.ts";
+import { connectTestApp } from "../testing/connected-apps.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { checkNameOf, violatesCheck } from "../testing/errors.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import { fakeSession } from "../testing/session.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import { allow } from "./allowances.ts";
 
 const as = (userId: string, name?: string) =>
   routerClientFor({ kind: "user", session: fakeSession({ name, userId }) });

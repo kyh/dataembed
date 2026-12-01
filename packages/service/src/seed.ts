@@ -1,11 +1,11 @@
 import { db } from "@repo/db/drizzle-client";
 
-import { getAuth } from "./auth/auth";
-import { mintSignInCode } from "./auth/sign-in-code";
-import { connectSample } from "./data-source/data-sources";
-import { sampleAvailable } from "./sample/sample-database";
-import { approveAddress } from "./waitlist/waitlist";
-import { sessionWorkspace } from "./workspace/workspace-context";
+import { getAuth } from "./auth/auth.ts";
+import { mintSignInCode } from "./auth/sign-in-code.ts";
+import { connectSample } from "./data-source/data-sources.ts";
+import { sampleAvailable } from "./sample/sample-database.ts";
+import { approveAddress } from "./waitlist/waitlist.ts";
+import { sessionWorkspace } from "./workspace/workspace-context.ts";
 
 const DEV_EMAIL = "dev@dataembed.local";
 const DEV_NAME = "Dev User";

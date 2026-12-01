@@ -5,9 +5,9 @@ import type { DbExecutor } from "@repo/db/drizzle-client";
 import { allowances } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 
-import { notFound } from "../errors";
-import { assertAdmin } from "../workspace/procedure-access";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import { notFound } from "../errors.ts";
+import { assertAdmin } from "../workspace/procedure-access.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 const agentColumns = (agent: AllowanceAgent) => {
   switch (agent.kind) {

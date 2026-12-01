@@ -1,4 +1,4 @@
-import "../testing/invite-only-env";
+import "../testing/invite-only-env.ts";
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -12,32 +12,26 @@ import { waitlist } from "@repo/db/drizzle-schema";
 import { invitations, users } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { env } from "../env";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { newGitHubPerson, signInWithGitHub } from "../testing/github";
-import { removePeople, signInWithCode } from "../testing/people";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { approveAddress, joinWaitlist } from "../waitlist/waitlist";
-import { getAuth } from "./auth";
-import { operatorStanding } from "./operators";
+import { env } from "../env.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { newGitHubPerson, signInWithGitHub } from "../testing/github.ts";
+import { removePeople, signInWithCode } from "../testing/people.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import { approveAddress, joinWaitlist } from "../waitlist/waitlist.ts";
+import { getAuth } from "./auth.ts";
+import { operatorStanding } from "./operators.ts";
 import {
   SIGN_UP_GATE,
   SIGN_UP_NOT_APPROVED_MESSAGE,
   signUpAllowed,
   signUpGateOf,
-} from "./sign-up-gate";
+} from "./sign-up-gate.ts";
 
 const bootLog = (settings: Record<string, string>) => {
   const { status, stderr } = spawnSync(
     process.execPath,
-    [
-      "--import",
-      "tsx",
-      "--input-type=module",
-      "--eval",
-      'await import("./auth.ts"); process.exit();',
-    ],
+    ["--input-type=module", "--eval", 'await import("./auth.ts"); process.exit();'],
     { cwd: import.meta.dirname, encoding: "utf-8", env: { ...process.env, ...settings } },
   );
 

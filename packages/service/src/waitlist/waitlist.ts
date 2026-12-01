@@ -9,9 +9,9 @@ import { db } from "@repo/db/drizzle-client";
 import { waitlist } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 
-import { APP_URL } from "../auth/app-url";
-import type { EmailMessage } from "../auth/send-email";
-import { deliverEmail } from "../auth/send-email";
+import { APP_URL } from "../auth/app-url.ts";
+import type { EmailMessage } from "../auth/send-email.ts";
+import { deliverEmail } from "../auth/send-email.ts";
 
 const byAddress = (email: string) => eq(sql`lower(${waitlist.email})`, email.toLowerCase());
 

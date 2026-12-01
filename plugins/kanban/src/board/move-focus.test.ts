@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { createBoardMoveFocus } from "./move-focus";
+import { createBoardMoveFocus } from "./move-focus.ts";
 
 const menu = () => {
   const focused: string[] = [];

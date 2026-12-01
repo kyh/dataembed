@@ -15,8 +15,8 @@ import type {
   InputKind,
   Notice,
   Saving,
-} from "./edit-session";
-import { inputOf, step, VIEWING, viewOf } from "./edit-session";
+} from "./edit-session.ts";
+import { inputOf, step, VIEWING, viewOf } from "./edit-session.ts";
 
 export const EDITOR_SURFACE =
   "w-full min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:border-ring focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring/30 aria-invalid:border-destructive/50 aria-invalid:ring-2 aria-invalid:ring-destructive/20 aria-busy:text-muted-foreground";

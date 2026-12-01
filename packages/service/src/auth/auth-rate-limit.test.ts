@@ -1,4 +1,4 @@
-import "../testing/trusted-proxy-env";
+import "../testing/trusted-proxy-env.ts";
 
 import assert from "node:assert/strict";
 import { randomInt, randomUUID } from "node:crypto";
@@ -9,11 +9,11 @@ import { eq, inArray, like, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { oauthClients, rateLimits, users } from "@repo/db/drizzle-schema-auth";
 
-import { dbSuiteSkip } from "../testing/db-suite";
-import { cookieOf, removePeople, signInWithCode } from "../testing/people";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { APP_URL } from "./app-url";
-import { getAuth } from "./auth";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { cookieOf, removePeople, signInWithCode } from "../testing/people.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { APP_URL } from "./app-url.ts";
+import { getAuth } from "./auth.ts";
 
 const origin = APP_URL;
 

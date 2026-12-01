@@ -8,6 +8,7 @@ import { excludedOperations } from "@repo/contract/agent-catalog";
 import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 import { runInOrder } from "@repo/contract/run-in-order";
 import type { JsonObject } from "@repo/contract/value/value-schema";
+import { dbSuiteSkip } from "@repo/service/testing/db-suite";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 
@@ -17,18 +18,11 @@ const declaredAccess = z.object({
   }),
 });
 
-const databaseUrl = process.env.TEST_POSTGRES_URL;
-const skip = databaseUrl !== undefined && databaseUrl !== "" ? false : "TEST_POSTGRES_URL is unset";
-
-if (databaseUrl !== undefined && databaseUrl !== "") {
-  process.env.POSTGRES_URL = databaseUrl;
-}
-
 const base = "http://localhost:3000/api/v1";
 
 const errorSchema = z.object({ code: z.string(), message: z.string() });
 
-describe("REST endpoint with a workspace API key", { skip }, async () => {
+describe("REST endpoint with a workspace API key", { skip: dbSuiteSkip }, async () => {
   const route = await import("./route");
   const { createApiKey, revokeApiKey } = await import("@repo/service/api-key/api-keys");
   const fixtures = await import("@repo/service/testing/workspace.fixture");

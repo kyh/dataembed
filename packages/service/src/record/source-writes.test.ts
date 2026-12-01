@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, test } from "node:test";
@@ -9,18 +9,18 @@ import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
-import { getObject, setObjectKey } from "../object/objects";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode, mayHaveSaved } from "../testing/errors";
-import type { PgProxy } from "../testing/pg-proxy";
-import { COMMIT, startPgProxy, targetOf } from "../testing/pg-proxy";
-import { createRecord } from "../testing/records";
-import { sourceDatabaseUrl } from "../testing/source-database";
-import { timed } from "../testing/timing";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { deleteRecords, updateRecords } from "./records";
+import { getObject, setObjectKey } from "../object/objects.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode, mayHaveSaved } from "../testing/errors.ts";
+import type { PgProxy } from "../testing/pg-proxy.ts";
+import { COMMIT, startPgProxy, targetOf } from "../testing/pg-proxy.ts";
+import { createRecord } from "../testing/records.ts";
+import { sourceDatabaseUrl } from "../testing/source-database.ts";
+import { timed } from "../testing/timing.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { deleteRecords, updateRecords } from "./records.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (

@@ -3,10 +3,10 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import type { objects } from "@repo/db/drizzle-schema";
 
-import type { DataSourceRow } from "../data-source/data-source-dto";
-import type { FieldRow } from "../field/field-dto";
-import { toField } from "../field/field-dto";
-import { forCaller, takesColumnsOf, writeAccessOf } from "./capabilities";
+import type { DataSourceRow } from "../data-source/data-source-dto.ts";
+import type { FieldRow } from "../field/field-dto.ts";
+import { toField } from "../field/field-dto.ts";
+import { forCaller, takesColumnsOf, writeAccessOf } from "./capabilities.ts";
 
 export type ObjectRow = typeof objects.$inferSelect;
 

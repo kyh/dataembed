@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -24,24 +24,24 @@ import { db } from "@repo/db/drizzle-client";
 import { rateLimits, users } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
-import { createApiKey, revokeApiKey } from "../api-key/api-keys";
-import { approveApproval } from "../approval/approvals";
-import { APP_URL } from "../auth/app-url";
-import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../connected-app/connected-app-auth";
-import { setPluginEnabled, updatePluginSettings } from "../plugin/plugins";
-import { credentialLimitKey, RATE_LIMITS } from "../rate-limit";
-import { dbSuiteSkip } from "../testing/db-suite";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { agentToolsFor, findAgentTool } from "../agent-tools/registry.ts";
+import { createApiKey, revokeApiKey } from "../api-key/api-keys.ts";
+import { approveApproval } from "../approval/approvals.ts";
+import { APP_URL } from "../auth/app-url.ts";
+import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../connected-app/connected-app-auth.ts";
+import { setPluginEnabled, updatePluginSettings } from "../plugin/plugins.ts";
+import { credentialLimitKey, RATE_LIMITS } from "../rate-limit.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
   setMemberRole,
-} from "../testing/workspace.fixture";
-import { sessionWorkspace } from "../workspace/workspace-context";
-import { handleMcpRequest, MCP_SERVER_NAME } from "./server";
+} from "../testing/workspace.fixture.ts";
+import { sessionWorkspace } from "../workspace/workspace-context.ts";
+import { handleMcpRequest, MCP_SERVER_NAME } from "./server.ts";
 
 const ENDPOINT = "http://localhost:3000/mcp";
 

@@ -3,11 +3,11 @@ import type { MemberRole } from "@repo/contract/member/member-schema";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
 
-import { saveEveFact } from "../agent/eve-agent";
-import type { AgentPlatform } from "../agent/platform";
-import type { AgentRuntime } from "../agent/runtime";
-import type { AgentRequestPrincipal } from "../orpc-context";
-import { createFakeAgentPlatform } from "./fake-agent-platform";
+import { saveEveFact } from "../agent/eve-agent.ts";
+import type { AgentPlatform } from "../agent/platform.ts";
+import type { AgentRuntime } from "../agent/runtime.ts";
+import type { AgentRequestPrincipal } from "../orpc-context.ts";
+import { createFakeAgentPlatform } from "./fake-agent-platform.ts";
 
 /**
  * Starts an agent session of `kind` acting for `userId`, as its row; returns its id. A job keeps

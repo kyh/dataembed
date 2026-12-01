@@ -6,11 +6,11 @@ import type {
   ReferentialAction,
 } from "@repo/contract/schema/schema-alter-schema";
 
-import { validationError } from "./errors";
-import { DDL_STATEMENT_TIMEOUT_MS } from "./limits";
-import type { Operations } from "./operation";
-import type { SqlQuery } from "./sql";
-import { qualifiedName, quoteIdent, quoteLiteral } from "./sql";
+import { validationError } from "./errors.ts";
+import { DDL_STATEMENT_TIMEOUT_MS } from "./limits.ts";
+import type { Operations } from "./operation.ts";
+import type { SqlQuery } from "./sql.ts";
+import { qualifiedName, quoteIdent, quoteLiteral } from "./sql.ts";
 
 export interface DdlTable {
   schema: string;

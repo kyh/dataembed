@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { objectRefSchema } from "../object/object-ref";
+import { objectRefSchema } from "../object/object-ref.ts";
 
 export const CORE_FIELD_TYPES = [
   "text",

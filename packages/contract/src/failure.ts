@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { PENDING_APPROVAL } from "./approval/approval-schema";
-import { passwordAskOf, refusalReasonOf } from "./error-data";
+import { PENDING_APPROVAL } from "./approval/approval-schema.ts";
+import { passwordAskOf, refusalReasonOf } from "./error-data.ts";
 
 /**
  * What a failed call means for its caller, sorted by the way back. `message` is safe to show a

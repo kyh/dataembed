@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 
-import { runTransaction } from "./transaction";
+import { runTransaction } from "./transaction.ts";
 
 const withCode = (code: string, message: string) => Object.assign(new Error(message), { code });
 

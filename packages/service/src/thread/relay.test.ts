@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -12,23 +12,23 @@ import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
 import { members } from "@repo/db/drizzle-schema-auth";
 
-import type { AgentPlatform } from "../agent/platform";
-import type { AgentRuntime } from "../agent/runtime";
-import { createORPCContext } from "../orpc-context";
-import { createAgentSession, fakeEveRuntime } from "../testing/agent-sessions";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
-import { replyLines } from "../testing/fake-agent-platform";
-import type { SignedUpPerson } from "../testing/people";
-import { removePeople, signUp } from "../testing/people";
-import { routerClientFor } from "../testing/router-client";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { resolveWorkspace } from "../workspace/resolve-workspace";
-import { followThread, relayThread } from "./relay";
-import { archiveThreadEvents } from "./thread-archive";
-import { sendThreadMessage, startThread } from "./threads";
+import type { AgentPlatform } from "../agent/platform.ts";
+import type { AgentRuntime } from "../agent/runtime.ts";
+import { createORPCContext } from "../orpc-context.ts";
+import { createAgentSession, fakeEveRuntime } from "../testing/agent-sessions.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import type { FakeAgentPlatform } from "../testing/fake-agent-platform.ts";
+import { replyLines } from "../testing/fake-agent-platform.ts";
+import type { SignedUpPerson } from "../testing/people.ts";
+import { removePeople, signUp } from "../testing/people.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import { resolveWorkspace } from "../workspace/resolve-workspace.ts";
+import { followThread, relayThread } from "./relay.ts";
+import { archiveThreadEvents } from "./thread-archive.ts";
+import { sendThreadMessage, startThread } from "./threads.ts";
 
 interface Streamed {
   event: ThreadStreamEvent;

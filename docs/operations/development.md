@@ -13,10 +13,14 @@ pnpm dev:web          # â†’ http://localhost:3000
 
 `pnpm bootstrap` is safe to re-run. When there is no `.env`, it copies `.env.example` (the local
 defaults) with a fresh `BETTER_AUTH_SECRET`. `pnpm db:start` runs local Supabase as a native process, Postgres alone
-(`packages/db/supabase/config.toml`), and writes `POSTGRES_URL` and `SAMPLE_DATABASE_URL` (a
-`sample` database on the same server) into the gitignored `.env.local`, which wins over `.env`.
-Then `pnpm db:push` and `pnpm db:seed`. `pnpm db:stop` keeps the data; `pnpm db:reset` rebuilds it
-empty, pushes and seeds. The native runtime needs macOS 14+ on Apple silicon or Linux with glibc
+(`packages/db/supabase/config.toml`), and writes `POSTGRES_URL`, `TEST_POSTGRES_URL` (a `test`
+database on the same server, which only the test suites use) and `SAMPLE_DATABASE_URL` (a `sample`
+database there) into the gitignored `.env.database`, which wins over `.env`. Then `pnpm db:push`
+pushes the schema to the dev database and to `test`, creating it when missing, and `pnpm db:seed`
+seeds. `pnpm db:stop` keeps the data; `pnpm db:reset` rebuilds it empty, pushes and seeds. The CLI
+keeps one stack per checkout and git branch, each on a port of its own, so a new branch or worktree
+starts with an empty database (`pnpm bootstrap` there) and never fights another over a port: never
+pin a `port` in `config.toml`. The native runtime needs macOS 14+ on Apple silicon or Linux with glibc
 2.35+. Elsewhere, set `POSTGRES_URL` to a Postgres 15+ of your own and run
 `pnpm db:push && pnpm db:seed` (no sample without `SAMPLE_DATABASE_URL`).
 
@@ -24,16 +28,17 @@ Liveness: `curl -s -o /dev/null -w '%{http_code}\n' localhost:3000/auth/login` â
 
 ## Fresh clone and cloud sessions
 
-A clone has everything but `node_modules`, `.env` and `.env.local`.
+A clone has everything but `node_modules`, `.env` and `.env.database`.
 `.codex/environments/environment.toml` runs `pnpm i` only: until `pnpm bootstrap`, a sandbox runs
 `pnpm verify` but no authed or data flow, and `pnpm build` only with the placeholders CI sets (a
 `POSTGRES_URL` such as `postgresql://placeholder@127.0.0.1:5432/placeholder` and a
 `BETTER_AUTH_SECRET` of 32+ characters), since the build loads the database client, which throws
 without one. Four things a cloud sandbox gets wrong, and their fixes:
 
-- **Node.** The repo needs Node 24 (`engines`), and eve refuses anything older. If `node -v` says
-  22, put a Node 24 first on `PATH`. In Claude's cloud sessions the SessionStart hook in
-  `.claude/settings.json` puts `/opt/node24/bin` first, for its `pnpm install` and the session.
+- **Node.** The repo needs Node 26 (`engines`), and eve refuses anything older than 24. pnpm
+  downloads Node 26 and runs every script on it (`runtimeOnFail` in `pnpm-workspace.yaml`); only a
+  bare `node` uses the one on `PATH`. In Claude's cloud sessions the SessionStart hook in
+  `.claude/settings.json` runs `pnpm install`.
 - **Postgres as root.** Postgres refuses to run as root, which is how cloud sessions run, so
   `pnpm db:start` fails with "PostgreSQL cannot be run as root". In Claude's cloud sessions the
   SessionStart hook creates a `supabase-postgres` user and exports `SUPABASE_NATIVE_POSTGRES_USER`
@@ -122,16 +127,17 @@ pnpm ci:local         # CI's two jobs here, on a worktree of HEAD and throwaway 
 pnpm deploy:check     # after a push to main: waits for Vercel, then probes production
 pnpm lint             # oxlint (ultracite presets + landmines, every rule an error)
 pnpm typecheck        # tsc (apps/web generates Next's route types first: next typegen)
-pnpm test             # node:test
-pnpm format:fix       # oxfmt --write
+pnpm test             # node:test; database suites run on TEST_POSTGRES_URL (.env.database) and
+                      # skip without it; in CI they fail instead
+pnpm format           # oxfmt --check (format:fix writes)
 pnpm knip             # exports, files and dependencies nothing uses
 pnpm agent:smoke      # one real agent thread (owner only: real tokens, never CI or an agent)
 pnpm desktop:release  # build, sign, notarize a Mac release (owner only; agents run --check alone)
 
-# DB (local: db:start writes POSTGRES_URL and SAMPLE_DATABASE_URL into .env.local)
+# DB (local: db:start writes POSTGRES_URL, TEST_POSTGRES_URL and SAMPLE_DATABASE_URL into .env.database)
 pnpm db:start         # local Supabase as a native process (no Docker); db:stop keeps the data
 pnpm db:reset         # rebuild it empty, push, seed
-pnpm db:push          # push Drizzle schema
+pnpm db:push          # push Drizzle schema to the dev database and the test one
 pnpm db:seed          # the dev user (dev@dataembed.local) and its sample
 pnpm sign-in-code     # a fresh sign-in code for dev@dataembed.local (or the email given)
 pnpm db:studio        # drizzle studio
@@ -152,12 +158,16 @@ as text, while a row still holds that value. Rewrite those rows first, right bef
 
 ## Env
 
-Uses `.env.local` then `.env` at root (`dotenv -e ../../.env.local -e ../../.env`).
+Uses `.env.database` then `.env` at root (`dotenv -e ../../.env.database -e ../../.env`).
 `.env.example` names every key and what it turns on. `packages/service/src/env.ts` parses that
 package's keys once; every key is optional or defaulted, so a missing one disables a feature
 instead of crashing boot. A key added there also goes in `turbo.json` `globalEnv` (only it lets a
 key set in the real environment through to a task and into its cache hash) and in `.env.example`:
-`env.test.ts` holds all three to the same keys.
+`env.test.ts` holds all three to the same keys. The keys the platform sets (`NODE_ENV`, `VERCEL`
+and its URLs, `VERCEL_AUTOMATION_BYPASS_SECRET`) are parsed there too and listed in
+`globalPassThroughEnv`. Nothing else in the package reads `process.env`; a blank value reads as
+unset. Code a test must run under another environment takes it as an argument that defaults to
+`env` (`resolveHost`'s `deployment`, `deploymentAgentPlatform`).
 
 Required: `POSTGRES_URL` (PostgreSQL 15+), `BETTER_AUTH_SECRET`; `BETTER_AUTH_URL` when serving
 from any origin other than `localhost:$PORT` or Vercel (else sign-up fails with `INVALID_ORIGIN`).

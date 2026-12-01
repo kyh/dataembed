@@ -10,15 +10,15 @@ import { and, eq, gt, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
-import { insertActivity, logBestEffort } from "../activity/activity-log";
-import type { ActivityRow } from "../activity/activity-log";
-import { badRequest, conflict, isUniqueViolation, toClientError } from "../errors";
-import type { FieldRow } from "../field/field-dto";
-import { assertCan, valueWriteRefusal } from "../object/capabilities";
-import { requireKey } from "../object/object-key";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { aggregateRecords } from "./record-aggregate";
-import type { OpenedObject } from "./records";
+import { insertActivity, logBestEffort } from "../activity/activity-log.ts";
+import type { ActivityRow } from "../activity/activity-log.ts";
+import { badRequest, conflict, isUniqueViolation, toClientError } from "../errors.ts";
+import type { FieldRow } from "../field/field-dto.ts";
+import { assertCan, valueWriteRefusal } from "../object/capabilities.ts";
+import { requireKey } from "../object/object-key.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { aggregateRecords } from "./record-aggregate.ts";
+import type { OpenedObject } from "./records.ts";
 import {
   columnValues,
   listRecords,
@@ -26,9 +26,9 @@ import {
   openObject,
   parseValues,
   withRecordErrors,
-} from "./records";
-import type { SeedContext, SeedField } from "./seed-values";
-import { seedValueFor } from "./seed-values";
+} from "./records.ts";
+import type { SeedContext, SeedField } from "./seed-values.ts";
+import { seedValueFor } from "./seed-values.ts";
 
 const SEED_BATCH = 500;
 const REFERENCE_CHOICES = 200;

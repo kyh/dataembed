@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -6,14 +6,14 @@ import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
 
-import { callAgentTool } from "../agent-tools/call";
-import { findAgentTool } from "../agent-tools/registry";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { routerClientFor, sessionClientFor } from "../testing/router-client";
-import { addMember, closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
+import { callAgentTool } from "../agent-tools/call.ts";
+import { findAgentTool } from "../agent-tools/registry.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
+import { addMember, closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture.ts";
 
 const FIXTURE = (S: string) => `
   CREATE TABLE ${S}.deals (id int PRIMARY KEY, name text);

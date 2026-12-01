@@ -16,11 +16,11 @@ import type { DbExecutor } from "@repo/db/drizzle-client";
 import { layers, objects, views } from "@repo/db/drizzle-schema";
 import { members, workspaces } from "@repo/db/drizzle-schema-auth";
 
-import type { NewActivity } from "../activity/activity-log";
-import { insertActivity } from "../activity/activity-log";
-import { badRequest, firstIssueText, notFound, warnUnreadableOnce } from "../errors";
-import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
-import { changedAgainSince } from "./config-changes";
+import type { NewActivity } from "../activity/activity-log.ts";
+import { insertActivity } from "../activity/activity-log.ts";
+import { badRequest, firstIssueText, notFound, warnUnreadableOnce } from "../errors.ts";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
+import { changedAgainSince } from "./config-changes.ts";
 
 type LayerRow = typeof layers.$inferSelect;
 

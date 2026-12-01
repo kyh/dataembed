@@ -1,4 +1,4 @@
-import { validationError } from "./errors";
+import { validationError } from "./errors.ts";
 
 export interface SqlQuery {
   params: SqlParam[];

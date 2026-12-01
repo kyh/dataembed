@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { workspacePluginIdSchema } from "../plugin/type-id";
-import type { JsonValue } from "../value/value-schema";
-import { jsonValueSchema } from "../value/value-schema";
+import { workspacePluginIdSchema } from "../plugin/type-id.ts";
+import type { JsonValue } from "../value/value-schema.ts";
+import { jsonValueSchema } from "../value/value-schema.ts";
 
 export const AUDIENCES = ["everyone", "me"] as const;
 export const audienceSchema = z.enum(AUDIENCES);

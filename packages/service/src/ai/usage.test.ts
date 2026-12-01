@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -8,13 +8,13 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions, aiSpend } from "@repo/db/drizzle-schema";
 
-import { saveEveSessionCost } from "../agent/session-state";
-import { createAgentSession } from "../testing/agent-sessions";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { violatesCheck } from "../testing/errors";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { aiUsage } from "./usage";
+import { saveEveSessionCost } from "../agent/session-state.ts";
+import { createAgentSession } from "../testing/agent-sessions.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { violatesCheck } from "../testing/errors.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import { aiUsage } from "./usage.ts";
 
 const costOf = async (workspace: TestWorkspace["workspace"], feature: string) => {
   const usage = await aiUsage(workspace);

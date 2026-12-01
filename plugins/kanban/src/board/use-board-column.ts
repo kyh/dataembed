@@ -12,8 +12,8 @@ import type { QueryKey } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { RefObject } from "react";
 
-import type { BoardColumn } from "./columns";
-import type { ColumnPages } from "./move";
+import type { BoardColumn } from "./columns.ts";
+import type { ColumnPages } from "./move.ts";
 
 const PAGE_SIZE = 25;
 

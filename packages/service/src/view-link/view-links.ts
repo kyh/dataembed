@@ -15,18 +15,18 @@ import { fields, objects, viewLinks, views } from "@repo/db/drizzle-schema";
 import { members, users } from "@repo/db/drizzle-schema-auth";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 
-import type { NewActivity } from "../activity/activity-log";
-import { insertActivity } from "../activity/activity-log";
-import { APP_URL } from "../auth/app-url";
-import { deriveSecret } from "../crypto/derive-secret";
-import { conflict, notFound } from "../errors";
-import type { FieldRow } from "../field/field-dto";
-import { requireObjectRow } from "../object/metadata";
-import { countClientRequest, RATE_LIMITS } from "../rate-limit";
-import { listRecords } from "../record/records";
-import { everyonesViewConfig, resolveViewRow } from "../view/views";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { sessionWorkspace } from "../workspace/workspace-context";
+import type { NewActivity } from "../activity/activity-log.ts";
+import { insertActivity } from "../activity/activity-log.ts";
+import { APP_URL } from "../auth/app-url.ts";
+import { deriveSecret } from "../crypto/derive-secret.ts";
+import { conflict, notFound } from "../errors.ts";
+import type { FieldRow } from "../field/field-dto.ts";
+import { requireObjectRow } from "../object/metadata.ts";
+import { countClientRequest, RATE_LIMITS } from "../rate-limit.ts";
+import { listRecords } from "../record/records.ts";
+import { everyonesViewConfig, resolveViewRow } from "../view/views.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { sessionWorkspace } from "../workspace/workspace-context.ts";
 
 type LinkRow = typeof viewLinks.$inferSelect;
 

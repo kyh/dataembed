@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -12,16 +12,16 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
 
-import { getObject } from "../object/objects";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { fieldOf } from "../testing/records";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { createView } from "../view/views";
-import { aggregateRecords } from "./record-aggregate";
-import { listRecords } from "./records";
+import { getObject } from "../object/objects.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { fieldOf } from "../testing/records.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { createView } from "../view/views.ts";
+import { aggregateRecords } from "./record-aggregate.ts";
+import { listRecords } from "./records.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.deals (

@@ -1,8 +1,8 @@
-import { deploymentOneShotRuntime } from "../ai/one-shot";
-import { os, requireWorkspace } from "../orpc";
-import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
-import { askFilter } from "./ask-filter";
-import { createView, deleteView, reorderViews, saveViewForEveryone, updateView } from "./views";
+import { deploymentOneShotRuntime } from "../ai/one-shot.ts";
+import { os, requireWorkspace } from "../orpc.ts";
+import { RATE_LIMITS, takeRateLimit } from "../rate-limit.ts";
+import { askFilter } from "./ask-filter.ts";
+import { createView, deleteView, reorderViews, saveViewForEveryone, updateView } from "./views.ts";
 
 const views = os.views.use(requireWorkspace);
 

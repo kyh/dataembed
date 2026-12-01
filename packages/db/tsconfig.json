@@ -1,8 +1,6 @@
 {
-  "extends": "@kyh/tsconfig/base.json",
+  "extends": "@kyh/tsconfig/node.json",
   "compilerOptions": {
-    // The scripts run on Node's own type stripping, which resolves only a written extension.
-    "allowImportingTsExtensions": true,
     "types": ["node"]
   },
   "include": ["src", "scripts", "drizzle.config.ts"],

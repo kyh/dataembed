@@ -10,12 +10,12 @@ import {
   AGENT_UNAVAILABLE_MESSAGE,
   agentMockModelOn,
   gatewayReachable,
-} from "../agent/availability";
-import { preconditionFailed } from "../errors";
-import { loadPluginAvailability } from "../plugin/availability";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import type { ModelCatalog } from "./models";
-import { AGENT_MODEL, chosenModel, gatewayCatalog } from "./models";
+} from "../agent/availability.ts";
+import { preconditionFailed } from "../errors.ts";
+import { loadPluginAvailability } from "../plugin/availability.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { ModelCatalog } from "./models.ts";
+import { AGENT_MODEL, chosenModel, gatewayCatalog } from "./models.ts";
 
 /**
  * Where one-shot calls get their model and its prices: the AI Gateway on a deployment, eve's mock
@@ -29,7 +29,7 @@ export interface OneShotRuntime {
 /** The deployment's one-shot model calls, or null where AI isn't set up. */
 export const deploymentOneShotRuntime = async () => {
   if (agentMockModelOn()) {
-    const { mockOneShotRuntime } = await import("./mock-one-shot");
+    const { mockOneShotRuntime } = await import("./mock-one-shot.ts");
 
     return mockOneShotRuntime;
   }

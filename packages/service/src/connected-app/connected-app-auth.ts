@@ -16,8 +16,8 @@ import {
 } from "@repo/db/drizzle-schema-auth";
 import { getConfirmationJkt } from "better-auth/oauth2";
 
-import { APP_URL } from "../auth/app-url";
-import { grantorStanding, standingColumns } from "../workspace/standing";
+import { APP_URL } from "../auth/app-url.ts";
+import { grantorStanding, standingColumns } from "../workspace/standing.ts";
 
 /** Every access token the provider issues starts with it (the prefix isn't stored). */
 export const OAUTH_TOKEN_PREFIX = "deo_";

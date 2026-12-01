@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -18,18 +18,18 @@ import {
 } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { agentToolsFor } from "../agent-tools/registry";
-import { createApiKey } from "../api-key/api-keys";
-import { hashApprovalInput } from "../approval/approval-requests";
-import { DISABLED_OAUTH_PATHS } from "../auth/oauth-provider-plugin";
-import { agentInstructions } from "../mcp/instructions";
-import { handleMcpRequest } from "../mcp/server";
-import type { ORPCContext } from "../orpc-context";
-import { createORPCContext } from "../orpc-context";
-import { credentialLimitKey, RATE_LIMITS } from "../rate-limit";
-import { appRouter } from "../root-router";
-import { answerOnceApproved, approvedRun, failureOf } from "../testing/approvals";
-import { dbSuiteSkip } from "../testing/db-suite";
+import { agentToolsFor } from "../agent-tools/registry.ts";
+import { createApiKey } from "../api-key/api-keys.ts";
+import { hashApprovalInput } from "../approval/approval-requests.ts";
+import { DISABLED_OAUTH_PATHS } from "../auth/oauth-provider-plugin.ts";
+import { agentInstructions } from "../mcp/instructions.ts";
+import { handleMcpRequest } from "../mcp/server.ts";
+import type { ORPCContext } from "../orpc-context.ts";
+import { createORPCContext } from "../orpc-context.ts";
+import { credentialLimitKey, RATE_LIMITS } from "../rate-limit.ts";
+import { appRouter } from "../root-router.ts";
+import { answerOnceApproved, approvedRun, failureOf } from "../testing/approvals.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
 import {
   authFetch,
   authorize,
@@ -43,24 +43,24 @@ import {
   pickWorkspace,
   registerClient,
   resetOAuthRateLimits,
-} from "../testing/oauth";
-import type { SignedUpPerson } from "../testing/people";
-import { asKey, asPerson, removePeople, signUp } from "../testing/people";
-import { routerClientFor } from "../testing/router-client";
-import { closeTestPools, setMemberRole } from "../testing/workspace.fixture";
-import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
+} from "../testing/oauth.ts";
+import type { SignedUpPerson } from "../testing/people.ts";
+import { asKey, asPerson, removePeople, signUp } from "../testing/people.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import { closeTestPools, setMemberRole } from "../testing/workspace.fixture.ts";
+import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context.ts";
 import {
   appIdentity,
   authenticateOAuthToken,
   connectedAppActorName,
   MCP_RESOURCE,
   OAUTH_ISSUER,
-} from "./connected-app-auth";
+} from "./connected-app-auth.ts";
 import {
   authorizationServerMetadataResponse,
   protectedResourceMetadataResponse,
-} from "./discovery";
-import { pickOf, pickRefusal, WORKSPACE_PARAM } from "./workspace-pick";
+} from "./discovery.ts";
+import { pickOf, pickRefusal, WORKSPACE_PARAM } from "./workspace-pick.ts";
 
 const READ = "read offline_access";
 const STANDARD = "read write offline_access";

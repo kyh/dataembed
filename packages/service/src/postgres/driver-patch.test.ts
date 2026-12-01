@@ -9,10 +9,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { runInOrder } from "@repo/contract/run-in-order";
 import postgres from "postgres";
 
-import { dbSuiteSkip } from "../testing/db-suite";
-import type { PgProxy, PgProxyConnection } from "../testing/pg-proxy";
-import { startPgProxy, targetOf } from "../testing/pg-proxy";
-import { timed, until } from "../testing/timing";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import type { PgProxy, PgProxyConnection } from "../testing/pg-proxy.ts";
+import { startPgProxy, targetOf } from "../testing/pg-proxy.ts";
+import { timed, until } from "../testing/timing.ts";
 
 const databases = [
   ["ours", process.env.TEST_POSTGRES_URL],

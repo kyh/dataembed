@@ -20,12 +20,29 @@ const step = async (title: string, run: () => Promise<void>) => {
 const answers = async (path: string) => {
   const response = await runFetch(`${origin}${path}`);
   assert.equal(response.status, 200, `${path} answers ${response.status}`);
+
+  return response;
+};
+
+const SECURITY_HEADERS = {
+  "content-security-policy": "frame-ancestors 'none'",
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), browsing-topics=()",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
 };
 
 console.log(`Smoke against ${origin}`);
 
-await step("the app and the agent answer", async () => {
-  await answers("/auth/login");
+await step("the app and the agent answer, the app with its security headers", async () => {
+  const login = await answers("/auth/login");
+
+  assert.deepEqual(
+    Object.fromEntries(
+      Object.keys(SECURITY_HEADERS).map((name) => [name, login.headers.get(name)]),
+    ),
+    SECURITY_HEADERS,
+  );
   await answers("/eve/v1/health");
 });
 

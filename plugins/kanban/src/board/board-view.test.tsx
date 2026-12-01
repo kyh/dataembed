@@ -12,10 +12,10 @@ import { createElement, Fragment } from "react";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 
-import { boardOptions } from "../manifest";
-import type { BoardOptions } from "../manifest";
-import { BoardView } from "./board-view";
-import type { ColumnPages } from "./move";
+import { boardOptions } from "../manifest.ts";
+import type { BoardOptions } from "../manifest.ts";
+import { BoardView } from "./board-view.tsx";
+import type { ColumnPages } from "./move.ts";
 
 const makeSelect = (overrides: Partial<Field> = {}) =>
   makeField({

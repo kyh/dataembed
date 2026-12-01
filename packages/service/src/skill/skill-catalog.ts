@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 
-import { hasScope } from "../workspace/procedure-access";
-import type { CredentialWorkspace } from "../workspace/workspace-context";
-import type { Skill } from "./skills";
-import { skillMarkdownOf, SKILLS } from "./skills";
+import { hasScope } from "../workspace/procedure-access.ts";
+import type { CredentialWorkspace } from "../workspace/workspace-context.ts";
+import type { Skill } from "./skills.ts";
+import { skillMarkdownOf, SKILLS } from "./skills.ts";
 
 type SkillReader = Pick<CredentialWorkspace, "agentSession" | "scope">;
 

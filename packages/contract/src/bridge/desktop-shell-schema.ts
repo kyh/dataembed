@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { DESKTOP_MENU_ACTIONS } from "./desktop-shell";
+import { DESKTOP_MENU_ACTIONS } from "./desktop-shell.ts";
 
 export const desktopUpdateStateSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("idle") }),

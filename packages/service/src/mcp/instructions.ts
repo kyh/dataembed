@@ -4,13 +4,13 @@ import { excludedOperations } from "@repo/contract/agent-catalog";
 import { RELATIVE_DATE_HELP } from "@repo/contract/filter/filter-schema";
 import { roleInSentence } from "@repo/contract/member/member-schema";
 
-import { AGENT_TOOLS } from "../agent-tools/registry";
-import { collectPluginInstructions } from "../plugin/plugins";
-import { skillsFor } from "../skill/skill-catalog";
-import { hasScope, missingScopeHint } from "../workspace/procedure-access";
-import type { CredentialWorkspace } from "../workspace/workspace-context";
-import { SKILLS_TOOL } from "./skills";
-import { CALL_TOOL, SEARCH_TOOL } from "./tool-search";
+import { AGENT_TOOLS } from "../agent-tools/registry.ts";
+import { collectPluginInstructions } from "../plugin/plugins.ts";
+import { skillsFor } from "../skill/skill-catalog.ts";
+import { hasScope, missingScopeHint } from "../workspace/procedure-access.ts";
+import type { CredentialWorkspace } from "../workspace/workspace-context.ts";
+import { SKILLS_TOOL } from "./skills.ts";
+import { CALL_TOOL, SEARCH_TOOL } from "./tool-search.ts";
 
 export const TOOL_GUIDE = [
   "# Dataembed's tools",

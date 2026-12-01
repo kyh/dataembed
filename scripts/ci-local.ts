@@ -27,7 +27,7 @@ const serverUrl = () => {
     return process.env.CI_LOCAL_POSTGRES_URL;
   }
 
-  const local = path.join(ROOT_DIR, ".env.local");
+  const local = path.join(ROOT_DIR, ".env.database");
   const url = fs.existsSync(local) ? parseEnv(fs.readFileSync(local, "utf-8")).POSTGRES_URL : null;
 
   if (url === undefined || url === null || url === "") {
@@ -241,7 +241,7 @@ const ciJob = async (runner: Runner) => {
   await step(runner, "Lint", ["lint"], env);
   await step(runner, "Format", ["format"], env);
   await step(runner, "Knip", ["knip"], env);
-  await step(runner, "Push schema", ["db:push"], { ...env, POSTGRES_URL: database });
+  await step(runner, "Push test schema", ["-F", "db", "push:test"], env);
   await step(runner, "Push schema again (must change nothing)", ["-F", "db", "push:check"], {
     ...env,
     POSTGRES_URL: database,

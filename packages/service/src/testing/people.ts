@@ -6,11 +6,11 @@ import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { members, users, workspaces } from "@repo/db/drizzle-schema-auth";
 
-import { getAuth } from "../auth/auth";
-import { mintSignInCode } from "../auth/sign-in-code";
-import { createORPCContext } from "../orpc-context";
-import { appRouter } from "../root-router";
-import { dropSalesSample } from "./workspace.fixture";
+import { getAuth } from "../auth/auth.ts";
+import { mintSignInCode } from "../auth/sign-in-code.ts";
+import { createORPCContext } from "../orpc-context.ts";
+import { appRouter } from "../root-router.ts";
+import { dropSalesSample } from "./workspace.fixture.ts";
 
 export interface SignedUpPerson {
   email: string;

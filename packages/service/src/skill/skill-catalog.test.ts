@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { skillsFor } from "./skill-catalog";
+import { skillsFor } from "./skill-catalog.ts";
 
 const namesFor = (...args: Parameters<typeof skillsFor>) =>
   skillsFor(...args).map((skill) => skill.name);

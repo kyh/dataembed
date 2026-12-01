@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -7,15 +7,15 @@ import { after, before, describe, test } from "node:test";
 import { runInOrder } from "@repo/contract/run-in-order";
 import postgres from "postgres";
 
-import { connectDataSource } from "../data-source/data-sources";
-import { getObject } from "../object/objects";
-import { closeSourcePools } from "../postgres/pool-cache";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
-import { until } from "../testing/timing";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { canonicalRecordIds, deleteRecords, updateRecords } from "./records";
+import { connectDataSource } from "../data-source/data-sources.ts";
+import { getObject } from "../object/objects.ts";
+import { closeSourcePools } from "../postgres/pool-cache.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database.ts";
+import { until } from "../testing/timing.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import { canonicalRecordIds, deleteRecords, updateRecords } from "./records.ts";
 
 describe("record lookups by id", { skip: dbSuiteSkip }, () => {
   const database = `crm_it_${randomBytes(4).toString("hex")}`;

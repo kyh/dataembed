@@ -1,8 +1,8 @@
 import { uiSpecExamplesOf } from "@repo/contract/plugin/ui-spec-examples";
 import { isWorkspacePluginId } from "@repo/contract/plugin/workspace-plugin-schema";
 
-import { os, requireWorkspace } from "../orpc";
-import { getPlugin, listPlugins, setPluginEnabled, updatePluginSettings } from "./plugins";
+import { os, requireWorkspace } from "../orpc.ts";
+import { getPlugin, listPlugins, setPluginEnabled, updatePluginSettings } from "./plugins.ts";
 import {
   createWorkspacePlugin,
   deleteWorkspacePlugin,
@@ -12,7 +12,7 @@ import {
   saveWorkspacePluginForEveryone,
   updateWorkspacePlugin,
   WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA,
-} from "./workspace-plugins";
+} from "./workspace-plugins.ts";
 
 const plugins = os.plugins.use(requireWorkspace);
 

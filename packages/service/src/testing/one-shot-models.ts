@@ -1,9 +1,9 @@
 import type { OneShotAiFeature } from "@repo/contract/ai/ai-schema";
 import { mockModel } from "eve/evals";
 
-import { AGENT_MODEL } from "../ai/models";
-import type { OneShotRuntime } from "../ai/one-shot";
-import { quickModel } from "../ai/one-shot";
+import { AGENT_MODEL } from "../ai/models.ts";
+import type { OneShotRuntime } from "../ai/one-shot.ts";
+import { quickModel } from "../ai/one-shot.ts";
 
 const USD_PER_MILLION_TOKENS = { input: 3, output: 15 } as const;
 

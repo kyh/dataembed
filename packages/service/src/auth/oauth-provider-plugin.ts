@@ -7,16 +7,16 @@ import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { z } from "zod";
 
-import { revokeKeysBeyondGrants } from "../api-key/api-keys";
+import { revokeKeysBeyondGrants } from "../api-key/api-keys.ts";
 import {
   hashOAuthToken,
   MCP_RESOURCE,
   OAUTH_SCOPES,
   OAUTH_TOKEN_PREFIX,
-} from "../connected-app/connected-app-auth";
-import { pickOf, pickOfCurrentRequest, pickRefusal } from "../connected-app/workspace-pick";
-import { grantRefusal } from "../workspace/procedure-access";
-import { oauthProviderSchema } from "./auth-schema";
+} from "../connected-app/connected-app-auth.ts";
+import { pickOf, pickOfCurrentRequest, pickRefusal } from "../connected-app/workspace-pick.ts";
+import { grantRefusal } from "../workspace/procedure-access.ts";
+import { oauthProviderSchema } from "./auth-schema.ts";
 
 const OAUTH_PAGES = {
   consent: "/oauth/consent",

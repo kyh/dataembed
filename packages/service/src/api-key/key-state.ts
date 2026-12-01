@@ -6,8 +6,8 @@ import { db } from "@repo/db/drizzle-client";
 import { apiKeyIssuances } from "@repo/db/drizzle-schema";
 import { apiKeys, members, users } from "@repo/db/drizzle-schema-auth";
 
-import { API_KEY_PREFIX } from "../auth/api-key-plugin";
-import { grantorStanding, standingColumns } from "../workspace/standing";
+import { API_KEY_PREFIX } from "../auth/api-key-plugin.ts";
+import { grantorStanding, standingColumns } from "../workspace/standing.ts";
 
 export const REVOKED_REFUSAL = "This API key has been revoked.";
 export const EXPIRED_REFUSAL = "This API key has expired.";

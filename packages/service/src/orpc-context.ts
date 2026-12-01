@@ -4,12 +4,12 @@ import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 
-import type { ApiKeyPrincipal } from "./api-key/api-key-auth";
-import { authenticateApiKey, bearerToken, isApiKeyToken } from "./api-key/api-key-auth";
-import type { Session } from "./auth/auth";
-import { getAuth } from "./auth/auth";
-import type { ConnectedAppPrincipal } from "./connected-app/connected-app-auth";
-import { isOAuthToken } from "./connected-app/connected-app-auth";
+import type { ApiKeyPrincipal } from "./api-key/api-key-auth.ts";
+import { authenticateApiKey, bearerToken, isApiKeyToken } from "./api-key/api-key-auth.ts";
+import type { Session } from "./auth/auth.ts";
+import { getAuth } from "./auth/auth.ts";
+import type { ConnectedAppPrincipal } from "./connected-app/connected-app-auth.ts";
+import { isOAuthToken } from "./connected-app/connected-app-auth.ts";
 
 /**
  * A bearer credential wins over a session cookie and never falls back to it, so a script's key

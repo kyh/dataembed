@@ -4,8 +4,8 @@ import { describe, test } from "node:test";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 import { mayCall } from "@repo/contract/procedure-access";
 
-import type { SetupFacts, Step } from "./steps";
-import { memberSteps, SETUP_PROCEDURE, setupSteps } from "./steps";
+import type { SetupFacts, Step } from "./steps.ts";
+import { memberSteps, SETUP_PROCEDURE, setupSteps } from "./steps.ts";
 
 const SLUG = "acme-k3x9q0";
 const DEALS = { labelPlural: "Deals", slug: "deals" };

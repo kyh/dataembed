@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Frame } from "./bridge-frames";
+import type { Frame } from "./bridge-frames.ts";
 import {
   abortFrame,
   closeFrame,
@@ -13,13 +13,13 @@ import {
   frameOrder,
   frameReader,
   MAX_FRAME_PAYLOAD,
-} from "./bridge-frames";
+} from "./bridge-frames.ts";
 import {
   formatPairingCode,
   normalizePairingCode,
   pairingCodeOfKey,
   uniqueComputerName,
-} from "./bridge-schema";
+} from "./bridge-schema.ts";
 
 const TUNNEL = "1f0e2d3c-4b5a-4968-8776-655443322110";
 const OTHER = "00000000-0000-4000-8000-0000000000ff";

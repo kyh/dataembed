@@ -2,8 +2,8 @@ import type { ToolAnnotations } from "@modelcontextprotocol/server";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
-import type { AgentTool, AgentToolInput } from "../agent-tools/registry";
-import { jsonSchemaOf, listedTool } from "../agent-tools/registry";
+import type { AgentTool, AgentToolInput } from "../agent-tools/registry.ts";
+import { jsonSchemaOf, listedTool } from "../agent-tools/registry.ts";
 
 export const SEARCH_TOOL = "tools_search";
 export const CALL_TOOL = "tools_call";

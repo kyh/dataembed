@@ -8,20 +8,20 @@ import { apiKeyIssuances, fields as fieldTable } from "@repo/db/drizzle-schema";
 import { members, users, workspaces } from "@repo/db/drizzle-schema-auth";
 import type { SampleFieldDisplay } from "@repo/plugin-sdk/contributions/samples";
 
-import { createWorkspaceApiKey } from "../auth/api-key-plugin";
-import { connectDataSource } from "../data-source/data-sources";
-import { syncRecorded } from "../data-source/table-sync";
-import type { CredentialPrincipal } from "../orpc-context";
-import { getPluginRegistry } from "../plugin/registry";
-import { closeSourcePools } from "../postgres/pool-cache";
-import { quoteIdent } from "../postgres/sql";
-import { dropSample } from "../sample/sample-database";
-import { applyFieldDisplays, applySamplePresets } from "../sample/sample-presets";
-import { membershipIdOf } from "../workspace/membership";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
-import { randomSlugSuffix, workspaceSlug } from "../workspace/workspace-slug";
-import { closeSourceAdmin, sourceAdmin, sourceConnection } from "./source-database";
+import { createWorkspaceApiKey } from "../auth/api-key-plugin.ts";
+import { connectDataSource } from "../data-source/data-sources.ts";
+import { syncRecorded } from "../data-source/table-sync.ts";
+import type { CredentialPrincipal } from "../orpc-context.ts";
+import { getPluginRegistry } from "../plugin/registry.ts";
+import { closeSourcePools } from "../postgres/pool-cache.ts";
+import { quoteIdent } from "../postgres/sql.ts";
+import { dropSample } from "../sample/sample-database.ts";
+import { applyFieldDisplays, applySamplePresets } from "../sample/sample-presets.ts";
+import { membershipIdOf } from "../workspace/membership.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context.ts";
+import { randomSlugSuffix, workspaceSlug } from "../workspace/workspace-slug.ts";
+import { closeSourceAdmin, sourceAdmin, sourceConnection } from "./source-database.ts";
 
 export interface TestWorkspace {
   memberId: string;

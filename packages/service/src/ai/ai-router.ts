@@ -1,6 +1,6 @@
-import { os, requireWorkspace } from "../orpc";
-import { gatewayCatalog, listAgentModels, setAgentModel } from "./models";
-import { aiUsage } from "./usage";
+import { os, requireWorkspace } from "../orpc.ts";
+import { gatewayCatalog, listAgentModels, setAgentModel } from "./models.ts";
+import { aiUsage } from "./usage.ts";
 
 const ai = os.ai.use(requireWorkspace);
 

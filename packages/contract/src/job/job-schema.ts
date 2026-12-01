@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { objectRefSchema } from "../object/object-ref";
+import { objectRefSchema } from "../object/object-ref.ts";
 
 export const JOB_KINDS = ["fill", "find_records", "automation"] as const;
 export const jobKindSchema = z.enum(JOB_KINDS);

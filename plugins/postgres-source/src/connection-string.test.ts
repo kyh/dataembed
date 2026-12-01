@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { parseConnectionString } from "./connection-string";
+import { parseConnectionString } from "./connection-string.ts";
 
 const FULL = {
   database: "crm",

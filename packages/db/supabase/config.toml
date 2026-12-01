@@ -8,10 +8,10 @@ project_id = "dataembed"
 enabled = false
 
 [db]
-# Off the CLI's default block (54321–54329), which other local stacks on this machine hold.
-# `pnpm db:start` writes the URL into .env.local, so nothing else names the port.
-port = 54522
-shadow_port = 54520
+# No `port` here, or under any service: the CLI gives every checkout and git branch its
+# own stack on its own ports, and a pinned port makes a second branch's stack fail to
+# bind. `pnpm db:start` writes the URL the CLI picked into .env.database.
+#
 # Keep it the same major as production (`SHOW server_version;` there) and CI's postgres:17.
 # The native runtime runs 15 and 17.
 major_version = 17
@@ -46,7 +46,7 @@ enabled = false
 enabled = false
 
 [experimental]
-# The CLI's stack backend: local Supabase as plain processes, no Docker. Experimental
-# (CLI 2.119+): its flags and output can change between releases, so re-run
-# `pnpm db:start` after bumping `supabase`.
+# The CLI's stack backend: local Supabase as plain processes, one stack per checkout and
+# branch, no Docker. Experimental (CLI 2.119+): its flags and output can change between
+# releases, so re-run `pnpm db:start` after bumping `supabase`.
 stack = true

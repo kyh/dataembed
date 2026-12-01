@@ -5,7 +5,7 @@ import { NavLink, useHost, useMayCall } from "@repo/plugin-sdk/app";
 import { useQuery } from "@tanstack/react-query";
 import { FileCodeIcon, NetworkIcon, SquareTerminalIcon } from "lucide-react";
 
-import { SectionLabel } from "./section-label";
+import { SectionLabel } from "./section-label.tsx";
 
 const SavedQueries = () => {
   const { orpc, slug } = useHost();

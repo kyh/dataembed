@@ -12,12 +12,12 @@ import {
   users,
 } from "@repo/db/drizzle-schema-auth";
 
-import { revokeKeysIssuedThroughConnectedApps } from "../api-key/api-keys";
-import { notFound } from "../errors";
-import { pickByIdOrName } from "../names";
-import { assertAdmin, hasScope } from "../workspace/procedure-access";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { appIdentity } from "./connected-app-auth";
+import { revokeKeysIssuedThroughConnectedApps } from "../api-key/api-keys.ts";
+import { notFound } from "../errors.ts";
+import { pickByIdOrName } from "../names.ts";
+import { assertAdmin, hasScope } from "../workspace/procedure-access.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { appIdentity } from "./connected-app-auth.ts";
 
 const lastTokenAt = sql<Date | null>`(
   SELECT max(${oauthAccessTokens.createdAt}) FROM ${oauthAccessTokens}

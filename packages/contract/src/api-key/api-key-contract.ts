@@ -1,14 +1,14 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access } from "../access";
-import { workspaceBase } from "../base";
+import { access } from "../access.ts";
+import { workspaceBase } from "../base.ts";
 import {
   apiKeyRefInput,
   apiKeySchema,
   createApiKeyInput,
   createdApiKeySchema,
-} from "./api-key-schema";
+} from "./api-key-schema.ts";
 
 export const apiKeyContract = {
   create: workspaceBase

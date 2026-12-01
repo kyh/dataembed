@@ -1,10 +1,10 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access } from "../access";
-import { AGENT_GRANTS_REASON } from "../approval/approval-contract";
-import { workspaceBase } from "../base";
-import { allowanceRefInput, allowanceSchema } from "./allowance-schema";
+import { access } from "../access.ts";
+import { AGENT_GRANTS_REASON } from "../approval/approval-contract.ts";
+import { workspaceBase } from "../base.ts";
+import { allowanceRefInput, allowanceSchema } from "./allowance-schema.ts";
 
 export const allowanceContract = {
   list: workspaceBase

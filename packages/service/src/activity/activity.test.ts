@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -11,15 +11,15 @@ import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
-import { reorderFields, updateField } from "../field/fields";
-import { getObject, listObjects, reorderObjects, updateObject } from "../object/objects";
-import { getPluginRegistry } from "../plugin/registry";
-import { createRecords, deleteRecords, getRecord, updateRecords } from "../record/records";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { createRecord, recordTimeline } from "../testing/records";
-import { sourceAdmin } from "../testing/source-database";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { reorderFields, updateField } from "../field/fields.ts";
+import { getObject, listObjects, reorderObjects, updateObject } from "../object/objects.ts";
+import { getPluginRegistry } from "../plugin/registry.ts";
+import { createRecords, deleteRecords, getRecord, updateRecords } from "../record/records.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { createRecord, recordTimeline } from "../testing/records.ts";
+import { sourceAdmin } from "../testing/source-database.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   addSalesColumn,
@@ -30,11 +30,11 @@ import {
   salesField,
   salesSchemaOf,
   testKeyWorkspace,
-} from "../testing/workspace.fixture";
-import { createView, deleteView, saveViewForEveryone } from "../view/views";
-import { getWorkspaceSummary } from "../workspace/workspace";
-import { sessionWorkspace } from "../workspace/workspace-context";
-import { addNote, clearOldActivityValues, listActivity, undoActivity } from "./activity";
+} from "../testing/workspace.fixture.ts";
+import { createView, deleteView, saveViewForEveryone } from "../view/views.ts";
+import { sessionWorkspace } from "../workspace/workspace-context.ts";
+import { getWorkspaceSummary } from "../workspace/workspace.ts";
+import { addNote, clearOldActivityValues, listActivity, undoActivity } from "./activity.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

@@ -1,18 +1,18 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access } from "../access";
-import { sessionBase, workspaceBase } from "../base";
-import { memberRefInput } from "../member/member-schema";
-import { MEMBERSHIP_READS } from "../workspace/workspace-contract";
-import { workspaceSchema } from "../workspace/workspace-schema";
+import { access } from "../access.ts";
+import { sessionBase, workspaceBase } from "../base.ts";
+import { memberRefInput } from "../member/member-schema.ts";
+import { MEMBERSHIP_READS } from "../workspace/workspace-contract.ts";
+import { workspaceSchema } from "../workspace/workspace-schema.ts";
 import {
   createInvitationInput,
   invitationDetailSchema,
   invitationRefInput,
   pendingInvitationsSchema,
   sentInvitationSchema,
-} from "./invitation-schema";
+} from "./invitation-schema.ts";
 
 export const invitationContract = {
   accept: sessionBase

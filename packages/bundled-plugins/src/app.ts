@@ -8,7 +8,7 @@ import postgresSourceApp from "@repo/plugin-postgres-source/app";
 import type { PluginAppDefinition } from "@repo/plugin-sdk/app";
 import webSearchApp from "@repo/plugin-web-search/app";
 
-import type { BundledId, InAppPluginId } from "./manifests";
+import type { BundledId, InAppPluginId } from "./manifests.ts";
 
 export const BUNDLED_APPS = {
   "ai-fill": aiFillApp,

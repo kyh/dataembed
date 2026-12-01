@@ -6,11 +6,11 @@ import { db } from "@repo/db/drizzle-client";
 import { rateLimits } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { APP_URL } from "../auth/app-url";
-import { getAuth } from "../auth/auth";
-import { MCP_RESOURCE } from "../connected-app/connected-app-auth";
-import { authorizeWithWorkspace, WORKSPACE_PARAM } from "../connected-app/workspace-pick";
-import { slugOf } from "../workspace/resolve-workspace";
+import { APP_URL } from "../auth/app-url.ts";
+import { getAuth } from "../auth/auth.ts";
+import { MCP_RESOURCE } from "../connected-app/connected-app-auth.ts";
+import { authorizeWithWorkspace, WORKSPACE_PARAM } from "../connected-app/workspace-pick.ts";
+import { slugOf } from "../workspace/resolve-workspace.ts";
 
 const REDIRECT_URI = "http://127.0.0.1:53682/callback";
 

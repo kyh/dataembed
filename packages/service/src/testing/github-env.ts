@@ -1,4 +1,4 @@
-import "./test-env";
+import "./test-env.ts";
 
 process.env.GITHUB_CLIENT_ID = "github-test-client";
 

@@ -6,10 +6,10 @@ import { listSome } from "@repo/contract/text";
 import type { ActionOutcome, PluginContext } from "@repo/plugin-sdk/server";
 import { ActionRefusalError, definePluginServer } from "@repo/plugin-sdk/server";
 
-import { fillColumnInput, fillRecordsInput } from "./fill/input";
-import type { FillSelection } from "./fill/message";
-import { fillMessage, fillTotal } from "./fill/message";
-import { manifest } from "./manifest";
+import { fillColumnInput, fillRecordsInput } from "./fill/input.ts";
+import type { FillSelection } from "./fill/message.ts";
+import { fillMessage, fillTotal } from "./fill/message.ts";
+import { manifest } from "./manifest.ts";
 
 const promptFor = (field: Field, given: string | undefined) => {
   const prompt = given ?? field.config.ai?.prompt;

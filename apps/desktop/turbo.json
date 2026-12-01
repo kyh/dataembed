@@ -1,13 +1,9 @@
 {
-  "$schema": "https://turborepo.com/schema.json",
+  "$schema": "https://turborepo.dev/schema.json",
   "extends": ["//"],
   "tasks": {
     "build": {
       "outputs": [".output/app/**"]
-    },
-    "dev": {
-      "cache": false,
-      "persistent": true
     }
   }
 }

@@ -2,9 +2,9 @@ import { ORPCError } from "@orpc/server";
 import { MAX_HOOK_BODY_CHARS } from "@repo/contract/automation/automation-schema";
 import { z } from "zod";
 
-import { deploymentAgentRuntime } from "../agent/runtime";
-import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
-import { hookAccepts, receiveHook } from "./automation-runs";
+import { deploymentAgentRuntime } from "../agent/runtime.ts";
+import { RATE_LIMITS, takeRateLimit } from "../rate-limit.ts";
+import { hookAccepts, receiveHook } from "./automation-runs.ts";
 
 const BEARER = /^Bearer\s+(?<token>\S+)$/iu;
 

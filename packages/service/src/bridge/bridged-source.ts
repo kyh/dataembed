@@ -2,18 +2,18 @@ import type { LoginKey } from "@repo/contract/bridge/bridge-protocol";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type { PostgresConnection } from "@repo/contract/data-source/postgres-connection";
 
-import { runSchemaStatements } from "../postgres/ddl";
-import { queryError } from "../postgres/errors";
-import type { SourceHandle } from "../postgres/handle";
-import { STATEMENT_TIMEOUT_MS } from "../postgres/limits";
-import { operationsOf } from "../postgres/operation";
-import { createPostgresReader } from "../postgres/reader";
-import { explainSql, runReadOnlySql, runSqlScript } from "../postgres/sql-console";
-import { createPostgresWriter } from "../postgres/writer";
-import type { BridgeRoute } from "./bridge-session";
-import { openBridgeSession, serverErrorOf } from "./bridge-session";
-import type { BridgedBegin } from "./bridged-transaction";
-import { bridgedConsole, bridgedDriver } from "./bridged-transaction";
+import { runSchemaStatements } from "../postgres/ddl.ts";
+import { queryError } from "../postgres/errors.ts";
+import type { SourceHandle } from "../postgres/handle.ts";
+import { STATEMENT_TIMEOUT_MS } from "../postgres/limits.ts";
+import { operationsOf } from "../postgres/operation.ts";
+import { createPostgresReader } from "../postgres/reader.ts";
+import { explainSql, runReadOnlySql, runSqlScript } from "../postgres/sql-console.ts";
+import { createPostgresWriter } from "../postgres/writer.ts";
+import type { BridgeRoute } from "./bridge-session.ts";
+import { openBridgeSession, serverErrorOf } from "./bridge-session.ts";
+import type { BridgedBegin } from "./bridged-transaction.ts";
+import { bridgedConsole, bridgedDriver } from "./bridged-transaction.ts";
 
 type BridgedSettings = Pick<PostgresConnection, "ca" | "database" | "sslMode" | "username">;
 

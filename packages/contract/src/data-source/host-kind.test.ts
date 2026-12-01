@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { hostKindOf, isComputerHost } from "./host-kind";
+import { hostKindOf, isComputerHost } from "./host-kind.ts";
 
 test("a host is this computer's, a private network's, a bare service name, or the internet's", () => {
   const kinds = {
