@@ -28,7 +28,6 @@
     "@kyh/tsconfig": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
-    "tsx": "catalog:",
     "typescript": "catalog:"
   },
   "peerDependencies": {

@@ -3,7 +3,7 @@ import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonFromText } from "@repo/contract/value/value-text";
 import { z } from "zod";
 
-import { runFetch } from "./client-address";
+import { runFetch } from "./client-address.ts";
 
 const textContentSchema = z.object({
   content: z.array(z.object({ text: z.string(), type: z.literal("text") })).min(1),

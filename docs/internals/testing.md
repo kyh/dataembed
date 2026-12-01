@@ -12,8 +12,8 @@ pnpm verify           # typecheck · lint · format · knip · test
 ```
 
 - **Tests** are `node:test`, on plain `node` wherever every file a test loads is `.ts` with its
-  extension written (contract, service, db, bridge, plugin-sdk, most plugins), and on `tsx` where
-  one loads `.tsx`, uses the `@/` alias, or is the Electron shell.
+  extension written (contract, service, db, bridge, desktop, plugin-sdk, most plugins), and on
+  `tsx` (a root devDependency) only where one loads `.tsx` or uses the `@/` alias.
 - **Database suites** run against `TEST_POSTGRES_URL`: a second database, `test`, on the branch's
   local Postgres. `pnpm db:start` writes its URL into `.env.database`, `pnpm db:push` creates it
   when missing and pushes the schema to it, and the `test` scripts of `packages/service`,

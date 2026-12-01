@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { allowedOrigins, keeps, mayDownload, opensExternally, route } from "./navigation";
+import { allowedOrigins, keeps, mayDownload, opensExternally, route } from "./navigation.ts";
 
 const APP = "https://www.dataembed.com/";
 

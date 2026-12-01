@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { holdsUpdate, percentOf } from "./update-state";
+import { holdsUpdate, percentOf } from "./update-state.ts";
 
 test("a download in flight or done is held from a new check", () => {
   assert.ok(holdsUpdate({ downloadPercent: 10, status: "downloading" }));

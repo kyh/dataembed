@@ -5,12 +5,12 @@
   "type": "module",
   "scripts": {
     "postinstall": "fumadocs-mdx",
-    "agent:smoke": "pnpm with-env tsx scripts/agent-smoke.ts",
+    "agent:smoke": "pnpm with-env node scripts/agent-smoke.ts",
     "build": "pnpm with-env next build",
     "build:agent": "pnpm with-env eve build",
     "clean": "git clean -xdf .cache .eve .next .output .source .turbo next-env.d.ts node_modules",
     "dev": "pnpm with-env next dev",
-    "smoke": "pnpm with-env tsx scripts/smoke.ts",
+    "smoke": "pnpm with-env node scripts/smoke.ts",
     "start": "pnpm with-env next start",
     "test": "dotenv -e ../../.env.database -- pnpm test:node",
     "test:node": "POSTGRES_URL=${TEST_POSTGRES_URL:-postgresql://placeholder@127.0.0.1:5432/placeholder} node --import tsx --test 'src/**/*.test.{ts,tsx}'",
@@ -82,7 +82,6 @@
     "postcss": "^8.5.33",
     "schema-dts": "catalog:",
     "tailwindcss": "catalog:",
-    "tsx": "catalog:",
     "typescript": "catalog:"
   },
   "engines": {

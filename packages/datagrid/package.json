@@ -35,7 +35,6 @@
     "@types/papaparse": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "tsx": "catalog:",
     "typescript": "catalog:"
   },
   "peerDependencies": {
