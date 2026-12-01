@@ -259,7 +259,7 @@ which ships to the browser.
   `@repo/db`, `apps/bridge` and most packages' tests run on plain `node`, which strips types and
   resolves nothing for you: a relative import in anything service loads carries its extension
   (lint and `tsc` enforce it) and syntax must be erasable. `tsx` stays only where a test loads
-  `.tsx` or `apps/desktop`.
+  `.tsx` or the `@/` alias, and in `apps/desktop`.
 - **No code debt.** No shims, compatibility layers, upgrade steps, backfills or dead code: delete
   what a change replaces. knip fails the gate on an export, file or dependency nothing uses.
 - **Use the library.** Before writing a parser, a poller, a store, a debounce, a shortcut, a focus
