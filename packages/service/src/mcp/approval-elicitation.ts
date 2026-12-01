@@ -6,6 +6,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { roleCeiling, scopeReaches } from "@repo/contract/access";
 import { toolNameOf } from "@repo/contract/agent-catalog";
+import { APPROVAL_TTL_MS } from "@repo/contract/approval/approval-schema";
 import { approvalsHref } from "@repo/contract/workspace/workspace-paths";
 import { z } from "zod";
 
@@ -46,6 +47,7 @@ const codecFor = (principal: CredentialPrincipal) => {
   return createRequestStateCodec<AskedState>({
     bind: () => `${actor.kind}:${actor.id}`,
     key: deriveSecret("mcp-request-state"),
+    ttlSeconds: APPROVAL_TTL_MS / 1000,
   });
 };
 
@@ -112,6 +114,9 @@ export const approvalAskedFor = ({ ctx, toolName }: Pick<Asking, "ctx" | "toolNa
 const ranText = (toolName: string, read: string) =>
   `${toolName} ran, approved in dataembed. Its answer is run.result: ${read}`;
 
+const runningText = (toolName: string, approvalId: string, read: string) =>
+  `${toolName} was approved in dataembed and is still running. Read its answer later with ${APPROVALS_GET} and approvalId ${approvalId}: ${read}`;
+
 const unfinishedText = (toolName: string, status: string, run: string | undefined, read: string) =>
   `${toolName} has no answer: its approval is ${status}${run === undefined ? "" : `, its run ${run}`}. ${read}`;
 
@@ -142,12 +147,19 @@ export const outcomeOfApproval = async (
     });
   }
 
-  return (
-    approval.run?.state === "succeeded"
-      ? { kind: "ran", text: ranText(toolName, read.text) }
-      : {
-          kind: "failed",
-          text: unfinishedText(toolName, approval.status, approval.run?.state, read.text),
-        }
-  ) satisfies AgentCallOutcome;
+  if (approval.run?.state === "succeeded") {
+    return { kind: "ran", text: ranText(toolName, read.text) } satisfies AgentCallOutcome;
+  }
+
+  if (approval.run?.state === "running") {
+    return {
+      kind: "ran",
+      text: runningText(toolName, approval.id, read.text),
+    } satisfies AgentCallOutcome;
+  }
+
+  return {
+    kind: "failed",
+    text: unfinishedText(toolName, approval.status, approval.run?.state, read.text),
+  } satisfies AgentCallOutcome;
 };
