@@ -35,6 +35,13 @@ const lapse = (id: string) =>
     .set({ expiresAt: new Date(Date.now() - DAY_MS) })
     .where(eq(apiKeys.id, id));
 
+const keptFromExpirySweeps = async <T>(id: string, run: () => Promise<T>) =>
+  await db.transaction(async (tx) => {
+    await tx.select({ id: apiKeys.id }).from(apiKeys).where(eq(apiKeys.id, id)).for("key share");
+
+    return await run();
+  });
+
 const keyContext = async (token: string) => {
   const auth = await authenticateApiKey(token);
   assert.ok(auth.ok, auth.ok ? "" : auth.message);
@@ -383,8 +390,13 @@ describe("the active-key limit", { skip: dbSuiteSkip }, () => {
 
     const [unchanged] = fillers.slice(1);
     assert.ok(unchanged !== undefined && unchanged !== "");
-    await lapse(unchanged);
-    const revoked = await revokeApiKey(fixture.workspace, unchanged);
+
+    const revoked = await keptFromExpirySweeps(unchanged, async () => {
+      await lapse(unchanged);
+
+      return await revokeApiKey(fixture.workspace, unchanged);
+    });
+
     assert.equal(revoked.status, "expired", "revoking an expired key changes nothing");
   });
 });
