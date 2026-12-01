@@ -270,10 +270,12 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
 
     const lapsed = await makeKey(fixture.workspace, "Lapsed issuer", "write");
     const asLapsed = await keyContext(lapsed.token);
-    await lapse(lapsed.apiKey.id);
-    await assert.rejects(makeKey(asLapsed, "Late child", "read"), {
-      code: "FORBIDDEN",
-      message: "This key can't make keys: it has expired.",
+    await keptFromExpirySweeps(lapsed.apiKey.id, async () => {
+      await lapse(lapsed.apiKey.id);
+      await assert.rejects(makeKey(asLapsed, "Late child", "read"), {
+        code: "FORBIDDEN",
+        message: "This key can't make keys: it has expired.",
+      });
     });
   });
 
@@ -322,11 +324,13 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
 
   test("an expired key is refused, and leaves the list once presented", async () => {
     const { apiKey, token } = await makeKey(fixture.workspace, "Lapsing", "read");
-    await lapse(apiKey.id);
-    assert.equal(await statusOf(apiKey.id), "expired");
-    assert.deepEqual(await authenticateApiKey(token), {
-      message: "This API key has expired.",
-      ok: false,
+    await keptFromExpirySweeps(apiKey.id, async () => {
+      await lapse(apiKey.id);
+      assert.equal(await statusOf(apiKey.id), "expired");
+      assert.deepEqual(await authenticateApiKey(token), {
+        message: "This API key has expired.",
+        ok: false,
+      });
     });
     await until(async () => (await statusOf(apiKey.id)) === undefined, "the plugin deletes it");
   });
