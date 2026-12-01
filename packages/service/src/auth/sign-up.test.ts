@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -10,9 +10,9 @@ import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { users, workspaces } from "@repo/db/drizzle-schema-auth";
 
-import { newValueOf, REFUSE_FOR_GOOD, withTrigger } from "../testing/app-trigger";
-import { dbSuiteSkip } from "../testing/db-suite";
-import type { SignedUpPerson } from "../testing/people";
+import { newValueOf, REFUSE_FOR_GOOD, withTrigger } from "../testing/app-trigger.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import type { SignedUpPerson } from "../testing/people.ts";
 import {
   asPerson,
   cookieOf,
@@ -21,12 +21,12 @@ import {
   signIn,
   signInWithCode,
   signUp,
-} from "../testing/people";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { landingWorkspace } from "../workspace/resolve-workspace";
-import { APP_URL } from "./app-url";
-import { getAuth } from "./auth";
-import { mintSignInCode } from "./sign-in-code";
+} from "../testing/people.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { landingWorkspace } from "../workspace/resolve-workspace.ts";
+import { APP_URL } from "./app-url.ts";
+import { getAuth } from "./auth.ts";
+import { mintSignInCode } from "./sign-in-code.ts";
 
 const refusingWorkspaces = async <T>(prefix: string, work: () => Promise<T>) =>
   await withTrigger(
@@ -40,8 +40,6 @@ describe("a deployment that sends no email", () => {
     const { status, stderr, stdout } = spawnSync(
       process.execPath,
       [
-        "--import",
-        "tsx",
         "--input-type=module",
         "--eval",
         'const { getAuth } = await import("./auth.ts"); await getAuth().api.sendVerificationOTP({ body: { email: "x@example.com", type: "sign-in" } }).then(() => console.log("sent"), (error) => console.log(error.body?.code)); process.exit();',

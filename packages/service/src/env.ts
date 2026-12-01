@@ -48,7 +48,14 @@ const emailSet = commaList((entry) => entry.toLowerCase())
 
 const postgresUrl = optionalText.pipe(z.url({ protocol: /^postgres(?:ql)?$/u }).optional());
 
-const envSchema = z.object({
+const port = optionalText.pipe(
+  z
+    .string()
+    .regex(/^\d{1,5}$/u, "PORT must be a port number")
+    .optional(),
+);
+
+const configSchema = z.object({
   AGENT_MOCK_MODEL: flag,
   AI_GATEWAY_API_KEY: optionalText,
 
@@ -70,13 +77,30 @@ const envSchema = z.object({
 
   OPERATOR_EMAILS: emailSet,
 
+  PORT: port,
+  POSTGRES_URL: optionalText,
+  POSTGRES_URL_NON_POOLING: optionalText,
+
   RESEND_API_KEY: optionalText,
 
   SAMPLE_DATABASE_CA: optionalText,
   SAMPLE_DATABASE_URL: postgresUrl,
 });
 
-export const ENV_KEYS = envSchema.keyof().options;
+const platformSchema = z.object({
+  NODE_ENV: optionalText,
+  VERCEL: optionalText,
+  VERCEL_AUTOMATION_BYPASS_SECRET: optionalText,
+  VERCEL_ENV: optionalText,
+  VERCEL_PROJECT_PRODUCTION_URL: optionalText,
+  VERCEL_URL: optionalText,
+});
+
+const envSchema = z.object({ ...configSchema.shape, ...platformSchema.shape });
+
+export const ENV_KEYS = configSchema.keyof().options;
+
+export const PLATFORM_ENV_KEYS = platformSchema.keyof().options;
 
 export const parseEnv = (source: NodeJS.ProcessEnv) => envSchema.parse(source);
 

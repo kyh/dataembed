@@ -1,16 +1,16 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access } from "../access";
-import { activityIdsSchema } from "../activity/activity-schema";
-import { publicBase, workspaceBase } from "../base";
+import { access } from "../access.ts";
+import { activityIdsSchema } from "../activity/activity-schema.ts";
+import { publicBase, workspaceBase } from "../base.ts";
 import {
   listViewLinksInput,
   publishViewLinkInput,
   unlockViewLinkInput,
   viewLinkRefInput,
   viewLinkSchema,
-} from "./view-link-schema";
+} from "./view-link-schema.ts";
 
 const writtenLink = z.object({ activityIds: activityIdsSchema, link: viewLinkSchema });
 

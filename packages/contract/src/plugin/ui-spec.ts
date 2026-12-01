@@ -1,21 +1,21 @@
 import { z } from "zod";
 
-import type { Access } from "../access";
-import { fieldRefSchema } from "../field/field-ref";
-import { currencyCodeSchema, selectOptionColorSchema } from "../field/field-schema";
-import { slugSchema } from "../object/object-schema";
-import { procedureNameSchema, procedurePathOf } from "../procedure-path";
-import { MAX_AGGREGATE_MEASURES } from "../record/aggregate-schema";
-import { chartKindSchema } from "../record/aggregate-series";
-import { recordIdSchema } from "../record/record-ref";
-import { utf8Length } from "../text";
-import type { JsonObject, JsonValue } from "../value/value-schema";
-import { isJsonObject, isText, jsonObjectSchema } from "../value/value-schema";
-import type { PanelAccessAt } from "./frame-bridge";
-import { panelCallVerdict } from "./frame-bridge";
-import type { PlaceId } from "./places";
-import { isRecordPlace } from "./places";
-import { localIdSchema } from "./type-id";
+import type { Access } from "../access.ts";
+import { fieldRefSchema } from "../field/field-ref.ts";
+import { currencyCodeSchema, selectOptionColorSchema } from "../field/field-schema.ts";
+import { slugSchema } from "../object/object-schema.ts";
+import { procedureNameSchema, procedurePathOf } from "../procedure-path.ts";
+import { MAX_AGGREGATE_MEASURES } from "../record/aggregate-schema.ts";
+import { chartKindSchema } from "../record/aggregate-series.ts";
+import { recordIdSchema } from "../record/record-ref.ts";
+import { utf8Length } from "../text.ts";
+import type { JsonObject, JsonValue } from "../value/value-schema.ts";
+import { isJsonObject, isText, jsonObjectSchema } from "../value/value-schema.ts";
+import type { PanelAccessAt } from "./frame-bridge.ts";
+import { panelCallVerdict } from "./frame-bridge.ts";
+import type { PlaceId } from "./places.ts";
+import { isRecordPlace } from "./places.ts";
+import { localIdSchema } from "./type-id.ts";
 
 export const UI_SPEC_LIMITS = {
   bindings: 20,

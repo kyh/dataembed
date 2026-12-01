@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -6,12 +6,12 @@ import { after, before, describe, test } from "node:test";
 import type { ConnectionInput } from "@repo/contract/data-source/postgres-connection";
 import { runInOrder } from "@repo/contract/run-in-order";
 
-import { dbSuiteSkip } from "../testing/db-suite";
-import { targetOf } from "../testing/pg-proxy";
-import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database";
-import type { TlsServer } from "../testing/tls-server";
-import { OTHER_CA, startTlsServer, TEST_CA } from "../testing/tls-server";
-import { testConnectionDetails } from "./open";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { targetOf } from "../testing/pg-proxy.ts";
+import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database.ts";
+import type { TlsServer } from "../testing/tls-server.ts";
+import { OTHER_CA, startTlsServer, TEST_CA } from "../testing/tls-server.ts";
+import { testConnectionDetails } from "./open.ts";
 
 describe("TLS to a connected database", { skip: dbSuiteSkip }, () => {
   let server: TlsServer;

@@ -9,22 +9,22 @@ import type {
   PostgresConnection,
 } from "@repo/contract/data-source/postgres-connection";
 
-import type { BridgeRoute } from "../bridge/bridge-session";
-import { createBridgedSource, keepPasswordOnBridge } from "../bridge/bridged-source";
-import { env } from "../env";
-import type { HostTrust } from "./connect";
-import { runSchemaStatements } from "./ddl";
-import { connectionKindOf, validationError } from "./errors";
-import type { SourceHandle } from "./handle";
-import { STATEMENT_TIMEOUT_MS } from "./limits";
-import { operationsOf } from "./operation";
-import type { SourceConnection } from "./pool-cache";
-import { evictSourcePool, getSourcePool, withSideConnection } from "./pool-cache";
-import { createPostgresReader } from "./reader";
-import { sideConsole } from "./side-console";
-import { explainSql, runReadOnlySql, runSqlScript } from "./sql-console";
-import { postgresDriver } from "./transaction";
-import { createPostgresWriter } from "./writer";
+import type { BridgeRoute } from "../bridge/bridge-session.ts";
+import { createBridgedSource, keepPasswordOnBridge } from "../bridge/bridged-source.ts";
+import { env } from "../env.ts";
+import type { HostTrust } from "./connect.ts";
+import { runSchemaStatements } from "./ddl.ts";
+import { connectionKindOf, validationError } from "./errors.ts";
+import type { SourceHandle } from "./handle.ts";
+import { STATEMENT_TIMEOUT_MS } from "./limits.ts";
+import { operationsOf } from "./operation.ts";
+import type { SourceConnection } from "./pool-cache.ts";
+import { evictSourcePool, getSourcePool, withSideConnection } from "./pool-cache.ts";
+import { createPostgresReader } from "./reader.ts";
+import { sideConsole } from "./side-console.ts";
+import { explainSql, runReadOnlySql, runSqlScript } from "./sql-console.ts";
+import { postgresDriver } from "./transaction.ts";
+import { createPostgresWriter } from "./writer.ts";
 
 /** Connections per pool. Small: serverless instances each hold their own pools. */
 export const MAX_CONNECTIONS = 3;

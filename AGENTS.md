@@ -55,7 +55,7 @@ pnpm dev:web                           # → localhost:3000/auth/login (not /sig
 pnpm dev:desktop                       # the Mac app's window on the local web app, started too
 ```
 
-Node 24. In a cloud sandbox read
+Node 26. In a cloud sandbox read
 [Fresh clone and cloud sessions](docs/operations/development.md#fresh-clone-and-cloud-sessions)
 first: Postgres won't run as root, and turbo can fail with `Exec format error`; both have a one-line
 fix there. The same page has headless sign-in, every command and every env rule.
@@ -107,10 +107,12 @@ calling work done, walk this list and say which entries applied.
   push that a second push must leave unchanged, `pnpm build` and a smoke of `next start`
   (`pnpm -F @repo/web smoke`).
 - **While you iterate**, run what you touched: `cd <package> && pnpm test`, or one file with
-  `POSTGRES_URL=<url> node --import tsx --test <file>`: the database client throws on import
+  `POSTGRES_URL=<url> node --test <file>`: the database client throws on import
   without one, and a placeholder (`postgresql://placeholder@127.0.0.1:5432/placeholder`, as the
-  test scripts use) is enough. Database suites run only with `TEST_POSTGRES_URL` set to a database
-  with the schema pushed.
+  test scripts use) is enough. Database suites run on `TEST_POSTGRES_URL`, the `test` database
+  `pnpm db:start` writes into `.env.database` and `pnpm db:push` pushes the schema to: after
+  `pnpm bootstrap --yes` a plain `pnpm test` runs them, without it they skip, and in CI they fail
+  instead. For one database file, set both variables to that URL.
 - **`pnpm build` catches what `verify` doesn't** (request data outside `<Suspense>`): build after
   changing a page or a layout.
 - **Then look at it.** `apps/web` is the only runtime surface. Start it and drive the flow with
@@ -130,7 +132,8 @@ calling work done, walk this list and say which entries applied.
 - **Never** `pnpm db:push-remote --unguarded` (nothing undoes its drops), never run
   `pnpm desktop:release` beyond `--check` or commit a change to
   `apps/web/src/lib/desktop-release.json` (its push updates every installed Mac app: releases are
-  the owner's), and never skip or weaken a test to get to green.
+  the owner's, built and signed on the owner's machine, never in CI), and never skip or weaken a
+  test to get to green.
 
 [docs/internals/testing.md](docs/internals/testing.md) has the suites in full and the rules for
 writing tests.
@@ -206,14 +209,23 @@ packages/datagrid/       the vendored tablecn data grid (TanStack Table v9)
 packages/lint/           the repo's own oxlint rules
 packages/field-types/    core's field types: a library the host reads, not a plugin
 plugins/*                the first-party plugins, one package each (core-views is only a manifest)
+.agents/skills/          practices-* skills: the upstream practice behind each convention, with its link
 ```
 
 Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`, `field-types`,
 `plugins/*`, `bundled-plugins`, `service`, and `web` on top. Only server code imports
-`@repo/service`.
+`@repo/service`, and only `@repo/service` imports `@repo/db`: lint holds both walls
+(`no-restricted-imports` in `oxlint.config.ts`), and keeps Node built-ins out of `@repo/contract`,
+which ships to the browser.
 
 ## Conventions
 
+- **Follow the upstream guide, and record it.** A tooling or library convention here follows the
+  tool's own documented practice. The `practices-*` skills (`.agents/skills/`, one per area:
+  tooling, drizzle, better-auth, orpc, nextjs, ui, testing) say how this repo does each thing and
+  link the public page it follows; they load when you work in that area. Read the linked page
+  before building, since the link is the source of truth. Adding or changing a convention means
+  adding or changing its row in the same commit. No row without a link.
 - **Model state so illegal states can't be represented.** A lifecycle is a discriminated union
   with one function that reads it and one writer, in the database too (a CHECK, an enum), never
   flags kept in line by hand. Derive what can be derived; store nothing twice.
@@ -239,6 +251,15 @@ Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`,
   long as a connection does; never an `await` in a loop body. Inferred over annotated: never
   write a function's return type; pin a contract with `satisfies`, a typed variable or a generic
   argument (`.map<T>`, `new Map<K, V>`). Kebab-case filenames.
+- **Server env is read in one place.** `packages/service/src/env.ts` parses it; nothing else in
+  service touches `process.env`. A new key goes in the schema, `turbo.json` (`globalEnv`, or
+  `globalPassThroughEnv` for one the platform sets) and `.env.example` together, or `env.test.ts`
+  fails. A blank value reads as unset.
+- **Node runs the TypeScript where it can.** `scripts/`, `@repo/contract`, `@repo/service`,
+  `@repo/db`, `apps/bridge` and most packages' tests run on plain `node`, which strips types and
+  resolves nothing for you: a relative import in anything service loads carries its extension
+  (lint and `tsc` enforce it) and syntax must be erasable. `tsx` stays only where a test loads
+  `.tsx` or the `@/` alias, and in `apps/desktop`.
 - **No code debt.** No shims, compatibility layers, upgrade steps, backfills or dead code: delete
   what a change replaces. knip fails the gate on an export, file or dependency nothing uses.
 - **Use the library.** Before writing a parser, a poller, a store, a debounce, a shortcut, a focus

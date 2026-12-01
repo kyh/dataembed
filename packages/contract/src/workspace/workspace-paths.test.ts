@@ -16,7 +16,7 @@ import {
   viewHref,
   workspaceOfPath,
   workspacePath,
-} from "./workspace-paths";
+} from "./workspace-paths.ts";
 
 describe("isWorkspaceSlug", () => {
   test("takes a name's slug with its six-character suffix", () => {

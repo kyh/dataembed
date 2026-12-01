@@ -54,8 +54,8 @@ import type { DbExecutor } from "@repo/db/drizzle-client";
 import { objects, views } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 
-import type { NewActivity } from "../activity/activity-log";
-import { insertActivity } from "../activity/activity-log";
+import type { NewActivity } from "../activity/activity-log.ts";
+import { insertActivity } from "../activity/activity-log.ts";
 import {
   badRequest,
   conflict,
@@ -63,12 +63,12 @@ import {
   notFound,
   parseOrBadRequest,
   preconditionFailed,
-} from "../errors";
-import type { FieldRow } from "../field/field-dto";
-import { fieldKind, fieldRefRefusal } from "../field/field-refs";
-import { registeredFieldType } from "../field/field-types";
-import { undoneKeys } from "../layer/config-changes";
-import { mergeConfigPatch } from "../layer/config-patch";
+} from "../errors.ts";
+import type { FieldRow } from "../field/field-dto.ts";
+import { fieldKind, fieldRefRefusal } from "../field/field-refs.ts";
+import { registeredFieldType } from "../field/field-types.ts";
+import { undoneKeys } from "../layer/config-changes.ts";
+import { mergeConfigPatch } from "../layer/config-patch.ts";
 import {
   insertEveryoneLayer,
   lockWorkspaceRow,
@@ -78,25 +78,25 @@ import {
   viewLayersOf,
   writeLayers,
   writeLayersIn,
-} from "../layer/layers";
-import { pickByIdOrName } from "../names";
-import { isSortable } from "../object/capabilities";
+} from "../layer/layers.ts";
+import { pickByIdOrName } from "../names.ts";
+import { isSortable } from "../object/capabilities.ts";
 import {
   loadObjectSchema,
   nameList,
   requireObjectRow,
   resolveField,
   slugList,
-} from "../object/metadata";
-import type { ObjectRow } from "../object/object-dto";
-import type { PluginAvailability } from "../plugin/availability";
-import { loadPluginAvailability } from "../plugin/availability";
-import { getPluginRegistry } from "../plugin/registry";
-import { planReorder, positionCase } from "../reorder";
-import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
-import type { ViewRow } from "./view-dto";
-import { toView } from "./view-dto";
-import type { RegisteredViewType } from "./view-types";
+} from "../object/metadata.ts";
+import type { ObjectRow } from "../object/object-dto.ts";
+import type { PluginAvailability } from "../plugin/availability.ts";
+import { loadPluginAvailability } from "../plugin/availability.ts";
+import { getPluginRegistry } from "../plugin/registry.ts";
+import { planReorder, positionCase } from "../reorder.ts";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { ViewRow } from "./view-dto.ts";
+import { toView } from "./view-dto.ts";
+import type { RegisteredViewType } from "./view-types.ts";
 
 type Viewer = Pick<ActingContext, "workspaceId" | "userId">;
 

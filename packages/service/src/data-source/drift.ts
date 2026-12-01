@@ -4,12 +4,12 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
 
-import { tableChanged } from "../errors";
-import type { FieldRow } from "../field/field-dto";
-import { tableGoneMessage, tableName } from "../object/capabilities";
-import type { ObjectRow } from "../object/object-dto";
-import { DataSourceError } from "../postgres/errors";
-import { syncSoon } from "./table-sync";
+import { tableChanged } from "../errors.ts";
+import type { FieldRow } from "../field/field-dto.ts";
+import { tableGoneMessage, tableName } from "../object/capabilities.ts";
+import type { ObjectRow } from "../object/object-dto.ts";
+import { DataSourceError } from "../postgres/errors.ts";
+import { syncSoon } from "./table-sync.ts";
 
 /** Every record operation passes here, through `openObject`, before its source is opened. */
 export const assertTablePresent = ({ object }: { object: ObjectRow }) => {

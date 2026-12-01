@@ -132,7 +132,7 @@ export const startPgProxy = async (target: { host: string; port: number }) => {
     });
     upstream.on("data", (chunk) => {
       if (connection.state === "losingReply") {
-        lostReply = Buffer.concat([lostReply, chunk]);
+        lostReply = Buffer.concat([lostReply, Buffer.from(chunk)]);
 
         if (lostReply.includes(READY_FOR_QUERY)) {
           client.resetAndDestroy();

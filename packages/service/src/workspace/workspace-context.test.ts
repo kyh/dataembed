@@ -4,10 +4,10 @@ import { describe, test } from "node:test";
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 
-import type { CredentialPrincipal } from "../orpc-context";
-import { grantRefusal, scopeRefusal } from "./procedure-access";
-import type { CredentialWorkspace } from "./workspace-context";
-import { credentialWorkspace, pluginWorkspace, sessionWorkspace } from "./workspace-context";
+import type { CredentialPrincipal } from "../orpc-context.ts";
+import { grantRefusal, scopeRefusal } from "./procedure-access.ts";
+import type { CredentialWorkspace } from "./workspace-context.ts";
+import { credentialWorkspace, pluginWorkspace, sessionWorkspace } from "./workspace-context.ts";
 
 const WORKSPACE_ID = "workspace-1";
 

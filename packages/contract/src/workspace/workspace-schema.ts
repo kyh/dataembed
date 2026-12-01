@@ -1,12 +1,12 @@
 import { z } from "zod";
 
-import { memberRoleSchema } from "../member/member-schema";
-import type { WorkspaceNameProblem } from "./display-name";
+import { memberRoleSchema } from "../member/member-schema.ts";
+import type { WorkspaceNameProblem } from "./display-name.ts";
 import {
   collapseDisplayText,
   WORKSPACE_NAME_MAX_LENGTH,
   workspaceNameProblem,
-} from "./display-name";
+} from "./display-name.ts";
 
 export const workspaceSchema = z.object({
   id: z.string(),

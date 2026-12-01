@@ -1,4 +1,4 @@
-import type { CrmObject } from "./object-schema";
+import type { CrmObject } from "./object-schema.ts";
 
 /** `object-1` (Companies), labelled by `makeField({ slug: "name" })`; override what the test needs. */
 export const makeObject = (overrides: Partial<CrmObject> = {}) =>

@@ -14,10 +14,10 @@ import {
 import type { MutationOptions } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 
-import type { ColumnPages, WrittenValues } from "./move";
-import { compareRows } from "./move";
-import type { LoadedColumn } from "./use-move-card";
-import { useMoveCard } from "./use-move-card";
+import type { ColumnPages, WrittenValues } from "./move.ts";
+import { compareRows } from "./move.ts";
+import type { LoadedColumn } from "./use-move-card.ts";
+import { useMoveCard } from "./use-move-card.ts";
 
 const cardIn = (id: string, stage: string, extra: CrmRecord["values"] = {}) => ({
   id,

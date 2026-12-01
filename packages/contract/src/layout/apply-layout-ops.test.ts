@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { AppliedOps, ApplyLayoutOpsInput } from "./apply-layout-ops";
-import { applyLayoutOps } from "./apply-layout-ops";
-import type { LayoutOp } from "./layout-schema";
-import { EMPTY_LAYOUT_DOC, MAX_LAYOUT_SECTIONS, MAX_SECTION_OPTIONS_CHARS } from "./layout-schema";
+import type { AppliedOps, ApplyLayoutOpsInput } from "./apply-layout-ops.ts";
+import { applyLayoutOps } from "./apply-layout-ops.ts";
+import type { LayoutOp } from "./layout-schema.ts";
+import {
+  EMPTY_LAYOUT_DOC,
+  MAX_LAYOUT_SECTIONS,
+  MAX_SECTION_OPTIONS_CHARS,
+} from "./layout-schema.ts";
 import {
   ACTIVITY,
   doc,
@@ -16,7 +20,7 @@ import {
   RELATED,
   section,
   SHELL_SECTIONS,
-} from "./layout.fixture";
+} from "./layout.fixture.ts";
 
 const apply = (ops: LayoutOp[], overrides: Partial<ApplyLayoutOpsInput> = {}) =>
   applyLayoutOps({

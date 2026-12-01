@@ -8,7 +8,7 @@ import { NEEDS_SECRETS } from "@repo/contract/bridge/bridge-protocol";
 import postgres from "postgres";
 import { z } from "zod";
 
-import { TargetRefusedError } from "./host-check";
+import { TargetRefusedError } from "./host-check.ts";
 
 const CONNECT_TIMEOUT_S = 8;
 const APPLICATION_NAME = "dataembed-bridge";

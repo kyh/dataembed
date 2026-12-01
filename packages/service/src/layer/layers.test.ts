@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -11,13 +11,13 @@ import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { layers as layerTable } from "@repo/db/drizzle-schema";
 
-import { listActivity, undoActivity } from "../activity/activity";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { checkNameOf, hasCode, violatesCheck } from "../testing/errors";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { sessionWorkspace } from "../workspace/workspace-context";
-import { readLayers, writeLayers } from "./layers";
+import { listActivity, undoActivity } from "../activity/activity.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { checkNameOf, hasCode, violatesCheck } from "../testing/errors.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import { sessionWorkspace } from "../workspace/workspace-context.ts";
+import { readLayers, writeLayers } from "./layers.ts";
 
 describe("layers", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;

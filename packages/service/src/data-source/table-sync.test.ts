@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -11,29 +11,29 @@ import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 import { z } from "zod";
 
-import { updateField } from "../field/fields";
-import { getObject, listObjects, setObjectKey } from "../object/objects";
-import { getRecord, listRecords, updateRecords } from "../record/records";
-import { applySchemaChange } from "../schema/schema-ops";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { createRecord, fieldOf, recordTimeline } from "../testing/records";
-import { holdObject, waiterOn } from "../testing/row-locks";
-import { jsonRows, sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { updateField } from "../field/fields.ts";
+import { getObject, listObjects, setObjectKey } from "../object/objects.ts";
+import { getRecord, listRecords, updateRecords } from "../record/records.ts";
+import { applySchemaChange } from "../schema/schema-ops.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { createRecord, fieldOf, recordTimeline } from "../testing/records.ts";
+import { holdObject, waiterOn } from "../testing/row-locks.ts";
+import { jsonRows, sourceConnection, sourceDatabaseUrl } from "../testing/source-database.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
-} from "../testing/workspace.fixture";
-import { describeWorkspace } from "../workspace/describe";
+} from "../testing/workspace.fixture.ts";
+import { describeWorkspace } from "../workspace/describe.ts";
 import {
   connectDataSource,
   disconnectDataSource,
   listDataSources,
   syncDataSourceRef,
   updateConnection,
-} from "./data-sources";
+} from "./data-sources.ts";
 
 const schema = `crm_it_${randomBytes(4).toString("hex")}`;
 const S = `"${schema}"`;

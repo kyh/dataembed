@@ -20,24 +20,24 @@ import type { QueryKey } from "@tanstack/react-query";
 import { createContext, createElement, use, useCallback, useMemo, useState } from "react";
 import type { ComponentType, Context, ReactNode } from "react";
 
-import type { ComponentBinding, EagerBinding } from "./contributions/base";
-import type { DataSourceTypeAppBinding } from "./contributions/data-source-types";
-import type { FieldValueContext } from "./contributions/field-type-app";
+import type { ComponentBinding, EagerBinding } from "./contributions/base.ts";
+import type { DataSourceTypeAppBinding } from "./contributions/data-source-types.ts";
+import type { FieldValueContext } from "./contributions/field-type-app.ts";
 import type {
   FieldSaveResult,
   HostPanelOptionsFormProps,
   HostPanelProps,
   PanelAppBinding,
-} from "./contributions/panels";
-import type { HostViewTypeProps, ViewTypeAppBinding } from "./contributions/view-types";
+} from "./contributions/panels.ts";
+import type { HostViewTypeProps, ViewTypeAppBinding } from "./contributions/view-types.ts";
 import type {
   ContributionOf,
   LocalIdsOf,
   OptionsOf,
   OptionsSchemaOf,
   PluginManifest,
-} from "./manifest";
-import type { NotReady } from "./read-state";
+} from "./manifest.ts";
+import type { NotReady } from "./read-state.ts";
 
 export interface ActionFormProps {
   action: PluginActionSummary;

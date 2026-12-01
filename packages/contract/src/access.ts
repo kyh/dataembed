@@ -1,7 +1,7 @@
 import { defineMeta } from "@orpc/contract";
 import { z } from "zod";
 
-import type { MemberRole } from "./member/member-schema";
+import type { MemberRole } from "./member/member-schema.ts";
 
 export const SCOPES = ["read", "write", "admin"] as const;
 

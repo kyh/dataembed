@@ -4,8 +4,8 @@ import { test } from "node:test";
 
 import { PAIRING_SECRET_PATTERN, pairingCodeOfKey } from "@repo/contract/bridge/bridge-schema";
 
-import { BridgeRefusedError } from "./client";
-import { browserCommand, newPairing, pairingLink, waitForClaim } from "./pairing";
+import { BridgeRefusedError } from "./client.ts";
+import { browserCommand, newPairing, pairingLink, waitForClaim } from "./pairing.ts";
 
 test("a pairing keeps its secret here and opens the page with its hash, which shows the same code", () => {
   const { code, key, secret } = newPairing();

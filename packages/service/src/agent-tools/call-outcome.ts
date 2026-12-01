@@ -5,9 +5,9 @@ import type { PendingApprovalData } from "@repo/contract/approval/approval-schem
 import { PENDING_APPROVAL, pendingApprovalData } from "@repo/contract/approval/approval-schema";
 import { z } from "zod";
 
-import { isORPCError } from "../error-status";
-import { databaseUnavailable } from "../errors";
-import { isDatabaseUnavailable } from "../postgres/driver-error";
+import { isORPCError } from "../error-status.ts";
+import { databaseUnavailable } from "../errors.ts";
+import { isDatabaseUnavailable } from "../postgres/driver-error.ts";
 
 interface Issue {
   code?: string;

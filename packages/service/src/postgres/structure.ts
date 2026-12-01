@@ -5,11 +5,11 @@ import type {
 } from "@repo/contract/object/structure-schema";
 import { z } from "zod";
 
-import { queryError } from "./errors";
-import { jsonArray, parseRows } from "./introspect";
-import type { SourceConstraint, SourceTableStructure } from "./source";
-import type { SqlQuery } from "./sql";
-import type { Transaction } from "./transaction";
+import { queryError } from "./errors.ts";
+import { jsonArray, parseRows } from "./introspect.ts";
+import type { SourceConstraint, SourceTableStructure } from "./source.ts";
+import type { SqlQuery } from "./sql.ts";
+import type { Transaction } from "./transaction.ts";
 
 const MAX_ITEMS = 500;
 

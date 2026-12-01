@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -8,16 +8,21 @@ import { db } from "@repo/db/drizzle-client";
 import { agentSessions, mcpServers } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 
-import { connectionHeaders, sessionConnections } from "../agent/eve-agent";
-import { createAutomation } from "../automation/automations";
-import { sealSecret } from "../crypto/secret-box";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { eveAuthOf } from "../testing/fake-agent-platform";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { sessionWorkspace } from "../workspace/workspace-context";
-import { createMcpServer, deleteMcpServer, listMcpServers, updateMcpServer } from "./mcp-servers";
+import { connectionHeaders, sessionConnections } from "../agent/eve-agent.ts";
+import { createAutomation } from "../automation/automations.ts";
+import { sealSecret } from "../crypto/secret-box.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { eveAuthOf } from "../testing/fake-agent-platform.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import { sessionWorkspace } from "../workspace/workspace-context.ts";
+import {
+  createMcpServer,
+  deleteMcpServer,
+  listMcpServers,
+  updateMcpServer,
+} from "./mcp-servers.ts";
 
 const UNREACHABLE = "http://127.0.0.1:9/mcp";
 

@@ -1,19 +1,19 @@
 import type { CopyJob } from "@repo/contract/bridge/bridge-protocol";
 import type { SqlResult, SqlStatementResult } from "@repo/contract/sql/sql-schema";
 
-import type { BridgeRoute } from "../bridge/bridge-session";
-import type { BridgedBegin } from "../bridge/bridged-transaction";
-import type { DataSourceSql } from "./pool-cache";
-import type { SourceReader } from "./source";
-import type { SqlQuery } from "./sql";
+import type { BridgeRoute } from "../bridge/bridge-session.ts";
+import type { BridgedBegin } from "../bridge/bridged-transaction.ts";
+import type { DataSourceSql } from "./pool-cache.ts";
+import type { SourceReader } from "./source.ts";
 import type {
   ScriptStatement,
   SqlExplainOptions,
   SqlRunOptions,
   SqlScriptOptions,
-} from "./sql-console";
-import type { Transaction } from "./transaction";
-import type { PostgresWriter } from "./writer";
+} from "./sql-console.ts";
+import type { SqlQuery } from "./sql.ts";
+import type { Transaction } from "./transaction.ts";
+import type { PostgresWriter } from "./writer.ts";
 
 interface SourceOperations {
   applySchema: (statements: readonly SqlQuery[]) => Promise<void>;

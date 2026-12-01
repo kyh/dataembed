@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-import { findRef } from "../field/field-ref";
-import type { Field } from "../field/field-schema";
-import type { JsonValue } from "../value/value-schema";
-import { isText } from "../value/value-schema";
+import { findRef } from "../field/field-ref.ts";
+import type { Field } from "../field/field-schema.ts";
+import type { JsonValue } from "../value/value-schema.ts";
+import { isText } from "../value/value-schema.ts";
 import type {
   AggregateGrouping,
   AggregateKey,
@@ -12,10 +12,10 @@ import type {
   AggregateSort,
   AggregateValue,
   TimeBucket,
-} from "./aggregate-schema";
-import { AGGREGATE_FUNCTION_LABELS } from "./aggregate-schema";
-import type { ReferenceLabels } from "./record-schema";
-import { referenceLabelOf } from "./record-schema";
+} from "./aggregate-schema.ts";
+import { AGGREGATE_FUNCTION_LABELS } from "./aggregate-schema.ts";
+import type { ReferenceLabels } from "./record-schema.ts";
+import { referenceLabelOf } from "./record-schema.ts";
 
 export const CHART_KINDS = ["bar", "line", "area", "pie"] as const;
 export const chartKindSchema = z.enum(CHART_KINDS);

@@ -2,9 +2,9 @@ import { readFile } from "node:fs/promises";
 
 import type { LoginKey } from "@repo/contract/bridge/bridge-protocol";
 
-import { configPath, readStore, savedPasswordFor, withPassword, writeStore } from "./config";
-import { pgpassFile } from "./discover/discover";
-import { pgpassLines, pgpassPasswordFor } from "./discover/pgpass";
+import { configPath, readStore, savedPasswordFor, withPassword, writeStore } from "./config.ts";
+import { pgpassFile } from "./discover/discover.ts";
+import { pgpassLines, pgpassPasswordFor } from "./discover/pgpass.ts";
 
 /**
  * Where this computer keeps its databases' passwords: `lookup` finds a login's, null when there is

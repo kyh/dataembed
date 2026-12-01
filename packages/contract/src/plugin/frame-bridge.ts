@@ -1,13 +1,13 @@
 import { z } from "zod";
 
-import type { Access, Scope } from "../access";
-import { objectRefSchema } from "../object/object-ref";
-import type { ProcedurePath } from "../procedure-path";
-import { procedureNameSchema, procedurePathOf } from "../procedure-path";
-import { recordIdSchema } from "../record/record-ref";
-import { utf8Length } from "../text";
-import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema";
-import { FRAME_CLASSES, FRAME_STYLES } from "./frame-styles";
+import type { Access, Scope } from "../access.ts";
+import { objectRefSchema } from "../object/object-ref.ts";
+import type { ProcedurePath } from "../procedure-path.ts";
+import { procedureNameSchema, procedurePathOf } from "../procedure-path.ts";
+import { recordIdSchema } from "../record/record-ref.ts";
+import { utf8Length } from "../text.ts";
+import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema.ts";
+import { FRAME_CLASSES, FRAME_STYLES } from "./frame-styles.ts";
 
 export const FRAME_HTML_MAX_BYTES = 256 * 1024;
 const MAX_FRAME_CALLS = 20;

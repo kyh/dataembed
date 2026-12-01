@@ -8,13 +8,13 @@ import type { DbExecutor } from "@repo/db/drizzle-client";
 import { apiKeyIssuances } from "@repo/db/drizzle-schema";
 import { apiKeys, connectedApps } from "@repo/db/drizzle-schema-auth";
 
-import { createWorkspaceApiKey } from "../auth/api-key-plugin";
-import { badRequest, forbidden, notFound } from "../errors";
-import { pickByIdOrName } from "../names";
-import { membershipIdOf } from "../workspace/membership";
-import { grantRefusal, hasScope, scopeName } from "../workspace/procedure-access";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { readKeys } from "./key-state";
+import { createWorkspaceApiKey } from "../auth/api-key-plugin.ts";
+import { badRequest, forbidden, notFound } from "../errors.ts";
+import { pickByIdOrName } from "../names.ts";
+import { membershipIdOf } from "../workspace/membership.ts";
+import { grantRefusal, hasScope, scopeName } from "../workspace/procedure-access.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { readKeys } from "./key-state.ts";
 
 const MAX_ACTIVE_KEYS = 50;
 const DAY_SECONDS = 86_400;

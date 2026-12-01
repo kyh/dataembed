@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -9,23 +9,23 @@ import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { members } from "@repo/db/drizzle-schema-auth";
 
-import { deleteWorkspace } from "../member/members";
-import { listRecords } from "../record/records";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { checkNameOf, violatesCheck } from "../testing/errors";
-import { routerClientFor } from "../testing/router-client";
-import { fakeSession } from "../testing/session";
-import { sourceAdmin } from "../testing/source-database";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { deleteWorkspace } from "../member/members.ts";
+import { listRecords } from "../record/records.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { checkNameOf, violatesCheck } from "../testing/errors.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import { fakeSession } from "../testing/session.ts";
+import { sourceAdmin } from "../testing/source-database.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
   membershipOf,
   salesSchemaOf,
-} from "../testing/workspace.fixture";
-import { NOT_A_MEMBER_MESSAGE } from "./resolve-workspace";
-import type { WorkspaceContext } from "./workspace-context";
+} from "../testing/workspace.fixture.ts";
+import { NOT_A_MEMBER_MESSAGE } from "./resolve-workspace.ts";
+import type { WorkspaceContext } from "./workspace-context.ts";
 
 const companiesOf = async (workspace: WorkspaceContext) => {
   const page = await listRecords(workspace, { limit: 200, object: "companies" });

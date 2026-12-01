@@ -1,4 +1,4 @@
-import { codePointsOf } from "../code-points";
+import { codePointsOf } from "../code-points.ts";
 
 /** Where in a query Postgres found an error: its line, as written, and the column under it. */
 export interface ErrorLocation {

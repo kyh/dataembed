@@ -4,7 +4,7 @@ import salesSampleServer from "@repo/plugin-sales-sample/server";
 import type { PluginServerDefinition } from "@repo/plugin-sdk/server";
 import webSearchServer from "@repo/plugin-web-search/server";
 
-import type { BundledId } from "./manifests";
+import type { BundledId } from "./manifests.ts";
 
 export const BUNDLED_SERVERS = {
   "ai-fill": aiFillServer,

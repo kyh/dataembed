@@ -1,4 +1,4 @@
-import type { UiSpec } from "./ui-spec";
+import type { UiSpec } from "./ui-spec.ts";
 
 /** Every node of the catalog, valid against the contract. */
 export const UI_SPEC_FIXTURE = {

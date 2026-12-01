@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { roleInSentence } from "./member-schema";
+import { roleInSentence } from "./member-schema.ts";
 
 describe("roleInSentence", () => {
   test("uses the right article", () => {

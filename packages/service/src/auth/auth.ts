@@ -10,21 +10,20 @@ import { nextCookies } from "better-auth/next-js";
 import { emailOTP, oAuthProxy, organization } from "better-auth/plugins";
 import { z } from "zod";
 
-import { retireAgentSessions } from "../agent/retire";
-import { deploymentAgentRuntime } from "../agent/runtime";
-import { startBackground } from "../background";
-import { env } from "../env";
-import { createPersonalWorkspace } from "../member/members";
-import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url";
-import { advancedDatabase, authDatabase, workspaceSchema } from "./auth-schema";
-import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";
-import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth-provider-plugin";
-import { deliverEmail, EMAIL_MODE, emailModeWarning } from "./send-email";
-import { assertSignUpAllowed } from "./sign-up-gate";
+import { retireAgentSessions } from "../agent/retire.ts";
+import { deploymentAgentRuntime } from "../agent/runtime.ts";
+import { startBackground } from "../background.ts";
+import { env } from "../env.ts";
+import { createPersonalWorkspace } from "../member/members.ts";
+import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url.ts";
+import { advancedDatabase, authDatabase, workspaceSchema } from "./auth-schema.ts";
+import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip.ts";
+import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth-provider-plugin.ts";
+import { deliverEmail, EMAIL_MODE, emailModeWarning } from "./send-email.ts";
+import { assertSignUpAllowed } from "./sign-up-gate.ts";
 
 // WARNING: only proxy OAuth callbacks on Vercel deployments that know their production URL; never fall back to a foreign domain.
-const oAuthProxyProductionUrl =
-  process.env.VERCEL !== undefined && process.env.VERCEL !== "" ? VERCEL_PRODUCTION_URL : null;
+const oAuthProxyProductionUrl = env.VERCEL === undefined ? null : VERCEL_PRODUCTION_URL;
 
 /** Off, the provider map stays undefined, so better-auth doesn't advertise GitHub at all. */
 export const githubSignInEnabled = Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
@@ -36,10 +35,10 @@ const socialProviders = githubSignInEnabled
 const clientIp = clientIpConfig({
   header: env.AUTH_CLIENT_IP_HEADER,
   trustedProxies: env.AUTH_TRUSTED_PROXIES,
-  vercel: Boolean(process.env.VERCEL),
+  vercel: env.VERCEL !== undefined,
 });
 
-if (clientIp.spoofable && process.env.NODE_ENV === "production") {
+if (clientIp.spoofable && env.NODE_ENV === "production") {
   console.warn(`[auth] ${SPOOFABLE_CLIENT_IP_WARNING}`);
 }
 
@@ -49,11 +48,7 @@ if (emailWarning) {
   console.warn(`[auth] ${emailWarning}`);
 }
 
-if (
-  process.env.VERCEL !== undefined &&
-  process.env.VERCEL !== "" &&
-  env.OPERATOR_EMAILS.size === 0
-) {
+if (env.VERCEL !== undefined && env.OPERATOR_EMAILS.size === 0) {
   console.warn(
     "[auth] OPERATOR_EMAILS is unset: sign-up is invite-only and nobody can let people in from the waitlist, so only invitations get in",
   );

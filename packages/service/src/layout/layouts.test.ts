@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -18,16 +18,16 @@ import { layers, objects } from "@repo/db/drizzle-schema";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
-import { deleteField } from "../field/fields";
-import { leaveWorkspace, removeMember } from "../member/members";
-import { getObject } from "../object/objects";
-import { setPluginEnabled } from "../plugin/plugins";
-import { createPluginRegistry } from "../plugin/registry";
-import { createWorkspacePlugin, resetWorkspacePlugin } from "../plugin/workspace-plugins";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { routerClientFor } from "../testing/router-client";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { deleteField } from "../field/fields.ts";
+import { leaveWorkspace, removeMember } from "../member/members.ts";
+import { getObject } from "../object/objects.ts";
+import { setPluginEnabled } from "../plugin/plugins.ts";
+import { createPluginRegistry } from "../plugin/registry.ts";
+import { createWorkspacePlugin, resetWorkspacePlugin } from "../plugin/workspace-plugins.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   alterSalesSample,
@@ -35,10 +35,10 @@ import {
   connectSalesSample,
   createTestWorkspace,
   testKeyPrincipal,
-} from "../testing/workspace.fixture";
-import { sessionWorkspace } from "../workspace/workspace-context";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { getLayout, saveLayoutForEveryone, updateLayout } from "./layouts";
+} from "../testing/workspace.fixture.ts";
+import { sessionWorkspace } from "../workspace/workspace-context.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { getLayout, saveLayoutForEveryone, updateLayout } from "./layouts.ts";
 
 const pages = definePluginManifest({
   category: "views",

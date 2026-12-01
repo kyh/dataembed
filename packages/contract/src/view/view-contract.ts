@@ -1,9 +1,9 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access } from "../access";
-import { activityIdsSchema } from "../activity/activity-schema";
-import { workspaceBase } from "../base";
+import { access } from "../access.ts";
+import { activityIdsSchema } from "../activity/activity-schema.ts";
+import { workspaceBase } from "../base.ts";
 import {
   askFilterInput,
   createViewInput,
@@ -12,7 +12,7 @@ import {
   updateViewInput,
   viewRefInput,
   viewSchema,
-} from "./view-schema";
+} from "./view-schema.ts";
 
 /** Views are read with their object, so every view write invalidates `objects.get`. */
 export const viewContract = {

@@ -2,12 +2,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import postgres from "postgres";
 
+import { env } from "../env.ts";
+
 let client: postgres.Sql | null = null;
 
 const ignore = () => null;
 
 const listener = () => {
-  client ??= postgres(process.env.POSTGRES_URL_NON_POOLING ?? process.env.POSTGRES_URL ?? "", {
+  client ??= postgres(env.POSTGRES_URL_NON_POOLING ?? env.POSTGRES_URL ?? "", {
     idle_timeout: 0,
     connection: { client_min_messages: "error" },
     max: 1,

@@ -5,9 +5,9 @@ import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeObject } from "@repo/plugin-sdk/testing";
 import { renderToString } from "react-dom/server";
 
-import { BoardCard } from "./board-card";
-import type { BoardColumn } from "./columns";
-import { createBoardMoveFocus } from "./move-focus";
+import { BoardCard } from "./board-card.tsx";
+import type { BoardColumn } from "./columns.ts";
+import { createBoardMoveFocus } from "./move-focus.ts";
 
 const LEAD: BoardColumn = { color: "gray", label: "Lead", value: "lead" };
 const WON: BoardColumn = { color: "green", label: "Won", value: "won" };

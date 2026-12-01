@@ -3,11 +3,11 @@ import type { RefusalData } from "@repo/contract/error-data";
 import postgres from "postgres";
 import type { z } from "zod";
 
-import { SecretBoxError } from "./crypto/secret-box";
-import type { ConfigValue } from "./layer/config-patch";
-import { causesOf } from "./postgres/driver-error";
-import type { DataSourceErrorCode } from "./postgres/errors";
-import { connectionKindOf, DataSourceError } from "./postgres/errors";
+import { SecretBoxError } from "./crypto/secret-box.ts";
+import type { ConfigValue } from "./layer/config-patch.ts";
+import { causesOf } from "./postgres/driver-error.ts";
+import type { DataSourceErrorCode } from "./postgres/errors.ts";
+import { connectionKindOf, DataSourceError } from "./postgres/errors.ts";
 
 const UNIQUE_VIOLATION: ReadonlySet<string> = new Set(["23505"]);
 

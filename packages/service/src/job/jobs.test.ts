@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -14,32 +14,36 @@ import { definePluginServer } from "@repo/plugin-sdk/server";
 import type { Fact } from "eve/events";
 import { z } from "zod";
 
-import { FILL_BUDGET_MAX_CENTS, FIND_RECORDS_BUDGET_CENTS, jobBudgetCents } from "../agent/budgets";
-import { sessionContext } from "../agent/eve-agent";
-import type { AgentRuntime } from "../agent/runtime";
-import { agentSessionPrincipal } from "../agent/session-principal";
-import { applyEveTransition } from "../agent/session-state";
-import { getObject } from "../object/objects";
-import { runPluginAction, setPluginEnabled } from "../plugin/plugins";
-import { createPluginRegistry } from "../plugin/registry";
-import { fakeEveRuntime } from "../testing/agent-sessions";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
-import { eveAuthOf, replyLines } from "../testing/fake-agent-platform";
-import { routerClientFor } from "../testing/router-client";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import {
+  FILL_BUDGET_MAX_CENTS,
+  FIND_RECORDS_BUDGET_CENTS,
+  jobBudgetCents,
+} from "../agent/budgets.ts";
+import { sessionContext } from "../agent/eve-agent.ts";
+import type { AgentRuntime } from "../agent/runtime.ts";
+import { agentSessionPrincipal } from "../agent/session-principal.ts";
+import { applyEveTransition } from "../agent/session-state.ts";
+import { getObject } from "../object/objects.ts";
+import { runPluginAction, setPluginEnabled } from "../plugin/plugins.ts";
+import { createPluginRegistry } from "../plugin/registry.ts";
+import { fakeEveRuntime } from "../testing/agent-sessions.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import type { FakeAgentPlatform } from "../testing/fake-agent-platform.ts";
+import { eveAuthOf, replyLines } from "../testing/fake-agent-platform.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
   testKeyWorkspace,
-} from "../testing/workspace.fixture";
-import { BUDGET_HOOK } from "../thread/thread-events";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
-import { cancelJob, getJob, jobStarter, listJobs, startJob } from "./jobs";
+} from "../testing/workspace.fixture.ts";
+import { BUDGET_HOOK } from "../thread/thread-events.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context.ts";
+import { cancelJob, getJob, jobStarter, listJobs, startJob } from "./jobs.ts";
 
 const rowOf = async (id: string) => {
   const row = await db.query.agentSessions.findFirst({ where: { id } });

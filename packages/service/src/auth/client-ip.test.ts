@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { clientIpConfig } from "./client-ip";
+import { clientIpConfig } from "./client-ip.ts";
 
 describe("clientIpConfig", () => {
   test("a configured header or proxy list is used as given, and isn't spoofable", () => {
@@ -22,9 +22,9 @@ describe("clientIpConfig", () => {
     );
   });
 
-  test("Vercel's headers by default on Vercel; elsewhere X-Forwarded-For, flagged spoofable", () => {
+  test("Vercel's own header alone on Vercel; elsewhere X-Forwarded-For, flagged spoofable", () => {
     assert.deepEqual(clientIpConfig({ header: undefined, trustedProxies: [], vercel: true }), {
-      ipAddress: { ipAddressHeaders: ["x-vercel-forwarded-for", "x-forwarded-for"] },
+      ipAddress: { ipAddressHeaders: ["x-vercel-forwarded-for"] },
       spoofable: false,
     });
     assert.deepEqual(clientIpConfig({ header: undefined, trustedProxies: [], vercel: false }), {

@@ -8,7 +8,7 @@ import { isJsonObject, isText } from "@repo/contract/value/value-schema";
 import { valueText } from "@repo/contract/value/value-text";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 
-import type { ObjectIndex } from "./object-index";
+import type { ObjectIndex } from "./object-index.ts";
 
 export const LIST_TEXT_LIMIT = 300;
 

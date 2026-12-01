@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { CREDENTIAL_KINDS } from "../access";
-import { fieldRefSchema } from "../field/field-ref";
+import { CREDENTIAL_KINDS } from "../access.ts";
+import { fieldRefSchema } from "../field/field-ref.ts";
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
 

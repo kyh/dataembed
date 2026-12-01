@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { isAdditivePlace, LAYOUT_SURFACES, PLACE_IDS, PLACES, placesOf } from "./places";
+import { isAdditivePlace, LAYOUT_SURFACES, PLACE_IDS, PLACES, placesOf } from "./places.ts";
 
 describe("place catalog", () => {
   test("PLACE_IDS lists the catalog's keys, each once", () => {

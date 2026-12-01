@@ -1,6 +1,6 @@
-import { os, requireWorkspace } from "../orpc";
-import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
-import { createBridge, listBridges, pairBridge, revokeBridge } from "./bridges";
+import { os, requireWorkspace } from "../orpc.ts";
+import { RATE_LIMITS, takeRateLimit } from "../rate-limit.ts";
+import { createBridge, listBridges, pairBridge, revokeBridge } from "./bridges.ts";
 
 const bridges = os.bridges.use(requireWorkspace);
 

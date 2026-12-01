@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { iconNameSchema } from "../icon";
-import type { PlaceId, RecordPlaceId } from "./places";
-import { recordPlaceIdSchema } from "./places";
-import { localIdSchema, pluginIdSchema, workspacePluginIdSchema } from "./type-id";
-import { contributionWhenSchema } from "./when";
+import { iconNameSchema } from "../icon.ts";
+import type { PlaceId, RecordPlaceId } from "./places.ts";
+import { recordPlaceIdSchema } from "./places.ts";
+import { localIdSchema, pluginIdSchema, workspacePluginIdSchema } from "./type-id.ts";
+import { contributionWhenSchema } from "./when.ts";
 
 export const pluginIdentitySchema = z.strictObject({
   description: z.string().trim().min(1).max(280).describe("What it adds, in a sentence or two"),

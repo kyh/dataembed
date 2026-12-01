@@ -4,9 +4,9 @@ import { and, eq, isNull } from "@repo/db";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 import { objects } from "@repo/db/drizzle-schema";
 
-import { badRequest, conflict, notFound } from "../errors";
-import { sameColumns } from "./metadata";
-import type { ObjectRow } from "./object-dto";
+import { badRequest, conflict, notFound } from "../errors.ts";
+import { sameColumns } from "./metadata.ts";
+import type { ObjectRow } from "./object-dto.ts";
 
 export const keyText = (key: readonly string[]) => key.map((column) => `"${column}"`).join(" + ");
 

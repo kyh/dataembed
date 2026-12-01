@@ -4,11 +4,11 @@ import type {
 } from "@repo/contract/plugin/plugin-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
 
-import { pluginStatusOf } from "./availability";
-import type { InstallationState } from "./installation-store";
-import { inputJsonSchema } from "./json-schema";
-import { effectiveSettings } from "./plugin-settings";
-import type { LoadedPlugin, PluginRegistry, RegisteredAction } from "./registry";
+import { pluginStatusOf } from "./availability.ts";
+import type { InstallationState } from "./installation-store.ts";
+import { inputJsonSchema } from "./json-schema.ts";
+import { effectiveSettings } from "./plugin-settings.ts";
+import type { LoadedPlugin, PluginRegistry, RegisteredAction } from "./registry.ts";
 
 export const toActionSummary = (action: RegisteredAction) => ({
   description: action.description,

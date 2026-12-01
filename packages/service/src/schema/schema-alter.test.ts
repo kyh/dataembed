@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -14,15 +14,15 @@ import { dataSources } from "@repo/db/drizzle-schema";
 import { members } from "@repo/db/drizzle-schema-auth";
 import type { z } from "zod";
 
-import { agentPrincipal } from "../testing/agent-sessions";
-import { approvedRun } from "../testing/approvals";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { routerClientFor, sessionClientFor } from "../testing/router-client";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { previewSchemaAlter } from "./schema-alter";
+import { agentPrincipal } from "../testing/agent-sessions.ts";
+import { approvedRun } from "../testing/approvals.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import { previewSchemaAlter } from "./schema-alter.ts";
 
 const FIXTURE = (S: string) => `
   CREATE TYPE ${S}.stage AS ENUM ('lead', 'won');

@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -6,22 +6,22 @@ import { after, before, describe, test } from "node:test";
 import { runInOrder } from "@repo/contract/run-in-order";
 import { db } from "@repo/db/drizzle-client";
 
-import { authenticateApiKey } from "../api-key/api-key-auth";
-import { createApiKey } from "../api-key/api-keys";
-import { getObject } from "../object/objects";
-import { heldAs } from "../testing/approvals";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { createRecord, fieldId } from "../testing/records";
-import { routerClientFor, sessionClientFor } from "../testing/router-client";
-import { sourceConnection } from "../testing/source-database";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { authenticateApiKey } from "../api-key/api-key-auth.ts";
+import { createApiKey } from "../api-key/api-keys.ts";
+import { getObject } from "../object/objects.ts";
+import { heldAs } from "../testing/approvals.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { createRecord, fieldId } from "../testing/records.ts";
+import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
+import { sourceConnection } from "../testing/source-database.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
   salesSchemaOf,
-} from "../testing/workspace.fixture";
+} from "../testing/workspace.fixture.ts";
 
 type Client = ReturnType<typeof routerClientFor>;
 

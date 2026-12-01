@@ -1,4 +1,4 @@
-import "../../testing/test-env";
+import "../../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -6,7 +6,7 @@ import { describe, test } from "node:test";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import { z } from "zod";
 
-import { listedApproval } from "./approvals";
+import { listedApproval } from "./approvals.ts";
 
 const LONG_ANSWER = "x".repeat(1000);
 

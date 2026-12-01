@@ -1,19 +1,19 @@
 import { z } from "zod";
 
-import { fieldRefSchema } from "../field/field-ref";
-import { fieldSchema } from "../field/field-schema";
-import { filterGroupSchema, sortListSchema } from "../filter/filter-schema";
-import { objectRefSchema } from "../object/object-ref";
-import { crmObjectSchema } from "../object/object-schema";
-import { formatCount } from "../text";
-import type { JsonValue } from "../value/value-schema";
+import { fieldRefSchema } from "../field/field-ref.ts";
+import { fieldSchema } from "../field/field-schema.ts";
+import { filterGroupSchema, sortListSchema } from "../filter/filter-schema.ts";
+import { objectRefSchema } from "../object/object-ref.ts";
+import { crmObjectSchema } from "../object/object-schema.ts";
+import { formatCount } from "../text.ts";
+import type { JsonValue } from "../value/value-schema.ts";
 import {
   isJsonObject,
   jsonValueSchema,
   provenanceSchema,
   recordValuesInput,
-} from "../value/value-schema";
-import { recordIdSchema } from "./record-ref";
+} from "../value/value-schema.ts";
+import { recordIdSchema } from "./record-ref.ts";
 
 const fields = z
   .array(fieldRefSchema)

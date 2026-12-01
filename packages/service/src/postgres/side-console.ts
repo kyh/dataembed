@@ -1,10 +1,10 @@
 import type { StatementResult } from "@repo/contract/bridge/bridge-protocol";
 import postgres from "postgres";
 
-import type { DataSourceSql } from "./pool-cache";
-import type { ConsoleOpener, ConsoleStatement } from "./sql-console";
-import { SQL_BATCH_ROWS } from "./sql-console";
-import { StatementRefusalError } from "./statement-refusal";
+import type { DataSourceSql } from "./pool-cache.ts";
+import type { ConsoleOpener, ConsoleStatement } from "./sql-console.ts";
+import { SQL_BATCH_ROWS } from "./sql-console.ts";
+import { StatementRefusalError } from "./statement-refusal.ts";
 
 const UTF8_MAX_BYTES = 4;
 

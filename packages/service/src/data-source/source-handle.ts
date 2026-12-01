@@ -4,20 +4,20 @@ import {
 } from "@repo/contract/data-source/postgres-connection";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 
-import { scheduleBackground } from "../background";
-import { createBridgedSource } from "../bridge/bridged-source";
-import { bridgeFor, bridgeRoute } from "../bridge/bridges";
-import { toClientError } from "../errors";
+import { scheduleBackground } from "../background.ts";
+import { createBridgedSource } from "../bridge/bridged-source.ts";
+import { bridgeFor, bridgeRoute } from "../bridge/bridges.ts";
+import { toClientError } from "../errors.ts";
 import {
   createSourceHandle,
   enteredHostTrust,
   MAX_CONNECTIONS,
   sourceConnectionOf,
-} from "../postgres/open";
-import type { SourceConnection } from "../postgres/pool-cache";
-import { evictSourcePool } from "../postgres/pool-cache";
-import type { DataSourceRow } from "./data-source-dto";
-import { credentialsOf } from "./secrets";
+} from "../postgres/open.ts";
+import type { SourceConnection } from "../postgres/pool-cache.ts";
+import { evictSourcePool } from "../postgres/pool-cache.ts";
+import type { DataSourceRow } from "./data-source-dto.ts";
+import { credentialsOf } from "./secrets.ts";
 
 const SAMPLE_MAX_CONNECTIONS = 2;
 

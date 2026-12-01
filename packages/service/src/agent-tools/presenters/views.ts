@@ -13,11 +13,11 @@ import {
 } from "@repo/contract/view/view-schema";
 import { viewHref } from "@repo/contract/workspace/workspace-paths";
 
-import { getPluginRegistry } from "../../plugin/registry";
-import { appRouter } from "../../root-router";
-import type { RecordLinks } from "../compact";
-import type { PresenterLinks, Presenters } from "./presenter";
-import { answerWithIndex, presenter, toJson } from "./presenter";
+import { getPluginRegistry } from "../../plugin/registry.ts";
+import { appRouter } from "../../root-router.ts";
+import type { RecordLinks } from "../compact.ts";
+import type { PresenterLinks, Presenters } from "./presenter.ts";
+import { answerWithIndex, presenter, toJson } from "./presenter.ts";
 
 const presentLayerPaths = (paths: readonly string[], slugs: ReadonlyMap<string, string>) =>
   paths.map((path) => {

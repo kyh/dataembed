@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -13,21 +13,21 @@ import { members, rateLimits } from "@repo/db/drizzle-schema-auth";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { callAgentTool } from "../agent-tools/call";
-import { LIST_TEXT_LIMIT, MAX_READ_RESULT_CHARS } from "../agent-tools/compact";
-import { findAgentTool } from "../agent-tools/registry";
-import { isORPCError } from "../error-status";
-import { personLimitKey, RATE_LIMITS } from "../rate-limit";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { routerClientFor, sessionClientFor } from "../testing/router-client";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { callAgentTool } from "../agent-tools/call.ts";
+import { LIST_TEXT_LIMIT, MAX_READ_RESULT_CHARS } from "../agent-tools/compact.ts";
+import { findAgentTool } from "../agent-tools/registry.ts";
+import { isORPCError } from "../error-status.ts";
+import { personLimitKey, RATE_LIMITS } from "../rate-limit.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   closeTestPools,
   createTestWorkspace,
   testKeyPrincipal,
-} from "../testing/workspace.fixture";
+} from "../testing/workspace.fixture.ts";
 
 const ROWS = 300;
 

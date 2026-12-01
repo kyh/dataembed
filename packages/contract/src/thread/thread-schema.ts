@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { jsonObjectSchema } from "../value/value-schema";
+import { jsonObjectSchema } from "../value/value-schema.ts";
 
 export const threadSchema = z.object({
   createdAt: z.string(),

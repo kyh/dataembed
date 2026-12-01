@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -17,20 +17,20 @@ import { dataSources } from "@repo/db/drizzle-schema";
 import { members } from "@repo/db/drizzle-schema-auth";
 import type { z } from "zod";
 
-import { saveHealth, startSync } from "../data-source/source-health";
-import { agentPrincipal } from "../testing/agent-sessions";
-import { approvedRun } from "../testing/approvals";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode, tableChanged } from "../testing/errors";
-import type { PgProxy } from "../testing/pg-proxy";
-import { startPgProxy, targetOf } from "../testing/pg-proxy";
-import { routerClientFor, sessionClientFor } from "../testing/router-client";
-import { sourceDatabaseUrl } from "../testing/source-database";
-import { until } from "../testing/timing";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
+import { saveHealth, startSync } from "../data-source/source-health.ts";
+import { agentPrincipal } from "../testing/agent-sessions.ts";
+import { approvedRun } from "../testing/approvals.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode, tableChanged } from "../testing/errors.ts";
+import type { PgProxy } from "../testing/pg-proxy.ts";
+import { startPgProxy, targetOf } from "../testing/pg-proxy.ts";
+import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
+import { sourceDatabaseUrl } from "../testing/source-database.ts";
+import { until } from "../testing/timing.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
 
 const FIXTURE = (S: string) => `
   CREATE TABLE ${S}.companies (id int4 PRIMARY KEY, name text);

@@ -2,10 +2,16 @@ import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import pTimeout from "p-timeout";
 import type postgres from "postgres";
 
-import type { TextRow } from "./compile";
-import { connectionFailureOf, hasErrorCode } from "./connect";
-import { toDataSourceError } from "./driver-error";
-import { assertBetween, lostCommitError, queryError, replicaError, timeoutError } from "./errors";
+import type { TextRow } from "./compile.ts";
+import { connectionFailureOf, hasErrorCode } from "./connect.ts";
+import { toDataSourceError } from "./driver-error.ts";
+import {
+  assertBetween,
+  lostCommitError,
+  queryError,
+  replicaError,
+  timeoutError,
+} from "./errors.ts";
 import {
   DEADLINE_GRACE_MS,
   localSetting,
@@ -13,9 +19,9 @@ import {
   MAX_STATEMENT_TIMEOUT_MS,
   MIN_STATEMENT_TIMEOUT_MS,
   sessionSettings,
-} from "./limits";
-import type { DataSourceSql } from "./pool-cache";
-import type { SqlQuery } from "./sql";
+} from "./limits.ts";
+import type { DataSourceSql } from "./pool-cache.ts";
+import type { SqlQuery } from "./sql.ts";
 
 export interface TransactionOptions {
   accessMode: AccessMode;

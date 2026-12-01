@@ -36,8 +36,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import type { ShownProvenance } from "./provenance";
-import { provenanceShown } from "./provenance";
+import type { ShownProvenance } from "./provenance.ts";
+import { provenanceShown } from "./provenance.ts";
 
 const KIND_ICONS: Record<RecordActivityKind, LucideIcon> = {
   note_added: MessageSquareIcon,

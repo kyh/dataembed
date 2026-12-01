@@ -1,11 +1,11 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access, AGENT_READ } from "../access";
-import { activityIdsSchema } from "../activity/activity-schema";
-import { workspaceBase } from "../base";
-import { aggregateRecordsInput, aggregateResultSchema } from "./aggregate-schema";
-import { importRecordsInput, importResultSchema, MAX_IMPORT_ROWS } from "./import-schema";
+import { access, AGENT_READ } from "../access.ts";
+import { activityIdsSchema } from "../activity/activity-schema.ts";
+import { workspaceBase } from "../base.ts";
+import { aggregateRecordsInput, aggregateResultSchema } from "./aggregate-schema.ts";
+import { importRecordsInput, importResultSchema, MAX_IMPORT_ROWS } from "./import-schema.ts";
 import {
   createRecordsInput,
   crmRecordSchema,
@@ -26,7 +26,7 @@ import {
   seededRecordsSchema,
   seedRecordsInput,
   updateRecordsInput,
-} from "./record-schema";
+} from "./record-schema.ts";
 
 const writtenRecords = z.object({
   activityIds: activityIdsSchema,

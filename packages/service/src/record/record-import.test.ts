@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
@@ -12,15 +12,15 @@ import { db } from "@repo/db/drizzle-client";
 import { activity, dataSources } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
-import { callAgentTool } from "../agent-tools/call";
-import { findAgentTool } from "../agent-tools/registry";
-import { getObject } from "../object/objects";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { sessionClientFor } from "../testing/router-client";
-import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
+import { callAgentTool } from "../agent-tools/call.ts";
+import { findAgentTool } from "../agent-tools/registry.ts";
+import { getObject } from "../object/objects.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { sessionClientFor } from "../testing/router-client.ts";
+import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture.ts";
 
 const FIXTURE = (S: string) => `
   CREATE TABLE ${S}.squads (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text);

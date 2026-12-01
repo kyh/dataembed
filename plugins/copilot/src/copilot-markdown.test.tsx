@@ -6,7 +6,7 @@ import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 import { renderToString } from "react-dom/server";
 
-import { CopilotMarkdown } from "./copilot-markdown";
+import { CopilotMarkdown } from "./copilot-markdown.tsx";
 
 const AppLink = ({ children, className, href }: LinkProps) => (
   <a data-app-link="" href={href} className={className}>

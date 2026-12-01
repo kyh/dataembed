@@ -5,8 +5,8 @@ import type { FieldConfig, FieldType } from "@repo/contract/field/field-schema";
 import { CORE_FIELD_TYPES, fieldConfigSchema } from "@repo/contract/field/field-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 
-import type { FieldTypeServerBinding } from "./values";
-import { SERVER_BINDINGS } from "./values";
+import type { FieldTypeServerBinding } from "./values.ts";
+import { SERVER_BINDINGS } from "./values.ts";
 
 const bindingOf: (type: FieldType) => FieldTypeServerBinding = (type: FieldType) =>
   SERVER_BINDINGS[type];

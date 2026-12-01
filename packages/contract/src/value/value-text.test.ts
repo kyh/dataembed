@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { JsonValue } from "./value-schema";
+import type { JsonValue } from "./value-schema.ts";
 import {
   canonicalJson,
   isDecimalText,
@@ -15,7 +15,7 @@ import {
   sameJson,
   valueText,
   webLink,
-} from "./value-text";
+} from "./value-text.ts";
 
 const inOrder = (...entries: [string, JsonValue][]) => Object.fromEntries(entries);
 

@@ -1,7 +1,7 @@
-import { validationError } from "./errors";
-import type { ColumnBinding, ObjectBinding } from "./source";
-import { qualifiedName, quoteIdent } from "./sql";
-import { pgTypeInfo } from "./type-map";
+import { validationError } from "./errors.ts";
+import type { ColumnBinding, ObjectBinding } from "./source.ts";
+import { qualifiedName, quoteIdent } from "./sql.ts";
+import { pgTypeInfo } from "./type-map.ts";
 
 export type PgColumn = ColumnBinding & {
   /** Built by our code from the source type, never spliced from server-provided text. */

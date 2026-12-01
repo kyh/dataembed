@@ -1,15 +1,13 @@
-import { env } from "../env";
+import { env } from "../env.ts";
 
 export const AGENT_UNAVAILABLE_MESSAGE =
   "AI isn't available on this deployment yet: whoever runs dataembed connects it to the Vercel AI Gateway.";
 
 /** A production server ignores `AGENT_MOCK_MODEL`, so no deployment answers with it. */
-export const agentMockModelOn = () =>
-  process.env.NODE_ENV === "development" && env.AGENT_MOCK_MODEL;
+export const agentMockModelOn = () => env.NODE_ENV === "development" && env.AGENT_MOCK_MODEL;
 
 /** On Vercel the gateway takes the deployment's OIDC token; anywhere else, its key. */
-export const gatewayReachable = () =>
-  env.AI_GATEWAY_API_KEY !== undefined || process.env.VERCEL === "1";
+export const gatewayReachable = () => env.AI_GATEWAY_API_KEY !== undefined || env.VERCEL === "1";
 
 export const agentUnavailableReason = () =>
   gatewayReachable() || agentMockModelOn() ? null : AGENT_UNAVAILABLE_MESSAGE;

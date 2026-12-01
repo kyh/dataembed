@@ -3,8 +3,8 @@ import { describe, test } from "node:test";
 
 import type { CrmRecord } from "@repo/contract/record/record-schema";
 
-import type { ColumnPages } from "./move";
-import { cardsOf, compareRows, moveCardInPages, undoCardMove, withCard } from "./move";
+import type { ColumnPages } from "./move.ts";
+import { cardsOf, compareRows, moveCardInPages, undoCardMove, withCard } from "./move.ts";
 
 const card: (id: string, values?: CrmRecord["values"]) => CrmRecord = (
   id: string,

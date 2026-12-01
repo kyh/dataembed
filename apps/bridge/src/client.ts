@@ -13,7 +13,7 @@ import {
 } from "@repo/contract/bridge/bridge-schema";
 import { z } from "zod";
 
-import type { Pairing } from "./config";
+import type { Pairing } from "./config.ts";
 
 const POLL_TIMEOUT_MS = BRIDGE_POLL_HOLD_MS + 20_000;
 const CALL_TIMEOUT_MS = 20_000;

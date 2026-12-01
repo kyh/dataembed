@@ -1,11 +1,11 @@
-import type { LayerEntries, LayerValues } from "../layer/layer-schema";
-import { keyedPath, keyOf } from "../layer/layers";
-import type { PlaceId } from "../plugin/places";
-import { placeIdSchema } from "../plugin/places";
-import type { JsonValue } from "../value/value-schema";
-import { isText } from "../value/value-schema";
-import type { LayoutDoc } from "./layout-schema";
-import { compactItem, layoutDocSchema } from "./layout-schema";
+import type { LayerEntries, LayerValues } from "../layer/layer-schema.ts";
+import { keyedPath, keyOf } from "../layer/layers.ts";
+import type { PlaceId } from "../plugin/places.ts";
+import { placeIdSchema } from "../plugin/places.ts";
+import type { JsonValue } from "../value/value-schema.ts";
+import { isText } from "../value/value-schema.ts";
+import type { LayoutDoc } from "./layout-schema.ts";
+import { compactItem, layoutDocSchema } from "./layout-schema.ts";
 
 export const sectionPath = (sectionId: string) => keyedPath("section", sectionId);
 export const orderPath = (place: PlaceId) => keyedPath("order", place);

@@ -1,15 +1,20 @@
-import type { Audience } from "../layer/layer-schema";
-import { PLACE_IDS, PLACES } from "../plugin/places";
-import type { LayoutContributionSummary, LayoutDoc, LayoutItem, LayoutOp } from "./layout-schema";
+import type { Audience } from "../layer/layer-schema.ts";
+import { PLACE_IDS, PLACES } from "../plugin/places.ts";
+import type {
+  LayoutContributionSummary,
+  LayoutDoc,
+  LayoutItem,
+  LayoutOp,
+} from "./layout-schema.ts";
 import {
   compactItem,
   EMPTY_LAYOUT_DOC,
   layoutDocSchema,
   MAX_SECTION_OPTIONS_CHARS,
   placesSection,
-} from "./layout-schema";
-import type { ResolveLayoutInput } from "./resolve-layout";
-import { arrangeSections, moveRefusal, placementsIn, SURFACE_NAMES } from "./resolve-layout";
+} from "./layout-schema.ts";
+import type { ResolveLayoutInput } from "./resolve-layout.ts";
+import { arrangeSections, moveRefusal, placementsIn, SURFACE_NAMES } from "./resolve-layout.ts";
 
 export interface ApplyLayoutOpsInput extends Omit<ResolveLayoutInput, "through"> {
   audience: Audience;

@@ -10,9 +10,9 @@ import {
   ownerAc,
 } from "better-auth/plugins/organization/access";
 
-import { startBackground } from "../background";
-import { APP_URL } from "./app-url";
-import { advancedDatabase, apiKeySchema, authDatabase, workspaceSchema } from "./auth-schema";
+import { startBackground } from "../background.ts";
+import { APP_URL } from "./app-url.ts";
+import { advancedDatabase, apiKeySchema, authDatabase, workspaceSchema } from "./auth-schema.ts";
 
 export const API_KEY_PREFIX = "de_";
 const SHOWN_CHARACTERS = API_KEY_PREFIX.length + 4;

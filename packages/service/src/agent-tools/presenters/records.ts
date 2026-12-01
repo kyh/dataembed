@@ -16,14 +16,20 @@ import {
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 
-import { resolveField, resolveFields } from "../../object/metadata";
-import type { ORPCContext } from "../../orpc-context";
-import { appRouter } from "../../root-router";
-import { compactRecord, LIST_TEXT_LIMIT, recordLabel, recordUrl, referenceValue } from "../compact";
-import type { ObjectIndex } from "../object-index";
-import { objectSlugs, openObjectIndex } from "../object-index";
-import type { CheckedInput, PresenterCall, PresenterLinks, Presenters } from "./presenter";
-import { agentLimit, answerWithIndex, presenter } from "./presenter";
+import { resolveField, resolveFields } from "../../object/metadata.ts";
+import type { ORPCContext } from "../../orpc-context.ts";
+import { appRouter } from "../../root-router.ts";
+import {
+  compactRecord,
+  LIST_TEXT_LIMIT,
+  recordLabel,
+  recordUrl,
+  referenceValue,
+} from "../compact.ts";
+import type { ObjectIndex } from "../object-index.ts";
+import { objectSlugs, openObjectIndex } from "../object-index.ts";
+import type { CheckedInput, PresenterCall, PresenterLinks, Presenters } from "./presenter.ts";
+import { agentLimit, answerWithIndex, presenter } from "./presenter.ts";
 
 const MAX_WRITE_ENTRIES = 100;
 

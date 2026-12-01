@@ -4,8 +4,8 @@ import { describe, test } from "node:test";
 import type { Field } from "@repo/contract/field/field-schema";
 import { makeField } from "@repo/plugin-sdk/testing";
 
-import { CORE_FIELD_BINDINGS } from "./bindings";
-import { jsonCodec } from "./grid";
+import { CORE_FIELD_BINDINGS } from "./bindings.tsx";
+import { jsonCodec } from "./grid.ts";
 
 const field = (type: keyof typeof CORE_FIELD_BINDINGS, config: Field["config"] = {}) =>
   makeField({ config, slug: "field", type });

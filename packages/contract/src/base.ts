@@ -2,7 +2,7 @@ import type { AnySchema } from "@orpc/contract";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
-import { workspaceSlugSchema } from "./workspace/workspace-paths";
+import { workspaceSlugSchema } from "./workspace/workspace-paths.ts";
 
 export const workspaceInput = z.object({ workspace: workspaceSlugSchema });
 

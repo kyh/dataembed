@@ -1,13 +1,13 @@
-import { clientAddressOf } from "../auth/auth";
-import { allowAnyone, os, requireWorkspace } from "../orpc";
-import { RATE_LIMITS, takeClientRateLimit } from "../rate-limit";
+import { clientAddressOf } from "../auth/auth.ts";
+import { allowAnyone, os, requireWorkspace } from "../orpc.ts";
+import { RATE_LIMITS, takeClientRateLimit } from "../rate-limit.ts";
 import {
   listViewLinks,
   publishViewLink,
   revokeViewLink,
   unlockViewLink,
   viewLinkCookie,
-} from "./view-links";
+} from "./view-links.ts";
 
 const UNKNOWN_ADDRESS = "unknown";
 

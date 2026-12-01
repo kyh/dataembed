@@ -2,11 +2,11 @@ import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources, objects } from "@repo/db/drizzle-schema";
 
-import { notFound } from "../errors";
-import { loadPluginAvailability } from "../plugin/availability";
-import { getPluginRegistry } from "../plugin/registry";
-import type { WorkspaceContext } from "./workspace-context";
-import { toWorkspace } from "./workspace-dto";
+import { notFound } from "../errors.ts";
+import { loadPluginAvailability } from "../plugin/availability.ts";
+import { getPluginRegistry } from "../plugin/registry.ts";
+import type { WorkspaceContext } from "./workspace-context.ts";
+import { toWorkspace } from "./workspace-dto.ts";
 
 export const getWorkspaceSummary = async (workspace: WorkspaceContext) => {
   const { workspaceId, role } = workspace;

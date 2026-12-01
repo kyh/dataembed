@@ -9,7 +9,7 @@ import {
   hasVisibleText,
   WORKSPACE_NAME_MAX_LENGTH,
   workspaceNameProblem,
-} from "./display-name";
+} from "./display-name.ts";
 
 describe("collapseDisplayText", () => {
   test("keeps the joiners scripts and emoji sequences are spelled with", () => {

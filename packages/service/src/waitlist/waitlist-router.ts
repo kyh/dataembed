@@ -1,10 +1,10 @@
 import { ORPCError } from "@orpc/server";
 
-import { clientAddressOf } from "../auth/auth";
-import { OPERATOR_REFUSALS, operatorStanding } from "../auth/operators";
-import { allowAnyone, os, requireSession } from "../orpc";
-import { RATE_LIMITS, takeClientRateLimit } from "../rate-limit";
-import { approveForOperator, joinWaitlist, listWaitlist } from "./waitlist";
+import { clientAddressOf } from "../auth/auth.ts";
+import { OPERATOR_REFUSALS, operatorStanding } from "../auth/operators.ts";
+import { allowAnyone, os, requireSession } from "../orpc.ts";
+import { RATE_LIMITS, takeClientRateLimit } from "../rate-limit.ts";
+import { approveForOperator, joinWaitlist, listWaitlist } from "./waitlist.ts";
 
 const UNKNOWN_ADDRESS = "unknown";
 

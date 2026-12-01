@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { BRIDGE_PAIR_PATH, pairingCodeOfKey } from "@repo/contract/bridge/bridge-schema";
 
-import { BridgeRefusedError } from "./client";
+import { BridgeRefusedError } from "./client.ts";
 
 export interface PairingAsk {
   /** What the workspace calls this computer, until someone renames it there. */

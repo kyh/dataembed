@@ -7,7 +7,7 @@ import {
   postgresConnection,
   postgresUrlOf,
   storedPartsOf,
-} from "./postgres-connection";
+} from "./postgres-connection.ts";
 
 const base = { database: "crm", host: "db.example.com", username: "reader" };
 

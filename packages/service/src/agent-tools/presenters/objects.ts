@@ -7,12 +7,12 @@ import {
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 
-import { appRouter } from "../../root-router";
-import { describeField } from "../../workspace/describe";
-import { objectSlugs } from "../object-index";
-import type { PresenterLinks, Presenters } from "./presenter";
-import { NO_INPUT, presenter, toJson } from "./presenter";
-import { presentView } from "./views";
+import { appRouter } from "../../root-router.ts";
+import { describeField } from "../../workspace/describe.ts";
+import { objectSlugs } from "../object-index.ts";
+import type { PresenterLinks, Presenters } from "./presenter.ts";
+import { NO_INPUT, presenter, toJson } from "./presenter.ts";
+import { presentView } from "./views.ts";
 
 const presentObject = async (
   { fields, object, views }: ObjectDetail,

@@ -59,7 +59,7 @@ A database at a URL only one computer reaches is a **local source**: `localhost`
 **Pair the computer** once. Owners and admins pair them.
 
 - **On a Mac**, the Mac app is the bridge: **Settings → Data sources → This Mac → Use this Mac**. Your click pairs it, with no code. It then lists the Postgres it finds (ports 5432–5439, `~/.pgpass`, `pg_service.conf`), each with **Add**.
-- **On any other computer or a server**, from a checkout of Dataembed (Node 24), run `pnpm bridge`. It shows a code and opens **Settings → Data sources** here: check that the page shows the same code, then **Pair**. Leave it running: it serves the workspace's databases on that computer. `pnpm bridge discover` lists what Postgres's own conventions find there.
+- **On any other computer or a server**, from a checkout of Dataembed (Node 26), run `pnpm bridge`. It shows a code and opens **Settings → Data sources** here: check that the page shows the same code, then **Pair**. Leave it running: it serves the workspace's databases on that computer. `pnpm bridge discover` lists what Postgres's own conventions find there.
 
 **Connect a database it reaches**: **Connect PostgreSQL** and paste its URL as that computer reaches it (a `postgres://` URL, a `.env` line or a `psql` command). A local address picks **On a computer** by itself and says why; with more than one computer, pick the one that reaches it. **Where is the database?** stays there to choose otherwise, and a cloud host goes in the cloud as before. The **password** is optional: a password you type goes to that computer and is kept there.
 

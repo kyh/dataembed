@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 
-import { parseEnv } from "../env";
-import type { EmailMessage, EmailMode } from "./send-email";
-import { deliverEmail, emailModeOf, emailModeWarning } from "./send-email";
+import { parseEnv } from "../env.ts";
+import type { EmailMessage, EmailMode } from "./send-email.ts";
+import { deliverEmail, emailModeOf, emailModeWarning } from "./send-email.ts";
 
 const VERIFIED = "Acme <crm@mail.acme.example>";
 
@@ -25,13 +25,7 @@ const bootLog = (settings: Record<string, string>) => {
 
   const { status, stderr } = spawnSync(
     process.execPath,
-    [
-      "--import",
-      "tsx",
-      "--input-type=module",
-      "--eval",
-      'await import("./auth.ts"); process.exit();',
-    ],
+    ["--input-type=module", "--eval", 'await import("./auth.ts"); process.exit();'],
     { cwd: import.meta.dirname, encoding: "utf-8", env: { ...inherited, ...settings } },
   );
 

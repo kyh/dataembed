@@ -7,8 +7,8 @@ import {
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 
-import { openSecret, sealSecret, SecretBoxError } from "../crypto/secret-box";
-import type { DataSourceRow } from "./data-source-dto";
+import { openSecret, sealSecret, SecretBoxError } from "../crypto/secret-box.ts";
+import type { DataSourceRow } from "./data-source-dto.ts";
 
 // WARNING: the label is sealed into stored ciphertext, not a table name: changing it leaves every sealed secret unreadable.
 export const dataSourceSecretAad = (workspaceId: string, dataSourceId: string) =>

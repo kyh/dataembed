@@ -2,7 +2,7 @@ import type { SelectOption } from "@repo/contract/field/field-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 
-import type { ContributionBase } from "./base";
+import type { ContributionBase } from "./base.ts";
 
 export interface SampleContribution extends ContributionBase {
   /** The tables its SQL creates, in the order the sidebar lists them. */

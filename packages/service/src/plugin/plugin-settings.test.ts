@@ -4,8 +4,8 @@ import { describe, test } from "node:test";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
-import { inputJsonSchema } from "./json-schema";
-import { applySettingsUpdate, effectiveSettings } from "./plugin-settings";
+import { inputJsonSchema } from "./json-schema.ts";
+import { applySettingsUpdate, effectiveSettings } from "./plugin-settings.ts";
 
 const manifest = definePluginManifest({
   category: "data",

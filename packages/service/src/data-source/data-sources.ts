@@ -17,24 +17,24 @@ import { and, asc, count, eq, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources, NAME_INDEXES, objects, SAMPLE_INDEX } from "@repo/db/drizzle-schema";
 
-import { scheduleBackground } from "../background";
-import type { BridgeRoute } from "../bridge/bridge-session";
-import { keepPasswordOnBridge } from "../bridge/bridged-source";
-import { bridgeRoute, requireBridgeRef, sourceBridgesOf } from "../bridge/bridges";
-import { badRequest, conflict, toClientError } from "../errors";
-import { dataSourceNameTaken, freeName, violatesIndex, withNameIndex } from "../names";
-import { loadFieldRowsByObject, requireDataSourceRef } from "../object/metadata";
-import { getPluginRegistry } from "../plugin/registry";
-import { testConnectionDetails } from "../postgres/open";
-import { buildSample, dropSample, sampleAvailable } from "../sample/sample-database";
-import { hasScope } from "../workspace/procedure-access";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import type { DataSourceRow } from "./data-source-dto";
-import { toDataSource } from "./data-source-dto";
-import { canOpenSecrets, sealSecrets } from "./secrets";
-import { evictSource, openSource } from "./source-handle";
-import { saveHealth } from "./source-health";
-import { syncRecorded } from "./table-sync";
+import { scheduleBackground } from "../background.ts";
+import type { BridgeRoute } from "../bridge/bridge-session.ts";
+import { keepPasswordOnBridge } from "../bridge/bridged-source.ts";
+import { bridgeRoute, requireBridgeRef, sourceBridgesOf } from "../bridge/bridges.ts";
+import { badRequest, conflict, toClientError } from "../errors.ts";
+import { dataSourceNameTaken, freeName, violatesIndex, withNameIndex } from "../names.ts";
+import { loadFieldRowsByObject, requireDataSourceRef } from "../object/metadata.ts";
+import { getPluginRegistry } from "../plugin/registry.ts";
+import { testConnectionDetails } from "../postgres/open.ts";
+import { buildSample, dropSample, sampleAvailable } from "../sample/sample-database.ts";
+import { hasScope } from "../workspace/procedure-access.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { DataSourceRow } from "./data-source-dto.ts";
+import { toDataSource } from "./data-source-dto.ts";
+import { canOpenSecrets, sealSecrets } from "./secrets.ts";
+import { evictSource, openSource } from "./source-handle.ts";
+import { saveHealth } from "./source-health.ts";
+import { syncRecorded } from "./table-sync.ts";
 
 const countsOf = async (workspaceId: string, only?: string) => {
   const totals = await db

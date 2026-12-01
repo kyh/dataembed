@@ -10,9 +10,9 @@ import type { JsonValue } from "@repo/contract/value/value-schema";
 import { valueRefusalText } from "@repo/contract/value/value-text";
 import type { z } from "zod";
 
-import { badRequest, badValue, firstIssueText, parseOrBadRequest } from "../errors";
-import type { ConfigValue } from "../layer/config-patch";
-import { findUnstorableText } from "../record/storable-text";
+import { badRequest, badValue, firstIssueText, parseOrBadRequest } from "../errors.ts";
+import type { ConfigValue } from "../layer/config-patch.ts";
+import { findUnstorableText } from "../record/storable-text.ts";
 
 export interface RegisteredFieldType {
   /** A written "" is a value (text types), not a clear. */

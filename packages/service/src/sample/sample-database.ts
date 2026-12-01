@@ -3,12 +3,12 @@ import { createHash, createHmac } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import type { PostgresConnection } from "@repo/contract/data-source/postgres-connection";
 
-import { deriveSecret } from "../crypto/derive-secret";
-import { env } from "../env";
-import { DDL_STATEMENT_TIMEOUT_MS } from "../postgres/limits";
-import type { SourceConnection } from "../postgres/pool-cache";
-import { getSourcePool } from "../postgres/pool-cache";
-import { buildSampleStatements, dropSampleStatements } from "./sample-sql";
+import { deriveSecret } from "../crypto/derive-secret.ts";
+import { env } from "../env.ts";
+import { DDL_STATEMENT_TIMEOUT_MS } from "../postgres/limits.ts";
+import type { SourceConnection } from "../postgres/pool-cache.ts";
+import { getSourcePool } from "../postgres/pool-cache.ts";
+import { buildSampleStatements, dropSampleStatements } from "./sample-sql.ts";
 
 export interface SampleServer {
   admin: { password: string; username: string };
@@ -67,7 +67,7 @@ const unavailable = () =>
   });
 
 const runAll = async (server: SampleServer, statements: readonly string[]) => {
-  if (server.connection.sslMode === "disable" && process.env.NODE_ENV === "production") {
+  if (server.connection.sslMode === "disable" && env.NODE_ENV === "production") {
     console.warn(
       "[sample] The sample server is reached without TLS: set SAMPLE_DATABASE_CA, or sslmode in SAMPLE_DATABASE_URL, unless it is local.",
     );

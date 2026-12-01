@@ -9,8 +9,8 @@ import { Icon } from "@repo/ui/components/icon";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { useId } from "react";
 
-import { fieldsOption, fieldsToShow } from "./fields";
-import type { FieldsOptions } from "./manifest";
+import { fieldsOption, fieldsToShow } from "./fields.ts";
+import type { FieldsOptions } from "./manifest.ts";
 
 export const FieldsOptionsForm = ({
   context,

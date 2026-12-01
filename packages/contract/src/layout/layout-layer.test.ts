@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { promote, valuesOf, withMine } from "../layer/layers";
+import { promote, valuesOf, withMine } from "../layer/layers.ts";
 import {
   layoutDocOf,
   layoutValuesOf,
   orderPath,
   promotablePaths,
   sectionPath,
-} from "./layout-layer";
-import { EMPTY_LAYOUT_DOC } from "./layout-schema";
-import { ACTIVITY, doc, FIELDS, NOTES, RELATED } from "./layout.fixture";
+} from "./layout-layer.ts";
+import { EMPTY_LAYOUT_DOC } from "./layout-schema.ts";
+import { ACTIVITY, doc, FIELDS, NOTES, RELATED } from "./layout.fixture.ts";
 
 const ARRANGED = doc({
   items: {

@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 
-import { inertName, invitationEmail } from "./invitation-email";
+import { inertName, invitationEmail } from "./invitation-email.ts";
 
 const invite = {
   email: "ada@example.com",

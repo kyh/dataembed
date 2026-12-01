@@ -5,11 +5,17 @@ import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import { runInOrder } from "@repo/contract/run-in-order";
 import postgres from "postgres";
 
-import { toDataSourceError } from "./driver-error";
-import { connectionError, permissionError, queryError, replicaError, timeoutError } from "./errors";
-import type { Operations } from "./operation";
-import { createPostgresReader } from "./reader";
-import type { Transaction } from "./transaction";
+import { toDataSourceError } from "./driver-error.ts";
+import {
+  connectionError,
+  permissionError,
+  queryError,
+  replicaError,
+  timeoutError,
+} from "./errors.ts";
+import type { Operations } from "./operation.ts";
+import { createPostgresReader } from "./reader.ts";
+import type { Transaction } from "./transaction.ts";
 
 const target: Operations["target"] = {
   driver: async () => await Promise.reject(new Error("These operations have no driver.")),

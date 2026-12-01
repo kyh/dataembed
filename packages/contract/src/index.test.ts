@@ -4,8 +4,8 @@ import { test } from "node:test";
 import { getAsyncIteratorObjectSchemasDetails, ProcedureContract } from "@orpc/contract";
 import { z } from "zod";
 
-import { getAccess } from "./access";
-import { contract } from "./index";
+import { getAccess } from "./access.ts";
+import { contract } from "./index.ts";
 
 const everyProcedure = () =>
   Object.entries(contract).flatMap(([namespace, router]) =>

@@ -4,9 +4,9 @@ import { describe, test } from "node:test";
 
 import { z } from "zod";
 
-import { BUNDLED_APPS } from "./app";
-import { BUNDLED_MANIFESTS } from "./manifests";
-import { BUNDLED_SERVERS } from "./server";
+import { BUNDLED_APPS } from "./app.ts";
+import { BUNDLED_MANIFESTS } from "./manifests.ts";
+import { BUNDLED_SERVERS } from "./server.ts";
 
 const PLUGINS_DIR = new URL("../../../plugins/", import.meta.url);
 const FIELD_TYPES_DIR = new URL("../../field-types/", import.meta.url);

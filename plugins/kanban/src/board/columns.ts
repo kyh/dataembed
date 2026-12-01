@@ -1,7 +1,7 @@
 import type { Field, SelectOptionColor } from "@repo/contract/field/field-schema";
 import type { ViewColumn, ViewCommonConfig } from "@repo/contract/view/view-schema";
 
-import type { BoardOptions } from "../manifest";
+import type { BoardOptions } from "../manifest.ts";
 
 /** One column: an option of the group-by field, or (`value: null`) the records holding none. */
 export interface BoardColumn {

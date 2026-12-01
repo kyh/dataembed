@@ -33,7 +33,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { useState } from "react";
 
-import type { ConnectionDraft, ConnectionRoute, SavePlan, TestPlan } from "./connection-draft";
+import type { ConnectionDraft, ConnectionRoute, SavePlan, TestPlan } from "./connection-draft.ts";
 import {
   DRAFT_FIELDS,
   draftOfPasted,
@@ -43,12 +43,12 @@ import {
   routeOfHost,
   savePlan,
   testPlan,
-} from "./connection-draft";
-import type { ConnectionFill } from "./connection-string";
-import { parseConnectionString } from "./connection-string";
-import { failureQuestion } from "./failure-question";
-import { NOT_OPENED, PasteConnection, readingOf } from "./paste-connection";
-import { TestResultPanel, Warning } from "./test-result";
+} from "./connection-draft.ts";
+import type { ConnectionFill } from "./connection-string.ts";
+import { parseConnectionString } from "./connection-string.ts";
+import { failureQuestion } from "./failure-question.ts";
+import { NOT_OPENED, PasteConnection, readingOf } from "./paste-connection.tsx";
+import { TestResultPanel, Warning } from "./test-result.tsx";
 
 const SSL_MODES: { description: string; label: string; value: PostgresSslMode }[] = [
   {

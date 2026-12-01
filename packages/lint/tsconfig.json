@@ -1,8 +1,6 @@
 {
-  "extends": "@kyh/tsconfig/base.json",
+  "extends": "@kyh/tsconfig/node.json",
   "compilerOptions": {
-    // oxlint loads the plugin with Node's own type stripping, which resolves no extension.
-    "allowImportingTsExtensions": true,
     "types": ["node"]
   },
   "include": ["src"],

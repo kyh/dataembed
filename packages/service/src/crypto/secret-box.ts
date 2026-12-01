@@ -3,8 +3,8 @@ import type { SecretConfig } from "better-auth/crypto";
 import { parseEnvelope, symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import { z } from "zod";
 
-import { env } from "../env";
-import { hkdfSecret } from "./derive-secret";
+import { env } from "../env.ts";
+import { hkdfSecret } from "./derive-secret.ts";
 
 const KEY_BYTES = 32;
 const BASE64 = /^[A-Za-z0-9+/_-]+={0,2}$/u;

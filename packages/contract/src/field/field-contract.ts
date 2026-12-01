@@ -1,12 +1,12 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access } from "../access";
-import { activityIdsSchema } from "../activity/activity-schema";
-import { workspaceBase } from "../base";
-import { SCHEMA_READS } from "../object/object-contract";
-import { fieldRefInput, reorderFieldsInput, updateFieldInput } from "../object/object-schema";
-import { fieldSchema } from "./field-schema";
+import { access } from "../access.ts";
+import { activityIdsSchema } from "../activity/activity-schema.ts";
+import { workspaceBase } from "../base.ts";
+import { SCHEMA_READS } from "../object/object-contract.ts";
+import { fieldRefInput, reorderFieldsInput, updateFieldInput } from "../object/object-schema.ts";
+import { fieldSchema } from "./field-schema.ts";
 
 export const fieldContract = {
   delete: workspaceBase

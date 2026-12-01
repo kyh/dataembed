@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { dataSourceRefInput } from "../data-source/data-source-schema";
-import { identifierSchema } from "../data-source/postgres-connection";
-import { objectRefSchema } from "../object/object-ref";
+import { dataSourceRefInput } from "../data-source/data-source-schema.ts";
+import { identifierSchema } from "../data-source/postgres-connection.ts";
+import { objectRefSchema } from "../object/object-ref.ts";
 
 /** `replace` drops the target's tables of those names first; `into_empty` refuses if one exists. */
 export const TABLE_COPY_MODES = ["into_empty", "replace"] as const;

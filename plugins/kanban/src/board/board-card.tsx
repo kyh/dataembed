@@ -18,9 +18,9 @@ import { KanbanItem, KanbanItemHandle } from "@repo/ui/components/kanban";
 import { EllipsisIcon } from "lucide-react";
 import { memo, useEffect, useRef } from "react";
 
-import type { BoardColumn } from "./columns";
-import { columnKeyOf } from "./columns";
-import type { BoardMoveFocus } from "./move-focus";
+import type { BoardColumn } from "./columns.ts";
+import { columnKeyOf } from "./columns.ts";
+import type { BoardMoveFocus } from "./move-focus.ts";
 
 const isEmpty = (value: CrmRecord["values"][string] | undefined) =>
   value === undefined || value === null || value === "";

@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -11,13 +11,13 @@ import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
-import { isORPCError } from "../error-status";
-import { deleteField, updateField } from "../field/fields";
-import { getObject, listObjects } from "../object/objects";
-import { resolveActionTarget } from "../plugin/action-target";
-import type { RegisteredAction } from "../plugin/registry";
-import { aggregateRecords } from "../record/record-aggregate";
-import { importRecords } from "../record/record-import";
+import { isORPCError } from "../error-status.ts";
+import { deleteField, updateField } from "../field/fields.ts";
+import { getObject, listObjects } from "../object/objects.ts";
+import { resolveActionTarget } from "../plugin/action-target.ts";
+import type { RegisteredAction } from "../plugin/registry.ts";
+import { aggregateRecords } from "../record/record-aggregate.ts";
+import { importRecords } from "../record/record-import.ts";
 import {
   addRecordNote,
   canonicalRecordIds,
@@ -28,17 +28,17 @@ import {
   relatedRecords,
   searchRecords,
   updateRecords,
-} from "../record/records";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode, tableChanged } from "../testing/errors";
-import { sessionClientFor } from "../testing/router-client";
-import { until } from "../testing/timing";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { getDataSource, listSourceTables, syncDataSourceRef } from "./data-sources";
-import { MISMATCH_RESYNC_MS, STALE_SYNC_MS, startSync } from "./source-health";
-import { syncUnderClaim } from "./table-sync";
+} from "../record/records.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode, tableChanged } from "../testing/errors.ts";
+import { sessionClientFor } from "../testing/router-client.ts";
+import { until } from "../testing/timing.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { getDataSource, listSourceTables, syncDataSourceRef } from "./data-sources.ts";
+import { MISMATCH_RESYNC_MS, STALE_SYNC_MS, startSync } from "./source-health.ts";
+import { syncUnderClaim } from "./table-sync.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);

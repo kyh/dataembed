@@ -11,17 +11,21 @@ import { db } from "@repo/db/drizzle-client";
 import { apiKeyIssuances } from "@repo/db/drizzle-schema";
 import { apiKeys } from "@repo/db/drizzle-schema-auth";
 
-import { createWorkspaceApiKey } from "../auth/api-key-plugin";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { checkNameOf, violatesCheck } from "../testing/errors";
-import { backendOf, waiterOn } from "../testing/row-locks";
-import { until } from "../testing/timing";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { closeTestPools, createTestWorkspace, insertTestKey } from "../testing/workspace.fixture";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
-import { authenticateApiKey } from "./api-key-auth";
-import { createApiKey, listApiKeys, revokeApiKey } from "./api-keys";
+import { createWorkspaceApiKey } from "../auth/api-key-plugin.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { checkNameOf, violatesCheck } from "../testing/errors.ts";
+import { backendOf, waiterOn } from "../testing/row-locks.ts";
+import { until } from "../testing/timing.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import {
+  closeTestPools,
+  createTestWorkspace,
+  insertTestKey,
+} from "../testing/workspace.fixture.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context.ts";
+import { authenticateApiKey } from "./api-key-auth.ts";
+import { createApiKey, listApiKeys, revokeApiKey } from "./api-keys.ts";
 
 const DAY_MS = 86_400_000;
 
@@ -30,6 +34,13 @@ const lapse = (id: string) =>
     .update(apiKeys)
     .set({ expiresAt: new Date(Date.now() - DAY_MS) })
     .where(eq(apiKeys.id, id));
+
+const keptFromExpirySweeps = async <T>(id: string, run: () => Promise<T>) =>
+  await db.transaction(async (tx) => {
+    await tx.select({ id: apiKeys.id }).from(apiKeys).where(eq(apiKeys.id, id)).for("key share");
+
+    return await run();
+  });
 
 const keyContext = async (token: string) => {
   const auth = await authenticateApiKey(token);
@@ -259,10 +270,12 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
 
     const lapsed = await makeKey(fixture.workspace, "Lapsed issuer", "write");
     const asLapsed = await keyContext(lapsed.token);
-    await lapse(lapsed.apiKey.id);
-    await assert.rejects(makeKey(asLapsed, "Late child", "read"), {
-      code: "FORBIDDEN",
-      message: "This key can't make keys: it has expired.",
+    await keptFromExpirySweeps(lapsed.apiKey.id, async () => {
+      await lapse(lapsed.apiKey.id);
+      await assert.rejects(makeKey(asLapsed, "Late child", "read"), {
+        code: "FORBIDDEN",
+        message: "This key can't make keys: it has expired.",
+      });
     });
   });
 
@@ -311,11 +324,13 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
 
   test("an expired key is refused, and leaves the list once presented", async () => {
     const { apiKey, token } = await makeKey(fixture.workspace, "Lapsing", "read");
-    await lapse(apiKey.id);
-    assert.equal(await statusOf(apiKey.id), "expired");
-    assert.deepEqual(await authenticateApiKey(token), {
-      message: "This API key has expired.",
-      ok: false,
+    await keptFromExpirySweeps(apiKey.id, async () => {
+      await lapse(apiKey.id);
+      assert.equal(await statusOf(apiKey.id), "expired");
+      assert.deepEqual(await authenticateApiKey(token), {
+        message: "This API key has expired.",
+        ok: false,
+      });
     });
     await until(async () => (await statusOf(apiKey.id)) === undefined, "the plugin deletes it");
   });
@@ -379,8 +394,13 @@ describe("the active-key limit", { skip: dbSuiteSkip }, () => {
 
     const [unchanged] = fillers.slice(1);
     assert.ok(unchanged !== undefined && unchanged !== "");
-    await lapse(unchanged);
-    const revoked = await revokeApiKey(fixture.workspace, unchanged);
+
+    const revoked = await keptFromExpirySweeps(unchanged, async () => {
+      await lapse(unchanged);
+
+      return await revokeApiKey(fixture.workspace, unchanged);
+    });
+
     assert.equal(revoked.status, "expired", "revoking an expired key changes nothing");
   });
 });

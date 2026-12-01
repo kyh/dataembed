@@ -4,11 +4,11 @@ import { describe, test } from "node:test";
 import { ProcedureContract } from "@orpc/contract";
 import { z } from "zod";
 
-import { getAccess } from "../access";
-import { ownInputOf } from "../agent-catalog";
-import { contract } from "../index";
-import { activeFilterGroup, filterGroupSchema } from "./filter-schema";
-import { sqlConditionProblem, sqlConditionSchema } from "./sql-condition";
+import { getAccess } from "../access.ts";
+import { ownInputOf } from "../agent-catalog.ts";
+import { contract } from "../index.ts";
+import { activeFilterGroup, filterGroupSchema } from "./filter-schema.ts";
+import { sqlConditionProblem, sqlConditionSchema } from "./sql-condition.ts";
 
 describe("a SQL condition", () => {
   test("takes one expression, its own values and balanced parentheses", () => {

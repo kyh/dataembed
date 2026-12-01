@@ -3,19 +3,19 @@ import { ownInputOf, procedureAt } from "@repo/contract/agent-catalog";
 import type { ProcedurePath } from "@repo/contract/procedure-path";
 import { procedureNameOf } from "@repo/contract/procedure-path";
 
-import { procedureAtPath } from "../../feature-routers";
-import { appRouter } from "../../root-router";
-import { actionPresenters } from "./actions";
-import { activityPresenters } from "./activity";
-import { approvalPresenters } from "./approvals";
-import { jobPresenters } from "./jobs";
-import { layoutPresenters } from "./layouts";
-import { objectPresenters } from "./objects";
-import type { Presenter } from "./presenter";
-import { checked } from "./presenter";
-import { recordPresenters } from "./records";
-import { sqlPresenters } from "./sql";
-import { viewPresenters } from "./views";
+import { procedureAtPath } from "../../feature-routers.ts";
+import { appRouter } from "../../root-router.ts";
+import { actionPresenters } from "./actions.ts";
+import { activityPresenters } from "./activity.ts";
+import { approvalPresenters } from "./approvals.ts";
+import { jobPresenters } from "./jobs.ts";
+import { layoutPresenters } from "./layouts.ts";
+import { objectPresenters } from "./objects.ts";
+import type { Presenter } from "./presenter.ts";
+import { checked } from "./presenter.ts";
+import { recordPresenters } from "./records.ts";
+import { sqlPresenters } from "./sql.ts";
+import { viewPresenters } from "./views.ts";
 
 const passThrough = (path: ProcedurePath) => {
   const procedure = procedureAtPath(appRouter, path);

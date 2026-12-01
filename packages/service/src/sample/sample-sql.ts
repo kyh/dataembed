@@ -1,4 +1,4 @@
-import { quoteIdent, quoteLiteral } from "../postgres/sql";
+import { quoteIdent, quoteLiteral } from "../postgres/sql.ts";
 
 const SAMPLE_NAME = /^sample_[0-9a-f]{16}$/u;
 const PASSWORD = /^[\w-]{32,}$/u;

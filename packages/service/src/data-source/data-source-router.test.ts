@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -10,19 +10,19 @@ import type { MemberRole } from "@repo/contract/member/member-schema";
 import { db } from "@repo/db/drizzle-client";
 import { members } from "@repo/db/drizzle-schema-auth";
 
-import { openSecret } from "../crypto/secret-box";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { routerClientFor, sessionClientFor } from "../testing/router-client";
-import { sourceConnection } from "../testing/source-database";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { openSecret } from "../crypto/secret-box.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
+import { sourceConnection } from "../testing/source-database.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   closeTestPools,
   createTestWorkspace,
   testKeyPrincipal,
-} from "../testing/workspace.fixture";
-import { dataSourceSecretAad } from "./secrets";
+} from "../testing/workspace.fixture.ts";
+import { dataSourceSecretAad } from "./secrets.ts";
 
 const FIXTURE = (S: string) => `CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text);`;
 

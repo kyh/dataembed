@@ -4,8 +4,8 @@ import { test } from "node:test";
 import { is } from "drizzle-orm";
 import { getTableConfig, IndexedColumn, PgTable } from "drizzle-orm/pg-core";
 
-import * as appSchema from "./drizzle-schema";
-import * as authSchema from "./drizzle-schema-auth";
+import * as authSchema from "./drizzle-schema-auth.ts";
+import * as appSchema from "./drizzle-schema.ts";
 
 const MAX_IDENTIFIER_BYTES = 63;
 

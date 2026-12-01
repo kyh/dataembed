@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { ThemeSummary } from "../theme/theme-schema";
-import { applyLayoutOps } from "./apply-layout-ops";
-import { layoutDocOf, layoutValuesOf } from "./layout-layer";
-import type { LayoutDoc, TemplateSummary } from "./layout-schema";
-import { EMPTY_LAYOUT_DOC } from "./layout-schema";
-import { doc, keepOptions, section, SHELL_SECTIONS } from "./layout.fixture";
-import type { ResolveLayoutInput } from "./resolve-layout";
-import { resolveLayout } from "./resolve-layout";
-import { DEFAULT_TEMPLATE_ID } from "./resolve-template";
+import type { ThemeSummary } from "../theme/theme-schema.ts";
+import { applyLayoutOps } from "./apply-layout-ops.ts";
+import { layoutDocOf, layoutValuesOf } from "./layout-layer.ts";
+import type { LayoutDoc, TemplateSummary } from "./layout-schema.ts";
+import { EMPTY_LAYOUT_DOC } from "./layout-schema.ts";
+import { doc, keepOptions, section, SHELL_SECTIONS } from "./layout.fixture.ts";
+import type { ResolveLayoutInput } from "./resolve-layout.ts";
+import { resolveLayout } from "./resolve-layout.ts";
+import { DEFAULT_TEMPLATE_ID } from "./resolve-template.ts";
 
 const OBJECTS = "core-home/objects";
 const ACTIVITY = "core-home/activity";

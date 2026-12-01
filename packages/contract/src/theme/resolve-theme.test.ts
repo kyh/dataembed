@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { applyLayoutOps } from "../layout/apply-layout-ops";
-import { layoutDocOf, layoutValuesOf } from "../layout/layout-layer";
-import { EMPTY_LAYOUT_DOC } from "../layout/layout-schema";
-import { parseOptions, SHELL_SECTIONS } from "../layout/layout.fixture";
-import type { ResolveLayoutInput } from "../layout/resolve-layout";
-import { DEFAULT_THEME_ID, resolveTheme } from "./resolve-theme";
-import type { ThemeSummary } from "./theme-schema";
+import { applyLayoutOps } from "../layout/apply-layout-ops.ts";
+import { layoutDocOf, layoutValuesOf } from "../layout/layout-layer.ts";
+import { EMPTY_LAYOUT_DOC } from "../layout/layout-schema.ts";
+import { parseOptions, SHELL_SECTIONS } from "../layout/layout.fixture.ts";
+import type { ResolveLayoutInput } from "../layout/resolve-layout.ts";
+import { DEFAULT_THEME_ID, resolveTheme } from "./resolve-theme.ts";
+import type { ThemeSummary } from "./theme-schema.ts";
 
 const themeOf = (id: string, title: string) =>
   ({

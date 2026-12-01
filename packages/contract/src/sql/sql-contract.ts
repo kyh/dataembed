@@ -1,8 +1,8 @@
 import { openapi } from "@orpc/openapi";
 
-import { access, AGENT_READ } from "../access";
-import { workspaceBase } from "../base";
-import { SCHEMA_READS } from "../object/object-contract";
+import { access, AGENT_READ } from "../access.ts";
+import { workspaceBase } from "../base.ts";
+import { SCHEMA_READS } from "../object/object-contract.ts";
 import {
   sqlAssistInput,
   sqlAssistResultSchema,
@@ -14,7 +14,7 @@ import {
   sqlExplainResultSchema,
   sqlQueryInput,
   sqlResultSchema,
-} from "./sql-schema";
+} from "./sql-schema.ts";
 
 const SQL_ERROR = { data: sqlErrorData, message: "The database refused the query" };
 

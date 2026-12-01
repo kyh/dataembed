@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { validationError } from "./errors";
+import { validationError } from "./errors.ts";
 
 export const MAX_RECORD_ID_LENGTH = 4096;
 

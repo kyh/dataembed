@@ -7,7 +7,7 @@ import {
   encodeRecordId,
   isWritableRecordId,
   MAX_RECORD_ID_LENGTH,
-} from "./record-id";
+} from "./record-id.ts";
 
 const VALIDATION_ERROR = { code: "validation", name: "DataSourceError" };
 

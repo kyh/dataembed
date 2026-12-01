@@ -1,7 +1,7 @@
-import { agentUnavailableReason } from "../agent/availability";
-import { deploymentAgentRuntime } from "../agent/runtime";
-import { os, requireWorkspace } from "../orpc";
-import { followThread } from "./relay";
+import { agentUnavailableReason } from "../agent/availability.ts";
+import { deploymentAgentRuntime } from "../agent/runtime.ts";
+import { os, requireWorkspace } from "../orpc.ts";
+import { followThread } from "./relay.ts";
 import {
   deleteThread,
   getThread,
@@ -9,7 +9,7 @@ import {
   listThreads,
   sendThreadMessage,
   startThread,
-} from "./threads";
+} from "./threads.ts";
 
 const inWorkspace = os.threads.use(requireWorkspace);
 

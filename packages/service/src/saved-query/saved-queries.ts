@@ -11,10 +11,10 @@ import {
 import { formatCount } from "@repo/contract/text";
 import { db } from "@repo/db/drizzle-client";
 
-import { badRequest, notFound } from "../errors";
-import { readLayers, writeLayers } from "../layer/layers";
-import { requireDataSourceRef } from "../object/metadata";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import { badRequest, notFound } from "../errors.ts";
+import { readLayers, writeLayers } from "../layer/layers.ts";
+import { requireDataSourceRef } from "../object/metadata.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 const TARGET = { kind: "sql" } satisfies LayerTarget;
 

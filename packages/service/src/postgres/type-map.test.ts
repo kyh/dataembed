@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { pgColumnOf } from "./binding";
-import type { ColumnKind } from "./source";
-import { qualifiedName } from "./sql";
-import { bindColumn, fieldTypeOf, isWritableType, pgTypeInfo } from "./type-map";
+import { pgColumnOf } from "./binding.ts";
+import type { ColumnKind } from "./source.ts";
+import { qualifiedName } from "./sql.ts";
+import { bindColumn, fieldTypeOf, isWritableType, pgTypeInfo } from "./type-map.ts";
 
 const map = (name: string, kind: ColumnKind, sourceType = "text", isArray = false) =>
   fieldTypeOf({ isArray, kind, name, sourceType });

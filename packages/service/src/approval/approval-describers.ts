@@ -3,8 +3,8 @@ import { listSome, pluralize, truncate } from "@repo/contract/text";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
-import { recordsNamed } from "../record/records";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import { recordsNamed } from "../record/records.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 const SHOWN = 3;
 const LABEL_MAX = 60;

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { scopeSchema } from "../access";
+import { scopeSchema } from "../access.ts";
 
 export interface AppIdentity {
   name: string;

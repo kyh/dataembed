@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
@@ -8,8 +8,8 @@ import { runInOrder } from "@repo/contract/run-in-order";
 import { signJWT } from "better-auth/crypto";
 import { z } from "zod";
 
-import { deriveSecret } from "../crypto/derive-secret";
-import { EVE_TOKEN_TTL_SECONDS, mintEveToken, verifyEveToken } from "./eve-token";
+import { deriveSecret } from "../crypto/derive-secret.ts";
+import { EVE_TOKEN_TTL_SECONDS, mintEveToken, verifyEveToken } from "./eve-token.ts";
 
 const creating = {
   agentSessionId: randomUUID(),

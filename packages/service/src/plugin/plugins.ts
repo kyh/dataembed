@@ -7,22 +7,22 @@ import { db } from "@repo/db/drizzle-client";
 import type { AgentApi } from "@repo/plugin-sdk/server";
 import pTimeout from "p-timeout";
 
-import { badRequest, forbidden, notFound, preconditionFailed } from "../errors";
-import { loadObjectSchema } from "../object/metadata";
-import { toCrmObject } from "../object/object-dto";
-import { hasScope } from "../workspace/procedure-access";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { pluginWorkspace } from "../workspace/workspace-context";
-import { resolveActionTarget } from "./action-target";
-import { pluginRefusal, pluginStatusOf } from "./availability";
-import type { InstallationState } from "./installation-store";
-import { loadInstallation, loadInstallations, updateInstallation } from "./installation-store";
-import { createPluginApis } from "./plugin-apis";
-import { pluginFailureMessage, toPluginClientError } from "./plugin-errors";
-import { applySettingsUpdate, effectiveSettings } from "./plugin-settings";
-import { toActionSummary, toPluginSummary } from "./plugin-summary";
-import type { LoadedPlugin, PluginRegistry, RegistryOptions } from "./registry";
-import { registryOf } from "./registry";
+import { badRequest, forbidden, notFound, preconditionFailed } from "../errors.ts";
+import { loadObjectSchema } from "../object/metadata.ts";
+import { toCrmObject } from "../object/object-dto.ts";
+import { hasScope } from "../workspace/procedure-access.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { pluginWorkspace } from "../workspace/workspace-context.ts";
+import { resolveActionTarget } from "./action-target.ts";
+import { pluginRefusal, pluginStatusOf } from "./availability.ts";
+import type { InstallationState } from "./installation-store.ts";
+import { loadInstallation, loadInstallations, updateInstallation } from "./installation-store.ts";
+import { createPluginApis } from "./plugin-apis.ts";
+import { pluginFailureMessage, toPluginClientError } from "./plugin-errors.ts";
+import { applySettingsUpdate, effectiveSettings } from "./plugin-settings.ts";
+import { toActionSummary, toPluginSummary } from "./plugin-summary.ts";
+import type { LoadedPlugin, PluginRegistry, RegistryOptions } from "./registry.ts";
+import { registryOf } from "./registry.ts";
 
 const ACTION_TIMEOUT_MS = 40_000;
 

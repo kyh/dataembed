@@ -4,7 +4,7 @@ import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { CellOpts } from "@repo/datagrid/lib/data-grid-types";
 import type { ComponentType } from "react";
 
-import type { FieldSaveResult } from "./panels";
+import type { FieldSaveResult } from "./panels.ts";
 
 /** Built with `useReferenceLabels` (`@repo/plugin-sdk/app`), which reads and remembers the labels. */
 export interface FieldValueContext {

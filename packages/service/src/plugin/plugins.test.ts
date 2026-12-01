@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -15,20 +15,20 @@ import { definePluginServer } from "@repo/plugin-sdk/server";
 import type { AgentApi } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
-import { getObject } from "../object/objects";
-import { listRecords } from "../record/records";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { createRecord } from "../testing/records";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { getObject } from "../object/objects.ts";
+import { listRecords } from "../record/records.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { createRecord } from "../testing/records.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
   testKeyWorkspace,
-} from "../testing/workspace.fixture";
-import { describeWorkspace } from "../workspace/describe";
-import { loadInstallation } from "./installation-store";
+} from "../testing/workspace.fixture.ts";
+import { describeWorkspace } from "../workspace/describe.ts";
+import { loadInstallation } from "./installation-store.ts";
 import {
   collectPluginInstructions,
   getPlugin,
@@ -37,8 +37,8 @@ import {
   runPluginAction,
   setPluginEnabled,
   updatePluginSettings,
-} from "./plugins";
-import { createPluginRegistry } from "./registry";
+} from "./plugins.ts";
+import { createPluginRegistry } from "./registry.ts";
 
 const refusedAs = (title: string) => (error: Error) =>
   hasCode("BAD_REQUEST")(error) && error.message.startsWith(`${title}: `);

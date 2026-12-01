@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -8,16 +8,16 @@ import { desc, eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
-import { getObject } from "../object/objects";
-import { newValueOf, REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { createRecord } from "../testing/records";
-import { routerClientFor } from "../testing/router-client";
-import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
-import { canonicalRecordIds, updateRecords } from "./records";
+import { getObject } from "../object/objects.ts";
+import { newValueOf, REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { createRecord } from "../testing/records.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture.ts";
+import { canonicalRecordIds, updateRecords } from "./records.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (

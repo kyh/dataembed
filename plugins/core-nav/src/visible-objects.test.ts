@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { objectsOptions } from "./manifest";
-import { visibleObjects, withObjectShown } from "./visible-objects";
+import { objectsOptions } from "./manifest.ts";
+import { visibleObjects, withObjectShown } from "./visible-objects.ts";
 
 const listed = (slug: string) => ({ hidden: false, missing: false, slug });
 const OBJECTS = [listed("companies"), listed("people"), listed("deals")];

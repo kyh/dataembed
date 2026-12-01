@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -8,13 +8,13 @@ import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import { runInOrder } from "@repo/contract/run-in-order";
 import type postgres from "postgres";
 
-import { dbSuiteSkip } from "../testing/db-suite";
-import { closeSourceAdmin, sourceAdmin, sourceEndpoint } from "../testing/source-database";
-import type { DdlColumn, DdlTable } from "./ddl";
-import { addColumnsStatements, createTableStatements, isKeySourceType } from "./ddl";
-import { DataSourceError } from "./errors";
-import { createSourceHandle } from "./open";
-import { closeSourcePools } from "./pool-cache";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { closeSourceAdmin, sourceAdmin, sourceEndpoint } from "../testing/source-database.ts";
+import type { DdlColumn, DdlTable } from "./ddl.ts";
+import { addColumnsStatements, createTableStatements, isKeySourceType } from "./ddl.ts";
+import { DataSourceError } from "./errors.ts";
+import { createSourceHandle } from "./open.ts";
+import { closeSourcePools } from "./pool-cache.ts";
 
 const textOf = (queries: readonly { params: unknown[]; text: string }[]) =>
   queries.map((query) => {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { localIdSchema } from "../plugin/type-id";
+import { localIdSchema } from "../plugin/type-id.ts";
 
 const COLOR_TOKENS = [
   "background",

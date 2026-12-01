@@ -14,7 +14,7 @@ import {
   pluralNoun,
   singularNoun,
   truncate,
-} from "./text";
+} from "./text.ts";
 
 describe("truncate", () => {
   test("keeps text that fits as it is", () => {

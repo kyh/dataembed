@@ -5,11 +5,11 @@ import { CONTRIBUTION_KINDS, localIdSchema, pluginIdSchema } from "@repo/contrac
 import type { ContributionWhen } from "@repo/contract/plugin/when";
 import { z } from "zod";
 
-import type { DataSourceTypeContribution } from "./contributions/data-source-types";
-import type { PanelContribution } from "./contributions/panels";
-import type { SampleContribution } from "./contributions/samples";
-import type { ViewTypeContribution } from "./contributions/view-types";
-import { PluginLoadError } from "./errors";
+import type { DataSourceTypeContribution } from "./contributions/data-source-types.ts";
+import type { PanelContribution } from "./contributions/panels.ts";
+import type { SampleContribution } from "./contributions/samples.ts";
+import type { ViewTypeContribution } from "./contributions/view-types.ts";
+import { PluginLoadError } from "./errors.ts";
 
 /** What a plugin adds, by kind; each kind's local ids are unique within the plugin. */
 export interface Contributes {

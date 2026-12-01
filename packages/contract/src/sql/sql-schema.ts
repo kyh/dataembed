@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { dataSourceRefInput } from "../data-source/data-source-schema";
+import { dataSourceRefInput } from "../data-source/data-source-schema.ts";
 
 export const MAX_SQL_ROWS = 1000;
 const DEFAULT_SQL_ROWS = 200;

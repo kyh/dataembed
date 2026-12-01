@@ -1,6 +1,6 @@
-import { os, requireWorkspace } from "../orpc";
-import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
-import { createApiKey, listApiKeys, revokeApiKey } from "./api-keys";
+import { os, requireWorkspace } from "../orpc.ts";
+import { RATE_LIMITS, takeRateLimit } from "../rate-limit.ts";
+import { createApiKey, listApiKeys, revokeApiKey } from "./api-keys.ts";
 
 const apiKeys = os.apiKeys.use(requireWorkspace);
 

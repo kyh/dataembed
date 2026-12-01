@@ -1,10 +1,10 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import type { InvalidationTarget } from "../access";
-import { access, AGENT_READ } from "../access";
-import { workspaceBase } from "../base";
-import { SCHEMA_READS } from "../object/object-contract";
+import type { InvalidationTarget } from "../access.ts";
+import { access, AGENT_READ } from "../access.ts";
+import { workspaceBase } from "../base.ts";
+import { SCHEMA_READS } from "../object/object-contract.ts";
 import {
   connectDataSourceInput,
   dataSourceRefInput,
@@ -16,7 +16,7 @@ import {
   testConnectionResultSchema,
   updateConnectionInput,
   updateDataSourceInput,
-} from "./data-source-schema";
+} from "./data-source-schema.ts";
 
 export const SOURCE_READS = [
   "dataSources",

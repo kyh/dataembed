@@ -8,21 +8,21 @@ import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { fields, objects } from "@repo/db/drizzle-schema";
 
-import { logBestEffort } from "../activity/activity-log";
-import type { DataSourceRow } from "../data-source/data-source-dto";
-import { assertTablePresent } from "../data-source/drift";
-import { openSource } from "../data-source/source-handle";
-import { syncAfterResponse, syncRecorded } from "../data-source/table-sync";
-import { badRequest, forbidden, schemaRan, tableChanged } from "../errors";
-import { tableGoneMessage, tableName } from "../object/capabilities";
-import { loadObjectSchema } from "../object/metadata";
-import type { ObjectRow } from "../object/object-dto";
-import { toCrmObject } from "../object/object-dto";
-import type { DdlAlter, DdlTable } from "../postgres/ddl";
-import { alterStatements } from "../postgres/ddl";
-import type { SourceTableStructure } from "../postgres/source";
-import type { SqlQuery } from "../postgres/sql";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import { logBestEffort } from "../activity/activity-log.ts";
+import type { DataSourceRow } from "../data-source/data-source-dto.ts";
+import { assertTablePresent } from "../data-source/drift.ts";
+import { openSource } from "../data-source/source-handle.ts";
+import { syncAfterResponse, syncRecorded } from "../data-source/table-sync.ts";
+import { badRequest, forbidden, schemaRan, tableChanged } from "../errors.ts";
+import { tableGoneMessage, tableName } from "../object/capabilities.ts";
+import { loadObjectSchema } from "../object/metadata.ts";
+import type { ObjectRow } from "../object/object-dto.ts";
+import { toCrmObject } from "../object/object-dto.ts";
+import type { DdlAlter, DdlTable } from "../postgres/ddl.ts";
+import { alterStatements } from "../postgres/ddl.ts";
+import type { SourceTableStructure } from "../postgres/source.ts";
+import type { SqlQuery } from "../postgres/sql.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 interface Renames {
   columns: [from: string, to: string][];

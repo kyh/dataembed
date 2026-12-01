@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 
-import { readStore } from "./config";
-import { fileVault } from "./passwords";
+import { readStore } from "./config.ts";
+import { fileVault } from "./passwords.ts";
 
 const folder = await mkdtemp(path.join(tmpdir(), "bridge-vault-"));
 

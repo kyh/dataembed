@@ -18,7 +18,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 
-import { SelectOptionsEditor } from "./select-options-editor";
+import { SelectOptionsEditor } from "./select-options-editor.tsx";
 
 export const CurrencyConfig = ({ disabled, onChange, value }: FieldConfigFormProps) => {
   const id = useId();

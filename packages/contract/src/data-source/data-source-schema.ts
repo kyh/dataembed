@@ -1,14 +1,14 @@
 import { z } from "zod";
 
-import { sourceBridgeSchema } from "../bridge/bridge-schema";
-import type { FieldType } from "../field/field-schema";
-import type { KeyColumns } from "../object/object-schema";
+import { sourceBridgeSchema } from "../bridge/bridge-schema.ts";
+import type { FieldType } from "../field/field-schema.ts";
+import type { KeyColumns } from "../object/object-schema.ts";
 import {
   connectionInput,
   identifierSchema,
   postgresConnection,
   postgresCredentials,
-} from "./postgres-connection";
+} from "./postgres-connection.ts";
 
 /** Each level includes the ones before it. */
 export const ACCESS_MODES = ["read_only", "read_write", "schema_write"] as const;

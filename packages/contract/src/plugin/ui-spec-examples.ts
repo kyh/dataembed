@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { jsonObjectSchema } from "../value/value-schema";
-import type { PlaceId } from "./places";
-import { placeIdSchema } from "./places";
-import type { DataBinding, UiNodeType, UiSpec } from "./ui-spec";
-import { uiNodeSchema } from "./ui-spec";
+import { jsonObjectSchema } from "../value/value-schema.ts";
+import type { PlaceId } from "./places.ts";
+import { placeIdSchema } from "./places.ts";
+import type { DataBinding, UiNodeType, UiSpec } from "./ui-spec.ts";
+import { uiNodeSchema } from "./ui-spec.ts";
 
 /**
  * A spec that shows one node of the catalog at work, over the sample database's companies,

@@ -1,6 +1,6 @@
 import { hkdfSync } from "node:crypto";
 
-import { env } from "../env";
+import { env } from "../env.ts";
 
 /** Each purpose gets an independent key, so a leak of one reveals nothing about another. */
 export const hkdfSecret = (rootSecret: string, purpose: string) =>

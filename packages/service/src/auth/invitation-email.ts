@@ -10,7 +10,7 @@ import {
 } from "@repo/contract/workspace/display-name";
 import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 
-import type { EmailMessage } from "./send-email";
+import type { EmailMessage } from "./send-email.ts";
 
 const DAY_SECONDS = 24 * 3600;
 

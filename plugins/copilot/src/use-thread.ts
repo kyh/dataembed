@@ -6,9 +6,9 @@ import { useHost } from "@repo/plugin-sdk/app";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useReducer, useRef } from "react";
 
-import { followFinishedCalls } from "./copilot-writes";
-import { sendLifecycle, threadReducer, threadStartedWith } from "./thread-state";
-import type { Outgoing, SentMessage } from "./thread-state";
+import { followFinishedCalls } from "./copilot-writes.ts";
+import { sendLifecycle, threadReducer, threadStartedWith } from "./thread-state.ts";
+import type { Outgoing, SentMessage } from "./thread-state.ts";
 
 export const useThread = (threadId: string, first: SentMessage | null) => {
   const { applyAgentCalls, orpc, slug } = useHost();

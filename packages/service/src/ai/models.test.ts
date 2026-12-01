@@ -1,20 +1,20 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { isORPCError } from "../error-status";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { sessionClientFor } from "../testing/router-client";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
+import { isORPCError } from "../error-status.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { sessionClientFor } from "../testing/router-client.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   AGENT_MODEL,
   listAgentModels,
   searchesNatively,
   setAgentModel,
   workspaceModel,
-} from "./models";
+} from "./models.ts";
 
 const LISTED = [
   { id: AGENT_MODEL, name: "Claude Opus 5.5", pricing: { input: 5, output: 25 }, searches: true },

@@ -1,13 +1,13 @@
 import { openapi } from "@orpc/openapi";
 
-import { access, AGENT_READ } from "../access";
-import { workspaceBase } from "../base";
+import { access, AGENT_READ } from "../access.ts";
+import { workspaceBase } from "../base.ts";
 import {
   agentModelChoiceSchema,
   agentModelsSchema,
   aiUsageSchema,
   setAgentModelInput,
-} from "./ai-schema";
+} from "./ai-schema.ts";
 
 /** The model every agent session of the workspace runs on (the copilot's and every job's), and its editor assists but completion. */
 export const aiContract = {

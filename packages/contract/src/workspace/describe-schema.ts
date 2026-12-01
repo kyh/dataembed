@@ -1,13 +1,13 @@
 import { z } from "zod";
 
-import { actionTargetKindSchema } from "../action/action-schema";
-import { accessModeSchema, sourceHealthSchema } from "../data-source/data-source-schema";
-import { filterVariantSchema } from "../field/field-schema";
-import { filterOperatorSchema } from "../filter/filter-schema";
-import { objectRefSchema } from "../object/object-ref";
-import { recordWriteSchema, WRITE_REFUSAL_REASONS } from "../object/object-schema";
-import { jsonObjectSchema } from "../value/value-schema";
-import { viewTypeStateSchema } from "../view/view-schema";
+import { actionTargetKindSchema } from "../action/action-schema.ts";
+import { accessModeSchema, sourceHealthSchema } from "../data-source/data-source-schema.ts";
+import { filterVariantSchema } from "../field/field-schema.ts";
+import { filterOperatorSchema } from "../filter/filter-schema.ts";
+import { objectRefSchema } from "../object/object-ref.ts";
+import { recordWriteSchema, WRITE_REFUSAL_REASONS } from "../object/object-schema.ts";
+import { jsonObjectSchema } from "../value/value-schema.ts";
+import { viewTypeStateSchema } from "../view/view-schema.ts";
 
 export const describeWorkspaceInput = z.object({
   object: objectRefSchema

@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { MutationOptions } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 
-import { CallBlock } from "./thread-items";
+import { CallBlock } from "./thread-items.tsx";
 
 const HELD_KEY = ["approvals", "get", "a1"];
 

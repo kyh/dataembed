@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Layers, LayerValues } from "../layer/layer-schema";
-import { resolveEntries, withEveryone, withMine } from "../layer/layers";
-import type { LayeredView } from "./view-layer";
-import { columnPath, optionsPath, viewOf, viewValuesOf } from "./view-layer";
-import { emptyViewConfig } from "./view-schema";
+import type { Layers, LayerValues } from "../layer/layer-schema.ts";
+import { resolveEntries, withEveryone, withMine } from "../layer/layers.ts";
+import type { LayeredView } from "./view-layer.ts";
+import { columnPath, optionsPath, viewOf, viewValuesOf } from "./view-layer.ts";
+import { emptyViewConfig } from "./view-schema.ts";
 
 const NAME = "00000000-0000-4000-8000-000000000001";
 const STAGE = "00000000-0000-4000-8000-000000000002";

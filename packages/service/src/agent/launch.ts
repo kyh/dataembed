@@ -2,14 +2,14 @@ import type { JsonObject } from "@repo/contract/value/value-schema";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
 
-import { preconditionFailed } from "../errors";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { agentPlatformClientError, AgentPlatformError } from "./platform";
-import { retireAgentSessions } from "./retire";
-import type { AgentRuntime, AgentSessionRow } from "./runtime";
-import { callerOf } from "./runtime";
-import { sessionPluginOff } from "./session-principal";
-import { markStarted } from "./session-state";
+import { preconditionFailed } from "../errors.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { agentPlatformClientError, AgentPlatformError } from "./platform.ts";
+import { retireAgentSessions } from "./retire.ts";
+import type { AgentRuntime, AgentSessionRow } from "./runtime.ts";
+import { callerOf } from "./runtime.ts";
+import { sessionPluginOff } from "./session-principal.ts";
+import { markStarted } from "./session-state.ts";
 
 export interface SessionLaunch {
   message: string;

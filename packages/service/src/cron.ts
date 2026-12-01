@@ -1,8 +1,8 @@
 // WARNING: with no CRON_SECRET every call is refused, so a cron route never runs for whoever finds its URL.
 import { timingSafeEqual } from "node:crypto";
 
-import { env } from "./env";
-import { orpcErrorResponse } from "./error-status";
+import { env } from "./env.ts";
+import { orpcErrorResponse } from "./error-status.ts";
 
 export const isCronCall = (
   authorization: string | null,

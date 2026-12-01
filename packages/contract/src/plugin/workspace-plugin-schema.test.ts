@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { accessAt } from "../index";
-import type { Layers } from "../layer/layer-schema";
-import type { JsonObject } from "../value/value-schema";
-import { jsonValueSchema } from "../value/value-schema";
-import { UI_SPEC_FIXTURE } from "./ui-spec.fixture";
-import type { ShownWorkspacePlugin } from "./workspace-plugin-schema";
+import { accessAt } from "../index.ts";
+import type { Layers } from "../layer/layer-schema.ts";
+import type { JsonObject } from "../value/value-schema.ts";
+import { jsonValueSchema } from "../value/value-schema.ts";
+import { UI_SPEC_FIXTURE } from "./ui-spec.fixture.ts";
+import type { ShownWorkspacePlugin } from "./workspace-plugin-schema.ts";
 import {
   changedPluginName,
   checkWorkspacePluginManifest,
@@ -20,7 +20,7 @@ import {
   workspacePluginCopyOf,
   workspacePluginDiagnostics,
   workspacePluginManifestSchema,
-} from "./workspace-plugin-schema";
+} from "./workspace-plugin-schema.ts";
 
 const named = (name: string) => ({ value: { name, panels: [] } });
 
@@ -419,7 +419,10 @@ describe("a workspace plugin's pages", () => {
 
   test("a plugin of pages alone checks, each page's spec held to its own params", () => {
     assert.deepEqual(
-      checkWorkspacePluginManifest(manifestOf([], { pages: [review, overview] }), accessAt),
+      checkWorkspacePluginManifest(
+        jsonValueSchema.parse(manifestOf([], { pages: [review, overview] })),
+        accessAt,
+      ),
       {
         manifest: workspacePluginManifestSchema.parse(
           manifestOf([], { pages: [review, overview] }),
@@ -428,7 +431,10 @@ describe("a workspace plugin's pages", () => {
       },
     );
 
-    const checked = checkWorkspacePluginManifest(manifestOf([], { pages: [review] }), accessAt);
+    const checked = checkWorkspacePluginManifest(
+      jsonValueSchema.parse(manifestOf([], { pages: [review] })),
+      accessAt,
+    );
 
     assert.deepEqual(checked.ok ? [] : checked.diagnostics.map(({ path }) => path), [
       "pages[0].body.spec.root.open.page",

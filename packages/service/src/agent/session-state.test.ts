@@ -1,11 +1,11 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { AGENT_SESSION_END_REASONS } from "@repo/contract/agent/agent-schema";
 
-import { phaseOf } from "./session-state";
+import { phaseOf } from "./session-state.ts";
 
 const at = new Date("2026-01-02T03:04:05Z");
 

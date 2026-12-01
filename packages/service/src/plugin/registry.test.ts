@@ -11,7 +11,7 @@ import type { PluginServerDefinition } from "@repo/plugin-sdk/server";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
-import { createPluginRegistry, getPluginRegistry } from "./registry";
+import { createPluginRegistry, getPluginRegistry } from "./registry.ts";
 
 const testManifest = <const C extends Contributes>(id: string, contributes: C) =>
   definePluginManifest({

@@ -18,14 +18,14 @@ import { HistoryIcon, PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 
-import { CopilotComposer } from "./copilot-composer";
-import type { ComposerStatus } from "./copilot-composer";
-import { CopilotError } from "./copilot-error";
-import { CopilotWelcome } from "./copilot-welcome";
-import { PersonMessage } from "./person-message";
-import { ThreadConversation } from "./thread-conversation";
-import { ThreadList } from "./thread-list";
-import type { SentMessage } from "./thread-state";
+import { CopilotComposer } from "./copilot-composer.tsx";
+import type { ComposerStatus } from "./copilot-composer.tsx";
+import { CopilotError } from "./copilot-error.tsx";
+import { CopilotWelcome } from "./copilot-welcome.tsx";
+import { PersonMessage } from "./person-message.tsx";
+import { ThreadConversation } from "./thread-conversation.tsx";
+import { ThreadList } from "./thread-list.tsx";
+import type { SentMessage } from "./thread-state.ts";
 
 const threadKeyOf = (workspace: string) => `dataembed:copilot-thread:${workspace}`;
 

@@ -1,7 +1,7 @@
 import type { SQLWrapper } from "@repo/db";
 import { sql } from "@repo/db";
 
-import { badRequest, listChanged } from "./errors";
+import { badRequest, listChanged } from "./errors.ts";
 
 interface Placed {
   id: string;

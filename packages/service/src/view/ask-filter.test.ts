@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -6,19 +6,19 @@ import { after, before, describe, test } from "node:test";
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { askFilterInput } from "@repo/contract/view/view-schema";
 
-import { undoActivity } from "../activity/activity";
-import type { OneShotRuntime } from "../ai/one-shot";
-import { aiUsage } from "../ai/usage";
-import { getObject } from "../object/objects";
-import { setPluginEnabled } from "../plugin/plugins";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { oneShotModels, TEST_CALL_CENTS } from "../testing/one-shot-models";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { askFilter, parseFilterAnswer } from "./ask-filter";
-import { createView } from "./views";
+import { undoActivity } from "../activity/activity.ts";
+import type { OneShotRuntime } from "../ai/one-shot.ts";
+import { aiUsage } from "../ai/usage.ts";
+import { getObject } from "../object/objects.ts";
+import { setPluginEnabled } from "../plugin/plugins.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { oneShotModels, TEST_CALL_CENTS } from "../testing/one-shot-models.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { askFilter, parseFilterAnswer } from "./ask-filter.ts";
+import { createView } from "./views.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TYPE ${S}.stage AS ENUM ('lead', 'won', 'lost');

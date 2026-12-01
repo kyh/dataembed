@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
 
-import { FALLBACK_WORKSPACE_SLUG, randomSlugSuffix, workspaceSlug } from "./workspace-slug";
+import { FALLBACK_WORKSPACE_SLUG, randomSlugSuffix, workspaceSlug } from "./workspace-slug.ts";
 
 const baseOf = (name: string) => workspaceSlug(name, "abc123").slice(0, -"-abc123".length);
 
