@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { busyClose } from "./busy-close";
+import { busyClose } from "./busy-close.ts";
 
 const closes = (busy: boolean) => {
   const closed: string[] = [];

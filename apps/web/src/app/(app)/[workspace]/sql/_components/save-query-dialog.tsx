@@ -9,10 +9,10 @@ import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useMutation } from "@tanstack/react-query";
 
-import { useUndo } from "@/components/activity/use-undo";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { contractRule } from "@/components/forms/contract-rule";
-import { orpc } from "@/orpc/client";
+import { useUndo } from "#/components/activity/use-undo.ts";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { contractRule } from "#/components/forms/contract-rule.ts";
+import { orpc } from "#/orpc/client.ts";
 
 const queryName = contractRule(
   saveQueryInput.shape.name,

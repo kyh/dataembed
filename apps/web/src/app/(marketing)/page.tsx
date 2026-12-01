@@ -1,14 +1,14 @@
-import { JsonLd } from "@/lib/agent/json-ld";
-import { HOME_GRAPH } from "@/lib/agent/structured-data";
-import { pageMetadata } from "@/lib/page-metadata";
+import { JsonLd } from "#/lib/agent/json-ld.tsx";
+import { HOME_GRAPH } from "#/lib/agent/structured-data.ts";
+import { pageMetadata } from "#/lib/page-metadata.ts";
 
-import { AgentsSection } from "./_components/agents-section";
-import { Changes } from "./_components/changes";
-import { Features } from "./_components/features";
-import { GetStarted } from "./_components/get-started";
-import { Hero } from "./_components/hero";
-import { HowItWorks } from "./_components/how-it-works";
-import { Stats } from "./_components/stats";
+import { AgentsSection } from "./_components/agents-section.tsx";
+import { Changes } from "./_components/changes.tsx";
+import { Features } from "./_components/features.tsx";
+import { GetStarted } from "./_components/get-started.tsx";
+import { Hero } from "./_components/hero.tsx";
+import { HowItWorks } from "./_components/how-it-works.tsx";
+import { Stats } from "./_components/stats.tsx";
 
 export const metadata = pageMetadata({
   description:

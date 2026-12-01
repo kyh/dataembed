@@ -8,10 +8,10 @@ import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { noIndex } from "@/lib/page-metadata";
+import { noIndex } from "#/lib/page-metadata.ts";
 
-import { sharedCellText } from "./_components/shared-cell";
-import { UnlockForm } from "./_components/unlock-form";
+import { sharedCellText } from "./_components/shared-cell.ts";
+import { UnlockForm } from "./_components/unlock-form.tsx";
 
 export const metadata: Metadata = {
   referrer: "no-referrer",

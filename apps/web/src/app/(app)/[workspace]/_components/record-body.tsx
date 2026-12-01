@@ -13,26 +13,26 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Trash2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
 
-import { ErrorState } from "@/components/app/error-state";
-import { useSetPageContext } from "@/components/app/page-context";
-import { PageHeader } from "@/components/app/page-header";
-import { PageFailure } from "@/components/app/route-error";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { formatFieldValue } from "@/components/fields/format-field-value";
-import { CustomizeButton } from "@/components/layout/customize-button";
-import { LayoutJustMeChip } from "@/components/layout/just-me-chip";
+import { ErrorState } from "#/components/app/error-state.tsx";
+import { useSetPageContext } from "#/components/app/page-context.tsx";
+import { PageHeader } from "#/components/app/page-header.tsx";
+import { PageFailure } from "#/components/app/route-error.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { formatFieldValue } from "#/components/fields/format-field-value.ts";
+import { CustomizeButton } from "#/components/layout/customize-button.tsx";
+import { LayoutJustMeChip } from "#/components/layout/just-me-chip.tsx";
 import {
   LayoutEditorProvider,
   LayoutEditorToolbar,
   useLayoutEditor,
-} from "@/components/layout/layout-editor";
-import { LayoutPlace, shownSectionIds } from "@/components/layout/layout-place";
-import { panelOptionsParser } from "@/components/layout/panel-options";
-import { orpc } from "@/orpc/client";
+} from "#/components/layout/layout-editor.tsx";
+import { LayoutPlace, shownSectionIds } from "#/components/layout/layout-place.tsx";
+import { panelOptionsParser } from "#/components/layout/panel-options.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { RecordSheetHeader } from "./record-sheet";
-import { RecordTitleCard } from "./record-title-card";
-import { useRecordEditor } from "./use-record-editor";
+import { RecordSheetHeader } from "./record-sheet.tsx";
+import { RecordTitleCard } from "./record-title-card.tsx";
+import { useRecordEditor } from "./use-record-editor.ts";
 
 /** Where a record shows: its own page, or a sheet over the page it was opened from. */
 export type RecordVariant = "page" | "sheet";

@@ -4,18 +4,18 @@ import { useMayCall } from "@repo/plugin-sdk/app";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Suspense } from "react";
 
-import { AI_PANEL_IDS } from "@/components/app/desktop-notices";
-import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { SettingsCard, SettingsPage } from "@/components/settings/settings-page";
+import { AI_PANEL_IDS } from "#/components/app/desktop-notices.ts";
+import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
+import { SettingsCard, SettingsPage } from "#/components/settings/settings-page.tsx";
 
-import { AgentModelChoice } from "./agent-model-choice";
-import { ApiKeyList } from "./api-key-list";
-import { ApprovalList } from "./approval-list";
-import { AutomationList } from "./automation-list";
-import { ConnectAgent } from "./connect-agent";
-import { ConnectedAppList } from "./connected-app-list";
-import { McpServerList } from "./mcp-server-list";
-import { UsageThisMonth } from "./usage-this-month";
+import { AgentModelChoice } from "./agent-model-choice.tsx";
+import { ApiKeyList } from "./api-key-list.tsx";
+import { ApprovalList } from "./approval-list.tsx";
+import { AutomationList } from "./automation-list.tsx";
+import { ConnectAgent } from "./connect-agent.tsx";
+import { ConnectedAppList } from "./connected-app-list.tsx";
+import { McpServerList } from "./mcp-server-list.tsx";
+import { UsageThisMonth } from "./usage-this-month.tsx";
 
 /**
  * Settings → AI & agents: first the changes agents asked for that wait for approval (where the

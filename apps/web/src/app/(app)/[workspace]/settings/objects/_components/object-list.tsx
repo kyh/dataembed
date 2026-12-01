@@ -15,14 +15,15 @@ import { ChevronRightIcon, DatabaseIcon, PlusIcon, WorkflowIcon } from "lucide-r
 import Link from "next/link";
 import { useState } from "react";
 
-import { ObjectFlags } from "@/app/(app)/[workspace]/settings/_components/object-flags";
-import { useUndo } from "@/components/activity/use-undo";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { CreateTableDialog } from "@/components/schema/create-table-dialog";
-import { inOrder, ReorderArrows } from "@/components/settings/reorder";
-import { SettingsPage } from "@/components/settings/settings-page";
-import { EmptyNote } from "@/components/settings/settings-table";
-import { orpc } from "@/orpc/client";
+import { ObjectFlags } from "#/app/(app)/[workspace]/settings/_components/object-flags.tsx";
+import { useUndo } from "#/components/activity/use-undo.ts";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { CreateTableDialog } from "#/components/schema/create-table-dialog.tsx";
+import { inOrder } from "#/components/settings/in-order.ts";
+import { ReorderArrows } from "#/components/settings/reorder.tsx";
+import { SettingsPage } from "#/components/settings/settings-page.tsx";
+import { EmptyNote } from "#/components/settings/settings-table.tsx";
+import { orpc } from "#/orpc/client.ts";
 
 export const ObjectList = () => {
   const workspace = useWorkspaceSlug();

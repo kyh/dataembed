@@ -1,6 +1,6 @@
 import type { CrmObject } from "@repo/contract/object/object-schema";
 
-import { Flag } from "@/components/settings/flag";
+import { Flag } from "#/components/settings/flag.tsx";
 
 /**
  * "Hidden" when an admin hid the table, "No key" while its records can't be opened (normal for a

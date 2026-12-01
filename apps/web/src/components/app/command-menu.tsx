@@ -29,15 +29,15 @@ import { useRouter } from "next/navigation";
 import { createContext, use, useCallback, useMemo, useReducer, useState } from "react";
 import type { ReactNode } from "react";
 
-import { ReadFallback } from "@/components/app/read-fallback";
-import { SHORTCUTS } from "@/lib/shortcuts";
-import { orpc } from "@/orpc/client";
-import { useActionRunner } from "@/plugin-host/action-runner";
+import { ReadFallback } from "#/components/app/read-fallback.tsx";
+import { SHORTCUTS } from "#/lib/shortcuts.ts";
+import { orpc } from "#/orpc/client.ts";
+import { useActionRunner } from "#/plugin-host/action-runner.tsx";
 
-import { buildCommandGroups } from "./command-items";
-import type { CommandRun } from "./command-items";
-import { useKeyboardShortcuts } from "./keyboard-shortcuts";
-import { useWorkspaceSlug } from "./workspace-provider";
+import { buildCommandGroups } from "./command-items.ts";
+import type { CommandRun } from "./command-items.ts";
+import { useKeyboardShortcuts } from "./keyboard-shortcuts.tsx";
+import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 const RECORDS_PER_OBJECT = 5;
 

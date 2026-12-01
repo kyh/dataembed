@@ -16,7 +16,7 @@ import { CHART_KINDS } from "@repo/contract/record/aggregate-series";
 import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 import { ItemSelect } from "@repo/ui/components/item-select";
 
-import { AggregateChart } from "./aggregate-chart";
+import { AggregateChart } from "./aggregate-chart.tsx";
 
 type ChartViewProps = ViewTypeProps<typeof chartOptions>;
 

@@ -2,12 +2,12 @@ import { createRelativeLink } from "fumadocs-ui/mdx";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/page";
 import { notFound } from "next/navigation";
 
-import { JsonLd } from "@/lib/agent/json-ld";
-import { buildDocGraph } from "@/lib/agent/structured-data";
-import { docPageCard, pageMetadata } from "@/lib/page-metadata";
-import { siteConfig } from "@/lib/site-config";
-import { source } from "@/lib/source";
-import { getMDXComponents } from "@/mdx-components";
+import { JsonLd } from "#/lib/agent/json-ld.tsx";
+import { buildDocGraph } from "#/lib/agent/structured-data.ts";
+import { docPageCard, pageMetadata } from "#/lib/page-metadata.ts";
+import { siteConfig } from "#/lib/site-config.ts";
+import { source } from "#/lib/source.ts";
+import { getMDXComponents } from "#/mdx-components.tsx";
 
 export const ensureStatic = "navigation";
 export const instant = false;

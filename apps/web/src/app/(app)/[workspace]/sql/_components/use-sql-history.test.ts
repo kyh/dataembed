@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { SqlHistoryEntry } from "./use-sql-history";
-import { MAX_SQL_HISTORY, withRan } from "./use-sql-history";
+import type { SqlHistoryEntry } from "./use-sql-history.ts";
+import { MAX_SQL_HISTORY, withRan } from "./use-sql-history.ts";
 
 const entry = (sql: string, dataSource = "sales") =>
   ({ dataSource, ranAt: "2026-11-22T10:00:00.000Z", sql }) satisfies SqlHistoryEntry;

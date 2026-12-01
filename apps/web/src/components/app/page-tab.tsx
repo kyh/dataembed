@@ -3,8 +3,8 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 
-import { openTab } from "./open-tabs";
-import { useWorkspaceSlug } from "./workspace-provider";
+import { openTab } from "./open-tabs.ts";
+import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 interface PageTabProps {
   /** The section whose pages share one tab, as Settings does: its first path segment. */

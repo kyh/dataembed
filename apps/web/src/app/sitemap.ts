@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
-import { siteConfig } from "@/lib/site-config";
-import { sitePages, source } from "@/lib/source";
+import { siteConfig } from "#/lib/site-config.ts";
+import { sitePages, source } from "#/lib/source.ts";
 
 const sitemap = () => {
   const staticRoutes = ["", ...sitePages.getPages().map((page) => page.url)].map((path) => ({

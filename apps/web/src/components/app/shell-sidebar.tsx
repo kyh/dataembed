@@ -13,20 +13,20 @@ import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
 import type { ReactNode } from "react";
 
-import { CustomizeButton } from "@/components/layout/customize-button";
+import { CustomizeButton } from "#/components/layout/customize-button.tsx";
 import {
   LayoutEditorProvider,
   useLayoutEditor,
   useLayoutEditorContext,
-} from "@/components/layout/layout-editor";
-import { SectionPanel } from "@/components/layout/layout-place";
-import { panelOptionsParser } from "@/components/layout/panel-options";
-import { SHORTCUTS } from "@/lib/shortcuts";
-import { appRegistry } from "@/plugin-host/registry";
+} from "#/components/layout/layout-editor.tsx";
+import { SectionPanel } from "#/components/layout/layout-place.tsx";
+import { panelOptionsParser } from "#/components/layout/panel-options.ts";
+import { SHORTCUTS } from "#/lib/shortcuts.ts";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
-import { SidebarEditor, SidebarSectionsSkeleton } from "./app-sidebar";
-import { useOpenCommandMenu } from "./command-menu";
-import { useWorkspaceSlug } from "./workspace-provider";
+import { SidebarEditor, SidebarSectionsSkeleton } from "./app-sidebar.tsx";
+import { useOpenCommandMenu } from "./command-menu.tsx";
+import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 const SHELL: LayoutTarget = { surface: "shell" };
 

@@ -5,10 +5,10 @@ import type { GridRowsStatus } from "@repo/datagrid/lib/data-grid-rows-status";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import type { ObjectViewQuery } from "./use-record-list";
+import type { ObjectViewQuery } from "./use-record-list.ts";
 
 /**
  * The exact count of a view's records, read through `records.aggregate` once asked for: a list's

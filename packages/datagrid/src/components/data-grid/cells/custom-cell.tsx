@@ -3,8 +3,8 @@
 import { flexRender } from "@tanstack/react-table";
 import type { RowData } from "@tanstack/react-table";
 
-import type { DataGridCellProps } from "../../../lib/data-grid-types";
-import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
+import type { DataGridCellProps } from "../../../lib/data-grid-types.ts";
+import { DataGridCellWrapper } from "../data-grid-cell-wrapper.tsx";
 
 /**
  * A column's own `columnDef.cell` inside the grid's cell chrome (focus, selection highlight,

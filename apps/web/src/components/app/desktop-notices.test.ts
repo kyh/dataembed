@@ -4,9 +4,9 @@ import { describe, test } from "node:test";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import type { Job } from "@repo/contract/job/job-schema";
 
-import { NOTICE_LIMITS } from "@/lib/desktop-bridge";
+import { NOTICE_LIMITS } from "#/lib/desktop-bridge.ts";
 
-import { approvalNotice, endedRuns, freshSince, runNotice } from "./desktop-notices";
+import { approvalNotice, endedRuns, freshSince, runNotice } from "./desktop-notices.ts";
 
 const verdict = { ok: true } as const;
 

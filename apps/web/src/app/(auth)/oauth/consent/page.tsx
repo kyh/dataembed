@@ -5,11 +5,11 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { oauthQueryOf } from "@/auth/next-path";
-import { requireUser } from "@/auth/require-user";
+import { oauthQueryOf } from "#/auth/next-path.ts";
+import { requireUser } from "#/auth/require-user.ts";
 
-import { ConsentForm } from "../_components/consent-form";
-import { StartAgain } from "../_components/start-again";
+import { ConsentForm } from "../_components/consent-form.tsx";
+import { StartAgain } from "../_components/start-again.tsx";
 
 export const metadata: Metadata = {
   title: "Connect an app",

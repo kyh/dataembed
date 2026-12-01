@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { codeOf, parameterized, simpleSelectOf } from "./sql-to-code";
+import { codeOf, parameterized, simpleSelectOf } from "./sql-to-code.ts";
 
 const SIMPLE =
   "SELECT id, name FROM deals WHERE amount > 50 AND stage = 'won' ORDER BY name DESC LIMIT 10;";

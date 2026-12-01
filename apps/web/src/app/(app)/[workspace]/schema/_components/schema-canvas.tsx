@@ -11,11 +11,11 @@ import { useTheme } from "next-themes";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { Flag } from "@/components/settings/flag";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { Flag } from "#/components/settings/flag.tsx";
 
-import type { DiagramTable } from "./schema-graph";
-import { diagramOf, HEADER_HEIGHT, layOut, ROW_HEIGHT, TABLE_WIDTH } from "./schema-graph";
+import type { DiagramTable } from "./schema-graph.ts";
+import { diagramOf, HEADER_HEIGHT, layOut, ROW_HEIGHT, TABLE_WIDTH } from "./schema-graph.ts";
 
 import "@xyflow/react/dist/style.css";
 

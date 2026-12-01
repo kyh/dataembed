@@ -1,10 +1,10 @@
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 
-import { Text, TwoTone } from "@/components/site/text";
+import { Text, TwoTone } from "#/components/site/text.tsx";
 
-import { Grid } from "./grid";
-import { MEMBER_TOOLS } from "./member-tools";
-import { Wrapper } from "./wrapper";
+import { Grid } from "./grid.tsx";
+import { MEMBER_TOOLS } from "./member-tools.ts";
+import { Wrapper } from "./wrapper.tsx";
 
 const STATS = [
   {

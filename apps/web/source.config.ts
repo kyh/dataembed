@@ -3,8 +3,8 @@ import { pageSchema } from "fumadocs-core/source/schema";
 import { defineConfig, defineDocs } from "fumadocs-mdx/config";
 import { z } from "zod";
 
-import { sitePageSchema } from "./src/lib/agent/site-page-schema";
-import { CATALOG_COMPONENTS } from "./src/lib/docs/catalog-components";
+import { sitePageSchema } from "./src/lib/agent/site-page-schema.ts";
+import { CATALOG_COMPONENTS } from "./src/lib/docs/catalog-components.ts";
 
 export const docs = defineDocs({
   docs: {

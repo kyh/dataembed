@@ -1,6 +1,6 @@
 import { handleMcpRequest } from "@repo/service/mcp/server";
 
-import { crossOriginBlocked, isCrossOrigin } from "@/orpc/http";
+import { crossOriginBlocked, isCrossOrigin } from "#/orpc/http.ts";
 
 const handleRequest = async (request: Request) =>
   isCrossOrigin(request)

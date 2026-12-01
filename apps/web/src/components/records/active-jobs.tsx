@@ -11,12 +11,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BanIcon, CheckIcon, CircleAlertIcon, LoaderCircleIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
-import { invalidateReads } from "@/orpc/query-client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
+import { invalidateReads } from "#/orpc/query-client.ts";
 
-import { jobVisibilityOf } from "./job-visibility";
-import { useDismissedJobs } from "./use-dismissed-jobs";
+import { jobVisibilityOf } from "./job-visibility.ts";
+import { useDismissedJobs } from "./use-dismissed-jobs.ts";
 
 const POLL_MS = 5000;
 

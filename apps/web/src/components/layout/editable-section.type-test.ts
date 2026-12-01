@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 
-import type { EditableSection } from "./editable-section";
+import type { EditableSection } from "./editable-section.tsx";
 
 type SectionPlace = ComponentProps<typeof EditableSection>["place"];
 

@@ -8,10 +8,10 @@ import { useAppForm } from "@repo/ui/lib/form";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
-import { useLeaving } from "@/hooks/use-leaving";
-import { orpc } from "@/orpc/client";
+import { useLeaving } from "#/hooks/use-leaving.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { typedWorkspaceName } from "./workspace-name";
+import { typedWorkspaceName } from "./workspace-name.ts";
 
 /**
  * Promises no tables and no sample: creating one connects no data source, and a server may have no

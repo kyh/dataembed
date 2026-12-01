@@ -1,15 +1,15 @@
 import { APP_URL } from "@repo/service/auth/app-url";
 import Link from "next/link";
 
-import { ShaderPanel } from "@/components/site/shader-panel";
-import { siteButtonVariants } from "@/components/site/site-button";
-import { Text, TwoTone } from "@/components/site/text";
-import { claudeCodeSignInCommand } from "@/lib/agent/connect-snippets";
-import { AtRequestTime } from "@/lib/at-request-time";
+import { ShaderPanel } from "#/components/site/shader-panel.tsx";
+import { siteButtonVariants } from "#/components/site/site-button.ts";
+import { Text, TwoTone } from "#/components/site/text.tsx";
+import { claudeCodeSignInCommand } from "#/lib/agent/connect-snippets.ts";
+import { AtRequestTime } from "#/lib/at-request-time.tsx";
 
-import { Grid } from "./grid";
-import { MEMBER_TOOLS } from "./member-tools";
-import { Wrapper } from "./wrapper";
+import { Grid } from "./grid.tsx";
+import { MEMBER_TOOLS } from "./member-tools.ts";
+import { Wrapper } from "./wrapper.tsx";
 
 const McpCommand = () => (
   <AtRequestTime fallback={<code>{claudeCodeSignInCommand("https://<your-dataembed>")}</code>}>

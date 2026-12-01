@@ -8,15 +8,15 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 
-import { backHome, ErrorState } from "@/components/app/error-state";
-import { useSetPageContext } from "@/components/app/page-context";
-import { PageHeader } from "@/components/app/page-header";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { backHome, ErrorState } from "#/components/app/error-state.tsx";
+import { useSetPageContext } from "#/components/app/page-context.tsx";
+import { PageHeader } from "#/components/app/page-header.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { FramePanel } from "./frame/frame-panel";
-import type { SpecSource } from "./ui-spec/use-spec-data";
-import { SpecSection } from "./workspace-plugin-panel";
+import { FramePanel } from "./frame/frame-panel.tsx";
+import type { SpecSource } from "./ui-spec/use-spec-data.ts";
+import { SpecSection } from "./workspace-plugin-panel.tsx";
 
 const BODY_CLASS = "mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8";
 

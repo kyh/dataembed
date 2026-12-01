@@ -37,8 +37,8 @@ import {
   getIsDataColumn,
   getRowCellValue,
   getRowIndexById,
-} from "./data-grid-columns";
-import { CANCEL, COMMIT, NO_DRAFT, transitionEdit, VALUE_SEED } from "./data-grid-edit";
+} from "./data-grid-columns.ts";
+import { CANCEL, COMMIT, NO_DRAFT, transitionEdit, VALUE_SEED } from "./data-grid-edit.ts";
 import type {
   EditAccess,
   EditEnd,
@@ -47,22 +47,22 @@ import type {
   EditSeed,
   EditSession,
   EditStep,
-} from "./data-grid-edit";
+} from "./data-grid-edit.ts";
 import {
   getCellKey,
   getIsSameCell,
   getSelectionEdgePosition,
   getTabTargetCell,
   ROW_HEIGHTS,
-} from "./data-grid-layout";
+} from "./data-grid-layout.ts";
 import {
   getSelectionContext,
   getSelectionTargetCells,
   parseSelection,
   serializeSelection,
   transitionSelection,
-} from "./data-grid-selection";
-import type { GridSelection, SelectionEvent } from "./data-grid-selection";
+} from "./data-grid-selection.ts";
+import type { GridSelection, SelectionEvent } from "./data-grid-selection.ts";
 import type {
   CellPosition,
   CellUpdate,
@@ -80,7 +80,7 @@ import type {
   RowAddResult,
   RowAddStatus,
   RowsDeleteOutcome,
-} from "./data-grid-types";
+} from "./data-grid-types.ts";
 import {
   formatTsv,
   getEmptyCellValue,
@@ -89,7 +89,7 @@ import {
   parseTsv,
   serializeCellValue,
   toJsonValue,
-} from "./data-grid-values";
+} from "./data-grid-values.ts";
 
 const DEFAULT_ROW_HEIGHT: RowHeight = "short";
 const DEFAULT_PAGE_SIZE = 10;

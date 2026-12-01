@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatElapsed } from "./format-elapsed";
+import { formatElapsed } from "./format-elapsed.ts";
 
 test("formatElapsed rounds to tenths before it splits off the minutes", () => {
   const cases = [

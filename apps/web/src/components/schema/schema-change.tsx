@@ -6,16 +6,16 @@ import { useDebouncedValue } from "@tanstack/react-pacer";
 import { keepPreviousData, skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 import type {
   ReadySchemaPreview,
   SchemaChange,
   SchemaChangeOutcome,
   SchemaPreviewState,
-} from "./schema-change-state";
-import { failedOutcomeOf, previewStateOf } from "./schema-change-state";
+} from "./schema-change-state.ts";
+import { failedOutcomeOf, previewStateOf } from "./schema-change-state.ts";
 
 /** Debounced: a change is checked once the form stops changing. */
 export const useSchemaPreview = (change: SchemaChange | null) => {

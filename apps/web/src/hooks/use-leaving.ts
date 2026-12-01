@@ -1,6 +1,6 @@
 "use client";
 
-import { usePageRestored } from "./use-page-restored";
+import { usePageRestored } from "./use-page-restored.ts";
 
 /** What it reads of a `useMutation` result. */
 interface LeavingMutation {

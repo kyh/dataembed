@@ -5,9 +5,9 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { cn } from "cn";
 import Link from "next/link";
 
-import { authClient } from "@/auth/auth-client";
-import { siteButtonVariants } from "@/components/site/site-button";
-import { WaitlistForm } from "@/components/waitlist/waitlist-form";
+import { authClient } from "#/auth/auth-client.ts";
+import { siteButtonVariants } from "#/components/site/site-button.ts";
+import { WaitlistForm } from "#/components/waitlist/waitlist-form.tsx";
 
 /**
  * The waitlist, or for someone signed in their workspace; until the session is known (always, on

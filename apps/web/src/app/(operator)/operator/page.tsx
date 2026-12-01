@@ -7,11 +7,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
-import { requireUser } from "@/auth/require-user";
-import { HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
+import { requireUser } from "#/auth/require-user.ts";
+import { HydrateClient, orpc, prefetchSettled } from "#/orpc/server.tsx";
 
-import { VerifyEmail } from "./_components/verify-email";
-import { WaitlistTable } from "./_components/waitlist-table";
+import { VerifyEmail } from "./_components/verify-email.tsx";
+import { WaitlistTable } from "./_components/waitlist-table.tsx";
 
 export const metadata: Metadata = {
   title: "Operator",

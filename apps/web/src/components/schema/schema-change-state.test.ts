@@ -3,8 +3,8 @@ import { describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/client";
 
-import type { SchemaChange } from "./schema-change-state";
-import { failedOutcomeOf, previewStateOf } from "./schema-change-state";
+import type { SchemaChange } from "./schema-change-state.ts";
+import { failedOutcomeOf, previewStateOf } from "./schema-change-state.ts";
 
 const change: SchemaChange = {
   columns: [{ name: "notes", type: "text" }],

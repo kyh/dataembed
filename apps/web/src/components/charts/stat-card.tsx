@@ -2,7 +2,7 @@ import type { ReadState } from "@repo/plugin-sdk/read-state";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { cn } from "cn";
 
-import { ReadFallback } from "@/components/app/read-fallback";
+import { ReadFallback } from "#/components/app/read-fallback.tsx";
 
 /** A read's value with its label, boxed: a skeleton while it reads, or why it can't show. */
 export const StatCard = <T,>({

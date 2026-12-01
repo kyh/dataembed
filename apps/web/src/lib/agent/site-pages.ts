@@ -1,5 +1,5 @@
 // WARNING: keep this apart from `lib/source.ts`: the proxy imports it and must not bundle the pages' text.
-import { isAtOrBelow } from "@/lib/paths";
+import { isAtOrBelow } from "#/lib/paths.ts";
 
 export const SITE_PAGE_PATHS = ["/about", "/contact", "/privacy", "/terms"] as const;
 

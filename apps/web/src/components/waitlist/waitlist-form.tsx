@@ -7,7 +7,7 @@ import { useMutation } from "@tanstack/react-query";
 import { cn } from "cn";
 import { useState } from "react";
 
-import { orpc } from "@/orpc/client";
+import { orpc } from "#/orpc/client.ts";
 
 interface WaitlistFormProps {
   className?: string;

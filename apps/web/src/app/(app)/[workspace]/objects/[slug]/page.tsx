@@ -1,12 +1,12 @@
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { Suspense } from "react";
 
-import { requireMember } from "@/auth/require-member";
-import { backHome, FailureState } from "@/components/app/error-state";
-import { titleFromRead } from "@/lib/page-metadata";
-import { fetchQuery, fetchRead, HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { requireMember } from "#/auth/require-member.ts";
+import { backHome, FailureState } from "#/components/app/error-state.tsx";
+import { titleFromRead } from "#/lib/page-metadata.ts";
+import { fetchQuery, fetchRead, HydrateClient, orpc, prefetch } from "#/orpc/server.tsx";
 
-import { ObjectPage, ObjectPageSkeleton } from "./_components/object-page";
+import { ObjectPage, ObjectPageSkeleton } from "./_components/object-page.tsx";
 
 export const generateMetadata = async ({ params }: PageProps<"/[workspace]/objects/[slug]">) => {
   const { slug, workspace } = await params;

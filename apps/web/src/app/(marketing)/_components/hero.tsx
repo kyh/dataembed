@@ -3,17 +3,17 @@ import { SIGN_UP_GATE } from "@repo/service/auth/sign-up-gate";
 import { CheckIcon } from "lucide-react";
 import Link from "next/link";
 
-import { PaintShader } from "@/components/site/paint-shader";
-import { siteButtonVariants } from "@/components/site/site-button";
-import { Text, TwoTone } from "@/components/site/text";
-import { AtRequestTime } from "@/lib/at-request-time";
+import { PaintShader } from "#/components/site/paint-shader.tsx";
+import { siteButtonVariants } from "#/components/site/site-button.ts";
+import { Text, TwoTone } from "#/components/site/text.tsx";
+import { AtRequestTime } from "#/lib/at-request-time.tsx";
 
-import { Grid } from "./grid";
-import { MockCard, MockChip } from "./mock-card";
-import { ScrollWindow } from "./scroll-window";
-import { SessionCta } from "./session-cta";
-import { WaitlistCta } from "./waitlist-cta";
-import { Wrapper } from "./wrapper";
+import { Grid } from "./grid.tsx";
+import { MockCard, MockChip } from "./mock-card.tsx";
+import { ScrollWindow } from "./scroll-window.tsx";
+import { SessionCta } from "./session-cta.tsx";
+import { WaitlistCta } from "./waitlist-cta.tsx";
+import { Wrapper } from "./wrapper.tsx";
 
 const INLINE_LINK = "text-foreground hover:text-muted-foreground underline duration-200";
 

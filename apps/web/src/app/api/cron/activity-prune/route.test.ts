@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import * as route from "./route";
+import * as route from "./route.ts";
 
 const url = "http://localhost:3000/api/cron/activity-prune";
 

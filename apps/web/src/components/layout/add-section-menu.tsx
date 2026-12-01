@@ -13,7 +13,7 @@ import {
 import { Icon } from "@repo/ui/components/icon";
 import { PlusIcon } from "lucide-react";
 
-import { useLayoutEditorContext } from "./layout-editor";
+import { useLayoutEditorContext } from "./layout-editor.tsx";
 
 /**
  * "Add section" ("Add tab" for tabs): the sections that can go in this place and aren't showing,

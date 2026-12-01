@@ -2,13 +2,13 @@ import { githubSignInEnabled, sendsEmail } from "@repo/service/auth/auth";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import type { PageSearchParams } from "@/auth/next-path";
-import { authPageHref, oauthQueryOf, safeNextPath } from "@/auth/next-path";
+import type { PageSearchParams } from "#/auth/next-path.ts";
+import { authPageHref, oauthQueryOf, safeNextPath } from "#/auth/next-path.ts";
 
-import type { AuthFormType } from "./auth-form";
-import { AuthForm } from "./auth-form";
-import { AuthFormSkeleton } from "./auth-form-skeleton";
-import { attemptOnLoad } from "./sign-in-attempt";
+import { AuthFormSkeleton } from "./auth-form-skeleton.tsx";
+import type { AuthFormType } from "./auth-form.tsx";
+import { AuthForm } from "./auth-form.tsx";
+import { attemptOnLoad } from "./sign-in-attempt.ts";
 
 interface AuthPageProps {
   searchParams: Promise<PageSearchParams>;

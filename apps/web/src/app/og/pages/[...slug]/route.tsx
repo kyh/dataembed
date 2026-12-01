@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import { ImageResponse } from "next/og";
 
-import { OgCard } from "@/lib/og-card";
-import { OG_IMAGE_SIZE } from "@/lib/page-metadata";
-import { findSitePage, sitePages } from "@/lib/source";
+import { OgCard } from "#/lib/og-card.tsx";
+import { OG_IMAGE_SIZE } from "#/lib/page-metadata.ts";
+import { findSitePage, sitePages } from "#/lib/source.ts";
 
 /** A site page's 1200×630 social card (`sitePageCard`): its heading and description. */
 export const GET = async (_request: Request, { params }: RouteContext<"/og/pages/[...slug]">) => {

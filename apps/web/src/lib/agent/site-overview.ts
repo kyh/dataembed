@@ -1,9 +1,9 @@
 import { SCOPES } from "@repo/contract/access";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 
-import { siteConfig } from "@/lib/site-config";
+import { siteConfig } from "#/lib/site-config.ts";
 
-import type { ProseListItem } from "./markdown";
+import type { ProseListItem } from "./markdown.ts";
 
 /** `/llms.txt`, the Markdown home page and the JSON-LD graph all read this, so none drift. */
 

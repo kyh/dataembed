@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
 
-import { PaintShader } from "./paint-shader";
+import { PaintShader } from "./paint-shader.tsx";
 
 /** A muted panel painted by the shader, its children centered on top. */
 export const ShaderPanel = ({

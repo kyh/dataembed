@@ -3,10 +3,10 @@
 import { useMutation } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { authClient } from "@/auth/auth-client";
-import { authRefusalOf } from "@/auth/auth-refusal";
-import { useLeaving } from "@/hooks/use-leaving";
-import { showError } from "@/lib/show-error";
+import { authClient } from "#/auth/auth-client.ts";
+import { authRefusalOf } from "#/auth/auth-refusal.ts";
+import { useLeaving } from "#/hooks/use-leaving.ts";
+import { showError } from "#/lib/show-error.ts";
 
 const describedSchema = z.object({ error_description: z.string().min(1) });
 

@@ -9,7 +9,7 @@ import {
   HOME_GRAPH,
   ORGANIZATION,
   serializeJsonLd,
-} from "./structured-data";
+} from "./structured-data.ts";
 
 describe("ORGANIZATION", () => {
   test("carries the identity fields an agent resolves an entity by", () => {

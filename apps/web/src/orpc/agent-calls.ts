@@ -2,7 +2,7 @@ import type { AgentCall } from "@repo/contract/agent-catalog";
 import { invalidationsOf, leavesWorkspace } from "@repo/contract/agent-catalog";
 import type { QueryClient } from "@tanstack/react-query";
 
-import { invalidateReads } from "./query-client";
+import { invalidateReads } from "./query-client.ts";
 
 /**
  * A call that left or deleted the workspace calls `leave` instead: the rest went with it. A failed

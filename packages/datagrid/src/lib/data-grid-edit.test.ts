@@ -7,8 +7,8 @@ import {
   getEditEndForClose,
   getEditEndForKey,
   getEditEndForTab,
-} from "./data-grid-edit";
-import type { EditEnd, EditorEnter } from "./data-grid-edit";
+} from "./data-grid-edit.ts";
+import type { EditEnd, EditorEnter } from "./data-grid-edit.ts";
 
 const key = (
   name: string,

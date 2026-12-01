@@ -14,23 +14,23 @@ import { SearchIcon } from "lucide-react";
 import { Suspense, useId } from "react";
 import type { ReactNode } from "react";
 
-import { CustomizeButton } from "@/components/layout/customize-button";
-import { LayoutJustMeChip } from "@/components/layout/just-me-chip";
+import { CustomizeButton } from "#/components/layout/customize-button.tsx";
+import { LayoutJustMeChip } from "#/components/layout/just-me-chip.tsx";
 import {
   LayoutEditorProvider,
   LayoutEditorToolbar,
   useLayoutEditor,
   useLayoutEditorContext,
-} from "@/components/layout/layout-editor";
-import { LayoutPlace, SectionPanel } from "@/components/layout/layout-place";
-import { panelOptionsParser } from "@/components/layout/panel-options";
-import { SHORTCUTS } from "@/lib/shortcuts";
-import { orpc } from "@/orpc/client";
+} from "#/components/layout/layout-editor.tsx";
+import { LayoutPlace, SectionPanel } from "#/components/layout/layout-place.tsx";
+import { panelOptionsParser } from "#/components/layout/panel-options.ts";
+import { SHORTCUTS } from "#/lib/shortcuts.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { useOpenCommandMenu } from "./command-menu";
-import { NavStyleContext } from "./nav-style-context";
-import { useSidebar } from "./sidebar-provider";
-import { useWorkspaceSlug } from "./workspace-provider";
+import { useOpenCommandMenu } from "./command-menu.tsx";
+import { NavStyleContext } from "./nav-style-context.ts";
+import { useSidebar } from "./sidebar-provider.tsx";
+import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 /** For the shell, inside `HydrateClient` with `workspaces.get` fetched, so it never fetches again. */
 export const useWorkspaceName = () => {

@@ -12,9 +12,9 @@ import type { RowData, Table } from "@tanstack/react-table";
 import { CopyIcon, EraserIcon, ScissorsIcon, Trash2Icon } from "lucide-react";
 import * as React from "react";
 
-import type { DataGridFeatures } from "../../lib/data-grid-features";
-import { getSelectionTargetRows } from "../../lib/data-grid-selection";
-import type { CellPosition, ContextMenuState } from "../../lib/data-grid-types";
+import type { DataGridFeatures } from "../../lib/data-grid-features.ts";
+import { getSelectionTargetRows } from "../../lib/data-grid-selection.ts";
+import type { CellPosition, ContextMenuState } from "../../lib/data-grid-types.ts";
 
 /** What the menu opened on: its cell, and the rows its commands act on. */
 export interface ContextMenuTarget {

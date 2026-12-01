@@ -5,8 +5,8 @@ import { FieldError } from "@repo/ui/components/field";
 import { UploadIcon } from "lucide-react";
 import { useState } from "react";
 
-import type { CsvTable } from "./parse-csv";
-import { readCsvFile } from "./parse-csv";
+import type { CsvTable } from "./parse-csv.ts";
+import { readCsvFile } from "./parse-csv.ts";
 
 /** A picked CSV file: its name and what it holds. */
 export interface CsvFile {

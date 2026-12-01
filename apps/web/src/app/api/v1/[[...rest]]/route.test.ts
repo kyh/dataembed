@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { NextRequest } from "next/server";
+import { NextRequest } from "next/server.js";
 import { z } from "zod";
 
-import * as route from "./route";
+import * as route from "./route.ts";
 
 const base = "http://localhost:3000/api/v1";
 

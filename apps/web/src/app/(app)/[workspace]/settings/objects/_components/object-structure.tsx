@@ -17,16 +17,16 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { ReadFallback } from "@/components/app/read-fallback";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { ReadFallback } from "#/components/app/read-fallback.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import {
   AddConstraintButton,
   AddIndexButton,
   RenameTableButton,
-} from "@/components/schema/alter-dialogs";
-import { AlterButton, useMayAlter } from "@/components/schema/schema-alter";
-import { Flag } from "@/components/settings/flag";
-import { orpc } from "@/orpc/client";
+} from "#/components/schema/alter-dialogs.tsx";
+import { AlterButton, useMayAlter } from "#/components/schema/schema-alter.tsx";
+import { Flag } from "#/components/settings/flag.tsx";
+import { orpc } from "#/orpc/client.ts";
 
 const CONSTRAINT_LABELS = {
   check: "Check",

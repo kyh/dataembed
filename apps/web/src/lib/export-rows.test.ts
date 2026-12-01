@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { exportFileName, tableText, toCsv, toJson, toMarkdown } from "./export-rows";
+import { exportFileName, tableText, toCsv, toJson, toMarkdown } from "./export-rows.ts";
 
 test("CSV quotes what needs it and ends every line with CRLF", () => {
   const csv = toCsv({

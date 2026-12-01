@@ -16,7 +16,7 @@ import { SparklesIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 
-import type { SpecSource } from "./use-spec-data";
+import type { SpecSource } from "./use-spec-data.ts";
 
 const NODE_LABELS = {
   aggregateStat: "number",

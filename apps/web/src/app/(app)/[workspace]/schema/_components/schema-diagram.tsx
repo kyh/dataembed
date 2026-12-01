@@ -10,11 +10,11 @@ import { DatabaseIcon, WorkflowIcon } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 
-import { PageHeader } from "@/components/app/page-header";
-import { ReadFallback } from "@/components/app/read-fallback";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { EmptyNote } from "@/components/settings/settings-table";
-import { orpc } from "@/orpc/client";
+import { PageHeader } from "#/components/app/page-header.tsx";
+import { ReadFallback } from "#/components/app/read-fallback.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { EmptyNote } from "#/components/settings/settings-table.tsx";
+import { orpc } from "#/orpc/client.ts";
 
 const TITLE = "Schema";
 
@@ -31,7 +31,7 @@ const CanvasSkeleton = () => (
 
 const SchemaCanvas = dynamic(
   async () => {
-    const { SchemaCanvas: Canvas } = await import("./schema-canvas");
+    const { SchemaCanvas: Canvas } = await import("./schema-canvas.tsx");
 
     return Canvas;
   },

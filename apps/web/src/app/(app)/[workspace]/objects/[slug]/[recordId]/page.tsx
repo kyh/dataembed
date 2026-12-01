@@ -2,10 +2,10 @@ import { recordTitle } from "@repo/contract/record/record-title";
 import { valueText } from "@repo/contract/value/value-text";
 import { Suspense } from "react";
 
-import { RecordBodySkeleton } from "@/app/(app)/[workspace]/_components/record-body";
-import { RecordRoute } from "@/app/(app)/[workspace]/_components/record-route";
-import { titleFromRead } from "@/lib/page-metadata";
-import { fetchQuery, orpc } from "@/orpc/server";
+import { RecordBodySkeleton } from "#/app/(app)/[workspace]/_components/record-body.tsx";
+import { RecordRoute } from "#/app/(app)/[workspace]/_components/record-route.tsx";
+import { titleFromRead } from "#/lib/page-metadata.ts";
+import { fetchQuery, orpc } from "#/orpc/server.tsx";
 
 export const generateMetadata = async ({
   params,

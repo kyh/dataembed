@@ -4,7 +4,7 @@ import { buttonVariants } from "@repo/ui/components/button";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { PageHeader } from "./page-header";
+import { PageHeader } from "./page-header.tsx";
 
 interface ErrorStateProps {
   /** Offered before the way out (e.g. "Try again"). */

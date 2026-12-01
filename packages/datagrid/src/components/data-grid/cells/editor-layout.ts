@@ -1,4 +1,4 @@
-import type { CellSelectOption } from "../../../lib/data-grid-types";
+import type { CellSelectOption } from "../../../lib/data-grid-types.ts";
 
 /** The cell's inline padding (px-3), so an editor can line up with the cell's side. */
 export const CELL_PADDING = 12;

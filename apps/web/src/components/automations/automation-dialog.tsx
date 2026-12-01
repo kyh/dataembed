@@ -35,13 +35,13 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { TriangleAlertIcon } from "lucide-react";
 import type { z } from "zod";
 
-import { CodeSnippet } from "@/components/app/code-snippet";
-import { ReadFallback } from "@/components/app/read-fallback";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { contractRule } from "@/components/forms/contract-rule";
-import { orpc } from "@/orpc/client";
+import { CodeSnippet } from "#/components/app/code-snippet.tsx";
+import { ReadFallback } from "#/components/app/read-fallback.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { contractRule } from "#/components/forms/contract-rule.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { automationTriggerSummary } from "./automation-trigger-summary";
+import { automationTriggerSummary } from "./automation-trigger-summary.ts";
 
 type TriggerKind = AutomationTrigger["kind"];
 

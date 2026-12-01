@@ -16,8 +16,8 @@ import { Subscribe } from "@tanstack/react-table";
 import type { RowData, Table } from "@tanstack/react-table";
 import { Settings2Icon } from "lucide-react";
 
-import { getColumnLabel } from "../../lib/data-grid-columns";
-import type { DataGridFeatures } from "../../lib/data-grid-features";
+import { getColumnLabel } from "../../lib/data-grid-columns.ts";
+import type { DataGridFeatures } from "../../lib/data-grid-features.ts";
 
 /** Column visibility toggles ("View"); hidden state lives in `state.columnVisibility`. */
 export const DataGridViewMenu = <TData extends RowData>({

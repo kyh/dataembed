@@ -10,16 +10,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 import { RotateCcwIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { AutomateObjectButton } from "@/components/automations/automate-object-button";
-import { JustMeChip } from "@/components/layout/just-me-chip";
-import { PluginSetupNotice } from "@/plugin-host/plugin-setup-notice";
-import type { PluginNeedingSetup } from "@/plugin-host/plugins-needing-setup";
+import { AutomateObjectButton } from "#/components/automations/automate-object-button.tsx";
+import { JustMeChip } from "#/components/layout/just-me-chip.tsx";
+import { PluginSetupNotice } from "#/plugin-host/plugin-setup-notice.tsx";
+import type { PluginNeedingSetup } from "#/plugin-host/plugins-needing-setup.ts";
 
-import { ActiveJobs } from "./active-jobs";
-import { SearchBox } from "./search-box";
-import type { ViewCustomization } from "./use-view-customization";
-import type { ViewSaveStatus } from "./use-view-layer";
-import { useViewHost } from "./view-host-context";
+import { ActiveJobs } from "./active-jobs.tsx";
+import { SearchBox } from "./search-box.tsx";
+import type { ViewCustomization } from "./use-view-customization.ts";
+import type { ViewSaveStatus } from "./view-edits.ts";
+import { useViewHost } from "./view-host-context.ts";
 
 export interface ViewToolbarProps {
   /** In the filter menu, above its conditions: Ask AI. */

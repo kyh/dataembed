@@ -11,12 +11,12 @@ import {
   getIsDataColumn,
   getRowIndexById,
   moveColumnBy,
-} from "../lib/data-grid-columns";
-import { getCellElement } from "../lib/data-grid-dom";
-import type { DataGridFeatures } from "../lib/data-grid-features";
-import { getSelectionTargetRows } from "../lib/data-grid-selection";
-import type { CellPosition, NavigationDirection } from "../lib/data-grid-types";
-import type { DataGridController } from "./data-grid-controller";
+} from "../lib/data-grid-columns.ts";
+import { getCellElement } from "../lib/data-grid-dom.ts";
+import type { DataGridFeatures } from "../lib/data-grid-features.ts";
+import { getSelectionTargetRows } from "../lib/data-grid-selection.ts";
+import type { CellPosition, NavigationDirection } from "../lib/data-grid-types.ts";
+import type { DataGridController } from "./data-grid-controller.ts";
 
 const COLUMN_RESIZE_STEP = 10;
 

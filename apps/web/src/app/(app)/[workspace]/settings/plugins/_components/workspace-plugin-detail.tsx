@@ -24,16 +24,20 @@ import {
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { useUndo } from "@/components/activity/use-undo";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { JustMeChip } from "@/components/layout/just-me-chip";
-import { SettingsBackLink, SettingsCard, SettingsPage } from "@/components/settings/settings-page";
-import { orpc } from "@/orpc/client";
+import { useUndo } from "#/components/activity/use-undo.ts";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { JustMeChip } from "#/components/layout/just-me-chip.tsx";
+import {
+  SettingsBackLink,
+  SettingsCard,
+  SettingsPage,
+} from "#/components/settings/settings-page.tsx";
+import { orpc } from "#/orpc/client.ts";
 
-import { ContributionRow } from "./contribution-row";
-import { WorkspacePluginVersionBadge, workspacePluginVersionLabel } from "./plugin-badges";
-import { panelLabel } from "./plugin-contributions";
-import { useSaveWorkspacePluginForEveryone } from "./plugin-mutations";
+import { ContributionRow } from "./contribution-row.tsx";
+import { WorkspacePluginVersionBadge, workspacePluginVersionLabel } from "./plugin-badges.tsx";
+import { panelLabel } from "./plugin-contributions.ts";
+import { useSaveWorkspacePluginForEveryone } from "./plugin-mutations.ts";
 
 const frameCallsOf = (plugin: WorkspacePluginDetail) => [
   ...new Set(plugin.panels.flatMap(({ body }) => (body.kind === "frame" ? body.calls : []))),

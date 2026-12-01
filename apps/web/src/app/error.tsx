@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useEffect } from "react";
 
-import { ShaderPanel } from "@/components/site/shader-panel";
-import { siteButtonVariants } from "@/components/site/site-button";
-import { SiteTheme } from "@/components/site/site-theme";
-import { Text, TwoTone } from "@/components/site/text";
+import { ShaderPanel } from "#/components/site/shader-panel.tsx";
+import { siteButtonVariants } from "#/components/site/site-button.ts";
+import { SiteTheme } from "#/components/site/site-theme.tsx";
+import { Text, TwoTone } from "#/components/site/text.tsx";
 
 interface ErrorPageProps {
   error: unknown;

@@ -10,11 +10,11 @@ import { useTheme } from "next-themes";
 import { useImperativeHandle, useMemo, useRef } from "react";
 import type { Ref } from "react";
 
-import { SHORTCUTS } from "@/lib/shortcuts";
+import { SHORTCUTS } from "#/lib/shortcuts.ts";
 
-import { POSTGRES_WORDS } from "./ghost-offer";
-import type { CompleteAt } from "./ghost-text";
-import { ghostText } from "./ghost-text";
+import { POSTGRES_WORDS } from "./ghost-offer.ts";
+import type { CompleteAt } from "./ghost-text.ts";
+import { ghostText } from "./ghost-text.ts";
 
 export interface SqlEditorHandle {
   /** Focuses the editor on the character at `offset` (UTF-16 units), or the end if it's past it. */

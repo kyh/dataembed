@@ -4,8 +4,8 @@ import { test } from "node:test";
 import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
 
-import { buildCommandGroups } from "./command-items";
-import type { CommandMenuGroup, CommandSources } from "./command-items";
+import { buildCommandGroups } from "./command-items.ts";
+import type { CommandMenuGroup, CommandSources } from "./command-items.ts";
 
 const SLUG = "acme-k3x9q0";
 

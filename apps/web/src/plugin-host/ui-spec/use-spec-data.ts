@@ -18,7 +18,7 @@ import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { useQueries } from "@tanstack/react-query";
 import { createContext, use } from "react";
 
-import { procedureUtilsAt } from "@/orpc/client";
+import { procedureUtilsAt } from "#/orpc/client.ts";
 
 /**
  * A binding as the panel's nodes see it: why it can't be read here (in the words agents got as a

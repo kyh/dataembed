@@ -8,12 +8,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { BesideToggle } from "@/components/beside/beside-toggle";
+import { BesideToggle } from "#/components/beside/beside-toggle.tsx";
 
-import type { OpenTab } from "./open-tabs";
-import { closeTab, useOpenTabs } from "./open-tabs";
-import { useSidebar } from "./sidebar-provider";
-import { useWorkspaceSlug } from "./workspace-provider";
+import type { OpenTab } from "./open-tabs.ts";
+import { closeTab, useOpenTabs } from "./open-tabs.ts";
+import { useSidebar } from "./sidebar-provider.tsx";
+import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 const ICON_BUTTON =
   "flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4";

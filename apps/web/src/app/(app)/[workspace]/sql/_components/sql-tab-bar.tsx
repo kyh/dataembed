@@ -16,10 +16,10 @@ import { GripVerticalIcon, PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import type { KeyboardEvent } from "react";
 
-import { SHORTCUTS } from "@/lib/shortcuts";
+import { SHORTCUTS } from "#/lib/shortcuts.ts";
 
-import type { SqlTab, SqlTabs, SqlTabsAction } from "./use-sql-tabs";
-import { MAX_SQL_TABS } from "./use-sql-tabs";
+import type { SqlTab, SqlTabs, SqlTabsAction } from "./use-sql-tabs.ts";
+import { MAX_SQL_TABS } from "./use-sql-tabs.ts";
 
 const TabName = ({
   initial,

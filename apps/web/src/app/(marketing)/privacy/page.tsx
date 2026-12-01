@@ -1,4 +1,4 @@
-import { SitePage, sitePageMetadata } from "../_components/site-page";
+import { SitePage, sitePageMetadata } from "../_components/site-page.tsx";
 
 export const metadata = sitePageMetadata("/privacy");
 

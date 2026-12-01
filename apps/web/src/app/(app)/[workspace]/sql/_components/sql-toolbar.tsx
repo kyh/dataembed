@@ -28,14 +28,14 @@ import {
   WandSparklesIcon,
 } from "lucide-react";
 
-import { ExportMenu } from "@/components/app/export-menu";
-import { downloadTable } from "@/lib/export-rows";
-import { SHORTCUTS } from "@/lib/shortcuts";
+import { ExportMenu } from "#/components/app/export-menu.tsx";
+import { downloadTable } from "#/lib/export-rows.ts";
+import { SHORTCUTS } from "#/lib/shortcuts.ts";
 
-import { SavedQueriesMenu } from "./saved-queries-menu";
-import { SqlHistoryMenu } from "./sql-history-menu";
-import type { SqlHistoryEntry } from "./use-sql-history";
-import type { SqlAnswer } from "./use-sql-run";
+import { SavedQueriesMenu } from "./saved-queries-menu.tsx";
+import { SqlHistoryMenu } from "./sql-history-menu.tsx";
+import type { SqlHistoryEntry } from "./use-sql-history.ts";
+import type { SqlAnswer } from "./use-sql-run.ts";
 
 const HintedButton = ({
   children,

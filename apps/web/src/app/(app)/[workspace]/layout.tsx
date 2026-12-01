@@ -3,22 +3,22 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 
-import { getSession } from "@/auth/auth-server";
-import { requireMember } from "@/auth/require-member";
-import { AppShell, AppShellSkeleton } from "@/components/app/app-shell";
-import { DesktopConnectionLink } from "@/components/app/desktop-connection-link";
-import { DesktopNotifications } from "@/components/app/desktop-notifications";
-import { FollowActivity } from "@/components/app/follow-activity";
-import { PageContextProvider } from "@/components/app/page-context";
-import { SidebarProvider } from "@/components/app/sidebar-provider";
-import { WorkspaceMenu } from "@/components/app/workspace-menu";
-import { WorkspaceProvider } from "@/components/app/workspace-provider";
-import { Beside } from "@/components/beside/beside";
-import { BESIDE_COOKIE } from "@/components/beside/beside-cookie";
-import { BesideProvider } from "@/components/beside/beside-provider";
-import { noIndex } from "@/lib/page-metadata";
-import { HydrateClient, orpc, prefetchLayoutSettled, prefetchSettled } from "@/orpc/server";
-import { PluginHostProvider } from "@/plugin-host/plugin-host-provider";
+import { getSession } from "#/auth/auth-server.ts";
+import { requireMember } from "#/auth/require-member.ts";
+import { AppShell, AppShellSkeleton } from "#/components/app/app-shell.tsx";
+import { DesktopConnectionLink } from "#/components/app/desktop-connection-link.tsx";
+import { DesktopNotifications } from "#/components/app/desktop-notifications.tsx";
+import { FollowActivity } from "#/components/app/follow-activity.tsx";
+import { PageContextProvider } from "#/components/app/page-context.tsx";
+import { SidebarProvider } from "#/components/app/sidebar-provider.tsx";
+import { WorkspaceMenu } from "#/components/app/workspace-menu.tsx";
+import { WorkspaceProvider } from "#/components/app/workspace-provider.tsx";
+import { BESIDE_COOKIE } from "#/components/beside/beside-cookie.ts";
+import { BesideProvider } from "#/components/beside/beside-provider.tsx";
+import { Beside } from "#/components/beside/beside.tsx";
+import { noIndex } from "#/lib/page-metadata.ts";
+import { HydrateClient, orpc, prefetchLayoutSettled, prefetchSettled } from "#/orpc/server.tsx";
+import { PluginHostProvider } from "#/plugin-host/plugin-host-provider.tsx";
 
 export const metadata: Metadata = { robots: noIndex };
 

@@ -6,8 +6,8 @@ import type { CellContext, ColumnDef, HeaderContext, RowData } from "@tanstack/r
 import { cn } from "cn";
 import * as React from "react";
 
-import { SELECT_COLUMN_ID } from "../../lib/data-grid-columns";
-import type { DataGridFeatures } from "../../lib/data-grid-features";
+import { SELECT_COLUMN_ID } from "../../lib/data-grid-columns.ts";
+import type { DataGridFeatures } from "../../lib/data-grid-features.ts";
 
 type SelectCheckboxProps = Omit<React.ComponentProps<typeof Checkbox>, "id"> & {
   rowNumber?: number;

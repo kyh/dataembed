@@ -34,14 +34,14 @@ import { useFieldContext } from "@repo/ui/lib/form-context";
 import { revalidateLogic, useSelector } from "@tanstack/react-form";
 import { useId, useMemo } from "react";
 
-import type { FormValues, SchemaFormItem } from "./json-schema";
+import type { FormValues, SchemaFormItem } from "./json-schema.ts";
 import {
   initialValuesOf,
   itemProblems,
   parseObjectSchema,
   submittableValues,
   zodOfJsonSchema,
-} from "./json-schema";
+} from "./json-schema.ts";
 
 interface FieldControlProps {
   fields: readonly Field[];

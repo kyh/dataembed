@@ -2,10 +2,10 @@
 
 import type { SpecContext, SpecParams, UiSpec } from "@repo/contract/plugin/ui-spec";
 
-import { SpecChangeMenu } from "./spec-change-menu";
-import { SpecNode } from "./spec-node";
-import type { SpecSource } from "./use-spec-data";
-import { SpecScopeContext, useSpecData } from "./use-spec-data";
+import { SpecChangeMenu } from "./spec-change-menu.tsx";
+import { SpecNode } from "./spec-node.tsx";
+import type { SpecSource } from "./use-spec-data.ts";
+import { SpecScopeContext, useSpecData } from "./use-spec-data.ts";
 
 const NO_PARAMS: SpecParams = {};
 

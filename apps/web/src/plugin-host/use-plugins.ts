@@ -8,8 +8,8 @@ import { isBundled } from "@repo/contract/plugin/plugin-schema";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 /** Until it's read, everything plugin-driven hides instead of failing the page. */
 export const usePluginCatalog = () => {

@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import type { EndedJobStatus, Job } from "@repo/contract/job/job-schema";
 
-import { ENDED_JOB_SHOWN_MS, jobVisibilityOf } from "./job-visibility";
+import { ENDED_JOB_SHOWN_MS, jobVisibilityOf } from "./job-visibility.ts";
 
 const now = Date.parse("2026-11-20T12:00:00.000Z");
 

@@ -13,20 +13,20 @@ import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { SettingsGroup, SettingsPage } from "@/components/settings/settings-page";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
+import { SettingsGroup, SettingsPage } from "#/components/settings/settings-page.tsx";
+import { orpc } from "#/orpc/client.ts";
 
 import {
   CATEGORY_LABELS,
   PluginStateBadge,
   PluginStateNote,
   WorkspacePluginVersionBadge,
-} from "./plugin-badges";
-import { addsLine, hasSettings } from "./plugin-contributions";
-import { switchedOn, usePluginToggle } from "./plugin-mutations";
-import type { PluginToggle, ShownStatus } from "./plugin-mutations";
+} from "./plugin-badges.tsx";
+import { addsLine, hasSettings } from "./plugin-contributions.ts";
+import { switchedOn, usePluginToggle } from "./plugin-mutations.ts";
+import type { PluginToggle, ShownStatus } from "./plugin-mutations.ts";
 
 export const PluginEnabledSwitch = ({
   plugin,

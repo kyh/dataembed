@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import type { JsonValue } from "@repo/contract/value/value-schema";
 
-import { salvageSpec, UNDRAWABLE_NODE } from "./salvage-spec";
+import { salvageSpec, UNDRAWABLE_NODE } from "./salvage-spec.ts";
 
 const HEADING = { text: "Deals", type: "heading" };
 const BINDING = { input: { object: "deals" }, procedure: "records.list" };

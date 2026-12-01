@@ -4,8 +4,8 @@ import type { RowHeight } from "@repo/contract/view/view-schema";
 import type { Cell, RowData } from "@tanstack/react-table";
 import type * as React from "react";
 
-import type { CellFocus } from "./data-grid-edit";
-import type { DataGridFeatures } from "./data-grid-features";
+import type { CellFocus } from "./data-grid-edit.ts";
+import type { DataGridFeatures } from "./data-grid-features.ts";
 
 export type NavigationDirection =
   | "up"

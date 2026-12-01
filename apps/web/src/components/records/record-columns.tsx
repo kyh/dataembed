@@ -15,10 +15,10 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Maximize2Icon, PlusIcon } from "lucide-react";
 import NextLink from "next/link";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { appRegistry } from "@/plugin-host/registry";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
-import { GridFieldCell } from "./grid-field-cell";
+import { GridFieldCell } from "./grid-field-cell.tsx";
 
 type RecordColumn = ColumnDef<DataGridFeatures, CrmRecord>;
 

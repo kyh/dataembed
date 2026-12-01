@@ -13,7 +13,7 @@ import {
 } from "@repo/contract/workspace/workspace-paths";
 import { formatForDisplay } from "@tanstack/react-hotkeys";
 
-import { SHORTCUTS } from "@/lib/shortcuts";
+import { SHORTCUTS } from "#/lib/shortcuts.ts";
 
 export type CommandRun =
   | { href: `/${string}`; kind: "navigate" }

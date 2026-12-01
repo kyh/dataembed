@@ -13,19 +13,24 @@ import {
 } from "lucide-react";
 import * as React from "react";
 
-import { getHasCustomCell } from "../../lib/data-grid-columns";
-import { getIsSameCellFocus } from "../../lib/data-grid-edit";
-import type { CellValue, CellVariant, DataGridCellProps, SvgIcon } from "../../lib/data-grid-types";
-import { memoGeneric } from "../../lib/memo-generic";
-import { CheckboxCell } from "./cells/checkbox-cell";
-import { CustomCell } from "./cells/custom-cell";
-import { DateCell } from "./cells/date-cell";
-import { LongTextCell } from "./cells/long-text-cell";
-import { MultiSelectCell } from "./cells/multi-select-cell";
-import { NumberCell } from "./cells/number-cell";
-import { SelectCell } from "./cells/select-cell";
-import { ShortTextCell } from "./cells/short-text-cell";
-import { UrlCell } from "./cells/url-cell";
+import { getHasCustomCell } from "../../lib/data-grid-columns.ts";
+import { getIsSameCellFocus } from "../../lib/data-grid-edit.ts";
+import type {
+  CellValue,
+  CellVariant,
+  DataGridCellProps,
+  SvgIcon,
+} from "../../lib/data-grid-types.ts";
+import { memoGeneric } from "../../lib/memo-generic.ts";
+import { CheckboxCell } from "./cells/checkbox-cell.tsx";
+import { CustomCell } from "./cells/custom-cell.tsx";
+import { DateCell } from "./cells/date-cell.tsx";
+import { LongTextCell } from "./cells/long-text-cell.tsx";
+import { MultiSelectCell } from "./cells/multi-select-cell.tsx";
+import { NumberCell } from "./cells/number-cell.tsx";
+import { SelectCell } from "./cells/select-cell.tsx";
+import { ShortTextCell } from "./cells/short-text-cell.tsx";
+import { UrlCell } from "./cells/url-cell.tsx";
 
 interface CellKind {
   Cell: <TData extends RowData>(props: DataGridCellProps<TData>) => React.JSX.Element;

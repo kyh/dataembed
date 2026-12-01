@@ -7,7 +7,7 @@ import { MenuIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
-import { BesideToggle } from "@/components/beside/beside-toggle";
+import { BesideToggle } from "#/components/beside/beside-toggle.tsx";
 
 import {
   ShellEditor,
@@ -15,14 +15,14 @@ import {
   ShellNavigation,
   SidebarSectionsSkeleton,
   useWorkspaceName,
-} from "./app-sidebar";
-import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu";
-import { SHELL_SIDEBAR_COLUMN, ShellSidebar } from "./shell-sidebar";
-import { ShellTabs } from "./shell-tabs";
-import { SidebarNavigateContext } from "./sidebar-navigate-context";
-import { ThemeStyle } from "./theme-style";
-import { TitleBar } from "./title-bar";
-import { useFrame } from "./use-frame";
+} from "./app-sidebar.tsx";
+import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu.tsx";
+import { SHELL_SIDEBAR_COLUMN, ShellSidebar } from "./shell-sidebar.tsx";
+import { ShellTabs } from "./shell-tabs.tsx";
+import { SidebarNavigateContext } from "./sidebar-navigate-context.ts";
+import { ThemeStyle } from "./theme-style.tsx";
+import { TitleBar } from "./title-bar.tsx";
+import { useFrame } from "./use-frame.ts";
 
 const RAIL_FRAME = "flex h-dvh flex-col overflow-hidden bg-background md:bg-shell-frame";
 

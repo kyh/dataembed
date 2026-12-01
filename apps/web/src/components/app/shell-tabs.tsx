@@ -9,15 +9,15 @@ import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
 import type { ReactNode } from "react";
 
-import { CustomizeButton } from "@/components/layout/customize-button";
-import { SectionPanel } from "@/components/layout/layout-place";
-import { orpc } from "@/orpc/client";
-import { appRegistry } from "@/plugin-host/registry";
+import { CustomizeButton } from "#/components/layout/customize-button.tsx";
+import { SectionPanel } from "#/components/layout/layout-place.tsx";
+import { orpc } from "#/orpc/client.ts";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
-import { useOpenCommandMenu } from "./command-menu";
-import { NavStyleContext } from "./nav-style-context";
-import { SidebarNavigateContext } from "./sidebar-navigate-context";
-import { useWorkspaceSlug } from "./workspace-provider";
+import { useOpenCommandMenu } from "./command-menu.tsx";
+import { NavStyleContext } from "./nav-style-context.ts";
+import { SidebarNavigateContext } from "./sidebar-navigate-context.ts";
+import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 const TAB =
   "flex h-8 items-center gap-1.5 rounded-md px-2.5 text-(length:--ui-text) text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 aria-expanded:bg-card aria-expanded:text-foreground aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-xs";

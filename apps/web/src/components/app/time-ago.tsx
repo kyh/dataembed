@@ -3,7 +3,7 @@
 import { formatDateForDisplay, formatPinnedDateTime } from "@repo/datagrid/lib/data-grid-values";
 import { useSyncExternalStore } from "react";
 
-import { formatRelative } from "@/lib/format";
+import { formatRelative } from "#/lib/format.ts";
 
 const TICK_MS = 30_000;
 

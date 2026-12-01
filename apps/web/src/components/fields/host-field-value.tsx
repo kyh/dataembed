@@ -5,9 +5,9 @@ import type { FieldValueProps } from "@repo/plugin-sdk/app";
 import { createElement, Fragment } from "react";
 import type { ReactNode } from "react";
 
-import { appRegistry } from "@/plugin-host/registry";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
-import { formatFieldValue } from "./format-field-value";
+import { formatFieldValue } from "./format-field-value.ts";
 
 interface HostFieldValueProps extends FieldValueProps {
   /** Shown for a value with no text (none by default). */

@@ -17,7 +17,7 @@ import { cn } from "cn";
 import { ChevronsUpDownIcon, GripVerticalIcon, Trash2Icon } from "lucide-react";
 import * as React from "react";
 
-import type { SvgIcon } from "../../lib/data-grid-types";
+import type { SvgIcon } from "../../lib/data-grid-types.ts";
 
 /** Delete/Backspace: removes a focused row, or the last row from the menu's trigger. */
 export const getIsRemoveKey = (event: React.KeyboardEvent) =>

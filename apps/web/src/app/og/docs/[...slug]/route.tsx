@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import { ImageResponse } from "next/og";
 
-import { OgCard } from "@/lib/og-card";
-import { OG_IMAGE_SIZE } from "@/lib/page-metadata";
-import { source } from "@/lib/source";
+import { OgCard } from "#/lib/og-card.tsx";
+import { OG_IMAGE_SIZE } from "#/lib/page-metadata.ts";
+import { source } from "#/lib/source.ts";
 
 /** A docs page's 1200×630 social card (`docPageCard`): its title and description. */
 export const GET = async (_request: Request, { params }: RouteContext<"/og/docs/[...slug]">) => {

@@ -10,10 +10,10 @@ import {
 import type { RowData, Table } from "@tanstack/react-table";
 import * as React from "react";
 
-import { useSelectedRowIds } from "../../hooks/use-data-grid-selection";
-import type { DataGridFeatures } from "../../lib/data-grid-features";
-import { isNonEmpty } from "../../lib/data-grid-selection";
-import type { NonEmpty } from "../../lib/data-grid-selection";
+import { useSelectedRowIds } from "../../hooks/use-data-grid-selection.ts";
+import type { DataGridFeatures } from "../../lib/data-grid-features.ts";
+import { isNonEmpty } from "../../lib/data-grid-selection.ts";
+import type { NonEmpty } from "../../lib/data-grid-selection.ts";
 
 interface DataGridActionBarProps<TData extends RowData> {
   /** Your `ActionBarItem`s (from `@repo/ui/components/action-bar`), for the checked rows. */

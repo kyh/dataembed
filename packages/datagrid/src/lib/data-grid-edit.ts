@@ -1,7 +1,7 @@
 import type { JsonValue } from "@repo/contract/value/value-schema";
 
-import { getIsSameCell } from "./data-grid-layout";
-import type { CellPosition, CellUpdate, NavigationDirection } from "./data-grid-types";
+import { getIsSameCell } from "./data-grid-layout.ts";
+import type { CellPosition, CellUpdate, NavigationDirection } from "./data-grid-types.ts";
 
 /** How an edit opened: on the stored value (Enter, F2, a click), or by typing a character. */
 export type EditSeed =

@@ -2,8 +2,8 @@ import type { Approval } from "@repo/contract/approval/approval-schema";
 import type { Job } from "@repo/contract/job/job-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 
-import { NOTICE_LIMITS } from "@/lib/desktop-bridge";
-import type { DesktopNotice } from "@/lib/desktop-bridge";
+import { NOTICE_LIMITS } from "#/lib/desktop-bridge.ts";
+import type { DesktopNotice } from "#/lib/desktop-bridge.ts";
 
 /** The panels of Settings → AI & agents a notification opens. */
 export const AI_PANEL_IDS = { approvals: "approvals", automations: "automations" } as const;

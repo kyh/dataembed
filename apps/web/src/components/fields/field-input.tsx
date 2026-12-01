@@ -4,9 +4,9 @@ import type { FieldInputProps } from "@repo/plugin-sdk/app";
 import { LockIcon } from "lucide-react";
 import { createElement } from "react";
 
-import { appRegistry } from "@/plugin-host/registry";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
-import { HostFieldValue } from "./host-field-value";
+import { HostFieldValue } from "./host-field-value.tsx";
 
 const Empty = () => <span className="text-muted-foreground/60">Empty</span>;
 

@@ -4,11 +4,11 @@ import { TooltipProvider } from "@repo/ui/components/tooltip";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Instrument_Serif, Inter } from "next/font/google";
 
-import { DesktopMenuListener } from "@/components/app/desktop-menu-listener";
-import { DesktopUpdates } from "@/components/app/desktop-updates";
-import { ThemeProvider } from "@/components/app/theme-provider";
-import { siteConfig } from "@/lib/site-config";
-import { ORPCReactProvider } from "@/orpc/react";
+import { DesktopMenuListener } from "#/components/app/desktop-menu-listener.tsx";
+import { DesktopUpdates } from "#/components/app/desktop-updates.tsx";
+import { ThemeProvider } from "#/components/app/theme-provider.tsx";
+import { siteConfig } from "#/lib/site-config.ts";
+import { ORPCReactProvider } from "#/orpc/react.tsx";
 
 import "./styles/globals.css";
 

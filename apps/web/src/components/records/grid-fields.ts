@@ -15,9 +15,9 @@ import type { FieldGridBinding } from "@repo/plugin-sdk/contributions/field-type
 import { iconComponent } from "@repo/ui/components/icon";
 import { useMemo } from "react";
 
-import { appRegistry } from "@/plugin-host/registry";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
-import type { RecordUpdate } from "./use-record-list";
+import type { RecordUpdate } from "./use-record-list.ts";
 
 const iconOf = (field: Field) => iconComponent(appRegistry.fieldType(field.type)?.declaration.icon);
 

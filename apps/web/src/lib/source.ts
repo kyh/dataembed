@@ -1,8 +1,8 @@
 import { loader } from "fumadocs-core/source";
 
-import type { SitePagePath } from "@/lib/agent/site-pages";
+import type { SitePagePath } from "#/lib/agent/site-pages.ts";
 
-import { docs, pages } from "../../.source/server";
+import { docs, pages } from "../../.source/server.ts";
 
 export const source = loader({
   baseUrl: "/docs",

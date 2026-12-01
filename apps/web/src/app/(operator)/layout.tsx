@@ -2,8 +2,8 @@ import { Logo } from "@repo/ui/components/logo";
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { noIndex } from "@/lib/page-metadata";
-import { siteConfig } from "@/lib/site-config";
+import { noIndex } from "#/lib/page-metadata.ts";
+import { siteConfig } from "#/lib/site-config.ts";
 
 export const metadata: Metadata = {
   robots: noIndex,

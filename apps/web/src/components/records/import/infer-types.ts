@@ -10,7 +10,7 @@ import { cutText } from "@repo/contract/text";
 import { isCalendarDate } from "@repo/contract/value/value-schema";
 import { isEmailText, isIsoTimestamp, isNumericText } from "@repo/contract/value/value-text";
 
-import type { CsvTable } from "./parse-csv";
+import type { CsvTable } from "./parse-csv.ts";
 
 const SHORT_TEXT_CHARS = 200;
 const URL = /^https?:\/\/\S+$/iu;

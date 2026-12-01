@@ -5,7 +5,7 @@ import { register } from "fumadocs-mdx/node";
 
 register();
 
-const route = await import("./route");
+const route = await import("./route.ts");
 
 const markdownOf = async (slug: string[]) =>
   await route.GET(new Request("http://localhost:3000/"), { params: Promise.resolve({ slug }) });

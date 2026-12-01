@@ -3,10 +3,10 @@ import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { APP_URL } from "@repo/service/auth/app-url";
 import type { Metadata } from "next";
 
-import { requireMember } from "@/auth/require-member";
-import { HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
+import { requireMember } from "#/auth/require-member.ts";
+import { HydrateClient, orpc, prefetch, prefetchSettled } from "#/orpc/server.tsx";
 
-import { AiSettings } from "./_components/ai-settings";
+import { AiSettings } from "./_components/ai-settings.tsx";
 
 export const metadata: Metadata = {
   title: "AI & agents",

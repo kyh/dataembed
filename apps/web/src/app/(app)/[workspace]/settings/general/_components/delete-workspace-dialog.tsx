@@ -12,12 +12,12 @@ import { useSelector } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { focusHeadingOnRefusal } from "@/hooks/use-focus-heading-when-controls-go";
-import type { HeadingRef } from "@/hooks/use-focus-heading-when-controls-go";
-import { useLeaving } from "@/hooks/use-leaving";
-import { isRefusal, showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { focusHeadingOnRefusal } from "#/hooks/use-focus-heading-when-controls-go.ts";
+import type { HeadingRef } from "#/hooks/use-focus-heading-when-controls-go.ts";
+import { useLeaving } from "#/hooks/use-leaving.ts";
+import { isRefusal, showError } from "#/lib/show-error.ts";
+import { orpc } from "#/orpc/client.ts";
 
 interface DeleteWorkspaceDialogProps {
   /**

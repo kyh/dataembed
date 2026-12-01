@@ -5,10 +5,10 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { requireMember } from "@/auth/require-member";
-import { HydrateClient, orpc, prefetch, prefetchLayoutSettled } from "@/orpc/server";
+import { requireMember } from "#/auth/require-member.ts";
+import { HydrateClient, orpc, prefetch, prefetchLayoutSettled } from "#/orpc/server.tsx";
 
-import { Home, HomeSkeleton } from "./_components/home";
+import { Home, HomeSkeleton } from "./_components/home.tsx";
 
 export const metadata: Metadata = {
   title: "Home",

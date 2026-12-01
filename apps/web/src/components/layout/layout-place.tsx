@@ -15,13 +15,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/ta
 import { useSearchParams } from "next/navigation";
 import { lazy, useState } from "react";
 
-import { ContributionBoundary, UnknownContribution } from "@/plugin-host/contribution-boundary";
-import { appRegistry } from "@/plugin-host/registry";
+import { ContributionBoundary, UnknownContribution } from "#/plugin-host/contribution-boundary.tsx";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
-import { AddSectionMenu } from "./add-section-menu";
-import { ConfigureSectionSheet } from "./configure-section-sheet";
-import { EditableSection } from "./editable-section";
-import { useLayoutEditorContext } from "./layout-editor";
+import { AddSectionMenu } from "./add-section-menu.tsx";
+import { ConfigureSectionSheet } from "./configure-section-sheet.tsx";
+import { EditableSection } from "./editable-section.tsx";
+import { useLayoutEditorContext } from "./layout-editor.tsx";
 
 const PLACE_PRESENTATION = {
   home: "titled",
@@ -47,7 +47,7 @@ const fieldsOf = (context: PlaceContexts[AdditivePlaceId]) =>
   "fields" in context ? context.fields : [];
 
 const WorkspacePluginPanel = lazy(async () => {
-  const { WorkspacePluginPanel: Panel } = await import("@/plugin-host/workspace-plugin-panel");
+  const { WorkspacePluginPanel: Panel } = await import("#/plugin-host/workspace-plugin-panel.tsx");
 
   return { default: Panel };
 });

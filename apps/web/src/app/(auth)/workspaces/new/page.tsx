@@ -3,10 +3,10 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { firstSearchParam } from "@/auth/next-path";
-import { requireUser } from "@/auth/require-user";
+import { firstSearchParam } from "#/auth/next-path.ts";
+import { requireUser } from "#/auth/require-user.ts";
 
-import { NewWorkspace } from "./_components/new-workspace";
+import { NewWorkspace } from "./_components/new-workspace.tsx";
 
 export const metadata: Metadata = {
   title: "Create a workspace",

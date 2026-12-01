@@ -3,9 +3,9 @@ import { cn } from "cn";
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { AuthHeading } from "@/app/(auth)/_components/auth-heading";
-import { ServerAuthForm, SwitchFormLink } from "@/app/(auth)/_components/auth-page";
-import { AtRequestTime } from "@/lib/at-request-time";
+import { AuthHeading } from "#/app/(auth)/_components/auth-heading.tsx";
+import { ServerAuthForm, SwitchFormLink } from "#/app/(auth)/_components/auth-page.tsx";
+import { AtRequestTime } from "#/lib/at-request-time.tsx";
 
 export const metadata: Metadata = {
   title: "Create an account",

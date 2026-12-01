@@ -3,9 +3,9 @@
 import { cn } from "cn";
 import Link from "next/link";
 
-import { authClient } from "@/auth/auth-client";
-import type { SiteButtonStyle } from "@/components/site/site-button";
-import { siteButtonVariants } from "@/components/site/site-button";
+import { authClient } from "#/auth/auth-client.ts";
+import type { SiteButtonStyle } from "#/components/site/site-button.ts";
+import { siteButtonVariants } from "#/components/site/site-button.ts";
 
 interface CtaTarget {
   href: string;

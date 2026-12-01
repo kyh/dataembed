@@ -5,8 +5,8 @@ import { ORPCError } from "@orpc/client";
 import type { SqlResult } from "@repo/contract/sql/sql-schema";
 import { statementsOf } from "@repo/contract/sql/sql-statements";
 
-import type { SqlRun, SqlRunEvent, SqlRunMode } from "./use-sql-run";
-import { nextRun, statementRunning } from "./use-sql-run";
+import type { SqlRun, SqlRunEvent, SqlRunMode } from "./use-sql-run.ts";
+import { nextRun, statementRunning } from "./use-sql-run.ts";
 
 const SALES = { id: "sales", name: "Sales" };
 const OPS = { id: "ops", name: "Ops" };

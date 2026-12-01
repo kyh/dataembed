@@ -2,8 +2,8 @@ import type { RowData, Table } from "@tanstack/react-table";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import type * as React from "react";
 
-import type { DataGridFeatures } from "../lib/data-grid-features";
-import type { CellPosition } from "../lib/data-grid-types";
+import type { DataGridFeatures } from "../lib/data-grid-features.ts";
+import type { CellPosition } from "../lib/data-grid-types.ts";
 
 export interface PendingFocus {
   cell: CellPosition;
