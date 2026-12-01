@@ -2,9 +2,9 @@ import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonFromText } from "@repo/contract/value/value-text";
 
-import { unguardFormula } from "@/lib/export-rows";
+import { unguardFormula } from "#/lib/export-rows.ts";
 
-import type { CsvTable } from "./parse-csv";
+import type { CsvTable } from "./parse-csv.ts";
 
 export type ColumnMapping = readonly (string | null)[];
 

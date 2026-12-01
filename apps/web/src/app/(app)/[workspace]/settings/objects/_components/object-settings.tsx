@@ -36,24 +36,25 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useId, useState } from "react";
 
-import { ObjectFlags } from "@/app/(app)/[workspace]/settings/_components/object-flags";
-import { ObjectVisibilitySwitch } from "@/app/(app)/[workspace]/settings/_components/object-visibility-switch";
-import { useUndo } from "@/components/activity/use-undo";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
-import { contractRule } from "@/components/forms/contract-rule";
-import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { Flag } from "@/components/settings/flag";
-import { inOrder, ReorderArrows } from "@/components/settings/reorder";
-import { SettingsBackLink, SettingsPage } from "@/components/settings/settings-page";
-import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/client";
-import { appRegistry } from "@/plugin-host/registry";
+import { ObjectFlags } from "#/app/(app)/[workspace]/settings/_components/object-flags.tsx";
+import { ObjectVisibilitySwitch } from "#/app/(app)/[workspace]/settings/_components/object-visibility-switch.tsx";
+import { useUndo } from "#/components/activity/use-undo.ts";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { FieldEditorSheet } from "#/components/fields/field-editor-sheet.tsx";
+import { contractRule } from "#/components/forms/contract-rule.ts";
+import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
+import { Flag } from "#/components/settings/flag.tsx";
+import { inOrder } from "#/components/settings/in-order.ts";
+import { ReorderArrows } from "#/components/settings/reorder.tsx";
+import { SettingsBackLink, SettingsPage } from "#/components/settings/settings-page.tsx";
+import { showError } from "#/lib/show-error.ts";
+import { orpc } from "#/orpc/client.ts";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
-import { IconPicker } from "./icon-picker";
-import { ObjectCodeTab } from "./object-code-tab";
-import { ObjectStructure } from "./object-structure";
-import { RecordKeyForm } from "./record-key-form";
+import { IconPicker } from "./icon-picker.tsx";
+import { ObjectCodeTab } from "./object-code-tab.tsx";
+import { ObjectStructure } from "./object-structure.tsx";
+import { RecordKeyForm } from "./record-key-form.tsx";
 
 const OBJECT_TABS = [
   { id: "settings", label: "Settings" },

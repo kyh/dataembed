@@ -1,7 +1,7 @@
 import { hasContent } from "@repo/ui/lib/has-content";
 import type { ReactNode } from "react";
 
-import { siteConfig } from "@/lib/site-config";
+import { siteConfig } from "#/lib/site-config.ts";
 
 interface OgCardProps {
   /** The large line. */

@@ -4,7 +4,7 @@ import { noop } from "@tanstack/react-query";
 import { createAtom, useSelector } from "@tanstack/react-store";
 import { useEffect, useId, useState } from "react";
 
-import { useIsDesktop } from "@/hooks/use-is-desktop";
+import { useIsDesktop } from "#/hooks/use-is-desktop.ts";
 
 /** What keeps a layout from being edited here: another layout's edit mode, or a screen below `md`. */
 export type EditBlock = "elsewhere" | "narrow";

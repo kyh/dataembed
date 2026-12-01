@@ -2,7 +2,7 @@ import { formatCount } from "@repo/contract/text";
 import Papa from "papaparse";
 import { z } from "zod";
 
-import { MAX_EXPORT_ROWS } from "@/lib/export-rows";
+import { MAX_EXPORT_ROWS } from "#/lib/export-rows.ts";
 
 /** Rows a file may hold: past it the import refuses it, as an export stops there. */
 export const MAX_IMPORT_FILE_ROWS = MAX_EXPORT_ROWS;

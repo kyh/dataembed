@@ -12,9 +12,9 @@ import {
 } from "@repo/ui/components/sheet";
 import { cn } from "cn";
 
-import { TimeAgo } from "@/components/app/time-ago";
+import { TimeAgo } from "#/components/app/time-ago.tsx";
 
-import type { SqlLogEntry } from "./use-sql-log";
+import type { SqlLogEntry } from "./use-sql-log.ts";
 
 const OUTCOMES: Record<SqlLogEntry["outcome"], string> = {
   failed: "Failed",

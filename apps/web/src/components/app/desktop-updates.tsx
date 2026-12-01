@@ -1,13 +1,13 @@
 "use client";
 
 import { Progress } from "@repo/ui/components/progress";
-import { toast } from "@repo/ui/components/sonner";
 import { noop } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { toast } from "sonner";
 
-import { desktopBridge } from "@/lib/desktop-bridge";
-import type { DesktopBridge, DesktopUpdateState } from "@/lib/desktop-bridge";
-import { siteConfig } from "@/lib/site-config";
+import { desktopBridge } from "#/lib/desktop-bridge.ts";
+import type { DesktopBridge, DesktopUpdateState } from "#/lib/desktop-bridge.ts";
+import { siteConfig } from "#/lib/site-config.ts";
 
 const UPDATE_TOAST = "desktop-update";
 

@@ -1,22 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, use, useEffect } from "react";
+import { useEffect } from "react";
 import type { ReactNode } from "react";
 
-import { onNotAMember } from "@/orpc/client";
+import { onNotAMember } from "#/orpc/client.ts";
 
-export const WorkspaceSlug = createContext<string | null>(null);
-
-export const useWorkspaceSlug = () => {
-  const slug = use(WorkspaceSlug);
-
-  if (slug === null) {
-    throw new Error("useWorkspaceSlug is only for the pages of a workspace.");
-  }
-
-  return slug;
-};
+import { WorkspaceSlug } from "./workspace-slug.ts";
 
 /** A not-a-member refusal re-renders on the server, which then finds no such workspace. */
 export const WorkspaceProvider = ({ children, slug }: { children: ReactNode; slug: string }) => {

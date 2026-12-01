@@ -6,10 +6,10 @@ import type { RowData } from "@tanstack/react-table";
 import { cn } from "cn";
 import type * as React from "react";
 
-import { VALUE_SEED } from "../../lib/data-grid-edit";
-import type { EditSeed } from "../../lib/data-grid-edit";
-import { CELL_CONTENT_CLAMP } from "../../lib/data-grid-layout";
-import type { DataGridCellProps } from "../../lib/data-grid-types";
+import { VALUE_SEED } from "../../lib/data-grid-edit.ts";
+import type { EditSeed } from "../../lib/data-grid-edit.ts";
+import { CELL_CONTENT_CLAMP } from "../../lib/data-grid-layout.ts";
+import type { DataGridCellProps } from "../../lib/data-grid-types.ts";
 
 type DataGridCellWrapperProps<TData extends RowData> = DataGridCellProps<TData> &
   React.ComponentProps<"div">;

@@ -9,7 +9,6 @@ import { alertDialog } from "@repo/ui/components/alert-dialog";
 import type { AlertHandle } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
-import { toast } from "@repo/ui/components/sonner";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { PencilIcon, PlugZapIcon, RefreshCwIcon, UnplugIcon } from "lucide-react";
@@ -17,23 +16,24 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 
-import { ObjectFlags } from "@/app/(app)/[workspace]/settings/_components/object-flags";
-import { ObjectVisibilitySwitch } from "@/app/(app)/[workspace]/settings/_components/object-visibility-switch";
-import { ErrorState } from "@/components/app/error-state";
-import { GivePasswordButton } from "@/components/app/give-password";
-import { TimeAgo } from "@/components/app/time-ago";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { SettingsBackLink, SettingsPage } from "@/components/settings/settings-page";
-import { orpc } from "@/orpc/client";
-import { ContributionBoundary, UnknownContribution } from "@/plugin-host/contribution-boundary";
-import { appRegistry } from "@/plugin-host/registry";
+import { ObjectFlags } from "#/app/(app)/[workspace]/settings/_components/object-flags.tsx";
+import { ObjectVisibilitySwitch } from "#/app/(app)/[workspace]/settings/_components/object-visibility-switch.tsx";
+import { ErrorState } from "#/components/app/error-state.tsx";
+import { GivePasswordButton } from "#/components/app/give-password.tsx";
+import { TimeAgo } from "#/components/app/time-ago.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
+import { SettingsBackLink, SettingsPage } from "#/components/settings/settings-page.tsx";
+import { orpc } from "#/orpc/client.ts";
+import { ContributionBoundary, UnknownContribution } from "#/plugin-host/contribution-boundary.tsx";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
-import { BridgeState } from "./bridge-state";
-import { ConnectSourceDialog } from "./connect-source-dialog";
-import { CopyTablesButton } from "./copy-tables-dialog";
-import { AccessPill, healthProblem, SourcePill, StatusPill } from "./data-source-badges";
+import { BridgeState } from "./bridge-state.tsx";
+import { ConnectSourceDialog } from "./connect-source-dialog.tsx";
+import { CopyTablesButton } from "./copy-tables-dialog.tsx";
+import { AccessPill, healthProblem, SourcePill, StatusPill } from "./data-source-badges.tsx";
 
 const Detail = ({ label, children }: { children: ReactNode; label: string }) => (
   <div className="flex flex-col gap-0.5">

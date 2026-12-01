@@ -8,13 +8,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@repo/ui/components/dialog";
-import { toast } from "@repo/ui/components/sonner";
 import { Tabs, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
 import { CopyIcon } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 
-import type { CodeTarget } from "./sql-to-code";
-import { CODE_TARGETS, codeOf } from "./sql-to-code";
+import type { CodeTarget } from "./sql-to-code.ts";
+import { CODE_TARGETS, codeOf } from "./sql-to-code.ts";
 
 const LABELS: Record<CodeTarget, string> = {
   drizzle: "Drizzle",

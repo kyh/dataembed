@@ -10,7 +10,7 @@ import type { CellContext } from "@tanstack/react-table";
 import { createElement } from "react";
 import type { ComponentType } from "react";
 
-import { useRecordsGrid } from "./records-grid-context";
+import { useRecordsGrid } from "./records-grid-context.tsx";
 
 /**
  * A field type's own cell in the records grid (`binding.Cell`), adapted from the grid's cell: the

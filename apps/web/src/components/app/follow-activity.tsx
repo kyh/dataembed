@@ -3,8 +3,8 @@
 import type { ActivityKind } from "@repo/contract/activity/activity-schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 const FOLLOW_MS = 10_000;
 

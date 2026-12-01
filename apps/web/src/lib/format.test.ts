@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { formatPinnedDate } from "@repo/datagrid/lib/data-grid-values";
 
-import { formatRelative } from "./format";
+import { formatRelative } from "./format.ts";
 
 describe("formatRelative", () => {
   const now = Date.parse("2026-10-25T12:00:00Z");

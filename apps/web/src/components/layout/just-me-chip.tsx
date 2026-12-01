@@ -2,7 +2,7 @@
 
 import { Button } from "@repo/ui/components/button";
 
-import { useLayoutEditorContext } from "./layout-editor";
+import { useLayoutEditorContext } from "./layout-editor.tsx";
 
 interface JustMeChipProps {
   /** Whose version shows, where the page names it otherwise (a workspace plugin's version). */

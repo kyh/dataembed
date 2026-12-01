@@ -14,16 +14,16 @@ import {
 } from "@repo/ui/components/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { toast } from "@repo/ui/components/sonner";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { CheckIcon, ChevronsUpDownIcon, GlobeIcon } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 
-import { ReadFallback } from "@/components/app/read-fallback";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { orpc } from "@/orpc/client";
+import { ReadFallback } from "#/components/app/read-fallback.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
+import { orpc } from "#/orpc/client.ts";
 
 const usd = new Intl.NumberFormat("en-US", {
   currency: "USD",

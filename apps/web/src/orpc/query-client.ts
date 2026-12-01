@@ -13,7 +13,7 @@ import {
 import type { Query, QueryKey } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { showError } from "@/lib/show-error";
+import { showError } from "#/lib/show-error.ts";
 
 const hydration = createHydrationOptions();
 

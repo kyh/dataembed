@@ -7,7 +7,7 @@ import {
   curlExample,
   mcpEndpoint,
   mcpServersJson,
-} from "./connect-snippets";
+} from "./connect-snippets.ts";
 
 const ORIGIN = "https://crm.example.com";
 const TOKEN = "de_abc123";

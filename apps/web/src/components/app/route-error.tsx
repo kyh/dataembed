@@ -9,8 +9,8 @@ import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
-import { backHome, FailureState } from "./error-state";
-import { useWorkspaceSlug } from "./workspace-provider";
+import { backHome, FailureState } from "./error-state.tsx";
+import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 /** A page whose own read failed: why, its way back, and Try again only where it can help. */
 export const PageFailure = ({

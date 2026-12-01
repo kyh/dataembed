@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { makeField, makeObject } from "@repo/plugin-sdk/testing";
 
-import { diagramOf, layOut, TABLE_WIDTH, tableHeight } from "./schema-graph";
+import { diagramOf, layOut, TABLE_WIDTH, tableHeight } from "./schema-graph.ts";
 
 const companies = makeObject({ id: "o-companies" });
 

@@ -8,13 +8,13 @@ import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { useQuery } from "@tanstack/react-query";
 import { PanelRightIcon } from "lucide-react";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { SHORTCUTS } from "@/lib/shortcuts";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { SHORTCUTS } from "#/lib/shortcuts.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { besideOccupantOf } from "./beside";
-import type { BesideState } from "./beside-provider";
-import { useBeside } from "./beside-provider";
+import type { BesideState } from "./beside-provider.tsx";
+import { useBeside } from "./beside-provider.tsx";
+import { besideOccupantOf } from "./beside.tsx";
 
 const BesideToggleButton = ({
   beside: { isDesktop, open: docked, openMobile, toggle },

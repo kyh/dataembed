@@ -10,9 +10,9 @@ import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { useMutation } from "@tanstack/react-query";
 
-import { procedureUtilsAt } from "@/orpc/client";
+import { procedureUtilsAt } from "#/orpc/client.ts";
 
-import { unresolvedReason, useSpecContext, useSpecParams } from "./use-spec-data";
+import { unresolvedReason, useSpecContext, useSpecParams } from "./use-spec-data.ts";
 
 type ButtonState =
   | { reason: string; status: "blocked" }

@@ -9,19 +9,19 @@ import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import type { AlertHandle } from "@repo/ui/components/alert-dialog";
-import { toast } from "@repo/ui/components/sonner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 
-import { useUndo } from "@/components/activity/use-undo";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { useUndo } from "#/components/activity/use-undo.ts";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import {
   inOneRecord,
   storeRecords,
   usePendingValues,
   withPendingValues,
-} from "@/components/records/optimistic-writes";
-import { orpc } from "@/orpc/client";
+} from "#/components/records/optimistic-writes.ts";
+import { orpc } from "#/orpc/client.ts";
 
 const NO_LABELS: ReferenceLabels = {};
 

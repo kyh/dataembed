@@ -5,12 +5,12 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { oauthQueryOf } from "@/auth/next-path";
-import { requireUser } from "@/auth/require-user";
-import { fetchQuery, orpc } from "@/orpc/server";
+import { oauthQueryOf } from "#/auth/next-path.ts";
+import { requireUser } from "#/auth/require-user.ts";
+import { fetchQuery, orpc } from "#/orpc/server.tsx";
 
-import { StartAgain } from "../_components/start-again";
-import { WorkspacePicker } from "../_components/workspace-picker";
+import { StartAgain } from "../_components/start-again.tsx";
+import { WorkspacePicker } from "../_components/workspace-picker.tsx";
 
 export const metadata: Metadata = {
   title: "Choose a workspace",

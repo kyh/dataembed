@@ -5,10 +5,10 @@ import { constructTable, tableFeatures } from "@tanstack/react-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { storeReactivityBindings } from "@tanstack/table-core/store-reactivity-bindings";
 
-import { getDisplayColumns } from "../../lib/data-grid-columns";
-import { dataGridFeatures } from "../../lib/data-grid-features";
-import type { DataGridFeatures } from "../../lib/data-grid-features";
-import { getBodyColumnLayouts, getColumnLayoutKey } from "./data-grid-column-cell";
+import { getBodyColumnLayouts, getColumnLayoutKey } from "./data-grid-column-layout.ts";
+import { getDisplayColumns } from "./data-grid-columns.ts";
+import { dataGridFeatures } from "./data-grid-features.ts";
+import type { DataGridFeatures } from "./data-grid-features.ts";
 
 interface Row {
   id: string;

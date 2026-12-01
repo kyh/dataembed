@@ -11,7 +11,7 @@ import {
 } from "@repo/contract/value/value-text";
 import Papa from "papaparse";
 
-import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-grid-types";
+import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-grid-types.ts";
 
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/u;
 const DAYLESS_DATE_PATTERN = /^(?:[+-]?\d+(?:[.,]\d+)?|\d{4}-\d{2})$/u;

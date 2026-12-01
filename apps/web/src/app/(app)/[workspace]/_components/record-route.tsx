@@ -1,11 +1,11 @@
 import { objectHref, recordHref } from "@repo/contract/workspace/workspace-paths";
 
-import { requireMember } from "@/auth/require-member";
-import { backHome, FailureState } from "@/components/app/error-state";
-import { fetchRead, HydrateClient, orpc, prefetch, prefetchLayoutSettled } from "@/orpc/server";
+import { requireMember } from "#/auth/require-member.ts";
+import { backHome, FailureState } from "#/components/app/error-state.tsx";
+import { fetchRead, HydrateClient, orpc, prefetch, prefetchLayoutSettled } from "#/orpc/server.tsx";
 
-import type { RecordVariant } from "./record-body";
-import { RecordBody } from "./record-body";
+import type { RecordVariant } from "./record-body.tsx";
+import { RecordBody } from "./record-body.tsx";
 
 /**
  * A record's route, as its page and its sheet render it, behind their own Suspense: URL data and

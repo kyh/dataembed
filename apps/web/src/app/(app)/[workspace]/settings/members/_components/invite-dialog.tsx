@@ -21,17 +21,17 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 
-import { CodeSnippet } from "@/components/app/code-snippet";
-import { LocalDate } from "@/components/app/local-date";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { CodeSnippet } from "#/components/app/code-snippet.tsx";
+import { LocalDate } from "#/components/app/local-date.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import {
   INVITATION_EMAIL_NOTES,
   INVITED_ROLES,
   ROLE_DESCRIPTIONS,
   ROLE_LABELS,
-} from "@/components/workspace/role-labels";
-import { isRefusal } from "@/lib/show-error";
-import { orpc } from "@/orpc/client";
+} from "#/components/workspace/role-labels.ts";
+import { isRefusal } from "#/lib/show-error.ts";
+import { orpc } from "#/orpc/client.ts";
 
 const InvitationReady = ({
   onInviteAnother,

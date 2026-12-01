@@ -7,19 +7,19 @@ import { Popover, PopoverContent } from "@repo/ui/components/popover";
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
-import { getColumnLabel } from "../../../lib/data-grid-columns";
-import { COMMIT, getEditEndForKey } from "../../../lib/data-grid-edit";
-import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
+import { getColumnLabel } from "../../../lib/data-grid-columns.ts";
+import { COMMIT, getEditEndForKey } from "../../../lib/data-grid-edit.ts";
+import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types.ts";
 import {
   formatDateForDisplay,
   formatDateToString,
   formatTimeOfDay,
   getTimestampDraft,
   parseLocalDate,
-} from "../../../lib/data-grid-values";
-import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
-import { CELL_PADDING } from "./editor-layout";
-import { getPopoverEditEnds } from "./popover-edit-ends";
+} from "../../../lib/data-grid-values.ts";
+import { DataGridCellWrapper } from "../data-grid-cell-wrapper.tsx";
+import { CELL_PADDING } from "./editor-layout.ts";
+import { getPopoverEditEnds } from "./popover-edit-ends.ts";
 
 interface DateEditorProps {
   current: Date | null;

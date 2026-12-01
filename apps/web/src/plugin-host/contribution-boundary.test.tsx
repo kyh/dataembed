@@ -1,13 +1,13 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
 
 import { mount, settled, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { describe, test, vi } from "vitest";
 
-import { ContributionBoundary } from "./contribution-boundary";
+import { ContributionBoundary } from "./contribution-boundary.tsx";
 
 const Section = ({
   onShown,
@@ -26,9 +26,10 @@ const Section = ({
 
 describe("a section's boundary", () => {
   test("Retry reads a failed query again, which a re-render alone leaves failed", async (t) => {
-    t.mock.method(console, "error", () => null);
+    // oxlint-disable-next-line landmines-testing/no-test-doubles -- silences the error React logs for the failure under test
+    vi.spyOn(console, "error").mockImplementation(() => {});
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    t.after(() => {
+    t.onTestFinished(() => {
       queryClient.clear();
     });
     let healthy = false;

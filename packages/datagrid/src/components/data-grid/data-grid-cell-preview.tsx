@@ -5,9 +5,9 @@ import type { Cell, RowData } from "@tanstack/react-table";
 import { cn } from "cn";
 import { CheckIcon } from "lucide-react";
 
-import type { DataGridFeatures } from "../../lib/data-grid-features";
-import { CELL_CONTENT_CLAMP } from "../../lib/data-grid-layout";
-import type { CellOpts, CellValue } from "../../lib/data-grid-types";
+import type { DataGridFeatures } from "../../lib/data-grid-features.ts";
+import { CELL_CONTENT_CLAMP } from "../../lib/data-grid-layout.ts";
+import type { CellOpts, CellValue } from "../../lib/data-grid-types.ts";
 import {
   formatDateForDisplay,
   formatNumberCellValue,
@@ -17,8 +17,8 @@ import {
   getOptionIndex,
   getOptionsCellValue,
   getTextCellValue,
-} from "../../lib/data-grid-values";
-import { OptionBadge, SelectOptionBadgeList } from "./select-option-badge";
+} from "../../lib/data-grid-values.ts";
+import { OptionBadge, SelectOptionBadgeList } from "./select-option-badge.tsx";
 
 interface PreviewParams {
   cellOpts: CellOpts | undefined;

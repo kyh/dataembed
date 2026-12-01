@@ -31,8 +31,8 @@ import { CopyIcon } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 const MODES = [
   { label: "Copy into empty: refuse if a table is there", value: "into_empty" },

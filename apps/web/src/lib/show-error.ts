@@ -1,8 +1,8 @@
 import { refusalReasonOf } from "@repo/contract/error-data";
 import { failureOf } from "@repo/contract/failure";
-import { toast } from "@repo/ui/components/sonner";
+import { toast } from "sonner";
 
-import { authRefusalOf } from "@/auth/auth-refusal";
+import { authRefusalOf } from "#/auth/auth-refusal.ts";
 
 const messageOf = (error: Error) => {
   if (refusalReasonOf(error) === "list-changed") {

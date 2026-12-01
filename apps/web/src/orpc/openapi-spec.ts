@@ -6,7 +6,7 @@ import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import { appRouter } from "@repo/service";
 import { ERROR_STATUS_MAP } from "@repo/service/error-status";
 
-import { siteConfig } from "@/lib/site-config";
+import { siteConfig } from "#/lib/site-config.ts";
 
 export const OPENAPI_PREFIX = "/api/v1";
 

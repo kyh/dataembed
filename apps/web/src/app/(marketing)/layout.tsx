@@ -1,9 +1,9 @@
 import type { Viewport } from "next";
 
-import { SiteTheme } from "@/components/site/site-theme";
+import { SiteTheme } from "#/components/site/site-theme.tsx";
 
-import { Footer } from "./_components/footer";
-import { Header } from "./_components/header";
+import { Footer } from "./_components/footer.tsx";
+import { Header } from "./_components/header.tsx";
 
 export const viewport: Viewport = { themeColor: "#f8f7f4" };
 

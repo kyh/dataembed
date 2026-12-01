@@ -1,4 +1,4 @@
-import { rpcRoute } from "@/orpc/rpc-route";
+import { rpcRoute } from "#/orpc/rpc-route.ts";
 
 export const POST = rpcRoute({ streamMs: 80_000 });
 

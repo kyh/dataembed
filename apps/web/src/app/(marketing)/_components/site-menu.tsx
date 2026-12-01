@@ -5,8 +5,8 @@ import { MenuIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 
-import { SessionCta } from "./session-cta";
-import { Wrapper } from "./wrapper";
+import { SessionCta } from "./session-cta.tsx";
+import { Wrapper } from "./wrapper.tsx";
 
 interface SiteMenuProps {
   cta: Pick<React.ComponentProps<typeof SessionCta>, "signedIn" | "signedOut">;

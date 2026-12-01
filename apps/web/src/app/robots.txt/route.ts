@@ -1,4 +1,4 @@
-import { siteConfig } from "@/lib/site-config";
+import { siteConfig } from "#/lib/site-config.ts";
 
 /**
  * A route handler, not MetadataRoute.Robots, to emit Content-Signal (https://contentsignals.org).

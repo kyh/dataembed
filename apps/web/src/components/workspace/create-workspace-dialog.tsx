@@ -7,7 +7,7 @@ import {
   CreateWorkspaceFields,
   NEW_WORKSPACE_DESCRIPTION,
   useCreateWorkspaceForm,
-} from "./create-workspace-form";
+} from "./create-workspace-form.tsx";
 
 interface CreateWorkspaceDialogProps {
   onOpenChange: (open: boolean) => void;

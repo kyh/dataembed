@@ -21,7 +21,7 @@ import { Spinner } from "@repo/ui/components/spinner";
 import { busyClose } from "@repo/ui/lib/busy-close";
 import { useState } from "react";
 
-import { useRecordsGrid } from "./records-grid-context";
+import { useRecordsGrid } from "./records-grid-context.tsx";
 
 /** The fields a new record must be given: its table takes no row without them. */
 export const fieldsToAskOnCreate = (fields: Iterable<Field>) =>

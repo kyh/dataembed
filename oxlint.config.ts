@@ -43,7 +43,7 @@ const pluginApiBoundary = {
               "Plugin API code imports no plugin, not core's field types and not the composition root.",
           },
           {
-            group: ["@/**"],
+            group: ["#/**"],
             message:
               "Plugin API UI takes the host's hooks and components (useHost, FieldValue, RecordLink…) from @repo/plugin-sdk/app.",
           },
@@ -94,19 +94,6 @@ const packageWalls = [
   },
 ] satisfies OxlintOverride[];
 
-const nodeRunSources = {
-  files: [
-    "scripts/**",
-    "apps/{bridge,desktop}/**",
-    "apps/web/scripts/**",
-    "packages/{bundled-plugins,contract,db,field-types,lint,plugin-sdk,service}/**",
-    "plugins/**",
-  ],
-  rules: {
-    "import/extensions": ["error", "always", { checkTypeImports: true, ignorePackages: true }],
-  },
-} satisfies OxlintOverride;
-
 const eveToolSlots = {
   files: ["apps/web/agent/tools/**"],
   rules: { "unicorn/filename-case": "off" },
@@ -120,13 +107,13 @@ export default defineConfig({
   overrides: [
     pluginApiBoundary,
     ...packageWalls,
-    nodeRunSources,
     eveToolSlots,
     { files: nextPackages, plugins: next.plugins, rules: next.rules },
   ],
   rules: {
     "dataembed/no-unexplained-effect": "error",
     "dataembed/require-suppression-reason": "error",
+    "import/extensions": ["error", "always", { checkTypeImports: true, ignorePackages: true }],
     "landmines-testing/no-fixed-sleep": [
       "error",
       {

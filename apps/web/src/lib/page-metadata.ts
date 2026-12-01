@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { siteConfig } from "@/lib/site-config";
+import { siteConfig } from "#/lib/site-config.ts";
 
 /** Every social card is 1200×630, the size og:image consumers crop to. */
 export const OG_IMAGE_SIZE = { height: 630, width: 1200 };

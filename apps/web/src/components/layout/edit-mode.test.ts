@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { EditEvent, EditFacts, EditMode } from "./edit-mode";
-import { editModeOf, editModeStep, ownsEditMode } from "./edit-mode";
+import type { EditEvent, EditFacts, EditMode } from "./edit-mode.ts";
+import { editModeOf, editModeStep, ownsEditMode } from "./edit-mode.ts";
 
 const VIEWING: EditMode = { blocked: null, kind: "viewing" };
 const EDITING: EditMode = { kind: "editing" };

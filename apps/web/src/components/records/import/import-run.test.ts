@@ -11,8 +11,8 @@ import type {
 } from "@repo/contract/record/import-schema";
 import { MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
 
-import type { ImportMode, ImportRequest, ImportRow, ImportRun } from "./import-run";
-import { rowOf, rowsSentBy, runImport } from "./import-run";
+import type { ImportMode, ImportRequest, ImportRow, ImportRun } from "./import-run.ts";
+import { rowOf, rowsSentBy, runImport } from "./import-run.ts";
 
 const rowsOf = (count: number) =>
   Array.from({ length: count }, (_, index) => ({

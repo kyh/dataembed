@@ -8,10 +8,10 @@ import { Icon } from "@repo/ui/components/icon";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 
-import { NavLink } from "@/components/app/nav-link";
-import { useSidebar } from "@/components/app/sidebar-provider";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { NavLink } from "#/components/app/nav-link.tsx";
+import { useSidebar } from "#/components/app/sidebar-provider.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 const TAB_CLASS_NAME =
   "flex h-10 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground [&_svg]:size-4 aria-[current=page]:border-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground";

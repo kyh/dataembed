@@ -6,8 +6,8 @@ import { useMutation } from "@tanstack/react-query";
 import { cn } from "cn";
 import { Undo2Icon } from "lucide-react";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 /**
  * The feeds' one undo control. It stays loading until the activity it invalidates is read again,

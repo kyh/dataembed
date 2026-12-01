@@ -20,9 +20,9 @@ import {
 } from "lucide-react";
 import * as React from "react";
 
-import type { DataGridFeatures } from "../../lib/data-grid-features";
-import { ROW_HEIGHTS } from "../../lib/data-grid-layout";
-import type { SvgIcon } from "../../lib/data-grid-types";
+import type { DataGridFeatures } from "../../lib/data-grid-features.ts";
+import { ROW_HEIGHTS } from "../../lib/data-grid-layout.ts";
+import type { SvgIcon } from "../../lib/data-grid-types.ts";
 
 const ROW_HEIGHT_ICONS: Record<RowHeight, SvgIcon> = {
   "extra-tall": ChevronsDownUpIcon,

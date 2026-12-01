@@ -2,12 +2,12 @@ import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { ShaderPanel } from "@/components/site/shader-panel";
-import { siteButtonVariants } from "@/components/site/site-button";
-import { SiteTheme } from "@/components/site/site-theme";
-import { Text, TwoTone } from "@/components/site/text";
-import { notFoundRecoveryLinks } from "@/lib/agent/markdown";
-import { SiteLink } from "@/lib/site-link";
+import { ShaderPanel } from "#/components/site/shader-panel.tsx";
+import { siteButtonVariants } from "#/components/site/site-button.ts";
+import { SiteTheme } from "#/components/site/site-theme.tsx";
+import { Text, TwoTone } from "#/components/site/text.tsx";
+import { notFoundRecoveryLinks } from "#/lib/agent/markdown.ts";
+import { SiteLink } from "#/lib/site-link.tsx";
 
 export const metadata: Metadata = {
   title: "Page not found",

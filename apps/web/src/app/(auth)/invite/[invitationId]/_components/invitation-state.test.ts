@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { INVITATION_STATUSES } from "@repo/contract/invitation/invitation-schema";
 
-import { invitationState } from "./invitation-state";
+import { invitationState } from "./invitation-state.ts";
 
 describe("invitationState", () => {
   test("an open invitation sent to the viewer can be accepted", () => {

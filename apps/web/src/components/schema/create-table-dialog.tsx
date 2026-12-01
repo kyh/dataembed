@@ -21,25 +21,25 @@ import {
   DialogTitle,
 } from "@repo/ui/components/dialog";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
-import { toast } from "@repo/ui/components/sonner";
 import { busyClose } from "@repo/ui/lib/busy-close";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useSelector } from "@tanstack/react-form";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import type { CsvFile } from "@/components/records/import/csv-file-input";
-import { CsvFileInput } from "@/components/records/import/csv-file-input";
-import type { SettledImportRun } from "@/components/records/import/import-run";
-import { rowOf, rowSpanText } from "@/components/records/import/import-run";
-import { inferColumns } from "@/components/records/import/infer-types";
-import { rowsOf } from "@/components/records/import/map-columns";
-import { useImportRun } from "@/components/records/import/use-import-run";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import type { CsvFile } from "#/components/records/import/csv-file-input.tsx";
+import { CsvFileInput } from "#/components/records/import/csv-file-input.tsx";
+import type { SettledImportRun } from "#/components/records/import/import-run.ts";
+import { rowOf, rowSpanText } from "#/components/records/import/import-run.ts";
+import { inferColumns } from "#/components/records/import/infer-types.ts";
+import { rowsOf } from "#/components/records/import/map-columns.ts";
+import { useImportRun } from "#/components/records/import/use-import-run.ts";
 
-import { SchemaPreviewPanel, useSchemaChange, useSchemaPreview } from "./schema-change";
-import type { ReadySchemaPreview, SchemaChange } from "./schema-change-state";
-import { NOTHING_PREVIEWED } from "./schema-change-state";
+import type { ReadySchemaPreview, SchemaChange } from "./schema-change-state.ts";
+import { NOTHING_PREVIEWED } from "./schema-change-state.ts";
+import { SchemaPreviewPanel, useSchemaChange, useSchemaPreview } from "./schema-change.tsx";
 
 const NAME_COLUMN: NewColumn = { config: {}, label: "Name", name: "name", type: "text" };
 

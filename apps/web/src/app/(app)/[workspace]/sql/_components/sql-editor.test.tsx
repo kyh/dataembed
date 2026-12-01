@@ -1,14 +1,14 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import { mount, settled } from "@repo/ui/test/client-render";
 import { createRef } from "react";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 
-import type { SqlEditorHandle } from "./sql-editor";
-import { SqlEditor } from "./sql-editor";
+import type { SqlEditorHandle } from "./sql-editor.tsx";
+import { SqlEditor } from "./sql-editor.tsx";
 
 const QUERY = "select nme\nfrom deals";
 
@@ -38,7 +38,7 @@ const show = async (t: TestContext) => {
   );
 
   document.body.append(page.container);
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     page.container.remove();
   });

@@ -11,13 +11,13 @@ import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { authClient } from "@/auth/auth-client";
-import { authPageHref } from "@/auth/next-path";
-import { useLeaving } from "@/hooks/use-leaving";
-import { orpc } from "@/orpc/client";
+import { authClient } from "#/auth/auth-client.ts";
+import { authPageHref } from "#/auth/next-path.ts";
+import { useLeaving } from "#/hooks/use-leaving.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { HomeButton, InvitationCard } from "./invitation-card";
-import { invitationState } from "./invitation-state";
+import { HomeButton, InvitationCard } from "./invitation-card.tsx";
+import { invitationState } from "./invitation-state.ts";
 
 const AcceptInvitation = ({ invitation }: { invitation: InvitationDetail }) => {
   const router = useRouter();

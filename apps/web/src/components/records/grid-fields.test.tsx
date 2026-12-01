@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
 
 import type { Field } from "@repo/contract/field/field-schema";
 import { makeField } from "@repo/plugin-sdk/testing";
+import { test } from "vitest";
 
-import { gridFieldsOf, groupCellUpdates } from "./grid-fields";
+import { gridFieldsOf, groupCellUpdates } from "./grid-fields.ts";
 
 const fieldNamed = (id: string, patch: Partial<Field> = {}) =>
   makeField({ id, slug: id, ...patch });

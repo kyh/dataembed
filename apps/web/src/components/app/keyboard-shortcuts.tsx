@@ -13,7 +13,7 @@ import { useHotkey } from "@tanstack/react-hotkeys";
 import type { HotkeyChord } from "@tanstack/react-hotkeys";
 import { useState } from "react";
 
-import { SHORTCUTS } from "@/lib/shortcuts";
+import { SHORTCUTS } from "#/lib/shortcuts.ts";
 
 const GROUPS = [
   ...Map.groupBy(Object.values(SHORTCUTS), (shortcut) => shortcut.meta?.group ?? "Anywhere"),

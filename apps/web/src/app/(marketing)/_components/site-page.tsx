@@ -2,16 +2,16 @@ import { cn } from "cn";
 import type { MDXComponents } from "mdx/types";
 import Link from "next/link";
 
-import { Text } from "@/components/site/text";
-import { JsonLd } from "@/lib/agent/json-ld";
-import type { SitePagePath } from "@/lib/agent/site-pages";
-import { buildSitePageGraph } from "@/lib/agent/structured-data";
-import { pageMetadata, sitePageCard } from "@/lib/page-metadata";
-import { SiteLink } from "@/lib/site-link";
-import { getSitePage } from "@/lib/source";
+import { Text } from "#/components/site/text.tsx";
+import { JsonLd } from "#/lib/agent/json-ld.tsx";
+import type { SitePagePath } from "#/lib/agent/site-pages.ts";
+import { buildSitePageGraph } from "#/lib/agent/structured-data.ts";
+import { pageMetadata, sitePageCard } from "#/lib/page-metadata.ts";
+import { SiteLink } from "#/lib/site-link.tsx";
+import { getSitePage } from "#/lib/source.ts";
 
-import { Grid } from "./grid";
-import { Wrapper } from "./wrapper";
+import { Grid } from "./grid.tsx";
+import { Wrapper } from "./wrapper.tsx";
 
 const LEGAL_PAGES = [getSitePage("/privacy"), getSitePage("/terms")];
 

@@ -8,11 +8,11 @@ import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import { Button } from "@repo/ui/components/button";
 import { useState } from "react";
 
-import { ScopePicker } from "@/components/scopes/scope-picker";
-import { ROLE_LABELS } from "@/components/workspace/role-labels";
+import { ScopePicker } from "#/components/scopes/scope-picker.tsx";
+import { ROLE_LABELS } from "#/components/workspace/role-labels.ts";
 
-import { AppIdentity } from "./app-identity";
-import { useOAuthAnswer } from "./use-oauth-answer";
+import { AppIdentity } from "./app-identity.tsx";
+import { useOAuthAnswer } from "./use-oauth-answer.ts";
 
 interface ConsentFormProps {
   app: ConnectingApp;

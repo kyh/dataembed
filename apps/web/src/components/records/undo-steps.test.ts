@@ -4,8 +4,8 @@ import { setImmediate as settled } from "node:timers/promises";
 
 import { runInOrder } from "@repo/contract/run-in-order";
 
-import { MAX_UNDO_STEPS, undoSteps } from "./undo-steps";
-import type { ActivityIds, TakeBack } from "./undo-steps";
+import { MAX_UNDO_STEPS, undoSteps } from "./undo-steps.ts";
+import type { ActivityIds, TakeBack } from "./undo-steps.ts";
 
 const fakeUndo = () => {
   const asked: ActivityIds[] = [];

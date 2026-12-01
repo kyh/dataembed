@@ -6,9 +6,9 @@ import type { RowData, Table } from "@tanstack/react-table";
 import { cn } from "cn";
 import type * as React from "react";
 
-import { useSelectedRowIds } from "../../hooks/use-data-grid-selection";
-import type { DataGridFeatures } from "../../lib/data-grid-features";
-import type { GridRowsStatus } from "../../lib/data-grid-rows-status";
+import { useSelectedRowIds } from "../../hooks/use-data-grid-selection.ts";
+import type { DataGridFeatures } from "../../lib/data-grid-features.ts";
+import type { GridRowsStatus } from "../../lib/data-grid-rows-status.ts";
 
 const ROW_NOUN = { one: "row", other: "rows" };
 

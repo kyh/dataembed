@@ -1,26 +1,27 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type { UndoState } from "@repo/contract/activity/activity-schema";
 import { click, mount, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 import { z } from "zod";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
-import { createQueryClient } from "@/orpc/query-client";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { createQueryClient } from "#/orpc/query-client.ts";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import { ActivityUndo } from "./activity-undo";
+import { ActivityUndo } from "./activity-undo.tsx";
 
 const workspace = "acme-k3x9q0";
 
 const rpcSchema = z.object({ json: z.unknown() });
 
-const serve = (t: TestContext) => {
+const serve = () => {
   const calls: { input: unknown; procedure: string }[] = [];
-  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+  fakeFetch(async (url: string, init: RequestInit) => {
     calls.push({
       input: rpcSchema.parse(await new Response(init.body).json()).json,
       procedure: url.split("/").slice(-2).join("."),
@@ -47,7 +48,7 @@ const show = async (t: TestContext, undo: UndoState) => {
     </QueryClientProvider>,
   );
 
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     queryClient.clear();
   });
@@ -62,7 +63,7 @@ const show = async (t: TestContext, undo: UndoState) => {
 
 describe("an activity entry's undo control", () => {
   test("an undoable entry's Undo undoes it", async (t) => {
-    const calls = serve(t);
+    const calls = serve();
     const { container, idle } = await show(t, { state: "undoable" });
     await click(container.querySelector("button"));
     await settledUntil(() => calls.length === 1);

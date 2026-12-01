@@ -42,7 +42,6 @@
     "oxlint": "catalog:",
     "oxlint-tsgolint": "^7.0.2008",
     "postgres": "catalog:",
-    "tsx": "catalog:",
     "turbo": "^2.11.13",
     "typescript": "catalog:",
     "ultracite": "8.3.1",

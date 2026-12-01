@@ -1,8 +1,8 @@
 import type { Cell, RowData } from "@tanstack/react-table";
 import type * as React from "react";
 
-import { getEditEndForClose, getEditEndForTab } from "../../../lib/data-grid-edit";
-import type { DataGridFeatures } from "../../../lib/data-grid-features";
+import { getEditEndForClose, getEditEndForTab } from "../../../lib/data-grid-edit.ts";
+import type { DataGridFeatures } from "../../../lib/data-grid-features.ts";
 
 /**
  * How a popover editor ends its cell's edit: any close but Escape commits, and Tab / Shift+Tab

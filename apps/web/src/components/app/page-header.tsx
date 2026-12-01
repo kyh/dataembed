@@ -4,8 +4,8 @@ import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { PageBesideToggle } from "./page-beside-toggle";
-import { PageTab } from "./page-tab";
+import { PageBesideToggle } from "./page-beside-toggle.tsx";
+import { PageTab } from "./page-tab.tsx";
 
 interface Crumb {
   href: string;

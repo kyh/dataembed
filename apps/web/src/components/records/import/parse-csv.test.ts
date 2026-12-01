@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { formatCount } from "@repo/contract/text";
 
-import { MAX_IMPORT_FILE_ROWS, parseCsv } from "./parse-csv";
+import { MAX_IMPORT_FILE_ROWS, parseCsv } from "./parse-csv.ts";
 
 describe("parseCsv", () => {
   test("reads the header row and the rows under it, every cell as text", () => {

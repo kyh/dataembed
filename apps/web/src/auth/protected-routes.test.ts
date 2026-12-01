@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths";
-import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
-import { NextRequest } from "next/server";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server.js";
+import { NextRequest } from "next/server.js";
 import { z } from "zod";
 
-import { config, proxy } from "@/proxy";
+import { config, proxy } from "#/proxy.ts";
 
-import { isProtectedPath } from "./protected-routes";
+import { isProtectedPath } from "./protected-routes.ts";
 
 const redirectOf = (path: string) =>
   proxy(new NextRequest(`http://localhost${path}`)).headers.get("location");

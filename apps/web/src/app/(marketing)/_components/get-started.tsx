@@ -2,15 +2,15 @@ import { SIGN_UP_GATE } from "@repo/service/auth/sign-up-gate";
 import { sampleAvailable } from "@repo/service/sample/sample-database";
 import Link from "next/link";
 
-import { ShaderPanel } from "@/components/site/shader-panel";
-import { siteButtonVariants } from "@/components/site/site-button";
-import { Text, TwoTone } from "@/components/site/text";
-import { AtRequestTime } from "@/lib/at-request-time";
+import { ShaderPanel } from "#/components/site/shader-panel.tsx";
+import { siteButtonVariants } from "#/components/site/site-button.ts";
+import { Text, TwoTone } from "#/components/site/text.tsx";
+import { AtRequestTime } from "#/lib/at-request-time.tsx";
 
-import { Grid } from "./grid";
-import { MockCard, MockChip } from "./mock-card";
-import { WaitlistCta } from "./waitlist-cta";
-import { Wrapper } from "./wrapper";
+import { Grid } from "./grid.tsx";
+import { MockCard, MockChip } from "./mock-card.tsx";
+import { WaitlistCta } from "./waitlist-cta.tsx";
+import { Wrapper } from "./wrapper.tsx";
 
 const DocsLink = () => (
   <Link href="/docs/getting-started" className={siteButtonVariants({ variant: "card" })}>

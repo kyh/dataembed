@@ -9,7 +9,7 @@ import { noop } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-import { desktopBridge } from "@/lib/desktop-bridge";
+import { desktopBridge } from "#/lib/desktop-bridge.ts";
 
 /**
  * The Mac app's menu. Settings… (⌘,) opens the settings of the workspace on screen, Bridge… its

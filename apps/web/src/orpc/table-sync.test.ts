@@ -6,8 +6,8 @@ import { setImmediate as settle } from "node:timers/promises";
 
 import { QueryObserver } from "@tanstack/react-query";
 
-import { orpc } from "./client";
-import { createQueryClient, TABLE_SYNC_POLL_MS } from "./query-client";
+import { orpc } from "./client.ts";
+import { createQueryClient, TABLE_SYNC_POLL_MS } from "./query-client.ts";
 
 const workspace = "acme-abc123";
 

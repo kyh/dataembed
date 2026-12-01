@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { formatSql } from "./sql-format";
+import { formatSql } from "./sql-format.ts";
 
 describe("formatting the console's SQL", () => {
   test("puts each clause on a line, keywords in capitals, and keeps strings as written", () => {

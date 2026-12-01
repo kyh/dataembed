@@ -1,4 +1,4 @@
-import { generateOpenAPISpec } from "@/orpc/openapi-spec";
+import { generateOpenAPISpec } from "#/orpc/openapi-spec.ts";
 
 export const GET = async () =>
   Response.json(await generateOpenAPISpec(), {

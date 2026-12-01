@@ -1,8 +1,8 @@
 import { ArrowUpRightIcon } from "lucide-react";
 import Link from "next/link";
 
-import { CodeSnippet } from "@/components/app/code-snippet";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { CodeSnippet } from "#/components/app/code-snippet.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import {
   apiBaseUrl,
   claudeCodeSignInCommand,
@@ -10,7 +10,7 @@ import {
   mcpEndpoint,
   mcpServersJson,
   TOKEN_PLACEHOLDER,
-} from "@/lib/agent/connect-snippets";
+} from "#/lib/agent/connect-snippets.ts";
 
 const Step = ({ children, title }: { children: React.ReactNode; title: string }) => (
   <div className="flex min-w-0 flex-col gap-2">

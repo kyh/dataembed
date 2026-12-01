@@ -4,12 +4,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { getSession } from "@/auth/auth-server";
-import { authPageHref } from "@/auth/next-path";
-import { fetchRead, HydrateClient, orpc } from "@/orpc/server";
+import { getSession } from "#/auth/auth-server.ts";
+import { authPageHref } from "#/auth/next-path.ts";
+import { fetchRead, HydrateClient, orpc } from "#/orpc/server.tsx";
 
-import { HomeButton, InvitationCard, InvitationCardSkeleton } from "./_components/invitation-card";
-import { InvitationPage } from "./_components/invitation-page";
+import {
+  HomeButton,
+  InvitationCard,
+  InvitationCardSkeleton,
+} from "./_components/invitation-card.tsx";
+import { InvitationPage } from "./_components/invitation-page.tsx";
 
 export const metadata: Metadata = {
   title: "Invitation",

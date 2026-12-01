@@ -1,8 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
@@ -14,8 +12,10 @@ import {
   useInfiniteQuery,
   useQuery,
 } from "@tanstack/react-query";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 
-import { orpc } from "@/orpc/client";
+import { orpc } from "#/orpc/client.ts";
 
 import {
   inOneRecord,
@@ -23,7 +23,7 @@ import {
   storeRecords,
   usePendingValues,
   withPendingValues,
-} from "./optimistic-writes";
+} from "./optimistic-writes.ts";
 
 const WORKSPACE = "acme-k3x9q0";
 const OBJECT = "companies";
@@ -113,7 +113,7 @@ const open = async (t: TestContext, pages: CrmRecord[][], records: CrmRecord[] =
     </QueryClientProvider>,
   );
 
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await view.unmount();
     queryClient.clear();
   });
@@ -301,7 +301,7 @@ describe("a record page's pending saves", () => {
 
   test("a stored record replaces the record a page shows", (t) => {
     const queryClient = new QueryClient();
-    t.after(() => {
+    t.onTestFinished(() => {
       queryClient.clear();
     });
     const { queryKey } = recordOptions("1");

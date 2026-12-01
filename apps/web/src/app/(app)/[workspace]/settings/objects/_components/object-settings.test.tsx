@@ -1,8 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
@@ -11,13 +9,16 @@ import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { Toaster } from "@repo/ui/components/sonner";
 import { buttonNamed, mount, settled, settledUntil, typeInto } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
-import { createQueryClient } from "@/orpc/query-client";
-import { TestRouter } from "@/test/app-router";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
+import { createQueryClient } from "#/orpc/query-client.ts";
+import { TestRouter } from "#/test/app-router.tsx";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import { ObjectSettings } from "./object-settings";
+import { ObjectSettings } from "./object-settings.tsx";
 
 const workspace = "acme-k3x9q0";
 
@@ -62,7 +63,7 @@ const stubServer = (t: TestContext, reads: "answered" | "failed", saves: unknown
     answers.set("/api/orpc/objects/list", readsOf(SAVED).list);
   }
 
-  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+  fakeFetch(async (url: string, init?: RequestInit) => {
     const { pathname } = new URL(url);
     sent.push(pathname);
 
@@ -117,7 +118,7 @@ const mountSettings = async (t: TestContext) => {
   );
 
   document.body.append(page.container);
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     page.container.remove();
     queryClient.clear();
@@ -257,7 +258,7 @@ describe("an object's fields", () => {
     const bodies: unknown[] = [];
     const sent = stubServer(t, "answered", bodies);
     const toaster = await mount(<Toaster />);
-    t.after(toaster.unmount);
+    t.onTestFinished(toaster.unmount);
     const { queryClient } = await mountSettings(t);
     await settled(() =>
       document.querySelector<HTMLElement>('[aria-label="Move Stage up"]')?.click(),

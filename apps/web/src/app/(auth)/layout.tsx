@@ -3,8 +3,8 @@ import { CheckIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { ShaderPanel } from "@/components/site/shader-panel";
-import { noIndex } from "@/lib/page-metadata";
+import { ShaderPanel } from "#/components/site/shader-panel.tsx";
+import { noIndex } from "#/lib/page-metadata.ts";
 
 export const metadata: Metadata = {
   description: "Sign in to your Dataembed workspace.",

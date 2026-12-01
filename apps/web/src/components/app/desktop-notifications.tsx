@@ -8,12 +8,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createAtom, useSelector } from "@tanstack/react-store";
 import { BellIcon } from "lucide-react";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { desktopBridge } from "@/lib/desktop-bridge";
-import type { DesktopNotice } from "@/lib/desktop-bridge";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { desktopBridge } from "#/lib/desktop-bridge.ts";
+import type { DesktopNotice } from "#/lib/desktop-bridge.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { approvalNotice, endedRuns, freshSince, runNotice } from "./desktop-notices";
+import { approvalNotice, endedRuns, freshSince, runNotice } from "./desktop-notices.ts";
 
 const LOOK_MS = 30_000;
 

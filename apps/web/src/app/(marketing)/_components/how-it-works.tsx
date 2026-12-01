@@ -1,13 +1,13 @@
 import { sampleAvailable } from "@repo/service/sample/sample-database";
 import { ArrowDownIcon } from "lucide-react";
 
-import { ShaderPanel } from "@/components/site/shader-panel";
-import { Text, TwoTone } from "@/components/site/text";
-import { AtRequestTime } from "@/lib/at-request-time";
+import { ShaderPanel } from "#/components/site/shader-panel.tsx";
+import { Text, TwoTone } from "#/components/site/text.tsx";
+import { AtRequestTime } from "#/lib/at-request-time.tsx";
 
-import { Grid } from "./grid";
-import { MockCard } from "./mock-card";
-import { Wrapper } from "./wrapper";
+import { Grid } from "./grid.tsx";
+import { MockCard } from "./mock-card.tsx";
+import { Wrapper } from "./wrapper.tsx";
 
 const CONNECT_DETAIL = "Your Postgres over verified TLS, every table at once.";
 

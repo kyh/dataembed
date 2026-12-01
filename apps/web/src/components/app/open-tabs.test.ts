@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { closeTab, openTab } from "./open-tabs";
+import { closeTab, openTab } from "./open-tabs.ts";
 
 const tab = (id: string, title = id) => ({ href: id, id, title });
 

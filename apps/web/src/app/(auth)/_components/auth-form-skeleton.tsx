@@ -1,7 +1,7 @@
 import { Skeleton } from "@repo/ui/components/skeleton";
 
-import type { AuthFormType } from "./auth-form";
-import { SignUpTerms } from "./auth-form";
+import type { AuthFormType } from "./auth-form.tsx";
+import { SignUpTerms } from "./auth-form.tsx";
 
 /**
  * Holds AuthForm's place, box for box, while its page reads the request: as a deployment that

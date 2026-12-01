@@ -47,7 +47,7 @@ const link = new RPCLink<RetryLinkPluginContext>({
     }
 
     throw new Error(
-      "The browser RPC link doesn't run on the server: prefetch this read in the page (@/orpc/server).",
+      "The browser RPC link doesn't run on the server: prefetch this read in the page (#/orpc/server.tsx).",
     );
   },
   plugins: [new RetryLinkPlugin()],

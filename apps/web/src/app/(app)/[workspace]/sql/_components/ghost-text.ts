@@ -11,8 +11,8 @@ import {
 } from "@uiw/react-codemirror";
 import type { Transaction, ViewUpdate } from "@uiw/react-codemirror";
 
-import type { GhostOffer } from "./ghost-offer";
-import { askedBefore, ghostOfReply, offerTypedAlong } from "./ghost-offer";
+import type { GhostOffer } from "./ghost-offer.ts";
+import { askedBefore, ghostOfReply, offerTypedAlong } from "./ghost-offer.ts";
 
 const showGhost = StateEffect.define<GhostOffer | null>();
 

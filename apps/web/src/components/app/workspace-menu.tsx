@@ -38,18 +38,18 @@ import Link from "next/link";
 import { use, useState } from "react";
 import type { ReactNode } from "react";
 
-import { authClient } from "@/auth/auth-client";
-import { CreateWorkspaceDialog } from "@/components/workspace/create-workspace-dialog";
-import { ROLE_LABELS } from "@/components/workspace/role-labels";
-import { useLeaving } from "@/hooks/use-leaving";
-import { initialOf } from "@/lib/initial";
-import { orpc } from "@/orpc/client";
+import { authClient } from "#/auth/auth-client.ts";
+import { CreateWorkspaceDialog } from "#/components/workspace/create-workspace-dialog.tsx";
+import { ROLE_LABELS } from "#/components/workspace/role-labels.ts";
+import { useLeaving } from "#/hooks/use-leaving.ts";
+import { initialOf } from "#/lib/initial.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { useWorkspaceName } from "./app-sidebar";
-import { DesktopNotificationsToggle } from "./desktop-notifications";
-import { NavStyleContext } from "./nav-style-context";
-import { SidebarNavigateContext } from "./sidebar-navigate-context";
-import { useWorkspaceSlug } from "./workspace-provider";
+import { useWorkspaceName } from "./app-sidebar.tsx";
+import { DesktopNotificationsToggle } from "./desktop-notifications.tsx";
+import { NavStyleContext } from "./nav-style-context.ts";
+import { SidebarNavigateContext } from "./sidebar-navigate-context.ts";
+import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 const THEMES = [
   { icon: SunIcon, label: "Light", value: "light" },

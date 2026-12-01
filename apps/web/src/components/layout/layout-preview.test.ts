@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import type { Layout } from "@repo/contract/layout/layout-schema";
 import { keepOptions, section } from "@repo/contract/layout/layout.fixture";
 
-import { previewLayout, titleIn } from "./layout-preview";
+import { previewLayout, titleIn } from "./layout-preview.ts";
 
 const OBJECTS = "core-home/objects";
 const ACTIVITY = "core-home/activity";

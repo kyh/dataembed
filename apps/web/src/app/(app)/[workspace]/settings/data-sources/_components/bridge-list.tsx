@@ -22,21 +22,21 @@ import {
 } from "@repo/ui/components/dialog";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
-import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CableIcon, PlusIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { toast } from "sonner";
 
-import { CodeSnippet } from "@/components/app/code-snippet";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { contractRule } from "@/components/forms/contract-rule";
-import { EmptyNote } from "@/components/settings/settings-table";
-import { orpc } from "@/orpc/client";
+import { CodeSnippet } from "#/components/app/code-snippet.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { contractRule } from "#/components/forms/contract-rule.ts";
+import { EmptyNote } from "#/components/settings/settings-table.tsx";
+import { orpc } from "#/orpc/client.ts";
 
-import { BridgeStatusLine } from "./bridge-state";
-import { ThisMacBridge } from "./this-mac-bridge";
+import { BridgeStatusLine } from "./bridge-state.tsx";
+import { ThisMacBridge } from "./this-mac-bridge.tsx";
 
 const WATCHING_MS = 15_000;
 const WAITING_MS = 2000;

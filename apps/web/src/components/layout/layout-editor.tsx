@@ -20,13 +20,13 @@ import { ChevronDownIcon, Undo2Icon, UsersIcon } from "lucide-react";
 import { createContext, use, useEffect, useEffectEvent, useState } from "react";
 import type { ReactNode } from "react";
 
-import { useUndo } from "@/components/activity/use-undo";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useUndo } from "#/components/activity/use-undo.ts";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import type { EditBlock, EditMode } from "./edit-mode";
-import { ownsEditMode, useEditMode } from "./edit-mode";
-import { previewLayout, titleIn } from "./layout-preview";
+import type { EditBlock, EditMode } from "./edit-mode.ts";
+import { ownsEditMode, useEditMode } from "./edit-mode.ts";
+import { previewLayout, titleIn } from "./layout-preview.ts";
 
 export const useLayout = (target: LayoutTarget) => {
   const workspace = useWorkspaceSlug();

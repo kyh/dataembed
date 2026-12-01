@@ -9,9 +9,9 @@ import type { PlaceholderData } from "fumadocs-core/mdx-plugins/remark-llms.runt
 import { renderPlaceholder } from "fumadocs-core/mdx-plugins/remark-llms.runtime";
 import { z } from "zod";
 
-import { gfmTable } from "@/lib/agent/markdown";
+import { gfmTable } from "#/lib/agent/markdown.ts";
 
-import type { CatalogComponent } from "./catalog-components";
+import type { CatalogComponent } from "./catalog-components.ts";
 
 export interface DocCell {
   code?: true;

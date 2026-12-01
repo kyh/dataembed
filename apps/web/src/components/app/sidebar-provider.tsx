@@ -6,10 +6,10 @@ import { usePathname } from "next/navigation";
 import { createContext, use, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
-import { orpc } from "@/orpc/client";
-import { appRegistry } from "@/plugin-host/registry";
+import { orpc } from "#/orpc/client.ts";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
-import { useWorkspaceSlug } from "./workspace-provider";
+import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 interface Picked {
   id: string;

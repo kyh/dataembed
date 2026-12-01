@@ -17,12 +17,12 @@ import { useAppForm } from "@repo/ui/lib/form";
 import { useMutation } from "@tanstack/react-query";
 import { TriangleAlertIcon } from "lucide-react";
 
-import { CodeSnippet } from "@/components/app/code-snippet";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { contractRule } from "@/components/forms/contract-rule";
-import { ScopePicker } from "@/components/scopes/scope-picker";
-import { claudeCodeCommand } from "@/lib/agent/connect-snippets";
-import { orpc } from "@/orpc/client";
+import { CodeSnippet } from "#/components/app/code-snippet.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { contractRule } from "#/components/forms/contract-rule.ts";
+import { ScopePicker } from "#/components/scopes/scope-picker.tsx";
+import { claudeCodeCommand } from "#/lib/agent/connect-snippets.ts";
+import { orpc } from "#/orpc/client.ts";
 
 const EXPIRY_OPTIONS = [
   { days: null, label: "Never" },

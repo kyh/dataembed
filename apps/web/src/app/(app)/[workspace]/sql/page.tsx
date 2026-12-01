@@ -2,10 +2,10 @@ import { sqlHref } from "@repo/contract/workspace/workspace-paths";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { requireMember } from "@/auth/require-member";
-import { HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { requireMember } from "#/auth/require-member.ts";
+import { HydrateClient, orpc, prefetch } from "#/orpc/server.tsx";
 
-import { SqlConsole, SqlConsoleSkeleton } from "./_components/sql-console";
+import { SqlConsole, SqlConsoleSkeleton } from "./_components/sql-console.tsx";
 
 export const metadata: Metadata = {
   title: "SQL console",

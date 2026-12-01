@@ -6,10 +6,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/pop
 import { HistoryIcon } from "lucide-react";
 import { useState } from "react";
 
-import { TimeAgo } from "@/components/app/time-ago";
+import { TimeAgo } from "#/components/app/time-ago.tsx";
 
-import type { SqlHistoryEntry } from "./use-sql-history";
-import { MAX_SQL_HISTORY } from "./use-sql-history";
+import type { SqlHistoryEntry } from "./use-sql-history.ts";
+import { MAX_SQL_HISTORY } from "./use-sql-history.ts";
 
 interface SqlHistoryMenuProps {
   history: readonly SqlHistoryEntry[];

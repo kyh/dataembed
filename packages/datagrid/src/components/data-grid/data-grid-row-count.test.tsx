@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
 
 import type { RecordTotal } from "@repo/contract/record/record-schema";
 import type * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { describe, it } from "vitest";
 
-import { useDataGrid } from "../../hooks/use-data-grid";
-import { ALL_ROWS_LOADED } from "../../lib/data-grid-rows-status";
-import type { GridRowsStatus, MoreRows } from "../../lib/data-grid-rows-status";
-import { DataGridRowCount } from "./data-grid-row-count";
+import { useDataGrid } from "../../hooks/use-data-grid.ts";
+import { ALL_ROWS_LOADED } from "../../lib/data-grid-rows-status.ts";
+import type { GridRowsStatus, MoreRows } from "../../lib/data-grid-rows-status.ts";
+import { DataGridRowCount } from "./data-grid-row-count.tsx";
 
 const NOUN = { one: "deal", other: "deals" };
 

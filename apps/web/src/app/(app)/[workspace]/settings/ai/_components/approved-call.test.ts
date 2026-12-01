@@ -4,9 +4,9 @@ import { describe, test } from "node:test";
 import type { AgentCall } from "@repo/contract/agent-catalog";
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 
-import { createQueryClient } from "@/orpc/query-client";
+import { createQueryClient } from "#/orpc/query-client.ts";
 
-import { applyApprovedCall } from "./approved-call";
+import { applyApprovedCall } from "./approved-call.ts";
 
 const routed = async (call: AgentCall) => {
   const navigations: string[] = [];

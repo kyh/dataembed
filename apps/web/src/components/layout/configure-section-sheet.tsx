@@ -16,10 +16,10 @@ import {
 } from "@repo/ui/components/sheet";
 import { useState } from "react";
 
-import { JsonSchemaForm } from "@/components/forms/json-schema-form";
+import { JsonSchemaForm } from "#/components/forms/json-schema-form.tsx";
 
-import { optionsEditorOf } from "./editable-section";
-import { useLayoutEditorContext } from "./layout-editor";
+import { optionsEditorOf } from "./editable-section.tsx";
+import { useLayoutEditorContext } from "./layout-editor.tsx";
 
 const mergedOptions = (current: JsonObject, changes: JsonObject) =>
   Object.fromEntries(

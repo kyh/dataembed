@@ -5,7 +5,7 @@ import {
   CreateWorkspaceFields,
   NEW_WORKSPACE_DESCRIPTION,
   useCreateWorkspaceForm,
-} from "@/components/workspace/create-workspace-form";
+} from "#/components/workspace/create-workspace-form.tsx";
 
 /**
  * The page a person without a workspace lands on (sign-up couldn't make theirs, or they left or

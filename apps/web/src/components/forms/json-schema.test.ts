@@ -12,7 +12,7 @@ import {
   parseObjectSchema,
   submittableValues,
   zodOfJsonSchema,
-} from "./json-schema";
+} from "./json-schema.ts";
 
 describe("schema-driven form", () => {
   test("reads the shapes plugin inputs use", () => {

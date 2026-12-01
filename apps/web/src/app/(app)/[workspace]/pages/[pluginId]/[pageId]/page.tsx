@@ -1,14 +1,14 @@
 import { pageHref } from "@repo/contract/workspace/workspace-paths";
 import { Suspense } from "react";
 
-import { requireMember } from "@/auth/require-member";
-import { backHome, FailureState } from "@/components/app/error-state";
-import { titleFromRead } from "@/lib/page-metadata";
-import { fetchQuery, fetchRead, HydrateClient, orpc } from "@/orpc/server";
+import { requireMember } from "#/auth/require-member.ts";
+import { backHome, FailureState } from "#/components/app/error-state.tsx";
+import { titleFromRead } from "#/lib/page-metadata.ts";
+import { fetchQuery, fetchRead, HydrateClient, orpc } from "#/orpc/server.tsx";
 import {
   WorkspacePluginPage,
   WorkspacePluginPageSkeleton,
-} from "@/plugin-host/workspace-plugin-page";
+} from "#/plugin-host/workspace-plugin-page.tsx";
 
 type Props = PageProps<"/[workspace]/pages/[pluginId]/[pageId]">;
 

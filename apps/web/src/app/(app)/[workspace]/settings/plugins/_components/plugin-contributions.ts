@@ -6,7 +6,7 @@ import type {
 } from "@repo/contract/plugin/plugin-schema";
 import { pluralize } from "@repo/contract/text";
 
-import { parseObjectSchema } from "@/components/forms/json-schema";
+import { parseObjectSchema } from "#/components/forms/json-schema.ts";
 
 type ContributionKind = PluginContributionSummary["kind"];
 

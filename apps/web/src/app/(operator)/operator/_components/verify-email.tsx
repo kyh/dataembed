@@ -4,11 +4,11 @@ import { OPERATOR_PATH } from "@repo/contract/waitlist/waitlist-schema";
 import { Button } from "@repo/ui/components/button";
 import { Field, FieldLabel } from "@repo/ui/components/field";
 import { OTPInput } from "@repo/ui/components/otp-input";
-import { toast } from "@repo/ui/components/sonner";
 import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
 
-import { authClient } from "@/auth/auth-client";
-import { codeErrorMessage, SIGN_IN_CODE_LENGTH, UNREACHABLE_MESSAGE } from "@/auth/sign-in-code";
+import { authClient } from "#/auth/auth-client.ts";
+import { codeErrorMessage, SIGN_IN_CODE_LENGTH, UNREACHABLE_MESSAGE } from "#/auth/sign-in-code.ts";
 
 type Attempt = "first" | "again";
 

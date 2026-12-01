@@ -8,10 +8,10 @@ import { cn } from "cn";
 import Link from "next/link";
 import { useState } from "react";
 
-import { ROLE_LABELS } from "@/components/workspace/role-labels";
+import { ROLE_LABELS } from "#/components/workspace/role-labels.ts";
 
-import { AppIdentity } from "./app-identity";
-import { useOAuthAnswer } from "./use-oauth-answer";
+import { AppIdentity } from "./app-identity.tsx";
+import { useOAuthAnswer } from "./use-oauth-answer.ts";
 
 interface WorkspaceChoice extends Workspace {
   /** The authorization request naming this workspace (`authorizeWithWorkspace`). */

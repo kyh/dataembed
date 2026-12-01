@@ -8,14 +8,14 @@ import type { PlaceContexts } from "@repo/plugin-sdk/contributions/panels";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { RemovedContribution, UnknownContribution } from "./contribution-boundary";
-import { FramePanel } from "./frame/frame-panel";
-import { salvageSpec } from "./ui-spec/salvage-spec";
-import { SpecPanel } from "./ui-spec/spec-panel";
-import type { SpecSource } from "./ui-spec/use-spec-data";
+import { RemovedContribution, UnknownContribution } from "./contribution-boundary.tsx";
+import { FramePanel } from "./frame/frame-panel.tsx";
+import { salvageSpec } from "./ui-spec/salvage-spec.ts";
+import { SpecPanel } from "./ui-spec/spec-panel.tsx";
+import type { SpecSource } from "./ui-spec/use-spec-data.ts";
 
 const specContextOf = (context: PlaceContexts[AdditivePlaceId]) =>
   "recordId" in context ? { object: context.object.slug, recordId: context.recordId } : null;

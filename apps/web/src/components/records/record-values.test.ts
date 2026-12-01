@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Field } from "@repo/contract/field/field-schema";
+import { makeField } from "@repo/plugin-sdk/testing";
 
-import { peekText } from "./cell-peek-dialog";
-import { recordDocument } from "./documents-view";
+import { duplicateValuesOf, peekText, recordDocument } from "./record-values.ts";
 
 const field = (id: string, slug: string) => ({ id, slug }) satisfies Pick<Field, "id" | "slug">;
 
@@ -27,4 +27,29 @@ test("a document names each field by slug, an empty one as null", () => {
     ]),
     { email: null, name: "Acme", profile: { tier: "gold" } },
   );
+});
+
+test("a duplicate keeps every value a create takes, its key's and generated ones left out", () => {
+  const fields = [
+    makeField({ isPrimaryKey: true, slug: "id" }),
+    makeField({ slug: "name" }),
+    makeField({ hidden: true, slug: "notes" }),
+    makeField({ slug: "total", writable: { create: false, update: false } }),
+    makeField({ missing: true, slug: "gone" }),
+    makeField({ slug: "empty" }),
+  ];
+
+  const values = duplicateValuesOf(fields, {
+    id: "7",
+    values: {
+      "field-empty": null,
+      "field-gone": "x",
+      "field-id": 7,
+      "field-name": "Acme",
+      "field-notes": { k: 1 },
+      "field-total": 12,
+    },
+  });
+
+  assert.deepEqual(values, { "field-name": "Acme", "field-notes": { k: 1 } });
 });

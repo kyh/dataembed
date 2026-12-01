@@ -1,7 +1,7 @@
 import type { RowHeight } from "@repo/contract/view/view-schema";
 import type { CellSelectionBounds, CellSelectionRange } from "@tanstack/react-table";
 
-import type { CellPosition, ColumnWindow } from "./data-grid-types";
+import type { CellPosition, ColumnWindow } from "./data-grid-types.ts";
 
 const CELL_KEY_SEPARATOR = "\u001F";
 

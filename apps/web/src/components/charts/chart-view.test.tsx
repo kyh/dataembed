@@ -1,7 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/client";
 import type { ChartOptions } from "@repo/bundled-plugins/core-views";
@@ -14,11 +13,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement, Fragment } from "react";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
+import { describe, test } from "vitest";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { ChartView } from "./chart-view";
+import { ChartView } from "./chart-view.tsx";
 
 const WORKSPACE = "acme";
 const NAME = makeField({ label: "Name", slug: "name" });

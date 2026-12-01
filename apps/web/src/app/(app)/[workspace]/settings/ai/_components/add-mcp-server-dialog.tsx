@@ -16,12 +16,12 @@ import { useMutation } from "@tanstack/react-query";
 import { PlusIcon, XIcon } from "lucide-react";
 import { z } from "zod";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { contractRule } from "@/components/forms/contract-rule";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { contractRule } from "#/components/forms/contract-rule.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import type { McpServerCheck } from "./mcp-server-check-note";
-import { McpServerCheckNote } from "./mcp-server-check-note";
+import type { McpServerCheck } from "./mcp-server-check-note.tsx";
+import { McpServerCheckNote } from "./mcp-server-check-note.tsx";
 
 interface HeaderDraft {
   name: string;

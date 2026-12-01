@@ -8,7 +8,7 @@ import {
   offerTypedAlong,
   POSTGRES_WORDS,
   withinStatement,
-} from "./ghost-offer";
+} from "./ghost-offer.ts";
 
 const NAMES = new Set(["DEALS", "NAME", "AMOUNT", "FROMAGE"]);
 

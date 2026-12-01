@@ -4,8 +4,8 @@ import { landingWorkspace } from "@repo/service/workspace/resolve-workspace";
 import { redirect } from "next/navigation";
 import type { NextRequest } from "next/server";
 
-import { bridgePairingPath } from "@/auth/bridge-pairing-path";
-import { requireUser } from "@/auth/require-user";
+import { bridgePairingPath } from "#/auth/bridge-pairing-path.ts";
+import { requireUser } from "#/auth/require-user.ts";
 
 /**
  * Where a computer's `pnpm bridge` sends a person to confirm its pairing: Settings → Data sources

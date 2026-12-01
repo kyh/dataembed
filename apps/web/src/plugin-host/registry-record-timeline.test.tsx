@@ -1,8 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { isText, jsonObjectSchema } from "@repo/contract/value/value-schema";
@@ -10,11 +8,14 @@ import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { buttonNamed, click, mount, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 import { z } from "zod";
 
-import { orpc } from "@/orpc/client";
+import { orpc } from "#/orpc/client.ts";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import { appRegistry } from "./registry";
+import { appRegistry } from "./registry.ts";
 
 const rpcBodySchema = z.object({ json: jsonObjectSchema });
 
@@ -50,7 +51,7 @@ const SCRIPT_URL = "javascript:alert(1)";
 
 const timelineServer = (t: TestContext, pageAfter: (cursor: string | null) => JsonObject) => {
   const asked: JsonObject[] = [];
-  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+  fakeFetch(async (_url: string, init: RequestInit) => {
     const input = rpcBodySchema.parse(await new Response(init.body).json()).json;
     asked.push(input);
     const { cursor = null } = input;
@@ -86,7 +87,7 @@ const mountTimeline = async (t: TestContext) => {
     </QueryClientProvider>,
   );
 
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     queryClient.clear();
   });

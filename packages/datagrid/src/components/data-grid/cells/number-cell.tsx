@@ -4,19 +4,19 @@ import { valueRefusalText } from "@repo/contract/value/value-text";
 import type { Cell, RowData } from "@tanstack/react-table";
 import * as React from "react";
 
-import { getColumnLabel } from "../../../lib/data-grid-columns";
-import { insertTextAtSelection } from "../../../lib/data-grid-dom";
-import { COMMIT, getEditEndForKey } from "../../../lib/data-grid-edit";
-import type { EditSeed } from "../../../lib/data-grid-edit";
-import type { DataGridFeatures } from "../../../lib/data-grid-features";
-import type { CellOpts, CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
+import { getColumnLabel } from "../../../lib/data-grid-columns.ts";
+import { insertTextAtSelection } from "../../../lib/data-grid-dom.ts";
+import { COMMIT, getEditEndForKey } from "../../../lib/data-grid-edit.ts";
+import type { EditSeed } from "../../../lib/data-grid-edit.ts";
+import type { DataGridFeatures } from "../../../lib/data-grid-features.ts";
+import type { CellOpts, CellValue, DataGridCellProps } from "../../../lib/data-grid-types.ts";
 import {
   formatNumberCellValue,
   getNumberCellValue,
   parseNumberCellText,
-} from "../../../lib/data-grid-values";
-import type { NumberCellValue } from "../../../lib/data-grid-values";
-import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
+} from "../../../lib/data-grid-values.ts";
+import type { NumberCellValue } from "../../../lib/data-grid-values.ts";
+import { DataGridCellWrapper } from "../data-grid-cell-wrapper.tsx";
 
 type NumberOpts = Extract<CellOpts, { variant: "number" }>;
 

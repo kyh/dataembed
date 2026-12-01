@@ -14,14 +14,14 @@ import {
   YAxis,
 } from "recharts";
 
-import type { ChartConfig } from "./chart";
+import type { ChartConfig } from "./chart.tsx";
 import {
   ChartContainer,
   ChartLegend,
   ChartLegendContent,
   ChartTooltip,
   ChartTooltipContent,
-} from "./chart";
+} from "./chart.tsx";
 
 type SeriesChartKind = "area" | "bar" | "line" | "pie";
 

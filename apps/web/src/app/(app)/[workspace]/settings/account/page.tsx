@@ -1,10 +1,10 @@
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Metadata } from "next";
 
-import { requireMember } from "@/auth/require-member";
-import { requireUser } from "@/auth/require-user";
+import { requireMember } from "#/auth/require-member.ts";
+import { requireUser } from "#/auth/require-user.ts";
 
-import { AccountSettings } from "./_components/account-settings";
+import { AccountSettings } from "./_components/account-settings.tsx";
 
 export const metadata: Metadata = {
   title: "Account",

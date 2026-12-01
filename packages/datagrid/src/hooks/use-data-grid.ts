@@ -1,6 +1,5 @@
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { useIsoLayoutEffect } from "@base-ui/utils/useIsoLayoutEffect";
-import { toast } from "@repo/ui/components/sonner";
 import { useTable } from "@tanstack/react-table";
 import type {
   ColumnDef,
@@ -13,24 +12,33 @@ import type {
 } from "@tanstack/react-table";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import * as React from "react";
+import { toast } from "sonner";
 
-import { getRowIndexById, renderDefaultCell, renderDefaultHeader } from "../lib/data-grid-columns";
-import { getCellElement, getCellFocusTarget, scrollCellIntoView } from "../lib/data-grid-dom";
-import { CANCEL } from "../lib/data-grid-edit";
-import { dataGridFeatures } from "../lib/data-grid-features";
-import type { DataGridFeatures } from "../lib/data-grid-features";
-import { getIsSameCell } from "../lib/data-grid-layout";
-import type { CellPosition, DataGridNotice } from "../lib/data-grid-types";
-import { getViewHandlers, getViewState } from "../lib/view-layout";
-import type { GridView, ViewHandlers } from "../lib/view-layout";
-import type { DataGridController, PendingFocus, RevealCellOptions } from "./data-grid-controller";
-import { useDataGridFocus } from "./use-data-grid-focus";
-import { useDataGridKeyboard } from "./use-data-grid-keyboard";
+import {
+  getRowIndexById,
+  renderDefaultCell,
+  renderDefaultHeader,
+} from "../lib/data-grid-columns.ts";
+import { getCellElement, getCellFocusTarget, scrollCellIntoView } from "../lib/data-grid-dom.ts";
+import { CANCEL } from "../lib/data-grid-edit.ts";
+import { dataGridFeatures } from "../lib/data-grid-features.ts";
+import type { DataGridFeatures } from "../lib/data-grid-features.ts";
+import { getIsSameCell } from "../lib/data-grid-layout.ts";
+import type { CellPosition, DataGridNotice } from "../lib/data-grid-types.ts";
+import { getViewHandlers, getViewState } from "../lib/view-layout.ts";
+import type { GridView, ViewHandlers } from "../lib/view-layout.ts";
+import type {
+  DataGridController,
+  PendingFocus,
+  RevealCellOptions,
+} from "./data-grid-controller.ts";
+import { useDataGridFocus } from "./use-data-grid-focus.ts";
+import { useDataGridKeyboard } from "./use-data-grid-keyboard.ts";
 import {
   useDataGridBodyHandlers,
   useDataGridDragSelection,
   useDataGridOutsideClick,
-} from "./use-data-grid-pointer";
+} from "./use-data-grid-pointer.ts";
 
 const VIEWPORT_OFFSET = 1;
 const MIN_COLUMN_SIZE = 60;

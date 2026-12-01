@@ -255,12 +255,23 @@ which ships to the browser.
   service touches `process.env`. A new key goes in the schema, `turbo.json` (`globalEnv`, or
   `globalPassThroughEnv` for one the platform sets) and `.env.example` together, or `env.test.ts`
   fails. A blank value reads as unset.
-- **Node runs the TypeScript where it can.** `scripts/`, `apps/web/scripts/`, `@repo/contract`,
-  `@repo/service`, `@repo/db`, `apps/bridge`, `apps/desktop` and most packages' tests run on plain
-  `node`, which strips types and resolves nothing for you: a relative import carries its extension
-  (lint and `tsc` enforce it) and syntax must be erasable. A missing extension is never a reason
-  for `tsx`; it stays only where a test loads `.tsx` or the `@/` alias, and is a root devDependency
-  only, never a package's.
+- **Node runs the TypeScript.** Every script and every `*.test.ts` runs on plain `node`
+  (`node file.ts`, `node --test`): no tsx, no loader, no build step. Type stripping resolves nothing
+  for you, so an import names the file: relative and `#/` imports carry `.ts`/`.tsx` (lint and
+  `tsc` enforce it everywhere) and syntax must be erasable. A package with no `exports` map needs
+  its file path where Node loads it: `next/server.js` in `apps/web/src/proxy.ts` and the route
+  tests ([Node: TypeScript](https://nodejs.org/api/typescript.html)).
+- **`#/` subpath imports, never tsconfig `paths`.** `apps/web`'s alias is `"#/*": "./src/*"` in
+  its `package.json` `imports`; code imports `#/lib/foo.ts`, `#/components/x.tsx`. Node,
+  TypeScript, Turbopack, Vite, knip and the shadcn CLI all read that one map. Code in another
+  workspace goes through that package's `exports` (`@repo/ui/components/button`)
+  ([Node: subpath imports](https://nodejs.org/api/packages.html#subpath-imports),
+  [shadcn: package imports](https://ui.shadcn.com/docs/package-imports)).
+- **JSX stays out of Node-run paths.** Node runs no `.tsx`, so logic a component needs lives in a
+  `.ts` beside it and its test is a `*.test.ts` (`components/app/workspace-slug.ts` beside
+  `workspace-provider.tsx`). A suite that renders or loads a component is a `*.test.tsx` and runs
+  on vitest, after `node --test` in the same `test` script (`apps/web`, `packages/{ui,datagrid}`,
+  `plugins/{copilot,kanban}`); see the `practices-testing` skill.
 - **No code debt.** No shims, compatibility layers, upgrade steps, backfills or dead code: delete
   what a change replaces. knip fails the gate on an export, file or dependency nothing uses.
 - **Use the library.** Before writing a parser, a poller, a store, a debounce, a shortcut, a focus

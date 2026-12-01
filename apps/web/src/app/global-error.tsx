@@ -2,8 +2,8 @@
 
 import { useEffect } from "react";
 
-import { siteButtonVariants } from "@/components/site/site-button";
-import { Text, TwoTone } from "@/components/site/text";
+import { siteButtonVariants } from "#/components/site/site-button.ts";
+import { Text, TwoTone } from "#/components/site/text.tsx";
 
 import "./styles/globals.css";
 

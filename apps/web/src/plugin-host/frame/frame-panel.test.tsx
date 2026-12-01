@@ -1,8 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type { FrameBody } from "@repo/contract/plugin/frame-bridge";
 import {
@@ -20,8 +18,12 @@ import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Activity } from "react";
 import type { ReactNode } from "react";
+import { describe, test, vi } from "vitest";
+import type { TestContext } from "vitest";
 
-import { FramePanel, themeTokensOf } from "./frame-panel";
+import { fakeFetch } from "#/test/fake-fetch.ts";
+
+import { FramePanel, themeTokensOf } from "./frame-panel.tsx";
 
 const WORKSPACE = "workspace";
 const BODY: FrameBody = { calls: [], html: "<p>Hi</p>", kind: "frame" };
@@ -58,7 +60,7 @@ const viewerOnPage = (t: TestContext) => {
     configurable: true,
     get: () => page.focused ?? document.body,
   });
-  t.after(() => {
+  t.onTestFinished(() => {
     Reflect.deleteProperty(navigator, "userActivation");
     Reflect.deleteProperty(document, "activeElement");
   });
@@ -67,7 +69,8 @@ const viewerOnPage = (t: TestContext) => {
 };
 
 const mountPanel = async (t: TestContext, context: SpecContext | null, body: FrameBody = BODY) => {
-  t.mock.method(crypto, "randomUUID", () => NONCE);
+  // oxlint-disable-next-line landmines-testing/no-test-doubles -- a fixed nonce, so the test speaks the frame's handshake
+  vi.spyOn(crypto, "randomUUID").mockImplementation(() => NONCE);
   const navigated: string[] = [];
   const queryClient = new QueryClient();
 
@@ -94,7 +97,7 @@ const mountPanel = async (t: TestContext, context: SpecContext | null, body: Fra
   );
 
   const page = await mount(panel(context));
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     queryClient.clear();
   });
@@ -138,7 +141,7 @@ const frameEnd = (port: MessagePort) => {
 
 const frameWindow = (t: TestContext) => {
   const { port1, port2 } = new MessageChannel();
-  t.after(() => {
+  t.onTestFinished(() => {
     port1.close();
   });
 
@@ -147,7 +150,7 @@ const frameWindow = (t: TestContext) => {
 
 const connectFrom = (t: TestContext, source: MessageEventSource) => {
   const { port1, port2 } = new MessageChannel();
-  t.after(() => {
+  t.onTestFinished(() => {
     port1.close();
   });
   window.dispatchEvent(
@@ -278,23 +281,26 @@ describe("a frame panel", () => {
 
   test("asks before a write that may overwrite, and hears no once its question is gone", async (t) => {
     const viewer = viewerOnPage(t);
-    t.mock.method(globalThis, "fetch", () => assert.fail("a declined write calls nothing"));
+    fakeFetch(() => assert.fail("a declined write calls nothing"));
     const asked: ReactNode[][] = [];
     const handles: AlertHandle[] = [];
     const { open } = alertDialog;
-    t.mock.method(alertDialog, "open", (...args: Parameters<typeof alertDialog.open>) => {
-      const [title, { description }] = args;
-      asked.push([title, description]);
-      const handle = open(...args);
-      handles.push(handle);
+    // oxlint-disable-next-line landmines-testing/no-test-doubles -- records each question while the real dialog opens
+    vi.spyOn(alertDialog, "open").mockImplementation(
+      (...args: Parameters<typeof alertDialog.open>) => {
+        const [title, { description }] = args;
+        asked.push([title, description]);
+        const handle = open(...args);
+        handles.push(handle);
 
-      return handle;
-    });
+        return handle;
+      },
+    );
     const root = await mount(<GlobalAlertDialog />);
-    t.after(root.unmount);
+    t.onTestFinished(root.unmount);
     const { iframe } = await mountPanel(t, COMPANY, { ...BODY, calls: ["records.update"] });
     const { inbox, port } = await connect(t, iframe);
-    t.after(() => {
+    t.onTestFinished(() => {
       for (const handle of handles) {
         handle.close();
       }
@@ -346,7 +352,7 @@ describe("a frame panel", () => {
   test("tells the frame when the viewer's theme switches", async (t) => {
     const { iframe } = await mountPanel(t, null);
     const { inbox } = await connect(t, iframe);
-    t.after(() => {
+    t.onTestFinished(() => {
       document.documentElement.className = "";
     });
     await settledUntil(() => inbox.length > 0);
@@ -359,7 +365,8 @@ describe("a frame panel", () => {
   });
 
   test("stops the frame, and says so, once it navigates itself away", async (t) => {
-    t.mock.method(console, "warn", () => {});
+    // oxlint-disable-next-line landmines-testing/no-test-doubles -- silences the warning the code under test logs on purpose
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const { container, iframe } = await mountPanel(t, COMPANY);
     const { inbox, port } = await connect(t, iframe);
     await settledUntil(() => inbox.length > 0);
@@ -423,7 +430,8 @@ describe("a frame panel", () => {
   });
 
   test("stops a frame that navigated while the page was hidden, handing the next page nothing", async (t) => {
-    t.mock.method(console, "warn", () => {});
+    // oxlint-disable-next-line landmines-testing/no-test-doubles -- silences the warning the code under test logs on purpose
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const { container, iframe, show } = await mountPanel(t, COMPANY);
     const { source } = await connect(t, iframe);
 

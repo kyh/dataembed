@@ -6,8 +6,8 @@ import { pluralize } from "@repo/contract/text";
 import { formatPinnedDate } from "@repo/datagrid/lib/data-grid-values";
 import { useSuspenseQuery } from "@tanstack/react-query";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 type UsageFeature = AiUsage["byFeature"][number]["feature"];
 

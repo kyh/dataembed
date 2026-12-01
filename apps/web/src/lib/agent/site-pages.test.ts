@@ -7,15 +7,15 @@ import { getTableOfContents } from "fumadocs-core/content/toc";
 import { register } from "fumadocs-mdx/node";
 import { z } from "zod";
 
-import { renderLlmsTxt } from "./llms-txt";
-import { renderHomeMarkdown, renderSitePageMarkdown } from "./markdown";
-import { hasMarkdownVersion, SITE_PAGE_PATHS } from "./site-pages";
+import { renderLlmsTxt } from "./llms-txt.ts";
+import { renderHomeMarkdown, renderSitePageMarkdown } from "./markdown.ts";
+import { hasMarkdownVersion, SITE_PAGE_PATHS } from "./site-pages.ts";
 
 const ORIGIN = "http://127.0.0.1:3000";
 
 register();
 
-const { getPageIndex, sitePages } = await import("../source");
+const { getPageIndex, sitePages } = await import("../source.ts");
 
 const pages = await Promise.all(
   sitePages

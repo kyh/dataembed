@@ -1,7 +1,7 @@
 import { shallow, useSelector } from "@tanstack/react-store";
 import type { RowData, Table } from "@tanstack/react-table";
 
-import type { DataGridFeatures } from "../lib/data-grid-features";
+import type { DataGridFeatures } from "../lib/data-grid-features.ts";
 
 const NO_ROW_IDS: readonly string[] = [];
 

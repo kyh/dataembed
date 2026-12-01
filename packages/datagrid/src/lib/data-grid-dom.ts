@@ -1,7 +1,7 @@
 import type { RowData, Table } from "@tanstack/react-table";
 import type * as React from "react";
 
-import type { DataGridFeatures } from "./data-grid-features";
+import type { DataGridFeatures } from "./data-grid-features.ts";
 
 const SCROLLBAR_HITBOX_SIZE = 16;
 

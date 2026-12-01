@@ -37,17 +37,17 @@ import { CircleAlertIcon, InfoIcon, SparklesIcon, TriangleAlertIcon } from "luci
 import type { ReactNode } from "react";
 import { z } from "zod";
 
-import { ReadFallback } from "@/components/app/read-fallback";
-import { AggregateResultChart } from "@/components/charts/aggregate-chart";
-import { measureShown, NO_VALUE } from "@/components/charts/measure-text";
-import { StatCard } from "@/components/charts/stat-card";
-import type { Aggregate } from "@/components/charts/use-aggregate";
-import { orpc } from "@/orpc/client";
+import { ReadFallback } from "#/components/app/read-fallback.tsx";
+import { AggregateResultChart } from "#/components/charts/aggregate-chart.tsx";
+import { measureShown, NO_VALUE } from "#/components/charts/measure-text.ts";
+import { StatCard } from "#/components/charts/stat-card.tsx";
+import type { Aggregate } from "#/components/charts/use-aggregate.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { SpecAsk } from "./spec-ask";
-import { SpecButton } from "./spec-button";
-import type { BindingState, SpecSource } from "./use-spec-data";
-import { useBindings, useSpecParams, useSpecSource } from "./use-spec-data";
+import { SpecAsk } from "./spec-ask.tsx";
+import { SpecButton } from "./spec-button.tsx";
+import type { BindingState, SpecSource } from "./use-spec-data.ts";
+import { useBindings, useSpecParams, useSpecSource } from "./use-spec-data.ts";
 
 const isNumber = (value: JsonValue | DataRef | undefined): value is number =>
   typeof value === "number";

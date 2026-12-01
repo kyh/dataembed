@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 
-import { desktopRelease, feedResponse } from "@/lib/desktop-release";
+import { desktopRelease, feedResponse } from "#/lib/desktop-release.ts";
 
 /**
  * Every shipped Mac app reads its updates here (electron-updater's generic provider), so the URL

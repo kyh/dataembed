@@ -1,16 +1,16 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
 
 import { runInOrder } from "@repo/contract/run-in-order";
 import { mount, settled } from "@repo/ui/test/client-render";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { describe, test } from "vitest";
 
-import { emitFromShell, standInShell } from "@/lib/desktop-shell.test-utils";
+import { emitFromShell, standInShell } from "#/lib/desktop-shell.test-utils.ts";
 
-import { DesktopMenuListener } from "./desktop-menu-listener";
+import { DesktopMenuListener } from "./desktop-menu-listener.tsx";
 
 const nowhere = () => null;
 
@@ -57,7 +57,7 @@ describe("the Mac app's menu", () => {
       </AppRouterContext>,
     );
 
-    t.after(async () => {
+    t.onTestFinished(async () => {
       await listener.unmount();
       shell.restore();
       at("/");

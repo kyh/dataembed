@@ -6,10 +6,10 @@ import { badgeVariants } from "@repo/ui/components/badge";
 import { cn } from "cn";
 import type * as React from "react";
 
-import { getBadgeOverflow } from "../../lib/badge-overflow";
-import { ROW_HEIGHTS } from "../../lib/data-grid-layout";
-import type { CellSelectOption } from "../../lib/data-grid-types";
-import { getOptionIndex } from "../../lib/data-grid-values";
+import { getBadgeOverflow } from "../../lib/badge-overflow.ts";
+import { ROW_HEIGHTS } from "../../lib/data-grid-layout.ts";
+import type { CellSelectOption } from "../../lib/data-grid-types.ts";
+import { getOptionIndex } from "../../lib/data-grid-values.ts";
 
 const OPTION_DOT_CLASS_NAMES: Record<SelectOptionColor, string> = {
   amber: "bg-amber-500",

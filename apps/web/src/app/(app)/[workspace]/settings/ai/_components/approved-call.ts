@@ -4,7 +4,7 @@ import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import type { QueryClient } from "@tanstack/react-query";
 import type { useRouter } from "next/navigation";
 
-import { applyAgentCalls } from "@/orpc/agent-calls";
+import { applyAgentCalls } from "#/orpc/agent-calls.ts";
 
 /**
  * A deleted workspace is gone for the approver too. An approved leave took out whoever asked, not

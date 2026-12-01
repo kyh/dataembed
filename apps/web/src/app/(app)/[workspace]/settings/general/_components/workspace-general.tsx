@@ -5,23 +5,23 @@ import { collapseDisplayText } from "@repo/contract/workspace/display-name";
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import { Button } from "@repo/ui/components/button";
 import { FieldGroup } from "@repo/ui/components/field";
-import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { SettingsPage } from "@/components/settings/settings-page";
-import { typedWorkspaceName } from "@/components/workspace/workspace-name";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
+import { SettingsPage } from "#/components/settings/settings-page.tsx";
+import { typedWorkspaceName } from "#/components/workspace/workspace-name.ts";
 import {
   focusHeadingOnRefusal,
   useFocusHeadingWhenControlsGo,
-} from "@/hooks/use-focus-heading-when-controls-go";
-import type { HeadingRef } from "@/hooks/use-focus-heading-when-controls-go";
-import { orpc } from "@/orpc/client";
+} from "#/hooks/use-focus-heading-when-controls-go.ts";
+import type { HeadingRef } from "#/hooks/use-focus-heading-when-controls-go.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";
+import { DeleteWorkspaceDialog } from "./delete-workspace-dialog.tsx";
 
 const RenameForm = ({
   headingRef,

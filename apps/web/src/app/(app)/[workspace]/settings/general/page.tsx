@@ -1,10 +1,10 @@
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Metadata } from "next";
 
-import { requireMember } from "@/auth/require-member";
-import { HydrateClient } from "@/orpc/server";
+import { requireMember } from "#/auth/require-member.ts";
+import { HydrateClient } from "#/orpc/server.tsx";
 
-import { WorkspaceGeneral } from "./_components/workspace-general";
+import { WorkspaceGeneral } from "./_components/workspace-general.tsx";
 
 export const metadata: Metadata = {
   title: "General",

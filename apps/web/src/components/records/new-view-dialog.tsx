@@ -22,19 +22,19 @@ import { revalidateLogic, useSelector } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { contractRule } from "@/components/forms/contract-rule";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { contractRule } from "#/components/forms/contract-rule.ts";
+import { SchemaFormItemControl } from "#/components/forms/json-schema-form.tsx";
 import {
   initialValuesOf,
   itemProblems,
   itemsOfZodSchema,
   submittableValues,
-} from "@/components/forms/json-schema";
-import { SchemaFormItemControl } from "@/components/forms/json-schema-form";
-import { orpc } from "@/orpc/client";
-import type { ClientViewType } from "@/plugin-host/registry";
+} from "#/components/forms/json-schema.ts";
+import { orpc } from "#/orpc/client.ts";
+import type { ClientViewType } from "#/plugin-host/registry.ts";
 
-import type { ViewSaveOutcome } from "./use-view-layer";
+import type { ViewSaveOutcome } from "./view-edits.ts";
 
 export type NewViewTarget =
   | { kind: "create"; viewType: ClientViewType }

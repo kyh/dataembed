@@ -15,8 +15,8 @@ import { Subscribe } from "@tanstack/react-table";
 import type { RowData, Table } from "@tanstack/react-table";
 import * as React from "react";
 
-import type { DataGridFeatures } from "../../lib/data-grid-features";
-import type { PasteChoice, PasteState } from "../../lib/data-grid-types";
+import type { DataGridFeatures } from "../../lib/data-grid-features.ts";
+import type { PasteChoice, PasteState } from "../../lib/data-grid-types.ts";
 
 type GridTable<TData extends RowData> = Table<DataGridFeatures, TData>;
 

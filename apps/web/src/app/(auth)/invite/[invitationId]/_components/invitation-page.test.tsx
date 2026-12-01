@@ -1,21 +1,18 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, mock, test } from "node:test";
 
 import type { InvitationDetail } from "@repo/contract/invitation/invitation-schema";
 import { buttonNamed, mount, settled, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { describe, test, vi } from "vitest";
 
-import { orpc } from "@/orpc/client";
+import { orpc } from "#/orpc/client.ts";
 
-mock.method(
-  globalThis,
-  "fetch",
-  async () => await Promise.resolve(Response.json({ success: true })),
-);
+// oxlint-disable-next-line landmines-testing/no-test-doubles -- stands in for the server, before the component's client loads
+vi.stubGlobal("fetch", async () => await Promise.resolve(Response.json({ success: true })));
 
-const { InvitationPage } = await import("./invitation-page");
+const { InvitationPage } = await import("./invitation-page.tsx");
 
 const INVITATION: InvitationDetail = {
   alreadyMember: false,
@@ -36,8 +33,9 @@ const spins = (button: HTMLButtonElement) => button.querySelector('[data-slot="s
 describe("InvitationPage", () => {
   test("switching accounts stays busy while the browser leaves, until Back restores the page", async (t) => {
     const left: string[] = [];
-    t.mock.method(window.location, "assign", (href: string) => {
-      left.push(href);
+    // oxlint-disable-next-line landmines-testing/no-test-doubles -- happy-dom can't navigate: records where the page sends the browser
+    vi.spyOn(window.location, "assign").mockImplementation((url) => {
+      left.push(String(url));
     });
 
     const client = new QueryClient({
@@ -55,7 +53,7 @@ describe("InvitationPage", () => {
       </QueryClientProvider>,
     );
 
-    t.after(async () => {
+    t.onTestFinished(async () => {
       await page.unmount();
       client.clear();
     });

@@ -1,19 +1,19 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { click, mount, settled } from "@repo/ui/test/client-render";
 import { Subscribe } from "@tanstack/react-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useState } from "react";
+import { describe, test, vi } from "vitest";
+import type { TestContext } from "vitest";
 
-import { useDataGrid } from "../../../hooks/use-data-grid";
-import type { DataGridFeatures } from "../../../lib/data-grid-features";
-import type { CellUpdate } from "../../../lib/data-grid-types";
-import { MultiSelectCell } from "./multi-select-cell";
+import { useDataGrid } from "../../../hooks/use-data-grid.ts";
+import type { DataGridFeatures } from "../../../lib/data-grid-features.ts";
+import type { CellUpdate } from "../../../lib/data-grid-types.ts";
+import { MultiSelectCell } from "./multi-select-cell.tsx";
 
 interface Row {
   id: string;
@@ -108,7 +108,7 @@ const openEditor = async (t: TestContext) => {
   );
 
   document.body.append(page.container);
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     page.container.remove();
   });
@@ -156,8 +156,9 @@ describe("a multi-select cell", () => {
   });
 
   test("reopened while its popup still fades out, starts again from the stored tags", async (t) => {
-    const fading = { finished: Promise.withResolvers<never>().promise };
-    t.mock.method(Element.prototype, "getAnimations", () => [fading]);
+    const fading = new Animation();
+    // oxlint-disable-next-line landmines-testing/no-test-doubles -- happy-dom runs no CSS animations: holds the exit animation open
+    vi.spyOn(Element.prototype, "getAnimations").mockImplementation(() => [fading]);
     const writes = await openEditor(t);
     await click(option("Beta"));
     await press("Escape");

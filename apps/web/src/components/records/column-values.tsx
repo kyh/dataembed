@@ -18,8 +18,8 @@ import { DropdownMenuItem } from "@repo/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 const VALUES_SHOWN = 20;
 const LABEL_LENGTH = 48;

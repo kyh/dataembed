@@ -4,9 +4,9 @@ import { refusalReasonOf } from "@repo/contract/error-data";
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
 import { notFound } from "next/navigation";
 
-import { fetchQuery, orpc } from "@/orpc/server";
+import { fetchQuery, orpc } from "#/orpc/server.tsx";
 
-import { requireUser } from "./require-user";
+import { requireUser } from "./require-user.ts";
 
 /**
  * Each page calls it too: a layout can't know the pathname and isn't rendered again within the

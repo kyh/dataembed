@@ -1,8 +1,8 @@
 import { APP_URL } from "@repo/service/auth/app-url";
 import { connection } from "next/server";
 
-import { renderLlmsTxt } from "@/lib/agent/llms-txt";
-import { getPageIndex } from "@/lib/source";
+import { renderLlmsTxt } from "#/lib/agent/llms-txt.ts";
+import { getPageIndex } from "#/lib/source.ts";
 
 export const GET = async () => {
   await connection();

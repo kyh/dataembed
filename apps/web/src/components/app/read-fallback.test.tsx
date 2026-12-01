@@ -1,15 +1,15 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
 
 import type { Failure } from "@repo/contract/failure";
 import { readFailureOf } from "@repo/plugin-sdk/read-state";
 import { noop } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
+import { describe, test } from "vitest";
 
-import { ReadFallback } from "./read-fallback";
-import { PageFailure } from "./route-error";
+import { ReadFallback } from "./read-fallback.tsx";
+import { PageFailure } from "./route-error.tsx";
 
 const BACK = { href: "/acme", label: "Back to home" };
 

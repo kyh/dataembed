@@ -7,10 +7,10 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 
-import { PageHeader } from "@/components/app/page-header";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { ViewHost } from "@/components/records/view-host";
-import { orpc } from "@/orpc/client";
+import { PageHeader } from "#/components/app/page-header.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { ViewHost } from "#/components/records/view-host.tsx";
+import { orpc } from "#/orpc/client.ts";
 
 export const ObjectPageSkeleton = () => (
   <>

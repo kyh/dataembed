@@ -5,14 +5,14 @@ import { Textarea } from "@repo/ui/components/textarea";
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
-import { getColumnLabel } from "../../../lib/data-grid-columns";
-import { insertTextAtSelection } from "../../../lib/data-grid-dom";
-import { getEditEndForKey } from "../../../lib/data-grid-edit";
-import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
-import { getTextCellValue } from "../../../lib/data-grid-values";
-import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
-import { coverAnchor } from "./editor-layout";
-import { getPopoverEditEnds } from "./popover-edit-ends";
+import { getColumnLabel } from "../../../lib/data-grid-columns.ts";
+import { insertTextAtSelection } from "../../../lib/data-grid-dom.ts";
+import { getEditEndForKey } from "../../../lib/data-grid-edit.ts";
+import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types.ts";
+import { getTextCellValue } from "../../../lib/data-grid-values.ts";
+import { DataGridCellWrapper } from "../data-grid-cell-wrapper.tsx";
+import { coverAnchor } from "./editor-layout.ts";
+import { getPopoverEditEnds } from "./popover-edit-ends.ts";
 
 const parseText = (text: string) => (text === "" ? null : text);
 

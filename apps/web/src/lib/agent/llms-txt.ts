@@ -1,14 +1,14 @@
-import { siteConfig } from "@/lib/site-config";
+import { siteConfig } from "#/lib/site-config.ts";
 
-import type { PageIndex } from "./markdown";
-import { pageLinks, renderList, withTrailingNewline } from "./markdown";
+import type { PageIndex } from "./markdown.ts";
+import { pageLinks, renderList, withTrailingNewline } from "./markdown.ts";
 import {
   agentEndpoints,
   markdownVersions,
   siteIntroParagraphs,
   siteSummary,
   whenToUse,
-} from "./site-overview";
+} from "./site-overview.ts";
 
 /**
  * `/llms.txt`, to the llmstxt.org format: an H1, a blockquote summary, then

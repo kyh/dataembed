@@ -1,8 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type { Allowance } from "@repo/contract/allowance/allowance-schema";
 import type { MemberRole } from "@repo/contract/member/member-schema";
@@ -12,13 +10,16 @@ import { fakeHost } from "@repo/plugin-sdk/testing";
 import { buttonNamed, click, mount, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Suspense } from "react";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 import { z } from "zod";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
-import { createQueryClient } from "@/orpc/query-client";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
+import { createQueryClient } from "#/orpc/query-client.ts";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import { AllowanceList } from "./allowance-list";
+import { AllowanceList } from "./allowance-list.tsx";
 
 const WORKSPACE = "acme-k3x9q0";
 
@@ -43,7 +44,7 @@ const summaryAs = (role: MemberRole) =>
 
 const show = async (t: TestContext, role: MemberRole) => {
   const revoked: unknown[] = [];
-  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+  fakeFetch(async (url: string, init: RequestInit) => {
     if (url.endsWith("/allowances/revoke")) {
       revoked.push(rpcSchema.parse(await new Response(init.body).json()).json);
 
@@ -70,7 +71,7 @@ const show = async (t: TestContext, role: MemberRole) => {
     </QueryClientProvider>,
   );
 
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     client.clear();
   });

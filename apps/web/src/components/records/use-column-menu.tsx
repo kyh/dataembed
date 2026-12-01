@@ -21,10 +21,10 @@ import type { Column } from "@tanstack/react-table";
 import { ListIcon, PencilIcon, RotateCcwIcon } from "lucide-react";
 import { useCallback } from "react";
 
-import { fieldActionsFor } from "@/plugin-host/use-plugins";
+import { fieldActionsFor } from "#/plugin-host/use-plugins.ts";
 
-import { ColumnValues } from "./column-values";
-import type { ViewCustomization } from "./use-view-customization";
+import { ColumnValues } from "./column-values.tsx";
+import type { ViewCustomization } from "./use-view-customization.ts";
 
 interface ColumnMenuOptions {
   actions: PluginActionSummary[];

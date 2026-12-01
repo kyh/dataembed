@@ -5,11 +5,11 @@ import { agentToolAt } from "@repo/contract/agent-catalog";
 import type { Allowance, AllowanceAgent } from "@repo/contract/allowance/allowance-schema";
 import { useWorkspaceRole } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
-import { toast } from "@repo/ui/components/sonner";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 const toolTitle = (procedure: string) => agentToolAt(procedure)?.summary ?? procedure;
 

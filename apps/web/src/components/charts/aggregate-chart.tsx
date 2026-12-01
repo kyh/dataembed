@@ -8,12 +8,12 @@ import { useHost } from "@repo/plugin-sdk/app";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { cn } from "cn";
 
-import { ReadFallback } from "@/components/app/read-fallback";
+import { ReadFallback } from "#/components/app/read-fallback.tsx";
 
-import { measureText } from "./measure-text";
-import { SeriesChart } from "./series-chart";
-import type { Aggregate } from "./use-aggregate";
-import { useAggregate } from "./use-aggregate";
+import { measureText } from "./measure-text.ts";
+import { SeriesChart } from "./series-chart.tsx";
+import type { Aggregate } from "./use-aggregate.ts";
+import { useAggregate } from "./use-aggregate.ts";
 
 interface AggregateChartProps {
   className?: string;

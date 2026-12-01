@@ -14,10 +14,10 @@ import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { orpc } from "@/orpc/client";
+import { orpc } from "#/orpc/client.ts";
 
-import type { FrameBridgeOptions, FrameContextMessage } from "./frame-bridge-host";
-import { frameConnection, MAX_READS_OBSERVED } from "./frame-bridge-host";
+import type { FrameBridgeOptions, FrameContextMessage } from "./frame-bridge-host.ts";
+import { frameConnection, MAX_READS_OBSERVED } from "./frame-bridge-host.ts";
 
 const rpcBodySchema = z.object({ json: jsonObjectSchema });
 

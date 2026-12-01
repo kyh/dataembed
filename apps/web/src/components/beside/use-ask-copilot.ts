@@ -2,11 +2,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { besideOccupantOf } from "./beside";
-import { useBeside } from "./beside-provider";
+import { useBeside } from "./beside-provider.tsx";
+import { besideOccupantOf } from "./beside.tsx";
 
 const COPILOT_DOCK = "copilot/dock";
 

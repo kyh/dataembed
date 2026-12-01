@@ -11,8 +11,8 @@ import {
   parseRelativeDate,
 } from "@repo/contract/filter/filter-schema";
 
-import type { CellSelectOption, CellValue, SvgIcon } from "./data-grid-types";
-import { formatDateToString, parseLocalDate } from "./data-grid-values";
+import type { CellSelectOption, CellValue, SvgIcon } from "./data-grid-types.ts";
+import { formatDateToString, parseLocalDate } from "./data-grid-values.ts";
 
 /** A field the filter menu can target: one of the object's, or one of a record it points to. */
 export interface FilterField {

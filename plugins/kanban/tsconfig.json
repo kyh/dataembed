@@ -2,11 +2,12 @@
   "extends": "@kyh/tsconfig/base.json",
   "compilerOptions": {
     "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
     "lib": ["ES2024", "dom", "dom.iterable"],
     "jsx": "react-jsx",
     "types": ["node"]
   },
-  // tsx compiles only what this matches, and the board's tests render @repo/ui's JSX.
-  "include": ["src", "../../packages/ui/src"],
+  "include": ["src", "vitest.config.ts"],
   "exclude": ["node_modules"]
 }

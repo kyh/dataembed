@@ -13,12 +13,12 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { orpc } from "@/orpc/client";
-import { appRegistry } from "@/plugin-host/registry";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
+import { orpc } from "#/orpc/client.ts";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
-import { ConnectSourceDialog } from "./connect-source-dialog";
+import { ConnectSourceDialog } from "./connect-source-dialog.tsx";
 
 const sourceHref = (workspace: string, objects: readonly CrmObject[], source: DataSource) => {
   const first = objects.find((object) => object.dataSourceId === source.id && isListed(object));

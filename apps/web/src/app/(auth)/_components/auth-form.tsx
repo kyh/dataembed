@@ -5,20 +5,20 @@ import { hasVisibleText, PERSON_NAME_MAX_LENGTH } from "@repo/contract/workspace
 import { Button } from "@repo/ui/components/button";
 import { Field, FieldGroup, FieldLabel } from "@repo/ui/components/field";
 import { OTPInput } from "@repo/ui/components/otp-input";
-import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 import { z } from "zod";
 
-import { authClient } from "@/auth/auth-client";
-import { safeNextPath } from "@/auth/next-path";
-import { codeErrorMessage, SIGN_IN_CODE_LENGTH, UNREACHABLE_MESSAGE } from "@/auth/sign-in-code";
-import { WaitlistForm } from "@/components/waitlist/waitlist-form";
-import { usePageRestored } from "@/hooks/use-page-restored";
+import { authClient } from "#/auth/auth-client.ts";
+import { safeNextPath } from "#/auth/next-path.ts";
+import { codeErrorMessage, SIGN_IN_CODE_LENGTH, UNREACHABLE_MESSAGE } from "#/auth/sign-in-code.ts";
+import { WaitlistForm } from "#/components/waitlist/waitlist-form.tsx";
+import { usePageRestored } from "#/hooks/use-page-restored.ts";
 
-import type { AuthAnswer, SettledAttempt, SignInAttempt, SignInEvent } from "./sign-in-attempt";
-import { inFlight, nextAttempt } from "./sign-in-attempt";
+import type { AuthAnswer, SettledAttempt, SignInAttempt, SignInEvent } from "./sign-in-attempt.ts";
+import { inFlight, nextAttempt } from "./sign-in-attempt.ts";
 
 const emailSchema = z.email("Invalid email address");
 

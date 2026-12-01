@@ -7,19 +7,19 @@ import { constructTable, tableFeatures } from "@tanstack/react-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { storeReactivityBindings } from "@tanstack/table-core/store-reactivity-bindings";
 
-import { getColumnMoveTarget, moveColumnBy, SELECT_COLUMN_ID } from "./data-grid-columns";
-import { CANCEL, COMMIT, getEditEndForClose } from "./data-grid-edit";
-import type { EditSeed } from "./data-grid-edit";
-import { dataGridFeatures } from "./data-grid-features";
-import type { DataGridFeatures } from "./data-grid-features";
-import { getCellRange } from "./data-grid-layout";
+import { getColumnMoveTarget, moveColumnBy, SELECT_COLUMN_ID } from "./data-grid-columns.ts";
+import { CANCEL, COMMIT, getEditEndForClose } from "./data-grid-edit.ts";
+import type { EditSeed } from "./data-grid-edit.ts";
+import { dataGridFeatures } from "./data-grid-features.ts";
+import type { DataGridFeatures } from "./data-grid-features.ts";
+import { getCellRange } from "./data-grid-layout.ts";
 import type {
   CellPosition,
   CellUpdate,
   DataGridNotice,
   RowAddResult,
   RowsDeleteOutcome,
-} from "./data-grid-types";
+} from "./data-grid-types.ts";
 
 interface TestRow {
   id: string;
