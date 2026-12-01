@@ -4,7 +4,7 @@ import type { EmailDelivery } from "@repo/contract/email-delivery";
 import type { ErrorResponse } from "resend";
 import { Resend } from "resend";
 
-import { env } from "../env";
+import { env } from "../env.ts";
 
 export type EmailMode =
   | { apiKey: string; from: string; kind: "resend" }

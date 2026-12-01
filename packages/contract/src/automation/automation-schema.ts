@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-import { scopeSchema } from "../access";
-import { fieldRefSchema } from "../field/field-ref";
-import { jobSchema } from "../job/job-schema";
-import { objectRefSchema } from "../object/object-ref";
+import { scopeSchema } from "../access.ts";
+import { fieldRefSchema } from "../field/field-ref.ts";
+import { jobSchema } from "../job/job-schema.ts";
+import { objectRefSchema } from "../object/object-ref.ts";
 
 export const RECORD_CHANGES = ["created", "updated", "deleted"] as const;
 

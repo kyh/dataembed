@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { credentialKindSchema } from "../access";
-import { jsonValueSchema } from "../value/value-schema";
+import { credentialKindSchema } from "../access.ts";
+import { jsonValueSchema } from "../value/value-schema.ts";
 
 /**
  * What a row stores. `allowed` ran at once under an allowance, never waiting; `expired` is read

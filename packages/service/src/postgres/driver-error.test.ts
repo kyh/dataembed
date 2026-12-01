@@ -3,8 +3,8 @@ import { describe, test } from "node:test";
 
 import postgres from "postgres";
 
-import { toDataSourceError } from "./driver-error";
-import { connectionKindOf } from "./errors";
+import { toDataSourceError } from "./driver-error.ts";
+import { connectionKindOf } from "./errors.ts";
 
 const withCode = (code: string) =>
   Object.assign(new Error(`failure ${code} at 10.0.0.5`), { code });

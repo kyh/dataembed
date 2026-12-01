@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -9,16 +9,16 @@ import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
-import { listActivity, undoActivity } from "../activity/activity";
-import { getObject } from "../object/objects";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { fieldOf } from "../testing/records";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { seedRecords } from "./record-seed";
-import { updateRecords } from "./records";
+import { listActivity, undoActivity } from "../activity/activity.ts";
+import { getObject } from "../object/objects.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { fieldOf } from "../testing/records.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { seedRecords } from "./record-seed.ts";
+import { updateRecords } from "./records.ts";
 
 const seededPeopleSchema = z.array(
   z.object({

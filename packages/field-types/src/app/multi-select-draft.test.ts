@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { draftToCommit, unlistedValues } from "./multi-select-draft";
+import { draftToCommit, unlistedValues } from "./multi-select-draft.ts";
 
 const options = [
   { color: "blue" as const, label: "A", value: "a" },

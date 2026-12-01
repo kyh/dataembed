@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -14,16 +14,16 @@ import { apiKeyIssuances } from "@repo/db/drizzle-schema";
 import { invitations, members, rateLimits, users } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { createApiKey } from "../api-key/api-keys";
-import { DISABLED_WORKSPACE_PATHS, getAuth } from "../auth/auth";
-import { personLimitKey, RATE_LIMITS } from "../rate-limit";
-import { answerOf, approvedRun, failureOf } from "../testing/approvals";
-import { dbSuiteSkip } from "../testing/db-suite";
-import type { SignedUpPerson } from "../testing/people";
-import { asKey, asPerson, removePeople, sessionOf, signUp } from "../testing/people";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { landingWorkspace } from "../workspace/resolve-workspace";
-import { sessionWorkspace } from "../workspace/workspace-context";
+import { createApiKey } from "../api-key/api-keys.ts";
+import { DISABLED_WORKSPACE_PATHS, getAuth } from "../auth/auth.ts";
+import { personLimitKey, RATE_LIMITS } from "../rate-limit.ts";
+import { answerOf, approvedRun, failureOf } from "../testing/approvals.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import type { SignedUpPerson } from "../testing/people.ts";
+import { asKey, asPerson, removePeople, sessionOf, signUp } from "../testing/people.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { landingWorkspace } from "../workspace/resolve-workspace.ts";
+import { sessionWorkspace } from "../workspace/workspace-context.ts";
 
 const DAY_MS = 86_400_000;
 

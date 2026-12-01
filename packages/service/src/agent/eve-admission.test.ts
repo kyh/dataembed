@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -10,14 +10,14 @@ import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
 import { members } from "@repo/db/drizzle-schema-auth";
 
-import { createAgentSession } from "../testing/agent-sessions";
-import { dbSuiteSkip } from "../testing/db-suite";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import type { EveRequest } from "./eve-admission";
-import { admitEveRequest } from "./eve-admission";
-import type { EveTokenSubject } from "./eve-token";
-import { EVE_TOKEN_TTL_SECONDS, eveOperationId, mintEveToken } from "./eve-token";
+import { createAgentSession } from "../testing/agent-sessions.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import type { EveRequest } from "./eve-admission.ts";
+import { admitEveRequest } from "./eve-admission.ts";
+import type { EveTokenSubject } from "./eve-token.ts";
+import { EVE_TOKEN_TTL_SECONDS, eveOperationId, mintEveToken } from "./eve-token.ts";
 
 const EVE_SESSION = "wrun_A";
 

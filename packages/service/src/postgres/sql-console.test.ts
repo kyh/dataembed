@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -9,21 +9,21 @@ import { MAX_SQL_ROWS } from "@repo/contract/sql/sql-schema";
 import type postgres from "postgres";
 import { z } from "zod";
 
-import { dbSuiteSkip } from "../testing/db-suite";
-import { closeSourceAdmin, sourceAdmin, sourceEndpoint } from "../testing/source-database";
-import { connectionKindOf, DataSourceError } from "./errors";
-import { createSourceHandle } from "./open";
-import type { SourceConnection } from "./pool-cache";
-import { closeSourcePools, withSideConnection } from "./pool-cache";
-import { sideConsole } from "./side-console";
-import type { SqlRunOptions } from "./sql-console";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { closeSourceAdmin, sourceAdmin, sourceEndpoint } from "../testing/source-database.ts";
+import { connectionKindOf, DataSourceError } from "./errors.ts";
+import { createSourceHandle } from "./open.ts";
+import type { SourceConnection } from "./pool-cache.ts";
+import { closeSourcePools, withSideConnection } from "./pool-cache.ts";
+import { sideConsole } from "./side-console.ts";
+import type { SqlRunOptions } from "./sql-console.ts";
 import {
   MAX_SQL_CELL_CHARS,
   MAX_SQL_RESULT_CHARS,
   runReadOnlySql,
   SQL_BATCH_ROWS,
   SqlError,
-} from "./sql-console";
+} from "./sql-console.ts";
 
 const countSchema = z.object({ n: z.number() });
 

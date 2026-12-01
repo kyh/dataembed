@@ -8,7 +8,7 @@ import {
   remoteLoginSchema,
 } from "@repo/contract/bridge/bridge-protocol";
 
-import { serveCopy, serveFrames, servePoll, serveStop } from "./bridge-endpoints";
+import { serveCopy, serveFrames, servePoll, serveStop } from "./bridge-endpoints.ts";
 
 const APP = "http://bridge.test";
 

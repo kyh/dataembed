@@ -1,5 +1,5 @@
-import { os, requireWorkspace } from "../orpc";
-import { listAllowances, revokeAllowance } from "./allowances";
+import { os, requireWorkspace } from "../orpc.ts";
+import { listAllowances, revokeAllowance } from "./allowances.ts";
 
 const inWorkspace = os.allowances.use(requireWorkspace);
 

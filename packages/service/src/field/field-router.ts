@@ -1,5 +1,5 @@
-import { os, requireWorkspace } from "../orpc";
-import { deleteField, reorderFields, updateField } from "./fields";
+import { os, requireWorkspace } from "../orpc.ts";
+import { deleteField, reorderFields, updateField } from "./fields.ts";
 
 const fields = os.fields.use(requireWorkspace);
 

@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import postgres from "postgres";
 
-import { env } from "../env";
+import { env } from "../env.ts";
 
 let client: postgres.Sql | null = null;
 

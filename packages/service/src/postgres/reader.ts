@@ -6,6 +6,7 @@ import type {
 import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import postgres from "postgres";
 
+import { compileAggregate, readAggregate } from "./compile-aggregate.ts";
 import {
   compileCappedCount,
   compileGetMany,
@@ -16,19 +17,24 @@ import {
   MATCHED_AT_ALIAS,
   nextCursorOf,
   readRow,
-} from "./compile";
-import { compileAggregate, readAggregate } from "./compile-aggregate";
-import { causesOf, toDataSourceError } from "./driver-error";
-import { CONNECTION_ERROR_MESSAGES } from "./errors";
-import type { ConnectionCode, DataSourceErrorCode } from "./errors";
-import { introspectSchemas } from "./introspect";
-import type { Operations } from "./operation";
-import { firstNumber, firstRow, matchIn } from "./operation";
-import type { AggregateQuery, CountQuery, ListQuery, ObjectBinding, SourceReader } from "./source";
-import type { SqlQuery } from "./sql";
-import { arrayLiteral } from "./sql";
-import { withSqlConditions } from "./sql-conditions";
-import { readTableStructure } from "./structure";
+} from "./compile.ts";
+import { causesOf, toDataSourceError } from "./driver-error.ts";
+import { CONNECTION_ERROR_MESSAGES } from "./errors.ts";
+import type { ConnectionCode, DataSourceErrorCode } from "./errors.ts";
+import { introspectSchemas } from "./introspect.ts";
+import type { Operations } from "./operation.ts";
+import { firstNumber, firstRow, matchIn } from "./operation.ts";
+import type {
+  AggregateQuery,
+  CountQuery,
+  ListQuery,
+  ObjectBinding,
+  SourceReader,
+} from "./source.ts";
+import { withSqlConditions } from "./sql-conditions.ts";
+import type { SqlQuery } from "./sql.ts";
+import { arrayLiteral } from "./sql.ts";
+import { readTableStructure } from "./structure.ts";
 
 const TEST_FAILURE_KINDS: Record<
   Exclude<DataSourceErrorCode, ConnectionCode>,

@@ -5,9 +5,9 @@ import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import postgres from "postgres";
 
-import { env } from "../env";
-import { CONNECTION_ERROR_MESSAGES, connectionError } from "./errors";
-import { isBlockedAddress } from "./ip-address";
+import { env } from "../env.ts";
+import { CONNECTION_ERROR_MESSAGES, connectionError } from "./errors.ts";
+import { isBlockedAddress } from "./ip-address.ts";
 
 const FORBIDDEN_HOST_CHARACTERS = /[\s/,@?#%\\\p{Cc}]/u;
 const MAX_HOST_LENGTH = 253;

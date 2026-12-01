@@ -1,15 +1,15 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access, AGENT_READ } from "../access";
-import { activityIdsSchema } from "../activity/activity-schema";
-import { workspaceBase } from "../base";
+import { access, AGENT_READ } from "../access.ts";
+import { activityIdsSchema } from "../activity/activity-schema.ts";
+import { workspaceBase } from "../base.ts";
 import {
   layoutSchema,
   layoutTargetInput,
   saveLayoutForEveryoneInput,
   updateLayoutInput,
-} from "./layout-schema";
+} from "./layout-schema.ts";
 
 export const layoutContract = {
   get: workspaceBase

@@ -11,10 +11,10 @@ import type { DbExecutor } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 import pTimeout from "p-timeout";
 
-import type { LoggedRecordChange } from "../automation/automation-runs";
-import { automateAfterWrite } from "../automation/automation-runs";
-import { causeOf, objectLogName } from "../record/write-failures";
-import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
+import type { LoggedRecordChange } from "../automation/automation-runs.ts";
+import { automateAfterWrite } from "../automation/automation-runs.ts";
+import { causeOf, objectLogName } from "../record/write-failures.ts";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
 
 const BEST_EFFORT_DEADLINE_MS = 3000;
 

@@ -1,5 +1,5 @@
-import { os, requireWorkspace } from "../orpc";
-import { getLayout, saveLayoutForEveryone, updateLayout } from "./layouts";
+import { os, requireWorkspace } from "../orpc.ts";
+import { getLayout, saveLayoutForEveryone, updateLayout } from "./layouts.ts";
 
 const layouts = os.layouts.use(requireWorkspace);
 

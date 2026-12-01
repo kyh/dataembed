@@ -5,10 +5,10 @@ import { MAX_SQL_ROWS, sqlQueryInput } from "@repo/contract/sql/sql-schema";
 import { truncate } from "@repo/contract/text";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 
-import { appRouter } from "../../root-router";
-import { LIST_TEXT_LIMIT, MAX_READ_RESULT_CHARS } from "../compact";
-import type { Presenters } from "./presenter";
-import { agentLimit, presenter, toJson } from "./presenter";
+import { appRouter } from "../../root-router.ts";
+import { LIST_TEXT_LIMIT, MAX_READ_RESULT_CHARS } from "../compact.ts";
+import type { Presenters } from "./presenter.ts";
+import { agentLimit, presenter, toJson } from "./presenter.ts";
 
 const AGENT_SQL_ROWS = 50;
 const RESULT_FRAME_CHARS = 10_000;

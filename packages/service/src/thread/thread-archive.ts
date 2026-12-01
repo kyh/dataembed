@@ -4,7 +4,7 @@ import { and, asc, eq, lt, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { threadEvents } from "@repo/db/drizzle-schema";
 
-import type { ThreadPosition } from "./thread-events";
+import type { ThreadPosition } from "./thread-events.ts";
 
 export interface ArchivedEvent {
   at: ThreadPosition;

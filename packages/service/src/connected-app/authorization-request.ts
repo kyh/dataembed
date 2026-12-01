@@ -2,8 +2,8 @@ import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { SCOPES } from "@repo/contract/access";
 import { db } from "@repo/db/drizzle-client";
 
-import { getAuth } from "../auth/auth";
-import { appIdentity } from "./connected-app-auth";
+import { getAuth } from "../auth/auth.ts";
+import { appIdentity } from "./connected-app-auth.ts";
 
 const redirectTarget = (redirectUri: string) => {
   if (!URL.canParse(redirectUri)) {

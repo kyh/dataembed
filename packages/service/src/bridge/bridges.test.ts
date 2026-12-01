@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
@@ -20,31 +20,31 @@ import { bridgeFrames, bridges, dataSources } from "@repo/db/drizzle-schema";
 import { members, rateLimits } from "@repo/db/drizzle-schema-auth";
 import postgres from "postgres";
 
-import { queueRecordChanges } from "../automation/automation-runs";
-import { createAutomation, getAutomation } from "../automation/automations";
-import { getObject } from "../object/objects";
-import { getTableCopy } from "../table-copy/table-copies";
-import { fakeEveRuntime } from "../testing/agent-sessions";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { asKey } from "../testing/people";
-import { targetOf } from "../testing/pg-proxy";
-import { routerClientFor, sessionClientFor } from "../testing/router-client";
-import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database";
-import { until } from "../testing/timing";
-import type { TlsServer } from "../testing/tls-server";
-import { startTlsServer, TEST_CA } from "../testing/tls-server";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { queueRecordChanges } from "../automation/automation-runs.ts";
+import { createAutomation, getAutomation } from "../automation/automations.ts";
+import { getObject } from "../object/objects.ts";
+import { getTableCopy } from "../table-copy/table-copies.ts";
+import { fakeEveRuntime } from "../testing/agent-sessions.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { asKey } from "../testing/people.ts";
+import { targetOf } from "../testing/pg-proxy.ts";
+import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
+import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database.ts";
+import { until } from "../testing/timing.ts";
+import type { TlsServer } from "../testing/tls-server.ts";
+import { startTlsServer, TEST_CA } from "../testing/tls-server.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   closeTestPools,
   createTestWorkspace,
   insertTestKey,
   testKeyPrincipal,
-} from "../testing/workspace.fixture";
-import { serveClaim, servePoll, serveStatus } from "./bridge-endpoints";
-import { bridgeRequest, memoryVault, postFrames, startPump } from "./bridge-pump.test-utils";
-import { pruneFrames, sendFrames, takeFrames } from "./relay";
-import { closeRelayListener } from "./relay-listener";
+} from "../testing/workspace.fixture.ts";
+import { serveClaim, servePoll, serveStatus } from "./bridge-endpoints.ts";
+import { bridgeRequest, memoryVault, postFrames, startPump } from "./bridge-pump.test-utils.ts";
+import { closeRelayListener } from "./relay-listener.ts";
+import { pruneFrames, sendFrames, takeFrames } from "./relay.ts";
 
 const APP = "http://bridge.test";
 
@@ -926,7 +926,7 @@ const settled = async (fixture: TestWorkspace, copy: TableCopy) => {
 };
 
 const serveFramesOf = async (token: string, body: Uint8Array) => {
-  const { serveFrames } = await import("./bridge-endpoints");
+  const { serveFrames } = await import("./bridge-endpoints.ts");
 
   return await serveFrames(bridgeRequest(token, "frames", { body, method: "POST" }));
 };

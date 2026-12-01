@@ -1,8 +1,8 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access, AGENT_READ } from "../access";
-import { workspaceBase } from "../base";
+import { access, AGENT_READ } from "../access.ts";
+import { workspaceBase } from "../base.ts";
 import {
   automationDetailSchema,
   automationRefInput,
@@ -10,7 +10,7 @@ import {
   createAutomationInput,
   createdAutomationSchema,
   updateAutomationInput,
-} from "./automation-schema";
+} from "./automation-schema.ts";
 
 const automationOutput = z.object({ automation: automationSchema });
 

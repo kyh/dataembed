@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -15,17 +15,17 @@ import { activity as activityTable, fields as fieldTable } from "@repo/db/drizzl
 import { invitations } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { clearOldActivityValues } from "../activity/activity";
-import { APP_URL } from "../auth/app-url";
-import { saveHealth, startSync } from "../data-source/source-health";
-import { updateField } from "../field/fields";
-import type { CredentialPrincipal } from "../orpc-context";
-import { agentPrincipal } from "../testing/agent-sessions";
-import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { routerClientFor } from "../testing/router-client";
-import { fakeSession } from "../testing/session";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { clearOldActivityValues } from "../activity/activity.ts";
+import { APP_URL } from "../auth/app-url.ts";
+import { saveHealth, startSync } from "../data-source/source-health.ts";
+import { updateField } from "../field/fields.ts";
+import type { CredentialPrincipal } from "../orpc-context.ts";
+import { agentPrincipal } from "../testing/agent-sessions.ts";
+import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import { fakeSession } from "../testing/session.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addSalesColumn,
   alterSalesSample,
@@ -34,10 +34,10 @@ import {
   createTestWorkspace,
   dropSalesColumn,
   testKeyPrincipal,
-} from "../testing/workspace.fixture";
-import { callAgentTool } from "./call";
-import { MAX_READ_RESULT_CHARS } from "./compact";
-import { findAgentTool } from "./registry";
+} from "../testing/workspace.fixture.ts";
+import { callAgentTool } from "./call.ts";
+import { MAX_READ_RESULT_CHARS } from "./compact.ts";
+import { findAgentTool } from "./registry.ts";
 
 const ORIGIN = "https://crm.example.com";
 

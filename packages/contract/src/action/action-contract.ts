@@ -1,14 +1,14 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access, AGENT_READ } from "../access";
-import { workspaceBase } from "../base";
+import { access, AGENT_READ } from "../access.ts";
+import { workspaceBase } from "../base.ts";
 import {
   actionResultSchema,
   listActionsInput,
   pluginActionSummarySchema,
   runActionInput,
-} from "./action-schema";
+} from "./action-schema.ts";
 
 export const actionContract = {
   list: workspaceBase

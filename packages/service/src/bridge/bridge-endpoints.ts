@@ -21,14 +21,14 @@ import { db } from "@repo/db/drizzle-client";
 import { bridgeFrames, bridges, dataSources } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
-import { clientAddressOf } from "../auth/auth";
-import { RATE_LIMITS, takeBridgeRateLimit, takeClientRateLimit } from "../rate-limit";
-import { reportBridgedCopy } from "../table-copy/table-copies";
-import type { AuthenticatedBridge } from "./bridge-credential";
-import { authenticateBridge, claimPairing } from "./bridge-credential";
-import type { RelayBridge } from "./relay";
-import { bridgeChannel, pruneFrames, sendFrames, takeFrames } from "./relay";
-import { listenFor } from "./relay-listener";
+import { clientAddressOf } from "../auth/auth.ts";
+import { RATE_LIMITS, takeBridgeRateLimit, takeClientRateLimit } from "../rate-limit.ts";
+import { reportBridgedCopy } from "../table-copy/table-copies.ts";
+import type { AuthenticatedBridge } from "./bridge-credential.ts";
+import { authenticateBridge, claimPairing } from "./bridge-credential.ts";
+import { listenFor } from "./relay-listener.ts";
+import type { RelayBridge } from "./relay.ts";
+import { bridgeChannel, pruneFrames, sendFrames, takeFrames } from "./relay.ts";
 
 const ONLINE_AFTER_POLL = sql`interval '40 seconds'`;
 

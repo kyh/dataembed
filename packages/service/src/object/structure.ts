@@ -3,14 +3,14 @@ import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { objects } from "@repo/db/drizzle-schema";
 
-import { assertTablePresent } from "../data-source/drift";
-import { openSource } from "../data-source/source-handle";
-import { tableChanged } from "../errors";
-import type { SourceConstraint } from "../postgres/source";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { tableGoneMessage } from "./capabilities";
-import { loadObjectSchema, loadObjectSchemas } from "./metadata";
-import { toCallerObjectSchema } from "./object-dto";
+import { assertTablePresent } from "../data-source/drift.ts";
+import { openSource } from "../data-source/source-handle.ts";
+import { tableChanged } from "../errors.ts";
+import type { SourceConstraint } from "../postgres/source.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { tableGoneMessage } from "./capabilities.ts";
+import { loadObjectSchema, loadObjectSchemas } from "./metadata.ts";
+import { toCallerObjectSchema } from "./object-dto.ts";
 
 const tableKey = (schema: string, table: string) => JSON.stringify([schema, table]);
 

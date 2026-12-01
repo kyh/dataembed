@@ -8,10 +8,10 @@ import {
 } from "@repo/contract/layout/layout-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 
-import { appRouter } from "../../root-router";
-import { openObjectIndex } from "../object-index";
-import type { PresenterLinks, Presenters } from "./presenter";
-import { presenter, toJson } from "./presenter";
+import { appRouter } from "../../root-router.ts";
+import { openObjectIndex } from "../object-index.ts";
+import type { PresenterLinks, Presenters } from "./presenter.ts";
+import { presenter, toJson } from "./presenter.ts";
 
 export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>) => {
   const slugOf = (id: string) => slugs.get(id);

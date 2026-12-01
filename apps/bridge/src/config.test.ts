@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
 
-import type { Pairing } from "./config";
+import type { Pairing } from "./config.ts";
 import {
   configPath,
   pickPairing,
@@ -13,7 +13,7 @@ import {
   withPairing,
   withPassword,
   writeStore,
-} from "./config";
+} from "./config.ts";
 
 const pairing = (id: string, name: string) =>
   ({

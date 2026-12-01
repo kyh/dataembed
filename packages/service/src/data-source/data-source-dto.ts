@@ -3,7 +3,7 @@ import type { SourceBridge } from "@repo/contract/bridge/bridge-schema";
 import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
 import type { dataSources } from "@repo/db/drizzle-schema";
 
-import { sourceHealthOf } from "./source-health";
+import { sourceHealthOf } from "./source-health.ts";
 
 export type DataSourceRow = typeof dataSources.$inferSelect;
 

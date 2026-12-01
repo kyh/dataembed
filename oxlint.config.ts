@@ -95,7 +95,12 @@ const packageWalls = [
 ] satisfies OxlintOverride[];
 
 const nodeRunSources = {
-  files: ["scripts/**", "packages/db/scripts/**", "packages/lint/**"],
+  files: [
+    "scripts/**",
+    "apps/bridge/**",
+    "packages/{bundled-plugins,contract,db,field-types,lint,plugin-sdk,service}/**",
+    "plugins/**",
+  ],
   rules: {
     "import/extensions": ["error", "always", { checkTypeImports: true, ignorePackages: true }],
   },

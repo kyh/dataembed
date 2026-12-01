@@ -8,8 +8,8 @@ import type { RecordPage } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { z } from "zod";
 
-import type { SampleServerBinding } from "./contributions/samples";
-import type { LocalIdsOf, PluginManifest, SettingsOf } from "./manifest";
+import type { SampleServerBinding } from "./contributions/samples.ts";
+import type { LocalIdsOf, PluginManifest, SettingsOf } from "./manifest.ts";
 
 interface ListRecordsOptions {
   filter?: FilterGroup;

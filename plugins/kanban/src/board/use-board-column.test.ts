@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { ColumnPages } from "./move";
-import type { ColumnQuery } from "./use-board-column";
-import { columnPhaseOf } from "./use-board-column";
+import type { ColumnPages } from "./move.ts";
+import type { ColumnQuery } from "./use-board-column.ts";
+import { columnPhaseOf } from "./use-board-column.ts";
 
 const pages = (count: number) =>
   ({

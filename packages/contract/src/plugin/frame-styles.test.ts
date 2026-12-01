@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { selectOptionColorSchema } from "../field/field-schema";
-import { FRAME_CLASSES, FRAME_STYLES } from "./frame-styles";
+import { selectOptionColorSchema } from "../field/field-schema.ts";
+import { FRAME_CLASSES, FRAME_STYLES } from "./frame-styles.ts";
 
 describe("a frame's styles", () => {
   test("style every class authors are told about", () => {

@@ -4,8 +4,8 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { objects } from "@repo/db/drizzle-schema";
 
-import { loadObjectSchema } from "../object/metadata";
-import { toObjectSchema } from "../object/object-dto";
+import { loadObjectSchema } from "../object/metadata.ts";
+import { toObjectSchema } from "../object/object-dto.ts";
 
 export interface ObjectIndex {
   fields: readonly Field[];

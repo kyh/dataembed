@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -6,17 +6,17 @@ import { after, before, describe, test } from "node:test";
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { db } from "@repo/db/drizzle-client";
 
-import { authenticateApiKey } from "../api-key/api-key-auth";
-import { createApiKey } from "../api-key/api-keys";
-import { listRecords, updateRecords } from "../record/records";
-import { heldAs } from "../testing/approvals";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { routerClientFor } from "../testing/router-client";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { getObject, setObjectKey } from "./objects";
+import { authenticateApiKey } from "../api-key/api-key-auth.ts";
+import { createApiKey } from "../api-key/api-keys.ts";
+import { listRecords, updateRecords } from "../record/records.ts";
+import { heldAs } from "../testing/approvals.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { getObject, setObjectKey } from "./objects.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.tickets (

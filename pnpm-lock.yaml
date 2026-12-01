@@ -455,9 +455,6 @@ importers:
       postgres:
         specifier: 'catalog:'
         version: 3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7)
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       turbo:
         specifier: ^2.11.13
         version: 2.11.13
@@ -498,9 +495,6 @@ importers:
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -849,9 +843,6 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 1.77.0(@types/react@19.3.0)(react@19.3.1)
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -953,9 +944,6 @@ importers:
       supabase:
         specifier: 'catalog:'
         version: 2.122.1
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1070,9 +1058,6 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1164,9 +1149,6 @@ importers:
       dotenv-cli:
         specifier: 'catalog:'
         version: 11.1.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1307,9 +1289,6 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1418,9 +1397,6 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1458,9 +1434,6 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1501,9 +1474,6 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1615,9 +1585,6 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1671,9 +1638,6 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

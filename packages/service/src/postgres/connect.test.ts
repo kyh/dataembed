@@ -3,9 +3,9 @@ import { describe, test } from "node:test";
 
 import { runInOrder } from "@repo/contract/run-in-order";
 
-import { connectionFailureOf, normalizeHost, resolveHost, tlsOptionsFor } from "./connect";
-import { connectionKindOf } from "./errors";
-import { isBlockedAddress } from "./ip-address";
+import { connectionFailureOf, normalizeHost, resolveHost, tlsOptionsFor } from "./connect.ts";
+import { connectionKindOf } from "./errors.ts";
+import { isBlockedAddress } from "./ip-address.ts";
 
 const hasConnectionKind = (kind: string) => (thrown: Error) => connectionKindOf(thrown) === kind;
 

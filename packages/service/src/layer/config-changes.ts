@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { conflict } from "../errors";
+import { conflict } from "../errors.ts";
 
 /** A settings row's changed keys, before and after, as an activity entry logs them. */
 export interface ConfigChanges<T> {

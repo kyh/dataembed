@@ -107,7 +107,7 @@ calling work done, walk this list and say which entries applied.
   push that a second push must leave unchanged, `pnpm build` and a smoke of `next start`
   (`pnpm -F @repo/web smoke`).
 - **While you iterate**, run what you touched: `cd <package> && pnpm test`, or one file with
-  `POSTGRES_URL=<url> node --import tsx --test <file>`: the database client throws on import
+  `POSTGRES_URL=<url> node --test <file>`: the database client throws on import
   without one, and a placeholder (`postgresql://placeholder@127.0.0.1:5432/placeholder`, as the
   test scripts use) is enough. Database suites run on `TEST_POSTGRES_URL`, the `test` database
   `pnpm db:start` writes into `.env.database` and `pnpm db:push` pushes the schema to: after
@@ -254,10 +254,11 @@ which ships to the browser.
   service touches `process.env`. A new key goes in the schema, `turbo.json` (`globalEnv`, or
   `globalPassThroughEnv` for one the platform sets) and `.env.example` together, or `env.test.ts`
   fails. A blank value reads as unset.
-- **Node runs the TypeScript where it can.** `scripts/`, `packages/db/scripts` and `packages/lint`
-  run on plain `node`, which strips types and resolves nothing for you: a relative import there
-  carries its `.ts` extension (lint and `tsc` enforce it) and syntax must be erasable. The rest
-  runs on `tsx` until `@repo/contract` and `@repo/service` carry extensions too.
+- **Node runs the TypeScript where it can.** `scripts/`, `@repo/contract`, `@repo/service`,
+  `@repo/db`, `apps/bridge` and most packages' tests run on plain `node`, which strips types and
+  resolves nothing for you: a relative import in anything service loads carries its extension
+  (lint and `tsc` enforce it) and syntax must be erasable. `tsx` stays only where a test loads
+  `.tsx` or `apps/desktop`.
 - **No code debt.** No shims, compatibility layers, upgrade steps, backfills or dead code: delete
   what a change replaces. knip fails the gate on an export, file or dependency nothing uses.
 - **Use the library.** Before writing a parser, a poller, a store, a debounce, a shortcut, a focus

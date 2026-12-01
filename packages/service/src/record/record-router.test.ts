@@ -1,18 +1,18 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { getObject } from "../object/objects";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { asKey } from "../testing/people";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { getObject } from "../object/objects.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { asKey } from "../testing/people.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
   insertTestKey,
-} from "../testing/workspace.fixture";
+} from "../testing/workspace.fixture.ts";
 
 describe("record writes through the router", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;

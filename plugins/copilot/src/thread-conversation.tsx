@@ -18,15 +18,15 @@ import { Trace } from "@repo/ui/components/trace";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 
-import { acceptsSend, CopilotComposer } from "./copilot-composer";
-import type { ComposerStatus } from "./copilot-composer";
-import { CopilotError } from "./copilot-error";
-import { CopilotMarkdown } from "./copilot-markdown";
-import { PersonMessage } from "./person-message";
-import { CallBlock } from "./thread-items";
-import { hasText, threadPhase } from "./thread-state";
-import type { Outgoing, SentMessage, ThreadItem, ThreadPhase, ToolCall } from "./thread-state";
-import { useThread } from "./use-thread";
+import { acceptsSend, CopilotComposer } from "./copilot-composer.tsx";
+import type { ComposerStatus } from "./copilot-composer.tsx";
+import { CopilotError } from "./copilot-error.tsx";
+import { CopilotMarkdown } from "./copilot-markdown.tsx";
+import { PersonMessage } from "./person-message.tsx";
+import { CallBlock } from "./thread-items.tsx";
+import { hasText, threadPhase } from "./thread-state.ts";
+import type { Outgoing, SentMessage, ThreadItem, ThreadPhase, ToolCall } from "./thread-state.ts";
+import { useThread } from "./use-thread.ts";
 
 type MessageItem = Extract<ThreadItem, { kind: "message" }>;
 

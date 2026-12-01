@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import { toolNameOf } from "@repo/contract/agent-catalog";
 import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
 
-import { followFinishedCalls } from "./copilot-writes";
+import { followFinishedCalls } from "./copilot-writes.ts";
 
 const use = (id: string, path: readonly [string, string]) =>
   ({

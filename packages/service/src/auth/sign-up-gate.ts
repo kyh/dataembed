@@ -4,10 +4,10 @@ import { db } from "@repo/db/drizzle-client";
 import { invitations } from "@repo/db/drizzle-schema-auth";
 import { APIError } from "better-auth/api";
 
-import { env } from "../env";
-import { openAt } from "../invitation/invitations";
-import { isApprovedAddress } from "../waitlist/waitlist";
-import { isOperatorAddress } from "./operators";
+import { env } from "../env.ts";
+import { openAt } from "../invitation/invitations.ts";
+import { isApprovedAddress } from "../waitlist/waitlist.ts";
+import { isOperatorAddress } from "./operators.ts";
 
 export type SignUpGate = { kind: "invite-only"; operators: ReadonlySet<string> } | { kind: "open" };
 

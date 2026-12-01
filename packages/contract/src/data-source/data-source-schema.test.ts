@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/client";
 
-import { connectionFailureOf } from "./data-source-schema";
+import { connectionFailureOf } from "./data-source-schema.ts";
 
 describe("connectionFailureOf", () => {
   test("reads a refused connect as the test's failed result", () => {

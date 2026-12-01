@@ -10,7 +10,7 @@ import {
 } from "@repo/contract/value/value-text";
 import { z } from "zod";
 
-import { currencyConfig, optionsConfig, ratingConfig, referenceConfig } from "./config";
+import { currencyConfig, optionsConfig, ratingConfig, referenceConfig } from "./config.ts";
 
 const TEXT_MAX = 10_000;
 const LONG_TEXT_MAX = 200_000;

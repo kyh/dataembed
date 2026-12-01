@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -10,29 +10,29 @@ import type { JsonValue } from "@repo/contract/value/value-schema";
 import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import postgres from "postgres";
 
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { startPgProxy, targetOf } from "../testing/pg-proxy";
-import { jsonRows, sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database";
-import { until } from "../testing/timing";
-import { causesOf } from "./driver-error";
-import { DataSourceError } from "./errors";
-import type { SourceHandle } from "./handle";
-import { createSourceHandle } from "./open";
-import { operationsOf } from "./operation";
-import type { SourceConnection } from "./pool-cache";
-import { closeSourcePools, evictSourcePool, getSourcePool } from "./pool-cache";
-import { createPostgresReader } from "./reader";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { startPgProxy, targetOf } from "../testing/pg-proxy.ts";
+import { jsonRows, sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database.ts";
+import { until } from "../testing/timing.ts";
+import { causesOf } from "./driver-error.ts";
+import { DataSourceError } from "./errors.ts";
+import type { SourceHandle } from "./handle.ts";
+import { createSourceHandle } from "./open.ts";
+import { operationsOf } from "./operation.ts";
+import type { SourceConnection } from "./pool-cache.ts";
+import { closeSourcePools, evictSourcePool, getSourcePool } from "./pool-cache.ts";
+import { createPostgresReader } from "./reader.ts";
 import type {
   CountQuery,
   IntrospectedTableDetail,
   ListQuery,
   ObjectBinding,
   SourceCondition,
-} from "./source";
-import type { Transaction } from "./transaction";
-import { postgresDriver, runTransaction } from "./transaction";
-import { bindColumn } from "./type-map";
+} from "./source.ts";
+import type { Transaction } from "./transaction.ts";
+import { postgresDriver, runTransaction } from "./transaction.ts";
+import { bindColumn } from "./type-map.ts";
 
 const rejectionOf = async (work: PromiseLike<unknown>) => {
   try {

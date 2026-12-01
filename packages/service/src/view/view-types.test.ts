@@ -3,8 +3,8 @@ import { describe, test } from "node:test";
 
 import { z } from "zod";
 
-import { getPluginRegistry } from "../plugin/registry";
-import { describeViewType } from "./view-types";
+import { getPluginRegistry } from "../plugin/registry.ts";
+import { describeViewType } from "./view-types.ts";
 
 describe("view types", () => {
   test("agents get each type with its options' JSON Schema, references marked", () => {

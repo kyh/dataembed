@@ -8,8 +8,8 @@ import { Field, FieldLabel, FieldLegend, FieldSet } from "@repo/ui/components/fi
 import { Icon } from "@repo/ui/components/icon";
 import { useId } from "react";
 
-import type { ObjectsOptions } from "./manifest";
-import { withObjectShown } from "./visible-objects";
+import type { ObjectsOptions } from "./manifest.ts";
+import { withObjectShown } from "./visible-objects.ts";
 
 export const ObjectsOptionsForm = ({
   onChange,

@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -9,13 +9,13 @@ import { runInOrder } from "@repo/contract/run-in-order";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { valueText } from "@repo/contract/value/value-text";
 
-import { addNote } from "../activity/activity";
-import { getObject } from "../object/objects";
-import { createPluginApis } from "../plugin/plugin-apis";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { createRecord, fieldId, recordTimeline } from "../testing/records";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { addNote } from "../activity/activity.ts";
+import { getObject } from "../object/objects.ts";
+import { createPluginApis } from "../plugin/plugin-apis.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { createRecord, fieldId, recordTimeline } from "../testing/records.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addSalesColumn,
   alterSalesSample,
@@ -23,9 +23,9 @@ import {
   connectSalesSample,
   createTestWorkspace,
   testKeyWorkspace,
-} from "../testing/workspace.fixture";
-import { createView, deleteView, saveViewForEveryone } from "../view/views";
-import { pluginWorkspace } from "../workspace/workspace-context";
+} from "../testing/workspace.fixture.ts";
+import { createView, deleteView, saveViewForEveryone } from "../view/views.ts";
+import { pluginWorkspace } from "../workspace/workspace-context.ts";
 import {
   addRecordNote,
   deleteRecords,
@@ -34,7 +34,7 @@ import {
   relatedRecords,
   searchRecords,
   updateRecords,
-} from "./records";
+} from "./records.ts";
 
 describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;

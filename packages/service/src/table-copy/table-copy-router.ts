@@ -1,5 +1,5 @@
-import { os, requireWorkspace } from "../orpc";
-import { getTableCopy, planTableCopy, startTableCopy } from "./table-copies";
+import { os, requireWorkspace } from "../orpc.ts";
+import { getTableCopy, planTableCopy, startTableCopy } from "./table-copies.ts";
 
 const tableCopies = os.tableCopies.use(requireWorkspace);
 

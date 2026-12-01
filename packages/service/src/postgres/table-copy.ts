@@ -3,12 +3,12 @@ import { pipeline } from "node:stream/promises";
 import { runInOrder } from "@repo/contract/run-in-order";
 import { z } from "zod";
 
-import { toDataSourceError } from "./driver-error";
-import { validationError } from "./errors";
-import { jsonArray, parseRows } from "./introspect";
-import type { DataSourceSql } from "./pool-cache";
-import { arrayLiteral, qualifiedName, quoteIdent, quoteLiteral } from "./sql";
-import type { Transaction } from "./transaction";
+import { toDataSourceError } from "./driver-error.ts";
+import { validationError } from "./errors.ts";
+import { jsonArray, parseRows } from "./introspect.ts";
+import type { DataSourceSql } from "./pool-cache.ts";
+import { arrayLiteral, qualifiedName, quoteIdent, quoteLiteral } from "./sql.ts";
+import type { Transaction } from "./transaction.ts";
 
 export interface CopyTable {
   schema: string;

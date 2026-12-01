@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { FilterEntry } from "./filter-schema";
+import type { FilterEntry } from "./filter-schema.ts";
 
 const MAX_SQL_CONDITION_LENGTH = 2000;
 

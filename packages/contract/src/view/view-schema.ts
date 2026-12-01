@@ -1,24 +1,24 @@
 import { z } from "zod";
 
-import type { FieldRefOption } from "../field/field-ref";
-import { fieldIdSchema, fieldRefSchema, sanitizeFieldRefs } from "../field/field-ref";
-import type { Field, FilterVariant } from "../field/field-schema";
-import { hasLiveColumn } from "../field/field-schema";
-import { keptCondition } from "../filter/filter-conditions";
-import type { FilterEntry, FilterGroup } from "../filter/filter-schema";
+import type { FieldRefOption } from "../field/field-ref.ts";
+import { fieldIdSchema, fieldRefSchema, sanitizeFieldRefs } from "../field/field-ref.ts";
+import type { Field, FilterVariant } from "../field/field-schema.ts";
+import { hasLiveColumn } from "../field/field-schema.ts";
+import { keptCondition } from "../filter/filter-conditions.ts";
+import type { FilterEntry, FilterGroup } from "../filter/filter-schema.ts";
 import {
   filterGroupOf,
   filterGroupSchema,
   filterJoinSchema,
   sortListOf,
   sortListSchema,
-} from "../filter/filter-schema";
-import { isSqlCondition } from "../filter/sql-condition";
-import { layerPathSchema, MAX_LAYER_PATHS } from "../layer/layer-schema";
-import { objectRefSchema } from "../object/object-ref";
-import { typeIdSchema } from "../plugin/type-id";
-import type { JsonObject } from "../value/value-schema";
-import { jsonObjectSchema } from "../value/value-schema";
+} from "../filter/filter-schema.ts";
+import { isSqlCondition } from "../filter/sql-condition.ts";
+import { layerPathSchema, MAX_LAYER_PATHS } from "../layer/layer-schema.ts";
+import { objectRefSchema } from "../object/object-ref.ts";
+import { typeIdSchema } from "../plugin/type-id.ts";
+import type { JsonObject } from "../value/value-schema.ts";
+import { jsonObjectSchema } from "../value/value-schema.ts";
 
 /** A saved column width's bounds, in px: a grid clamps a resize to them before it saves. */
 export const MIN_VIEW_COLUMN_WIDTH = 40;

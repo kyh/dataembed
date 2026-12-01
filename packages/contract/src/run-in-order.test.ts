@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { runInOrder } from "./run-in-order";
+import { runInOrder } from "./run-in-order.ts";
 
 describe("runInOrder", () => {
   test("starts each step only once the one before has settled", async () => {

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "agent:smoke": "pnpm -F @repo/web agent:smoke",
-    "bridge": "tsx apps/bridge/src/cli.ts",
+    "bridge": "node apps/bridge/src/cli.ts",
     "build": "turbo run build",
     "ci:local": "node scripts/ci-local.ts",
     "clean": "git clean -xdf node_modules",
@@ -42,7 +42,6 @@
     "oxlint": "catalog:",
     "oxlint-tsgolint": "^7.0.2008",
     "postgres": "catalog:",
-    "tsx": "catalog:",
     "turbo": "^2.11.13",
     "typescript": "catalog:",
     "ultracite": "8.3.1",

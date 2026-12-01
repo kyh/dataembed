@@ -2,6 +2,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  compileFilter,
+  compileSearch,
+  createFilterContext,
+  MAX_RECORD_IDS,
+  recordMembership,
+} from "./compile-filter.ts";
+import {
   compileCappedCount,
   compileDelete,
   compileGetMany,
@@ -16,17 +23,10 @@ import {
   nextCursorOf,
   readRow,
   REQUESTED_ALIAS,
-} from "./compile";
-import {
-  compileFilter,
-  compileSearch,
-  createFilterContext,
-  MAX_RECORD_IDS,
-  recordMembership,
-} from "./compile-filter";
-import { encodeCursor } from "./cursor";
-import type { ListQuery, ObjectBinding, SourceCondition, SourceFilter } from "./source";
-import { arrayLiteral, createParamList, escapeLike, quoteIdent } from "./sql";
+} from "./compile.ts";
+import { encodeCursor } from "./cursor.ts";
+import type { ListQuery, ObjectBinding, SourceCondition, SourceFilter } from "./source.ts";
+import { arrayLiteral, createParamList, escapeLike, quoteIdent } from "./sql.ts";
 
 const deals: ObjectBinding = {
   columns: [

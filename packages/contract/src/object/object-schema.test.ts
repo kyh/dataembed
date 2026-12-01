@@ -8,7 +8,7 @@ import {
   recordCount,
   recordsChanged,
   toKeyColumns,
-} from "./object-schema";
+} from "./object-schema.ts";
 
 const companies = { labelPlural: "Companies", labelSingular: "Company" };
 

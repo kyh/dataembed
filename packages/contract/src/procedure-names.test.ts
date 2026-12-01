@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { RECURSIVE_CLIENT_UNWRAP_KEYS } from "@orpc/client";
 
-import { contract } from "./index";
+import { contract } from "./index.ts";
 
 const SINGLETONS = new Set(["activity", "ai", "schema", "sql", "waitlist"]);
 

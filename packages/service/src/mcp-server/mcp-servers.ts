@@ -16,12 +16,12 @@ import { users } from "@repo/db/drizzle-schema-auth";
 import pTimeout from "p-timeout";
 import { z } from "zod";
 
-import { openSecret, sealSecret } from "../crypto/secret-box";
-import { env } from "../env";
-import { badRequest, nameTaken, notFound } from "../errors";
-import { isBlockedAddress } from "../postgres/ip-address";
-import { assertAdmin } from "../workspace/procedure-access";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import { openSecret, sealSecret } from "../crypto/secret-box.ts";
+import { env } from "../env.ts";
+import { badRequest, nameTaken, notFound } from "../errors.ts";
+import { isBlockedAddress } from "../postgres/ip-address.ts";
+import { assertAdmin } from "../workspace/procedure-access.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 type McpServerRow = typeof mcpServers.$inferSelect;
 

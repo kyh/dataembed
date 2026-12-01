@@ -9,15 +9,15 @@ import {
 } from "@repo/contract/record/aggregate-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 
-import type { PgColumn } from "./binding";
-import { columnOf, comparableOf, tableOf } from "./binding";
-import type { TextRow } from "./compile";
-import { filterAndSearch, whereClause } from "./compile";
-import { assertBetween, queryError, validationError } from "./errors";
-import { numberFromText, valueFromText } from "./normalize";
-import type { AggregateGroup, AggregateMeasure, AggregateQuery } from "./source";
-import type { SqlQuery } from "./sql";
-import { createParamList, quoteIdent } from "./sql";
+import type { PgColumn } from "./binding.ts";
+import { columnOf, comparableOf, tableOf } from "./binding.ts";
+import type { TextRow } from "./compile.ts";
+import { filterAndSearch, whereClause } from "./compile.ts";
+import { assertBetween, queryError, validationError } from "./errors.ts";
+import { numberFromText, valueFromText } from "./normalize.ts";
+import type { AggregateGroup, AggregateMeasure, AggregateQuery } from "./source.ts";
+import type { SqlQuery } from "./sql.ts";
+import { createParamList, quoteIdent } from "./sql.ts";
 
 interface Selected<T> {
   alias: string;

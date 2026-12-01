@@ -1,11 +1,11 @@
-import type { Audience } from "../layer/layer-schema";
-import { AUDIENCES } from "../layer/layer-schema";
+import type { Audience } from "../layer/layer-schema.ts";
+import { AUDIENCES } from "../layer/layer-schema.ts";
 import type {
   LayoutDiagnostic,
   LayoutDoc,
   ResolvedTemplate,
   TemplateSummary,
-} from "./layout-schema";
+} from "./layout-schema.ts";
 
 /** The template every workspace wears until a layer picks another. */
 export const DEFAULT_TEMPLATE_ID = "ws-query/template";

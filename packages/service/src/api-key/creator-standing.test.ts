@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -9,16 +9,16 @@ import { db } from "@repo/db/drizzle-client";
 import { apiKeyIssuances } from "@repo/db/drizzle-schema";
 import { apiKeys } from "@repo/db/drizzle-schema-auth";
 
-import { createORPCContext } from "../orpc-context";
-import { dbSuiteSkip } from "../testing/db-suite";
-import type { SignedUpPerson } from "../testing/people";
-import { asPerson, removePeople, signUp } from "../testing/people";
-import { routerClientFor } from "../testing/router-client";
-import { closeTestPools, connectSalesSample } from "../testing/workspace.fixture";
-import { resolveWorkspace } from "../workspace/resolve-workspace";
-import { sessionWorkspace } from "../workspace/workspace-context";
-import { apiKeyPrincipalById } from "./api-key-auth";
-import { createApiKey, listApiKeys } from "./api-keys";
+import { createORPCContext } from "../orpc-context.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import type { SignedUpPerson } from "../testing/people.ts";
+import { asPerson, removePeople, signUp } from "../testing/people.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import { closeTestPools, connectSalesSample } from "../testing/workspace.fixture.ts";
+import { resolveWorkspace } from "../workspace/resolve-workspace.ts";
+import { sessionWorkspace } from "../workspace/workspace-context.ts";
+import { apiKeyPrincipalById } from "./api-key-auth.ts";
+import { createApiKey, listApiKeys } from "./api-keys.ts";
 
 const principalOf = async (token: string) => {
   const context = await createORPCContext({

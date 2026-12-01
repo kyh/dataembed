@@ -4,11 +4,11 @@ import {
   leaveWorkspace,
   listWorkspaces,
   setWorkspaceName,
-} from "../member/members";
-import { os, requireSession, requireWorkspace } from "../orpc";
-import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
-import { describeWorkspace } from "./describe";
-import { getWorkspaceSummary } from "./workspace";
+} from "../member/members.ts";
+import { os, requireSession, requireWorkspace } from "../orpc.ts";
+import { RATE_LIMITS, takeRateLimit } from "../rate-limit.ts";
+import { describeWorkspace } from "./describe.ts";
+import { getWorkspaceSummary } from "./workspace.ts";
 
 const inWorkspace = os.workspaces.use(requireWorkspace);
 const signedIn = os.workspaces.use(requireSession);

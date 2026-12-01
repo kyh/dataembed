@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { DEFAULT_KEY_SCOPE, scopeSchema } from "../access";
+import { DEFAULT_KEY_SCOPE, scopeSchema } from "../access.ts";
 
 const keyFields = {
   createdAt: z.string(),

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { objectRefSchema } from "../object/object-ref";
-import { viewRefInput } from "../view/view-schema";
+import { objectRefSchema } from "../object/object-ref.ts";
+import { viewRefInput } from "../view/view-schema.ts";
 
 export const MIN_VIEW_LINK_ROWS = 100;
 export const MAX_VIEW_LINK_ROWS = 10_000;

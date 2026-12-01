@@ -3,13 +3,13 @@ import type { FieldType } from "@repo/contract/field/field-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { z } from "zod";
 
-import { rowEstimatesSql } from "./compile";
-import { queryError, validationError } from "./errors";
-import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "./source";
-import type { SqlQuery } from "./sql";
-import { arrayLiteral, qualifiedName } from "./sql";
-import type { Transaction } from "./transaction";
-import { fieldTypeOf, isWritableType, pgTypeInfo } from "./type-map";
+import { rowEstimatesSql } from "./compile.ts";
+import { queryError, validationError } from "./errors.ts";
+import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "./source.ts";
+import type { SqlQuery } from "./sql.ts";
+import { arrayLiteral, qualifiedName } from "./sql.ts";
+import type { Transaction } from "./transaction.ts";
+import { fieldTypeOf, isWritableType, pgTypeInfo } from "./type-map.ts";
 
 const MAX_RELATIONS = 2000;
 const MAX_COLUMNS = 500;

@@ -5,12 +5,12 @@ import { agentSessions, aiSpend } from "@repo/db/drizzle-schema";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { Fact, Progress, TurnSettled } from "eve/events";
 
-import { conflict } from "../errors";
-import { cancelledForBudget } from "../thread/thread-events";
-import type { AgentPlatform } from "./platform";
-import { isEveSessionEnded } from "./platform";
-import type { AgentRuntime, AgentSessionRow } from "./runtime";
-import { callerOf, RETIRED_WHILE_STARTING } from "./runtime";
+import { conflict } from "../errors.ts";
+import { cancelledForBudget } from "../thread/thread-events.ts";
+import type { AgentPlatform } from "./platform.ts";
+import { isEveSessionEnded } from "./platform.ts";
+import type { AgentRuntime, AgentSessionRow } from "./runtime.ts";
+import { callerOf, RETIRED_WHILE_STARTING } from "./runtime.ts";
 
 type SessionPhase =
   | { cancelling: boolean; phase: "starting" }
@@ -147,7 +147,7 @@ const scheduleNextRun = (runtime: AgentRuntime | null, row: AgentSessionRow) => 
   }
 
   runtime.background(async () => {
-    const { drainAutomation } = await import("../automation/automation-runs");
+    const { drainAutomation } = await import("../automation/automation-runs.ts");
     await drainAutomation(runtime, automationId);
   }, `start the next run of automation ${automationId}`);
 };

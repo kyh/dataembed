@@ -1,4 +1,4 @@
-import "../testing/invite-only-env";
+import "../testing/invite-only-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -10,15 +10,15 @@ import { db } from "@repo/db/drizzle-client";
 import { waitlist } from "@repo/db/drizzle-schema";
 import { rateLimits, users } from "@repo/db/drizzle-schema-auth";
 
-import { OPERATOR_REFUSALS } from "../auth/operators";
-import { env } from "../env";
-import { clientLimitKey, RATE_LIMITS } from "../rate-limit";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { checkNameOf, violatesCheck } from "../testing/errors";
-import { routerClientFor } from "../testing/router-client";
-import { fakeSession } from "../testing/session";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { approveAddress, joinWaitlist } from "./waitlist";
+import { OPERATOR_REFUSALS } from "../auth/operators.ts";
+import { env } from "../env.ts";
+import { clientLimitKey, RATE_LIMITS } from "../rate-limit.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { checkNameOf, violatesCheck } from "../testing/errors.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import { fakeSession } from "../testing/session.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { approveAddress, joinWaitlist } from "./waitlist.ts";
 
 const ADDRESSES = { join: "198.51.100.21", limited: "198.51.100.22", other: "198.51.100.23" };
 

@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import type { BridgedLogin, CopyJob, CopyReport } from "@repo/contract/bridge/bridge-protocol";
 import postgres from "postgres";
 
-import { startCopy, STOPPED_COPY } from "./copy-job";
+import { startCopy, STOPPED_COPY } from "./copy-job.ts";
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;
 

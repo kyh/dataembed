@@ -1,5 +1,5 @@
-import { os, requireWorkspace } from "../orpc";
-import { listMembers, removeMember, setMemberRole } from "./members";
+import { os, requireWorkspace } from "../orpc.ts";
+import { listMembers, removeMember, setMemberRole } from "./members.ts";
 
 const inWorkspace = os.members.use(requireWorkspace);
 

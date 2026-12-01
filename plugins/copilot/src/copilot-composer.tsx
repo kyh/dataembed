@@ -14,7 +14,7 @@ import { ArrowUpIcon, AtSignIcon, SquareIcon } from "lucide-react";
 import { useState } from "react";
 import type { KeyboardEvent, Ref } from "react";
 
-import { describeTurnContext, toTurnContext } from "./turn-context";
+import { describeTurnContext, toTurnContext } from "./turn-context.ts";
 
 /**
  * What the composer can do now. `ready` sends. `sending`: a message is on its way, so another

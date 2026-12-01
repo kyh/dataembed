@@ -3,10 +3,10 @@ import { roleReaches } from "@repo/contract/access";
 import type { MemberRole, Permit, WorkspaceMember } from "@repo/contract/member/member-schema";
 import { MEMBER_ROLES } from "@repo/contract/member/member-schema";
 
-import type { Refusal } from "../errors";
-import { refusalError } from "../errors";
-import type { ProcedureCaller } from "../workspace/procedure-access";
-import { accessRefusal, ADMINS_ONLY, procedureAccess } from "../workspace/procedure-access";
+import type { Refusal } from "../errors.ts";
+import { refusalError } from "../errors.ts";
+import type { ProcedureCaller } from "../workspace/procedure-access.ts";
+import { accessRefusal, ADMINS_ONLY, procedureAccess } from "../workspace/procedure-access.ts";
 
 export interface Member {
   role: MemberRole;

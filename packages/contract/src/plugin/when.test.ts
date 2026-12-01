@@ -7,7 +7,7 @@ import {
   storedWhenSchema,
   whenFactsOf,
   whenHolds,
-} from "./when";
+} from "./when.ts";
 
 describe("whenHolds", () => {
   const facts = whenFactsOf({ slug: "deals" }, [{ type: "text" }, { type: "rating" }]);

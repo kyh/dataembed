@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -8,18 +8,18 @@ import type { Scope } from "@repo/contract/access";
 import { runInOrder } from "@repo/contract/run-in-order";
 import { db } from "@repo/db/drizzle-client";
 
-import { createORPCContext } from "../orpc-context";
-import { appRouter } from "../root-router";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { fakeSession } from "../testing/session";
-import { until } from "../testing/timing";
-import type { TestWorkspace } from "../testing/workspace.fixture";
+import { createORPCContext } from "../orpc-context.ts";
+import { appRouter } from "../root-router.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { fakeSession } from "../testing/session.ts";
+import { until } from "../testing/timing.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
   insertTestKey,
-} from "../testing/workspace.fixture";
+} from "../testing/workspace.fixture.ts";
 
 const bearer = (token: string) => new Headers({ authorization: `Bearer ${token}` });
 

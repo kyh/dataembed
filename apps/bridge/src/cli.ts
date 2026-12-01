@@ -4,13 +4,13 @@ import { parseArgs } from "node:util";
 
 import { postgresUrlOf } from "@repo/contract/data-source/postgres-connection";
 
-import { appOrigin, BridgeRefusedError, claim, standing, unpair } from "./client";
-import { configPath, pickPairing, readStore, withPairing, writeStore } from "./config";
-import { discover } from "./discover/discover";
-import type { Found } from "./discover/found";
-import type { PairingAsk } from "./pairing";
-import { browserCommand, newPairing, pairingLink, waitForClaim } from "./pairing";
-import { runRelay } from "./relay";
+import { appOrigin, BridgeRefusedError, claim, standing, unpair } from "./client.ts";
+import { configPath, pickPairing, readStore, withPairing, writeStore } from "./config.ts";
+import { discover } from "./discover/discover.ts";
+import type { Found } from "./discover/found.ts";
+import type { PairingAsk } from "./pairing.ts";
+import { browserCommand, newPairing, pairingLink, waitForClaim } from "./pairing.ts";
+import { runRelay } from "./relay.ts";
 
 const DEFAULT_URL = "https://www.dataembed.com";
 const PAIRING_WAIT_MS = 15 * 60_000;

@@ -4,10 +4,10 @@ import { Client, ClientError, SessionNotActiveError } from "eve/client";
 import type { ReconnectOptions, SessionStreamEvent } from "eve/client";
 import { z } from "zod";
 
-import { APP_URL } from "../auth/app-url";
-import { env } from "../env";
-import type { EveTokenSubject } from "./eve-token";
-import { eveOperationId, mintEveToken } from "./eve-token";
+import { APP_URL } from "../auth/app-url.ts";
+import { env } from "../env.ts";
+import type { EveTokenSubject } from "./eve-token.ts";
+import { eveOperationId, mintEveToken } from "./eve-token.ts";
 
 /** One event of an eve session's stream, where it was recorded (`meta.position`) attached. */
 export type EveStreamEvent = SessionStreamEvent;

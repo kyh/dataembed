@@ -1,7 +1,7 @@
 import type { LoginKey } from "@repo/contract/bridge/bridge-protocol";
 
-import type { Found } from "./found";
-import { DEFAULT_PORT, portOf } from "./found";
+import type { Found } from "./found.ts";
+import { DEFAULT_PORT, portOf } from "./found.ts";
 
 const fieldsOf = (line: string) => {
   const fields: string[] = [];

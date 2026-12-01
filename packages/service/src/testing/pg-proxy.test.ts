@@ -6,10 +6,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import postgres from "postgres";
 import { z } from "zod";
 
-import { dbSuiteSkip } from "./db-suite";
-import type { PgProxy } from "./pg-proxy";
-import { COMMIT, startPgProxy, targetOf } from "./pg-proxy";
-import { until } from "./timing";
+import { dbSuiteSkip } from "./db-suite.ts";
+import type { PgProxy } from "./pg-proxy.ts";
+import { COMMIT, startPgProxy, targetOf } from "./pg-proxy.ts";
+import { until } from "./timing.ts";
 
 const backendSchema = z.object({
   pid: z.coerce.number(),

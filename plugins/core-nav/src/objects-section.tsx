@@ -5,8 +5,8 @@ import { NavLink, useHost, useObjects } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import { Icon } from "@repo/ui/components/icon";
 
-import type { ObjectsOptions } from "./manifest";
-import { visibleObjects } from "./visible-objects";
+import type { ObjectsOptions } from "./manifest.ts";
+import { visibleObjects } from "./visible-objects.ts";
 
 export const ObjectsSection = ({ options }: PanelProps<"sidebar", ObjectsOptions>) => {
   const { slug } = useHost();

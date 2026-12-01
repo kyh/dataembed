@@ -21,27 +21,27 @@ import {
   parseAccessTokenAuthorization,
 } from "better-auth/oauth2";
 
-import { callAgentTool } from "../agent-tools/call";
-import type { AgentCallOutcome } from "../agent-tools/call-outcome";
-import type { AgentTool } from "../agent-tools/registry";
-import { agentToolsFor, findAgentTool, listedTool } from "../agent-tools/registry";
-import { authenticateApiKey, isApiKeyToken } from "../api-key/api-key-auth";
-import { getAuth } from "../auth/auth";
+import type { AgentCallOutcome } from "../agent-tools/call-outcome.ts";
+import { callAgentTool } from "../agent-tools/call.ts";
+import type { AgentTool } from "../agent-tools/registry.ts";
+import { agentToolsFor, findAgentTool, listedTool } from "../agent-tools/registry.ts";
+import { authenticateApiKey, isApiKeyToken } from "../api-key/api-key-auth.ts";
+import { getAuth } from "../auth/auth.ts";
 import {
   authenticateOAuthToken,
   isOAuthToken,
   MCP_RESOURCE,
   MCP_RESOURCE_METADATA_URL,
   OAUTH_SCOPES,
-} from "../connected-app/connected-app-auth";
-import type { CredentialPrincipal } from "../orpc-context";
-import { countCredentialRequests, RATE_LIMITS } from "../rate-limit";
-import { skillsFor } from "../skill/skill-catalog";
-import type { Skill } from "../skill/skills";
-import type { CredentialWorkspace } from "../workspace/workspace-context";
-import { credentialWorkspace } from "../workspace/workspace-context";
-import { agentInstructions } from "./instructions";
-import { registerSkills, SKILLS_TOOL, skillsToolResult } from "./skills";
+} from "../connected-app/connected-app-auth.ts";
+import type { CredentialPrincipal } from "../orpc-context.ts";
+import { countCredentialRequests, RATE_LIMITS } from "../rate-limit.ts";
+import { skillsFor } from "../skill/skill-catalog.ts";
+import type { Skill } from "../skill/skills.ts";
+import type { CredentialWorkspace } from "../workspace/workspace-context.ts";
+import { credentialWorkspace } from "../workspace/workspace-context.ts";
+import { agentInstructions } from "./instructions.ts";
+import { registerSkills, SKILLS_TOOL, skillsToolResult } from "./skills.ts";
 import {
   CALL_TOOL,
   META_TOOLS,
@@ -49,7 +49,7 @@ import {
   SEARCH_TOOL,
   searchTools,
   toolCallOf,
-} from "./tool-search";
+} from "./tool-search.ts";
 
 export const MCP_SERVER_NAME = "dataembed";
 const MCP_SERVER_VERSION = "1.0.0";

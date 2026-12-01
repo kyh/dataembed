@@ -17,7 +17,7 @@ import type {
 import type { BashToolOutput } from "eve/tools/bash";
 import { z } from "zod";
 
-import { agentCallOutcomeSchema } from "../agent-tools/call-outcome";
+import { agentCallOutcomeSchema } from "../agent-tools/call-outcome.ts";
 
 const MAX_SUMMARY_CHARS = 2000;
 

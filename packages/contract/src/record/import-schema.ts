@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { fieldRefSchema } from "../field/field-ref";
-import { objectRefSchema } from "../object/object-ref";
-import { recordValuesInput } from "../value/value-schema";
+import { fieldRefSchema } from "../field/field-ref.ts";
+import { objectRefSchema } from "../object/object-ref.ts";
+import { recordValuesInput } from "../value/value-schema.ts";
 
 export const MAX_IMPORT_ROWS = 500;
 

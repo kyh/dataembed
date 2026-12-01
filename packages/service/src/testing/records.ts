@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 
-import { listActivity } from "../activity/activity";
-import { createRecords } from "../record/records";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import { listActivity } from "../activity/activity.ts";
+import { createRecords } from "../record/records.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 export const fieldOf = (object: ObjectDetail, columnName: string) => {
   const found = object.fields.find((candidate) => candidate.sourceColumn === columnName);

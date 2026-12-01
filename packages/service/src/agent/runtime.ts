@@ -1,10 +1,10 @@
 import type { agentSessions } from "@repo/db/drizzle-schema";
 
-import { scheduleBackground } from "../background";
-import { preconditionFailed } from "../errors";
-import { AGENT_UNAVAILABLE_MESSAGE, agentUnavailableReason } from "./availability";
-import type { AgentPlatform } from "./platform";
-import { deploymentAgentPlatform } from "./platform";
+import { scheduleBackground } from "../background.ts";
+import { preconditionFailed } from "../errors.ts";
+import { AGENT_UNAVAILABLE_MESSAGE, agentUnavailableReason } from "./availability.ts";
+import type { AgentPlatform } from "./platform.ts";
+import { deploymentAgentPlatform } from "./platform.ts";
 
 export interface AgentRuntime {
   background: (task: () => Promise<void>, label: string) => void;

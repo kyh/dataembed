@@ -1,4 +1,4 @@
-import "./testing/test-env";
+import "./testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -8,14 +8,14 @@ import { refusalReasonOf } from "@repo/contract/error-data";
 import { runInOrder } from "@repo/contract/run-in-order";
 import { nameKey } from "@repo/contract/workspace/display-name";
 
-import { connectDataSource, getDataSource, updateDataSource } from "./data-source/data-sources";
-import { updateField } from "./field/fields";
-import { getObject, listObjects, updateObject } from "./object/objects";
-import type { ConnectedFixture } from "./testing/connected-source";
-import { createConnectedFixture } from "./testing/connected-source";
-import { dbSuiteSkip } from "./testing/db-suite";
-import { sourceConnection } from "./testing/source-database";
-import { closeTestPools } from "./testing/workspace.fixture";
+import { connectDataSource, getDataSource, updateDataSource } from "./data-source/data-sources.ts";
+import { updateField } from "./field/fields.ts";
+import { getObject, listObjects, updateObject } from "./object/objects.ts";
+import type { ConnectedFixture } from "./testing/connected-source.ts";
+import { createConnectedFixture } from "./testing/connected-source.ts";
+import { dbSuiteSkip } from "./testing/db-suite.ts";
+import { sourceConnection } from "./testing/source-database.ts";
+import { closeTestPools } from "./testing/workspace.fixture.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (id int PRIMARY KEY, name text, notes text, "NOTES" text);

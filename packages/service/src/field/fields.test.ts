@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -9,14 +9,14 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { fields as fieldTable } from "@repo/db/drizzle-schema";
 
-import { getObject } from "../object/objects";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
-import { backendOf, waiterOn } from "../testing/row-locks";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { updateField } from "./fields";
+import { getObject } from "../object/objects.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import { backendOf, waiterOn } from "../testing/row-locks.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { updateField } from "./fields.ts";
 
 const COUNTRIES = Array.from({ length: 250 }, (_, index) => `c${index}`);
 

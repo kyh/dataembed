@@ -6,9 +6,9 @@ import { workspaces } from "@repo/db/drizzle-schema-auth";
 import { LRUCache } from "lru-cache";
 import { z } from "zod";
 
-import { AGENT_UNAVAILABLE_MESSAGE, gatewayReachable } from "../agent/availability";
-import { badRequest, preconditionFailed } from "../errors";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import { AGENT_UNAVAILABLE_MESSAGE, gatewayReachable } from "../agent/availability.ts";
+import { badRequest, preconditionFailed } from "../errors.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 /** What agents run when their workspace chose none. */
 export const AGENT_MODEL = "anthropic/claude-opus-5.5";

@@ -11,9 +11,9 @@ Static gate (CI runs it too):
 pnpm verify           # typecheck · lint · format · knip · test
 ```
 
-- **Tests** are `node:test`, on `tsx` wherever a program has `.tsx` files, the `@/` alias or
-  imports `@repo/contract` (whose relative imports carry no extension yet), and on plain `node`
-  elsewhere (`scripts/`, `packages/lint`, `packages/db/scripts`).
+- **Tests** are `node:test`, on plain `node` wherever every file a test loads is `.ts` with its
+  extension written (contract, service, db, bridge, plugin-sdk, most plugins), and on `tsx` where
+  one loads `.tsx`, uses the `@/` alias, or is the Electron shell.
 - **Database suites** run against `TEST_POSTGRES_URL`: a second database, `test`, on the branch's
   local Postgres. `pnpm db:start` writes its URL into `.env.database`, `pnpm db:push` creates it
   when missing and pushes the schema to it, and the `test` scripts of `packages/service`,

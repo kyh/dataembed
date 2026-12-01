@@ -4,10 +4,10 @@ import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentCatalog, toolDescription } from "@repo/contract/agent-catalog";
 import { z } from "zod";
 
-import type { ProcedureCaller } from "../workspace/procedure-access";
-import { accessRefusal } from "../workspace/procedure-access";
-import { presenterOf } from "./presenters/index";
-import type { Presenter } from "./presenters/presenter";
+import type { ProcedureCaller } from "../workspace/procedure-access.ts";
+import { accessRefusal } from "../workspace/procedure-access.ts";
+import { presenterOf } from "./presenters/index.ts";
+import type { Presenter } from "./presenters/presenter.ts";
 
 type ToolInputJsonSchema = Tool["inputSchema"];
 

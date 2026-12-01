@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { planReorder } from "./reorder";
-import { hasCode, listChanged } from "./testing/errors";
+import { planReorder } from "./reorder.ts";
+import { hasCode, listChanged } from "./testing/errors.ts";
 
 const rows = [
   { id: "a", name: "Alpha", position: 0 },

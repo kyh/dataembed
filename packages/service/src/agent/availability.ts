@@ -1,4 +1,4 @@
-import { env } from "../env";
+import { env } from "../env.ts";
 
 export const AGENT_UNAVAILABLE_MESSAGE =
   "AI isn't available on this deployment yet: whoever runs dataembed connects it to the Vercel AI Gateway.";

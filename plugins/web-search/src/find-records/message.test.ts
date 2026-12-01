@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { agentToolNamed } from "@repo/contract/agent-catalog";
 import { makeObject } from "@repo/plugin-sdk/testing";
 
-import { findRecordsMessage } from "./message";
+import { findRecordsMessage } from "./message.ts";
 
 const object = makeObject();
 const query = "Series A fintech startups in Berlin";

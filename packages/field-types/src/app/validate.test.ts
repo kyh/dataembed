@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { optionsConfig } from "../config";
-import { validateOptionsConfig, validatePartsConfig, validateReferenceConfig } from "./validate";
+import { optionsConfig } from "../config.ts";
+import { validateOptionsConfig, validatePartsConfig, validateReferenceConfig } from "./validate.ts";
 
 const creating = { creating: true };
 const editing = { creating: false };

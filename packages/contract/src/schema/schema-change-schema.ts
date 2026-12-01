@@ -1,11 +1,11 @@
 import { z } from "zod";
 
-import { dataSourceRefInput } from "../data-source/data-source-schema";
-import { identifierSchema } from "../data-source/postgres-connection";
-import { fieldConfigInputSchema, fieldSchema, fieldTypeSchema } from "../field/field-schema";
-import { objectRefSchema } from "../object/object-ref";
-import { crmObjectSchema, updateFieldInput, updateObjectInput } from "../object/object-schema";
-import { asciiSlug } from "../text";
+import { dataSourceRefInput } from "../data-source/data-source-schema.ts";
+import { identifierSchema } from "../data-source/postgres-connection.ts";
+import { fieldConfigInputSchema, fieldSchema, fieldTypeSchema } from "../field/field-schema.ts";
+import { objectRefSchema } from "../object/object-ref.ts";
+import { crmObjectSchema, updateFieldInput, updateObjectInput } from "../object/object-schema.ts";
+import { asciiSlug } from "../text.ts";
 
 /** Postgres's `NAMEDATALEN` - 1: it cuts longer names. */
 export const MAX_SQL_NAME_LENGTH = 63;

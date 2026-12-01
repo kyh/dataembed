@@ -26,9 +26,9 @@ import { EllipsisIcon, EyeOffIcon, LockIcon, PlusIcon } from "lucide-react";
 import { useCallback, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 
-import type { boardOptions, BoardOptions } from "../manifest";
-import { BoardCard, CardPreview } from "./board-card";
-import type { BoardColumn } from "./columns";
+import type { boardOptions, BoardOptions } from "../manifest.ts";
+import { BoardCard, CardPreview } from "./board-card.tsx";
+import type { BoardColumn } from "./columns.ts";
 import {
   allColumnsOf,
   boardColumnsOf,
@@ -41,20 +41,20 @@ import {
   withFieldHidden,
   withGroupBy,
   withGroupHidden,
-} from "./columns";
-import { cardsOf, compareRows } from "./move";
-import type { BoardMoveFocus } from "./move-focus";
-import { createBoardMoveFocus } from "./move-focus";
-import { fieldsCardCantGive, NewCard, useAddCard } from "./new-card";
-import type { ColumnListParams, ColumnPhase } from "./use-board-column";
+} from "./columns.ts";
+import type { BoardMoveFocus } from "./move-focus.ts";
+import { createBoardMoveFocus } from "./move-focus.ts";
+import { cardsOf, compareRows } from "./move.ts";
+import { fieldsCardCantGive, NewCard, useAddCard } from "./new-card.tsx";
+import type { ColumnListParams, ColumnPhase } from "./use-board-column.ts";
 import {
   columnListOptions,
   useBoardColumn,
   useColumnsData,
   useNearScroller,
-} from "./use-board-column";
-import type { LoadedColumn } from "./use-move-card";
-import { useMoveCard } from "./use-move-card";
+} from "./use-board-column.ts";
+import type { LoadedColumn } from "./use-move-card.ts";
+import { useMoveCard } from "./use-move-card.ts";
 
 type BoardViewProps = ViewTypeProps<typeof boardOptions>;
 

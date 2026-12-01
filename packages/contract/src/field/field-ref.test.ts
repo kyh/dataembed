@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { z } from "zod";
 
-import { jsonObjectSchema } from "../value/value-schema";
+import { jsonObjectSchema } from "../value/value-schema.ts";
 import {
   fieldRef,
   fieldRefOptions,
@@ -12,7 +12,7 @@ import {
   presentFieldRefs,
   resolveFieldRefs,
   sanitizeFieldRefs,
-} from "./field-ref";
+} from "./field-ref.ts";
 
 const fields = [
   { id: "a-stage", label: "Stage", slug: "stage", type: "select" },

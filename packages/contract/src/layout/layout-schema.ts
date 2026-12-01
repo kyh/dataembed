@@ -1,15 +1,15 @@
 import { z } from "zod";
 
-import { iconNameSchema } from "../icon";
-import { audienceSchema, layerSourceSchema } from "../layer/layer-schema";
-import { objectRefSchema } from "../object/object-ref";
-import type { LayoutSurface, PlaceId } from "../plugin/places";
-import { layoutSurfaceSchema, placeIdSchema } from "../plugin/places";
-import { localIdSchema, pluginTierSchema, qualifiedIdSchema } from "../plugin/type-id";
-import { contributionStateSchema } from "../plugin/when";
-import { utf8Length } from "../text";
-import { themeSummarySchema } from "../theme/theme-schema";
-import { jsonObjectSchema } from "../value/value-schema";
+import { iconNameSchema } from "../icon.ts";
+import { audienceSchema, layerSourceSchema } from "../layer/layer-schema.ts";
+import { objectRefSchema } from "../object/object-ref.ts";
+import type { LayoutSurface, PlaceId } from "../plugin/places.ts";
+import { layoutSurfaceSchema, placeIdSchema } from "../plugin/places.ts";
+import { localIdSchema, pluginTierSchema, qualifiedIdSchema } from "../plugin/type-id.ts";
+import { contributionStateSchema } from "../plugin/when.ts";
+import { utf8Length } from "../text.ts";
+import { themeSummarySchema } from "../theme/theme-schema.ts";
+import { jsonObjectSchema } from "../value/value-schema.ts";
 
 export const MAX_LAYOUT_SECTIONS = 100;
 const MAX_LAYOUT_OPS = 50;

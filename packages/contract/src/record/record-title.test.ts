@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Field } from "../field/field-schema";
-import { makeField } from "../field/field.fixture";
-import { makeObject } from "../object/object.fixture";
-import type { JsonValue } from "../value/value-schema";
-import { valueText } from "../value/value-text";
-import { recordTitle } from "./record-title";
+import type { Field } from "../field/field-schema.ts";
+import { makeField } from "../field/field.fixture.ts";
+import { makeObject } from "../object/object.fixture.ts";
+import type { JsonValue } from "../value/value-schema.ts";
+import { valueText } from "../value/value-text.ts";
+import { recordTitle } from "./record-title.ts";
 
 const NAME = makeField({ label: "Name", slug: "name" });
 const DEALS = makeObject({ labelPlural: "Deals", labelSingular: "Deal" });

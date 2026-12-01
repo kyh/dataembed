@@ -5,7 +5,7 @@ import type { PgTable } from "drizzle-orm/pg-core";
 import { getTableConfig } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 
-import { causesOf } from "../postgres/driver-error";
+import { causesOf } from "../postgres/driver-error.ts";
 
 /** `message`, when given, is matched (a RegExp) or exact (a string). */
 export const hasCode = (code: string, message?: RegExp | string) => (error: Error) =>

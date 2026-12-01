@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import type { z } from "zod";
 
-import type { JsonObject } from "../value/value-schema";
+import type { JsonObject } from "../value/value-schema.ts";
 import {
   layoutDocSchema,
   layoutOpSchema,
@@ -11,7 +11,7 @@ import {
   MAX_LAYOUT_SECTIONS,
   saveLayoutForEveryoneInput,
   updateLayoutInput,
-} from "./layout-schema";
+} from "./layout-schema.ts";
 
 const parses = (schema: z.ZodType, input: JsonObject) => schema.safeParse(input).success;
 

@@ -1,7 +1,7 @@
 import { MAX_SORTS } from "@repo/contract/filter/filter-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 
-import type { Comparable, PgColumn } from "./binding";
+import type { Comparable, PgColumn } from "./binding.ts";
 import {
   columnOf,
   comparableOf,
@@ -9,7 +9,7 @@ import {
   keyComparableOf,
   selectTextOf,
   tableOf,
-} from "./binding";
+} from "./binding.ts";
 import {
   assertTimeZone,
   compileFilter,
@@ -17,22 +17,22 @@ import {
   createFilterContext,
   keyPartsOf,
   recordMembership,
-} from "./compile-filter";
-import type { CursorPosition, SortTerm } from "./cursor";
+} from "./compile-filter.ts";
+import type { CursorPosition, SortTerm } from "./cursor.ts";
 import {
   cursorSignature,
   decodeCursor,
   encodeCursor,
   keysetPredicate,
   MAX_CURSOR_OFFSET,
-} from "./cursor";
-import { assertBetween, validationError } from "./errors";
-import { valueFromText, valueToParam } from "./normalize";
-import { encodeRecordId } from "./record-id";
-import type { CountQuery, ListQuery, ObjectBinding } from "./source";
-import { MATCHES_PER_VALUE } from "./source";
-import type { ParamList, SqlParam, SqlQuery } from "./sql";
-import { createParamList, quoteIdent, quoteLiteral, textAs } from "./sql";
+} from "./cursor.ts";
+import { assertBetween, validationError } from "./errors.ts";
+import { valueFromText, valueToParam } from "./normalize.ts";
+import { encodeRecordId } from "./record-id.ts";
+import type { CountQuery, ListQuery, ObjectBinding } from "./source.ts";
+import { MATCHES_PER_VALUE } from "./source.ts";
+import type { ParamList, SqlParam, SqlQuery } from "./sql.ts";
+import { createParamList, quoteIdent, quoteLiteral, textAs } from "./sql.ts";
 
 const MAX_LIST_LIMIT = 200;
 const MAX_COUNT_CAP = 1_000_000;

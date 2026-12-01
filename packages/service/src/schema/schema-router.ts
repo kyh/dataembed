@@ -1,6 +1,6 @@
-import { os, requireWorkspace } from "../orpc";
-import { applySchemaAlter, previewSchemaAlter } from "./schema-alter";
-import { applySchemaChange, previewSchemaChange } from "./schema-ops";
+import { os, requireWorkspace } from "../orpc.ts";
+import { applySchemaAlter, previewSchemaAlter } from "./schema-alter.ts";
+import { applySchemaChange, previewSchemaChange } from "./schema-ops.ts";
 
 const schema = os.schema.use(requireWorkspace);
 

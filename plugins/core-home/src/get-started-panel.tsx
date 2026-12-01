@@ -7,8 +7,8 @@ import { TileIcon, tileVariants } from "@repo/ui/components/tile";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowRightIcon, CheckIcon } from "lucide-react";
 
-import type { Step } from "./steps";
-import { memberSteps, SETUP_PROCEDURE, setupSteps } from "./steps";
+import type { Step } from "./steps.ts";
+import { memberSteps, SETUP_PROCEDURE, setupSteps } from "./steps.ts";
 
 const StepCard = ({ step }: { step: Step }) => (
   <Link href={step.href} className={tileVariants({ className: "flex-col gap-2 p-4 text-left" })}>

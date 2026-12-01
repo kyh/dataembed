@@ -16,7 +16,7 @@
     "bundle": "esbuild src/cli.ts --bundle --platform=node --format=esm --target=node24 --minify --outfile=dist/dataembed-bridge.mjs",
     "clean": "git clean -xdf .cache .turbo dist node_modules",
     "test": "dotenv -e ../../.env.database -- pnpm test:node",
-    "test:node": "node --import tsx --test 'src/**/*.test.ts'",
+    "test:node": "node --test 'src/**/*.test.ts'",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -30,7 +30,6 @@
     "@types/node": "catalog:",
     "dotenv-cli": "catalog:",
     "esbuild": "0.28.2",
-    "tsx": "catalog:",
     "typescript": "catalog:"
   }
 }

@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, test } from "node:test";
 
-import type { AgentCaller, AgentPlatformFailure, EveStreamEvent } from "../agent/platform";
-import { AgentPlatformError } from "../agent/platform";
-import type { FakeHookCall } from "./fake-agent-platform";
-import { createFakeAgentPlatform, replyLines } from "./fake-agent-platform";
+import type { AgentCaller, AgentPlatformFailure, EveStreamEvent } from "../agent/platform.ts";
+import { AgentPlatformError } from "../agent/platform.ts";
+import type { FakeHookCall } from "./fake-agent-platform.ts";
+import { createFakeAgentPlatform, replyLines } from "./fake-agent-platform.ts";
 
 const callerOf = (eveSessionNumber = 1) =>
   ({

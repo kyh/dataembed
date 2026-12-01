@@ -1,15 +1,15 @@
 import { openapi } from "@orpc/openapi";
 
-import type { InvalidationTarget } from "../access";
-import { access, AGENT_READ } from "../access";
-import { workspaceBase } from "../base";
-import { SCHEMA_READS } from "../object/object-contract";
-import { schemaAlterInput, schemaAlterResultSchema } from "./schema-alter-schema";
+import type { InvalidationTarget } from "../access.ts";
+import { access, AGENT_READ } from "../access.ts";
+import { workspaceBase } from "../base.ts";
+import { SCHEMA_READS } from "../object/object-contract.ts";
+import { schemaAlterInput, schemaAlterResultSchema } from "./schema-alter-schema.ts";
 import {
   changeSchemaInput,
   schemaChangeResultSchema,
   schemaPreviewSchema,
-} from "./schema-change-schema";
+} from "./schema-change-schema.ts";
 
 const SCHEMA_CHANGE_READS = [
   "activity",

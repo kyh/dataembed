@@ -4,11 +4,11 @@ import { listActivityInput } from "@repo/contract/activity/activity-schema";
 import type { JsonObject, Provenance } from "@repo/contract/value/value-schema";
 import { sameJson } from "@repo/contract/value/value-text";
 
-import { appRouter } from "../../root-router";
-import { LIST_TEXT_LIMIT, shortenedValue } from "../compact";
-import { objectSlugs, openObjectIndex } from "../object-index";
-import type { CheckedInput, PresenterCall, Presenters } from "./presenter";
-import { agentLimit, presenter, toJson } from "./presenter";
+import { appRouter } from "../../root-router.ts";
+import { LIST_TEXT_LIMIT, shortenedValue } from "../compact.ts";
+import { objectSlugs, openObjectIndex } from "../object-index.ts";
+import type { CheckedInput, PresenterCall, Presenters } from "./presenter.ts";
+import { agentLimit, presenter, toJson } from "./presenter.ts";
 
 const presentProvenance = ({ actor, evidence, model, reasoning, sources }: Provenance) => {
   const told: JsonObject = {};

@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -9,12 +9,12 @@ import { runInOrder } from "@repo/contract/run-in-order";
 import postgres from "postgres";
 import { z } from "zod";
 
-import { dbSuiteSkip } from "../testing/db-suite";
-import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database";
-import { createSourceHandle } from "./open";
-import { closeSourcePools } from "./pool-cache";
-import type { AggregateQuery, ObjectBinding } from "./source";
-import { bindColumn } from "./type-map";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database.ts";
+import { createSourceHandle } from "./open.ts";
+import { closeSourcePools } from "./pool-cache.ts";
+import type { AggregateQuery, ObjectBinding } from "./source.ts";
+import { bindColumn } from "./type-map.ts";
 
 const schema = `agg_it_${randomBytes(4).toString("hex")}`;
 const S = `"${schema}"`;

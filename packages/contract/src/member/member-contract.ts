@@ -1,15 +1,15 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access, AGENT_READ } from "../access";
-import { workspaceBase } from "../base";
-import { MEMBERSHIP_READS } from "../workspace/workspace-contract";
+import { access, AGENT_READ } from "../access.ts";
+import { workspaceBase } from "../base.ts";
+import { MEMBERSHIP_READS } from "../workspace/workspace-contract.ts";
 import {
   memberRefInput,
   setMemberRoleInput,
   workspaceMemberSchema,
   workspaceMembersSchema,
-} from "./member-schema";
+} from "./member-schema.ts";
 
 export const memberContract = {
   list: workspaceBase

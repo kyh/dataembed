@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { compileAggregate, readAggregate } from "./compile-aggregate";
-import type { AggregateQuery, ObjectBinding } from "./source";
+import { compileAggregate, readAggregate } from "./compile-aggregate.ts";
+import type { AggregateQuery, ObjectBinding } from "./source.ts";
 
 const deals: ObjectBinding = {
   columns: [

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { accessAt } from "../index";
-import { uiSpecSchema, validateUiSpec } from "./ui-spec";
-import { UI_NODE_TYPES, UI_SPEC_EXAMPLES, uiNodeDescriptionOf } from "./ui-spec-examples";
+import { accessAt } from "../index.ts";
+import { UI_NODE_TYPES, UI_SPEC_EXAMPLES, uiNodeDescriptionOf } from "./ui-spec-examples.ts";
+import { uiSpecSchema, validateUiSpec } from "./ui-spec.ts";
 
 describe("the catalog's examples", () => {
   test("one for every node, each described", () => {

@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
@@ -7,23 +7,23 @@ import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions, aiSpend } from "@repo/db/drizzle-schema";
 
-import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability";
-import { AGENT_MODEL, setAgentModel } from "../ai/models";
-import { quickModel } from "../ai/one-shot";
-import { aiUsage } from "../ai/usage";
-import { setPluginEnabled } from "../plugin/plugins";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
+import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability.ts";
+import { AGENT_MODEL, setAgentModel } from "../ai/models.ts";
+import { quickModel } from "../ai/one-shot.ts";
+import { aiUsage } from "../ai/usage.ts";
+import { setPluginEnabled } from "../plugin/plugins.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
 import {
   CHOSEN_TEST_MODEL,
   oneShotModels,
   TEST_CALL_CENTS,
   TEST_CATALOG,
-} from "../testing/one-shot-models";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { answerSql, assistSql } from "./sql-assist";
+} from "../testing/one-shot-models.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { answerSql, assistSql } from "./sql-assist.ts";
 
 const FIXTURE = (S: string) => `CREATE TABLE ${S}.deals (id int PRIMARY KEY, name text);`;
 

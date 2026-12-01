@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -7,17 +7,17 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { objects } from "@repo/db/drizzle-schema";
 
-import { undoActivity } from "../activity/activity";
-import { listSourceTables } from "../data-source/data-sources";
-import { listRecords } from "../record/records";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { backendOf, waiterOn } from "../testing/row-locks";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { describeWorkspace } from "../workspace/describe";
-import { sessionWorkspace } from "../workspace/workspace-context";
-import { getObject, listObjects, updateObject } from "./objects";
+import { undoActivity } from "../activity/activity.ts";
+import { listSourceTables } from "../data-source/data-sources.ts";
+import { listRecords } from "../record/records.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { backendOf, waiterOn } from "../testing/row-locks.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { describeWorkspace } from "../workspace/describe.ts";
+import { sessionWorkspace } from "../workspace/workspace-context.ts";
+import { getObject, listObjects, updateObject } from "./objects.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, "Full Name" text NOT NULL);

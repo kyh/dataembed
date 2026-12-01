@@ -5,8 +5,8 @@ import type { FieldConfig } from "@repo/contract/field/field-schema";
 import { CORE_FIELD_TYPES } from "@repo/contract/field/field-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 
-import { toStorableProvenance, toStorableText } from "../record/storable-text";
-import { parseFieldConfig, parseFieldValue, registeredFieldType } from "./field-types";
+import { toStorableProvenance, toStorableText } from "../record/storable-text.ts";
+import { parseFieldConfig, parseFieldValue, registeredFieldType } from "./field-types.ts";
 
 const fieldType = (type: string) => {
   const definition = registeredFieldType(type);

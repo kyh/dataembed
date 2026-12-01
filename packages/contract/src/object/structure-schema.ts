@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { RELATION_KINDS } from "../data-source/data-source-schema";
-import { fieldSchema } from "../field/field-schema";
-import { crmObjectSchema } from "./object-schema";
+import { RELATION_KINDS } from "../data-source/data-source-schema.ts";
+import { fieldSchema } from "../field/field-schema.ts";
+import { crmObjectSchema } from "./object-schema.ts";
 
 const FOREIGN_KEY_ACTIONS = [
   "no_action",

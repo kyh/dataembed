@@ -4,7 +4,7 @@ import { Button } from "@repo/ui/components/button";
 import { CircleCheckIcon, CircleXIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { ERROR_TITLES } from "./failure-question";
+import { ERROR_TITLES } from "./failure-question.ts";
 
 export const Warning = ({ children }: { children: ReactNode }) => (
   <p className="flex gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">

@@ -1,15 +1,15 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access, AGENT_READ } from "../access";
-import { workspaceBase } from "../base";
-import { SOURCE_READS } from "../data-source/data-source-contract";
+import { access, AGENT_READ } from "../access.ts";
+import { workspaceBase } from "../base.ts";
+import { SOURCE_READS } from "../data-source/data-source-contract.ts";
 import {
   createTableCopyInput,
   plannedCopySchema,
   tableCopyRefInput,
   tableCopySchema,
-} from "./table-copy-schema";
+} from "./table-copy-schema.ts";
 
 export const tableCopyContract = {
   create: workspaceBase

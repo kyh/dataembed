@@ -2,10 +2,10 @@ import type { PluginStatus } from "@repo/contract/plugin/plugin-schema";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 
-import { agentUnavailableReason } from "../agent/availability";
-import { loadInstallations } from "./installation-store";
-import type { PluginRegistry } from "./registry";
-import { getPluginRegistry } from "./registry";
+import { agentUnavailableReason } from "../agent/availability.ts";
+import { loadInstallations } from "./installation-store.ts";
+import type { PluginRegistry } from "./registry.ts";
+import { getPluginRegistry } from "./registry.ts";
 
 /** Core ignores a stored value; readiness shows only once a plugin is on. */
 export const pluginStatusOf = (

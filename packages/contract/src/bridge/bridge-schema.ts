@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { nameKey } from "../workspace/display-name";
+import { nameKey } from "../workspace/display-name.ts";
 
 const bridgeStatusSchema = z.discriminatedUnion("state", [
   z.object({ expiresAt: z.string(), state: z.literal("pairing") }),

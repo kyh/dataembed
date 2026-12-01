@@ -1,7 +1,7 @@
 import { fieldConfigPatchSchema } from "@repo/contract/field/field-schema";
 import type { FieldTypeAppBinding } from "@repo/plugin-sdk/contributions/field-type-app";
 
-import { DISTINCT_OPTIONS, distinctValues } from "../config";
+import { DISTINCT_OPTIONS, distinctValues } from "../config.ts";
 
 type ValidateConfig = NonNullable<FieldTypeAppBinding["validateConfig"]>;
 

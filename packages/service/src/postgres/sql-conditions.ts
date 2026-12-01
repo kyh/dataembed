@@ -1,12 +1,12 @@
 import { runInOrder } from "@repo/contract/run-in-order";
 import postgres from "postgres";
 
-import { tableOf } from "./binding";
-import { sqlConditionText } from "./compile-filter";
-import { causesOf } from "./driver-error";
-import { validationError } from "./errors";
-import type { CountQuery, SourceFilter, SqlCondition } from "./source";
-import type { Transaction } from "./transaction";
+import { tableOf } from "./binding.ts";
+import { sqlConditionText } from "./compile-filter.ts";
+import { causesOf } from "./driver-error.ts";
+import { validationError } from "./errors.ts";
+import type { CountQuery, SourceFilter, SqlCondition } from "./source.ts";
+import type { Transaction } from "./transaction.ts";
 
 const sqlConditionsIn: (filter: SourceFilter | null) => SqlCondition[] = (filter) =>
   (filter?.conditions ?? []).flatMap((entry) => {

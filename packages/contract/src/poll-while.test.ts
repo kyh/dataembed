@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { pollWhile } from "./poll-while";
+import { pollWhile } from "./poll-while.ts";
 
 describe("pollWhile", () => {
   test("reads once per value asked for, until going stops holding", async () => {

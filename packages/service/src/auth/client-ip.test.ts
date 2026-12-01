@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { clientIpConfig } from "./client-ip";
+import { clientIpConfig } from "./client-ip.ts";
 
 describe("clientIpConfig", () => {
   test("a configured header or proxy list is used as given, and isn't spoofable", () => {

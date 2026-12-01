@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -11,11 +11,15 @@ import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { Fact } from "eve/events";
 
-import { dbSuiteSkip } from "../testing/db-suite";
-import { closeTestPools } from "../testing/workspace.fixture";
-import { verifyEveToken } from "./eve-token";
-import type { AgentCaller, AgentPlatformFailure, EveStreamEvent } from "./platform";
-import { agentPlatformClientError, AgentPlatformError, deploymentAgentPlatform } from "./platform";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { closeTestPools } from "../testing/workspace.fixture.ts";
+import { verifyEveToken } from "./eve-token.ts";
+import type { AgentCaller, AgentPlatformFailure, EveStreamEvent } from "./platform.ts";
+import {
+  agentPlatformClientError,
+  AgentPlatformError,
+  deploymentAgentPlatform,
+} from "./platform.ts";
 
 interface SentRequest {
   body: JsonObject | null;

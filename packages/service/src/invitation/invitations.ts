@@ -3,7 +3,7 @@ import { and, eq, gt, inArray, sql } from "@repo/db";
 import type { DbTransaction } from "@repo/db/drizzle-client";
 import { invitations } from "@repo/db/drizzle-schema-auth";
 
-import { conflict } from "../errors";
+import { conflict } from "../errors.ts";
 
 type StoredInvitation = Pick<typeof invitations.$inferSelect, "expiresAt" | "status">;
 

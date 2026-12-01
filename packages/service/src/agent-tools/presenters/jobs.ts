@@ -10,9 +10,9 @@ import {
 } from "@repo/contract/job/job-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 
-import { appRouter } from "../../root-router";
-import type { Presenters } from "./presenter";
-import { presenter, toJson } from "./presenter";
+import { appRouter } from "../../root-router.ts";
+import type { Presenters } from "./presenter.ts";
+import { presenter, toJson } from "./presenter.ts";
 
 const WAIT_HINT = `It works on after this call: ${toolNameOf(["jobs", "get"])} with its id and waitSeconds (up to ${JOB_WAIT_MAX_SECONDS}) answers once it ends; ${toolNameOf(["jobs", "cancel"])} stops it.`;
 

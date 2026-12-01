@@ -9,7 +9,7 @@ import {
   MAX_CONTEXT_RECORD_IDS,
   MAX_CONTEXT_SECTIONS,
   toTurnContext,
-} from "./turn-context";
+} from "./turn-context.ts";
 
 const companiesPage = (selectedRecordIds: readonly string[]) =>
   ({

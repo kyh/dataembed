@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -15,18 +15,18 @@ import { dataSources } from "@repo/db/drizzle-schema";
 import { members } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { connectDataSource } from "../data-source/data-sources";
-import { agentPrincipal } from "../testing/agent-sessions";
-import { answerOnceApproved } from "../testing/approvals";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { routerClientFor, sessionClientFor } from "../testing/router-client";
-import { sourceConnection } from "../testing/source-database";
-import { until } from "../testing/timing";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { getTableCopy } from "./table-copies";
+import { connectDataSource } from "../data-source/data-sources.ts";
+import { agentPrincipal } from "../testing/agent-sessions.ts";
+import { answerOnceApproved } from "../testing/approvals.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
+import { sourceConnection } from "../testing/source-database.ts";
+import { until } from "../testing/timing.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import { getTableCopy } from "./table-copies.ts";
 
 const FIXTURE = (S: string) => `
   CREATE TYPE ${S}.tier AS ENUM ('free', 'pro');

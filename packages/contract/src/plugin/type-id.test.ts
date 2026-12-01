@@ -8,7 +8,7 @@ import {
   qualifiedIdSchema,
   typeIdSchema,
   workspacePluginIdSchema,
-} from "./type-id";
+} from "./type-id.ts";
 
 describe("contribution ids", () => {
   test("bare and qualified ids parse", () => {

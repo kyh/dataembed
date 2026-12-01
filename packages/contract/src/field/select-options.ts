@@ -1,5 +1,5 @@
-import { listSome } from "../text";
-import type { FieldConfig, SelectOption } from "./field-schema";
+import { listSome } from "../text.ts";
+import type { FieldConfig, SelectOption } from "./field-schema.ts";
 
 export const DEFAULT_CURRENCY = "USD";
 

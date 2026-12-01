@@ -19,8 +19,8 @@ import { cn } from "cn";
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 
-import { EDITOR_SURFACE } from "./inline-input";
-import { draftToCommit, unlistedValues } from "./multi-select-draft";
+import { EDITOR_SURFACE } from "./inline-input.tsx";
+import { draftToCommit, unlistedValues } from "./multi-select-draft.ts";
 
 const Empty = () => <span className="text-muted-foreground/60">Empty</span>;
 

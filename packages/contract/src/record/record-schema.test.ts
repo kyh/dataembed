@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { RecordPage } from "./record-schema";
+import type { RecordPage } from "./record-schema.ts";
 import {
   countLabel,
   isKnownTimeZone,
   listRecordsInput,
   referenceIdOf,
   withTotal,
-} from "./record-schema";
+} from "./record-schema.ts";
 
 describe("withTotal", () => {
   const page: RecordPage = {

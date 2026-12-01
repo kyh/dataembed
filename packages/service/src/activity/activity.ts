@@ -24,7 +24,7 @@ import type { DbExecutor } from "@repo/db/drizzle-client";
 import { activity, layers, objects, unclearedActivity, views } from "@repo/db/drizzle-schema";
 import { getColumns } from "drizzle-orm";
 
-import type { Refusal } from "../errors";
+import type { Refusal } from "../errors.ts";
 import {
   badRequest,
   conflict,
@@ -32,19 +32,19 @@ import {
   notFound,
   refusalError,
   warnUnreadableOnce,
-} from "../errors";
-import { undoFieldChange } from "../field/fields";
-import { undoLayerChange } from "../layer/layers";
-import { requireObjectRow } from "../object/metadata";
-import { undoObjectChange } from "../object/objects";
-import { undoWorkspacePluginChange } from "../plugin/workspace-plugins";
-import { undoSeed } from "../record/record-seed";
-import { addRecordNote, revertRecordUpdates } from "../record/records";
-import { undoViewUnpublish } from "../view-link/view-links";
-import { undoViewDelete, undoViewUpdate } from "../view/views";
-import { adminRefusal, hasScope, scopeRefusal } from "../workspace/procedure-access";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import type { ActivityRow } from "./activity-log";
+} from "../errors.ts";
+import { undoFieldChange } from "../field/fields.ts";
+import { undoLayerChange } from "../layer/layers.ts";
+import { requireObjectRow } from "../object/metadata.ts";
+import { undoObjectChange } from "../object/objects.ts";
+import { undoWorkspacePluginChange } from "../plugin/workspace-plugins.ts";
+import { undoSeed } from "../record/record-seed.ts";
+import { addRecordNote, revertRecordUpdates } from "../record/records.ts";
+import { undoViewUnpublish } from "../view-link/view-links.ts";
+import { undoViewDelete, undoViewUpdate } from "../view/views.ts";
+import { adminRefusal, hasScope, scopeRefusal } from "../workspace/procedure-access.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { ActivityRow } from "./activity-log.ts";
 
 interface ListedRow {
   objectLabel: string | null;

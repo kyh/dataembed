@@ -6,11 +6,11 @@ import type { DbExecutor, DbTransaction } from "@repo/db/drizzle-client";
 import { fields as fieldTable, objects } from "@repo/db/drizzle-schema";
 import type { SampleFieldDisplay } from "@repo/plugin-sdk/contributions/samples";
 
-import type { DataSourceRow } from "../data-source/data-source-dto";
-import { loadFieldRowsByObject } from "../object/metadata";
-import type { RegisteredSample } from "../plugin/registry";
-import { getPluginRegistry } from "../plugin/registry";
-import { insertViewFromInput } from "../view/views";
+import type { DataSourceRow } from "../data-source/data-source-dto.ts";
+import { loadFieldRowsByObject } from "../object/metadata.ts";
+import type { RegisteredSample } from "../plugin/registry.ts";
+import { getPluginRegistry } from "../plugin/registry.ts";
+import { insertViewFromInput } from "../view/views.ts";
 
 interface FieldDisplay {
   config: FieldConfig;

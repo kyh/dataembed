@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 
 import { z } from "zod";
 
-import { ENV_KEYS, parseEnv, PLATFORM_ENV_KEYS } from "./env";
+import { ENV_KEYS, parseEnv, PLATFORM_ENV_KEYS } from "./env.ts";
 
 const READ_BY_TURBO = ["CI"];
 

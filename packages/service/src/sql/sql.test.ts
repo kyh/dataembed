@@ -1,4 +1,4 @@
-import "../testing/test-env";
+import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -12,14 +12,14 @@ import { activity, dataSources } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { agentPrincipal } from "../testing/agent-sessions";
-import { answerOnceApproved, heldAs } from "../testing/approvals";
-import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { routerClientFor, sessionClientFor } from "../testing/router-client";
-import { addMember, closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
-import { MAX_SCRIPT_STATEMENTS } from "./sql";
+import { agentPrincipal } from "../testing/agent-sessions.ts";
+import { answerOnceApproved, heldAs } from "../testing/approvals.ts";
+import type { ConnectedFixture } from "../testing/connected-source.ts";
+import { createConnectedFixture } from "../testing/connected-source.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
+import { addMember, closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture.ts";
+import { MAX_SCRIPT_STATEMENTS } from "./sql.ts";
 
 const countSchema = z.object({ n: z.number() });
 

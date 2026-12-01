@@ -7,25 +7,25 @@ import { db } from "@repo/db/drizzle-client";
 import type { CopiedTable } from "@repo/db/drizzle-schema";
 import { dataSources, objects, tableCopies } from "@repo/db/drizzle-schema";
 
-import { logBestEffort, logStampedBestEffort, stampOf } from "../activity/activity-log";
-import { startBackground } from "../background";
-import type { BridgeRow } from "../bridge/bridge-status";
-import type { DataSourceRow } from "../data-source/data-source-dto";
-import { remoteLoginOf } from "../data-source/secrets";
-import { openSource } from "../data-source/source-handle";
-import { syncRecorded } from "../data-source/table-sync";
-import { badRequest, conflict, forbidden, notFound } from "../errors";
-import { requireDataSourceRef } from "../object/metadata";
-import type { ObjectRow } from "../object/object-dto";
-import type { SourceHandle } from "../postgres/handle";
+import { logBestEffort, logStampedBestEffort, stampOf } from "../activity/activity-log.ts";
+import { startBackground } from "../background.ts";
+import type { BridgeRow } from "../bridge/bridge-status.ts";
+import type { DataSourceRow } from "../data-source/data-source-dto.ts";
+import { remoteLoginOf } from "../data-source/secrets.ts";
+import { openSource } from "../data-source/source-handle.ts";
+import { syncRecorded } from "../data-source/table-sync.ts";
+import { badRequest, conflict, forbidden, notFound } from "../errors.ts";
+import { requireDataSourceRef } from "../object/metadata.ts";
+import type { ObjectRow } from "../object/object-dto.ts";
+import type { SourceHandle } from "../postgres/handle.ts";
 import {
   COPY_STATEMENT_TIMEOUT_MS,
   inSnapshot,
   readCopyPlan,
   runCopy,
   sideReader,
-} from "../postgres/table-copy";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+} from "../postgres/table-copy.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 const INTERRUPTED_AFTER_MS = 20 * 60 * 1000;
 

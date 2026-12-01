@@ -11,17 +11,21 @@ import { db } from "@repo/db/drizzle-client";
 import { apiKeyIssuances } from "@repo/db/drizzle-schema";
 import { apiKeys } from "@repo/db/drizzle-schema-auth";
 
-import { createWorkspaceApiKey } from "../auth/api-key-plugin";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { checkNameOf, violatesCheck } from "../testing/errors";
-import { backendOf, waiterOn } from "../testing/row-locks";
-import { until } from "../testing/timing";
-import type { TestWorkspace } from "../testing/workspace.fixture";
-import { closeTestPools, createTestWorkspace, insertTestKey } from "../testing/workspace.fixture";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
-import { authenticateApiKey } from "./api-key-auth";
-import { createApiKey, listApiKeys, revokeApiKey } from "./api-keys";
+import { createWorkspaceApiKey } from "../auth/api-key-plugin.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { checkNameOf, violatesCheck } from "../testing/errors.ts";
+import { backendOf, waiterOn } from "../testing/row-locks.ts";
+import { until } from "../testing/timing.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import {
+  closeTestPools,
+  createTestWorkspace,
+  insertTestKey,
+} from "../testing/workspace.fixture.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context.ts";
+import { authenticateApiKey } from "./api-key-auth.ts";
+import { createApiKey, listApiKeys, revokeApiKey } from "./api-keys.ts";
 
 const DAY_MS = 86_400_000;
 

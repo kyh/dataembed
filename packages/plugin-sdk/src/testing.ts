@@ -6,7 +6,7 @@ import { noop } from "@tanstack/react-query";
 import { createElement, Fragment } from "react";
 import { z } from "zod";
 
-import type { HostComponents, PluginHost } from "./app";
+import type { HostComponents, PluginHost } from "./app.ts";
 
 export { makeField } from "@repo/contract/field/field.fixture";
 

@@ -1,9 +1,9 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access, AGENT_READ } from "../access";
-import { workspaceBase } from "../base";
-import { jsonObjectSchema } from "../value/value-schema";
+import { access, AGENT_READ } from "../access.ts";
+import { workspaceBase } from "../base.ts";
+import { jsonObjectSchema } from "../value/value-schema.ts";
 import {
   bundledPluginSummarySchema,
   pluginDetailSchema,
@@ -11,14 +11,14 @@ import {
   pluginSummarySchema,
   setPluginEnabledInput,
   updatePluginSettingsInput,
-} from "./plugin-schema";
-import { uiSpecExampleSchema } from "./ui-spec-examples";
+} from "./plugin-schema.ts";
+import { uiSpecExampleSchema } from "./ui-spec-examples.ts";
 import {
   workspacePluginManifestInput,
   workspacePluginRefInput,
   workspacePluginResetSchema,
   writtenPluginSchema,
-} from "./workspace-plugin-schema";
+} from "./workspace-plugin-schema.ts";
 
 const WORKSPACE_PLUGIN_READS = ["plugins", "layouts", "activity"] as const;
 

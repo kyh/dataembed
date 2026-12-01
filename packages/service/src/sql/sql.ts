@@ -17,17 +17,17 @@ import { commandClass, statementKind, widestClass } from "@repo/contract/sql/sta
 import { formatCount } from "@repo/contract/text";
 import { db } from "@repo/db/drizzle-client";
 
-import { logBestEffort } from "../activity/activity-log";
-import type { DataSourceRow } from "../data-source/data-source-dto";
-import { openSource } from "../data-source/source-handle";
-import { syncAfterResponse } from "../data-source/table-sync";
-import { badRequest, forbidden } from "../errors";
-import { requireDataSourceRef } from "../object/metadata";
-import { SQL_STATEMENT_TIMEOUT_MS } from "../postgres/limits";
-import { SqlError } from "../postgres/sql-console";
-import { hasScope, scopeRefusal } from "../workspace/procedure-access";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { planOf } from "./plan";
+import { logBestEffort } from "../activity/activity-log.ts";
+import type { DataSourceRow } from "../data-source/data-source-dto.ts";
+import { openSource } from "../data-source/source-handle.ts";
+import { syncAfterResponse } from "../data-source/table-sync.ts";
+import { badRequest, forbidden } from "../errors.ts";
+import { requireDataSourceRef } from "../object/metadata.ts";
+import { SQL_STATEMENT_TIMEOUT_MS } from "../postgres/limits.ts";
+import { SqlError } from "../postgres/sql-console.ts";
+import { hasScope, scopeRefusal } from "../workspace/procedure-access.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { planOf } from "./plan.ts";
 
 /** A script runs at most this many statements: a run is one transaction, held open while it lasts. */
 export const MAX_SCRIPT_STATEMENTS = 100;
