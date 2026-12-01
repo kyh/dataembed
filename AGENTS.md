@@ -132,7 +132,8 @@ calling work done, walk this list and say which entries applied.
 - **Never** `pnpm db:push-remote --unguarded` (nothing undoes its drops), never run
   `pnpm desktop:release` beyond `--check` or commit a change to
   `apps/web/src/lib/desktop-release.json` (its push updates every installed Mac app: releases are
-  the owner's), and never skip or weaken a test to get to green.
+  the owner's, built and signed on the owner's machine, never in CI), and never skip or weaken a
+  test to get to green.
 
 [docs/internals/testing.md](docs/internals/testing.md) has the suites in full and the rules for
 writing tests.

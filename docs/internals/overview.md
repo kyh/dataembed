@@ -564,9 +564,7 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   (`DataSourceFormProps.pasted`).
 - **Bundles.** macOS ships as the owner's signed and notarized universal DMG, and a zip installed
   copies update from. `electron-builder.yml` also packs Windows (NSIS, per-user); the app targets
-  no Linux. `desktop-release.yml` packs the Mac's zip and Windows unsigned on a release and by hand,
-  never on a PR (a macOS runner bills about ten times a Linux one, a Windows runner twice); nothing
-  publishes them.
+  no Linux. Native builds run only on the owner's machine (`pnpm desktop:release`), never in CI.
 - **Updates** (`updater.ts`, electron-updater). Off in a dev launch and in any build without
   `app-update.yml`, which electron-builder writes from `publish`. The shell checks once as it
   launches; a page reads what it found (`update_state`) as it loads, so a reload never asks the
