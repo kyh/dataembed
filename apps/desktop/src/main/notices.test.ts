@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { checkNotice, createNoticeGate } from "./notices";
+import { checkNotice, createNoticeGate } from "./notices.ts";
 
 const notice = {
   body: "Claude asks to delete 3 deals",

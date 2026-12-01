@@ -97,7 +97,8 @@ const packageWalls = [
 const nodeRunSources = {
   files: [
     "scripts/**",
-    "apps/bridge/**",
+    "apps/{bridge,desktop}/**",
+    "apps/web/scripts/**",
     "packages/{bundled-plugins,contract,db,field-types,lint,plugin-sdk,service}/**",
     "plugins/**",
   ],

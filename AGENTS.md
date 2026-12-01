@@ -255,11 +255,12 @@ which ships to the browser.
   service touches `process.env`. A new key goes in the schema, `turbo.json` (`globalEnv`, or
   `globalPassThroughEnv` for one the platform sets) and `.env.example` together, or `env.test.ts`
   fails. A blank value reads as unset.
-- **Node runs the TypeScript where it can.** `scripts/`, `@repo/contract`, `@repo/service`,
-  `@repo/db`, `apps/bridge` and most packages' tests run on plain `node`, which strips types and
-  resolves nothing for you: a relative import in anything service loads carries its extension
-  (lint and `tsc` enforce it) and syntax must be erasable. `tsx` stays only where a test loads
-  `.tsx` or the `@/` alias, and in `apps/desktop`.
+- **Node runs the TypeScript where it can.** `scripts/`, `apps/web/scripts/`, `@repo/contract`,
+  `@repo/service`, `@repo/db`, `apps/bridge`, `apps/desktop` and most packages' tests run on plain
+  `node`, which strips types and resolves nothing for you: a relative import carries its extension
+  (lint and `tsc` enforce it) and syntax must be erasable. A missing extension is never a reason
+  for `tsx`; it stays only where a test loads `.tsx` or the `@/` alias, and is a root devDependency
+  only, never a package's.
 - **No code debt.** No shims, compatibility layers, upgrade steps, backfills or dead code: delete
   what a change replaces. knip fails the gate on an export, file or dependency nothing uses.
 - **Use the library.** Before writing a parser, a poller, a store, a debounce, a shortcut, a focus

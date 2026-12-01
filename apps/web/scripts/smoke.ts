@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 
 import { z } from "zod";
 
-import { connectAgent } from "./smoke/agent";
-import { runFetch } from "./smoke/client-address";
-import { api, browserFetch, firstWorkspace, giveSample, signIn } from "./smoke/people";
+import { connectAgent } from "./smoke/agent.ts";
+import { runFetch } from "./smoke/client-address.ts";
+import { api, browserFetch, firstWorkspace, giveSample, signIn } from "./smoke/people.ts";
 
 const keyTokenOf = z.object({ token: z.string().startsWith("de_") });
 

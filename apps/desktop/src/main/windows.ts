@@ -5,9 +5,9 @@ import { DESKTOP_APP_ORIGIN_ARG } from "@repo/contract/bridge/desktop-shell";
 import { app, BrowserWindow, shell } from "electron";
 import type { WebContents } from "electron";
 
-import { keeps, mayDownload, opensExternally, route } from "./navigation";
-import type { Places } from "./window-place";
-import { MAIN_LABEL, nextLabel, placesSchema } from "./window-place";
+import { keeps, mayDownload, opensExternally, route } from "./navigation.ts";
+import type { Places } from "./window-place.ts";
+import { MAIN_LABEL, nextLabel, placesSchema } from "./window-place.ts";
 
 const CASCADE = 28;
 const CONNECTION_REFUSED = -102;

@@ -14,9 +14,9 @@ import type {
   DesktopDiscovered,
 } from "@repo/contract/bridge/desktop-shell-schema";
 
-import type { Sealer } from "./passwords";
-import { sealedVault } from "./passwords";
-import { readPrivate, removePrivate, writePrivate } from "./private-file";
+import type { Sealer } from "./passwords.ts";
+import { sealedVault } from "./passwords.ts";
+import { readPrivate, removePrivate, writePrivate } from "./private-file.ts";
 
 const STOP_WAIT_MS = 3000;
 const REVOKED = "This app's pairing was revoked: use this Mac again from Settings → Data sources.";

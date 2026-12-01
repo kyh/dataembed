@@ -7,8 +7,8 @@ import { after, describe, test } from "node:test";
 import { codePointsOf } from "@repo/contract/code-points";
 import { runInOrder } from "@repo/contract/run-in-order";
 
-import type { Sealer } from "./passwords";
-import { sealedVault } from "./passwords";
+import type { Sealer } from "./passwords.ts";
+import { sealedVault } from "./passwords.ts";
 
 const folder = await mkdtemp(path.join(tmpdir(), "desktop-vault-"));
 

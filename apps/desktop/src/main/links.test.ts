@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { createConnectionHold, readLink } from "./links";
+import { createConnectionHold, readLink } from "./links.ts";
 
 describe("the links the OS hands the app", () => {
   test("a dataembed link names a path of the web app", () => {
