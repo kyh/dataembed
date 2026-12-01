@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { nextLabel } from "./window-place";
+import { nextLabel } from "./window-place.ts";
 
 test("a new window takes the lowest label free", () => {
   assert.equal(nextLabel(["main"]), "window-2");

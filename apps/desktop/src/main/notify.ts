@@ -4,9 +4,9 @@ import { Notification } from "electron";
 import type { BrowserWindow } from "electron";
 import { z } from "zod";
 
-import { route } from "./navigation";
-import { checkNotice, createNoticeGate } from "./notices";
-import type { Windows } from "./windows";
+import { route } from "./navigation.ts";
+import { checkNotice, createNoticeGate } from "./notices.ts";
+import type { Windows } from "./windows.ts";
 
 const askedSchema = z.object({ notice: desktopNoticeSchema });
 

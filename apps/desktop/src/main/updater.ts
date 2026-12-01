@@ -1,7 +1,7 @@
 import type { DesktopUpdateState } from "@repo/contract/bridge/desktop-shell-schema";
 import electronUpdater from "electron-updater";
 
-import { holdsUpdate, percentOf } from "./update-state";
+import { holdsUpdate, percentOf } from "./update-state.ts";
 
 const { autoUpdater } = electronUpdater;
 

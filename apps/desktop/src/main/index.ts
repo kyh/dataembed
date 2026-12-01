@@ -15,13 +15,13 @@ import { app, BrowserWindow, dialog, ipcMain, safeStorage } from "electron";
 import type { IpcMainInvokeEvent } from "electron";
 import { z } from "zod";
 
-import { createBridge } from "./bridge";
-import { createConnectionHold, LINK_SCHEMES, readLink } from "./links";
-import { installMenu } from "./menu";
-import { allowedOrigins } from "./navigation";
-import { createNotifier } from "./notify";
-import { createUpdater } from "./updater";
-import { createWindows } from "./windows";
+import { createBridge } from "./bridge.ts";
+import { createConnectionHold, LINK_SCHEMES, readLink } from "./links.ts";
+import { installMenu } from "./menu.ts";
+import { allowedOrigins } from "./navigation.ts";
+import { createNotifier } from "./notify.ts";
+import { createUpdater } from "./updater.ts";
+import { createWindows } from "./windows.ts";
 
 const APP_NAME = "Dataembed";
 const PACKAGED_URL = "https://www.dataembed.com";

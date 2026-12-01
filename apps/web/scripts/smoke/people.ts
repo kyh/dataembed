@@ -7,7 +7,7 @@ import { RetryLinkPlugin } from "@orpc/client/plugins";
 import type { ContractClient } from "@repo/contract";
 import { mintSignInCode } from "@repo/service/auth/sign-in-code";
 
-import { runFetch } from "./client-address";
+import { runFetch } from "./client-address.ts";
 
 export interface Person {
   cookies: Map<string, string>;

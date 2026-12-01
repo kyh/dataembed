@@ -11,7 +11,7 @@
     "clean": "git clean -xdf .cache .turbo .output node_modules",
     "dev": "dotenv -e ../../.env.database -e ../../.env -- electron-vite dev --watch",
     "package": "electron-vite build && electron-builder",
-    "test": "node --import tsx --test 'src/**/*.test.ts'",
+    "test": "node --test 'src/**/*.test.ts'",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
@@ -24,7 +24,6 @@
     "electron-builder": "^26.18.0",
     "electron-updater": "^6.8.11",
     "electron-vite": "^6.0.0",
-    "tsx": "catalog:",
     "typescript": "catalog:",
     "vite": "^8.3.8",
     "zod": "catalog:"
