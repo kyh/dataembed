@@ -1,24 +1,24 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, mock, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
-import { toast } from "@repo/ui/components/sonner";
 import { buttonNamed, mount, settled, settledUntil, typeInto } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
+import { describe, test, vi } from "vitest";
+import type { TestContext } from "vitest";
 
-import { attemptOnLoad } from "./sign-in-attempt";
+import { attemptOnLoad } from "./sign-in-attempt.ts";
 
 let respond: () => Promise<Response> = async () => await Promise.reject(new Error("No answer set"));
 
-mock.method(globalThis, "fetch", async () => await respond());
+// oxlint-disable-next-line landmines-testing/no-test-doubles -- stands in for the server, before the component's client loads
+vi.stubGlobal("fetch", async () => await respond());
 
-const { AuthForm } = await import("./auth-form");
+const { AuthForm } = await import("./auth-form.tsx");
 
 const formHtml = (type: "login" | "register", emailEnabled = true, githubEnabled = true) =>
   renderToStaticMarkup(
@@ -80,7 +80,7 @@ describe("AuthForm", () => {
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
-    t.after(async () => {
+    t.onTestFinished(async () => {
       await settled(() => {
         root.unmount();
       });
@@ -154,19 +154,12 @@ describe("AuthForm", () => {
 });
 
 const mountSignIn = async (t: TestContext) => {
-  const toasts: string[] = [];
-  t.mock.method(toast, "error", (message: string) => {
-    toasts.push(message);
-
-    return message;
-  });
-
   const page = await mount(
     withQueries(<AuthForm type="login" githubEnabled emailEnabled nextPath="/workspaces" />),
   );
 
   document.body.append(page.container);
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     page.container.remove();
   });
@@ -181,7 +174,7 @@ const mountSignIn = async (t: TestContext) => {
     await settledUntil(() => buttonNamed("Continue with email", page.container)?.disabled !== true);
   };
 
-  return { askForACode, container: page.container, toasts };
+  return { askForACode, container: page.container };
 };
 
 describe("signing in by code", () => {

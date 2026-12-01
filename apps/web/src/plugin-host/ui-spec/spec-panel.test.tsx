@@ -1,7 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
 
 import { accessAt } from "@repo/contract";
 import { failureOf } from "@repo/contract/failure";
@@ -23,13 +22,15 @@ import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
+import { describe, test } from "vitest";
 import { z } from "zod";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
-import { NO_VALUE } from "@/components/charts/measure-text";
-import { orpc, procedureUtilsAt } from "@/orpc/client";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { NO_VALUE } from "#/components/charts/measure-text.ts";
+import { orpc, procedureUtilsAt } from "#/orpc/client.ts";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import { SpecPanel } from "./spec-panel";
+import { SpecPanel } from "./spec-panel.tsx";
 
 const rpcBodySchema = z.object({ json: jsonValueSchema });
 
@@ -295,7 +296,7 @@ describe("a spec panel", () => {
 
   test("a failed read says so wherever it shows, and Try again reads it again", async (t) => {
     const lists: string[] = [];
-    t.mock.method(globalThis, "fetch", async (url: string) => {
+    fakeFetch(async (url: string) => {
       lists.push(url);
 
       return await Promise.resolve(
@@ -312,7 +313,7 @@ describe("a spec panel", () => {
       </Providers>,
     );
 
-    t.after(async () => {
+    t.onTestFinished(async () => {
       await page.unmount();
       client.clear();
     });
@@ -336,7 +337,7 @@ describe("a spec panel", () => {
 describe("a spec panel's button", () => {
   test("asks first when its write may overwrite data, then makes it in the panel's workspace", async (t) => {
     const sent: { body: JsonValue; url: string }[] = [];
-    t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    fakeFetch(async (url: string, init: RequestInit) => {
       sent.push({ body: rpcBodySchema.parse(await new Response(init.body).json()).json, url });
 
       return await Promise.resolve(
@@ -352,7 +353,7 @@ describe("a spec panel's button", () => {
       </Providers>,
     );
 
-    t.after(async () => {
+    t.onTestFinished(async () => {
       await page.unmount();
       client.clear();
     });

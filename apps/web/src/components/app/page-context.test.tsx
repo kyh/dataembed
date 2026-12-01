@@ -1,15 +1,15 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
 
 import type { PageContext } from "@repo/plugin-sdk/app";
 import { NO_PAGE, PageContextValue, usePageContext } from "@repo/plugin-sdk/app";
 import { mount, settled } from "@repo/ui/test/client-render";
 import { Profiler, StrictMode } from "react";
 import type { ReactNode } from "react";
+import { describe, test } from "vitest";
 
-import { PageContextProvider, useSetPageContext } from "./page-context";
+import { PageContextProvider, useSetPageContext } from "./page-context.tsx";
 
 const Probe = () => <output>{JSON.stringify(usePageContext())}</output>;
 

@@ -1,13 +1,14 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, mock, test } from "node:test";
 
 import { mount, pressEscape, settled, settledUntil } from "@repo/ui/test/client-render";
+import { describe, test, vi } from "vitest";
 
-mock.method(globalThis, "fetch", async () => await Promise.resolve(Response.json(null)));
+// oxlint-disable-next-line landmines-testing/no-test-doubles -- stands in for the server, before the component's client loads
+vi.stubGlobal("fetch", async () => await Promise.resolve(Response.json(null)));
 
-const { Header } = await import("./header");
+const { Header } = await import("./header.tsx");
 
 const menuLink = (name: string) =>
   [...document.querySelectorAll('[role="dialog"] a')].find((link) => link.textContent === name);
@@ -16,7 +17,7 @@ describe("the site header's menu", () => {
   test("Escape closes the menu and gives focus back to the button that opened it", async (t) => {
     const page = await mount(<Header />);
     document.body.append(page.container);
-    t.after(async () => {
+    t.onTestFinished(async () => {
       await page.unmount();
       page.container.remove();
     });

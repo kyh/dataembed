@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
 
 import { functionalUpdate } from "@tanstack/react-table";
 import type { ColumnDef, OnChangeFn } from "@tanstack/react-table";
 import { renderToStaticMarkup } from "react-dom/server";
+import { describe, it } from "vitest";
 
-import { moveColumnBy } from "../lib/data-grid-columns";
-import type { DataGridFeatures } from "../lib/data-grid-features";
-import type { GridView } from "../lib/view-layout";
-import { useDataGrid } from "./use-data-grid";
-import type { DataGridTable } from "./use-data-grid";
+import { moveColumnBy } from "../lib/data-grid-columns.ts";
+import type { DataGridFeatures } from "../lib/data-grid-features.ts";
+import type { GridView } from "../lib/view-layout.ts";
+import { useDataGrid } from "./use-data-grid.ts";
+import type { DataGridTable } from "./use-data-grid.ts";
 
 interface Row {
   id: string;

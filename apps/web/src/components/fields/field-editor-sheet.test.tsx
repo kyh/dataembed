@@ -1,13 +1,10 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
-import { toast } from "@repo/ui/components/sonner";
 import {
   buttonNamed,
   click,
@@ -19,12 +16,16 @@ import {
 } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
-import { createQueryClient } from "@/orpc/query-client";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
+import { createQueryClient } from "#/orpc/query-client.ts";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import { AddFieldSheet, FieldEditorSheet } from "./field-editor-sheet";
+import { AddFieldSheet, FieldEditorSheet } from "./field-editor-sheet.tsx";
 
 const WORKSPACE = "workspace";
 const DEALS = makeObject({ labelPlural: "Deals", labelSingular: "Deal", slug: "deals" });
@@ -58,7 +59,7 @@ const mountSheet = async (t: TestContext, sheet: ReactNode) => {
     </QueryClientProvider>,
   );
 
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     client.clear();
   });
@@ -69,9 +70,7 @@ const sheetTitle = () => document.body.querySelector('[role="dialog"] h2')?.text
 describe("the field sheets", () => {
   test("an edit can't be dismissed while it saves, then offers Undo", async (t) => {
     const saved = Promise.withResolvers<Response>();
-    t.mock.method(
-      globalThis,
-      "fetch",
+    fakeFetch(
       async (url: string) =>
         await answered(url, { "/fields/update": async () => await saved.promise }),
     );
@@ -107,7 +106,7 @@ describe("the field sheets", () => {
   test("a new column can't be dismissed while it runs, and its refusal shows in the sheet", async (t) => {
     const changed = Promise.withResolvers<Response>();
     const sent: string[] = [];
-    t.mock.method(globalThis, "fetch", async (url: string) => {
+    fakeFetch(async (url: string) => {
       sent.push(url);
 
       return await answered(url, {

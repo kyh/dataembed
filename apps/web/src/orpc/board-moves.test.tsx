@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
 import { setImmediate as settled } from "node:timers/promises";
 
 import { createORPCClient, ORPCError } from "@orpc/client";
@@ -11,12 +10,13 @@ import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 import { InfiniteQueryObserver, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
+import { describe, test } from "vitest";
 import { z } from "zod";
 
-import { columnListOptions } from "../../../../plugins/kanban/src/board/use-board-column";
-import type { ColumnListParams } from "../../../../plugins/kanban/src/board/use-board-column";
-import { useMoveCard } from "../../../../plugins/kanban/src/board/use-move-card";
-import { createQueryClient } from "./query-client";
+import { columnListOptions } from "../../../../plugins/kanban/src/board/use-board-column.ts";
+import type { ColumnListParams } from "../../../../plugins/kanban/src/board/use-board-column.ts";
+import { useMoveCard } from "../../../../plugins/kanban/src/board/use-move-card.ts";
+import { createQueryClient } from "./query-client.ts";
 
 const WON = { color: null, label: "won", value: "won" };
 const COLUMNS = [{ color: null, label: "lead", value: "lead" }, WON];

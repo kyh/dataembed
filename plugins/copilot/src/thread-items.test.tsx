@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
 
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
@@ -7,6 +6,7 @@ import { fakeHost } from "@repo/plugin-sdk/testing";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { MutationOptions } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
+import { describe, test } from "vitest";
 
 import { CallBlock } from "./thread-items.tsx";
 

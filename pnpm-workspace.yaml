@@ -74,13 +74,14 @@ catalog:
   react-error-boundary: 6.1.6
   resend: 6.39.0
   schema-dts: 2.1.0
+  sonner: ^2.0.8
   sql-formatter: 15.9.0
   streamdown: ^2.8.0
   supabase: ^2.122.0
   tailwindcss: ^4.3.5
-  tsx: ^4.23.15
   typescript: ^7.0.2
   vary: 1.1.2
+  vitest: ^5.1.2
   zod: ^4.6.7
 
 catalogPrune: true

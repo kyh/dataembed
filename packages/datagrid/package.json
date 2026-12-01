@@ -11,7 +11,7 @@
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo node_modules",
-    "test": "node --import tsx --test 'src/**/*.test.{ts,tsx}'",
+    "test": "node --test 'src/**/*.test.ts' && vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -26,7 +26,8 @@
     "cn": "catalog:",
     "lucide-react": "catalog:",
     "papaparse": "catalog:",
-    "react-day-picker": "catalog:"
+    "react-day-picker": "catalog:",
+    "sonner": "catalog:"
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
@@ -35,7 +36,8 @@
     "@types/papaparse": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "peerDependencies": {
     "react": "catalog:",

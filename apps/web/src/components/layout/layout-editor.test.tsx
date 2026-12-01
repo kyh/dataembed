@@ -1,8 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type {
   Layout,
@@ -30,16 +28,19 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Activity, useEffect } from "react";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 import { z } from "zod";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
-import { createQueryClient } from "@/orpc/query-client";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
+import { createQueryClient } from "#/orpc/query-client.ts";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import type { EditMode } from "./edit-mode";
-import type { LayoutEditor } from "./layout-editor";
-import { LayoutEditorProvider, LayoutEditorToolbar, useLayoutEditor } from "./layout-editor";
-import { LayoutPlace } from "./layout-place";
+import type { EditMode } from "./edit-mode.ts";
+import type { LayoutEditor } from "./layout-editor.tsx";
+import { LayoutEditorProvider, LayoutEditorToolbar, useLayoutEditor } from "./layout-editor.tsx";
+import { LayoutPlace } from "./layout-place.tsx";
 
 const ONE = "test/one";
 const TWO = "test/two";
@@ -115,12 +116,12 @@ const VIEWING: EditMode = { blocked: null, kind: "viewing" };
 const BLOCKED: EditMode = { blocked: "elsewhere", kind: "viewing" };
 const WAITING: EditMode = { kind: "paused", reason: "elsewhere" };
 
-const holdCalls = (t: TestContext) => {
+const holdCalls = () => {
   const waiting: { input: unknown; procedure: string; respond: (response: Response) => void }[] =
     [];
 
   const stored = new Map<string, Layout>();
-  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+  fakeFetch(async (url: string, init: RequestInit) => {
     const procedure = url.split("/").slice(-2).join(".");
     const body: unknown = await new Response(init.body).json();
 
@@ -256,7 +257,7 @@ const mountWorkspace = async (
 
   const { container, render, unmount } = await mount(tree("visible"));
   document.body.append(container);
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await unmount();
     container.remove();
     queryClient.clear();
@@ -326,7 +327,7 @@ describe("a layout's edit mode", () => {
   });
 
   test("a page waiting for another layout saves nothing", async (t) => {
-    holdCalls(t);
+    holdCalls();
     const { page, queryClient, showPage, sidebar } = await mountWorkspace(t);
     await settled(() => {
       page().dispatch({ type: "start" });
@@ -440,7 +441,7 @@ describe("a layout's edit mode", () => {
   });
 
   test("a section's menu saves the viewer's change to it for everyone, or resets everyone's", async (t) => {
-    const server = holdCalls(t);
+    const server = holdCalls();
     const { idle, page } = await mountWorkspace(t, { home: CHANGED, withPlace: true });
     await settled(() => {
       page().dispatch({ type: "start" });
@@ -490,7 +491,7 @@ describe("a layout's edit mode", () => {
   });
 
   test("Undo goes back through the viewer's changes to the page, newest first", async (t) => {
-    const server = holdCalls(t);
+    const server = holdCalls();
     const { page, queryClient } = await mountWorkspace(t);
 
     const undoReady = async () => {
@@ -527,9 +528,9 @@ describe("a layout's edit mode", () => {
   });
 
   test("a reset undone from its toast leaves the toolbar nothing of it to undo again", async (t) => {
-    const server = holdCalls(t);
+    const server = holdCalls();
     const toaster = await mount(<Toaster />);
-    t.after(toaster.unmount);
+    t.onTestFinished(toaster.unmount);
     const { page, queryClient } = await mountWorkspace(t, { home: CHANGED });
 
     const undoReady = async () => {
@@ -584,7 +585,7 @@ describe("a layout's edit mode", () => {
   });
 
   test("a change is saved for the viewer at once, and shows until the saved layout is read", async (t) => {
-    const server = holdCalls(t);
+    const server = holdCalls();
     const { page, stored } = await mountWorkspace(t);
     await settled(() => {
       page().dispatch({ type: "start" });
@@ -604,7 +605,7 @@ describe("a layout's edit mode", () => {
   });
 
   test("changes go one at a time, in order; the page shows them all, and announces the last", async (t) => {
-    const server = holdCalls(t);
+    const server = holdCalls();
     const { page, stored } = await mountWorkspace(t);
     await settled(() => {
       page().dispatch({ type: "start" });
@@ -641,7 +642,7 @@ describe("a layout's edit mode", () => {
   });
 
   test("a move no editable section showed takes no focus from a later one", async (t) => {
-    const server = holdCalls(t);
+    const server = holdCalls();
     const { page, stored } = await mountWorkspace(t);
     await settled(() => {
       page().dispatch({ type: "start" });

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
 
 import type { ReadFailure } from "@repo/contract/failure";
 import { renderToStaticMarkup } from "react-dom/server";
+import { describe, it } from "vitest";
 
-import { useDataGrid } from "../../hooks/use-data-grid";
-import { ALL_ROWS_LOADED } from "../../lib/data-grid-rows-status";
-import type { GridRowsStatus } from "../../lib/data-grid-rows-status";
-import { DataGrid } from "./data-grid";
+import { useDataGrid } from "../../hooks/use-data-grid.ts";
+import { ALL_ROWS_LOADED } from "../../lib/data-grid-rows-status.ts";
+import type { GridRowsStatus } from "../../lib/data-grid-rows-status.ts";
+import { DataGrid } from "./data-grid.tsx";
 
 interface Row {
   id: string;

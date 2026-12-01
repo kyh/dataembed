@@ -1,12 +1,12 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
 
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { buttonNamed, click, mount, settled, typeInto } from "@repo/ui/test/client-render";
+import { describe, test } from "vitest";
 
-import { JsonSchemaForm } from "./json-schema-form";
+import { JsonSchemaForm } from "./json-schema-form.tsx";
 
 const SCHEMA: JsonObject = {
   properties: {

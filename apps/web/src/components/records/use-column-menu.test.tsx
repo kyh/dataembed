@@ -1,8 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmRecord } from "@repo/contract/record/record-schema";
@@ -20,8 +18,10 @@ import { click, menuItems, settled } from "@repo/ui/test/client-render";
 import { noop } from "@tanstack/react-query";
 import { useTable } from "@tanstack/react-table";
 import { createRoot } from "react-dom/client";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 
-import { useColumnMenu } from "./use-column-menu";
+import { useColumnMenu } from "./use-column-menu.tsx";
 
 const NAME = makeField({ label: "Name", slug: "name" });
 const COMPANIES = makeObject();
@@ -85,7 +85,7 @@ const openMenu = async (
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await settled(() => {
       root.unmount();
     });

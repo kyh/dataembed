@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#/*": "./src/*"
+  },
   "scripts": {
     "postinstall": "fumadocs-mdx",
     "agent:smoke": "pnpm with-env node scripts/agent-smoke.ts",
@@ -12,8 +15,8 @@
     "dev": "pnpm with-env next dev",
     "smoke": "pnpm with-env node scripts/smoke.ts",
     "start": "pnpm with-env next start",
-    "test": "dotenv -e ../../.env.database -- pnpm test:node",
-    "test:node": "POSTGRES_URL=${TEST_POSTGRES_URL:-postgresql://placeholder@127.0.0.1:5432/placeholder} node --import tsx --test 'src/**/*.test.{ts,tsx}'",
+    "test": "dotenv -e ../../.env.database -- pnpm test:node && vitest run",
+    "test:node": "POSTGRES_URL=${TEST_POSTGRES_URL:-postgresql://placeholder@127.0.0.1:5432/placeholder} node --test 'src/**/*.test.ts'",
     "typecheck": "next typegen && tsc --noEmit",
     "with-env": "dotenv -e ../../.env.database -e ../../.env --"
   },
@@ -60,6 +63,7 @@
     "react-dom": "catalog:",
     "react-error-boundary": "catalog:",
     "server-only": "^0.0.1",
+    "sonner": "catalog:",
     "sql-formatter": "catalog:",
     "streamdown": "catalog:",
     "vary": "catalog:",
@@ -82,7 +86,8 @@
     "postcss": "^8.5.33",
     "schema-dts": "catalog:",
     "tailwindcss": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "engines": {
     "node": "26.x"

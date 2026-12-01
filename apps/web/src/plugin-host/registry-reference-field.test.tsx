@@ -1,8 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
@@ -10,11 +8,14 @@ import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { buttonNamed, click, mount, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 
-import { ReadFallback } from "@/components/app/read-fallback";
-import { orpc } from "@/orpc/client";
+import { ReadFallback } from "#/components/app/read-fallback.tsx";
+import { orpc } from "#/orpc/client.ts";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import { appRegistry } from "./registry";
+import { appRegistry } from "./registry.ts";
 
 const COMPANIES = makeObject({ id: "5b0e8d0c-6f0e-4c58-9f52-3d3c3a1f7a01" });
 
@@ -38,11 +39,7 @@ const COMPANY = makeField({
 const FAILED = /This couldn't load\. Trying again usually fixes it\./u;
 
 const serverAnswering = (t: TestContext, json: JsonValue, status = 200) => {
-  t.mock.method(
-    globalThis,
-    "fetch",
-    async () => await Promise.resolve(Response.json({ json }, { status })),
-  );
+  fakeFetch(async () => await Promise.resolve(Response.json({ json }, { status })));
 };
 
 const serverFailing = (t: TestContext) => {
@@ -63,7 +60,7 @@ const mountField = async (t: TestContext, ui: ReactNode) => {
     </QueryClientProvider>,
   );
 
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     queryClient.clear();
   });

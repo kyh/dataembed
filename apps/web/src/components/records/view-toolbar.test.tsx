@@ -1,8 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
@@ -10,14 +8,17 @@ import { fakeHost } from "@repo/plugin-sdk/testing";
 import { buttonNamed, mount, settled, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
-import { createQueryClient } from "@/orpc/query-client";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
+import { createQueryClient } from "#/orpc/query-client.ts";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import { useViewCustomization } from "./use-view-customization";
-import type { ViewSaveOutcome, ViewSaveStatus } from "./use-view-layer";
-import { ViewSaveChip } from "./view-toolbar";
+import { useViewCustomization } from "./use-view-customization.ts";
+import type { ViewSaveOutcome, ViewSaveStatus } from "./view-edits.ts";
+import { ViewSaveChip } from "./view-toolbar.tsx";
 
 const ignore = () => {};
 
@@ -112,7 +113,7 @@ const mountChip = async (t: TestContext, flush: () => Promise<ViewSaveOutcome>) 
     </QueryClientProvider>,
   );
 
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     queryClient.clear();
   });
@@ -126,7 +127,7 @@ const mountChip = async (t: TestContext, flush: () => Promise<ViewSaveOutcome>) 
 describe("the view's Just me chip", () => {
   test("offers neither Reset nor Save for everyone while one is on its way", async (t) => {
     const answer = Promise.withResolvers<Response>();
-    t.mock.method(globalThis, "fetch", async () => await answer.promise);
+    fakeFetch(async () => await answer.promise);
     const { reset, share } = await mountChip(t, nothingToFlush);
 
     await settled(() => {
@@ -144,7 +145,7 @@ describe("the view's Just me chip", () => {
 
   test("offers neither from the click on, while the draft is saved first", async (t) => {
     const sent: string[] = [];
-    t.mock.method(globalThis, "fetch", async (url: string) => {
+    fakeFetch(async (url: string) => {
       sent.push(new URL(url).pathname);
 
       return await Promise.resolve(Response.json({ json: { activityIds: [] } }));

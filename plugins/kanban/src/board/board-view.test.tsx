@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { describe, mock, test } from "node:test";
 
 import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmRecord } from "@repo/contract/record/record-schema";
@@ -11,6 +10,7 @@ import type { MutationOptions, QueryKey } from "@tanstack/react-query";
 import { createElement, Fragment } from "react";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
+import { describe, test, vi } from "vitest";
 
 import { boardOptions } from "../manifest.ts";
 import type { BoardOptions } from "../manifest.ts";
@@ -168,10 +168,10 @@ const seeded = () => {
 };
 
 const readAtOnce = (queryClient: QueryClient) => {
-  const defaulted = mock.method(queryClient, "defaultQueryOptions");
+  const defaulted = vi.spyOn(queryClient, "defaultQueryOptions");
 
   return () =>
-    defaulted.mock.calls.flatMap(({ arguments: [options] }) =>
+    defaulted.mock.calls.flatMap(([options]) =>
       options.enabled === true ? [options.queryKey?.at(-1)] : [],
     );
 };
