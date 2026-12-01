@@ -2,12 +2,12 @@ import { cn } from "cn";
 import { CheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { ShaderPanel } from "@/components/site/shader-panel";
-import { Text, TwoTone } from "@/components/site/text";
+import { ShaderPanel } from "#/components/site/shader-panel.tsx";
+import { Text, TwoTone } from "#/components/site/text.tsx";
 
-import { Grid } from "./grid";
-import { MockCard, MockChip } from "./mock-card";
-import { Wrapper } from "./wrapper";
+import { Grid } from "./grid.tsx";
+import { MockCard, MockChip } from "./mock-card.tsx";
+import { Wrapper } from "./wrapper.tsx";
 
 const TABLES = [
   { name: "companies", schema: "public.companies" },

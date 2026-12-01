@@ -16,8 +16,8 @@ import { DropdownMenuItem } from "@repo/ui/components/dropdown-menu";
 import { GlobeIcon, LinkIcon } from "lucide-react";
 import { useState } from "react";
 
-import { PublishViewLinkDialog } from "./publish-view-link-dialog";
-import { ViewLinkList } from "./view-link-list";
+import { PublishViewLinkDialog } from "./publish-view-link-dialog.tsx";
+import { ViewLinkList } from "./view-link-list.tsx";
 
 type Opened = "links" | "publish" | null;
 

@@ -5,12 +5,12 @@ import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { Cell, RowData } from "@tanstack/react-table";
 import * as React from "react";
 
-import { getColumnLabel } from "../../../lib/data-grid-columns";
-import { moveCaretToEnd, replaceEditableText } from "../../../lib/data-grid-dom";
-import { COMMIT, getEditEndForKey } from "../../../lib/data-grid-edit";
-import type { EditSeed } from "../../../lib/data-grid-edit";
-import type { DataGridFeatures } from "../../../lib/data-grid-features";
-import { getTextCellValue } from "../../../lib/data-grid-values";
+import { getColumnLabel } from "../../../lib/data-grid-columns.ts";
+import { moveCaretToEnd, replaceEditableText } from "../../../lib/data-grid-dom.ts";
+import { COMMIT, getEditEndForKey } from "../../../lib/data-grid-edit.ts";
+import type { EditSeed } from "../../../lib/data-grid-edit.ts";
+import type { DataGridFeatures } from "../../../lib/data-grid-features.ts";
+import { getTextCellValue } from "../../../lib/data-grid-values.ts";
 
 interface TextCellEditorProps<TData extends RowData> {
   cell: Cell<DataGridFeatures, TData>;

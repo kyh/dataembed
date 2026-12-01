@@ -6,10 +6,10 @@ import type { ImportRecordsInput } from "@repo/contract/record/import-schema";
 import { MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
 import { MutationObserver, QueryObserver } from "@tanstack/react-query";
 
-import { orpc } from "@/orpc/client";
-import { createQueryClient } from "@/orpc/query-client";
+import { orpc } from "#/orpc/client.ts";
+import { createQueryClient } from "#/orpc/query-client.ts";
 
-import { importMutationOptions } from "./use-import-run";
+import { importMutationOptions } from "./use-import-run.ts";
 
 const workspace = "acme-k3x9q0";
 

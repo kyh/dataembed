@@ -1,5 +1,5 @@
-import { PageHeader } from "@/components/app/page-header";
-import { SettingsNav } from "@/components/settings/settings-nav";
+import { PageHeader } from "#/components/app/page-header.tsx";
+import { SettingsNav } from "#/components/settings/settings-nav.tsx";
 
 const Layout = (props: LayoutProps<"/[workspace]/settings">) => (
   <>

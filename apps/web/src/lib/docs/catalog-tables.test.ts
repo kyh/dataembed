@@ -9,7 +9,7 @@ import { uiNodeSchema } from "@repo/contract/plugin/ui-spec";
 import { procedureNameOf } from "@repo/contract/procedure-path";
 import { runInOrder } from "@repo/contract/run-in-order";
 
-import { CATALOG_COMPONENTS } from "./catalog-components";
+import { CATALOG_COMPONENTS } from "./catalog-components.ts";
 import {
   agentToolTable,
   excludedTable,
@@ -18,7 +18,7 @@ import {
   scopeTable,
   tableMarkdown,
   uiSpecTable,
-} from "./catalog-tables";
+} from "./catalog-tables.ts";
 
 const texts = (rows: { text: string }[][], column: number) =>
   rows.map((row) => row[column]?.text ?? "");
@@ -179,7 +179,7 @@ describe("docs tables from the contract", () => {
     assert.match(markdown, /\| `views\.saveForEveryone` \| /u);
     assert.match(markdown, /\| `workspaces\.create` \| /u);
     assert.match(markdown, /\| `beside` \| `shell` \| /u);
-    assert.match(markdown, /\| `recordTable` \| .* \| `columns, data, empty\?` \|$/mu);
+    assert.match(markdown, /\| `recordTable` \| .* \| `columns, data, empty\?, open\?` \|$/mu);
     assert.ok(markdown.endsWith("Outro."));
   });
 

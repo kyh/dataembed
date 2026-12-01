@@ -1,14 +1,14 @@
 import { APP_URL } from "@repo/service/auth/app-url";
 
-import { MARKDOWN_CONTENT_TYPE } from "@/lib/agent/accept";
+import { MARKDOWN_CONTENT_TYPE } from "#/lib/agent/accept.ts";
 import {
   renderDocMarkdown,
   renderHomeMarkdown,
   renderNotFoundMarkdown,
   renderSitePageMarkdown,
-} from "@/lib/agent/markdown";
-import { renderCatalogPlaceholders } from "@/lib/docs/catalog-tables";
-import { findSitePage, getPageIndex, source } from "@/lib/source";
+} from "#/lib/agent/markdown.ts";
+import { renderCatalogPlaceholders } from "#/lib/docs/catalog-tables.ts";
+import { findSitePage, getPageIndex, source } from "#/lib/source.ts";
 
 const estimateTokens = (text: string) => Math.ceil(text.length / 4);
 

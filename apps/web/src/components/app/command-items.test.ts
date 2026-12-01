@@ -4,8 +4,8 @@ import { test } from "node:test";
 import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
 
-import { buildCommandGroups } from "./command-items";
-import type { CommandMenuGroup, CommandSources } from "./command-items";
+import { buildCommandGroups } from "./command-items.ts";
+import type { CommandMenuGroup, CommandSources } from "./command-items.ts";
 
 const SLUG = "acme-k3x9q0";
 
@@ -43,6 +43,7 @@ const sources = (overrides: Partial<CommandSources> = {}) =>
     mayQuery: true,
     mayRunActions: true,
     objects: [companies, deals],
+    pages: [],
     query: "",
     results: [],
     settings: SETTINGS_SECTIONS,
@@ -224,4 +225,20 @@ test("picking an action runs it", () => {
 
   const ids = groups.flatMap((group) => group.items.map((item) => item.id));
   assert.equal(new Set(ids).size, ids.length);
+});
+
+test("Go to lists the plugins' pages, narrowed by what is typed", () => {
+  const pages = [
+    { icon: "layout-template", id: "pipeline", pluginId: "ws-sales", title: "Pipeline review" },
+  ];
+
+  const item = buildCommandGroups(sources({ pages, query: "pipeline" }))
+    .find((group) => group.heading === "Go to")
+    ?.items.find((candidate) => candidate.id === "page:ws-sales/pipeline");
+
+  assert.deepEqual(item?.run, { href: `/${SLUG}/pages/ws-sales/pipeline`, kind: "navigate" });
+  assert.equal(item?.hint, "Page");
+  assert.deepEqual(labels(buildCommandGroups(sources({ pages, query: "deals" })), "Go to"), [
+    "Deals",
+  ]);
 });

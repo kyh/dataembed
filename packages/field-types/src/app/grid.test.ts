@@ -2,18 +2,18 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { Field } from "@repo/contract/field/field-schema";
+import type { FieldGridBinding } from "@repo/plugin-sdk/contributions/field-type-app";
 import { makeField } from "@repo/plugin-sdk/testing";
 
-import { CORE_FIELD_BINDINGS } from "./bindings.tsx";
-import { jsonCodec } from "./grid.ts";
+import { CORE_FIELD_GRIDS, jsonCodec } from "./grid.ts";
 
-const field = (type: keyof typeof CORE_FIELD_BINDINGS, config: Field["config"] = {}) =>
+const field = (type: keyof typeof CORE_FIELD_GRIDS, config: Field["config"] = {}) =>
   makeField({ config, slug: "field", type });
 
-const cellOf = (type: keyof typeof CORE_FIELD_BINDINGS, config: Field["config"] = {}) => {
-  const { grid } = CORE_FIELD_BINDINGS[type];
+const cellOf = (type: keyof typeof CORE_FIELD_GRIDS, config: Field["config"] = {}) => {
+  const grid: FieldGridBinding = CORE_FIELD_GRIDS[type];
 
-  return "builtin" in grid ? grid.builtin(field(type, config)) : null;
+  return grid.builtin?.(field(type, config)) ?? null;
 };
 
 describe("core fields in the grid", () => {

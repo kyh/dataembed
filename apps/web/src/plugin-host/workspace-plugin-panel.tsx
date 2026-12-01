@@ -1,38 +1,43 @@
 "use client";
 
 import type { AdditivePlaceId } from "@repo/contract/plugin/places";
-import type { SpecContext } from "@repo/contract/plugin/ui-spec";
+import type { SpecContext, SpecParams } from "@repo/contract/plugin/ui-spec";
+import { pageIndexOf } from "@repo/contract/plugin/workspace-plugin-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { PlaceContexts } from "@repo/plugin-sdk/contributions/panels";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { RemovedContribution, UnknownContribution } from "./contribution-boundary";
-import { FramePanel } from "./frame/frame-panel";
-import { salvageSpec } from "./ui-spec/salvage-spec";
-import { SpecPanel } from "./ui-spec/spec-panel";
+import { RemovedContribution, UnknownContribution } from "./contribution-boundary.tsx";
+import { FramePanel } from "./frame/frame-panel.tsx";
+import { salvageSpec } from "./ui-spec/salvage-spec.ts";
+import { SpecPanel } from "./ui-spec/spec-panel.tsx";
+import type { SpecSource } from "./ui-spec/use-spec-data.ts";
 
 const specContextOf = (context: PlaceContexts[AdditivePlaceId]) =>
   "recordId" in context ? { object: context.object.slug, recordId: context.recordId } : null;
 
-const SpecSection = ({
+/** A plugin's spec, salvaged: a node this version can't draw shows so in its place. */
+export const SpecSection = ({
   context,
+  params,
+  source,
   spec: stored,
-  title,
 }: {
   context: SpecContext | null;
+  params?: SpecParams;
+  source: SpecSource;
   spec: JsonValue;
-  title: string;
 }) => {
   const spec = useMemo(() => salvageSpec(stored), [stored]);
 
   return spec === null ? (
-    <UnknownContribution title={title} />
+    <UnknownContribution title={source.part.title} />
   ) : (
-    <SpecPanel context={context} spec={spec} />
+    <SpecPanel context={context} params={params} source={source} spec={spec} />
   );
 };
 
@@ -71,5 +76,12 @@ export const WorkspacePluginPanel = ({
     return <FramePanel body={panel.body} context={specContextOf(context)} title={title} />;
   }
 
-  return <SpecSection context={specContextOf(context)} spec={panel.body.spec} title={title} />;
+  const source = {
+    pages: pageIndexOf(plugin.origin === "workspace" ? plugin.pages : []),
+    part: { id: panel.id, kind: "panel", title },
+    pluginId: plugin.id,
+    pluginName: plugin.name,
+  } satisfies SpecSource;
+
+  return <SpecSection context={specContextOf(context)} source={source} spec={panel.body.spec} />;
 };

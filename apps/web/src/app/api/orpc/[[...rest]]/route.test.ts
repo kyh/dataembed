@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { NextRequest } from "next/server";
+import { NextRequest } from "next/server.js";
 
-import * as route from "./route";
+import * as route from "./route.ts";
 
 const url = "http://localhost:3000/api/orpc/records/list";
 

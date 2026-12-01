@@ -6,8 +6,8 @@ import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { useQueries } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 const loaded = (results: UseQueryResult<ObjectDetail>[]) =>
   results.flatMap((result) => (result.data ? [result.data] : []));

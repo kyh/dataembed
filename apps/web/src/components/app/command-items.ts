@@ -4,6 +4,7 @@ import type { RecordSearchResult } from "@repo/contract/record/record-schema";
 import type { SettingsSectionLink } from "@repo/contract/workspace/workspace-paths";
 import {
   objectHref,
+  pageHref,
   recordHref,
   schemaHref,
   settingsHref,
@@ -12,7 +13,7 @@ import {
 } from "@repo/contract/workspace/workspace-paths";
 import { formatForDisplay } from "@tanstack/react-hotkeys";
 
-import { SHORTCUTS } from "@/lib/shortcuts";
+import { SHORTCUTS } from "#/lib/shortcuts.ts";
 
 export type CommandRun =
   | { href: `/${string}`; kind: "navigate" }
@@ -37,6 +38,14 @@ export interface CommandMenuGroup {
 
 type CommandObject = Pick<CrmObject, "icon" | "id" | "labelPlural" | "labelSingular" | "slug">;
 
+/** A workspace plugin's page the sidebar lists. */
+interface CommandPage {
+  icon: string;
+  id: string;
+  pluginId: string;
+  title: string;
+}
+
 interface ObjectRecords {
   object: CommandObject;
   records: readonly Pick<RecordSearchResult, "id" | "label">[];
@@ -48,6 +57,7 @@ export interface CommandSources {
   mayQuery: boolean;
   mayRunActions: boolean;
   objects: readonly CommandObject[];
+  pages: readonly CommandPage[];
   /** The text typed: it narrows every group but Records, which shows only while it isn't blank. */
   query: string;
   /** For the typed text, or the text before it while the search catches up. */
@@ -72,6 +82,7 @@ export const buildCommandGroups = ({
   mayQuery,
   mayRunActions,
   objects,
+  pages,
   query,
   results,
   settings,
@@ -134,6 +145,17 @@ export const buildCommandGroups = ({
       };
 
       return shown(item, [object.labelSingular, object.slug]) ? [item] : [];
+    }),
+    ...pages.flatMap((page) => {
+      const item: CommandMenuItem = {
+        hint: "Page",
+        icon: page.icon,
+        id: `page:${page.pluginId}/${page.id}`,
+        label: page.title,
+        run: { href: pageHref(slug, page.pluginId, page.id), kind: "navigate" },
+      };
+
+      return shown(item) ? [item] : [];
     }),
     ...(mayQuery && shown(sqlConsole, ["query"]) ? [sqlConsole] : []),
     ...(shown(schema, ["erd", "relations", "tables", "foreign keys"]) ? [schema] : []),

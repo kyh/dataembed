@@ -5,11 +5,11 @@ import { useMayCall } from "@repo/plugin-sdk/app";
 import { useMutation } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
-import { useUndo } from "@/components/activity/use-undo";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useUndo } from "#/components/activity/use-undo.ts";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import type { ViewSaveOutcome } from "./use-view-layer";
+import type { ViewSaveOutcome } from "./view-edits.ts";
 
 export interface ViewCustomization {
   mine: readonly string[];

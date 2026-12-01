@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import type { Field } from "@repo/contract/field/field-schema";
 import { makeField } from "@repo/plugin-sdk/testing";
 
-import { autoMapColumns, cellValue, importTargets, rowsOf } from "./map-columns";
+import { autoMapColumns, cellValue, importTargets, rowsOf } from "./map-columns.ts";
 
 const field = (id: string, patch: Partial<Field> = {}) => makeField({ id, slug: id, ...patch });
 

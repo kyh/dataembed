@@ -345,7 +345,9 @@ crash, and `useHost()` gives plugin UI the oRPC utils, host components, navigati
 over MCP. One is a manifest stored as a `plugin` layer, so it is written, logged and undone as any
 layer: `plugins.create` and `plugins.update` write the author's Just-me version, `plugins.reset`
 drops it, `plugins.saveForEveryone` and `plugins.delete` are admin. It has no server code: each
-panel, in an additive place, is a spec or a frame. The runtime's `workspace-plugins.ts` checks a
+panel, in an additive place, and each page (`/<ws>/pages/<plugin>/<page>`, its declared params
+read from the query string) is a spec or a frame. A spec link may name a page the plugin lacks
+(`build`): clicking it asks the copilot to build it, so a plugin grows where people click. The runtime's `workspace-plugins.ts` checks a
 manifest when written and again before everyone gets it; agents read the catalog with
 `plugins.manifestSchema`.
 Built-ins (version `built_in`) are listed first in every workspace and refuse every write; a

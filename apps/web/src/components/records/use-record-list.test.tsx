@@ -1,21 +1,22 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { mount, settled, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 import { z } from "zod";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
-import { createQueryClient } from "@/orpc/query-client";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
+import { createQueryClient } from "#/orpc/query-client.ts";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import type { ObjectViewQuery } from "./use-record-list";
-import { useRecordList } from "./use-record-list";
+import type { ObjectViewQuery } from "./use-record-list.ts";
+import { useRecordList } from "./use-record-list.ts";
 
 const WORKSPACE = "acme-k3x9q0";
 
@@ -38,11 +39,11 @@ const listInput = z.object({ search: z.string() });
 const pageOf = (records: CrmRecord[]) =>
   ({ nextCursor: null, records, referenceLabels: {}, total: null }) satisfies RecordPage;
 
-const serve = (t: TestContext) => {
+const serve = () => {
   const saves: PromiseWithResolvers<Response>[] = [];
   const table = new Map([ada, bob].map((stored) => [stored.id, stored] as const));
 
-  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+  fakeFetch(async (url: string, init: RequestInit) => {
     const procedure = new URL(url).pathname.split("/").slice(-2).join(".");
     const input = rpcBody.parse(await new Response(init.body).json()).json;
 
@@ -116,7 +117,7 @@ const openList = async (t: TestContext) => {
 
   const page = await mount(ui(ALL));
 
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     queryClient.clear();
   });
@@ -144,7 +145,7 @@ const openList = async (t: TestContext) => {
 
 describe("the grid's saves", () => {
   test("an edit shows at once, a refused one goes, and a stored one stays", async (t) => {
-    const server = serve(t);
+    const server = serve();
     const grid = await openList(t);
 
     await settled(() => {
@@ -173,7 +174,7 @@ describe("the grid's saves", () => {
   });
 
   test("an answer lands on the read the grid shows now, as well as the one it started on", async (t) => {
-    const server = serve(t);
+    const server = serve();
     const grid = await openList(t);
 
     await settled(() => {

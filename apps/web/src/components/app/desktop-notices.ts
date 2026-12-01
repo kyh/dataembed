@@ -6,8 +6,8 @@ import {
   settingsHref,
 } from "@repo/contract/workspace/workspace-paths";
 
-import { NOTICE_LIMITS } from "@/lib/desktop-bridge";
-import type { DesktopNotice } from "@/lib/desktop-bridge";
+import { NOTICE_LIMITS } from "#/lib/desktop-bridge.ts";
+import type { DesktopNotice } from "#/lib/desktop-bridge.ts";
 
 const clip = (text: string, max: number) => {
   const plain = text.replaceAll(/\s+/gu, " ").trim();

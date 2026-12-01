@@ -6,9 +6,9 @@ import { procedureAt } from "@repo/contract/agent-catalog";
 import { actsInWorkspace } from "@repo/contract/base";
 import { z } from "zod";
 
-import { siteConfig } from "@/lib/site-config";
+import { siteConfig } from "#/lib/site-config.ts";
 
-import { generateOpenAPISpec } from "./openapi-spec";
+import { generateOpenAPISpec } from "./openapi-spec.ts";
 
 const bodySchema = z.object({
   allOf: z.array(z.object({ required: z.array(z.string()).optional() })).optional(),

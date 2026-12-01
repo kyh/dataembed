@@ -1,7 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
@@ -16,13 +15,15 @@ import {
   settledUntil,
 } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { describe, test } from "vitest";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
-import { createQueryClient } from "@/orpc/query-client";
-import { TestRouter } from "@/test/app-router";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
+import { createQueryClient } from "#/orpc/query-client.ts";
+import { TestRouter } from "#/test/app-router.tsx";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import { ConnectSourceDialog } from "./connect-source-dialog";
+import { ConnectSourceDialog } from "./connect-source-dialog.tsx";
 
 const WORKSPACE = "workspace";
 
@@ -53,7 +54,7 @@ describe("the connect dialog", () => {
   test("a save can't be dismissed while it's out, and its failure shows in the dialog", async (t) => {
     const saved = Promise.withResolvers<Response>();
     const sent: string[] = [];
-    t.mock.method(globalThis, "fetch", async (url: string) => {
+    fakeFetch(async (url: string) => {
       sent.push(url);
 
       return url.endsWith("/bridges/list")
@@ -85,7 +86,7 @@ describe("the connect dialog", () => {
       </TestRouter>,
     );
 
-    t.after(async () => {
+    t.onTestFinished(async () => {
       await page.unmount();
       client.clear();
     });

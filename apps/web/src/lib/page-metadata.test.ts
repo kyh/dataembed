@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { SITE_PAGE_PATHS } from "./agent/site-pages";
-import { docPageCard, pageMetadata, sitePageCard, titleFromRead } from "./page-metadata";
+import { SITE_PAGE_PATHS } from "./agent/site-pages.ts";
+import { docPageCard, pageMetadata, sitePageCard, titleFromRead } from "./page-metadata.ts";
 
 describe("pageMetadata", () => {
   const metadata = pageMetadata({ description: "About us.", path: "/about", title: "About" });

@@ -6,7 +6,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { cn } from "cn";
 import { createElement, Fragment } from "react";
 
-import { GivePasswordButton } from "@/components/app/give-password";
+import { GivePasswordButton } from "#/components/app/give-password.tsx";
 
 /**
  * The host's `ReadFallback`. A span, so it nests in phrasing content (a stat, a heading, a menu),

@@ -1,16 +1,18 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { test } from "node:test";
 
 import { buttonNamed, mount, settled, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { test } from "vitest";
+
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
 const EMAIL = "operator@example.com";
 
 test("a resend that fails still shows the code already sent, and the boxes to enter it", async (t) => {
   let sends = 0;
-  t.mock.method(globalThis, "fetch", async () => {
+  fakeFetch(async () => {
     sends += 1;
 
     return await Promise.resolve(
@@ -21,7 +23,7 @@ test("a resend that fails still shows the code already sent, and the boxes to en
   });
 
   // WARNING: better-auth's client keeps the fetch it finds on import: import it after mocking fetch.
-  const { VerifyEmail } = await import("./verify-email");
+  const { VerifyEmail } = await import("./verify-email.tsx");
 
   const client = new QueryClient({
     defaultOptions: { mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false } },
@@ -33,7 +35,7 @@ test("a resend that fails still shows the code already sent, and the boxes to en
     </QueryClientProvider>,
   );
 
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     client.clear();
   });

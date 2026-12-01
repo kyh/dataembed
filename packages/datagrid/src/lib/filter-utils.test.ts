@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { FilterField } from "./filter-utils";
+import type { FilterField } from "./filter-utils.ts";
 import {
   coerceFilterValue,
   getConditionFieldKey,
@@ -11,7 +11,7 @@ import {
   getOperatorLabel,
   getValueFilterCondition,
   withFilterPath,
-} from "./filter-utils";
+} from "./filter-utils.ts";
 
 const FIELD_ID = "6f1e9a52-3c1d-4f0e-9b8a-2d7c5e4f3a21";
 

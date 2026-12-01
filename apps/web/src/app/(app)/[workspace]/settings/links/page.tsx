@@ -2,10 +2,10 @@ import { mayCall } from "@repo/contract/procedure-access";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Metadata } from "next";
 
-import { requireMember } from "@/auth/require-member";
-import { SettingsPage } from "@/components/settings/settings-page";
-import { ViewLinkList } from "@/components/view-links/view-link-list";
-import { HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
+import { requireMember } from "#/auth/require-member.ts";
+import { SettingsPage } from "#/components/settings/settings-page.tsx";
+import { ViewLinkList } from "#/components/view-links/view-link-list.tsx";
+import { HydrateClient, orpc, prefetchSettled } from "#/orpc/server.tsx";
 
 export const metadata: Metadata = {
   title: "Public links",

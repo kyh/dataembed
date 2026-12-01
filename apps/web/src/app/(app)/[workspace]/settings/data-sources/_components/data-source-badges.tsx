@@ -2,7 +2,7 @@ import { ACCESS_MODE_LABELS, canWriteRows } from "@repo/contract/data-source/dat
 import type { DataSource, SourceHealth } from "@repo/contract/data-source/data-source-schema";
 import { cn } from "cn";
 
-import { Flag } from "@/components/settings/flag";
+import { Flag } from "#/components/settings/flag.tsx";
 
 const HEALTH_PILLS: Record<SourceHealth["state"], { dot: string; label: string }> = {
   bridge_offline: { dot: "bg-amber-500", label: "Bridge offline" },

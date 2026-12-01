@@ -4,7 +4,6 @@ import { describe, test } from "node:test";
 
 import { z } from "zod";
 
-import { BUNDLED_APPS } from "./app.ts";
 import { BUNDLED_MANIFESTS } from "./manifests.ts";
 import { BUNDLED_SERVERS } from "./server.ts";
 
@@ -48,7 +47,7 @@ const ALLOWED_DEPENDENCIES = new Set([
 
 const COPILOT_DEPENDENCIES = new Set(["@orpc/client", "streamdown"]);
 const ALLOWED_PEERS = new Set(["@tanstack/react-query", "react"]);
-const TOOLING = /^(?:@kyh\/tsconfig|@types\/.+|react-dom|tsx|typescript)$/u;
+const TOOLING = /^(?:@kyh\/tsconfig|@types\/.+|react-dom|typescript|vitest)$/u;
 
 describe("plugin boundaries", () => {
   test("every plugin package is bundled, and every bundled manifest is a package", () => {
@@ -68,9 +67,8 @@ describe("plugin boundaries", () => {
     }
   });
 
-  test("each package exports its manifest, and a server or app entry exactly when it is listed", () => {
+  test("each package exports its manifest, and a server entry exactly when it is listed", () => {
     const servers = new Map<string, unknown>(Object.entries(BUNDLED_SERVERS));
-    const apps = new Map<string, unknown>(Object.entries(BUNDLED_APPS));
 
     for (const id of pluginDirs) {
       const { exports } = packageOf(id);
@@ -80,7 +78,6 @@ describe("plugin boundaries", () => {
         (servers.get(id) ?? null) !== null,
         `${id} ./server`,
       );
-      assert.equal(Boolean(exports["./app"]), (apps.get(id) ?? null) !== null, `${id} ./app`);
     }
   });
 

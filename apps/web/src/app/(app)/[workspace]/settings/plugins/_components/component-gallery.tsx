@@ -21,13 +21,17 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { ChevronRightIcon } from "lucide-react";
 
-import { ReadFallback } from "@/components/app/read-fallback";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { SettingsBackLink, SettingsGroup, SettingsPage } from "@/components/settings/settings-page";
-import { orpc } from "@/orpc/client";
-import { ContributionBoundary } from "@/plugin-host/contribution-boundary";
-import { FramePanel } from "@/plugin-host/frame/frame-panel";
-import { SpecPanel } from "@/plugin-host/ui-spec/spec-panel";
+import { ReadFallback } from "#/components/app/read-fallback.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import {
+  SettingsBackLink,
+  SettingsGroup,
+  SettingsPage,
+} from "#/components/settings/settings-page.tsx";
+import { orpc } from "#/orpc/client.ts";
+import { ContributionBoundary } from "#/plugin-host/contribution-boundary.tsx";
+import { FramePanel } from "#/plugin-host/frame/frame-panel.tsx";
+import { SpecPanel } from "#/plugin-host/ui-spec/spec-panel.tsx";
 
 const useExampleContext = (example: UiSpecExample) => {
   const workspace = useWorkspaceSlug();

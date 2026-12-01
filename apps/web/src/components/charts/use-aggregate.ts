@@ -12,8 +12,8 @@ import { joinReads, readStateOf, unreadable } from "@repo/plugin-sdk/read-state"
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 /** What `records.aggregate` answered, with the fields of its object that label and format it. */
 export interface AggregateAnswer {

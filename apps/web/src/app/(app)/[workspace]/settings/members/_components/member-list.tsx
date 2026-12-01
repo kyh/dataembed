@@ -5,28 +5,28 @@ import { mayCall } from "@repo/contract/procedure-access";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
-import { toast } from "@repo/ui/components/sonner";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { LockIcon, UserPlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 
-import { LocalDate } from "@/components/app/local-date";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { SettingsPage } from "@/components/settings/settings-page";
-import { SettingsTable } from "@/components/settings/settings-table";
-import { ROLE_LABELS } from "@/components/workspace/role-labels";
+import { LocalDate } from "#/components/app/local-date.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
+import { SettingsPage } from "#/components/settings/settings-page.tsx";
+import { SettingsTable } from "#/components/settings/settings-table.tsx";
+import { ROLE_LABELS } from "#/components/workspace/role-labels.ts";
 import {
   focusHeadingOnRefusal,
   useFocusHeadingWhenControlsGo,
-} from "@/hooks/use-focus-heading-when-controls-go";
-import type { HeadingRef } from "@/hooks/use-focus-heading-when-controls-go";
-import { orpc } from "@/orpc/client";
+} from "#/hooks/use-focus-heading-when-controls-go.ts";
+import type { HeadingRef } from "#/hooks/use-focus-heading-when-controls-go.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { InviteDialog } from "./invite-dialog";
-import { LeaveWorkspace } from "./leave-workspace";
-import { PendingInvitations } from "./pending-invitations";
-import { RoleSelect } from "./role-select";
+import { InviteDialog } from "./invite-dialog.tsx";
+import { LeaveWorkspace } from "./leave-workspace.tsx";
+import { PendingInvitations } from "./pending-invitations.tsx";
+import { RoleSelect } from "./role-select.tsx";
 
 const RemoveButton = ({
   headingRef,

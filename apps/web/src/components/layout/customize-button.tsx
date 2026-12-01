@@ -5,7 +5,7 @@ import { Button } from "@repo/ui/components/button";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
-import { useLayoutEditorContext } from "./layout-editor";
+import { useLayoutEditorContext } from "./layout-editor.tsx";
 
 /**
  * Starts the page's edit mode, from `md` up, for people who may change layouts. It reads the

@@ -18,7 +18,7 @@ import { MutationObserver, noop, QueryObserver } from "@tanstack/react-query";
 import type { QueryCacheNotifyEvent, QueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { procedureUtilsAt } from "@/orpc/client";
+import { procedureUtilsAt } from "#/orpc/client.ts";
 
 const MAX_CALLS_IN_FLIGHT = 8;
 

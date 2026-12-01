@@ -1,11 +1,11 @@
 import type { RowData, Table } from "@tanstack/react-table";
 import * as React from "react";
 
-import { getIsEventOnScrollbar, getIsInPopover } from "../lib/data-grid-dom";
-import type { DataGridFeatures } from "../lib/data-grid-features";
-import { getCellKey, getIsSameCell, getSelectionEdgePosition } from "../lib/data-grid-layout";
-import type { CellPosition } from "../lib/data-grid-types";
-import type { DataGridController } from "./data-grid-controller";
+import { getIsEventOnScrollbar, getIsInPopover } from "../lib/data-grid-dom.ts";
+import type { DataGridFeatures } from "../lib/data-grid-features.ts";
+import { getCellKey, getIsSameCell, getSelectionEdgePosition } from "../lib/data-grid-layout.ts";
+import type { CellPosition } from "../lib/data-grid-types.ts";
+import type { DataGridController } from "./data-grid-controller.ts";
 
 const AUTO_SCROLL_EDGE_ZONE = 50;
 const AUTO_SCROLL_SPEED_RAMP_ZONE = AUTO_SCROLL_EDGE_ZONE * 3;

@@ -47,18 +47,18 @@ import Link from "next/link";
 import { useState } from "react";
 import type { KeyboardEvent } from "react";
 
-import { useUndo } from "@/components/activity/use-undo";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { inOrder } from "@/components/settings/reorder";
-import { useViewLinkMenu } from "@/components/view-links/view-link-menu";
-import { orpc } from "@/orpc/client";
-import type { ClientViewType } from "@/plugin-host/registry";
-import { appRegistry } from "@/plugin-host/registry";
+import { useUndo } from "#/components/activity/use-undo.ts";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { inOrder } from "#/components/settings/in-order.ts";
+import { useViewLinkMenu } from "#/components/view-links/view-link-menu.tsx";
+import { orpc } from "#/orpc/client.ts";
+import type { ClientViewType } from "#/plugin-host/registry.ts";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
-import type { NewViewTarget } from "./new-view-dialog";
-import { NewViewDialog } from "./new-view-dialog";
-import type { ViewSaveOutcome } from "./use-view-layer";
-import { newViewConfigOf } from "./view-config";
+import type { NewViewTarget } from "./new-view-dialog.tsx";
+import { NewViewDialog } from "./new-view-dialog.tsx";
+import { newViewConfigOf } from "./view-config.ts";
+import type { ViewSaveOutcome } from "./view-edits.ts";
 
 interface ViewSwitcherProps {
   active: View;

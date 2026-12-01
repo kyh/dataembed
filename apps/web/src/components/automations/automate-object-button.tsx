@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 import { WorkflowIcon } from "lucide-react";
 import { useState } from "react";
 
-import { AutomationDialog } from "./automation-dialog";
+import { AutomationDialog } from "./automation-dialog.tsx";
 
 /** On an object's page: a new automation that watches its records. */
 export const AutomateObjectButton = ({ object }: { object: string }) => {

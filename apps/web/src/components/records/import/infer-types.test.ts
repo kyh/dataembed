@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { inferColumns, inferType } from "./infer-types";
+import { inferColumns, inferType } from "./infer-types.ts";
 
 describe("inferring a new table's columns", () => {
   test("a column is the most specific type every value fits; blanks fit any", () => {

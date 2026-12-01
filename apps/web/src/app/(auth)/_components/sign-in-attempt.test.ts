@@ -3,8 +3,8 @@ import { describe, test } from "node:test";
 
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 
-import type { SignInAttempt, SignInEvent } from "./sign-in-attempt";
-import { attemptOnLoad, inFlight, nextAttempt } from "./sign-in-attempt";
+import type { SignInAttempt, SignInEvent } from "./sign-in-attempt.ts";
+import { attemptOnLoad, inFlight, nextAttempt } from "./sign-in-attempt.ts";
 
 const idle: SignInAttempt = { kind: "idle" };
 const failed: SignInAttempt = { kind: "failed", message: "Too many requests" };

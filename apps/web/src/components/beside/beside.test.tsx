@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
 
 import type { Layout } from "@repo/contract/layout/layout-schema";
 import { EMPTY_LAYOUT_DOC } from "@repo/contract/layout/layout-schema";
@@ -7,12 +6,13 @@ import { keepOptions, section } from "@repo/contract/layout/layout.fixture";
 import { resolveLayout } from "@repo/contract/layout/resolve-layout";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { prerender } from "react-dom/static";
+import { describe, test } from "vitest";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { Beside } from "./beside";
-import { BesideProvider } from "./beside-provider";
+import { BesideProvider } from "./beside-provider.tsx";
+import { Beside } from "./beside.tsx";
 
 const workspace = "acme-k3x9q0";
 

@@ -1,11 +1,11 @@
 import { getSessionCookie } from "better-auth/cookies";
-import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import { NextResponse } from "next/server.js";
+import type { NextRequest } from "next/server.js";
 
-import { authPageHref } from "@/auth/next-path";
-import { isProtectedPath } from "@/auth/protected-routes";
-import { negotiateMediaType, notAcceptableBody, withVaryAccept } from "@/lib/agent/accept";
-import { hasMarkdownVersion } from "@/lib/agent/site-pages";
+import { authPageHref } from "#/auth/next-path.ts";
+import { isProtectedPath } from "#/auth/protected-routes.ts";
+import { negotiateMediaType, notAcceptableBody, withVaryAccept } from "#/lib/agent/accept.ts";
+import { hasMarkdownVersion } from "#/lib/agent/site-pages.ts";
 
 const MARKDOWN_ROUTE_PREFIX = "/api/markdown";
 

@@ -11,15 +11,15 @@ import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { InboxIcon, UserCheckIcon } from "lucide-react";
+import { toast } from "sonner";
 
-import { LocalDate } from "@/components/app/local-date";
-import { ReadFallback } from "@/components/app/read-fallback";
-import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
-import { orpc } from "@/orpc/client";
+import { LocalDate } from "#/components/app/local-date.tsx";
+import { ReadFallback } from "#/components/app/read-fallback.tsx";
+import { EmptyNote, SettingsTable } from "#/components/settings/settings-table.tsx";
+import { orpc } from "#/orpc/client.ts";
 
 type Pending = Extract<WaitlistEntry, { status: "pending" }>;
 

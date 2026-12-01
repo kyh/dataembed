@@ -1,17 +1,17 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 import { setTimeout } from "node:timers/promises";
 
 import type { FilterCondition, FilterGroup } from "@repo/contract/filter/filter-schema";
 import { buttonNamed, settled, settledUntil, typeInto } from "@repo/ui/test/client-render";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 
-import type { FilterField } from "../../lib/filter-utils";
-import { DataGridFilterMenu } from "./data-grid-filter-menu";
+import type { FilterField } from "../../lib/filter-utils.ts";
+import { DataGridFilterMenu } from "./data-grid-filter-menu.tsx";
 
 const FIELDS: FilterField[] = [{ id: "name", label: "Name", variant: "text" }];
 
@@ -57,7 +57,7 @@ const openMenu = async (t: TestContext) => {
     }
   };
 
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await unmount();
     container.remove();
   });

@@ -36,9 +36,9 @@ import {
   formatDateForDisplay,
   formatDateToString,
   parseLocalDate,
-} from "../../lib/data-grid-values";
-import type { FilterField } from "../../lib/filter-utils";
-import { SelectOptionBadge } from "./select-option-badge";
+} from "../../lib/data-grid-values.ts";
+import type { FilterField } from "../../lib/filter-utils.ts";
+import { SelectOptionBadge } from "./select-option-badge.tsx";
 
 const BOOLEAN_ITEMS = [
   { label: "True", value: "true" },

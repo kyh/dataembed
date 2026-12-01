@@ -4,10 +4,10 @@ import { Checkbox } from "@repo/ui/components/checkbox";
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
-import { getColumnLabel } from "../../../lib/data-grid-columns";
-import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
-import { getBooleanCellValue } from "../../../lib/data-grid-values";
-import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
+import { getColumnLabel } from "../../../lib/data-grid-columns.ts";
+import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types.ts";
+import { getBooleanCellValue } from "../../../lib/data-grid-values.ts";
+import { DataGridCellWrapper } from "../data-grid-cell-wrapper.tsx";
 
 /** Toggles in place (Space/Enter or a click on the focused cell); it has no editor to open. */
 export const CheckboxCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {

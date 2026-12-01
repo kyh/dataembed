@@ -3,9 +3,9 @@
 import { createContext, use, useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
-import { isDesktopNow, useIsDesktop } from "@/hooks/use-is-desktop";
+import { isDesktopNow, useIsDesktop } from "#/hooks/use-is-desktop.ts";
 
-import { BESIDE_COOKIE } from "./beside-cookie";
+import { BESIDE_COOKIE } from "./beside-cookie.ts";
 
 const BESIDE_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 

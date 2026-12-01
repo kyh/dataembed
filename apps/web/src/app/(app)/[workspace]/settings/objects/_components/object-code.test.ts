@@ -11,7 +11,7 @@ import {
   prismaCode,
   typescriptCode,
   zodCode,
-} from "./object-code";
+} from "./object-code.ts";
 
 const COMPANIES = makeObject({ id: "o-companies", sourceSchema: "public" });
 

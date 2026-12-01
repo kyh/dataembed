@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { inOrder } from "./reorder";
+import { inOrder } from "./in-order.ts";
 
 describe("reorder", () => {
   test("the list shows in the order a move sends, with what it doesn't name after", () => {

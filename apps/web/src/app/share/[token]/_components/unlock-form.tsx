@@ -6,7 +6,7 @@ import { useAppForm } from "@repo/ui/lib/form";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
-import { orpc } from "@/orpc/client";
+import { orpc } from "#/orpc/client.ts";
 
 interface UnlockFormProps {
   name: string;

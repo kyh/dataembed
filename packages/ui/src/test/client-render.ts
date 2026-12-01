@@ -1,4 +1,4 @@
-import "./browser";
+import "./browser.ts";
 
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";

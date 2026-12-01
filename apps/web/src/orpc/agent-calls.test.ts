@@ -4,10 +4,10 @@ import { describe, test } from "node:test";
 import type { AgentCall } from "@repo/contract/agent-catalog";
 import type { ProcedurePath } from "@repo/contract/procedure-path";
 
-import { applyAgentCalls } from "./agent-calls";
-import { orpc } from "./client";
-import { createQueryClient } from "./query-client";
-import { showRead } from "./query-client.test-utils";
+import { applyAgentCalls } from "./agent-calls.ts";
+import { orpc } from "./client.ts";
+import { showRead } from "./query-client.test-utils.ts";
+import { createQueryClient } from "./query-client.ts";
 
 const workspace = "acme-k3x9q0";
 

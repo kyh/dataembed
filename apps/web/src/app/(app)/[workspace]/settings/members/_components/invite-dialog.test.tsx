@@ -1,8 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type { SentInvitation } from "@repo/contract/invitation/invitation-schema";
 import {
@@ -17,10 +15,13 @@ import {
 } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import { InviteDialog } from "./invite-dialog";
+import { InviteDialog } from "./invite-dialog.tsx";
 
 const WORKSPACE = "workspace";
 
@@ -47,7 +48,7 @@ const emailInput = () => {
 const mountInvite = async (t: TestContext, answer: () => Promise<Response>) => {
   const sent: string[] = [];
   const openChanges: boolean[] = [];
-  t.mock.method(globalThis, "fetch", async (url: string) => {
+  fakeFetch(async (url: string) => {
     sent.push(url);
 
     return await answer();
@@ -92,7 +93,7 @@ const mountInvite = async (t: TestContext, answer: () => Promise<Response>) => {
     </QueryClientProvider>,
   );
 
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     client.clear();
   });

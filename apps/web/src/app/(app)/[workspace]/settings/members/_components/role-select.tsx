@@ -3,14 +3,14 @@
 import type { MemberRole, WorkspaceMember } from "@repo/contract/member/member-schema";
 import { roleInSentence } from "@repo/contract/member/member-schema";
 import { ItemSelect } from "@repo/ui/components/item-select";
-import { toast } from "@repo/ui/components/sonner";
 import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { ROLE_LABELS } from "@/components/workspace/role-labels";
-import { focusHeadingOnRefusal } from "@/hooks/use-focus-heading-when-controls-go";
-import type { HeadingRef } from "@/hooks/use-focus-heading-when-controls-go";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { ROLE_LABELS } from "#/components/workspace/role-labels.ts";
+import { focusHeadingOnRefusal } from "#/hooks/use-focus-heading-when-controls-go.ts";
+import type { HeadingRef } from "#/hooks/use-focus-heading-when-controls-go.ts";
+import { orpc } from "#/orpc/client.ts";
 
 /**
  * A member's role as a picker, shown only where the server would take a change. It offers the

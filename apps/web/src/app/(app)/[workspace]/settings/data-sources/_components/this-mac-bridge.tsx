@@ -7,17 +7,17 @@ import { refusalReasonOf } from "@repo/contract/error-data";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
-import { toast } from "@repo/ui/components/sonner";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { LaptopIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import type { DesktopBridge, DesktopBridgeState, DesktopDiscovered } from "@/lib/desktop-bridge";
-import { desktopBridge } from "@/lib/desktop-bridge";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import type { DesktopBridge, DesktopBridgeState, DesktopDiscovered } from "#/lib/desktop-bridge.ts";
+import { desktopBridge } from "#/lib/desktop-bridge.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { ConnectSourceDialog } from "./connect-source-dialog";
+import { ConnectSourceDialog } from "./connect-source-dialog.tsx";
 
 const LOOK_MS = 3000;
 

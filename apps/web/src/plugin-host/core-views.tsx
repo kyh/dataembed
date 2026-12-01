@@ -1,9 +1,9 @@
 import { manifest } from "@repo/bundled-plugins/core-views";
 import { definePluginApp } from "@repo/plugin-sdk/app";
 
-import { ChartView } from "@/components/charts/chart-view";
-import { DocumentsView } from "@/components/records/documents-view";
-import { TableView } from "@/components/records/table-view";
+import { ChartView } from "#/components/charts/chart-view.tsx";
+import { DocumentsView } from "#/components/records/documents-view.tsx";
+import { TableView } from "#/components/records/table-view.tsx";
 
 export const coreViewsApp = definePluginApp(manifest, {
   viewTypes: {

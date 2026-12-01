@@ -13,10 +13,10 @@ import { io } from "next/cache";
 import { headers } from "next/headers";
 import { cache } from "react";
 
-import { getSession } from "@/auth/auth-server";
+import { getSession } from "#/auth/auth-server.ts";
 
-import { HydrateQueries } from "./hydrate-queries";
-import { createQueryClient } from "./query-client";
+import { HydrateQueries } from "./hydrate-queries.tsx";
+import { createQueryClient } from "./query-client.ts";
 
 const createContext = cache(async () => {
   await io();

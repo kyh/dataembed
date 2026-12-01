@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { ALL_ROWS_LOADED, END_REACHED_THRESHOLD, endReached } from "./data-grid-rows-status";
-import type { GridRowsStatus, MoreRows } from "./data-grid-rows-status";
+import { ALL_ROWS_LOADED, END_REACHED_THRESHOLD, endReached } from "./data-grid-rows-status.ts";
+import type { GridRowsStatus, MoreRows } from "./data-grid-rows-status.ts";
 
 const ROWS = Array.from({ length: 40 }, (_, index) => index);
 const LAST = ROWS.length - 1;

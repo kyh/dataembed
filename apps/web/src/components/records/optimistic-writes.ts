@@ -6,7 +6,7 @@ import type { DataTag, InfiniteData, QueryClient, QueryKey } from "@tanstack/rea
 import { useMemo } from "react";
 import { z } from "zod";
 
-import { orpc } from "@/orpc/client";
+import { orpc } from "#/orpc/client.ts";
 
 type Values = Readonly<Record<string, JsonValue>>;
 

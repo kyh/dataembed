@@ -1,7 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
 
 import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
@@ -9,11 +8,13 @@ import { makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { describe, test } from "vitest";
 import { z } from "zod";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import { RecordKeyForm } from "./record-key-form";
+import { RecordKeyForm } from "./record-key-form.tsx";
 
 const rpcBodySchema = z.object({ json: jsonValueSchema });
 
@@ -23,7 +24,7 @@ describe("RecordKeyForm", () => {
   test("Save key asks first, saying the key can't be changed, and only then sets it", async (t) => {
     const object = makeObject({ labelSingular: "Person", keyColumns: null });
     const sent: { body: JsonValue; url: string }[] = [];
-    t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    fakeFetch(async (url: string, init: RequestInit) => {
       sent.push({ body: rpcBodySchema.parse(await new Response(init.body).json()).json, url });
 
       return await Promise.resolve(Response.json({ json: { object } }));
@@ -49,7 +50,7 @@ describe("RecordKeyForm", () => {
     );
 
     document.body.append(page.container);
-    t.after(async () => {
+    t.onTestFinished(async () => {
       await page.unmount();
       page.container.remove();
       client.clear();

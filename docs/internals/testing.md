@@ -11,9 +11,11 @@ Static gate (CI runs it too):
 pnpm verify           # typecheck · lint · format · knip · test
 ```
 
-- **Tests** are `node:test`, on plain `node` wherever every file a test loads is `.ts` with its
-  extension written (contract, service, db, bridge, desktop, plugin-sdk, most plugins), and on
-  `tsx` (a root devDependency) only where one loads `.tsx` or uses the `@/` alias.
+- **Tests** are `node:test` on plain `node --test` for every `*.test.ts`, which imports only
+  `.ts` modules. A suite that renders or loads a component is a `*.test.tsx` on vitest
+  (`vitest.config.ts` in `apps/web`, `packages/{ui,datagrid}`, `plugins/{copilot,kanban}`), run
+  after `node --test` by the same `test` script, still asserting with `node:assert/strict`. A DOM
+  suite imports `@repo/ui/test/browser` first; a server-render one doesn't.
 - **Database suites** run against `TEST_POSTGRES_URL`: a second database, `test`, on the branch's
   local Postgres. `pnpm db:start` writes its URL into `.env.database`, `pnpm db:push` creates it
   when missing and pushes the schema to it, and the `test` scripts of `packages/service`,

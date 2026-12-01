@@ -2,6 +2,7 @@
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
+import { isListedPage } from "@repo/contract/plugin/workspace-plugin-schema";
 import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
 import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import type { ReadState } from "@repo/plugin-sdk/read-state";
@@ -28,15 +29,15 @@ import { useRouter } from "next/navigation";
 import { createContext, use, useCallback, useMemo, useReducer, useState } from "react";
 import type { ReactNode } from "react";
 
-import { ReadFallback } from "@/components/app/read-fallback";
-import { SHORTCUTS } from "@/lib/shortcuts";
-import { orpc } from "@/orpc/client";
-import { useActionRunner } from "@/plugin-host/action-runner";
+import { ReadFallback } from "#/components/app/read-fallback.tsx";
+import { SHORTCUTS } from "#/lib/shortcuts.ts";
+import { orpc } from "#/orpc/client.ts";
+import { useActionRunner } from "#/plugin-host/action-runner.tsx";
 
-import { buildCommandGroups } from "./command-items";
-import type { CommandRun } from "./command-items";
-import { useKeyboardShortcuts } from "./keyboard-shortcuts";
-import { useWorkspaceSlug } from "./workspace-provider";
+import { buildCommandGroups } from "./command-items.ts";
+import type { CommandRun } from "./command-items.ts";
+import { useKeyboardShortcuts } from "./keyboard-shortcuts.tsx";
+import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 const RECORDS_PER_OBJECT = 5;
 
@@ -149,6 +150,15 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   );
 
   const listed = (objects.data?.objects ?? []).filter(isListed);
+  const plugins = useQuery(orpc.plugins.list.queryOptions({ input: { workspace: slug } }));
+
+  const pages = (plugins.data?.plugins ?? []).flatMap((plugin) =>
+    plugin.origin === "workspace"
+      ? plugin.pages
+          .filter(isListedPage)
+          .map(({ icon, id, title }) => ({ icon, id, pluginId: plugin.id, title }))
+      : [],
+  );
 
   const search = useQuery(
     orpc.records.search.queryOptions({
@@ -178,6 +188,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
     mayQuery,
     mayRunActions,
     objects: listed,
+    pages,
     query,
     results,
     settings: SETTINGS_SECTIONS,

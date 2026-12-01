@@ -10,6 +10,7 @@ import type { DataSourceRow } from "../data-source/data-source-dto.ts";
 import { loadFieldRowsByObject } from "../object/metadata.ts";
 import type { RegisteredSample } from "../plugin/registry.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
+import { installSamplePlugin } from "../plugin/workspace-plugins.ts";
 import { insertViewFromInput } from "../view/views.ts";
 
 interface FieldDisplay {
@@ -117,11 +118,15 @@ export const applySamplePresets = async (
       );
     }
   });
+
+  if (binding.plugin !== undefined) {
+    await installSamplePlugin(executor, source.workspaceId, binding.plugin);
+  }
 };
 
 /**
  * Run by the sync whose transaction creates a source's first objects, in that transaction: the
- * sample gets its presets (icons, object order, field displays, views); a
+ * sample gets its presets (icons, object order, field displays, views, its plugin); a
  * connected source gets nothing.
  */
 export const prepareFirstObjects = async (tx: DbTransaction, source: DataSourceRow) => {

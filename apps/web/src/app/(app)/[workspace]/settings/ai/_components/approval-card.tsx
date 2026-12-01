@@ -15,9 +15,9 @@ import type { ApprovalDecision } from "@repo/plugin-sdk/app";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 
-import { TimeAgo } from "@/components/app/time-ago";
-import { SchemaPreviewPanel, useSchemaPreview } from "@/components/schema/schema-change";
-import type { SchemaChange } from "@/components/schema/schema-change-state";
+import { TimeAgo } from "#/components/app/time-ago.tsx";
+import type { SchemaChange } from "#/components/schema/schema-change-state.ts";
+import { SchemaPreviewPanel, useSchemaPreview } from "#/components/schema/schema-change.tsx";
 
 type Pending = Extract<Approval, { status: "pending" }>;
 

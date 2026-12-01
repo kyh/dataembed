@@ -29,11 +29,11 @@ import { useSelector } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import type { AlterOps } from "./schema-alter";
-import { SchemaAlterDialog } from "./schema-alter";
+import type { AlterOps } from "./schema-alter.tsx";
+import { SchemaAlterDialog } from "./schema-alter.tsx";
 
 type AlterObject = Pick<CrmObject, "dataSourceId" | "id" | "slug" | "sourceSchema" | "sourceTable">;
 

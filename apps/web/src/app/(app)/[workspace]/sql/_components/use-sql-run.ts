@@ -17,8 +17,8 @@ import { statementKind } from "@repo/contract/sql/statement-kind";
 import { mutationOptions, useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 /**
  * `each` runs the statements one at a time, each in its own transaction; `transaction` sends them

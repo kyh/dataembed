@@ -1,11 +1,12 @@
-import "../test/browser";
+import "../test/browser.ts";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
-import { mount, settled } from "../test/client-render";
-import { useAppForm } from "./form";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
+
+import { mount, settled } from "../test/client-render.ts";
+import { useAppForm } from "./form.ts";
 
 const NoteForm = ({
   onSubmit,
@@ -43,7 +44,7 @@ const show = async (t: TestContext, submitOnModEnter: boolean) => {
   );
 
   document.body.replaceChildren(container);
-  t.after(unmount);
+  t.onTestFinished(unmount);
 
   const textarea = container.querySelector("textarea");
   assert.ok(textarea instanceof HTMLTextAreaElement, "the textarea");

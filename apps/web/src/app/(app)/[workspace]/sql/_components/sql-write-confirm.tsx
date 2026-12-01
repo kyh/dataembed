@@ -8,7 +8,7 @@ import { pluralize } from "@repo/contract/text";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import type { QueryClient } from "@tanstack/react-query";
 
-import { orpc } from "@/orpc/client";
+import { orpc } from "#/orpc/client.ts";
 
 const writesToConfirm = (statements: readonly SqlStatement[]) =>
   statements.flatMap((statement) => {

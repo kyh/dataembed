@@ -4,7 +4,7 @@ import type { AggregateMeasure, AggregateValue } from "@repo/contract/record/agg
 import type { FormatValue } from "@repo/contract/record/aggregate-series";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 
-import type { AggregateAnswer } from "./use-aggregate";
+import type { AggregateAnswer } from "./use-aggregate.ts";
 
 /** What shows where there is no value: a sum of nothing, or a list a spec node can't lay out. */
 export const NO_VALUE = "—";

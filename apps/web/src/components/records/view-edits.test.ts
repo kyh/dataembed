@@ -6,8 +6,8 @@ import { setImmediate as settle } from "node:timers/promises";
 import type { ViewConfig } from "@repo/contract/view/view-schema";
 import { emptyViewConfig } from "@repo/contract/view/view-schema";
 
-import type { ViewSave } from "./use-view-layer";
-import { createViewEdits, nextViewSave } from "./use-view-layer";
+import type { ViewSave } from "./view-edits.ts";
+import { createViewEdits, nextViewSave } from "./view-edits.ts";
 
 const BOARD = "kanban/board";
 const FIELD = "00000000-0000-4000-8000-000000000001";

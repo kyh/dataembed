@@ -10,14 +10,14 @@ import {
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
-import { getColumnLabel } from "../../../lib/data-grid-columns";
-import { COMMIT } from "../../../lib/data-grid-edit";
-import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
-import { getOptionCellValue, getOptionIndex } from "../../../lib/data-grid-values";
-import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
-import { OptionBadge, SelectOptionBadge } from "../select-option-badge";
-import { CELL_BLOCK_PADDING, CELL_PADDING, NO_OPTIONS } from "./editor-layout";
-import { getPopoverEditEnds } from "./popover-edit-ends";
+import { getColumnLabel } from "../../../lib/data-grid-columns.ts";
+import { COMMIT } from "../../../lib/data-grid-edit.ts";
+import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types.ts";
+import { getOptionCellValue, getOptionIndex } from "../../../lib/data-grid-values.ts";
+import { DataGridCellWrapper } from "../data-grid-cell-wrapper.tsx";
+import { OptionBadge, SelectOptionBadge } from "../select-option-badge.tsx";
+import { CELL_BLOCK_PADDING, CELL_PADDING, NO_OPTIONS } from "./editor-layout.ts";
+import { getPopoverEditEnds } from "./popover-edit-ends.ts";
 
 /** One option picked from a list: a pick saves at once and ends the edit. */
 export const SelectCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {

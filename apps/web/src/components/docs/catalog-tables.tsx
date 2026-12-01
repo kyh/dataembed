@@ -1,13 +1,13 @@
 import defaultMdxComponents from "fumadocs-ui/mdx";
 
-import type { DocCell, DocTable, Naming } from "@/lib/docs/catalog-tables";
+import type { DocCell, DocTable, Naming } from "#/lib/docs/catalog-tables.ts";
 import {
   agentToolTable,
   excludedTable,
   placesTable,
   scopeTable,
   uiSpecTable,
-} from "@/lib/docs/catalog-tables";
+} from "#/lib/docs/catalog-tables.ts";
 
 const Table = defaultMdxComponents.table;
 

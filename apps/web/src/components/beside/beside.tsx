@@ -5,13 +5,13 @@ import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { Suspense } from "react";
 
-import { useLayout } from "@/components/layout/layout-editor";
-import { SHORTCUTS } from "@/lib/shortcuts";
-import { ContributionBoundary, UnknownContribution } from "@/plugin-host/contribution-boundary";
-import { appRegistry } from "@/plugin-host/registry";
+import { useLayout } from "#/components/layout/layout-editor.tsx";
+import { SHORTCUTS } from "#/lib/shortcuts.ts";
+import { ContributionBoundary, UnknownContribution } from "#/plugin-host/contribution-boundary.tsx";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
-import type { BesideState } from "./beside-provider";
-import { useBeside } from "./beside-provider";
+import type { BesideState } from "./beside-provider.tsx";
+import { useBeside } from "./beside-provider.tsx";
 
 export const besideOccupantOf = (layout: Layout) => {
   const place = layout.places.find((candidate) => candidate.place === "beside");

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { sameOriginPath } from "@repo/contract/workspace/workspace-paths";
 
-import { bridgePairingPath } from "./bridge-pairing-path";
+import { bridgePairingPath } from "./bridge-pairing-path.ts";
 
 const KEY = "ab".repeat(32);
 

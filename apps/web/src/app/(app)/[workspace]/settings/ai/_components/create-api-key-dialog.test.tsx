@@ -1,7 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
 
 import type { CreatedApiKey } from "@repo/contract/api-key/api-key-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
@@ -19,11 +18,13 @@ import {
 } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Suspense } from "react";
+import { describe, test } from "vitest";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import { CreateApiKeyDialog } from "./create-api-key-dialog";
+import { CreateApiKeyDialog } from "./create-api-key-dialog.tsx";
 
 const WORKSPACE = "workspace";
 const TOKEN = "de_secret-token";
@@ -56,7 +57,7 @@ describe("CreateApiKeyDialog", () => {
   test("it can't be dismissed while the key is being made, then shows its token", async (t) => {
     const created = Promise.withResolvers<Response>();
     const sent: string[] = [];
-    t.mock.method(globalThis, "fetch", async (url: string) => {
+    fakeFetch(async (url: string) => {
       sent.push(url);
 
       return url.endsWith("/apiKeys/create")
@@ -87,7 +88,7 @@ describe("CreateApiKeyDialog", () => {
       </QueryClientProvider>,
     );
 
-    t.after(async () => {
+    t.onTestFinished(async () => {
       await page.unmount();
       client.clear();
     });

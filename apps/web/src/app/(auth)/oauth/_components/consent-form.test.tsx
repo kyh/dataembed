@@ -1,20 +1,21 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, mock, test } from "node:test";
-import type { TestContext } from "node:test";
 
-import { toast } from "@repo/ui/components/sonner";
 import { buttonNamed, mount, settled, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { describe, test, vi } from "vitest";
+import type { TestContext } from "vitest";
 
-import { createQueryClient } from "@/orpc/query-client";
+import { createQueryClient } from "#/orpc/query-client.ts";
 
 let respond: () => Promise<Response> = async () => await Promise.reject(new Error("No answer set"));
 
-mock.method(globalThis, "fetch", async () => await respond());
+// oxlint-disable-next-line landmines-testing/no-test-doubles -- stands in for the server, before the component's client loads
+vi.stubGlobal("fetch", async () => await respond());
 
-const { ConsentForm } = await import("./consent-form");
+const { ConsentForm } = await import("./consent-form.tsx");
 
 const spins = (button: HTMLButtonElement) => button.querySelector('[data-slot="spinner"]') !== null;
 
@@ -48,7 +49,7 @@ const mountForm = async (t: TestContext) => {
     </QueryClientProvider>,
   );
 
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     client.clear();
   });
@@ -69,12 +70,7 @@ describe("ConsentForm", () => {
       return await promise;
     };
 
-    const toasts: string[] = [];
-    t.mock.method(toast, "error", (message: string) => {
-      toasts.push(message);
-
-      return message;
-    });
+    const toasts = vi.spyOn(toast, "error");
     const { allow, deny } = await mountForm(t);
 
     await settled(() => {
@@ -95,7 +91,8 @@ describe("ConsentForm", () => {
       ),
     );
     await settledUntil(() => !spins(deny));
-    assert.deepEqual(toasts, ["Refused for test"]);
+    assert.equal(toasts.mock.calls.length, 1);
+    assert.equal(toasts.mock.calls[0]?.[0], "Refused for test");
     assert.equal(isDisabled(deny), false);
     assert.equal(isDisabled(allow), false);
   });

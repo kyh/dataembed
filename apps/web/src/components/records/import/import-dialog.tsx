@@ -22,20 +22,20 @@ import {
 import { FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { Progress, ProgressLabel } from "@repo/ui/components/progress";
-import { toast } from "@repo/ui/components/sonner";
 import { Spinner } from "@repo/ui/components/spinner";
 import { busyClose } from "@repo/ui/lib/busy-close";
 import { useId, useMemo, useState } from "react";
+import { toast } from "sonner";
 
-import { useUndo } from "@/components/activity/use-undo";
+import { useUndo } from "#/components/activity/use-undo.ts";
 
-import type { CsvFile } from "./csv-file-input";
-import { CsvFileInput } from "./csv-file-input";
-import type { ImportMode, ImportRequest, ImportRun, SettledImportRun } from "./import-run";
-import { rowOf, rowSpanText, rowsSentBy } from "./import-run";
-import type { ColumnMapping } from "./map-columns";
-import { autoMapColumns, importTargets, rowsOf } from "./map-columns";
-import { useImportRun } from "./use-import-run";
+import type { CsvFile } from "./csv-file-input.tsx";
+import { CsvFileInput } from "./csv-file-input.tsx";
+import type { ImportMode, ImportRequest, ImportRun, SettledImportRun } from "./import-run.ts";
+import { rowOf, rowSpanText, rowsSentBy } from "./import-run.ts";
+import type { ColumnMapping } from "./map-columns.ts";
+import { autoMapColumns, importTargets, rowsOf } from "./map-columns.ts";
+import { useImportRun } from "./use-import-run.ts";
 
 const SKIP = "skip";
 const KEY = "key";

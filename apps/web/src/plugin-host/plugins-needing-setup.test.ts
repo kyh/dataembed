@@ -5,8 +5,8 @@ import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { RecordWrite, WriteAccess } from "@repo/contract/object/object-schema";
 import type { BundledPluginSummary } from "@repo/contract/plugin/plugin-schema";
 
-import type { ObjectCapabilities, PluginNeedingSetup } from "./plugins-needing-setup";
-import { pluginsNeedingSetup } from "./plugins-needing-setup";
+import type { ObjectCapabilities, PluginNeedingSetup } from "./plugins-needing-setup.ts";
+import { pluginsNeedingSetup } from "./plugins-needing-setup.ts";
 
 const NO_AI = "AI isn't available on this deployment yet.";
 

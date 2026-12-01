@@ -7,9 +7,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/pop
 import { TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 
-import type { PluginNeedingSetup } from "./plugins-needing-setup";
+import type { PluginNeedingSetup } from "./plugins-needing-setup.ts";
 
 /** "Not ready" for the plugins `pluginsNeedingSetup` picked, with why, and where to fix each. */
 export const PluginSetupNotice = ({ plugins }: { plugins: PluginNeedingSetup[] }) => {

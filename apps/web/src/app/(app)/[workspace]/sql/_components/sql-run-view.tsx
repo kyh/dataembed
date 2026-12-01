@@ -6,8 +6,8 @@ import { Button } from "@repo/ui/components/button";
 import { Tabs, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
 import { SparklesIcon, WandIcon } from "lucide-react";
 
-import { SqlResultGrid } from "./sql-result-grid";
-import type { SqlAnswer, SqlRun, SqlRunFailed } from "./use-sql-run";
+import { SqlResultGrid } from "./sql-result-grid.tsx";
+import type { SqlAnswer, SqlRun, SqlRunFailed } from "./use-sql-run.ts";
 
 export const SqlErrorNotice = ({
   location,

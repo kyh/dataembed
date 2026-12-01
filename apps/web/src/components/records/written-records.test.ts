@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { withCreatedRows } from "./written-records";
+import { withCreatedRows } from "./written-records.ts";
 
 const row = (id: string, name: string) => ({
   id,

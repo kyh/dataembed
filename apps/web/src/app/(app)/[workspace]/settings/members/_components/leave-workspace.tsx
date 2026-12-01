@@ -8,9 +8,9 @@ import { useMutation } from "@tanstack/react-query";
 import { LogOutIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { useLeaving } from "@/hooks/use-leaving";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { useLeaving } from "#/hooks/use-leaving.ts";
+import { orpc } from "#/orpc/client.ts";
 
 /**
  * Leave the workspace, behind a confirm; where the server would refuse, disabled with its reason.

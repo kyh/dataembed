@@ -8,20 +8,20 @@ import type { VirtualItem } from "@tanstack/react-virtual";
 import { cn } from "cn";
 import * as React from "react";
 
-import { getHasCustomCell, getIsDataColumn } from "../../lib/data-grid-columns";
-import type { CellFocus, EditSeed } from "../../lib/data-grid-edit";
-import type { DataGridFeatures } from "../../lib/data-grid-features";
+import type { ColumnCellLayout } from "../../lib/data-grid-column-layout.ts";
+import { getHasCustomCell, getIsDataColumn } from "../../lib/data-grid-columns.ts";
+import type { CellFocus, EditSeed } from "../../lib/data-grid-edit.ts";
+import type { DataGridFeatures } from "../../lib/data-grid-features.ts";
 import {
   getRowCellSelectionKey,
   getWindowedColumns,
   ROW_HEIGHTS,
-} from "../../lib/data-grid-layout";
-import type { ColumnWindow, DataGridCellProps } from "../../lib/data-grid-types";
-import { memoGeneric } from "../../lib/memo-generic";
-import { DataGridCell } from "./data-grid-cell";
-import { DataGridCellPreview } from "./data-grid-cell-preview";
-import { ColumnSpacer } from "./data-grid-column-cell";
-import type { ColumnCellLayout } from "./data-grid-column-cell";
+} from "../../lib/data-grid-layout.ts";
+import type { ColumnWindow, DataGridCellProps } from "../../lib/data-grid-types.ts";
+import { memoGeneric } from "../../lib/memo-generic.ts";
+import { DataGridCellPreview } from "./data-grid-cell-preview.tsx";
+import { DataGridCell } from "./data-grid-cell.tsx";
+import { ColumnSpacer } from "./data-grid-column-cell.tsx";
 
 const NO_FOCUS: CellFocus = { kind: "none" };
 const FOCUSED: CellFocus = { kind: "focused" };

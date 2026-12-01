@@ -16,27 +16,27 @@ import { useRouter } from "next/navigation";
 import { use, useMemo } from "react";
 import type { ReactNode } from "react";
 
-import { ActivityUndo } from "@/components/activity/activity-undo";
-import { useUndo } from "@/components/activity/use-undo";
+import { ActivityUndo } from "#/components/activity/activity-undo.tsx";
+import { useUndo } from "#/components/activity/use-undo.ts";
 import {
   railLinkClassName,
   NavLink as SidebarNavLink,
   tabLinkClassName,
-} from "@/components/app/nav-link";
-import { NavStyleContext } from "@/components/app/nav-style-context";
-import { ReadFallback } from "@/components/app/read-fallback";
-import { SidebarNavigateContext } from "@/components/app/sidebar-navigate-context";
-import { TimeAgo } from "@/components/app/time-ago";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { useBeside } from "@/components/beside/beside-provider";
-import { FieldInput } from "@/components/fields/field-input";
-import { formatFieldValue } from "@/components/fields/format-field-value";
-import { HostFieldValue } from "@/components/fields/host-field-value";
-import { showError } from "@/lib/show-error";
-import { applyAgentCalls } from "@/orpc/agent-calls";
-import { orpc } from "@/orpc/client";
+} from "#/components/app/nav-link.tsx";
+import { NavStyleContext } from "#/components/app/nav-style-context.ts";
+import { ReadFallback } from "#/components/app/read-fallback.tsx";
+import { SidebarNavigateContext } from "#/components/app/sidebar-navigate-context.ts";
+import { TimeAgo } from "#/components/app/time-ago.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { useBeside } from "#/components/beside/beside-provider.tsx";
+import { FieldInput } from "#/components/fields/field-input.tsx";
+import { formatFieldValue } from "#/components/fields/format-field-value.ts";
+import { HostFieldValue } from "#/components/fields/host-field-value.tsx";
+import { showError } from "#/lib/show-error.ts";
+import { applyAgentCalls } from "#/orpc/agent-calls.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { appRegistry } from "./registry";
+import { appRegistry } from "./registry.ts";
 
 const NAV_LINK_CLASS_NAMES = {
   list: undefined,

@@ -26,10 +26,10 @@ import { EllipsisIcon, GripVerticalIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { ComponentType, ReactNode } from "react";
 
-import { parseObjectSchema } from "@/components/forms/json-schema";
-import { appRegistry } from "@/plugin-host/registry";
+import { parseObjectSchema } from "#/components/forms/json-schema.ts";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
-import { useLayoutEditorContext } from "./layout-editor";
+import { useLayoutEditorContext } from "./layout-editor.tsx";
 
 const layerNames = (doc: LayoutDoc, id: string) => doc.items[id] !== undefined;
 

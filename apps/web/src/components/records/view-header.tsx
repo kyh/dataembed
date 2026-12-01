@@ -31,8 +31,8 @@ import {
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { PageHeader } from "@/components/app/page-header";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { PageHeader } from "#/components/app/page-header.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 
 interface FixLink {
   href: `/${string}`;

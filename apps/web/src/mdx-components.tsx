@@ -7,8 +7,8 @@ import {
   Places,
   Scopes,
   UiSpecCatalog,
-} from "@/components/docs/catalog-tables";
-import type { CatalogComponent } from "@/lib/docs/catalog-components";
+} from "#/components/docs/catalog-tables.tsx";
+import type { CatalogComponent } from "#/lib/docs/catalog-components.ts";
 
 const catalogComponents: Record<CatalogComponent, MDXComponents[string]> = {
   AgentTools,

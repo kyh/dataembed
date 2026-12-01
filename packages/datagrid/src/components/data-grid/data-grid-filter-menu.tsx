@@ -28,8 +28,8 @@ import { cn } from "cn";
 import { CodeIcon, ListFilterIcon } from "lucide-react";
 import * as React from "react";
 
-import { useBufferedValue } from "../../hooks/use-buffered-value";
-import { useListKeys } from "../../hooks/use-list-keys";
+import { useBufferedValue } from "../../hooks/use-buffered-value.ts";
+import { useListKeys } from "../../hooks/use-list-keys.ts";
 import {
   coerceFilterValue,
   getConditionFieldKey,
@@ -38,10 +38,10 @@ import {
   getFilterOperators,
   getOperatorLabel,
   withFilterPath,
-} from "../../lib/filter-utils";
-import type { FilterField } from "../../lib/filter-utils";
-import { DataGridFilterValue } from "./data-grid-filter-value";
-import { FieldPicker, getIsRemoveKey, MenuRow } from "./data-grid-menu-parts";
+} from "../../lib/filter-utils.ts";
+import type { FilterField } from "../../lib/filter-utils.ts";
+import { DataGridFilterValue } from "./data-grid-filter-value.tsx";
+import { FieldPicker, getIsRemoveKey, MenuRow } from "./data-grid-menu-parts.tsx";
 
 const JOIN_ITEMS = filterJoinSchema.options.map((join) => ({ label: join, value: join }));
 const GRID_COLUMNS = "grid-cols-[4.5rem_11rem_10rem_minmax(11rem,1fr)_2rem_2rem]";

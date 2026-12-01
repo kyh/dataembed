@@ -4,8 +4,8 @@ import { describe, it } from "node:test";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { jsonText } from "@repo/contract/value/value-text";
 
-import type { CellOpts } from "./data-grid-types";
-import type { NumberCellValue } from "./data-grid-values";
+import type { CellOpts } from "./data-grid-types.ts";
+import type { NumberCellValue } from "./data-grid-values.ts";
 import {
   formatDateForDisplay,
   formatDateToString,
@@ -25,7 +25,7 @@ import {
   parsePastedCellValue,
   parseTsv,
   serializeCellValue,
-} from "./data-grid-values";
+} from "./data-grid-values.ts";
 
 process.env.TZ = "America/New_York";
 

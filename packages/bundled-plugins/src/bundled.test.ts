@@ -42,6 +42,7 @@ describe("bundled plugins", () => {
       "core-home/activity",
       "core-nav/home",
       "core-nav/objects",
+      "core-nav/pages",
       "core-nav/query",
       "core-nav/settings",
       "copilot/dock",

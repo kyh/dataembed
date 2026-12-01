@@ -10,7 +10,7 @@ import {
   handlerPlugins,
   isCrossOrigin,
   reportUnexpectedError,
-} from "@/orpc/http";
+} from "#/orpc/http.ts";
 
 const WEB_APP_ONLY =
   "This endpoint serves the web app's session only. With an API key, call /api/v1 (OpenAPI) or /mcp.";

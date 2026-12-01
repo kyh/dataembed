@@ -14,16 +14,20 @@ import type { Cell, RowData } from "@tanstack/react-table";
 import { XIcon } from "lucide-react";
 import * as React from "react";
 
-import { getColumnLabel } from "../../../lib/data-grid-columns";
-import { getEditEndForKey } from "../../../lib/data-grid-edit";
-import type { EditSeed } from "../../../lib/data-grid-edit";
-import type { DataGridFeatures } from "../../../lib/data-grid-features";
-import type { CellSelectOption, CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
-import { getOptionIndex, getOptionsCellValue } from "../../../lib/data-grid-values";
-import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
-import { SelectOptionBadge, SelectOptionBadgeList } from "../select-option-badge";
-import { coverAnchor, NO_OPTIONS } from "./editor-layout";
-import { getPopoverEditEnds } from "./popover-edit-ends";
+import { getColumnLabel } from "../../../lib/data-grid-columns.ts";
+import { getEditEndForKey } from "../../../lib/data-grid-edit.ts";
+import type { EditSeed } from "../../../lib/data-grid-edit.ts";
+import type { DataGridFeatures } from "../../../lib/data-grid-features.ts";
+import type {
+  CellSelectOption,
+  CellValue,
+  DataGridCellProps,
+} from "../../../lib/data-grid-types.ts";
+import { getOptionIndex, getOptionsCellValue } from "../../../lib/data-grid-values.ts";
+import { DataGridCellWrapper } from "../data-grid-cell-wrapper.tsx";
+import { SelectOptionBadge, SelectOptionBadgeList } from "../select-option-badge.tsx";
+import { coverAnchor, NO_OPTIONS } from "./editor-layout.ts";
+import { getPopoverEditEnds } from "./popover-edit-ends.ts";
 
 const preventPointerDown = (event: React.PointerEvent) => {
   event.preventDefault();

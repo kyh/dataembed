@@ -4,8 +4,8 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { Switch } from "@repo/ui/components/switch";
 import { useMutation } from "@tanstack/react-query";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 /**
  * On while the sidebar, the home page and the command menu list a table; off hides it there for

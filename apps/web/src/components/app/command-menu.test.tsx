@@ -1,21 +1,22 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeObject } from "@repo/plugin-sdk/testing";
 import { click, mount, settled, settledUntil, typeInto } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 
-import { orpc } from "@/orpc/client";
-import { createQueryClient } from "@/orpc/query-client";
-import { TestRouter } from "@/test/app-router";
+import { orpc } from "#/orpc/client.ts";
+import { createQueryClient } from "#/orpc/query-client.ts";
+import { TestRouter } from "#/test/app-router.tsx";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu";
-import { WorkspaceSlug } from "./workspace-provider";
+import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu.tsx";
+import { WorkspaceSlug } from "./workspace-slug.ts";
 
 const WORKSPACE = "workspace";
 const DEALS = makeObject({ labelPlural: "Deals", labelSingular: "Deal", slug: "deals" });
@@ -39,9 +40,7 @@ const Opener = () => {
 };
 
 const searchFor = async (t: TestContext, answer: () => Response) => {
-  t.mock.method(
-    globalThis,
-    "fetch",
+  fakeFetch(
     async (url: string) =>
       await Promise.resolve(
         url.endsWith("/records/search") ? answer() : Response.json({ json: null }),
@@ -74,7 +73,7 @@ const searchFor = async (t: TestContext, answer: () => Response) => {
   );
 
   document.body.append(page.container);
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     page.container.remove();
     client.clear();

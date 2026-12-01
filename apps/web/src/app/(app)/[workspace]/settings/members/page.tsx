@@ -2,10 +2,10 @@ import { mayCall } from "@repo/contract/procedure-access";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Metadata } from "next";
 
-import { requireMember } from "@/auth/require-member";
-import { HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
+import { requireMember } from "#/auth/require-member.ts";
+import { HydrateClient, orpc, prefetchSettled } from "#/orpc/server.tsx";
 
-import { MemberList } from "./_components/member-list";
+import { MemberList } from "./_components/member-list.tsx";
 
 export const metadata: Metadata = {
   title: "Members",

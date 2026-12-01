@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { desktopReleaseSchema, downloadResponse, feedResponse } from "./desktop-release";
+import { desktopReleaseSchema, downloadResponse, feedResponse } from "./desktop-release.ts";
 
 const BLOB = "https://store.public.blob.vercel-storage.com/desktop/1.2.0";
 

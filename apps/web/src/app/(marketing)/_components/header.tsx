@@ -2,11 +2,11 @@ import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { Logo } from "@repo/ui/components/logo";
 import Link from "next/link";
 
-import { siteConfig } from "@/lib/site-config";
+import { siteConfig } from "#/lib/site-config.ts";
 
-import { SessionCta } from "./session-cta";
-import { SiteMenu } from "./site-menu";
-import { Wrapper } from "./wrapper";
+import { SessionCta } from "./session-cta.tsx";
+import { SiteMenu } from "./site-menu.tsx";
+import { Wrapper } from "./wrapper.tsx";
 
 const HEADER_LINKS = [
   { href: "/#features", title: "Features" },

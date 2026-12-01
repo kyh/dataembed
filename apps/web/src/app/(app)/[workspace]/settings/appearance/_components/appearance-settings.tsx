@@ -14,12 +14,12 @@ import { cn } from "cn";
 import { CheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { useUndo } from "@/components/activity/use-undo";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { JustMeChip } from "@/components/layout/just-me-chip";
-import { useLayout } from "@/components/layout/layout-editor";
-import { SettingsCard, SettingsPage } from "@/components/settings/settings-page";
-import { orpc } from "@/orpc/client";
+import { useUndo } from "#/components/activity/use-undo.ts";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { JustMeChip } from "#/components/layout/just-me-chip.tsx";
+import { useLayout } from "#/components/layout/layout-editor.tsx";
+import { SettingsCard, SettingsPage } from "#/components/settings/settings-page.tsx";
+import { orpc } from "#/orpc/client.ts";
 
 const SHELL = { surface: "shell" } as const;
 

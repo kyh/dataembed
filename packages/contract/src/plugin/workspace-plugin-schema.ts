@@ -14,12 +14,13 @@ import { frameBodySchema, panelCallVerdict } from "./frame-bridge.ts";
 import { pluginIdentitySchema, recordPanelDeclarationSchema } from "./manifest-schema.ts";
 import type { PlaceId } from "./places.ts";
 import { isRecordPlace, placeIdSchema, WHEN_NEEDS_RECORD_PLACE } from "./places.ts";
-import { workspacePluginIdSchema } from "./type-id.ts";
-import type { UiSpec } from "./ui-spec.ts";
-import { uiSpecSchema, validateUiSpec } from "./ui-spec.ts";
+import { localIdSchema, workspacePluginIdSchema } from "./type-id.ts";
+import type { PageIndex, PageParams, SpecHome, UiSpec } from "./ui-spec.ts";
+import { pageParamsSchema, uiSpecSchema, validateUiSpec } from "./ui-spec.ts";
 import { storedWhenSchema } from "./when.ts";
 
 export const MAX_WORKSPACE_PLUGIN_PANELS = 10;
+const MAX_WORKSPACE_PLUGIN_PAGES = 10;
 const MAX_WORKSPACE_PLUGIN_THEMES = 5;
 const MAX_WORKSPACE_PLUGIN_TEMPLATES = 5;
 const WORKSPACE_PLUGIN_MAX_BYTES = 512 * 1024;
@@ -43,6 +44,23 @@ const workspacePanelSchema = recordPanelDeclarationSchema
     path: ["when"],
   });
 
+const workspacePageSchema = z
+  .strictObject({
+    body: panelBodySchema,
+    description: z.string().trim().min(1).max(280).optional(),
+    icon: iconNameSchema,
+    id: localIdSchema,
+    params: pageParamsSchema.optional(),
+    title: z.string().trim().min(1).max(60),
+  })
+  .refine(
+    (page) =>
+      page.body.kind === "spec" ||
+      page.params === undefined ||
+      Object.keys(page.params).length === 0,
+    { message: "A frame page takes no params: only a spec reads them", path: ["params"] },
+  );
+
 export const workspacePluginManifestSchema = pluginIdentitySchema
   .extend({
     id: workspacePluginIdSchema.describe("ws- and kebab-case (ws-pipeline): names it for good"),
@@ -52,6 +70,13 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       .default([])
       .describe(
         'Its sections. Each is placed where default.order puts it (lower first), or only offered in "Add section" without one',
+      ),
+    pages: z
+      .array(workspacePageSchema)
+      .max(MAX_WORKSPACE_PLUGIN_PAGES)
+      .default([])
+      .describe(
+        "Its pages, each a whole page of the app with its own URL, listed in the sidebar unless a param is required (those open from a link or a record list's open)",
       ),
     themes: z
       .array(themeContributionSchema)
@@ -71,18 +96,20 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
   .superRefine((manifest, context) => {
     if (
       manifest.panels.length === 0 &&
+      manifest.pages.length === 0 &&
       manifest.themes.length === 0 &&
       manifest.templates.length === 0
     ) {
       context.addIssue({
         code: "custom",
-        message: "A plugin adds at least one panel, theme or template",
+        message: "A plugin adds at least one panel, page, theme or template",
         path: ["panels"],
       });
     }
 
     const ids = [
       ...manifest.panels.map(({ id }, index) => ({ id, index, kind: "panels" })),
+      ...manifest.pages.map(({ id }, index) => ({ id, index, kind: "pages" })),
       ...manifest.themes.map(({ id }, index) => ({ id, index, kind: "themes" })),
       ...manifest.templates.map(({ id }, index) => ({ id, index, kind: "templates" })),
     ];
@@ -91,7 +118,7 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       if (ids.findIndex((entry) => entry.id === id) !== at) {
         context.addIssue({
           code: "custom",
-          message: `Ids are unique across panels, themes and templates: ${id} is used twice`,
+          message: `Ids are unique across panels, pages, themes and templates: ${id} is used twice`,
           path: [kind, index, "id"],
         });
       }
@@ -129,6 +156,32 @@ export const storedPanelSchema = z.object({
 });
 
 export type StoredPanel = z.infer<typeof storedPanelSchema>;
+
+const pageDeclarationFields = {
+  description: z.string().optional(),
+  icon: storedIconSchema,
+  id: z.string(),
+  params: z
+    .record(z.string(), z.object({ description: z.string(), optional: z.boolean().optional() }))
+    .default({}),
+  title: z.string(),
+};
+
+export const storedPageSchema = z.object({ ...pageDeclarationFields, body: storedBodySchema });
+
+export type StoredPage = z.infer<typeof storedPageSchema>;
+
+const pageSummarySchema = z.object({
+  ...pageDeclarationFields,
+  body: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("spec") }),
+    z.object({ calls: z.array(z.string()), kind: z.literal("frame") }),
+  ]),
+});
+
+/** Whether the sidebar lists it: a page that needs a param opens only from a link to it. */
+export const isListedPage = (page: { params: PageParams }) =>
+  Object.values(page.params).every((param) => param.optional === true);
 
 const panelSummarySchema = z.object({
   ...panelDeclarationFields,
@@ -221,6 +274,7 @@ export const workspacePluginSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
   origin: z.literal("workspace"),
+  pages: z.array(pageSummarySchema),
   panels: z.array(panelSummarySchema),
   templates: z.array(templateContributionSchema),
   themes: z.array(themeContributionSchema),
@@ -250,6 +304,7 @@ export type WorkspacePluginReset = z.infer<typeof workspacePluginResetSchema>;
 
 export const workspacePluginDetailSchema = workspacePluginSummarySchema.extend({
   diagnostics: z.array(diagnosticSchema),
+  pages: z.array(storedPageSchema),
   panels: z.array(storedPanelSchema),
 });
 
@@ -271,11 +326,19 @@ export const workspacePluginRefInput = z.object({
   ),
 });
 
+type CheckedBody =
+  | { kind: "spec"; spec: JsonValue | UiSpec }
+  | { calls: readonly string[]; html: string; kind: "frame" };
+
 interface CheckedPanel {
-  body:
-    | { kind: "spec"; spec: JsonValue | UiSpec }
-    | { calls: readonly string[]; html: string; kind: "frame" };
+  body: CheckedBody;
   place: PlaceId;
+}
+
+interface CheckedPage {
+  body: CheckedBody;
+  id: string;
+  params?: PageParams;
 }
 
 const frameDiagnostics = (calls: readonly string[], at: string, accessAt: PanelAccessAt) =>
@@ -296,7 +359,8 @@ const issueDiagnostics = (error: z.ZodError, at: string) =>
 
 const specDiagnostics = (
   spec: JsonValue | UiSpec,
-  place: PlaceId,
+  home: SpecHome,
+  pages: PageIndex,
   at: string,
   accessAt: PanelAccessAt,
 ) => {
@@ -304,7 +368,7 @@ const specDiagnostics = (
 
   return (
     parsed.success
-      ? validateUiSpec(parsed.data, accessAt, place).map(({ message, path }) => ({
+      ? validateUiSpec(parsed.data, accessAt, home, pages).map(({ message, path }) => ({
           message,
           path: `${at}.${path}`,
         }))
@@ -312,18 +376,42 @@ const specDiagnostics = (
   ) satisfies WorkspacePluginDiagnostic[];
 };
 
-/** Each spec parses again: one stored by an older version may not. */
-export const workspacePluginDiagnostics = (
-  panels: readonly CheckedPanel[],
+const bodyDiagnostics = (
+  body: CheckedBody,
+  home: SpecHome,
+  pages: PageIndex,
+  at: string,
   accessAt: PanelAccessAt,
 ) =>
-  panels.flatMap(({ body, place }, index) => {
-    const at = `panels[${index}].body`;
+  body.kind === "spec"
+    ? specDiagnostics(body.spec, home, pages, `${at}.spec`, accessAt)
+    : frameDiagnostics(body.calls, at, accessAt);
 
-    return body.kind === "spec"
-      ? specDiagnostics(body.spec, place, `${at}.spec`, accessAt)
-      : frameDiagnostics(body.calls, at, accessAt);
-  });
+export const pageIndexOf = (pages: readonly CheckedPage[]) =>
+  new Map(pages.map(({ id, params }) => [id, { params: params ?? {} }])) satisfies PageIndex;
+
+/** Each spec parses again: one stored by an older version may not. */
+export const workspacePluginDiagnostics = (
+  manifest: { pages: readonly CheckedPage[]; panels: readonly CheckedPanel[] },
+  accessAt: PanelAccessAt,
+) => {
+  const pages = pageIndexOf(manifest.pages);
+
+  return [
+    ...manifest.panels.flatMap(({ body, place }, index) =>
+      bodyDiagnostics(body, place, pages, `panels[${index}].body`, accessAt),
+    ),
+    ...manifest.pages.flatMap(({ body, params }, index) =>
+      bodyDiagnostics(
+        body,
+        { page: { params: params ?? {} } },
+        pages,
+        `pages[${index}].body`,
+        accessAt,
+      ),
+    ),
+  ];
+};
 
 type CheckedManifest =
   | { diagnostics: WorkspacePluginDiagnostic[]; ok: false }
@@ -342,7 +430,7 @@ export const checkWorkspacePluginManifest = (value: JsonValue, accessAt: PanelAc
     return { diagnostics, ok: false } satisfies CheckedManifest;
   }
 
-  const diagnostics = workspacePluginDiagnostics(parsed.data.panels, accessAt);
+  const diagnostics = workspacePluginDiagnostics(parsed.data, accessAt);
 
   return (
     diagnostics.length === 0 ? { manifest: parsed.data, ok: true } : { diagnostics, ok: false }
@@ -364,11 +452,12 @@ export const freeCopyIdOf = (pluginId: string, taken: ReadonlySet<string>) => {
 export const workspacePluginCopyOf = (
   plugin: Pick<
     WorkspacePluginDetail,
-    "description" | "icon" | "id" | "name" | "panels" | "templates" | "themes"
+    "description" | "icon" | "id" | "name" | "pages" | "panels" | "templates" | "themes"
   >,
   copy: { id: string; name: string },
 ) => {
   const own = JSON.stringify({
+    pages: plugin.pages,
     panels: plugin.panels,
     templates: plugin.templates,
     themes: plugin.themes,

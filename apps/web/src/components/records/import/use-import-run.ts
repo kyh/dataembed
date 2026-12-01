@@ -3,11 +3,11 @@
 import { mutationOptions, useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import type { ImportIo, ImportRequest, ImportRun, SettledImportRun } from "./import-run";
-import { runImport } from "./import-run";
+import type { ImportIo, ImportRequest, ImportRun, SettledImportRun } from "./import-run.ts";
+import { runImport } from "./import-run.ts";
 
 /**
  * A whole import as one `records.import` mutation, so the reads it changes are read again once, as

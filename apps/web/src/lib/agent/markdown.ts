@@ -1,4 +1,4 @@
-import { siteConfig } from "@/lib/site-config";
+import { siteConfig } from "#/lib/site-config.ts";
 
 import {
   agentEndpoints,
@@ -6,7 +6,7 @@ import {
   siteIntroParagraphs,
   siteSummary,
   whenToUse,
-} from "./site-overview";
+} from "./site-overview.ts";
 
 /**
  * Agent-facing documents link to the deployment serving them: a preview must not send agents, and

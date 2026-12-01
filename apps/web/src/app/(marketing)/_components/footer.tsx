@@ -2,11 +2,11 @@ import { Logo } from "@repo/ui/components/logo";
 import { cn } from "cn";
 import Link from "next/link";
 
-import { siteConfig } from "@/lib/site-config";
-import { SiteLink } from "@/lib/site-link";
+import { siteConfig } from "#/lib/site-config.ts";
+import { SiteLink } from "#/lib/site-link.tsx";
 
-import { Grid } from "./grid";
-import { Wrapper } from "./wrapper";
+import { Grid } from "./grid.tsx";
+import { Wrapper } from "./wrapper.tsx";
 
 interface FooterLink {
   label: string;

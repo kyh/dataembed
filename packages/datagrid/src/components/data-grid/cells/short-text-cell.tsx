@@ -2,10 +2,10 @@
 
 import type { RowData } from "@tanstack/react-table";
 
-import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
-import { getTextCellValue } from "../../../lib/data-grid-values";
-import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
-import { TextCellEditor } from "./text-cell-editor";
+import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types.ts";
+import { getTextCellValue } from "../../../lib/data-grid-values.ts";
+import { DataGridCellWrapper } from "../data-grid-cell-wrapper.tsx";
+import { TextCellEditor } from "./text-cell-editor.tsx";
 
 const parseText = (text: string) => (text === "" ? null : text);
 

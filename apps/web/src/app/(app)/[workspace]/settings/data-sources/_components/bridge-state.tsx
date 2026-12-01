@@ -1,7 +1,7 @@
 import type { BridgeStatus, SourceBridge } from "@repo/contract/bridge/bridge-schema";
 import { cn } from "cn";
 
-import { TimeAgo } from "@/components/app/time-ago";
+import { TimeAgo } from "#/components/app/time-ago.tsx";
 
 const STATES: Record<BridgeStatus["state"], { dot: string; label: string }> = {
   expired: { dot: "bg-muted-foreground", label: "Pairing expired" },

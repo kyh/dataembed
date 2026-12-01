@@ -1,8 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type {
   Layout,
@@ -20,14 +18,16 @@ import { fakeHost } from "@repo/plugin-sdk/testing";
 import { arrayMove } from "@repo/ui/components/sortable";
 import { mount, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { optionsEditorOf } from "./editable-section";
-import { LayoutEditorProvider, useLayoutEditor } from "./layout-editor";
-import { dragMoveOf, editLayoutOf, LayoutPlace, shownSectionIds } from "./layout-place";
-import { previewLayout } from "./layout-preview";
+import { optionsEditorOf } from "./editable-section.tsx";
+import { LayoutEditorProvider, useLayoutEditor } from "./layout-editor.tsx";
+import { dragMoveOf, editLayoutOf, LayoutPlace, shownSectionIds } from "./layout-place.tsx";
+import { previewLayout } from "./layout-preview.ts";
 
 const workspace = "acme-k3x9q0";
 const HOME = { surface: "home" } as const;
@@ -43,6 +43,7 @@ const PLUGIN: WorkspacePluginDetail = {
   id: "ws-pipeline",
   name: "Pipeline",
   origin: "workspace",
+  pages: [],
   panels: [
     {
       body: { kind: "spec", spec: { root: { text: "Open deals", type: "heading" } } },
@@ -111,7 +112,7 @@ const mountHome = async (t: TestContext, layout: Layout) => {
     </QueryClientProvider>,
   );
 
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     queryClient.clear();
   });

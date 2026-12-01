@@ -8,10 +8,10 @@ import type {
 } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 
-import type { DataGridFeatures } from "./data-grid-features";
-import { swapItems } from "./data-grid-layout";
-import type { CellValue } from "./data-grid-types";
-import { getTextCellValue } from "./data-grid-values";
+import type { DataGridFeatures } from "./data-grid-features.ts";
+import { swapItems } from "./data-grid-layout.ts";
+import type { CellValue } from "./data-grid-types.ts";
+import { getTextCellValue } from "./data-grid-values.ts";
 
 /** The row-selection column's id (a utility column: no data, not a cell, not reorderable). */
 export const SELECT_COLUMN_ID = "select";

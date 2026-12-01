@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { SqlTabs, SqlTabsAction } from "./use-sql-tabs";
-import { FIRST_TABS, freshTabName, MAX_SQL_TABS, nextTabs } from "./use-sql-tabs";
+import type { SqlTabs, SqlTabsAction } from "./use-sql-tabs.ts";
+import { FIRST_TABS, freshTabName, MAX_SQL_TABS, nextTabs } from "./use-sql-tabs.ts";
 
 const fold = (actions: readonly SqlTabsAction[], from: SqlTabs = FIRST_TABS) => {
   let state = from;

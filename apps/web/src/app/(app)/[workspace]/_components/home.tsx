@@ -7,20 +7,20 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
-import { useSetPageContext } from "@/components/app/page-context";
-import { PageHeader } from "@/components/app/page-header";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { CustomizeButton } from "@/components/layout/customize-button";
-import { LayoutJustMeChip } from "@/components/layout/just-me-chip";
+import { useSetPageContext } from "#/components/app/page-context.tsx";
+import { PageHeader } from "#/components/app/page-header.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { CustomizeButton } from "#/components/layout/customize-button.tsx";
+import { LayoutJustMeChip } from "#/components/layout/just-me-chip.tsx";
 import {
   LayoutEditorProvider,
   LayoutEditorToolbar,
   useLayoutEditor,
-} from "@/components/layout/layout-editor";
-import { LayoutPlace, shownSectionIds } from "@/components/layout/layout-place";
-import { panelOptionsParser } from "@/components/layout/panel-options";
-import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { orpc } from "@/orpc/client";
+} from "#/components/layout/layout-editor.tsx";
+import { LayoutPlace, shownSectionIds } from "#/components/layout/layout-place.tsx";
+import { panelOptionsParser } from "#/components/layout/panel-options.ts";
+import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
+import { orpc } from "#/orpc/client.ts";
 
 const HOME: LayoutTarget = { surface: "home" };
 

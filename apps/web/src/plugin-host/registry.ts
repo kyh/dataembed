@@ -25,7 +25,7 @@ import { lazy } from "react";
 import type { ComponentType } from "react";
 import type { z } from "zod";
 
-import { coreViewsApp } from "./core-views";
+import { coreViewsApp } from "./core-views.tsx";
 
 // oxlint-disable-next-line typescript/no-generated-empty-object-type -- the table and documents views take no options: their schemas are z.object({}), whose output zod types as {}, and stored options with stray keys must keep stripping, not fail
 const IN_APP_APPS = { "core-views": coreViewsApp } satisfies Record<
@@ -142,7 +142,7 @@ const fieldTypeOf = new Map<string, ClientFieldType>(
 
 /**
  * Never throws: a module-scope throw would fail every page's hydration. Each `load` binding's
- * React.lazy is made once per id. registry.test.ts holds the bindings to the manifests.
+ * React.lazy is made once per id. registry.test.tsx holds the bindings to the manifests.
  */
 export const createAppRegistry = (
   manifests: readonly PluginManifest[],

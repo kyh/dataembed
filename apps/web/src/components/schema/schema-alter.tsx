@@ -5,18 +5,18 @@ import { useMayCall } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { FieldError } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
-import { toast } from "@repo/ui/components/sonner";
 import { useDebouncedValue } from "@tanstack/react-pacer";
 import { keepPreviousData, skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useState } from "react";
+import { toast } from "sonner";
 
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
-import { SchemaPreviewPanel } from "./schema-change";
-import type { SchemaAlter } from "./schema-change-state";
-import { failedOutcomeOf, previewStateOf } from "./schema-change-state";
+import type { SchemaAlter } from "./schema-change-state.ts";
+import { failedOutcomeOf, previewStateOf } from "./schema-change-state.ts";
+import { SchemaPreviewPanel } from "./schema-change.tsx";
 
 export type AlterOps = SchemaAlter["ops"];
 

@@ -1,11 +1,11 @@
 import { dataSourceSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 
-import { requireMember } from "@/auth/require-member";
-import { FailureState } from "@/components/app/error-state";
-import { titleFromRead } from "@/lib/page-metadata";
-import { fetchQuery, fetchRead, HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { requireMember } from "#/auth/require-member.ts";
+import { FailureState } from "#/components/app/error-state.tsx";
+import { titleFromRead } from "#/lib/page-metadata.ts";
+import { fetchQuery, fetchRead, HydrateClient, orpc, prefetch } from "#/orpc/server.tsx";
 
-import { DataSourceDetail } from "../_components/data-source-detail";
+import { DataSourceDetail } from "../_components/data-source-detail.tsx";
 
 export const generateMetadata = async ({
   params,

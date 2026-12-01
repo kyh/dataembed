@@ -9,13 +9,13 @@ import type { JsonObject } from "@repo/contract/value/value-schema";
 import { objectHref, recordHref, viewHref } from "@repo/contract/workspace/workspace-paths";
 import { useHost } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
-import { toast } from "@repo/ui/components/sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SyntheticEvent } from "react";
+import { toast } from "sonner";
 
-import type { FrameContextMessage } from "./frame-bridge-host";
-import { frameConnection } from "./frame-bridge-host";
+import type { FrameContextMessage } from "./frame-bridge-host.ts";
+import { frameConnection } from "./frame-bridge-host.ts";
 
 const INITIAL_HEIGHT = 160;
 const MAX_HEIGHT = 2000;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { sharedCellText } from "./shared-cell";
+import { sharedCellText } from "./shared-cell.ts";
 
 const plain = { targetObjectId: null, type: "text" };
 

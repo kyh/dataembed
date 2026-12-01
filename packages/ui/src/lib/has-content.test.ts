@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { hasContent } from "./has-content";
+import { hasContent } from "./has-content.ts";
 
 describe("hasContent", () => {
   test("what React renders nothing for is no content", () => {

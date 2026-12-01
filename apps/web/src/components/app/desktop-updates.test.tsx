@@ -1,16 +1,17 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
-import { toast, Toaster } from "@repo/ui/components/sonner";
+import { Toaster } from "@repo/ui/components/sonner";
 import { buttonNamed, click, mount, settled, settledUntil } from "@repo/ui/test/client-render";
+import { toast } from "sonner";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 
-import type { DesktopUpdateState } from "@/lib/desktop-bridge";
-import { emitFromShell, standInShell } from "@/lib/desktop-shell.test-utils";
+import type { DesktopUpdateState } from "#/lib/desktop-bridge.ts";
+import { emitFromShell, standInShell } from "#/lib/desktop-shell.test-utils.ts";
 
-import { DesktopUpdates } from "./desktop-updates";
+import { DesktopUpdates } from "./desktop-updates.tsx";
 
 const AVAILABLE: DesktopUpdateState = { status: "available", version: "1.2.0" };
 
@@ -22,7 +23,7 @@ const openPage = async (t: TestContext, where: "app" | "tab", answer: Answer) =>
 
   const toaster = await mount(<Toaster />);
   const updates = await mount(<DesktopUpdates />);
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await updates.unmount();
     toast.dismiss();
     await toaster.unmount();

@@ -25,17 +25,17 @@ import {
 } from "lucide-react";
 import * as React from "react";
 
-import { getBadgeListWidth } from "../../lib/badge-overflow";
+import { getBadgeListWidth } from "../../lib/badge-overflow.ts";
 import {
   getColumnLabel,
   getColumnMoveTarget,
   getColumnSizeBounds,
   moveColumnBy,
-} from "../../lib/data-grid-columns";
-import { getColumnFitSize, getIsEventOnScrollbar } from "../../lib/data-grid-dom";
-import type { DataGridFeatures } from "../../lib/data-grid-features";
-import { getOptionIndex, getOptionsCellValue } from "../../lib/data-grid-values";
-import { CELL_KINDS } from "./data-grid-cell";
+} from "../../lib/data-grid-columns.ts";
+import { getColumnFitSize, getIsEventOnScrollbar } from "../../lib/data-grid-dom.ts";
+import type { DataGridFeatures } from "../../lib/data-grid-features.ts";
+import { getOptionIndex, getOptionsCellValue } from "../../lib/data-grid-values.ts";
+import { CELL_KINDS } from "./data-grid-cell.tsx";
 
 /** Extra column-menu items (e.g. "Edit field", plugin actions), rendered below the built-ins. */
 export type ColumnMenuItemsRenderer<TData extends RowData> = (

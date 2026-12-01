@@ -1,9 +1,9 @@
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import { z } from "zod";
 
-import type { PageSearchParams } from "@/auth/next-path";
-import { firstSearchParam } from "@/auth/next-path";
-import { UNREACHABLE_MESSAGE } from "@/auth/sign-in-code";
+import type { PageSearchParams } from "#/auth/next-path.ts";
+import { firstSearchParam } from "#/auth/next-path.ts";
+import { UNREACHABLE_MESSAGE } from "#/auth/sign-in-code.ts";
 
 type Via = "email" | "github";
 

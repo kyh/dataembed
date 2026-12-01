@@ -6,10 +6,10 @@ import type {
   Table,
 } from "@tanstack/react-table";
 
-import { getDataColumnIds, getDisplayColumns, getIsDataColumn } from "./data-grid-columns";
-import type { DataGridFeatures } from "./data-grid-features";
-import { getCellRange, getFocusedCellPosition, getIsSameCell } from "./data-grid-layout";
-import type { CellPosition } from "./data-grid-types";
+import { getDataColumnIds, getDisplayColumns, getIsDataColumn } from "./data-grid-columns.ts";
+import type { DataGridFeatures } from "./data-grid-features.ts";
+import { getCellRange, getFocusedCellPosition, getIsSameCell } from "./data-grid-layout.ts";
+import type { CellPosition } from "./data-grid-types.ts";
 
 /**
  * The grid's selection as data: what it can be, the gestures that change it, and what commands

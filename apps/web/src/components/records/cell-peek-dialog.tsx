@@ -6,7 +6,6 @@ import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-sc
 import { referenceIdOf, referenceLabelOf } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import type { JsonValue } from "@repo/contract/value/value-schema";
-import { isJsonObject } from "@repo/contract/value/value-schema";
 import { valueText } from "@repo/contract/value/value-text";
 import type { CellPosition } from "@repo/datagrid/lib/data-grid-types";
 import {
@@ -17,18 +16,7 @@ import {
   DialogTitle,
 } from "@repo/ui/components/dialog";
 
-/** A value whole: JSON laid out, an array one item to a line, anything else as its text. */
-export const peekText = (field: Pick<Field, "type">, value: JsonValue | undefined) => {
-  if (value === undefined || value === null || value === "") {
-    return "";
-  }
-
-  if (field.type === "json" || Array.isArray(value) || isJsonObject(value)) {
-    return JSON.stringify(value, null, 2);
-  }
-
-  return valueText(value);
-};
+import { peekText } from "./record-values.ts";
 
 interface CellPeekDialogProps {
   field: Pick<Field, "label" | "type">;

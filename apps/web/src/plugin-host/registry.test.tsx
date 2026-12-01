@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { readFileSync } from "node:fs";
 
+import { BUNDLED_APPS } from "@repo/bundled-plugins/app";
 import { CHART_GROUP_TYPES, CHART_MEASURE_TYPES } from "@repo/bundled-plugins/core-views";
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { CORE_FIELD_TYPES } from "@repo/contract/field/field-schema";
@@ -8,13 +9,14 @@ import { contributionId } from "@repo/contract/plugin/type-id";
 import type { PluginAppDefinition } from "@repo/plugin-sdk/app";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
+import { describe, test } from "vitest";
 import { z } from "zod";
 
-import { ChartView } from "@/components/charts/chart-view";
-import { DocumentsView } from "@/components/records/documents-view";
-import { TableView } from "@/components/records/table-view";
+import { ChartView } from "#/components/charts/chart-view.tsx";
+import { DocumentsView } from "#/components/records/documents-view.tsx";
+import { TableView } from "#/components/records/table-view.tsx";
 
-import { appRegistry, createAppRegistry, PLUGIN_APPS } from "./registry";
+import { appRegistry, createAppRegistry, PLUGIN_APPS } from "./registry.ts";
 
 const MANIFESTS: readonly PluginManifest[] = BUNDLED_MANIFESTS;
 const apps = new Map(Object.entries(PLUGIN_APPS));
@@ -27,7 +29,21 @@ const boundIds = (
 const declared = (declarations: readonly { id: string }[] | undefined) =>
   (declarations ?? []).map((declaration) => declaration.id).toSorted();
 
+const PLUGINS_DIR = new URL("../../../../plugins/", import.meta.url);
+
+const packageExportsSchema = z.object({ exports: z.record(z.string(), z.string()) });
+
 describe("plugin app registry", () => {
+  test("a plugin package exports ./app exactly when it has an app entry", () => {
+    for (const [id, app] of Object.entries(BUNDLED_APPS)) {
+      const { exports } = packageExportsSchema.parse(
+        JSON.parse(readFileSync(new URL(`${id}/package.json`, PLUGINS_DIR), "utf-8")),
+      );
+
+      assert.equal(Boolean(exports["./app"]), app !== null, `${id} ./app`);
+    }
+  });
+
   test("lists every bundled plugin's app entry, the in-app table included", () => {
     assert.deepEqual(
       Object.keys(PLUGIN_APPS).toSorted(),

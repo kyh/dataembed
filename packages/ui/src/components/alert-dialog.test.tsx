@@ -1,13 +1,14 @@
-import "../test/browser";
+import "../test/browser.ts";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
-import { buttonNamed, mount, pressEscape, settled, shownAlert } from "../test/client-render";
-import { alertDialog, GlobalAlertDialog } from "./alert-dialog";
-import type { AlertHandle, AlertOptions } from "./alert-dialog";
+import { describe, test, vi } from "vitest";
+import type { TestContext } from "vitest";
+
+import { buttonNamed, mount, pressEscape, settled, shownAlert } from "../test/client-render.ts";
+import { alertDialog, GlobalAlertDialog } from "./alert-dialog.tsx";
+import type { AlertHandle, AlertOptions } from "./alert-dialog.tsx";
 
 interface HeldAction {
   readonly onClick: () => Promise<void>;
@@ -47,7 +48,7 @@ const holdAction: () => HeldAction = () => {
 
 const mountRoot = async (t: TestContext) => {
   const root = await mount(<GlobalAlertDialog />);
-  t.after(root.unmount);
+  t.onTestFinished(root.unmount);
 };
 
 const open = async (t: TestContext, title: string, options: AlertOptions) => {
@@ -57,7 +58,7 @@ const open = async (t: TestContext, title: string, options: AlertOptions) => {
   });
   const [handle] = opened;
   assert.ok(handle);
-  t.after(handle.close);
+  t.onTestFinished(handle.close);
 
   return handle;
 };
@@ -140,7 +141,8 @@ describe("alertDialog", () => {
   test("keeps a closing dialog's content through its exit animation, its buttons doing nothing", async (t) => {
     await mountRoot(t);
     const exit = new Animation();
-    t.mock.method(Element.prototype, "getAnimations", function held(this: Element) {
+    // oxlint-disable-next-line landmines-testing/no-test-doubles -- happy-dom runs no CSS animations: holds the exit animation open
+    vi.spyOn(Element.prototype, "getAnimations").mockImplementation(function held(this: Element) {
       return this.matches('[role="alertdialog"][data-closed]') ? [exit] : [];
     });
     const action = holdAction();
@@ -217,7 +219,7 @@ describe("alertDialog", () => {
     });
 
     observer.observe(document.body, { attributeFilter: ["data-disabled"], subtree: true });
-    t.after(() => {
+    t.onTestFinished(() => {
       observer.disconnect();
     });
     const handle = await open(t, "Allow?", { action: { label: "Allow" } });
@@ -228,9 +230,10 @@ describe("alertDialog", () => {
   });
 
   test("shows a dialog opened before its root mounted, once it does", async (t) => {
-    t.mock.method(console, "warn", () => null);
+    // oxlint-disable-next-line landmines-testing/no-test-doubles -- silences the warning the code under test logs on purpose
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const early = alertDialog.open("Early?", { action: { label: "OK" } });
-    t.after(early.close);
+    t.onTestFinished(early.close);
     await mountRoot(t);
     assert.equal(shownTitle(), "Early?");
     await press("OK");

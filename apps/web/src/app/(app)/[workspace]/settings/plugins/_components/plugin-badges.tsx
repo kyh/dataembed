@@ -13,7 +13,7 @@ import {
   UsersIcon,
 } from "lucide-react";
 
-import type { ShownStatus } from "./plugin-mutations";
+import type { ShownStatus } from "./plugin-mutations.ts";
 
 export const CATEGORY_LABELS = {
   agents: "Agents",

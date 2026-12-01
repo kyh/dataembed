@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 
-import { isRefusal } from "@/lib/show-error";
+import { isRefusal } from "#/lib/show-error.ts";
 
 export type HeadingRef = RefObject<HTMLElement | null>;
 

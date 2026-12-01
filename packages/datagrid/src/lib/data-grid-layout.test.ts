@@ -7,7 +7,7 @@ import {
   getRowApartIndex,
   getRowKeys,
   getRowWindowIndexes,
-} from "./data-grid-layout";
+} from "./data-grid-layout.ts";
 
 const A1 = { columnId: "a", rowId: "1" };
 const B2 = { columnId: "b", rowId: "2" };

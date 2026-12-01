@@ -2,7 +2,7 @@ import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { valueText } from "@repo/contract/value/value-text";
 
-import { appRegistry } from "@/plugin-host/registry";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
 export const formatFieldValue = (
   field: Field,

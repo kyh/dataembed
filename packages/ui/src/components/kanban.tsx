@@ -45,7 +45,7 @@ import { cn } from "cn";
 import * as React from "react";
 import { createPortal } from "react-dom";
 
-import { IDLE, itself, showKanban, stepKanban } from "./kanban-drag";
+import { IDLE, itself, showKanban, stepKanban } from "./kanban-drag.ts";
 import type {
   KanbanCardMove,
   KanbanColumns,
@@ -53,8 +53,8 @@ import type {
   KanbanEvent,
   KanbanOutcome,
   KanbanSession,
-} from "./kanban-drag";
-import { DROP_ANIMATION } from "./sortable";
+} from "./kanban-drag.ts";
+import { DROP_ANIMATION } from "./sortable.tsx";
 
 const LIES_TOWARD = new Map<string, (from: ClientRect, rect: ClientRect) => boolean>([
   [KeyboardCode.Down, (from, rect) => from.top < rect.top],

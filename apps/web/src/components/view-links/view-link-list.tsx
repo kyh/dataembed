@@ -8,17 +8,17 @@ import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { toast } from "@repo/ui/components/sonner";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { CopyIcon, LinkIcon, LockIcon } from "lucide-react";
+import { toast } from "sonner";
 
-import { useUndo } from "@/components/activity/use-undo";
-import { ReadFallback } from "@/components/app/read-fallback";
-import { TimeAgo } from "@/components/app/time-ago";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
-import { orpc } from "@/orpc/client";
+import { useUndo } from "#/components/activity/use-undo.ts";
+import { ReadFallback } from "#/components/app/read-fallback.tsx";
+import { TimeAgo } from "#/components/app/time-ago.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { EmptyNote, SettingsTable } from "#/components/settings/settings-table.tsx";
+import { orpc } from "#/orpc/client.ts";
 
 const LinkStatus = ({ link }: { link: ViewLink }) => {
   switch (link.status) {

@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
-import { OgCard } from "@/lib/og-card";
-import { OG_IMAGE_SIZE, siteCard } from "@/lib/page-metadata";
+import { OgCard } from "#/lib/og-card.tsx";
+import { OG_IMAGE_SIZE, siteCard } from "#/lib/page-metadata.ts";
 
 export const { alt } = siteCard;
 export const size = OG_IMAGE_SIZE;

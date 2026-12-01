@@ -6,9 +6,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/ta
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { CodeSnippet } from "@/components/app/code-snippet";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { CodeSnippet } from "#/components/app/code-snippet.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
 
 import {
   codeTableOf,
@@ -18,7 +18,7 @@ import {
   prismaCode,
   typescriptCode,
   zodCode,
-} from "./object-code";
+} from "./object-code.ts";
 
 const LANGUAGES = [
   { generate: typescriptCode, id: "typescript", label: "TypeScript" },

@@ -11,8 +11,8 @@ import {
 import { Spinner } from "@repo/ui/components/spinner";
 import { DownloadIcon, XIcon } from "lucide-react";
 
-import type { ExportFormat } from "@/lib/export-rows";
-import { EXPORT_FORMATS, MAX_EXPORT_ROWS } from "@/lib/export-rows";
+import type { ExportFormat } from "#/lib/export-rows.ts";
+import { EXPORT_FORMATS, MAX_EXPORT_ROWS } from "#/lib/export-rows.ts";
 
 interface ExportMenuProps {
   disabled?: boolean;

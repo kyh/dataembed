@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
-import { AuthHeading } from "@/app/(auth)/_components/auth-heading";
-import { ServerAuthForm, SwitchFormLink } from "@/app/(auth)/_components/auth-page";
+import { AuthHeading } from "#/app/(auth)/_components/auth-heading.tsx";
+import { ServerAuthForm, SwitchFormLink } from "#/app/(auth)/_components/auth-page.tsx";
 
 export const metadata: Metadata = {
   title: "Sign in",

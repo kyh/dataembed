@@ -10,8 +10,8 @@ import {
   handlerPlugins,
   isCrossOrigin,
   reportUnexpectedError,
-} from "@/orpc/http";
-import { OPENAPI_PREFIX } from "@/orpc/openapi-spec";
+} from "#/orpc/http.ts";
+import { OPENAPI_PREFIX } from "#/orpc/openapi-spec.ts";
 
 const handler = new OpenAPIHandler(appRouter, {
   clientInterceptors: [onError(reportUnexpectedError)],

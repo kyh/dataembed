@@ -11,11 +11,11 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { createContext, use } from "react";
 import type { ReactNode } from "react";
 
-import type { ActionRunner } from "@/plugin-host/action-runner";
+import type { ActionRunner } from "#/plugin-host/action-runner.tsx";
 
-import type { groupCellUpdates } from "./grid-fields";
-import type { ViewHeaderProps } from "./view-header";
-import type { ViewToolbarProps } from "./view-toolbar";
+import type { groupCellUpdates } from "./grid-fields.ts";
+import type { ViewHeaderProps } from "./view-header.tsx";
+import type { ViewToolbarProps } from "./view-toolbar.tsx";
 
 /**
  * The table's module never imports the app registry (the registry binds the table), so whatever

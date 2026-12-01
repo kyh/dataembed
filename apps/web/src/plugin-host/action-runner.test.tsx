@@ -1,8 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -11,7 +9,6 @@ import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
-import { toast } from "@repo/ui/components/sonner";
 import {
   buttonNamed,
   dialogTitle,
@@ -21,12 +18,16 @@ import {
   settledUntil,
 } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { describe, test, vi } from "vitest";
+import type { TestContext } from "vitest";
 import { z } from "zod";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import { useActionRunner } from "./action-runner";
+import { useActionRunner } from "./action-runner.tsx";
 
 const rpcBodySchema = z.object({ json: jsonValueSchema });
 
@@ -83,9 +84,9 @@ const click = async (name: string) => {
 
 const isRunning = (name: string) => buttonNamed(name)?.getAttribute("aria-disabled") === "true";
 
-const holdRequests = (t: TestContext) => {
+const holdRequests = () => {
   const sent: { answer: (response: Response) => void; body: JsonValue; url: string }[] = [];
-  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+  fakeFetch(async (url: string, init: RequestInit) => {
     const { promise, resolve } = Promise.withResolvers<Response>();
     sent.push({
       answer: resolve,
@@ -113,7 +114,7 @@ const mountRunner = async (t: TestContext) => {
   );
 
   document.body.append(page.container);
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await page.unmount();
     page.container.remove();
     client.clear();
@@ -122,13 +123,8 @@ const mountRunner = async (t: TestContext) => {
 
 describe("useActionRunner", () => {
   test("a run asks first, sends one request, holds while it runs, and closes once done", async (t) => {
-    const sent = holdRequests(t);
-    const toasts: string[] = [];
-    t.mock.method(toast, "success", (message: string) => {
-      toasts.push(message);
-
-      return message;
-    });
+    const sent = holdRequests();
+    const toasts = vi.spyOn(toast, "success");
     await mountRunner(t);
 
     await click("Run ping");
@@ -157,11 +153,12 @@ describe("useActionRunner", () => {
       sent[0]?.answer(Response.json({ json: { data: null, kind: "result", message: "Pinged" } })),
     );
     await settledUntil(() => dialogTitle() === null);
-    assert.deepEqual(toasts, ["Pinged"]);
+    assert.equal(toasts.mock.calls.length, 1);
+    assert.equal(toasts.mock.calls[0]?.[0], "Pinged");
   });
 
   test("a refused run leaves the dialog open with its input, to try again", async (t) => {
-    const sent = holdRequests(t);
+    const sent = holdRequests();
     await mountRunner(t);
 
     await click("Run ping");
@@ -199,7 +196,7 @@ describe("useActionRunner", () => {
   });
 
   test("Fill with AI starts its job at once, so the prompt's save can't strand it", async (t) => {
-    const sent = holdRequests(t);
+    const sent = holdRequests();
     const companies = makeObject({ labelPlural: "Companies", slug: "companies" });
 
     const industry = makeField({
@@ -236,7 +233,7 @@ describe("useActionRunner", () => {
     );
 
     document.body.append(page.container);
-    t.after(async () => {
+    t.onTestFinished(async () => {
       await page.unmount();
       page.container.remove();
       client.clear();

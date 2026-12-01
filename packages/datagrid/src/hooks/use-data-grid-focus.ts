@@ -2,14 +2,14 @@ import { NOOP } from "@base-ui/utils/empty";
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
-import { getDataColumnIds } from "../lib/data-grid-columns";
+import { getDataColumnIds } from "../lib/data-grid-columns.ts";
 import {
   getCellKey,
   getFocusedCellPosition,
   getSelectionEdgePosition,
-} from "../lib/data-grid-layout";
-import type { CellPosition } from "../lib/data-grid-types";
-import type { DataGridController } from "./data-grid-controller";
+} from "../lib/data-grid-layout.ts";
+import type { CellPosition } from "../lib/data-grid-types.ts";
+import type { DataGridController } from "./data-grid-controller.ts";
 
 const getCellPositionKey = (cell: CellPosition | null) =>
   cell ? getCellKey(cell.rowId, cell.columnId) : null;

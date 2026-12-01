@@ -9,7 +9,7 @@ import type { GridRowsStatus } from "@repo/datagrid/lib/data-grid-rows-status";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useMemo } from "react";
 
-import { useElementHeight } from "@/hooks/use-element-height";
+import { useElementHeight } from "#/hooks/use-element-height.ts";
 
 type ResultRow = readonly (string | null)[];
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { initialOf } from "./initial";
+import { initialOf } from "./initial.ts";
 
 test("an emoji is kept whole, not split into a lone surrogate", () => {
   assert.equal(initialOf("🚀 Rocket Team"), "🚀");

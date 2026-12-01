@@ -6,14 +6,15 @@ import type { Header, HeaderGroup, RowData, Table, TableState } from "@tanstack/
 import { cn } from "cn";
 import * as React from "react";
 
-import { getHasCustomHeader } from "../../lib/data-grid-columns";
-import type { DataGridFeatures } from "../../lib/data-grid-features";
-import { getWindowedColumns } from "../../lib/data-grid-layout";
-import type { ColumnWindow } from "../../lib/data-grid-types";
-import { memoGeneric } from "../../lib/memo-generic";
-import { ColumnSpacer, getColumnCellLayout } from "./data-grid-column-cell";
-import { DataGridColumnHeader } from "./data-grid-column-header";
-import type { ColumnMenuItemsRenderer } from "./data-grid-column-header";
+import { getColumnCellLayout } from "../../lib/data-grid-column-layout.ts";
+import { getHasCustomHeader } from "../../lib/data-grid-columns.ts";
+import type { DataGridFeatures } from "../../lib/data-grid-features.ts";
+import { getWindowedColumns } from "../../lib/data-grid-layout.ts";
+import type { ColumnWindow } from "../../lib/data-grid-types.ts";
+import { memoGeneric } from "../../lib/memo-generic.ts";
+import { ColumnSpacer } from "./data-grid-column-cell.tsx";
+import { DataGridColumnHeader } from "./data-grid-column-header.tsx";
+import type { ColumnMenuItemsRenderer } from "./data-grid-column-header.tsx";
 
 interface DataGridHeaderProps<TData extends RowData> {
   columnWindow: ColumnWindow | null;

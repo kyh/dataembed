@@ -34,6 +34,15 @@ export const manifest = definePluginManifest({
         title: "Objects",
       },
       {
+        default: { order: 22 },
+        description:
+          "A sidebar linking the pages the workspace's plugins add, but those that open on one record, with New page to ask the copilot for one.",
+        icon: "layout-template",
+        id: "pages",
+        place: "sidebar",
+        title: "Pages",
+      },
+      {
         default: { order: 25 },
         description:
           "A sidebar for the SQL console: a new query, the schema diagram and the saved queries.",
@@ -53,7 +62,7 @@ export const manifest = definePluginManifest({
       },
     ],
   },
-  description: "The workspace's rail and sidebars: home, the objects, SQL and settings.",
+  description: "The workspace's rail and sidebars: home, the objects, pages, SQL and settings.",
   icon: "panel-left",
   id: "core-nav",
   name: "Rail and sidebars",

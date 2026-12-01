@@ -1,7 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
 
 import type { View } from "@repo/contract/view/view-schema";
 import { emptyViewConfig } from "@repo/contract/view/view-schema";
@@ -17,14 +16,16 @@ import {
   typeInto,
 } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { describe, test } from "vitest";
 import { z } from "zod";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
-import { createQueryClient } from "@/orpc/query-client";
-import { appRegistry } from "@/plugin-host/registry";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { createQueryClient } from "#/orpc/query-client.ts";
+import { appRegistry } from "#/plugin-host/registry.ts";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import { NewViewDialog } from "./new-view-dialog";
-import type { ViewSaveOutcome } from "./use-view-layer";
+import { NewViewDialog } from "./new-view-dialog.tsx";
+import type { ViewSaveOutcome } from "./view-edits.ts";
 
 const WORKSPACE = "workspace";
 const DEALS = makeObject({ labelPlural: "Deals", labelSingular: "Deal", slug: "deals" });
@@ -54,7 +55,7 @@ describe("the new view dialog", () => {
   test("a change can't be dismissed while it saves, then shows the view and offers Undo", async (t) => {
     const flushed = Promise.withResolvers<ViewSaveOutcome>();
     const saved = Promise.withResolvers<Response>();
-    t.mock.method(globalThis, "fetch", async () => await saved.promise);
+    fakeFetch(async () => await saved.promise);
     const closes: string[] = [];
     const shown: string[] = [];
     const undoable: string[] = [];
@@ -86,7 +87,7 @@ describe("the new view dialog", () => {
       </QueryClientProvider>,
     );
 
-    t.after(async () => {
+    t.onTestFinished(async () => {
       await page.unmount();
       client.clear();
     });

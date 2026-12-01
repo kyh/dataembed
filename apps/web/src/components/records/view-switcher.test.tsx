@@ -1,8 +1,6 @@
 import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
 
 import type { BundledPluginSummary, PluginStatus } from "@repo/contract/plugin/plugin-schema";
 import type { View } from "@repo/contract/view/view-schema";
@@ -10,17 +8,20 @@ import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
-import { toast } from "@repo/ui/components/sonner";
 import { click, menuItems, settled, settledUntil, typeInto } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
+import { toast } from "sonner";
+import { describe, test } from "vitest";
+import type { TestContext } from "vitest";
 
-import { WorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
-import { createQueryClient } from "@/orpc/query-client";
+import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { orpc } from "#/orpc/client.ts";
+import { createQueryClient } from "#/orpc/query-client.ts";
+import { fakeFetch } from "#/test/fake-fetch.ts";
 
-import { ViewSwitcher } from "./view-switcher";
+import { ViewSwitcher } from "./view-switcher.tsx";
 
 const workspace = "acme-k3x9q0";
 
@@ -120,7 +121,7 @@ const mountSwitcher = async (
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await settled(() => {
       root.unmount();
     });
@@ -210,9 +211,7 @@ describe("the view switcher", () => {
   });
 
   test("moving a view offers Undo of the move", async (t) => {
-    t.mock.method(
-      globalThis,
-      "fetch",
+    fakeFetch(
       async () => await Promise.resolve(Response.json({ json: { activityIds: ["e1"], ok: true } })),
     );
     const pipeline = viewOf("table", "available");
@@ -227,7 +226,7 @@ describe("the view switcher", () => {
 
   test("a rename shows the new name while it saves, and the stored one if it's refused", async (t) => {
     const save = Promise.withResolvers<Response>();
-    t.mock.method(globalThis, "fetch", async () => await save.promise);
+    fakeFetch(async () => await save.promise);
     const container = await mountSwitcher(t, READ, viewOf("table", "available"));
     const tabName = () => container.querySelector('[role="tab"]')?.textContent;
     await openMenu(button(container, "Pipeline view options"));
@@ -254,7 +253,7 @@ describe("the view switcher", () => {
   });
 
   test("a view changing type shows the type it's becoming, and offers no other meanwhile", async (t) => {
-    t.mock.method(globalThis, "fetch", async () => await Promise.withResolvers<Response>().promise);
+    fakeFetch(async () => await Promise.withResolvers<Response>().promise);
     const container = await mountSwitcher(t, ON, viewOf("kanban/board", "available"));
     const tabIcon = () => container.querySelector('[role="tab"] svg')?.getAttribute("class");
     const board = tabIcon();

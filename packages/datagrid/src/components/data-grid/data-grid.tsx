@@ -16,25 +16,25 @@ import { cn } from "cn";
 import { PlusIcon } from "lucide-react";
 import * as React from "react";
 
-import type { UseDataGridReturn } from "../../hooks/use-data-grid";
-import { getDisplayColumns, getRowIndexById } from "../../lib/data-grid-columns";
-import type { DataGridFeatures } from "../../lib/data-grid-features";
+import type { UseDataGridReturn } from "../../hooks/use-data-grid.ts";
+import { getBodyColumnLayouts, getColumnLayoutKey } from "../../lib/data-grid-column-layout.ts";
+import { getDisplayColumns, getRowIndexById } from "../../lib/data-grid-columns.ts";
+import type { DataGridFeatures } from "../../lib/data-grid-features.ts";
 import {
   getColumnWindowKey,
   getRowApartIndex,
   getRowKeys,
   getRowWindowIndexes,
-} from "../../lib/data-grid-layout";
-import { endReached } from "../../lib/data-grid-rows-status";
-import type { EndLatch, GridRowsStatus } from "../../lib/data-grid-rows-status";
-import type { ColumnWindow, RowAdd } from "../../lib/data-grid-types";
-import { getBodyColumnLayouts, getColumnLayoutKey } from "./data-grid-column-cell";
-import type { ColumnMenuItemsRenderer } from "./data-grid-column-header";
-import type { ContextMenuItemsRenderer } from "./data-grid-context-menu";
-import { DataGridContextMenu } from "./data-grid-context-menu";
-import { DataGridHeader } from "./data-grid-header";
-import { DataGridPasteDialog } from "./data-grid-paste-dialog";
-import { DataGridRow, DataGridRowContext } from "./data-grid-row";
+} from "../../lib/data-grid-layout.ts";
+import { endReached } from "../../lib/data-grid-rows-status.ts";
+import type { EndLatch, GridRowsStatus } from "../../lib/data-grid-rows-status.ts";
+import type { ColumnWindow, RowAdd } from "../../lib/data-grid-types.ts";
+import type { ColumnMenuItemsRenderer } from "./data-grid-column-header.tsx";
+import type { ContextMenuItemsRenderer } from "./data-grid-context-menu.tsx";
+import { DataGridContextMenu } from "./data-grid-context-menu.tsx";
+import { DataGridHeader } from "./data-grid-header.tsx";
+import { DataGridPasteDialog } from "./data-grid-paste-dialog.tsx";
+import { DataGridRow, DataGridRowContext } from "./data-grid-row.tsx";
 
 const VIEWPORT_OFFSET = 1;
 const ROW_OVERSCAN = 6;

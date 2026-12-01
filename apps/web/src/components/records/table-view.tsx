@@ -21,29 +21,29 @@ import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-type
 import { ActionBarItem } from "@repo/ui/components/action-bar";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Icon } from "@repo/ui/components/icon";
-import { toast } from "@repo/ui/components/sonner";
 import { hasContent } from "@repo/ui/lib/has-content";
 import { functionalUpdate } from "@tanstack/react-table";
 import { InfoIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 
-import { ExportMenu } from "@/components/app/export-menu";
-import { passwordAction } from "@/components/app/give-password";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { useElementHeight } from "@/hooks/use-element-height";
+import { ExportMenu } from "#/components/app/export-menu.tsx";
+import { passwordAction } from "#/components/app/give-password.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { useElementHeight } from "#/hooks/use-element-height.ts";
 
-import { CellPeek } from "./cell-peek-dialog";
-import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog";
-import { recordMenuItems } from "./record-context-menu";
-import { RecordsEmptyState } from "./records-empty-state";
-import { RecordsGridContext } from "./records-grid-context";
-import type { RecordsGridContextValue } from "./records-grid-context";
-import { useExactCount } from "./use-exact-count";
-import { useExportRecords } from "./use-export-records";
-import { useRecordList } from "./use-record-list";
-import { useViewHost } from "./view-host-context";
-import { YoursMarker } from "./view-toolbar";
+import { CellPeek } from "./cell-peek-dialog.tsx";
+import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog.tsx";
+import { recordMenuItems } from "./record-context-menu.tsx";
+import { RecordsEmptyState } from "./records-empty-state.tsx";
+import { RecordsGridContext } from "./records-grid-context.tsx";
+import type { RecordsGridContextValue } from "./records-grid-context.tsx";
+import { useExactCount } from "./use-exact-count.ts";
+import { useExportRecords } from "./use-export-records.ts";
+import { useRecordList } from "./use-record-list.ts";
+import { useViewHost } from "./view-host-context.ts";
+import { YoursMarker } from "./view-toolbar.tsx";
 
 const MAX_PASTE_ROWS = 50;
 

@@ -5,8 +5,13 @@ import { filterGroupSchema } from "@repo/contract/filter/filter-schema";
 import type { ViewConfig } from "@repo/contract/view/view-schema";
 import { makeField } from "@repo/plugin-sdk/testing";
 
-import type { ViewTypeOf } from "./view-config";
-import { changesOptions, commonConfigChanges, newViewConfigOf, sanitizeDraft } from "./view-config";
+import type { ViewTypeOf } from "./view-config.ts";
+import {
+  changesOptions,
+  commonConfigChanges,
+  newViewConfigOf,
+  sanitizeDraft,
+} from "./view-config.ts";
 
 const KEEP = "00000000-0000-4000-8000-000000000001";
 const OTHER = "00000000-0000-4000-8000-000000000002";

@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 
-import { authPageHref, firstSearchParam, safeNextPath } from "./next-path";
+import { authPageHref, firstSearchParam, safeNextPath } from "./next-path.ts";
 
 describe("safeNextPath", () => {
   test("keeps a same-origin path with its query and hash", () => {

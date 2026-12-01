@@ -1,10 +1,10 @@
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Metadata } from "next";
 
-import { requireMember } from "@/auth/require-member";
-import { HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { requireMember } from "#/auth/require-member.ts";
+import { HydrateClient, orpc, prefetch } from "#/orpc/server.tsx";
 
-import { PluginList } from "./_components/plugin-list";
+import { PluginList } from "./_components/plugin-list.tsx";
 
 export const metadata: Metadata = {
   title: "Plugins",

@@ -6,7 +6,7 @@ import {
 import { landingWorkspace } from "@repo/service/workspace/resolve-workspace";
 import { redirect } from "next/navigation";
 
-import { requireUser } from "@/auth/require-user";
+import { requireUser } from "#/auth/require-user.ts";
 
 /**
  * The app's entry, where signing in lands: the workspace the person used last while they still

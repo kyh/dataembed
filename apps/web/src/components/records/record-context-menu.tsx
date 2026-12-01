@@ -1,7 +1,6 @@
 "use client";
 
 import type { Field } from "@repo/contract/field/field-schema";
-import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type { FilterCondition } from "@repo/contract/filter/filter-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { recordsChanged } from "@repo/contract/object/object-schema";
@@ -15,33 +14,14 @@ import type {
 import type { FilterField } from "@repo/datagrid/lib/filter-utils";
 import { getValueFilterCondition } from "@repo/datagrid/lib/filter-utils";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@repo/ui/components/dropdown-menu";
-import { toast } from "@repo/ui/components/sonner";
 import { ClipboardCopyIcon, CopyPlusIcon, FilterIcon, FilterXIcon } from "lucide-react";
+import { toast } from "sonner";
 
-import type { CopyFormat } from "@/lib/export-rows";
-import { COPY_FORMATS, tableText } from "@/lib/export-rows";
-import { showError } from "@/lib/show-error";
+import type { CopyFormat } from "#/lib/export-rows.ts";
+import { COPY_FORMATS, tableText } from "#/lib/export-rows.ts";
+import { showError } from "#/lib/show-error.ts";
 
-/** What a copy of the record starts with: every value a create takes, but its key's. */
-export const duplicateValuesOf = (fields: readonly Field[], row: CrmRecord) => {
-  const values: Record<string, JsonValue> = {};
-
-  for (const field of fields) {
-    const value = row.values[field.id];
-
-    if (
-      field.writable.create &&
-      !field.isPrimaryKey &&
-      hasLiveColumn(field) &&
-      value !== undefined &&
-      value !== null
-    ) {
-      values[field.id] = value;
-    }
-  }
-
-  return values;
-};
+import { duplicateValuesOf } from "./record-values.ts";
 
 interface RecordMenuOptions {
   fields: readonly Field[];

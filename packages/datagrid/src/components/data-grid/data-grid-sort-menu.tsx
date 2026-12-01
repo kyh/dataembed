@@ -11,8 +11,8 @@ import { useHotkey } from "@tanstack/react-hotkeys";
 import { ArrowDownIcon, ArrowDownUpIcon, ArrowUpIcon } from "lucide-react";
 import * as React from "react";
 
-import type { SvgIcon } from "../../lib/data-grid-types";
-import { FieldPicker, getIsRemoveKey, MenuRow } from "./data-grid-menu-parts";
+import type { SvgIcon } from "../../lib/data-grid-types.ts";
+import { FieldPicker, getIsRemoveKey, MenuRow } from "./data-grid-menu-parts.tsx";
 
 const DIRECTION_ITEMS: { label: string; value: SortDirection }[] = [
   { label: "Ascending", value: "asc" },

@@ -13,17 +13,17 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
-import { pastedConnection } from "@/components/app/desktop-connection-link";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { SettingsPage } from "@/components/settings/settings-page";
-import { orpc } from "@/orpc/client";
-import { appRegistry } from "@/plugin-host/registry";
+import { pastedConnection } from "#/components/app/desktop-connection-link.tsx";
+import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { SettingsPage } from "#/components/settings/settings-page.tsx";
+import { orpc } from "#/orpc/client.ts";
+import { appRegistry } from "#/plugin-host/registry.ts";
 
-import { BridgeList } from "./bridge-list";
-import { ConnectChoice, UseSampleButton } from "./connect-choice";
-import { ConnectSourceDialog } from "./connect-source-dialog";
-import { CopyTablesButton } from "./copy-tables-dialog";
-import { AccessPill, SourcePill, StatusPill } from "./data-source-badges";
+import { BridgeList } from "./bridge-list.tsx";
+import { ConnectChoice, UseSampleButton } from "./connect-choice.tsx";
+import { ConnectSourceDialog } from "./connect-source-dialog.tsx";
+import { CopyTablesButton } from "./copy-tables-dialog.tsx";
+import { AccessPill, SourcePill, StatusPill } from "./data-source-badges.tsx";
 
 const COPY_PARAM = "copy";
 
