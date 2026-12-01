@@ -4,7 +4,7 @@ import { findRef } from "@repo/contract/field/field-ref";
 import type { Field } from "@repo/contract/field/field-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { DataRef, UiNode, UiNodeOf } from "@repo/contract/plugin/ui-spec";
+import type { DataRef, PageOpen, UiNode, UiNodeOf } from "@repo/contract/plugin/ui-spec";
 import { valueAt } from "@repo/contract/plugin/ui-spec";
 import {
   aggregateRecordsInput,
@@ -20,7 +20,7 @@ import {
 import { recordTitle } from "@repo/contract/record/record-title";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { isText } from "@repo/contract/value/value-schema";
-import { objectHref, recordHref } from "@repo/contract/workspace/workspace-paths";
+import { objectHref, pageHref, recordHref } from "@repo/contract/workspace/workspace-paths";
 import { SelectOptionBadge } from "@repo/datagrid/components/data-grid/select-option-badge";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import { Link, RecordLink, useHost } from "@repo/plugin-sdk/app";
@@ -33,7 +33,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
-import { CircleAlertIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, InfoIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { z } from "zod";
 
@@ -46,8 +46,8 @@ import { orpc } from "@/orpc/client";
 
 import { SpecAsk } from "./spec-ask";
 import { SpecButton } from "./spec-button";
-import type { BindingState } from "./use-spec-data";
-import { useBindings } from "./use-spec-data";
+import type { BindingState, SpecSource } from "./use-spec-data";
+import { useBindings, useSpecParams, useSpecSource } from "./use-spec-data";
 
 const isNumber = (value: JsonValue | DataRef | undefined): value is number =>
   typeof value === "number";
@@ -328,6 +328,94 @@ const SpecFieldValue = ({
   return host.fields.format(field, value) || NO_VALUE;
 };
 
+const buildPrompt = (
+  source: SpecSource,
+  page: string,
+  build: string,
+  param: { name: string; object: CrmObject } | null,
+) => {
+  const takes =
+    param === null
+      ? ""
+      : ` It takes the param ${param.name}: a ${param.object.labelSingular.toLowerCase()}'s record id (${param.object.slug}).`;
+
+  return `Build page ${page} of the ${source.pluginName} plugin (${source.pluginId}), which a link there already opens: ${build}${takes}`;
+};
+
+const LINK_CLASS = "text-primary underline-offset-4 hover:underline";
+
+const PageLinkOrBuild = ({
+  build,
+  children,
+  className,
+  page,
+  param,
+  params,
+}: {
+  build: string | undefined;
+  children: ReactNode;
+  className?: string;
+  page: string;
+  param: { name: string; object: CrmObject } | null;
+  params: Readonly<Record<string, string>>;
+}) => {
+  const { askCopilot, slug } = useHost();
+  const source = useSpecSource();
+
+  if (source !== null && source.pages.has(page)) {
+    return (
+      <Link href={pageHref(slug, source.pluginId, page, params)} className={className}>
+        {children}
+      </Link>
+    );
+  }
+
+  if (source === null || build === undefined) {
+    return <span title={`No page ${page} yet`}>{children}</span>;
+  }
+
+  return (
+    <button
+      type="button"
+      title="Not built yet: ask the copilot to build it"
+      className={cn("inline-flex items-center gap-1 text-start", className)}
+      onClick={() => {
+        askCopilot(buildPrompt(source, page, build, param));
+      }}
+    >
+      {children}
+      <SparklesIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+    </button>
+  );
+};
+
+const RecordOpen = ({
+  children,
+  object,
+  open,
+  recordId,
+}: {
+  children: ReactNode;
+  object: CrmObject;
+  open: PageOpen | undefined;
+  recordId: string;
+}) =>
+  open === undefined ? (
+    <RecordLink object={object} recordId={recordId} className="hover:underline">
+      {children}
+    </RecordLink>
+  ) : (
+    <PageLinkOrBuild
+      build={open.build}
+      className="hover:underline"
+      page={open.page}
+      param={{ name: open.param, object }}
+      params={{ [open.param]: recordId }}
+    >
+      {children}
+    </PageLinkOrBuild>
+  );
+
 const RecordList = ({ node }: { node: UiNodeOf<"recordList"> }) => {
   const host = useHost();
   const read = useBoundRecords(node.data);
@@ -346,9 +434,9 @@ const RecordList = ({ node }: { node: UiNodeOf<"recordList"> }) => {
     <ul className="flex flex-col gap-1 text-sm">
       {records.map((record) => (
         <li key={record.id}>
-          <RecordLink object={object} recordId={record.id} className="hover:underline">
+          <RecordOpen object={object} open={node.open} recordId={record.id}>
             {recordTitle(object, fields, record.values, host.fields.format)}
-          </RecordLink>
+          </RecordOpen>
         </li>
       ))}
     </ul>
@@ -388,9 +476,9 @@ const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
           {records.map((record) => (
             <tr key={record.id} className="border-t">
               <td className="px-3 py-2">
-                <RecordLink object={object} recordId={record.id} className="hover:underline">
+                <RecordOpen object={object} open={node.open} recordId={record.id}>
                   {recordTitle(object, fields, record.values, host.fields.format)}
-                </RecordLink>
+                </RecordOpen>
               </td>
               {columns.map((field) => (
                 <td key={field.id} className="px-3 py-2">
@@ -449,10 +537,44 @@ const SpecAggregateStat = ({ node }: { node: UiNodeOf<"aggregateStat"> }) => {
   );
 };
 
+const PageLink = ({
+  label,
+  to,
+}: {
+  label: string;
+  to: Extract<UiNodeOf<"link">["to"], { page: string }>;
+}) => {
+  const shown = useSpecParams();
+
+  const params = Object.fromEntries(
+    Object.entries(to.params ?? {}).flatMap(([name, value]) => {
+      const given = isText(value) ? value : shown[value.$param];
+
+      return given === undefined ? [] : [[name, given]];
+    }),
+  );
+
+  return (
+    <PageLinkOrBuild
+      build={to.build}
+      className={cn("text-sm", LINK_CLASS)}
+      page={to.page}
+      param={null}
+      params={params}
+    >
+      {label}
+    </PageLinkOrBuild>
+  );
+};
+
 const SpecLink = ({ node }: { node: UiNodeOf<"link"> }) => {
   const { slug } = useHost();
   const { to } = node;
-  const className = "text-sm text-primary underline-offset-4 hover:underline";
+  const className = cn("text-sm", LINK_CLASS);
+
+  if ("page" in to) {
+    return <PageLink label={node.label} to={to} />;
+  }
 
   if ("href" in to) {
     return (
@@ -529,7 +651,7 @@ const SpecCard = ({ children, node }: { children: ReactNode; node: UiNodeOf<"car
   </section>
 );
 
-const SpecTabs = ({ node }: { node: UiNodeOf<"tabs"> }) => (
+const SpecTabs = ({ node, path }: { node: UiNodeOf<"tabs">; path: string }) => (
   <Tabs defaultValue={0} className="gap-3">
     <TabsList variant="line">
       {node.tabs.map((tab, index) => (
@@ -540,7 +662,7 @@ const SpecTabs = ({ node }: { node: UiNodeOf<"tabs"> }) => (
     </TabsList>
     {node.tabs.map((tab, index) => (
       <TabsContent key={index} value={index}>
-        <SpecNode node={tab.content} />
+        <SpecNode node={tab.content} path={`${path}.tabs[${index}].content`} />
       </TabsContent>
     ))}
   </Tabs>
@@ -680,26 +802,27 @@ const SpecLeaf = ({
   }
 };
 
-/**
- * The catalog's components: each node of a spec as the app's own UI draws it. A node type this
- * build lacks can't reach here: the spec's schema refuses it.
- */
-export const SpecNode = ({ node }: { node: UiNode }) => {
+const SpecBody = ({ node, path }: { node: UiNode; path: string }) => {
+  const children = (list: readonly UiNode[]) =>
+    list.map((child, index) => (
+      <SpecNode key={index} node={child} path={`${path}.children[${index}]`} />
+    ));
+
   switch (node.type) {
     case "stack": {
-      return <Stack node={node}>{node.children.map(childNode)}</Stack>;
+      return <Stack node={node}>{children(node.children)}</Stack>;
     }
 
     case "grid": {
-      return <Grid node={node}>{node.children.map(childNode)}</Grid>;
+      return <Grid node={node}>{children(node.children)}</Grid>;
     }
 
     case "card": {
-      return <SpecCard node={node}>{node.children.map(childNode)}</SpecCard>;
+      return <SpecCard node={node}>{children(node.children)}</SpecCard>;
     }
 
     case "tabs": {
-      return <SpecTabs node={node} />;
+      return <SpecTabs node={node} path={path} />;
     }
 
     default: {
@@ -708,4 +831,13 @@ export const SpecNode = ({ node }: { node: UiNode }) => {
   }
 };
 
-const childNode = (child: UiNode, index: number) => <SpecNode key={index} node={child} />;
+/**
+ * The catalog's components: each node of a spec as the app's own UI draws it, marked with where it
+ * sits (`root.children[1]`) for "Change this…". A node type this build lacks can't reach here: the
+ * spec's schema refuses it.
+ */
+export const SpecNode = ({ node, path }: { node: UiNode; path: string }) => (
+  <div className="contents" data-spec-path={path} data-spec-type={node.type}>
+    <SpecBody node={node} path={path} />
+  </div>
+);

@@ -179,7 +179,7 @@ describe("docs tables from the contract", () => {
     assert.match(markdown, /\| `views\.saveForEveryone` \| /u);
     assert.match(markdown, /\| `workspaces\.create` \| /u);
     assert.match(markdown, /\| `beside` \| `shell` \| /u);
-    assert.match(markdown, /\| `recordTable` \| .* \| `columns, data, empty\?` \|$/mu);
+    assert.match(markdown, /\| `recordTable` \| .* \| `columns, data, empty\?, open\?` \|$/mu);
     assert.ok(markdown.endsWith("Outro."));
   });
 

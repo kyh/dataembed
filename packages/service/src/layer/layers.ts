@@ -168,18 +168,22 @@ export const deletePluginLayers = async (
   return deleted.length > 0;
 };
 
+/** A target's first Everyone layer: one already there stays as it is. */
 export const insertEveryoneLayer = async (
   executor: DbExecutor,
   workspaceId: string,
   target: LayerTarget,
   values: LayerValues,
 ) => {
-  await executor.insert(layers).values({
-    ...keyOf(target),
-    entries: withEveryone({}, { set: values }),
-    userId: null,
-    workspaceId,
-  });
+  await executor
+    .insert(layers)
+    .values({
+      ...keyOf(target),
+      entries: withEveryone({}, { set: values }),
+      userId: null,
+      workspaceId,
+    })
+    .onConflictDoNothing();
 };
 
 export const lockWorkspaceRow = (tx: DbExecutor, workspaceId: string) =>

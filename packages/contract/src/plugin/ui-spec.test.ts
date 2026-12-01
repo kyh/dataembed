@@ -7,7 +7,7 @@ import { accessAt } from "../index.ts";
 import type { JsonObject } from "../value/value-schema.ts";
 import type { FrameCallAccess } from "./frame-bridge.ts";
 import { UI_SPEC_FIXTURE } from "./ui-spec.fixture.ts";
-import type { UiNode, UiNodeType } from "./ui-spec.ts";
+import type { PageParams, UiNode, UiNodeType } from "./ui-spec.ts";
 import {
   childNodesOf,
   resolveInput,
@@ -374,5 +374,105 @@ describe("valueAt", () => {
     assert.equal(valueAt(answer, "total.count.value"), undefined);
     assert.equal(valueAt(answer, "constructor"), undefined);
     assert.equal(valueAt(answer, "total.toString"), undefined);
+  });
+});
+
+const COMPANY_PARAM = { company: { description: "A company's id" } };
+
+const PAGES = new Map<string, { params: PageParams }>([
+  ["pipeline", { params: {} }],
+  ["account", { params: COMPANY_PARAM }],
+  ["deal", { params: { deal: { description: "A deal" }, tab: { description: "A tab" } } }],
+]);
+
+const pageParamsOf = (params: JsonObject) =>
+  z.record(z.string(), z.object({ description: z.string() })).parse(params);
+
+const onPage = (spec: JsonObject, params: JsonObject = COMPANY_PARAM) =>
+  validateUiSpec(parsed(spec), fakeAccessAt, { page: { params: pageParamsOf(params) } }, PAGES);
+
+const dealsOfCompany = (value: JsonObject) => ({
+  input: { filter: { conditions: [{ field: "company", operator: "eq", value }] }, object: "deals" },
+  procedure: "records.list",
+});
+
+const openedOn = (value: JsonObject) =>
+  onPage(specOf([{ ...listOf("d"), open: value }], { d: openDeals })).map(({ message }) => message);
+
+describe("a page's spec", () => {
+  test("reads its params with $param, and only those it declares", () => {
+    assert.deepEqual(
+      onPage(specOf([listOf("d")], { d: dealsOfCompany({ $param: "company" }) })),
+      [],
+    );
+
+    assert.deepEqual(
+      onPage(specOf([listOf("d")], { d: dealsOfCompany({ $param: "owner" }) })).map(
+        ({ message }) => message,
+      ),
+      ["The page has no param owner: declare it in its params"],
+    );
+  });
+
+  test("a panel has no $param, and a page no $context", () => {
+    assert.deepEqual(
+      diagnosticsOf(specOf([listOf("d")], { d: dealsOfCompany({ $param: "company" }) })).map(
+        ({ message }) => message,
+      ),
+      ["Only a page has a $param"],
+    );
+
+    assert.deepEqual(
+      onPage(specOf([listOf("d")], { d: dealsOfCompany({ $context: "recordId" }) })).map(
+        ({ message }) => message,
+      ),
+      ["Only a record page's panel has a $context"],
+    );
+  });
+
+  test("a link to a page gives the params it needs, and none it lacks", () => {
+    assert.deepEqual(onPage(linkTo({ page: "pipeline" })), []);
+    assert.deepEqual(
+      onPage(linkTo({ page: "account", params: { company: { $param: "company" } } })),
+      [],
+    );
+
+    assert.deepEqual(
+      onPage(linkTo({ page: "account", params: { owner: "7" } })).map(({ message, path }) => [
+        path,
+        message,
+      ]),
+      [
+        ["root.children[0].to.params.owner", "Page account has no param owner"],
+        ["root.children[0].to.params", "Page account needs its param company"],
+      ],
+    );
+  });
+
+  test("a link to a page not built yet says what it shows, for the copilot to build", () => {
+    assert.match(
+      onPage(linkTo({ page: "forecast" }))[0]?.message ?? "",
+      /No page forecast in this plugin/u,
+    );
+    assert.deepEqual(onPage(linkTo({ build: "Open deals by close month", page: "forecast" })), []);
+  });
+
+  test("a record list opens each record on a page, its id in a param that page declares", () => {
+    assert.deepEqual(openedOn({ page: "account", param: "company" }), []);
+    assert.deepEqual(openedOn({ page: "account", param: "deal" }), [
+      "Page account has no param deal",
+    ]);
+    assert.deepEqual(openedOn({ page: "deal", param: "deal" }), [
+      "Page deal needs tab too, and a record gives only deal: make tab optional",
+    ]);
+    assert.match(openedOn({ page: "forecast", param: "deal" })[0] ?? "", /No page forecast/u);
+    assert.deepEqual(openedOn({ build: "One deal", page: "forecast", param: "deal" }), []);
+  });
+
+  test("resolveInput fills params from the URL, and is null without one it reads", () => {
+    assert.deepEqual(resolveInput({ recordId: { $param: "company" } }, null, { company: "7" }), {
+      recordId: "7",
+    });
+    assert.equal(resolveInput({ recordId: { $param: "company" } }, null, {}), null);
   });
 });

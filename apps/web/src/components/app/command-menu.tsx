@@ -2,6 +2,7 @@
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
+import { isListedPage } from "@repo/contract/plugin/workspace-plugin-schema";
 import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
 import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import type { ReadState } from "@repo/plugin-sdk/read-state";
@@ -149,6 +150,15 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   );
 
   const listed = (objects.data?.objects ?? []).filter(isListed);
+  const plugins = useQuery(orpc.plugins.list.queryOptions({ input: { workspace: slug } }));
+
+  const pages = (plugins.data?.plugins ?? []).flatMap((plugin) =>
+    plugin.origin === "workspace"
+      ? plugin.pages
+          .filter(isListedPage)
+          .map(({ icon, id, title }) => ({ icon, id, pluginId: plugin.id, title }))
+      : [],
+  );
 
   const search = useQuery(
     orpc.records.search.queryOptions({
@@ -178,6 +188,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
     mayQuery,
     mayRunActions,
     objects: listed,
+    pages,
     query,
     results,
     settings: SETTINGS_SECTIONS,

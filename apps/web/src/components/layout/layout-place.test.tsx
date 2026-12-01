@@ -43,6 +43,7 @@ const PLUGIN: WorkspacePluginDetail = {
   id: "ws-pipeline",
   name: "Pipeline",
   origin: "workspace",
+  pages: [],
   panels: [
     {
       body: { kind: "spec", spec: { root: { text: "Open deals", type: "heading" } } },

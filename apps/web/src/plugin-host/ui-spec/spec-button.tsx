@@ -1,8 +1,8 @@
 "use client";
 
 import { accessAt } from "@repo/contract";
-import type { SpecContext, UiNodeOf } from "@repo/contract/plugin/ui-spec";
-import { actionProblem, resolveInput } from "@repo/contract/plugin/ui-spec";
+import type { SpecContext, SpecParams, UiNodeOf } from "@repo/contract/plugin/ui-spec";
+import { actionProblem, resolveInputOrMissing } from "@repo/contract/plugin/ui-spec";
 import { procedurePathOf } from "@repo/contract/procedure-path";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { useHost } from "@repo/plugin-sdk/app";
@@ -12,7 +12,7 @@ import { useMutation } from "@tanstack/react-query";
 
 import { procedureUtilsAt } from "@/orpc/client";
 
-import { useSpecContext } from "./use-spec-data";
+import { unresolvedReason, useSpecContext, useSpecParams } from "./use-spec-data";
 
 type ButtonState =
   | { reason: string; status: "blocked" }
@@ -21,6 +21,7 @@ type ButtonState =
 const buttonStateOf = (
   action: UiNodeOf<"button">["action"],
   context: SpecContext | null,
+  params: SpecParams,
   workspace: string,
 ) => {
   const problem = actionProblem(action.call, accessAt);
@@ -29,23 +30,26 @@ const buttonStateOf = (
     return { reason: problem, status: "blocked" } satisfies ButtonState;
   }
 
-  const input = resolveInput(action.input ?? {}, context);
+  const resolved = resolveInputOrMissing(action.input ?? {}, context, params);
 
-  if (input === null) {
-    return { reason: "It works on a record's page", status: "blocked" } satisfies ButtonState;
+  if (!resolved.ok) {
+    return {
+      reason: unresolvedReason(resolved.missing, "works"),
+      status: "blocked",
+    } satisfies ButtonState;
   }
 
   return {
     confirm: accessAt(procedurePathOf(action.call))?.destructive === true,
     status: "ready",
-    variables: { ...input, workspace },
+    variables: { ...resolved.input, workspace },
   } satisfies ButtonState;
 };
 
 /** A `destructive` write asks first, though the activity log can still undo it. */
 export const SpecButton = ({ node }: { node: UiNodeOf<"button"> }) => {
   const { slug } = useHost();
-  const state = buttonStateOf(node.action, useSpecContext(), slug);
+  const state = buttonStateOf(node.action, useSpecContext(), useSpecParams(), slug);
   const write = useMutation(procedureUtilsAt(procedurePathOf(node.action.call)).mutationOptions());
 
   const press = () => {
