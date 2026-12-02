@@ -1,7 +1,6 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cn } from "cn";
-import type * as React from "react";
 
 /** A tile's look, for an element that can't take `render`, such as a plugin's `Link`. */
 const tileVariants = ({ className }: { className?: string } = {}) =>
@@ -22,16 +21,4 @@ const Tile = ({ className, render, ...props }: useRender.ComponentProps<"div">) 
     state: { slot: "tile" },
   });
 
-/** A tile's icon, in a small bordered square. */
-const TileIcon = ({ className, ...props }: React.ComponentProps<"span">) => (
-  <span
-    data-slot="tile-icon"
-    className={cn(
-      "flex size-8 shrink-0 items-center justify-center rounded-lg bg-fill-selected text-muted-foreground [&_svg]:size-4",
-      className,
-    )}
-    {...props}
-  />
-);
-
-export { Tile, TileIcon, tileVariants };
+export { Tile, tileVariants };

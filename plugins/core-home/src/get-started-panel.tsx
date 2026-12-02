@@ -3,32 +3,35 @@
 import { isListed } from "@repo/contract/object/object-schema";
 import { Link, useHost, useMayCall, useObjects } from "@repo/plugin-sdk/app";
 import { Icon } from "@repo/ui/components/icon";
-import { TileIcon, tileVariants } from "@repo/ui/components/tile";
+import { tileVariants } from "@repo/ui/components/tile";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { ArrowRightIcon, CheckIcon } from "lucide-react";
+import { CheckIcon } from "lucide-react";
 
 import type { Step } from "./steps.ts";
 import { memberSteps, SETUP_PROCEDURE, setupSteps } from "./steps.ts";
 
 const StepCard = ({ step }: { step: Step }) => (
-  <Link href={step.href} className={tileVariants({ className: "flex-col gap-2 p-4 text-left" })}>
-    <div className="flex w-full items-center justify-between">
-      <TileIcon>
-        <Icon name={step.icon} />
-      </TileIcon>
-      {step.done === true ? (
-        <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-          <CheckIcon className="size-3.5" />
-          Done
-        </span>
-      ) : (
-        <ArrowRightIcon className="size-4 text-muted-foreground transition-transform group-hover/tile:translate-x-0.5" />
-      )}
+  <Link
+    href={step.href}
+    className={tileVariants({ className: "flex-col items-start gap-3 p-4 text-left" })}
+  >
+    <div className="min-w-0 flex-1">
+      <p className="flex items-center gap-1.5 text-(length:--ui-text) font-medium">
+        <Icon name={step.icon} className="size-3.5 shrink-0 text-subtle-foreground" />
+        {step.title}
+      </p>
+      <p className="mt-1 text-xs leading-normal text-muted-foreground">{step.description}</p>
     </div>
-    <div>
-      <p className="text-sm font-medium">{step.title}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{step.description}</p>
-    </div>
+    {step.done === true ? (
+      <span className="flex h-7 items-center gap-1 text-xs font-medium text-muted-foreground touch:h-(--control)">
+        <CheckIcon className="size-3.5" />
+        Done
+      </span>
+    ) : (
+      <span className="flex h-7 items-center rounded-md border border-input bg-background px-2.5 text-(length:--ui-text) font-medium transition-colors duration-150 group-hover/tile:border-foreground/25 touch:h-(--control)">
+        {step.action}
+      </span>
+    )}
   </Link>
 );
 

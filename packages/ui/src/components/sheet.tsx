@@ -36,15 +36,20 @@ const SheetOverlay = ({ className, ...props }: SheetPrimitive.Backdrop.Props) =>
 const SheetContent = ({
   className,
   children,
+  container,
+  overlay,
   side = "right",
   showCloseButton = true,
   ...props
 }: SheetPrimitive.Popup.Props & {
+  /** Where the sheet and its scrim render, for a sheet that covers one surface and not the window. */
+  container?: SheetPrimitive.Portal.Props["container"];
+  overlay?: SheetPrimitive.Backdrop.Props;
   side?: "top" | "right" | "bottom" | "left";
   showCloseButton?: boolean;
 }) => (
-  <SheetPortal>
-    <SheetOverlay />
+  <SheetPortal container={container}>
+    <SheetOverlay {...overlay} />
     <SheetPrimitive.Popup
       data-slot="sheet-content"
       data-side={side}

@@ -52,7 +52,7 @@ export const FieldsPanel = ({
           </div>
         ))}
       </dl>
-      <p className="px-1 text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         <Link href={objectSettingsHref(host.slug, object.slug)} className="hover:underline">
           Manage fields
         </Link>

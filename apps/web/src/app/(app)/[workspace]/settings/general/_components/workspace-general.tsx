@@ -128,7 +128,7 @@ const DangerZone = ({
         <h3 id="delete-workspace" className="text-(length:--ui-text) font-medium">
           Delete workspace
         </h3>
-        <p className="mt-0.5 max-w-xl text-xs text-muted-foreground [overflow-wrap:anywhere]">
+        <p className="mt-0.5 max-w-xl text-xs text-subtle-foreground [overflow-wrap:anywhere]">
           Deletes {workspace.name} for everyone. Connected databases aren&apos;t touched.
         </p>
       </div>
@@ -168,7 +168,7 @@ export const WorkspaceGeneral = () => {
     <SettingsPage
       headingRef={headingRef}
       title="General"
-      description={mayDelete ? "The workspace's name, and deleting it." : "The workspace's name."}
+      description={mayDelete ? "Rename the workspace or delete it." : "The workspace's name."}
     >
       {mayRename ? (
         <RenameForm headingRef={headingRef} workspace={workspace} />

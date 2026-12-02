@@ -200,7 +200,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
         title={TITLE}
         actions={
           aiOn ? (
-            <div className="flex items-center gap-1.5 pe-1.5">
+            <div className="flex items-center gap-1.5">
               <Switch id="sql-ghost-text" checked={ghost.on} onCheckedChange={setGhost} />
               <Label htmlFor="sql-ghost-text" className="text-xs font-normal max-md:sr-only">
                 AI suggestions as you type

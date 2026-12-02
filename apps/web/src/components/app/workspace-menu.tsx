@@ -30,6 +30,7 @@ import {
   PlusIcon,
   SettingsIcon,
   SunIcon,
+  SunMoonIcon,
   UserIcon,
   UsersIcon,
 } from "lucide-react";
@@ -52,9 +53,9 @@ import { SidebarNavigateContext } from "./sidebar-navigate-context.ts";
 import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 const THEMES = [
+  { icon: MonitorIcon, label: "System", value: "system" },
   { icon: SunIcon, label: "Light", value: "light" },
   { icon: MoonIcon, label: "Dark", value: "dark" },
-  { icon: MonitorIcon, label: "System", value: "system" },
 ] as const;
 
 const WorkspaceInitial = ({ className, name }: { className?: string; name: string }) => (
@@ -189,7 +190,7 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
                 {email}
               </span>
             </span>
-            <ChevronUpIcon className="size-3 shrink-0 text-subtle-foreground group-hover:text-muted-foreground group-aria-expanded:text-muted-foreground" />
+            <ChevronUpIcon className="size-3 shrink-0 text-muted-foreground group-hover:text-muted-foreground group-aria-expanded:text-muted-foreground" />
           </DropdownMenuTrigger>
         )}
         <DropdownMenuContent
@@ -239,13 +240,26 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
             <UserIcon />
             Account
           </DropdownMenuLinkItem>
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>Theme</DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+          <DropdownMenuGroup className="flex h-7.5 items-center gap-2 pr-1 pl-2">
+            <SunMoonIcon aria-hidden="true" className="size-4 shrink-0 text-subtle-foreground" />
+            <DropdownMenuLabel className="flex-1 p-0 text-(length:--ui-text) font-normal text-foreground">
+              Theme
+            </DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={theme}
+              onValueChange={setTheme}
+              className="flex gap-px rounded-md bg-fill-selected p-0.5"
+            >
               {THEMES.map((option) => (
-                <DropdownMenuRadioItem key={option.value} value={option.value}>
+                <DropdownMenuRadioItem
+                  key={option.value}
+                  value={option.value}
+                  aria-label={option.label}
+                  title={option.label}
+                  closeOnClick={false}
+                  className="size-5.5 min-h-0 justify-center rounded-[5px] p-0 focus:bg-fill-hover data-checked:bg-background data-checked:shadow-lift [&_svg:not([class*='size-'])]:size-3.5 data-checked:[&_svg]:text-foreground *:data-[slot=dropdown-menu-radio-item-indicator]:hidden"
+                >
                   <option.icon />
-                  {option.label}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>

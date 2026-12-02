@@ -52,19 +52,19 @@ export const LeaveWorkspace = ({
   return (
     <section
       aria-labelledby="leave-workspace"
-      className="flex min-h-14 flex-wrap items-center justify-between gap-3 rounded-card border bg-fill-hover px-4 py-2.5"
+      className="flex min-h-14 items-center max-sm:flex-wrap justify-between gap-3 rounded-card border bg-fill-hover px-4 py-2.5"
     >
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <h3 id="leave-workspace" className="text-(length:--ui-text) font-medium">
           Leave workspace
         </h3>
-        <p className="mt-0.5 text-xs text-muted-foreground">
+        <p className="mt-0.5 text-xs text-subtle-foreground">
           {leave.allowed ? `Stop being a member of ${workspaceName}.` : leave.reason}
         </p>
       </div>
       <Button
         type="button"
-        variant="outline"
+        variant="secondary"
         size="sm"
         disabled={!leave.allowed || leaving}
         loading={leaving}

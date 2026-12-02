@@ -219,6 +219,7 @@ export const ViewHeader = ({
           {add ? (
             <Button
               size="sm"
+              className="shrink-0 max-sm:w-(--control) max-sm:px-0"
               loading={add.pending}
               onClick={() => {
                 add.onClick();

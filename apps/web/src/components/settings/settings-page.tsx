@@ -37,7 +37,7 @@ const SettingsHeading = ({
       {title}
     </h1>
     {hasContent(description) ? (
-      <p className="mt-0.5 max-w-110 text-(length:--ui-text) leading-normal text-muted-foreground [overflow-wrap:anywhere]">
+      <p className="mt-0.5 max-w-110 text-(length:--ui-text) leading-normal text-subtle-foreground [overflow-wrap:anywhere]">
         {description}
       </p>
     ) : null}
@@ -117,11 +117,14 @@ export const SettingsPageSkeleton = () => (
 
 /** A titled card within a settings page (the AI model, a plugin's settings). */
 export const SettingsCard = ({
+  actions,
   children,
   description,
   id,
   title,
 }: {
+  /** At the right of the card's heading. */
+  actions?: ReactNode;
   children: ReactNode;
   description?: ReactNode;
   /** What a link's `#fragment` scrolls to, as a notification's does. */
@@ -136,15 +139,18 @@ export const SettingsCard = ({
       aria-labelledby={titleId}
       className="flex flex-col gap-4 rounded-card border bg-fill-hover p-4"
     >
-      <div>
-        <h3 id={titleId} className="text-(length:--ui-text) font-medium">
-          {title}
-        </h3>
-        {hasContent(description) ? (
-          <p className="mt-0.5 max-w-xl text-xs leading-normal text-muted-foreground">
-            {description}
-          </p>
-        ) : null}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 id={titleId} className="text-(length:--ui-text) font-medium">
+            {title}
+          </h3>
+          {hasContent(description) ? (
+            <p className="mt-0.5 max-w-xl text-xs leading-normal text-subtle-foreground">
+              {description}
+            </p>
+          ) : null}
+        </div>
+        {hasContent(actions) ? <div className="shrink-0">{actions}</div> : null}
       </div>
       {children}
     </section>

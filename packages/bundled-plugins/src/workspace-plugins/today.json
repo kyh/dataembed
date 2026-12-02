@@ -1,5 +1,5 @@
 {
-  "description": "A built-in template with a personal CRM's calm: tabs across the top, an orange-red accent, serif headings, and a home page that starts with a question.",
+  "description": "A calmer built-in template: tabs across the top, an orange-red accent, serif headings, and a home page that starts with a question.",
   "icon": "palette",
   "id": "ws-today",
   "name": "Today",
@@ -39,7 +39,7 @@
   ],
   "templates": [
     {
-      "description": "Tabs across the top, the page centered, roomier controls, and a home page with a question first, then what happened and where things are.",
+      "description": "Tabs across the top, a centered page, roomier controls, and a home page that starts with a question.",
       "frame": "tabs",
       "id": "template",
       "layouts": {

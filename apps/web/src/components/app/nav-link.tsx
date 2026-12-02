@@ -23,7 +23,7 @@ interface NavLinkProps {
 
 /** A sidebar's row, as Yoji's: muted until hovered, washed and inked on its page. */
 export const navLinkClassName =
-  "flex h-7.5 shrink-0 items-center gap-2.5 rounded-md px-2 text-(length:--ui-text) font-medium text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-subtle-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:[&_svg]:text-foreground";
+  "flex h-7.5 shrink-0 items-center gap-2.5 rounded-md px-2 touch:h-10 text-(length:--ui-text) font-medium text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-subtle-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:[&_svg]:text-foreground";
 
 /** In the rail: the icon alone, the label kept for screen readers and named by a tooltip. */
 export const railLinkClassName =

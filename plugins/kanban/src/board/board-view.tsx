@@ -61,16 +61,16 @@ type BoardViewProps = ViewTypeProps<typeof boardOptions>;
 const NO_CARDS: readonly CrmRecord[] = [];
 
 const DOT_CLASS_NAMES: Record<SelectOptionColor, string> = {
-  amber: "bg-amber-500",
-  blue: "bg-blue-500",
-  gray: "bg-gray-400",
-  green: "bg-green-500",
-  indigo: "bg-indigo-500",
-  orange: "bg-orange-500",
-  pink: "bg-pink-500",
-  purple: "bg-purple-500",
-  red: "bg-red-500",
-  teal: "bg-teal-500",
+  amber: "bg-dot-amber",
+  blue: "bg-dot-blue",
+  gray: "bg-muted-foreground/60",
+  green: "bg-dot-green",
+  indigo: "bg-dot-indigo",
+  orange: "bg-dot-orange",
+  pink: "bg-dot-pink",
+  purple: "bg-dot-purple",
+  red: "bg-dot-red",
+  teal: "bg-dot-teal",
 };
 
 const isSelect = (field: Field) => field.filterVariant === "select";

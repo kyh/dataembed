@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@repo/ui/components/button";
+import { Logo } from "@repo/ui/components/logo";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 import { cn } from "cn";
 import { MenuIcon, SearchIcon } from "lucide-react";
@@ -8,6 +9,7 @@ import { useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import { BesideToggle } from "#/components/beside/beside-toggle.tsx";
+import { siteConfig } from "#/lib/site-config.ts";
 
 import {
   ShellEditor,
@@ -17,6 +19,7 @@ import {
   useWorkspaceName,
 } from "./app-sidebar.tsx";
 import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu.tsx";
+import { PageSurfaceContext } from "./page-surface-context.ts";
 import { SHELL_SIDEBAR_COLUMN, ShellSidebar } from "./shell-sidebar.tsx";
 import { ShellTabs } from "./shell-tabs.tsx";
 import { SidebarNavigateContext } from "./sidebar-navigate-context.ts";
@@ -28,13 +31,13 @@ import { useFrame } from "./use-frame.ts";
 const RAIL_FRAME = "flex h-dvh flex-col overflow-hidden bg-background md:bg-shell-frame";
 
 const CARD =
-  "flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:mr-2 md:mb-2 md:rounded-lg md:border md:shadow-[inset_0_1px_0_var(--highlight)]";
+  "relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:mr-2 md:mb-2 md:rounded-lg md:border md:shadow-[inset_0_1px_0_var(--highlight)]";
 
 const SIDEBAR_FRAME = "flex h-dvh overflow-hidden bg-background md:bg-shell-frame";
 
 const FLAT_FRAME = "flex h-dvh flex-col overflow-hidden bg-background";
 
-const FLAT_CONTENT = "flex min-w-0 flex-1 flex-col overflow-hidden bg-background";
+const FLAT_CONTENT = "relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background";
 
 export const AppShellSkeleton = () => (
   <div data-frame="sidebar" className={SIDEBAR_FRAME}>
@@ -66,16 +69,21 @@ const FrameEditor = ({ children, tabs }: { children: ReactElement; tabs: boolean
 interface AppShellProps {
   beside: ReactNode;
   children: ReactNode;
+  /** What opens over the page: the record sheet's slot. */
+  modal: ReactNode;
   /** The workspace and account menu. */
   user: ReactNode;
 }
 
-const PhoneBar = ({ name, onMenu }: { name: ReactNode; onMenu: () => void }) => (
-  <div className="flex h-11 shrink-0 items-center gap-1 border-b px-2 md:hidden">
+const PhoneBar = ({ onMenu }: { onMenu: () => void }) => (
+  <div className="flex h-12 shrink-0 items-center gap-1 border-b px-1 md:hidden">
     <Button variant="ghost" size="icon-sm" aria-label="Open navigation" onClick={onMenu}>
       <MenuIcon />
     </Button>
-    <span className="min-w-0 flex-1 truncate text-title font-[560]">{name}</span>
+    <span className="flex min-w-0 flex-1 items-center gap-2 text-title font-[560]">
+      <Logo aria-hidden="true" className="size-4.5 shrink-0" />
+      <span className="truncate">{siteConfig.name}</span>
+    </span>
     <SearchIconButton />
     <BesideToggle />
   </div>
@@ -88,8 +96,9 @@ const PhoneBar = ({ name, onMenu }: { name: ReactNode; onMenu: () => void }) => 
  * frame, the page as a card. `tabs`: a bar of tabs across the top. What's beside the page is a card
  * of its own. Below `md` each goes to a top bar, and its navigation in a sheet.
  */
-export const AppShell = ({ beside, children, user }: AppShellProps) => {
+export const AppShell = ({ beside, children, modal, user }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [surface, setSurface] = useState<HTMLElement | null>(null);
   const name = useWorkspaceName();
   const frame = useFrame();
   const { collapsed } = useSidebar();
@@ -133,13 +142,14 @@ export const AppShell = ({ beside, children, user }: AppShellProps) => {
             <TitleBar over="page" />
             <div className="flex min-h-0 flex-1">
               <div
+                ref={setSurface}
                 className={cn(
                   CARD,
                   "transition-[margin-left] duration-250 ease-standard motion-reduce:transition-none",
                   collapsed && "md:ml-2",
                 )}
               >
-                <PhoneBar name={name} onMenu={openMenu} />
+                <PhoneBar onMenu={openMenu} />
                 {page}
               </div>
               {beside}
@@ -147,6 +157,7 @@ export const AppShell = ({ beside, children, user }: AppShellProps) => {
           </div>
           {sheet}
         </div>
+        <PageSurfaceContext value={surface}>{modal}</PageSurfaceContext>
         <CommandMenu />
       </CommandMenuProvider>
     );
@@ -171,8 +182,8 @@ export const AppShell = ({ beside, children, user }: AppShellProps) => {
           {rail ? <TitleBar over="window" /> : null}
           <div className="flex min-h-0 flex-1">
             {tabs ? <ShellEditorColumn /> : <ShellNavigation variant="window" user={user} />}
-            <div className={rail ? CARD : FLAT_CONTENT}>
-              <PhoneBar name={name} onMenu={openMenu} />
+            <div ref={setSurface} className={rail ? CARD : FLAT_CONTENT}>
+              <PhoneBar onMenu={openMenu} />
               {page}
             </div>
             {beside}
@@ -180,6 +191,7 @@ export const AppShell = ({ beside, children, user }: AppShellProps) => {
           {sheet}
         </div>
       </FrameEditor>
+      <PageSurfaceContext value={surface}>{modal}</PageSurfaceContext>
       <CommandMenu />
     </CommandMenuProvider>
   );

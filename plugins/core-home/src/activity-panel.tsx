@@ -88,8 +88,8 @@ const describeChange = (entry: Exclude<ActivityEntry, { kind: BatchKind }>) => {
 
     case "layer_updated": {
       return {
-        subject: targetName(entry),
-        verb: entry.audience === "me" ? "changed, for themselves," : "changed, for everyone,",
+        subject: `${targetName(entry)} ${entry.audience === "me" ? "for themselves" : "for everyone"}`,
+        verb: "changed",
       } satisfies EntryPhrase;
     }
 

@@ -5,26 +5,37 @@ import { Sheet, SheetClose, SheetContent, SheetTitle } from "@repo/ui/components
 import { Maximize2Icon, XIcon } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
+import { use } from "react";
 import type { ReactNode } from "react";
 
+import { PageSurfaceContext } from "#/components/app/page-surface-context.ts";
+
 const SHEET_CLASS =
-  "gap-0 bg-background p-0 starting:opacity-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl data-[side=right]:sm:rounded-lg data-[side=right]:md:top-10.5 data-[side=right]:starting:translate-x-[2.5rem]";
+  "absolute gap-0 bg-background p-0 shadow-overlay starting:opacity-0 data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-full data-[side=right]:sm:inset-y-0 data-[side=right]:sm:right-0 data-[side=right]:sm:h-full data-[side=right]:sm:max-w-2xl data-[side=right]:sm:rounded-none data-[side=right]:sm:border-0 data-[side=right]:sm:border-l data-[side=right]:starting:translate-x-[2.5rem]";
 
 /**
  * The record sheet: over the page a record link was followed from (`@modal` intercepts the
- * record's route). Closing it goes Back, so the browser's history is the trail of records opened.
+ * record's route), and over the page only, as Yoji's: the sidebar, the tabs and what's beside the
+ * page stay lit and in reach. Its scrim, Escape and Close go Back, so the browser's history is the
+ * trail of records opened.
  */
 export const RecordSheet = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
+  const surface = use(PageSurfaceContext);
+
+  const close = () => {
+    router.back();
+  };
 
   return (
-    <Sheet
-      open
-      onOpenChange={() => {
-        router.back();
-      }}
-    >
-      <SheetContent side="right" className={SHEET_CLASS} showCloseButton={false}>
+    <Sheet open modal="trap-focus" disablePointerDismissal onOpenChange={close}>
+      <SheetContent
+        side="right"
+        container={surface}
+        overlay={{ className: "absolute", onClick: close }}
+        className={SHEET_CLASS}
+        showCloseButton={false}
+      >
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
       </SheetContent>
     </Sheet>

@@ -1,11 +1,11 @@
 {
-  "description": "The app's built-in template, laid out after Yoji: the sidebar on the window, the open pages' tabs across the top, the page as a card, in Brightlight's warm greys and ink, with hairline borders and Inter.",
+  "description": "The built-in template: a sidebar, a tab for each open page, and the page as a card, in warm greys with thin borders.",
   "icon": "palette",
   "id": "ws-query",
   "name": "Query",
   "templates": [
     {
-      "description": "One sidebar on the window, a tab for each open page, the page in a card beside it, dense tables with hairline borders, the home page as it ships.",
+      "description": "A sidebar, a tab for each open page, dense tables, and the standard home page.",
       "frame": "sidebar",
       "id": "template",
       "theme": "ws-query/theme",
@@ -14,7 +14,7 @@
   ],
   "themes": [
     {
-      "description": "Brightlight's warm greys and ink with no accent colour: the window a step under the page's card, hairline borders, Inter and 8px corners.",
+      "description": "Warm greys and near-black ink, with thin borders, Inter and softly rounded corners.",
       "id": "theme",
       "theme": {
         "colors": {

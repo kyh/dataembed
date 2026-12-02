@@ -34,7 +34,8 @@ import type { SqlEditorHandle } from "./sql-editor.tsx";
 import { formatSql } from "./sql-format.ts";
 import { SqlPlan } from "./sql-plan.tsx";
 import { RunResult, RunStatus, settledOf, SqlErrorNotice } from "./sql-run-view.tsx";
-import { SqlToolbar } from "./sql-toolbar.tsx";
+import { SqlEditorActions, SqlToolbar } from "./sql-toolbar.tsx";
+import type { SqlToolbarActions, SqlToolbarState } from "./sql-toolbar.tsx";
 import { confirmWrites } from "./sql-write-confirm.tsx";
 import type { SqlHistoryEntry } from "./use-sql-history.ts";
 import type { SqlLogEntry } from "./use-sql-log.ts";
@@ -42,7 +43,7 @@ import type { SqlRun, SqlRunFailed, SqlRunMode } from "./use-sql-run.ts";
 import { useSqlRun } from "./use-sql-run.ts";
 import type { SqlTab, SqlTabsAction } from "./use-sql-tabs.ts";
 
-export const EDITOR_HEIGHT = "h-40";
+export const EDITOR_HEIGHT = "h-52";
 
 const SqlEditor = dynamic(
   async () => {
@@ -460,50 +461,51 @@ export const SqlTabBody = ({
   const { index, shown } = shownAnswer(run, picked);
   const settledId = settledOf(run)?.id ?? null;
 
+  const toolbarState: SqlToolbarState = {
+    blank: sql.trim() === "",
+    history,
+    running,
+    shown,
+    source,
+    sources,
+    tabId: tab.id,
+    transaction: tab.transaction,
+  };
+
+  const toolbarActions: SqlToolbarActions = {
+    code: () => {
+      setCoding(statementHere()?.sql ?? null);
+    },
+    editWithAi: aiOn ? ai.edit : null,
+    explain: (analyze) => {
+      const statement = statementHere();
+
+      if (statement) {
+        void plans.explain(sql, statement, analyze);
+      }
+    },
+    format,
+    log: onLog,
+    openHistory: onOpenHistory,
+    openSaved: onOpenSaved,
+    pickSource: (dataSource) => {
+      change({ dataSource });
+    },
+    runAll,
+    runHere,
+    save: () => {
+      setSaving(true);
+    },
+    setTransaction: (transaction) => {
+      change({ transaction });
+    },
+    stop,
+  };
+
   return (
     <div hidden={!active} className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-col gap-2 py-3 ps-6 pe-3.5 max-md:px-3">
-        <SqlToolbar
-          state={{
-            blank: sql.trim() === "",
-            history,
-            running,
-            shown,
-            source,
-            sources,
-            tabId: tab.id,
-            transaction: tab.transaction,
-          }}
-          actions={{
-            code: () => {
-              setCoding(statementHere()?.sql ?? null);
-            },
-            editWithAi: aiOn ? ai.edit : null,
-            explain: (analyze) => {
-              const statement = statementHere();
-
-              if (statement) {
-                void plans.explain(sql, statement, analyze);
-              }
-            },
-            format,
-            log: onLog,
-            openHistory: onOpenHistory,
-            openSaved: onOpenSaved,
-            pickSource: (dataSource) => {
-              change({ dataSource });
-            },
-            runAll,
-            runHere,
-            save: () => {
-              setSaving(true);
-            },
-            setTransaction: (transaction) => {
-              change({ transaction });
-            },
-            stop,
-          }}
-        />
+        <SqlToolbar state={toolbarState} actions={toolbarActions} />
         {opened ? (
           <p className="text-xs text-muted-foreground">
             Opened <span className="font-medium text-foreground">{opened.name}</span> ·{" "}
@@ -512,21 +514,24 @@ export const SqlTabBody = ({
         ) : null}
         {ai.panel}
         <div
-          className={`${EDITOR_HEIGHT} max-h-[40dvh] min-h-32 resize-y overflow-hidden rounded-md border bg-field font-mono text-sm transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30`}
+          className={`${EDITOR_HEIGHT} flex max-h-[50dvh] min-h-40 resize-y flex-col overflow-hidden rounded-md border bg-field font-mono text-sm transition-colors focus-within:border-foreground/25`}
         >
-          <SqlEditor
-            ref={editor}
-            completion={completion}
-            ghost={ghost}
-            value={sql}
-            onChange={(text) => {
-              change({ sql: text });
-            }}
-            onEditWithAi={aiOn ? ai.edit : null}
-            onFixWithAi={aiOn ? fixFailed : null}
-            onRun={runHere}
-            onRunAll={runAll}
-          />
+          <div className="min-h-0 flex-1">
+            <SqlEditor
+              ref={editor}
+              completion={completion}
+              ghost={ghost}
+              value={sql}
+              onChange={(text) => {
+                change({ sql: text });
+              }}
+              onEditWithAi={aiOn ? ai.edit : null}
+              onFixWithAi={aiOn ? fixFailed : null}
+              onRun={runHere}
+              onRunAll={runAll}
+            />
+          </div>
+          <SqlEditorActions state={toolbarState} actions={toolbarActions} />
         </div>
         <RunStatus
           run={run}
