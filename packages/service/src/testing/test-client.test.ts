@@ -1,20 +1,35 @@
 import "./test-env.ts";
 
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, describe, test } from "node:test";
 
-import { eq } from "@repo/db";
+import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import { waitlist } from "@repo/db/drizzle-schema";
 import { rateLimits } from "@repo/db/drizzle-schema-auth";
 
+import { clientLimitKey, RATE_LIMITS } from "../rate-limit.ts";
 import { dbSuiteSkip } from "./db-suite.ts";
 import { authFetch } from "./oauth.ts";
+import { routerClientFor } from "./router-client.ts";
 import { testClientAddress } from "./test-client.ts";
 import { until } from "./timing.ts";
 import { closeTestPools } from "./workspace.fixture.ts";
 
+const email = `${randomUUID()}@example.com`;
+
 describe("the test client", { skip: dbSuiteSkip }, () => {
   after(async () => {
-    await db.delete(rateLimits).where(eq(rateLimits.key, `${testClientAddress()}|/ok`));
+    await db
+      .delete(rateLimits)
+      .where(
+        inArray(rateLimits.key, [
+          `${testClientAddress()}|/ok`,
+          clientLimitKey(testClientAddress(), RATE_LIMITS.waitlistJoin),
+        ]),
+      );
+    await db.delete(waitlist).where(eq(waitlist.email, email));
     await closeTestPools();
   });
 
@@ -28,5 +43,16 @@ describe("the test client", { skip: dbSuiteSkip }, () => {
 
       return rows.length === 1;
     }, "a rate-limit row under the test client's address");
+  });
+
+  test("the app's own limits count its calls under the same address", async () => {
+    await routerClientFor({ kind: "anonymous" }).waitlist.join({ email });
+
+    const rows = await db
+      .select()
+      .from(rateLimits)
+      .where(eq(rateLimits.key, clientLimitKey(testClientAddress(), RATE_LIMITS.waitlistJoin)));
+
+    assert.equal(rows.length, 1);
   });
 });

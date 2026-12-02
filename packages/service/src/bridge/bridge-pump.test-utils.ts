@@ -8,6 +8,7 @@ import {
   remoteLoginSchema,
 } from "@repo/contract/bridge/bridge-protocol";
 
+import { fromTestClient } from "../testing/test-client.ts";
 import { serveCopy, serveFrames, servePoll, serveStop } from "./bridge-endpoints.ts";
 
 const APP = "http://bridge.test";
@@ -19,7 +20,7 @@ export const bridgeRequest = (
   init: RequestInit = {},
   protocol: number | null = BRIDGE_PROTOCOL,
 ) => {
-  const headers = new Headers(init.headers);
+  const headers = fromTestClient(init.headers);
   headers.set("authorization", `Bearer ${token}`);
 
   if (protocol !== null) {
