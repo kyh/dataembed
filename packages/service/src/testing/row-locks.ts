@@ -31,20 +31,25 @@ export const holdObject = async (tx: DbExecutor, objectId: string) => {
 const waitersOn = async (pid: number) =>
   backendsOf.parse(
     await db.execute(
-      sql`SELECT pid FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`,
+      sql`SELECT pid FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND wait_event IN ('transactionid', 'tuple') AND ${pid}::int = ANY(pg_blocking_pids(pid))`,
     ),
   );
 
+/**
+ * The backend waiting on a row `pid` holds. A wait on the table itself isn't one: another suite's
+ * DDL on a shared table (`alterSharedTable`) can queue behind `pid`, then give up and retry.
+ */
 export const waiterOn = async (pid: number) => {
+  let waiting: number | undefined;
   await until(async () => {
-    const waiters = await waitersOn(pid);
+    const [waiter] = await waitersOn(pid);
+    waiting = waiter?.pid;
 
-    return waiters.length > 0;
+    return waiting !== undefined;
   }, "a transaction waits for the row");
-  const [waiter] = await waitersOn(pid);
-  assert.ok(waiter, "it waits until the row is let go");
+  assert.ok(waiting !== undefined, "it waits until the row is let go");
 
-  return waiter.pid;
+  return waiting;
 };
 
 /** Fails as soon as anything waits on `pid`, so work that would wait forever fails instead. */
