@@ -23,7 +23,7 @@ import { cn } from "cn";
 import {
   ArrowLeftRightIcon,
   CheckIcon,
-  ChevronsUpDownIcon,
+  ChevronUpIcon,
   LogOutIcon,
   MonitorIcon,
   MoonIcon,
@@ -61,7 +61,7 @@ const WorkspaceInitial = ({ className, name }: { className?: string; name: strin
   <span
     aria-hidden="true"
     className={cn(
-      "flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-semibold text-primary-foreground",
+      "flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-[650] tracking-[0.02em] text-primary-foreground shadow-[0_0_0_1px_var(--border)] select-none",
       className,
     )}
   >
@@ -108,7 +108,7 @@ const WorkspaceItems = ({ onNavigate }: { onNavigate?: () => void }) => {
             closeOnClick
             render={<Link href={workspacePath(workspace.slug)} onNavigate={onNavigate} />}
           >
-            <WorkspaceInitial name={workspace.name} className="size-5 rounded-md text-[10px]" />
+            <WorkspaceInitial name={workspace.name} className="size-5 text-[9px]" />
             <span className="min-w-0 flex-1 truncate" title={workspace.name}>
               {workspace.name}
             </span>
@@ -134,7 +134,7 @@ interface WorkspaceMenuProps {
 const MENU_SIDES = { list: "top", rail: "right", tab: "bottom" } as const;
 
 /**
- * The workspace and the person in it, as Paradev's organization menu at the rail's foot: the
+ * The workspace and the person in it, at the sidebar's foot (the rail's, in the `rail` frame): the
  * workspace's settings and members, another workspace or a new one, their account, the theme, the
  * Mac app's notifications switch (in the app alone), and sign out. Settings is always here, so a
  * rail whose Settings button is hidden still reaches them.
@@ -159,7 +159,7 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
 
   const initial =
     workspaceName === undefined ? (
-      <Skeleton className="size-7 rounded-lg" />
+      <Skeleton className="size-7 rounded-full" />
     ) : (
       <WorkspaceInitial name={workspaceName} />
     );
@@ -179,24 +179,30 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
             {initial}
           </DropdownMenuTrigger>
         ) : (
-          <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-(length:--ui-text) outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-fill-selected">
+          <DropdownMenuTrigger className="group flex h-11 w-full items-center gap-2.5 rounded-[9px] pr-2.5 pl-1.5 text-left outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-fill-hover">
             {initial}
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{workspaceName}</span>
-              <span className="block truncate text-xs text-muted-foreground">{email}</span>
+            <span className="flex min-w-0 flex-1 flex-col gap-px">
+              <span className="truncate text-(length:--ui-text) leading-4 font-medium">
+                {workspaceName}
+              </span>
+              <span className="truncate text-xs leading-[15px] text-subtle-foreground">
+                {email}
+              </span>
             </span>
-            <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            <ChevronUpIcon className="size-3 shrink-0 text-subtle-foreground group-hover:text-muted-foreground group-aria-expanded:text-muted-foreground" />
           </DropdownMenuTrigger>
         )}
         <DropdownMenuContent
           side={MENU_SIDES[navStyle]}
           align={inRail ? "end" : "start"}
-          className="w-60"
+          className={inRail ? "w-60" : "w-54"}
         >
           <DropdownMenuGroup>
             <DropdownMenuLabel className="flex flex-col">
-              <span className="truncate text-foreground">{workspaceName}</span>
-              <span className="truncate font-normal">{person}</span>
+              <span className="truncate text-(length:--ui-text) text-foreground">
+                {workspaceName}
+              </span>
+              <span className="truncate text-xs font-normal">{person}</span>
             </DropdownMenuLabel>
             <DropdownMenuLinkItem closeOnClick render={link("general")}>
               <SettingsIcon />

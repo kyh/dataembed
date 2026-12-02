@@ -42,25 +42,15 @@ export const SelectOptionDot = ({
   />
 );
 
-const OPTION_TINT_CLASS_NAMES: Record<SelectOptionColor, string> = {
-  amber: "bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-200",
-  blue: "bg-blue-100 text-blue-800 dark:bg-blue-400/15 dark:text-blue-200",
-  gray: "bg-secondary text-foreground",
-  green: "bg-green-100 text-green-800 dark:bg-green-400/15 dark:text-green-200",
-  indigo: "bg-indigo-100 text-indigo-800 dark:bg-indigo-400/15 dark:text-indigo-200",
-  orange: "bg-orange-100 text-orange-800 dark:bg-orange-400/15 dark:text-orange-200",
-  pink: "bg-pink-100 text-pink-800 dark:bg-pink-400/15 dark:text-pink-200",
-  purple: "bg-purple-100 text-purple-800 dark:bg-purple-400/15 dark:text-purple-200",
-  red: "bg-red-100 text-red-800 dark:bg-red-400/15 dark:text-red-200",
-  teal: "bg-teal-100 text-teal-800 dark:bg-teal-400/15 dark:text-teal-200",
-};
-
 interface SelectOptionBadgeProps extends Omit<React.ComponentProps<"span">, "color"> {
-  /** The option's color, as the chip's tint; none for a chip such as "+N". */
+  /** The option's color, as the chip's dot; none for a chip such as "+N". */
   color?: SelectOptionColor | null;
 }
 
-/** A select/multi-select value chip: tinted with its option's color, the label in its dark shade. */
+/**
+ * A select/multi-select value chip, as Yoji's tag: a hairline pill, the label muted, its option's
+ * color as a dot before it.
+ */
 export const SelectOptionBadge = ({
   children,
   className,
@@ -70,14 +60,14 @@ export const SelectOptionBadge = ({
   <span
     data-slot="select-option-badge"
     className={cn(
-      badgeVariants({ variant: "secondary" }),
-      "h-auto max-w-full gap-0 rounded-md px-1.5 py-px",
-      OPTION_TINT_CLASS_NAMES[color ?? "gray"],
+      badgeVariants({ variant: "outline" }),
+      "h-5.5 max-w-full gap-1.25 px-2 text-muted-foreground",
       className,
     )}
     {...props}
   >
-    {children}
+    {color === null ? null : <SelectOptionDot color={color} className="size-[7px]" />}
+    <span className="truncate">{children}</span>
   </span>
 );
 
@@ -132,7 +122,7 @@ export const SelectOptionBadgeList = ({
         </SelectOptionBadge>
       ))}
       {hiddenCount > 0 && (
-        <SelectOptionBadge color={null} className="text-muted-foreground">
+        <SelectOptionBadge color={null} className="text-subtle-foreground">
           +{hiddenCount}
         </SelectOptionBadge>
       )}

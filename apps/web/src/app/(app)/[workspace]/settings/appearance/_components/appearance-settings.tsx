@@ -37,12 +37,12 @@ const Preview = ({
   <div
     data-theme-preview={id}
     aria-hidden="true"
-    className="flex h-28 overflow-hidden rounded-lg border bg-background font-sans text-foreground"
+    className="flex h-[112px] overflow-hidden rounded-lg border bg-background font-sans text-foreground"
   >
     <style>{themePreviewStyleOf(theme.theme, id)}</style>
-    {frame === "rail" ? <div className="w-8 shrink-0 bg-shell-frame" /> : null}
-    {frame === "sidebar" ? <div className="w-10 shrink-0 border-r bg-sidebar" /> : null}
-    <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
+    {frame === "rail" ? <div className="w-[32px] shrink-0 bg-shell-frame" /> : null}
+    {frame === "sidebar" ? <div className="w-[40px] shrink-0 bg-sidebar" /> : null}
+    <div className="flex min-w-0 flex-1 flex-col gap-[8px] p-[12px]">
       {frame === "tabs" ? (
         <div className="flex justify-center gap-1">
           <span className="h-2 w-6 rounded-full bg-foreground/70" />
@@ -56,8 +56,8 @@ const Preview = ({
         <span className="h-4 w-8 rounded-md bg-muted" />
         <span className="h-4 w-6 rounded-md border bg-card" />
       </div>
-      <span className="text-(length:--ui-text) text-muted-foreground">
-        Records, views and people
+      <span className="truncate text-(length:--ui-text) text-muted-foreground">
+        Records and views
       </span>
     </div>
   </div>
@@ -98,8 +98,8 @@ const Choice = ({
       disabled={disabled}
       onClick={onPick}
       className={cn(
-        "flex w-full flex-col gap-3 rounded-xl border bg-card p-3 text-start outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50",
-        worn && "ring-2 ring-foreground/80",
+        "flex h-full w-full flex-col gap-3 rounded-card border p-3 text-start outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50",
+        worn && "border-foreground/50 bg-fill-hover",
       )}
     >
       {children}

@@ -219,7 +219,7 @@ export const ActivityPanel = () => {
 
   if (entries.length === 0) {
     return (
-      <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+      <p className="rounded-card border bg-fill-hover px-4 py-7 text-center text-sm text-subtle-foreground">
         Edits, new records and notes show up here.
       </p>
     );

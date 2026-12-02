@@ -99,7 +99,7 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
     >
       {empty ? <ConnectChoice /> : null}
       {empty ? null : (
-        <ul className="divide-y rounded-lg border">
+        <ul className="divide-y rounded-card border bg-fill-hover">
           {sources.data.dataSources.map((source) => (
             <li key={source.id}>
               <Link

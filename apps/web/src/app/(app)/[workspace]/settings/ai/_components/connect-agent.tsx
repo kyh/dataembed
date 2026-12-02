@@ -31,7 +31,7 @@ export const ConnectAgent = ({ origin, withKeys }: { origin: string; withKeys: b
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h3 className="font-medium">Connect an agent</h3>
+        <h3 className="text-title font-[560]">Connect an agent</h3>
         <p className="mt-1 text-sm text-muted-foreground">
           The MCP server exposes the same tools as the copilot, limited to what you allow.
         </p>

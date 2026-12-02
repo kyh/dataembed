@@ -113,7 +113,7 @@ const ExplainMenu = ({
   explain: (analyze: boolean) => void;
 }) => (
   <DropdownMenu>
-    <DropdownMenuTrigger render={<Button variant="outline" disabled={disabled} />}>
+    <DropdownMenuTrigger render={<Button variant="ghost" disabled={disabled} />}>
       <NetworkIcon />
       Explain
       <ChevronDownIcon />
@@ -152,7 +152,7 @@ const RunButtons = ({ actions, state }: { actions: SqlToolbarActions; state: Sql
         </Label>
       </div>
       <HintedButton label="Run every statement, in order" hint={runAllHint}>
-        <Button variant="outline" disabled={state.running || state.blank} onClick={runAll}>
+        <Button variant="secondary" disabled={state.running || state.blank} onClick={runAll}>
           <ListOrderedIcon />
           Run all
         </Button>
@@ -166,7 +166,7 @@ const RunButtons = ({ actions, state }: { actions: SqlToolbarActions; state: Sql
         <Button disabled={state.blank} onClick={runHere}>
           <PlayIcon />
           Run
-          <Kbd className="bg-primary-foreground/15 text-primary-foreground">{runHint}</Kbd>
+          <Kbd className="border-current/25 bg-transparent text-inherit opacity-75">{runHint}</Kbd>
         </Button>
       )}
     </>
@@ -200,7 +200,7 @@ export const SqlToolbar = ({
       <SavedQueriesMenu onOpen={openSaved} />
       <SqlHistoryMenu history={state.history} sources={state.sources} onOpen={openHistory} />
       <HintedButton label="Query log" hint={logHint}>
-        <Button variant="outline" onClick={log}>
+        <Button variant="ghost" onClick={log}>
           <ScrollTextIcon />
           Log
         </Button>
@@ -210,24 +210,24 @@ export const SqlToolbar = ({
       </span>
       <div className="ms-auto flex flex-wrap items-center gap-2">
         <HintedButton label="Format" hint={formatHint}>
-          <Button variant="outline" disabled={state.blank} onClick={format}>
+          <Button variant="ghost" disabled={state.blank} onClick={format}>
             <WandSparklesIcon />
             Format
           </Button>
         </HintedButton>
         {editWithAi ? (
           <HintedButton label="Edit the selection, or the tab, with AI" hint={editHint}>
-            <Button variant="outline" onClick={editWithAi}>
+            <Button variant="ghost" onClick={editWithAi}>
               <SparklesIcon />
               Edit with AI
             </Button>
           </HintedButton>
         ) : null}
-        <Button variant="outline" disabled={state.blank} onClick={save}>
+        <Button variant="ghost" disabled={state.blank} onClick={save}>
           <BookmarkPlusIcon />
           Save
         </Button>
-        <Button variant="outline" disabled={state.blank} onClick={code}>
+        <Button variant="ghost" disabled={state.blank} onClick={code}>
           <BracesIcon />
           Code
         </Button>

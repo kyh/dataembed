@@ -157,7 +157,7 @@ export const ApiKeyList = ({ origin }: { origin: string }) => {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-medium">API keys</h3>
+        <h3 className="text-title font-[560]">API keys</h3>
         <Button
           type="button"
           size="sm"

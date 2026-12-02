@@ -462,7 +462,7 @@ export const SqlTabBody = ({
 
   return (
     <div hidden={!active} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 flex-col gap-2 px-4 py-3">
+      <div className="flex shrink-0 flex-col gap-2 py-3 ps-6 pe-3.5 max-md:px-3">
         <SqlToolbar
           state={{
             blank: sql.trim() === "",
@@ -512,7 +512,7 @@ export const SqlTabBody = ({
         ) : null}
         {ai.panel}
         <div
-          className={`${EDITOR_HEIGHT} max-h-[40dvh] min-h-32 resize-y overflow-hidden rounded-md border border-input font-mono text-sm shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30`}
+          className={`${EDITOR_HEIGHT} max-h-[40dvh] min-h-32 resize-y overflow-hidden rounded-md border bg-field font-mono text-sm transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30`}
         >
           <SqlEditor
             ref={editor}

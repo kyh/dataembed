@@ -112,7 +112,7 @@ const RenameInput = ({
     <input
       autoFocus
       aria-label="View name"
-      className="h-7 w-36 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="h-6.5 w-36 rounded-md border border-input bg-field px-2 text-[12.5px] font-medium outline-none focus-visible:border-ring"
       value={name}
       maxLength={80}
       onChange={(event) => {
@@ -324,16 +324,16 @@ export const ViewSwitcher = ({
     return (
       <div
         className={cn(
-          "group/tab flex h-7 shrink-0 items-center rounded-md text-xs",
+          "group/tab relative flex h-6.5 shrink-0 items-center rounded-md",
           isActive
-            ? "bg-shell-tab-selected text-foreground shadow-xs ring-1 ring-input"
-            : "text-muted-foreground hover:bg-fill-hover hover:text-foreground",
+            ? "bg-fill-selected text-foreground"
+            : "text-subtle-foreground hover:bg-fill-hover hover:text-foreground",
         )}
       >
         {mayReorder ? (
           <SortableItemHandle
             aria-label={`Reorder ${name}`}
-            className="flex h-full w-4 items-center justify-center rounded-l-md opacity-0 outline-none group-hover/tab:opacity-60 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="absolute inset-y-0 -left-1 z-1 flex w-3 items-center justify-center rounded-sm opacity-0 outline-none group-hover/tab:opacity-60 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             <GripVerticalIcon className="size-3" />
           </SortableItemHandle>
@@ -347,7 +347,7 @@ export const ViewSwitcher = ({
                 }
               : undefined
           }
-          className="h-full flex-none border-0 py-0 text-xs after:hidden"
+          className="h-full text-inherit group-data-[variant=line]/tabs-list:hover:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent"
         >
           <Icon name={viewType?.declaration.icon ?? "table"} className="size-3.5" />
           <span className="max-w-40 truncate">{name}</span>
@@ -368,7 +368,7 @@ export const ViewSwitcher = ({
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={`${name} view options`}
-              className="-ml-1 flex size-6 items-center justify-center rounded-md outline-none hover:bg-background/60 focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="-ml-1.5 mr-0.5 flex size-5 items-center justify-center rounded-sm text-subtle-foreground outline-none hover:bg-fill-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               <ChevronDownIcon className="size-3.5" />
             </DropdownMenuTrigger>
@@ -503,7 +503,7 @@ export const ViewSwitcher = ({
                 variant="ghost"
                 size="icon-xs"
                 aria-label="New view"
-                className="shrink-0 text-muted-foreground"
+                className="shrink-0 text-subtle-foreground"
                 loading={create.isPending}
               />
             }

@@ -53,7 +53,7 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
           </Link>
         ) : null}
       </div>
-      <div className="overflow-x-auto rounded-lg border">
+      <div className="overflow-x-auto rounded-card border bg-fill-hover">
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>

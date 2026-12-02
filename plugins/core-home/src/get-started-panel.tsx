@@ -33,7 +33,7 @@ const StepCard = ({ step }: { step: Step }) => (
 );
 
 const StepCards = ({ steps }: { steps: readonly Step[] }) => (
-  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
     {steps.map((step) => (
       <StepCard key={step.title} step={step} />
     ))}

@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
 const SHEET_CLASS =
-  "gap-0 p-0 starting:opacity-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl data-[side=right]:starting:translate-x-[2.5rem]";
+  "gap-0 bg-background p-0 starting:opacity-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl data-[side=right]:sm:rounded-lg data-[side=right]:md:top-10.5 data-[side=right]:starting:translate-x-[2.5rem]";
 
 /**
  * The record sheet: over the page a record link was followed from (`@modal` intercepts the
@@ -47,7 +47,7 @@ export const RecordSheetHeader = ({
   href: string;
   title: string;
 }) => (
-  <div className="flex h-12 shrink-0 items-center gap-1 border-b ps-4 pe-2">
+  <div className="flex h-13 shrink-0 items-center gap-1 border-b ps-5 pe-2.5">
     <NextLink
       href={crumb.href}
       className="min-w-0 truncate text-(length:--ui-text) text-muted-foreground outline-none hover:text-foreground focus-visible:underline"

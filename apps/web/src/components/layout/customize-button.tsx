@@ -2,6 +2,7 @@
 
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
+import { cn } from "cn";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
@@ -11,9 +12,15 @@ import { useLayoutEditorContext } from "./layout-editor.tsx";
  * Starts the page's edit mode, from `md` up, for people who may change layouts. It reads the
  * viewer's role (`useMayCall`), so wherever it renders `workspaces.get` is settled in the page's
  * hydration scope: the server renders it exactly as the hydrated page does. It is disabled while
- * another layout is in edit mode (one at a time).
+ * another layout is in edit mode (one at a time). `iconOnly` draws the icon alone, named by `label`.
  */
-export const CustomizeButton = ({ label = "Customize" }: { label?: string }) => {
+export const CustomizeButton = ({
+  iconOnly = false,
+  label = "Customize",
+}: {
+  iconOnly?: boolean;
+  label?: string;
+}) => {
   const { dispatch, mode } = useLayoutEditorContext();
   const mayCustomize = useMayCall(["layouts", "update"]);
   const button = useRef<HTMLButtonElement>(null);
@@ -35,16 +42,18 @@ export const CustomizeButton = ({ label = "Customize" }: { label?: string }) => 
   return (
     <Button
       ref={button}
-      variant="outline"
-      size="sm"
-      className="hidden md:inline-flex"
+      variant={iconOnly ? "ghost" : "secondary"}
+      size={iconOnly ? "icon-sm" : "sm"}
+      aria-label={iconOnly ? label : undefined}
+      title={iconOnly ? label : undefined}
+      className={cn("hidden md:inline-flex", iconOnly && "text-subtle-foreground")}
       disabled={mode.kind !== "viewing" || mode.blocked !== null}
       onClick={() => {
         dispatch({ type: "start" });
       }}
     >
       <SlidersHorizontalIcon />
-      {label}
+      {iconOnly ? null : label}
     </Button>
   );
 };

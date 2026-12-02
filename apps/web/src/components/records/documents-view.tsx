@@ -32,7 +32,7 @@ const DocumentCard = ({
   title: string;
 }) => (
   <li>
-    <details open={open} className="group rounded-lg border bg-card">
+    <details open={open} className="group rounded-card border bg-fill-hover">
       <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/50">
         <span className="truncate">{title}</span>
         <span className="ms-auto shrink-0 font-mono text-xs text-muted-foreground group-open:hidden">
@@ -66,7 +66,7 @@ export const DocumentsView = ({ fields, Header, object, query }: DocumentsViewPr
       case "ready":
       case "replacing": {
         return list.rows.length === 0 ? (
-          <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+          <p className="rounded-card border bg-fill-hover px-4 py-7 text-center text-sm text-subtle-foreground">
             No {object.labelPlural.toLowerCase()} match this view.
           </p>
         ) : (

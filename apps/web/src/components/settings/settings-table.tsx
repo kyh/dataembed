@@ -17,8 +17,8 @@ export const SettingsTable = ({
   columns: readonly SettingsTableColumn[];
 }) => (
   <div className="relative min-w-0 overflow-x-auto">
-    <table className="w-full min-w-[40rem] text-left text-sm">
-      <thead className="border-b text-xs text-muted-foreground">
+    <table className="w-full min-w-[40rem] text-left text-(length:--ui-text)">
+      <thead className="border-b text-xs text-subtle-foreground">
         <tr>
           {columns.map((column) =>
             column.srOnly === true ? (
@@ -40,7 +40,7 @@ export const SettingsTable = ({
 
 /** What a settings list shows while it has nothing in it. */
 export const EmptyNote = ({ children, icon: Icon }: { children: ReactNode; icon: LucideIcon }) => (
-  <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+  <div className="flex flex-col items-center gap-2 rounded-card border bg-fill-hover px-4 py-7 text-center text-(length:--ui-text) text-subtle-foreground">
     <Icon className="size-5" aria-hidden="true" />
     {children}
   </div>

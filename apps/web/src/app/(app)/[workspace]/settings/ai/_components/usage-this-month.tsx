@@ -45,7 +45,10 @@ export const UsageThisMonth = () => {
           const { label, unit } = FEATURES[feature];
 
           return (
-            <div key={feature} className="flex flex-col gap-0.5 rounded-lg border p-3">
+            <div
+              key={feature}
+              className="flex flex-col gap-0.5 rounded-card border bg-fill-hover p-3"
+            >
               <dt className="text-xs text-muted-foreground">{label}</dt>
               <dd className="font-medium tabular-nums">{dollars(used?.costCents ?? 0)}</dd>
               <dd className="text-xs text-muted-foreground">{pluralize(used?.uses ?? 0, unit)}</dd>

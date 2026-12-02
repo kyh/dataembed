@@ -91,7 +91,7 @@ export const CopilotComposer = ({ draft = "", inputRef, onSend, status }: Copilo
         submit();
       }}
     >
-      <InputGroup data-disabled={off} className="rounded-xl bg-background">
+      <InputGroup data-disabled={off} className="rounded-card">
         <InputGroupTextarea
           ref={inputRef}
           aria-label="Message the copilot"

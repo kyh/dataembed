@@ -49,7 +49,7 @@ const ActionBar = ({ onOpenChange, ...props }: ActionBarProps) => {
     <ActionBarContext value={context}>
       <ToolbarPrimitive.Root
         data-slot="action-bar"
-        className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-lg border bg-popover px-2 py-1.5 text-sm text-popover-foreground shadow-lg duration-200 animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-4 motion-reduce:animate-none"
+        className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-input bg-popover px-2 py-1.5 text-(length:--ui-text) text-popover-foreground shadow-pop duration-200 animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-4 motion-reduce:animate-none"
         {...props}
       />
     </ActionBarContext>,

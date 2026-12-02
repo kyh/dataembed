@@ -26,7 +26,7 @@ const HOME: LayoutTarget = { surface: "home" };
 
 const parseOptions = panelOptionsParser([]);
 
-const HOME_TAB = { title: "Home" };
+const HOME_TAB = { icon: "house", title: "Home" };
 
 const SectionSkeleton = ({ children }: { children: ReactNode }) => (
   <div className="flex flex-col gap-2">
@@ -42,8 +42,8 @@ export const HomeSkeleton = () => (
     <PageHeader title="Home" tab={HOME_TAB} />
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-8">
       <div className="flex flex-col gap-2">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-8 w-64" />
+        <Skeleton className="h-7 w-48" />
+        <Skeleton className="h-4 w-56" />
       </div>
       <div className="flex flex-col gap-6">
         <SectionSkeleton>
@@ -61,7 +61,7 @@ export const HomeSkeleton = () => (
           </div>
         </SectionSkeleton>
         <SectionSkeleton>
-          <div className="divide-y divide-background rounded-xl bg-muted">
+          <div className="divide-y rounded-card border bg-fill-hover">
             {FEED_ROWS.map((row) => (
               <div key={row} className="px-3 py-2">
                 <Skeleton className="h-6" />
@@ -101,8 +101,10 @@ export const Home = () => {
       <LayoutEditorToolbar />
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-8">
         <div>
-          <h2 className="text-2xl font-medium tracking-tight text-balance">{workspace.name}</h2>
-          <p className="text-2xl font-medium tracking-tight text-balance text-muted-foreground">
+          <h2 className="text-xl leading-7 font-[600] tracking-[-0.025em] text-balance">
+            {workspace.name}
+          </h2>
+          <p className="mt-0.5 text-(length:--ui-text) text-muted-foreground">
             {pluralize(objectCount, "object")} across {pluralize(dataSourceCount, "data source")}
           </p>
           {dataSourceCount === 0 && !mayConnect ? (

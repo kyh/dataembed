@@ -1,8 +1,8 @@
 "use client";
 
-import type { Frame } from "@repo/contract/layout/layout-schema";
 import { Button } from "@repo/ui/components/button";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
+import { cn } from "cn";
 import { MenuIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactElement, ReactNode } from "react";
@@ -20,27 +20,32 @@ import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-
 import { SHELL_SIDEBAR_COLUMN, ShellSidebar } from "./shell-sidebar.tsx";
 import { ShellTabs } from "./shell-tabs.tsx";
 import { SidebarNavigateContext } from "./sidebar-navigate-context.ts";
+import { useSidebar } from "./sidebar-provider.tsx";
 import { ThemeStyle } from "./theme-style.tsx";
 import { TitleBar } from "./title-bar.tsx";
 import { useFrame } from "./use-frame.ts";
 
 const RAIL_FRAME = "flex h-dvh flex-col overflow-hidden bg-background md:bg-shell-frame";
 
-const RAIL_CONTENT =
-  "flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:mr-2 md:mb-2 md:rounded-xl md:border md:shadow-xs";
+const CARD =
+  "flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:mr-2 md:mb-2 md:rounded-lg md:border md:shadow-[inset_0_1px_0_var(--highlight)]";
+
+const SIDEBAR_FRAME = "flex h-dvh overflow-hidden bg-background md:bg-shell-frame";
 
 const FLAT_FRAME = "flex h-dvh flex-col overflow-hidden bg-background";
 
 const FLAT_CONTENT = "flex min-w-0 flex-1 flex-col overflow-hidden bg-background";
 
 export const AppShellSkeleton = () => (
-  <div className={FLAT_FRAME}>
-    <div className="flex min-h-0 flex-1">
-      <aside data-sidebar="" className={SHELL_SIDEBAR_COLUMN}>
-        <div className="h-13 shrink-0 border-b border-sidebar-border" />
-        <SidebarSectionsSkeleton />
-      </aside>
-      <div className={FLAT_CONTENT} />
+  <div data-frame="sidebar" className={SIDEBAR_FRAME}>
+    <aside data-sidebar="" className={SHELL_SIDEBAR_COLUMN}>
+      <SidebarSectionsSkeleton />
+    </aside>
+    <div className="flex min-w-0 flex-1 flex-col">
+      <div className="hidden h-10.5 shrink-0 md:block" />
+      <div className="flex min-h-0 flex-1">
+        <div className={CARD} />
+      </div>
     </div>
   </div>
 );
@@ -65,35 +70,87 @@ interface AppShellProps {
   user: ReactNode;
 }
 
-const Navigation = ({ frame, user }: { frame: Frame; user: ReactNode }) => {
-  if (frame === "tabs") {
-    return <ShellEditorColumn />;
-  }
-
-  return frame === "rail" ? (
-    <ShellNavigation variant="window" user={user} />
-  ) : (
-    <ShellSidebar variant="window" user={user} />
-  );
-};
+const PhoneBar = ({ name, onMenu }: { name: ReactNode; onMenu: () => void }) => (
+  <div className="flex h-11 shrink-0 items-center gap-1 border-b px-2 md:hidden">
+    <Button variant="ghost" size="icon-sm" aria-label="Open navigation" onClick={onMenu}>
+      <MenuIcon />
+    </Button>
+    <span className="min-w-0 flex-1 truncate text-title font-[560]">{name}</span>
+    <SearchIconButton />
+    <BesideToggle />
+  </div>
+);
 
 /**
- * The window in its template's frame. `sidebar`: one sidebar the window's height, the page flush
- * beside it. `rail`, after Superego's and in Paradev's frame: a title bar with the open pages' tabs,
- * the rail and the open sidebar on the frame, the page as a card. `tabs`: a bar of tabs across the
- * top. What's beside the page is a card of its own. Below `md` each goes to a top bar, and its
- * navigation in a sheet.
+ * The window in its template's frame. `sidebar`, after Yoji's: one sidebar on the window, its
+ * height; beside it the open pages' tabs, and under them the page as a card. `rail`, after
+ * Superego's: the same tab strip across the whole window, the rail and the open sidebar on the
+ * frame, the page as a card. `tabs`: a bar of tabs across the top. What's beside the page is a card
+ * of its own. Below `md` each goes to a top bar, and its navigation in a sheet.
  */
 export const AppShell = ({ beside, children, user }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const name = useWorkspaceName();
   const frame = useFrame();
+  const { collapsed } = useSidebar();
   const tabs = frame === "tabs";
   const rail = frame === "rail";
 
   const closeMenu = () => {
     setMenuOpen(false);
   };
+
+  const openMenu = () => {
+    setMenuOpen(true);
+  };
+
+  const page = <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>;
+
+  const sheet = (
+    <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+      <SheetContent side="left" className="w-72 gap-0 p-0" showCloseButton={false}>
+        <SheetTitle className="sr-only">Navigation</SheetTitle>
+        <SidebarNavigateContext value={closeMenu}>
+          <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
+            {frame === "sidebar" ? (
+              <ShellSidebar variant="sheet" user={user} />
+            ) : (
+              <ShellNavigation variant="sheet" user={user} />
+            )}
+          </div>
+        </SidebarNavigateContext>
+      </SheetContent>
+    </Sheet>
+  );
+
+  if (frame === "sidebar") {
+    return (
+      <CommandMenuProvider>
+        <ThemeStyle />
+        <div data-frame={frame} className={SIDEBAR_FRAME}>
+          <ShellSidebar variant="window" user={user} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <TitleBar over="page" />
+            <div className="flex min-h-0 flex-1">
+              <div
+                className={cn(
+                  CARD,
+                  "transition-[margin-left] duration-250 ease-standard motion-reduce:transition-none",
+                  collapsed && "md:ml-2",
+                )}
+              >
+                <PhoneBar name={name} onMenu={openMenu} />
+                {page}
+              </div>
+              {beside}
+            </div>
+          </div>
+          {sheet}
+        </div>
+        <CommandMenu />
+      </CommandMenuProvider>
+    );
+  }
 
   return (
     <CommandMenuProvider>
@@ -111,43 +168,16 @@ export const AppShell = ({ beside, children, user }: AppShellProps) => {
               }
             />
           ) : null}
-          {rail ? <TitleBar /> : null}
+          {rail ? <TitleBar over="window" /> : null}
           <div className="flex min-h-0 flex-1">
-            <Navigation frame={frame} user={user} />
-            <div className={rail ? RAIL_CONTENT : FLAT_CONTENT}>
-              <div className="flex h-11 shrink-0 items-center gap-1 border-b px-2 md:hidden">
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Open navigation"
-                  onClick={() => {
-                    setMenuOpen(true);
-                  }}
-                >
-                  <MenuIcon />
-                </Button>
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
-                <SearchIconButton />
-                <BesideToggle />
-              </div>
-              <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
+            {tabs ? <ShellEditorColumn /> : <ShellNavigation variant="window" user={user} />}
+            <div className={rail ? CARD : FLAT_CONTENT}>
+              <PhoneBar name={name} onMenu={openMenu} />
+              {page}
             </div>
             {beside}
           </div>
-          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-            <SheetContent side="left" className="w-72 gap-0 p-0" showCloseButton={false}>
-              <SheetTitle className="sr-only">Navigation</SheetTitle>
-              <SidebarNavigateContext value={closeMenu}>
-                <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
-                  {frame === "sidebar" ? (
-                    <ShellSidebar variant="sheet" user={user} />
-                  ) : (
-                    <ShellNavigation variant="sheet" user={user} />
-                  )}
-                </div>
-              </SidebarNavigateContext>
-            </SheetContent>
-          </Sheet>
+          {sheet}
         </div>
       </FrameEditor>
       <CommandMenu />

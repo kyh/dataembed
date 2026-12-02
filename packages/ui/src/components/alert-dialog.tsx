@@ -13,11 +13,11 @@ const AlertDialogContent = ({ ...props }: AlertDialogPrimitive.Popup.Props) => (
   <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal">
     <AlertDialogPrimitive.Backdrop
       data-slot="alert-dialog-overlay"
-      className="fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
+      className="fixed inset-0 isolate z-50 bg-black/20 duration-150 dark:bg-black/45 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
     />
     <AlertDialogPrimitive.Popup
       data-slot="alert-dialog-content"
-      className="fixed top-1/2 left-1/2 z-50 grid w-full max-w-xs min-w-0 -translate-x-1/2 -translate-y-1/2 gap-6 rounded-xl bg-popover p-6 text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-lg data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+      className="fixed top-1/2 left-1/2 z-50 grid w-full max-w-xs min-w-0 -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-input bg-popover p-4.5 text-popover-foreground shadow-pop duration-150 ease-enter outline-none sm:max-w-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
       {...props}
     />
   </AlertDialogPrimitive.Portal>
@@ -42,7 +42,7 @@ const AlertDialogFooter = ({ ...props }: React.ComponentProps<"div">) => (
 const AlertDialogTitle = ({ ...props }: AlertDialogPrimitive.Title.Props) => (
   <AlertDialogPrimitive.Title
     data-slot="alert-dialog-title"
-    className="font-heading text-lg font-medium wrap-anywhere"
+    className="font-heading text-title leading-5 font-semibold wrap-anywhere"
     {...props}
   />
 );
@@ -50,7 +50,7 @@ const AlertDialogTitle = ({ ...props }: AlertDialogPrimitive.Title.Props) => (
 const AlertDialogDescription = ({ ...props }: AlertDialogPrimitive.Description.Props) => (
   <AlertDialogPrimitive.Description
     data-slot="alert-dialog-description"
-    className="text-sm text-balance wrap-anywhere text-muted-foreground md:text-pretty *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground"
+    className="text-[12.5px] leading-normal text-balance wrap-anywhere text-muted-foreground md:text-pretty *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground"
     {...props}
   />
 );

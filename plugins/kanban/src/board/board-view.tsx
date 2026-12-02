@@ -483,7 +483,7 @@ const Board = ({
           value={groupBy.id}
         />
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="sm" />}>
             Fields
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-52">
@@ -510,7 +510,7 @@ const Board = ({
           </DropdownMenuContent>
         </DropdownMenu>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="sm" />}>
             Columns
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-52">

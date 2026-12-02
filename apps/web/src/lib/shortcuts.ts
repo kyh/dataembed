@@ -36,6 +36,7 @@ export const SHORTCUTS = defineAppHotkeys({
     hotkey: "Mod+Shift+Enter",
     meta: { group: "SQL console", name: "Run every statement, in order" },
   },
+  sidebar: { hotkey: "Mod+\\", meta: { group: "Anywhere", name: "Show or hide the sidebar" } },
   shortcuts: { hotkey: "?", meta: { group: "Anywhere", name: "Show keyboard shortcuts" } },
   suggestQuery: {
     hotkey: "Alt+\\",
