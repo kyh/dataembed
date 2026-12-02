@@ -15,14 +15,14 @@ import {
   settledUntil,
 } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { http, HttpResponse } from "msw";
+import { HttpResponse } from "msw";
 import { describe, test } from "vitest";
 
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
 import { TestRouter } from "#/test/app-router.tsx";
-import { server } from "#/test/msw.ts";
+import { rpc, server } from "#/test/msw.ts";
 
 import { ConnectSourceDialog } from "./connect-source-dialog.tsx";
 
@@ -54,15 +54,11 @@ const STORED: DataSource = {
 describe("the connect dialog", () => {
   test("a save can't be dismissed while it's out, and its failure shows in the dialog", async (t) => {
     const saved = Promise.withResolvers<Response>();
-    const sent: string[] = [];
+    let asked = false;
     server.use(
-      http.post("*/api/orpc/bridges/list", ({ request }) => {
-        sent.push(request.url);
-
-        return HttpResponse.json({ json: { bridges: [] } });
-      }),
-      http.post("*/api/orpc/*", async ({ request }) => {
-        sent.push(request.url);
+      rpc("bridges", "list", () => HttpResponse.json({ json: { bridges: [] } })),
+      rpc("dataSources", "update", async () => {
+        asked = true;
 
         return await saved.promise;
       }),
@@ -99,7 +95,7 @@ describe("the connect dialog", () => {
     assert.equal(dialogTitle(), "Edit Production");
 
     await click(buttonNamed("Save"));
-    await settledUntil(() => sent.some((url) => url.endsWith("/dataSources/update")));
+    await settledUntil(() => asked);
 
     await pressEscape();
     assert.deepEqual(openChanges, [], "Escape doesn't dismiss it while the save is out");

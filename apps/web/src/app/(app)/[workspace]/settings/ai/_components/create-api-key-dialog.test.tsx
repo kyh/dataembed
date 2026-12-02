@@ -3,7 +3,6 @@ import "@repo/ui/test/browser";
 import assert from "node:assert/strict";
 
 import type { CreatedApiKey } from "@repo/contract/api-key/api-key-schema";
-import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 import {
@@ -17,26 +16,17 @@ import {
   typeInto,
 } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { http, HttpResponse } from "msw";
 import { Suspense } from "react";
 import { describe, test } from "vitest";
 
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
-import { server } from "#/test/msw.ts";
+import { rpc, server } from "#/test/msw.ts";
 
 import { CreateApiKeyDialog } from "./create-api-key-dialog.tsx";
 
 const WORKSPACE = "workspace";
 const TOKEN = "de_secret-token";
-
-const SUMMARY: WorkspaceSummary = {
-  dataSourceCount: 0,
-  objectCount: 0,
-  optionalPluginsOn: 0,
-  ownDataSourceCount: 0,
-  workspace: { id: "workspace", name: "Workspace", role: "owner", slug: WORKSPACE },
-};
 
 const CREATED: CreatedApiKey = {
   apiKey: {
@@ -57,17 +47,12 @@ const CREATED: CreatedApiKey = {
 describe("CreateApiKeyDialog", () => {
   test("it can't be dismissed while the key is being made, then shows its token", async (t) => {
     const created = Promise.withResolvers<Response>();
-    const sent: string[] = [];
+    let asked = false;
     server.use(
-      http.post("*/api/orpc/apiKeys/create", async ({ request }) => {
-        sent.push(request.url);
+      rpc("apiKeys", "create", async () => {
+        asked = true;
 
         return await created.promise;
-      }),
-      http.post("*/api/orpc/*", ({ request }) => {
-        sent.push(request.url);
-
-        return HttpResponse.json({ json: SUMMARY });
       }),
     );
     const openChanges: boolean[] = [];
@@ -110,7 +95,7 @@ describe("CreateApiKeyDialog", () => {
       typeInto(name, "Script");
     });
     await click(buttonNamed("Create key"));
-    await settledUntil(() => sent.some((url) => url.endsWith("/apiKeys/create")));
+    await settledUntil(() => asked);
 
     await pressEscape();
     assert.deepEqual(openChanges, [], "Escape doesn't dismiss it while the key is being made");

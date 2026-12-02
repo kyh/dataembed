@@ -2,12 +2,14 @@ import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 
+import type { View } from "@repo/contract/view/view-schema";
+import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 import { buttonNamed, mount, settled, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { http, HttpResponse } from "msw";
+import { HttpResponse } from "msw";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, test } from "vitest";
 import type { TestContext } from "vitest";
@@ -15,7 +17,7 @@ import type { TestContext } from "vitest";
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
-import { server } from "#/test/msw.ts";
+import { rpc, server } from "#/test/msw.ts";
 
 import { useViewCustomization } from "./use-view-customization.ts";
 import type { ViewSaveOutcome, ViewSaveStatus } from "./view-edits.ts";
@@ -76,6 +78,17 @@ const ADMIN: WorkspaceSummary = {
 
 const VIEW = { id: "v1", mine: ["rowHeight"], objectId: "o1" };
 
+const SHARED: View = {
+  config: emptyViewConfig(),
+  id: VIEW.id,
+  mine: [],
+  name: "Pipeline",
+  objectId: VIEW.objectId,
+  position: 0,
+  type: "table",
+  typeState: "available",
+};
+
 const nothingToFlush = async () => await Promise.resolve<ViewSaveOutcome>("saved");
 
 const WiredChip = ({ flush }: { flush: () => Promise<ViewSaveOutcome> }) => {
@@ -128,7 +141,7 @@ const mountChip = async (t: TestContext, flush: () => Promise<ViewSaveOutcome>) 
 describe("the view's Just me chip", () => {
   test("offers neither Reset nor Save for everyone while one is on its way", async (t) => {
     const answer = Promise.withResolvers<Response>();
-    server.use(http.post("*/api/orpc/*", async () => await answer.promise));
+    server.use(rpc("views", "update", async () => await answer.promise));
     const { reset, share } = await mountChip(t, nothingToFlush);
 
     await settled(() => {
@@ -147,10 +160,10 @@ describe("the view's Just me chip", () => {
   test("offers neither from the click on, while the draft is saved first", async (t) => {
     const sent: string[] = [];
     server.use(
-      http.post("*/api/orpc/*", ({ request }) => {
-        sent.push(new URL(request.url).pathname);
+      rpc("views", "saveForEveryone", () => {
+        sent.push("views.saveForEveryone");
 
-        return HttpResponse.json({ json: { activityIds: [] } });
+        return HttpResponse.json({ json: { activityIds: [], view: SHARED } });
       }),
     );
     const flushed = Promise.withResolvers<ViewSaveOutcome>();
@@ -170,6 +183,6 @@ describe("the view's Just me chip", () => {
       flushed.resolve("saved");
     });
     await settledUntil(() => !share.disabled);
-    assert.deepEqual(sent, ["/api/orpc/views/saveForEveryone"]);
+    assert.deepEqual(sent, ["views.saveForEveryone"]);
   });
 });

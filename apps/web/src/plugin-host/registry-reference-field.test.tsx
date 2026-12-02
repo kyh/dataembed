@@ -2,19 +2,20 @@ import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 
+import type { RecordSearchResult } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { buttonNamed, click, mount, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { http, HttpResponse } from "msw";
+import { HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { describe, test } from "vitest";
 import type { TestContext } from "vitest";
 
 import { ReadFallback } from "#/components/app/read-fallback.tsx";
 import { orpc } from "#/orpc/client.ts";
-import { server } from "#/test/msw.ts";
+import { rpc, rpcRefusal, server } from "#/test/msw.ts";
 
 import { appRegistry } from "./registry.ts";
 
@@ -39,12 +40,11 @@ const COMPANY = makeField({
 
 const FAILED = /This couldn't load\. Trying again usually fixes it\./u;
 
-const serverAnswering = (json: JsonValue, status = 200) => {
-  server.use(http.post("*/api/orpc/*", () => HttpResponse.json({ json }, { status })));
-};
+const brokeDown = () =>
+  rpcRefusal(500, { code: "INTERNAL_SERVER_ERROR", defined: false, message: "It broke" });
 
-const serverFailing = () => {
-  serverAnswering({ code: "INTERNAL_SERVER_ERROR", defined: false, message: "It broke" }, 500);
+const searchFinding = (results: RecordSearchResult[]) => {
+  server.use(rpc("records", "search", () => HttpResponse.json({ json: { results } })));
 };
 
 const mountField = async (t: TestContext, ui: ReactNode) => {
@@ -114,21 +114,21 @@ const openPicker = async (t: TestContext) => {
 
 describe("a reference's record picker, with a record linked", () => {
   test("says when a search finds nothing", async (t) => {
-    serverAnswering({ results: [] });
+    searchFinding([]);
     const { container } = await openPicker(t);
     await settledUntil(() => shownIn(container).includes("No companies found."));
     assert.match(shownIn(container), /Clear/u, "beside the way to unlink it");
   });
 
   test("says when a search fails, with a way to try again", async (t) => {
-    serverFailing();
+    server.use(rpc("records", "search", brokeDown));
     const { container } = await openPicker(t);
     await settledUntil(() => FAILED.test(shownIn(container)));
     assert.ok(buttonNamed("Try again"));
   });
 
   test("names the record it links, so its chip can show before the record is read again", async (t) => {
-    serverAnswering({ results: [{ id: "9", label: "Globex", object: COMPANIES.slug }] });
+    searchFinding([{ id: "9", label: "Globex", object: COMPANIES.slug }]);
     const { heard } = await openPicker(t);
     await settledUntil(() => foundRecord("Globex") !== undefined);
     await click(foundRecord("Globex"));
@@ -139,7 +139,7 @@ describe("a reference's record picker, with a record linked", () => {
 
 describe("a reference's settings", () => {
   test("say why when the objects to link to can't be read", async (t) => {
-    serverFailing();
+    server.use(rpc("objects", "list", brokeDown));
     const ConfigForm = appRegistry.fieldType("record_reference")?.binding.ConfigForm;
     assert.ok(ConfigForm);
 

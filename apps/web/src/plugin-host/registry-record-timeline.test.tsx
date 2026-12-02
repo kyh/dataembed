@@ -2,19 +2,20 @@ import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 
-import type { JsonObject } from "@repo/contract/value/value-schema";
+import type { ActivityEntry, ActivityPage } from "@repo/contract/activity/activity-schema";
+import type { JsonObject, Provenance } from "@repo/contract/value/value-schema";
 import { isText, jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { buttonNamed, click, mount, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { http, HttpResponse } from "msw";
+import { HttpResponse } from "msw";
 import { describe, test } from "vitest";
 import type { TestContext } from "vitest";
 import { z } from "zod";
 
 import { orpc } from "#/orpc/client.ts";
-import { server } from "#/test/msw.ts";
+import { rpc, server } from "#/test/msw.ts";
 
 import { appRegistry } from "./registry.ts";
 
@@ -24,36 +25,44 @@ const COMPANIES = makeObject();
 const NAME = makeField({ label: "Name", slug: "name" });
 const RECORD_ID = "7";
 
-const entry = (id: string, body: JsonObject) =>
+const ADA = { id: "user-1", name: "Ada", kind: "user" } satisfies ActivityEntry["actor"];
+
+const KEPT = {
+  code: "final",
+  reason: "A note stays",
+  state: "refused",
+} satisfies ActivityEntry["undo"];
+
+const entry = (id: string) => ({
+  actor: ADA,
+  agentSessionId: null,
+  createdAt: "2026-03-01T10:00:00.000Z",
+  id,
+  objectId: COMPANIES.id,
+  objectLabel: COMPANIES.labelPlural,
+  recordId: RECORD_ID,
+  revertsActivityId: null,
+  undo: KEPT,
+  viewName: null,
+});
+
+const note = (id: string, message: string) =>
+  ({ ...entry(id), kind: "note_added", message }) satisfies ActivityEntry;
+
+const update = (id: string, provenance: Provenance) =>
   ({
-    actor: { id: "user-1", name: "Ada", kind: "user" },
-    agentSessionId: null,
-    createdAt: "2026-03-01T10:00:00.000Z",
-    id,
-    objectId: COMPANIES.id,
-    objectLabel: COMPANIES.labelPlural,
-    recordId: RECORD_ID,
-    revertsActivityId: null,
-    undo: { code: "final", reason: "A note stays", state: "refused" },
-    viewName: null,
-    ...body,
-  }) satisfies JsonObject;
-
-const note = (id: string, message: string) => entry(id, { kind: "note_added", message });
-
-const update = (id: string, provenance: JsonObject) =>
-  entry(id, {
+    ...entry(id),
     changes: [{ after: "Acme Inc", fieldId: NAME.id, before: "Acme", provenance }],
     kind: "record_updated",
-  });
+  }) satisfies ActivityEntry;
 
 // oxlint-disable-next-line no-script-url -- the address a source must never link to
 const SCRIPT_URL = "javascript:alert(1)";
 
-const timelineServer = (pageAfter: (cursor: string | null) => JsonObject) => {
+const timelineServer = (pageAfter: (cursor: string | null) => ActivityPage) => {
   const asked: JsonObject[] = [];
   server.use(
-    http.post("*/api/orpc/*", async ({ request }) => {
+    rpc("activity", "list", async ({ request }) => {
       const input = rpcBodySchema.parse(await request.json()).json;
       asked.push(input);
       const { cursor = null } = input;

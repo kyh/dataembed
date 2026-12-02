@@ -10,7 +10,7 @@ import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { click, menuItems, settled, settledUntil, typeInto } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { http, HttpResponse } from "msw";
+import { HttpResponse } from "msw";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { toast } from "sonner";
@@ -20,7 +20,7 @@ import type { TestContext } from "vitest";
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
-import { server } from "#/test/msw.ts";
+import { rpc, rpcRefusal, server } from "#/test/msw.ts";
 
 import { ViewSwitcher } from "./view-switcher.tsx";
 
@@ -213,9 +213,7 @@ describe("the view switcher", () => {
 
   test("moving a view offers Undo of the move", async (t) => {
     server.use(
-      http.post("*/api/orpc/*", () =>
-        HttpResponse.json({ json: { activityIds: ["e1"], ok: true } }),
-      ),
+      rpc("views", "reorder", () => HttpResponse.json({ json: { activityIds: ["e1"], ok: true } })),
     );
     const pipeline = viewOf("table", "available");
     const mine = { ...pipeline, id: "v2", name: "Mine", position: 1 };
@@ -229,7 +227,7 @@ describe("the view switcher", () => {
 
   test("a rename shows the new name while it saves, and the stored one if it's refused", async (t) => {
     const save = Promise.withResolvers<Response>();
-    server.use(http.post("*/api/orpc/*", async () => await save.promise));
+    server.use(rpc("views", "saveForEveryone", async () => await save.promise));
     const container = await mountSwitcher(t, READ, viewOf("table", "available"));
     const tabName = () => container.querySelector('[role="tab"]')?.textContent;
     await openMenu(button(container, "Pipeline view options"));
@@ -246,19 +244,18 @@ describe("the view switcher", () => {
 
     await settled(() => {
       save.resolve(
-        Response.json(
-          { json: { code: "FORBIDDEN", defined: false, message: "Only admins rename a view." } },
-          { status: 403 },
-        ),
+        rpcRefusal(403, {
+          code: "FORBIDDEN",
+          defined: false,
+          message: "Only admins rename a view.",
+        }),
       );
     });
     await settledUntil(() => tabName() === "Pipeline");
   });
 
   test("a view changing type shows the type it's becoming, and offers no other meanwhile", async (t) => {
-    server.use(
-      http.post("*/api/orpc/*", async () => await Promise.withResolvers<Response>().promise),
-    );
+    server.use(rpc("views", "update", async () => await Promise.withResolvers<Response>().promise));
     const container = await mountSwitcher(t, ON, viewOf("kanban/board", "available"));
     const tabIcon = () => container.querySelector('[role="tab"] svg')?.getAttribute("class");
     const board = tabIcon();

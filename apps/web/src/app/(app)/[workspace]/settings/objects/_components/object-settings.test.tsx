@@ -9,7 +9,7 @@ import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { Toaster } from "@repo/ui/components/sonner";
 import { buttonNamed, mount, settled, settledUntil, typeInto } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { http, HttpResponse } from "msw";
+import { HttpResponse } from "msw";
 import { describe, test } from "vitest";
 import type { TestContext } from "vitest";
 
@@ -17,7 +17,7 @@ import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
 import { TestRouter } from "#/test/app-router.tsx";
-import { server } from "#/test/msw.ts";
+import { rpc, rpcRefusal, server } from "#/test/msw.ts";
 
 import { ObjectSettings } from "./object-settings.tsx";
 
@@ -50,37 +50,31 @@ const readsOf = (object: CrmObject) => ({
   list: { objects: [{ ...object, visibleFieldCount: FIELDS.length }], syncing: false },
 });
 
-const stubServer = (t: TestContext, reads: "answered" | "failed", saves: unknown[] = []) => {
+const gone = () => rpcRefusal(404, { code: "NOT_FOUND", defined: false, message: "Gone" });
+
+const stubServer = (reads: "answered" | "failed", saves: unknown[] = []) => {
   const sent: string[] = [];
-
-  const answers = new Map<string, object>([
-    ["/api/orpc/activity/undo", { activityIds: ["undid-a1"] }],
-    ["/api/orpc/fields/reorder", { activityIds: ["a1"], ok: true }],
-    ["/api/orpc/objects/update", { activityIds: [], object: SAVED }],
-  ]);
-
-  if (reads === "answered") {
-    answers.set("/api/orpc/objects/get", readsOf(SAVED).get);
-    answers.set("/api/orpc/objects/list", readsOf(SAVED).list);
-  }
+  server.events.on("request:start", ({ request }) => {
+    sent.push(new URL(request.url).pathname);
+  });
 
   server.use(
-    http.post("*/api/orpc/*", async ({ request }) => {
-      const { pathname } = new URL(request.url);
-      sent.push(pathname);
+    rpc("objects", "get", () =>
+      reads === "answered" ? HttpResponse.json({ json: readsOf(SAVED).get }) : gone(),
+    ),
+    rpc("objects", "list", () =>
+      reads === "answered" ? HttpResponse.json({ json: readsOf(SAVED).list }) : gone(),
+    ),
+    rpc("objects", "update", async ({ request }) => {
+      saves.push(await request.json());
 
-      if (pathname === "/api/orpc/objects/update" || pathname === "/api/orpc/activity/undo") {
-        saves.push(await request.json());
-      }
+      return HttpResponse.json({ json: { activityIds: [], object: SAVED } });
+    }),
+    rpc("fields", "reorder", () => HttpResponse.json({ json: { activityIds: ["a1"], ok: true } })),
+    rpc("activity", "undo", async ({ request }) => {
+      saves.push(await request.json());
 
-      const answer = answers.get(pathname);
-
-      return answer === undefined
-        ? HttpResponse.json(
-            { json: { code: "NOT_FOUND", defined: false, message: "Gone" } },
-            { status: 404 },
-          )
-        : HttpResponse.json({ json: answer });
+      return HttpResponse.json({ json: { activityIds: ["undid-a1"] } });
     }),
   );
 
@@ -184,7 +178,7 @@ describe("an object's settings", () => {
   });
 
   test("an undone save shows the object as it is again", async (t) => {
-    const sent = stubServer(t, "answered");
+    const sent = stubServer("answered");
     const { description, queryClient, read, save } = await mountSettings(t);
     await settled(() => {
       typeInto(description(), "Every open opportunity");
@@ -206,7 +200,7 @@ describe("an object's settings", () => {
 
   test("a save sends only what the form changed", async (t) => {
     const bodies: unknown[] = [];
-    const sent = stubServer(t, "answered", bodies);
+    const sent = stubServer("answered", bodies);
     const { description, queryClient, save } = await mountSettings(t);
     await settled(() => {
       typeInto(description(), "Every open opportunity");
@@ -222,7 +216,7 @@ describe("an object's settings", () => {
   });
 
   test("once saved, the form holds what was stored and has nothing left to save", async (t) => {
-    const sent = stubServer(t, "answered");
+    const sent = stubServer("answered");
     const { description, queryClient, save } = await mountSettings(t);
     await settled(() => {
       typeInto(description(), "  Every open opportunity  ");
@@ -239,7 +233,7 @@ describe("an object's settings", () => {
   });
 
   test("a save the page couldn't read back still shows what was stored", async (t) => {
-    const sent = stubServer(t, "failed");
+    const sent = stubServer("failed");
     const { description, queryClient, save } = await mountSettings(t);
     await settled(() => {
       typeInto(description(), "  Every open opportunity  ");
@@ -257,7 +251,7 @@ describe("an object's settings", () => {
 describe("an object's fields", () => {
   test("a reorder offers Undo of the entries it logged", async (t) => {
     const bodies: unknown[] = [];
-    const sent = stubServer(t, "answered", bodies);
+    const sent = stubServer("answered", bodies);
     const toaster = await mount(<Toaster />);
     t.onTestFinished(toaster.unmount);
     const { queryClient } = await mountSettings(t);

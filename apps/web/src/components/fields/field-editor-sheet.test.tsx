@@ -15,7 +15,7 @@ import {
   typeInto,
 } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { http, HttpResponse } from "msw";
+import { HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { describe, test } from "vitest";
@@ -24,7 +24,7 @@ import type { TestContext } from "vitest";
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
-import { server } from "#/test/msw.ts";
+import { rpc, server } from "#/test/msw.ts";
 
 import { AddFieldSheet, FieldEditorSheet } from "./field-editor-sheet.tsx";
 
@@ -39,8 +39,6 @@ const ADMIN: WorkspaceSummary = {
   ownDataSourceCount: 0,
   workspace: { id: "w1", name: "Acme", role: "admin", slug: WORKSPACE },
 };
-
-const otherReadsAnswered = http.post("*/api/orpc/*", () => HttpResponse.json({ json: null }));
 
 const mountSheet = async (t: TestContext, sheet: ReactNode) => {
   const client = createQueryClient();
@@ -69,10 +67,7 @@ const sheetTitle = () => document.body.querySelector('[role="dialog"] h2')?.text
 describe("the field sheets", () => {
   test("an edit can't be dismissed while it saves, then offers Undo", async (t) => {
     const saved = Promise.withResolvers<Response>();
-    server.use(
-      http.post("*/api/orpc/fields/update", async () => await saved.promise),
-      otherReadsAnswered,
-    );
+    server.use(rpc("fields", "update", async () => await saved.promise));
     const closes: string[] = [];
     await mountSheet(
       t,
@@ -105,17 +100,17 @@ describe("the field sheets", () => {
   test("a new column can't be dismissed while it runs, and its refusal shows in the sheet", async (t) => {
     const changed = Promise.withResolvers<Response>();
     const sent: string[] = [];
-    server.events.on("request:start", ({ request }) => {
-      sent.push(request.url);
-    });
     server.use(
-      http.post("*/api/orpc/schema/change", async () => await changed.promise),
-      http.post("*/api/orpc/schema/preview", () =>
+      rpc("schema", "change", async () => {
+        sent.push("schema.change");
+
+        return await changed.promise;
+      }),
+      rpc("schema", "preview", () =>
         HttpResponse.json({
           json: { refusal: null, statements: ['ALTER TABLE "deals" ADD COLUMN "stage" text'] },
         }),
       ),
-      otherReadsAnswered,
     );
     const openChanges: boolean[] = [];
     await mountSheet(
@@ -138,7 +133,7 @@ describe("the field sheets", () => {
     });
     await settledUntil(() => document.body.textContent.includes("Runs on the database"));
     await click(buttonNamed("Add column"));
-    await settledUntil(() => sent.some((url) => url.endsWith("/schema/change")));
+    await settledUntil(() => sent.includes("schema.change"));
 
     await pressEscape();
     assert.deepEqual(openChanges, [], "Escape doesn't dismiss it while the column is added");

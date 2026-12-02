@@ -18,7 +18,7 @@ import {
   settledUntil,
 } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { http } from "msw";
+import { HttpResponse } from "msw";
 import { toast } from "sonner";
 import { describe, test, vi } from "vitest";
 import type { TestContext } from "vitest";
@@ -26,7 +26,7 @@ import { z } from "zod";
 
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
-import { server } from "#/test/msw.ts";
+import { rpc, server } from "#/test/msw.ts";
 
 import { useActionRunner } from "./action-runner.tsx";
 
@@ -87,18 +87,19 @@ const isRunning = (name: string) => buttonNamed(name)?.getAttribute("aria-disabl
 
 const holdRequests = () => {
   const sent: { answer: (response: Response) => void; body: JsonValue; url: string }[] = [];
-  server.use(
-    http.post("*/api/orpc/*", async ({ request }) => {
-      const { promise, resolve } = Promise.withResolvers<Response>();
-      sent.push({
-        answer: resolve,
-        body: rpcBodySchema.parse(await request.json()).json,
-        url: request.url,
-      });
 
-      return await promise;
-    }),
-  );
+  const held = async ({ request }: { request: Request }) => {
+    const { promise, resolve } = Promise.withResolvers<Response>();
+    sent.push({
+      answer: resolve,
+      body: rpcBodySchema.parse(await request.json()).json,
+      url: request.url,
+    });
+
+    return await promise;
+  };
+
+  server.use(rpc("actions", "run", held), rpc("fields", "update", held));
 
   return sent;
 };
@@ -219,10 +220,15 @@ describe("useActionRunner", () => {
       defaultOptions: { mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false } },
     });
 
+    const stored = { fields: [industry], object: companies, views: [] };
     client.setQueryData(orpc.workspaces.get.queryKey({ input: { workspace: WORKSPACE } }), ADMIN);
     client.setQueryData(
       orpc.objects.get.queryKey({ input: { object: companies.slug, workspace: WORKSPACE } }),
-      { fields: [industry], object: companies, views: [] },
+      stored,
+    );
+    server.use(
+      rpc("workspaces", "get", () => HttpResponse.json({ json: ADMIN })),
+      rpc("objects", "get", () => HttpResponse.json({ json: stored })),
     );
 
     const page = await mount(

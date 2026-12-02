@@ -84,8 +84,9 @@ owner runs `pnpm agent:smoke` (below). An agent session never does: it spends re
 - Never module-mock; the fakes are real implementations of a seam
   (`packages/service/src/testing/fake-agent-platform.ts`). Never skip a test to get past a failure.
 - A component suite that calls the app server answers over the network with MSW: `server.use(
-  http.post("*/api/orpc/records/list", …))` on `apps/web/src/test/msw.ts`'s server, which fails a
-  request no handler answers. Nothing replaces `fetch`, a global or a prototype (landmines'
+  rpc("records", "list", …))` on `apps/web/src/test/msw.ts`'s server, one handler per procedure
+  the test expects, typed by the contract (its input under `json`, the answer's too; a refusal is
+  `rpcRefusal`). No catch-all: a request no handler answers fails. Nothing replaces `fetch`, a global or a prototype (landmines'
   `no-test-doubles`): observe with a bare `vi.spyOn`, drive the real API (happy-dom's
   `element.animate` for an animation, its URL for `location.assign`). Logs from passing tests stay
   out of the output (`silent: "passed-only"`).
