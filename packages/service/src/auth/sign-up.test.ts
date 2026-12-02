@@ -22,6 +22,7 @@ import {
   signInWithCode,
   signUp,
 } from "../testing/people.ts";
+import { fromTestClient } from "../testing/test-client.ts";
 import { closeTestPools } from "../testing/workspace.fixture.ts";
 import { landingWorkspace } from "../workspace/resolve-workspace.ts";
 import { APP_URL } from "./app-url.ts";
@@ -101,7 +102,7 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
       await getAuth().handler(
         new Request(`${APP_URL}/api/auth/sign-in/email-otp`, {
           body: JSON.stringify({ email: person.email, otp: await mintSignInCode(person.email) }),
-          headers: { "content-type": "application/json", origin },
+          headers: fromTestClient({ "content-type": "application/json", origin }),
           method: "POST",
         }),
       );

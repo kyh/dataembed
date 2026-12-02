@@ -55,9 +55,11 @@ export const memoryVault = (kept: readonly (readonly [LoginKey, string])[] = [])
 /**
  * The bridge's computer: the CLI's own relay, through the same endpoints it calls, its passwords
  * in `vault`. `counts.posts` is the round trips it answered; `stop` ends it as Ctrl-C does.
+ * Resolves once the server counts it online: a connect before then is refused as offline.
  */
-export const startPump = (token: string, vault: ReturnType<typeof memoryVault>) => {
+export const startPump = async (token: string, vault: ReturnType<typeof memoryVault>) => {
   const stopping = new AbortController();
+  const online = Promise.withResolvers<undefined>();
   const counts = { polls: 0, posts: 0 };
   const lines: string[] = [];
 
@@ -89,6 +91,7 @@ export const startPump = (token: string, vault: ReturnType<typeof memoryVault>) 
           }
 
           reached();
+          online.resolve(undefined);
           const read = frameReader();
           const chunks: AsyncIterable<Uint8Array> = response.body;
 
@@ -127,6 +130,13 @@ export const startPump = (token: string, vault: ReturnType<typeof memoryVault>) 
       },
     },
   );
+
+  await Promise.race([
+    online.promise,
+    running.then(() => {
+      throw new Error("The relay stopped before the server counted it online.");
+    }),
+  ]);
 
   return {
     counts,

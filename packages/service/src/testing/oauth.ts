@@ -11,14 +11,15 @@ import { getAuth } from "../auth/auth.ts";
 import { MCP_RESOURCE } from "../connected-app/connected-app-auth.ts";
 import { authorizeWithWorkspace, WORKSPACE_PARAM } from "../connected-app/workspace-pick.ts";
 import { slugOf } from "../workspace/resolve-workspace.ts";
+import { fromTestClient, testClientAddress } from "./test-client.ts";
 
 const REDIRECT_URI = "http://127.0.0.1:53682/callback";
 
 const EVERY_SCOPE = "read write admin offline_access";
 
-/** In-process requests carry no client IP, so they share one bucket per path across suites. */
+/** The OAuth endpoints allow few calls a minute: a suite starts each test from none. */
 export const resetOAuthRateLimits = () =>
-  db.delete(rateLimits).where(like(rateLimits.key, "no-trusted-ip|/oauth2/%"));
+  db.delete(rateLimits).where(like(rateLimits.key, `${testClientAddress()}|/oauth2/%`));
 
 type HeadersLike = ConstructorParameters<typeof Headers>[0];
 
@@ -26,7 +27,7 @@ export const authFetch = async (
   path: string,
   init: { body?: RequestInit["body"]; headers?: HeadersLike; method?: string } = {},
 ) => {
-  const headers = new Headers(init.headers);
+  const headers = fromTestClient(init.headers);
   headers.set("origin", APP_URL);
 
   return await getAuth().handler(
