@@ -1,6 +1,5 @@
 "use client";
 
-import { countLabel } from "@repo/contract/record/record-schema";
 import { formatCount } from "@repo/contract/text";
 import type { RowData, Table } from "@tanstack/react-table";
 import { cn } from "cn";
@@ -8,6 +7,8 @@ import type * as React from "react";
 
 import { useSelectedRowIds } from "../../hooks/use-data-grid-selection.ts";
 import type { DataGridFeatures } from "../../lib/data-grid-features.ts";
+import { isCountable, rowCountText } from "../../lib/data-grid-row-count.ts";
+import type { RowNoun } from "../../lib/data-grid-row-count.ts";
 import type { GridRowsStatus } from "../../lib/data-grid-rows-status.ts";
 
 const ROW_NOUN = { one: "row", other: "rows" };
@@ -16,35 +17,11 @@ interface DataGridRowCountProps<TData extends RowData> extends React.ComponentPr
   /** Offered while the total is an estimate or a floor: a click asks for the exact count. */
   exactCount?: { counting: boolean; failed: boolean; onCount: () => void };
   /** The rows' noun, or null where the page already names them ("Deals | 30"). */
-  noun?: { one: string; other: string } | null;
+  noun?: RowNoun | null;
   /** The grid's `status`: its total, and whether pages past the loaded rows remain. */
   status: GridRowsStatus;
   table: Table<DataGridFeatures, TData>;
 }
-
-const getCountText = (
-  status: GridRowsStatus,
-  loadedRowCount: number,
-  noun: { one: string; other: string } | null,
-) => {
-  if (status.kind === "loading" || status.kind === "failed") {
-    return null;
-  }
-
-  const { total } = status;
-  const count = total?.count ?? loadedRowCount;
-  const label = noun === null ? "" : ` ${count === 1 ? noun.one : noun.other}`;
-
-  if (total === null) {
-    const hasMore = status.kind === "ready" && status.more.kind !== "none";
-
-    return `${formatCount(count)}${hasMore ? "+" : ""}${label}`;
-  }
-
-  const totalText = `${countLabel(total)}${label}`;
-
-  return loadedRowCount < count ? `${formatCount(loadedRowCount)} of ${totalText}` : totalText;
-};
 
 /**
  * "50 of ~1,200 rows · 3 selected", or "100+ rows" with no total while pages remain. It says
@@ -59,9 +36,8 @@ export const DataGridRowCount = <TData extends RowData>({
   ...props
 }: DataGridRowCountProps<TData>) => {
   const selectedRowCount = useSelectedRowIds(table).length;
-  const countText = getCountText(status, table.getRowModel().rows.length, noun);
-  const total = status.kind === "ready" || status.kind === "replacing" ? status.total : null;
-  const countable = exactCount !== undefined && total !== null && total.kind !== "exact";
+  const countText = rowCountText(status, table.getRowModel().rows.length, noun);
+  const countable = exactCount !== undefined && isCountable(status);
 
   return (
     <span

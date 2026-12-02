@@ -1,13 +1,14 @@
-import "@repo/ui/test/browser";
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { setImmediate as settle } from "node:timers/promises";
 
-import { QueryObserver } from "@tanstack/react-query";
+import { environmentManager, QueryObserver } from "@tanstack/react-query";
 
 import { orpc } from "./client.ts";
 import { createQueryClient, TABLE_SYNC_POLL_MS } from "./query-client.ts";
+
+// WARNING: Query counts a runtime without `window` as a server and schedules no refetch timers; the poll under test is one.
+environmentManager.setIsServer(() => false);
 
 const workspace = "acme-abc123";
 

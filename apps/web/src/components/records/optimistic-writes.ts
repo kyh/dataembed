@@ -2,7 +2,13 @@ import type { CrmRecord, RecordPage, ReferenceLabels } from "@repo/contract/reco
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { recordValuesInput } from "@repo/contract/value/value-schema";
 import { useMutationState } from "@tanstack/react-query";
-import type { DataTag, InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
+import type {
+  DataTag,
+  InfiniteData,
+  MutationFilters,
+  QueryClient,
+  QueryKey,
+} from "@tanstack/react-query";
 import { useMemo } from "react";
 import { z } from "zod";
 
@@ -37,12 +43,19 @@ const pendingSave = z.object({
   workspace: z.string(),
 });
 
-interface SaveScope {
+export interface SaveScope {
   object: string;
   workspace: string;
 }
 
-const pendingValuesOf = (saves: readonly unknown[], scope: SaveScope) => {
+/** The `records.update` calls still pending: what `pendingValuesOf` reads. */
+export const PENDING_SAVES = {
+  mutationKey: orpc.records.update.mutationKey(),
+  status: "pending",
+} satisfies MutationFilters;
+
+/** What `saves` (pending `records.update` inputs) show on the scope's records. */
+export const pendingValuesOf = (saves: readonly unknown[], scope: SaveScope) => {
   const pending = new Map<string, Values>();
 
   for (const variables of saves) {
@@ -70,7 +83,7 @@ const pendingValuesOf = (saves: readonly unknown[], scope: SaveScope) => {
  */
 export const usePendingValues = ({ object, workspace }: SaveScope) => {
   const saves = useMutationState({
-    filters: { mutationKey: orpc.records.update.mutationKey(), status: "pending" },
+    filters: PENDING_SAVES,
     select: (mutation) => mutation.state.variables,
   });
 

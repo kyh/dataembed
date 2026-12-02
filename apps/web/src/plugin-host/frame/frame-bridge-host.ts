@@ -18,7 +18,7 @@ import { MutationObserver, noop, QueryObserver } from "@tanstack/react-query";
 import type { QueryCacheNotifyEvent, QueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { procedureUtilsAt } from "#/orpc/client.ts";
+import type { ProcedureUtilsAt } from "#/orpc/client.ts";
 
 const MAX_CALLS_IN_FLIGHT = 8;
 
@@ -33,6 +33,8 @@ export interface FrameBridgeOptions {
   /** The iframe's window now, whose first connect is the frame's end of the bridge. */
   frame: () => MessageEventSource | null;
   navigate: (to: FrameNavigateTarget) => void;
+  /** The app's `procedureUtilsAt`: a call's query and mutation options. */
+  procedures: ProcedureUtilsAt;
   queryClient: QueryClient;
   resize: (height: number) => void;
   toast: (message: string, tone: FrameToastTone) => void;
@@ -71,13 +73,13 @@ type CachedQuery = QueryCacheNotifyEvent["query"];
 /** A frame reading more distinct inputs than this stops hearing of changes to its oldest. */
 export const MAX_READS_OBSERVED = 50;
 
-const frameReads = (queryClient: QueryClient) => {
+const frameReads = (queryClient: QueryClient, procedures: ProcedureUtilsAt) => {
   const observed = new Map<CachedQuery, () => void>();
 
   return {
     dropped: (query: CachedQuery) => observed.delete(query),
     fetch: async (path: ProcedurePath, input: JsonObject) => {
-      const options = procedureUtilsAt(path).queryOptions({ input });
+      const options = procedures(path).queryOptions({ input });
       const observer = new QueryObserver(queryClient, { ...options, enabled: false });
       const query = observer.getCurrentQuery();
       const stop = observed.get(query) ?? observer.subscribe(noop);
@@ -113,8 +115,12 @@ const frameReads = (queryClient: QueryClient) => {
 
 type FrameReads = ReturnType<typeof frameReads>;
 
-const write = async (queryClient: QueryClient, path: ProcedurePath, input: JsonObject) => {
-  const observer = new MutationObserver(queryClient, procedureUtilsAt(path).mutationOptions());
+const write = async (
+  { procedures, queryClient }: Pick<FrameBridgeOptions, "procedures" | "queryClient">,
+  path: ProcedurePath,
+  input: JsonObject,
+) => {
+  const observer = new MutationObserver(queryClient, procedures(path).mutationOptions());
 
   try {
     return await observer.mutate(input);
@@ -127,7 +133,7 @@ const orpcRefusalSchema = z.object({ code: z.string(), message: z.string() });
 
 const answerOf = async (
   { id, input, path: name }: CallMessage,
-  { calls, queryClient, viewerActing, workspace }: FrameBridgeOptions,
+  { calls, procedures, queryClient, viewerActing, workspace }: FrameBridgeOptions,
   reads: FrameReads,
   askFirst: (call: string, input: JsonObject) => Promise<Consent>,
 ) => {
@@ -161,7 +167,7 @@ const answerOf = async (
     const data =
       verdict.kind === "read"
         ? await reads.fetch(verdict.path, variables)
-        : await write(queryClient, verdict.path, variables);
+        : await write({ procedures, queryClient }, verdict.path, variables);
 
     return { data, id, ok: true, type: "result" } satisfies HostMessage;
   } catch (error) {
@@ -176,7 +182,7 @@ const answerOf = async (
 
 const frameServing = (options: FrameBridgeOptions, post: (message: HostMessage) => void) => {
   const unshown = new AbortController();
-  const reads = frameReads(options.queryClient);
+  const reads = frameReads(options.queryClient, options.procedures);
   let invalidating = false;
   let asking = false;
 
@@ -262,8 +268,16 @@ export type FrameContextMessage = Extract<HostMessage, { type: "context" }>;
 const firstConnects = new WeakMap<MessageEventSource, { nonce: string; port: MessagePort }>();
 const connectsHeard = new Set<() => void>();
 
-if (typeof window !== "undefined") {
-  window.addEventListener("message", (event) => {
+/**
+ * Reads each frame window's connect off `page` (the app's window): the first a window posts is its
+ * document's end of the bridge, before any author code could post one.
+ */
+export const hearFrameConnects = (page: EventTarget) => {
+  page.addEventListener("message", (event) => {
+    if (!(event instanceof MessageEvent)) {
+      return;
+    }
+
     const [port] = event.ports;
     const connect = frameConnectSchema.safeParse(event.data);
 
@@ -282,6 +296,10 @@ if (typeof window !== "undefined") {
       heard();
     }
   });
+};
+
+if (typeof window !== "undefined") {
+  hearFrameConnects(window);
 }
 
 interface FrameConnection {

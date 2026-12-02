@@ -1,5 +1,3 @@
-"use client";
-
 import type { Field } from "@repo/contract/field/field-schema";
 import { hasLiveColumn, isVisibleField } from "@repo/contract/field/field-schema";
 import {
@@ -9,17 +7,20 @@ import {
 } from "@repo/contract/filter/filter-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { SortField } from "@repo/datagrid/components/data-grid/data-grid-sort-menu";
-import type { CellUpdate } from "@repo/datagrid/lib/data-grid-types";
+import type { CellUpdate, SvgIcon } from "@repo/datagrid/lib/data-grid-types";
 import type { FilterField } from "@repo/datagrid/lib/filter-utils";
 import type { FieldGridBinding } from "@repo/plugin-sdk/contributions/field-type-app";
-import { iconComponent } from "@repo/ui/components/icon";
-import { useMemo } from "react";
-
-import { appRegistry } from "#/plugin-host/registry.ts";
 
 import type { RecordUpdate } from "./use-record-list.ts";
 
-const iconOf = (field: Field) => iconComponent(appRegistry.fieldType(field.type)?.declaration.icon);
+/**
+ * What the grid reads of each field's type: its icon, and the codec of a type whose cell holds its
+ * values in another form (a JSON field's text). The app's are the registry's (`grid-field-types.ts`).
+ */
+export interface GridFieldTypes {
+  codecOf: (field: Field) => FieldGridBinding["codec"];
+  iconOf: (field: Field) => SvgIcon;
+}
 
 /** The object a reference points to, with its fields: what the filter menu offers through it. */
 export interface RelatedSchema {
@@ -31,7 +32,7 @@ const REFERENCE_FILTER_OPERATORS = REFERENCE_OPERATORS.filter(
   (operator) => !isListOperator(operator),
 );
 
-const filterFieldOf = (field: Field) => {
+const filterFieldOf = ({ iconOf }: GridFieldTypes, field: Field) => {
   if (field.filterVariant === null) {
     return null;
   }
@@ -56,6 +57,7 @@ const filterFieldOf = (field: Field) => {
 };
 
 const relatedFieldsOf = (
+  types: GridFieldTypes,
   reference: Field,
   dataSourceId: string,
   schemas: readonly RelatedSchema[],
@@ -72,7 +74,7 @@ const relatedFieldsOf = (
   }
 
   return schema.fields.filter(isVisibleField).flatMap((target) => {
-    const filterField = filterFieldOf(target);
+    const filterField = filterFieldOf(types, target);
 
     return filterField
       ? [
@@ -94,29 +96,25 @@ const NO_RELATED = { dataSourceId: "", schemas: [] };
  * fields of the records each reference points to after them, when in the same data source.
  */
 export const gridFieldsOf = (
+  types: GridFieldTypes,
   fields: readonly Field[],
   related: { dataSourceId: string; schemas: readonly RelatedSchema[] } = NO_RELATED,
 ) => {
   const keysLast = fields.toSorted((a, b) => Number(a.isPrimaryKey) - Number(b.isPrimaryKey));
 
   const filterFields: FilterField[] = [
-    ...keysLast.flatMap((field) => filterFieldOf(field) ?? []),
-    ...fields.flatMap((field) => relatedFieldsOf(field, related.dataSourceId, related.schemas)),
+    ...keysLast.flatMap((field) => filterFieldOf(types, field) ?? []),
+    ...fields.flatMap((field) =>
+      relatedFieldsOf(types, field, related.dataSourceId, related.schemas),
+    ),
   ];
 
   const sortFields: SortField[] = keysLast.flatMap((field) =>
-    field.sortable ? [{ icon: iconOf(field), id: field.id, label: field.label }] : [],
+    field.sortable ? [{ icon: types.iconOf(field), id: field.id, label: field.label }] : [],
   );
 
   return { filterFields, sortFields };
 };
-
-export const useGridFields = (
-  fields: readonly Field[],
-  dataSourceId: string,
-  schemas: readonly RelatedSchema[],
-) =>
-  useMemo(() => gridFieldsOf(fields, { dataSourceId, schemas }), [fields, dataSourceId, schemas]);
 
 export interface UnreadableCell {
   field: Field;
@@ -128,13 +126,17 @@ export interface UnreadableCell {
  * through the cell in another form (a JSON field's text) has each cell read back by its codec;
  * cells it can't read are left out, and their fields named in `unreadable`.
  */
-export const groupCellUpdates = (updates: CellUpdate[], fieldsById: ReadonlyMap<string, Field>) => {
+export const groupCellUpdates = (
+  { codecOf }: GridFieldTypes,
+  updates: CellUpdate[],
+  fieldsById: ReadonlyMap<string, Field>,
+) => {
   const grouped = new Map<string, RecordUpdate>();
   const unreadable = new Map<string, UnreadableCell>();
 
   for (const update of updates) {
     const field = fieldsById.get(update.columnId);
-    const codec = field ? appRegistry.fieldType(field.type)?.binding.grid.codec : undefined;
+    const codec = field ? codecOf(field) : undefined;
     const value = codec ? codec.fromCell(update.value) : update.value;
 
     if (value === undefined) {

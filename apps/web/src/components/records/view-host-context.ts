@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
 
 import type { ActionRunner } from "#/plugin-host/action-runner.tsx";
 
-import type { groupCellUpdates } from "./grid-fields.ts";
+import type { groupAppCellUpdates } from "./grid-field-types.ts";
 import type { ViewHeaderProps } from "./view-header.tsx";
 import type { ViewToolbarProps } from "./view-toolbar.tsx";
 
@@ -25,7 +25,7 @@ export interface TableGrid {
   /** The visible ones, in order. */
   fieldsById: ReadonlyMap<string, Field>;
   columns: ColumnDef<DataGridFeatures, CrmRecord>[];
-  groupCellUpdates: typeof groupCellUpdates;
+  groupCellUpdates: typeof groupAppCellUpdates;
   /** Adds a condition to the view's filter (Just me), past its limit nothing. */
   onFilterAdd: (condition: FilterCondition) => void;
   recordActions: PluginActionSummary[];

@@ -159,7 +159,7 @@ const CallDetails = ({ approval }: { approval: Approval }) => {
 };
 
 /** The decision on its way: its button shows it, and none can be pressed twice. */
-export type Responding = ApprovalDecision | null;
+type Responding = ApprovalDecision | null;
 
 interface Respond {
   onAllowOnce: () => void;

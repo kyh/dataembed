@@ -12,10 +12,8 @@ pnpm verify           # typecheck · lint · format · knip · test
 ```
 
 - **Tests** are `node:test` on plain `node --test` for every `*.test.ts`, which imports only
-  `.ts` modules. A suite that renders or loads a component is a `*.test.tsx` on vitest
-  (`vitest.config.ts` in `apps/web`, `packages/{ui,datagrid}`, `plugins/{copilot,kanban}`), run
-  after `node --test` by the same `test` script, still asserting with `node:assert/strict`. A DOM
-  suite imports `@repo/ui/test/browser` first; a server-render one doesn't.
+  `.ts` modules. They test substantial logic and nothing else: there are no component, DOM,
+  browser or end-to-end tests.
 - **Database suites** run against `TEST_POSTGRES_URL`: a second database, `test`, on the branch's
   local Postgres. `pnpm db:start` writes its URL into `.env.database`, `pnpm db:push` creates it
   when missing and pushes the schema to it, and the `test` scripts of `packages/service`,
@@ -77,33 +75,24 @@ owner runs `pnpm agent:smoke` (below). An agent session never does: it spends re
   static markup.
 - Extend before you add: when an existing test or table covers the behaviour, add a row or an
   assertion there.
-- Test at one layer, the lowest one that fails without the change. Logic a component calls gets a
-  unit test beside it; a component test (`*.test.tsx`, happy-dom through
-  `@repo/ui/test/client-render`) is for a component wired to its hooks; a look in the browser is
-  for what only a browser shows.
+- Test logic, not components. Logic a component calls lives in a `.ts` beside it and gets a node
+  test there; a dependency bound to components (the app registry, the RPC link) comes in as a
+  parameter. Rendering, focus and Base UI's behaviour get no test: Base UI is trusted, and a look
+  in the browser covers what a person sees.
 - A logic, data, state or protocol bug gets a failing test first, then the fix. A purely visual one
   gets before and after screenshots and no test.
 - Never module-mock; the fakes are real implementations of a seam
   (`packages/service/src/testing/fake-agent-platform.ts`). Never skip a test to get past a failure.
-- A component suite that calls the app server answers over the network with MSW: `server.use(
-  rpc("records", "list", …))` on `apps/web/src/test/msw.ts`'s server, one handler per procedure
-  the test expects, typed by the contract (its input under `json`, the answer's too; a refusal is
-  `rpcRefusal`). No catch-all: a request no handler answers fails. Nothing replaces `fetch`, a global or a prototype (landmines'
-  `no-test-doubles`): observe with a bare `vi.spyOn`, drive the real API (happy-dom's
-  `element.animate` for an animation, its URL for `location.assign`). Logs from passing tests stay
-  out of the output (`silent: "passed-only"`).
+- No test fakes HTTP or replaces `fetch`, a global or a prototype (landmines'
+  `no-test-doubles`). Code that calls the app server takes its calls as a dependency
+  (`procedureUtilsOver`), so a test passes a function that answers as the server would.
 - A test that waits, waits on the thing: `until(...)` on a state, `t.mock.timers` for a clock.
   Never a bare sleep or a raised timeout: landmines' `no-fixed-sleep` and `no-flake-masking` hold
   it. The few files that still wait a fixed time (proving nothing arrives, or a real backend's
   timing) are counted in `oxlint.config.ts`'s allow lists; lower a count as soon as one goes.
-- A test sits beside what it tests and is named `<subject>.test.ts(x)`; test data is
-  `<name>.fixture.ts`. The DOM harness lives in `packages/ui/src/test/` (the web app keeps only its
-  router, in `apps/web/src/test/`), a test directory, so importing it doesn't make a component test
-  belong there; the service's in `src/testing/`. A test of one package's code mounted by another
-  sits where the mounting code is and is named for that integration
-  (`plugin-host/registry-reference-field.test.tsx`).
+- A test sits beside what it tests and is named `<subject>.test.ts`; test data is
+  `<name>.fixture.ts`. The service's helpers live in `src/testing/`.
 - A test's setup is a side-effect import, its first: `import "../testing/test-env"` in the service
   (the service's `env` is parsed once, on import, so its variables must be set and `RESEND_API_KEY`
-  removed before anything loads `env.ts`), `import "@repo/ui/test/browser"` in a DOM test (happy-dom
-  must register before react-dom loads). The formatter sorts every other import and
+  removed before anything loads `env.ts`). The formatter sorts every other import and
   keeps side-effect ones on top, so a setup imported for its names can land after what it sets up.

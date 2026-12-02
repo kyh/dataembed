@@ -32,8 +32,7 @@ const PLACE_PRESENTATION = {
   sidebar: "bare",
 } as const satisfies Record<PlaceId, "bare" | "tabs" | "titled">;
 
-/** A tab bar edits as a single row, like the tabs, so a drag and the arrow keys move along it. */
-export const editLayoutOf = (place: PlaceId) =>
+const editLayoutOf = (place: PlaceId) =>
   PLACE_PRESENTATION[place] === "tabs"
     ? ({ className: "flex gap-2 overflow-x-auto *:shrink-0", orientation: "horizontal" } as const)
     : ({ className: "flex flex-col gap-2", orientation: "vertical" } as const);
@@ -94,11 +93,7 @@ export const shownSectionIds = ({ places }: Pick<Layout, "places">) =>
     place.sections.filter((section) => section.shown).map((section) => section.id),
   );
 
-/**
- * A drag as the move its section's menu sends: after the section it was dropped on when it went
- * down (or right), before it when it went up.
- */
-export const dragMoveOf = (sections: readonly ResolvedSection[], { from, to }: SortableMove) => {
+const dragMoveOf = (sections: readonly ResolvedSection[], { from, to }: SortableMove) => {
   const [moved, over] = [sections[from], sections[to]];
 
   if (!moved || !over) {
