@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 
 import { Toaster } from "@repo/ui/components/sonner";
 import { buttonNamed, click, mount, settled } from "@repo/ui/test/client-render";
-import { createElement } from "react";
 import { toast } from "sonner";
 import { describe, test } from "vitest";
 
@@ -12,7 +11,7 @@ import { toastUndo } from "./use-undo.ts";
 
 describe("undo toast", () => {
   test("offers Undo for every entry the write logged, at once", async (t) => {
-    const toaster = await mount(createElement(Toaster));
+    const toaster = await mount(<Toaster />);
     t.onTestFinished(toaster.unmount);
     const undone: string[][] = [];
     await settled(() => {

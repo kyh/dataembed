@@ -5,20 +5,22 @@ import assert from "node:assert/strict";
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import { buttonNamed, mount, settled, settledUntil, typeInto } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
+import type { HttpResponseResolver } from "msw";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, test, vi } from "vitest";
+import { describe, test } from "vitest";
 import type { TestContext } from "vitest";
 
+import { server } from "#/test/msw.ts";
+
+import { AuthForm } from "./auth-form.tsx";
 import { attemptOnLoad } from "./sign-in-attempt.ts";
 
-let respond: () => Promise<Response> = async () => await Promise.reject(new Error("No answer set"));
-
-// oxlint-disable-next-line landmines-testing/no-test-doubles -- stands in for the server, before the component's client loads
-vi.stubGlobal("fetch", async () => await respond());
-
-const { AuthForm } = await import("./auth-form.tsx");
+const codeRequestAnswering = (resolver: HttpResponseResolver) => {
+  server.use(http.post("*/api/auth/email-otp/send-verification-otp", resolver));
+};
 
 const formHtml = (type: "login" | "register", emailEnabled = true, githubEnabled = true) =>
   renderToStaticMarkup(
@@ -179,7 +181,7 @@ const mountSignIn = async (t: TestContext) => {
 
 describe("signing in by code", () => {
   test("a code sent gives way to its boxes, and going back offers the address again", async (t) => {
-    respond = async () => await Promise.resolve(Response.json({ success: true }));
+    codeRequestAnswering(() => HttpResponse.json({ success: true }));
     const { askForACode, container } = await mountSignIn(t);
     await askForACode();
     await settledUntil(
@@ -192,16 +194,15 @@ describe("signing in by code", () => {
   });
 
   test("a refused request says the server's words, and the form stays to try again", async (t) => {
-    respond = async () =>
-      await Promise.resolve(
-        Response.json(
-          {
-            code: "EMAIL_DISABLED",
-            message: "Sign-in by email is unavailable: this deployment sends no email.",
-          },
-          { status: 503 },
-        ),
-      );
+    codeRequestAnswering(() =>
+      HttpResponse.json(
+        {
+          code: "EMAIL_DISABLED",
+          message: "Sign-in by email is unavailable: this deployment sends no email.",
+        },
+        { status: 503 },
+      ),
+    );
     const { askForACode, container } = await mountSignIn(t);
     await askForACode();
     await settledUntil(() => container.querySelector('[role="alert"]') !== null);
@@ -210,10 +211,9 @@ describe("signing in by code", () => {
   });
 
   test("an address the gate turns away is offered the waitlist before any code goes out", async (t) => {
-    respond = async () =>
-      await Promise.resolve(
-        Response.json({ code: SIGN_UP_NOT_APPROVED, message: "Invite-only" }, { status: 403 }),
-      );
+    codeRequestAnswering(() =>
+      HttpResponse.json({ code: SIGN_UP_NOT_APPROVED, message: "Invite-only" }, { status: 403 }),
+    );
     const { askForACode, container } = await mountSignIn(t);
     await askForACode();
     await settledUntil(() => container.textContent.includes("isn't let in yet"));
@@ -222,7 +222,7 @@ describe("signing in by code", () => {
   });
 
   test("a request the server never answered says so", async (t) => {
-    respond = async () => await Promise.reject(new TypeError("Failed to fetch"));
+    codeRequestAnswering(() => HttpResponse.error());
     const { askForACode, container } = await mountSignIn(t);
     await askForACode();
     await settledUntil(() => container.querySelector('[role="alert"]') !== null);

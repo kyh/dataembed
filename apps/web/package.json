@@ -83,6 +83,7 @@
     "@types/vary": "catalog:",
     "dotenv-cli": "catalog:",
     "just-bash": "catalog:",
+    "msw": "^3.0.8",
     "postcss": "^8.5.33",
     "schema-dts": "catalog:",
     "tailwindcss": "catalog:",

@@ -4,18 +4,20 @@ import assert from "node:assert/strict";
 
 import { buttonNamed, mount, settled, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
+import type { HttpResponseResolver } from "msw";
 import { toast } from "sonner";
 import { describe, test, vi } from "vitest";
 import type { TestContext } from "vitest";
 
 import { createQueryClient } from "#/orpc/query-client.ts";
+import { server } from "#/test/msw.ts";
 
-let respond: () => Promise<Response> = async () => await Promise.reject(new Error("No answer set"));
+import { ConsentForm } from "./consent-form.tsx";
 
-// oxlint-disable-next-line landmines-testing/no-test-doubles -- stands in for the server, before the component's client loads
-vi.stubGlobal("fetch", async () => await respond());
-
-const { ConsentForm } = await import("./consent-form.tsx");
+const consentAnswering = (resolver: HttpResponseResolver) => {
+  server.use(http.post("*/api/auth/oauth2/consent", resolver));
+};
 
 const spins = (button: HTMLButtonElement) => button.querySelector('[data-slot="spinner"]') !== null;
 
@@ -63,12 +65,12 @@ const mountForm = async (t: TestContext) => {
 describe("ConsentForm", () => {
   test("the pressed answer spins, the other waits, and a refusal gives both back", async (t) => {
     const answers: ((response: Response) => void)[] = [];
-    respond = async () => {
+    consentAnswering(async () => {
       const { promise, resolve } = Promise.withResolvers<Response>();
       answers.push(resolve);
 
       return await promise;
-    };
+    });
 
     const toasts = vi.spyOn(toast, "error");
     const { allow, deny } = await mountForm(t);
@@ -84,7 +86,7 @@ describe("ConsentForm", () => {
 
     await settled(() =>
       answers[0]?.(
-        Response.json(
+        HttpResponse.json(
           { error: "access_denied", error_description: "Refused for test" },
           { status: 403 },
         ),
@@ -98,7 +100,7 @@ describe("ConsentForm", () => {
   });
 
   test("an answer sent stays in flight until Back restores the page from the cache", async (t) => {
-    respond = async () => await Promise.resolve(Response.json({}));
+    consentAnswering(() => HttpResponse.json({}));
     const { allow, client, deny } = await mountForm(t);
 
     await settled(() => {

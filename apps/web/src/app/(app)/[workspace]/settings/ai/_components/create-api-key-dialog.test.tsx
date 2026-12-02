@@ -17,12 +17,13 @@ import {
   typeInto,
 } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import { Suspense } from "react";
 import { describe, test } from "vitest";
 
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import { CreateApiKeyDialog } from "./create-api-key-dialog.tsx";
 
@@ -57,13 +58,18 @@ describe("CreateApiKeyDialog", () => {
   test("it can't be dismissed while the key is being made, then shows its token", async (t) => {
     const created = Promise.withResolvers<Response>();
     const sent: string[] = [];
-    fakeFetch(async (url: string) => {
-      sent.push(url);
+    server.use(
+      http.post("*/api/orpc/apiKeys/create", async ({ request }) => {
+        sent.push(request.url);
 
-      return url.endsWith("/apiKeys/create")
-        ? await created.promise
-        : await Promise.resolve(Response.json({ json: SUMMARY }));
-    });
+        return await created.promise;
+      }),
+      http.post("*/api/orpc/*", ({ request }) => {
+        sent.push(request.url);
+
+        return HttpResponse.json({ json: SUMMARY });
+      }),
+    );
     const openChanges: boolean[] = [];
 
     const client = new QueryClient({

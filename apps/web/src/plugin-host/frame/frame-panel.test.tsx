@@ -13,15 +13,13 @@ import type { JsonValue } from "@repo/contract/value/value-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 import { alertDialog, GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
-import type { AlertHandle } from "@repo/ui/components/alert-dialog";
 import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Activity } from "react";
-import type { ReactNode } from "react";
 import { describe, test, vi } from "vitest";
 import type { TestContext } from "vitest";
 
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import { FramePanel, themeTokensOf } from "./frame-panel.tsx";
 
@@ -29,7 +27,6 @@ const WORKSPACE = "workspace";
 const BODY: FrameBody = { calls: [], html: "<p>Hi</p>", kind: "frame" };
 const COMPANY: SpecContext = { object: "companies", recordId: "7" };
 const PERSON: SpecContext = { object: "people", recordId: "9" };
-const NONCE = "00000000-0000-4000-8000-000000000000";
 
 const declined = (id: number) => ({
   error: { code: "FORBIDDEN", message: "The viewer declined" },
@@ -69,8 +66,6 @@ const viewerOnPage = (t: TestContext) => {
 };
 
 const mountPanel = async (t: TestContext, context: SpecContext | null, body: FrameBody = BODY) => {
-  // oxlint-disable-next-line landmines-testing/no-test-doubles -- a fixed nonce, so the test speaks the frame's handshake
-  vi.spyOn(crypto, "randomUUID").mockImplementation(() => NONCE);
   const navigated: string[] = [];
   const queryClient = new QueryClient();
 
@@ -148,14 +143,23 @@ const frameWindow = (t: TestContext) => {
   return port2;
 };
 
-const connectFrom = (t: TestContext, source: MessageEventSource) => {
+const nonceOf = (iframe: HTMLIFrameElement) => {
+  const posted = /nonce: "(?<nonce>[^"]+)"/u.exec(iframe.getAttribute("srcdoc") ?? "");
+  const nonce = posted?.groups?.nonce;
+
+  assert.ok(nonce !== undefined, "the frame's document carries the nonce it connects with");
+
+  return nonce;
+};
+
+const connectFrom = (t: TestContext, source: MessageEventSource, nonce: string) => {
   const { port1, port2 } = new MessageChannel();
   t.onTestFinished(() => {
     port1.close();
   });
   window.dispatchEvent(
     new MessageEvent("message", {
-      data: { nonce: NONCE, type: FRAME_CONNECT },
+      data: { nonce, type: FRAME_CONNECT },
       ports: [port2],
       source,
     }),
@@ -173,7 +177,7 @@ const newWindow = (t: TestContext, iframe: HTMLIFrameElement) => {
 
 const connect = async (t: TestContext, iframe: HTMLIFrameElement) => {
   const source = newWindow(t, iframe);
-  const end = connectFrom(t, source);
+  const end = connectFrom(t, source, nonceOf(iframe));
   await settled(() => {
     iframe.dispatchEvent(new Event("load"));
   });
@@ -186,7 +190,7 @@ describe("a frame panel", () => {
     const { iframe } = await mountPanel(t, COMPANY);
     assert.equal(iframe.getAttribute("sandbox"), "allow-scripts");
     assert.equal(iframe.getAttribute("allow"), "");
-    assert.equal(iframe.getAttribute("srcdoc"), frameDocument(BODY.html, NONCE));
+    assert.equal(iframe.getAttribute("srcdoc"), frameDocument(BODY.html, nonceOf(iframe)));
     assert.equal(iframe.getAttribute("referrerpolicy"), "no-referrer");
     assert.equal(iframe.getAttribute("title"), "Pipeline");
     assert.equal(iframe.getAttribute("src"), null);
@@ -281,28 +285,21 @@ describe("a frame panel", () => {
 
   test("asks before a write that may overwrite, and hears no once its question is gone", async (t) => {
     const viewer = viewerOnPage(t);
-    fakeFetch(() => assert.fail("a declined write calls nothing"));
-    const asked: ReactNode[][] = [];
-    const handles: AlertHandle[] = [];
-    const { open } = alertDialog;
-    // oxlint-disable-next-line landmines-testing/no-test-doubles -- records each question while the real dialog opens
-    vi.spyOn(alertDialog, "open").mockImplementation(
-      (...args: Parameters<typeof alertDialog.open>) => {
-        const [title, { description }] = args;
-        asked.push([title, description]);
-        const handle = open(...args);
-        handles.push(handle);
-
-        return handle;
-      },
-    );
+    const requested: string[] = [];
+    server.events.on("request:start", ({ request }) => {
+      requested.push(request.url);
+    });
+    const opened = vi.spyOn(alertDialog, "open");
+    const asked = () => opened.mock.calls.map(([title, { description }]) => [title, description]);
     const root = await mount(<GlobalAlertDialog />);
     t.onTestFinished(root.unmount);
     const { iframe } = await mountPanel(t, COMPANY, { ...BODY, calls: ["records.update"] });
     const { inbox, port } = await connect(t, iframe);
     t.onTestFinished(() => {
-      for (const handle of handles) {
-        handle.close();
+      for (const result of opened.mock.results) {
+        if (result.type === "return") {
+          result.value.close();
+        }
       }
     });
     await settledUntil(() => inbox.length > 0);
@@ -311,18 +308,18 @@ describe("a frame panel", () => {
     viewer.isActive = true;
 
     const update = async (id: number) => {
-      const before = asked.length;
+      const before = opened.mock.calls.length;
       port.postMessage({
         id,
         input: { object: "companies", records: [{ recordId: "7", values: { tier: "key" } }] },
         path: "records.update",
         type: "call",
       });
-      await settledUntil(() => asked.length > before);
+      await settledUntil(() => opened.mock.calls.length > before);
     };
 
     await update(1);
-    assert.deepEqual(asked, [
+    assert.deepEqual(asked(), [
       [
         "Let Pipeline make this change?",
         "Update records: companies · 7. It may overwrite what's stored; undo it from the activity log.",
@@ -347,6 +344,7 @@ describe("a frame panel", () => {
     });
     await settledUntil(() => answers().length > 0);
     assert.deepEqual(answers(), [declined(2)], "asked again, not left waiting");
+    assert.deepEqual(requested, [], "a declined write calls nothing");
   });
 
   test("tells the frame when the viewer's theme switches", async (t) => {
@@ -365,8 +363,7 @@ describe("a frame panel", () => {
   });
 
   test("stops the frame, and says so, once it navigates itself away", async (t) => {
-    // oxlint-disable-next-line landmines-testing/no-test-doubles -- silences the warning the code under test logs on purpose
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn");
     const { container, iframe } = await mountPanel(t, COMPANY);
     const { inbox, port } = await connect(t, iframe);
     await settledUntil(() => inbox.length > 0);
@@ -379,6 +376,9 @@ describe("a frame panel", () => {
     assert.notEqual(iframe.style.height, "500px");
     assert.equal(container.querySelector("iframe"), null);
     assert.match(container.textContent ?? "", /Pipeline stopped: it tried to load another page/u);
+    assert.deepEqual(warn.mock.calls, [
+      ["[plugins] Pipeline's frame loaded another page, so it was stopped"],
+    ]);
   });
 
   test("keeps the frame's port as the page hides and shows: hidden, its calls wait", async (t) => {
@@ -417,8 +417,8 @@ describe("a frame panel", () => {
   test("hands nothing to a page the frame navigates to before its own document loads", async (t) => {
     const { container, iframe } = await mountPanel(t, COMPANY);
     const source = newWindow(t, iframe);
-    const own = connectFrom(t, source);
-    const { inbox, port } = connectFrom(t, source);
+    const own = connectFrom(t, source, nonceOf(iframe));
+    const { inbox, port } = connectFrom(t, source, nonceOf(iframe));
     await settled(() => {
       iframe.dispatchEvent(new Event("load"));
     });
@@ -430,13 +430,12 @@ describe("a frame panel", () => {
   });
 
   test("stops a frame that navigated while the page was hidden, handing the next page nothing", async (t) => {
-    // oxlint-disable-next-line landmines-testing/no-test-doubles -- silences the warning the code under test logs on purpose
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn");
     const { container, iframe, show } = await mountPanel(t, COMPANY);
     const { source } = await connect(t, iframe);
 
     await show("hidden");
-    const next = connectFrom(t, source);
+    const next = connectFrom(t, source, nonceOf(iframe));
     await settled(() => {
       iframe.dispatchEvent(new Event("load"));
     });
@@ -445,6 +444,9 @@ describe("a frame panel", () => {
     assert.deepEqual(next.inbox, []);
     assert.equal(container.querySelector("iframe"), null);
     assert.match(container.textContent ?? "", /Pipeline stopped: it tried to load another page/u);
+    assert.deepEqual(warn.mock.calls, [
+      ["[plugins] Pipeline's frame loaded another page, so it was stopped"],
+    ]);
   });
 
   test("connects anew to a frame React moved while the page was hidden, its own document reloaded", async (t) => {

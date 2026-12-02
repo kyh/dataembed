@@ -9,6 +9,7 @@ import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 import { buttonNamed, click, mount, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import { Suspense } from "react";
 import { describe, test } from "vitest";
 import type { TestContext } from "vitest";
@@ -17,7 +18,7 @@ import { z } from "zod";
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import { AllowanceList } from "./allowance-list.tsx";
 
@@ -44,15 +45,14 @@ const summaryAs = (role: MemberRole) =>
 
 const show = async (t: TestContext, role: MemberRole) => {
   const revoked: unknown[] = [];
-  fakeFetch(async (url: string, init: RequestInit) => {
-    if (url.endsWith("/allowances/revoke")) {
-      revoked.push(rpcSchema.parse(await new Response(init.body).json()).json);
+  server.use(
+    http.post("*/api/orpc/allowances/revoke", async ({ request }) => {
+      revoked.push(rpcSchema.parse(await request.json()).json);
 
-      return await Promise.resolve(Response.json({ json: { allowance: ALLOWANCE } }));
-    }
-
-    return await Promise.resolve(Response.json({ json: summaryAs(role) }));
-  });
+      return HttpResponse.json({ json: { allowance: ALLOWANCE } });
+    }),
+    http.post("*/api/orpc/*", () => HttpResponse.json({ json: summaryAs(role) })),
+  );
   const client = createQueryClient();
   client.setDefaultOptions({
     ...client.getDefaultOptions(),

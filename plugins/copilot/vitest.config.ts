@@ -5,5 +5,6 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.tsx"],
     restoreMocks: true,
+    silent: "passed-only",
   },
 });

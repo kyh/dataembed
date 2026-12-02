@@ -15,13 +15,14 @@ import {
   settledUntil,
 } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import { describe, test } from "vitest";
 
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
 import { TestRouter } from "#/test/app-router.tsx";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import { ConnectSourceDialog } from "./connect-source-dialog.tsx";
 
@@ -54,13 +55,18 @@ describe("the connect dialog", () => {
   test("a save can't be dismissed while it's out, and its failure shows in the dialog", async (t) => {
     const saved = Promise.withResolvers<Response>();
     const sent: string[] = [];
-    fakeFetch(async (url: string) => {
-      sent.push(url);
+    server.use(
+      http.post("*/api/orpc/bridges/list", ({ request }) => {
+        sent.push(request.url);
 
-      return url.endsWith("/bridges/list")
-        ? await Promise.resolve(Response.json({ json: { bridges: [] } }))
-        : await saved.promise;
-    });
+        return HttpResponse.json({ json: { bridges: [] } });
+      }),
+      http.post("*/api/orpc/*", async ({ request }) => {
+        sent.push(request.url);
+
+        return await saved.promise;
+      }),
+    );
     const openChanges: boolean[] = [];
     const client = createQueryClient();
     client.setDefaultOptions({

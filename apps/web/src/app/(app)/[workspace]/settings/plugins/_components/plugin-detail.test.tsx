@@ -9,13 +9,14 @@ import { fakeHost } from "@repo/plugin-sdk/testing";
 import { Toaster } from "@repo/ui/components/sonner";
 import { buttonNamed, click, mount, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import { Suspense } from "react";
 import { describe, test } from "vitest";
 
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import { PluginDetail } from "./plugin-detail.tsx";
 
@@ -67,12 +68,14 @@ const answerTo = (path: string) => {
 describe("a workspace plugin's page", () => {
   test("Undo of a removal brings the page back with the plugin", async (t) => {
     const called: string[] = [];
-    fakeFetch(async (url: string) => {
-      const path = url.split("/api/orpc/")[1] ?? "";
-      called.push(path);
+    server.use(
+      http.post("*/api/orpc/:namespace/:procedure", ({ params }) => {
+        const path = `${String(params.namespace)}/${String(params.procedure)}`;
+        called.push(path);
 
-      return await Promise.resolve(Response.json({ json: answerTo(path) }));
-    });
+        return HttpResponse.json({ json: answerTo(path) });
+      }),
+    );
     const queryClient = createQueryClient();
     const defaults = queryClient.getDefaultOptions();
     queryClient.setDefaultOptions({

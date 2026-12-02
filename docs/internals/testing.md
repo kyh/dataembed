@@ -83,6 +83,12 @@ owner runs `pnpm agent:smoke` (below). An agent session never does: it spends re
   gets before and after screenshots and no test.
 - Never module-mock; the fakes are real implementations of a seam
   (`packages/service/src/testing/fake-agent-platform.ts`). Never skip a test to get past a failure.
+- A component suite that calls the app server answers over the network with MSW: `server.use(
+  http.post("*/api/orpc/records/list", …))` on `apps/web/src/test/msw.ts`'s server, which fails a
+  request no handler answers. Nothing replaces `fetch`, a global or a prototype (landmines'
+  `no-test-doubles`): observe with a bare `vi.spyOn`, drive the real API (happy-dom's
+  `element.animate` for an animation, its URL for `location.assign`). Logs from passing tests stay
+  out of the output (`silent: "passed-only"`).
 - A test that waits, waits on the thing: `until(...)` on a state, `t.mock.timers` for a clock.
   Never a bare sleep or a raised timeout: landmines' `no-fixed-sleep` and `no-flake-masking` hold
   it. The few files that still wait a fixed time (proving nothing arrives, or a real backend's

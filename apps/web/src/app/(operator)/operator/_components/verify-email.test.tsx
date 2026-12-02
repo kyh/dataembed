@@ -4,26 +4,26 @@ import assert from "node:assert/strict";
 
 import { buttonNamed, mount, settled, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import { test } from "vitest";
 
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
+
+import { VerifyEmail } from "./verify-email.tsx";
 
 const EMAIL = "operator@example.com";
 
 test("a resend that fails still shows the code already sent, and the boxes to enter it", async (t) => {
   let sends = 0;
-  fakeFetch(async () => {
-    sends += 1;
+  server.use(
+    http.post("*/api/auth/email-otp/send-verification-otp", () => {
+      sends += 1;
 
-    return await Promise.resolve(
-      sends === 1
-        ? Response.json({ status: true })
-        : Response.json({ code: "TOO_MANY_REQUESTS", message: "Slow down" }, { status: 429 }),
-    );
-  });
-
-  // WARNING: better-auth's client keeps the fetch it finds on import: import it after mocking fetch.
-  const { VerifyEmail } = await import("./verify-email.tsx");
+      return sends === 1
+        ? HttpResponse.json({ status: true })
+        : HttpResponse.json({ code: "TOO_MANY_REQUESTS", message: "Slow down" }, { status: 429 });
+    }),
+  );
 
   const client = new QueryClient({
     defaultOptions: { mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false } },

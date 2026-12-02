@@ -7,13 +7,14 @@ import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeObject } from "@repo/plugin-sdk/testing";
 import { click, mount, settled, settledUntil, typeInto } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import { describe, test } from "vitest";
 import type { TestContext } from "vitest";
 
 import { orpc } from "#/orpc/client.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
 import { TestRouter } from "#/test/app-router.tsx";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu.tsx";
 import { WorkspaceSlug } from "./workspace-slug.ts";
@@ -40,11 +41,9 @@ const Opener = () => {
 };
 
 const searchFor = async (t: TestContext, answer: () => Response) => {
-  fakeFetch(
-    async (url: string) =>
-      await Promise.resolve(
-        url.endsWith("/records/search") ? answer() : Response.json({ json: null }),
-      ),
+  server.use(
+    http.post("*/api/orpc/records/search", answer),
+    http.post("*/api/orpc/*", () => HttpResponse.json({ json: null })),
   );
   const client = createQueryClient();
   client.setDefaultOptions({

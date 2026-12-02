@@ -3,18 +3,19 @@ import "@repo/ui/test/browser";
 import assert from "node:assert/strict";
 
 import { mount, pressEscape, settled, settledUntil } from "@repo/ui/test/client-render";
-import { describe, test, vi } from "vitest";
+import { http, HttpResponse } from "msw";
+import { describe, test } from "vitest";
 
-// oxlint-disable-next-line landmines-testing/no-test-doubles -- stands in for the server, before the component's client loads
-vi.stubGlobal("fetch", async () => await Promise.resolve(Response.json(null)));
+import { server } from "#/test/msw.ts";
 
-const { Header } = await import("./header.tsx");
+import { Header } from "./header.tsx";
 
 const menuLink = (name: string) =>
   [...document.querySelectorAll('[role="dialog"] a')].find((link) => link.textContent === name);
 
 describe("the site header's menu", () => {
   test("Escape closes the menu and gives focus back to the button that opened it", async (t) => {
+    server.use(http.get("*/api/auth/get-session", () => HttpResponse.json(null)));
     const page = await mount(<Header />);
     document.body.append(page.container);
     t.onTestFinished(async () => {

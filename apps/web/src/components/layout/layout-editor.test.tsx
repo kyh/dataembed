@@ -25,6 +25,7 @@ import {
   settledUntil,
 } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import { Activity, useEffect } from "react";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -35,7 +36,7 @@ import { z } from "zod";
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import type { EditMode } from "./edit-mode.ts";
 import type { LayoutEditor } from "./layout-editor.tsx";
@@ -121,26 +122,24 @@ const holdCalls = () => {
     [];
 
   const stored = new Map<string, Layout>();
-  fakeFetch(async (url: string, init: RequestInit) => {
-    const procedure = url.split("/").slice(-2).join(".");
-    const body: unknown = await new Response(init.body).json();
+  server.use(
+    http.post("*/api/orpc/layouts/get", async ({ request }) => {
+      const { surface } = readSchema.parse(await request.json()).json;
+      const layout = stored.get(surface) ?? layoutOf(surface);
 
-    switch (procedure) {
-      case "layouts.get": {
-        const { surface } = readSchema.parse(body).json;
-        const layout = stored.get(surface) ?? layoutOf(surface);
+      return HttpResponse.json({ json: { layout } });
+    }),
+    http.post("*/api/orpc/:namespace/:procedure", async ({ params, request }) => {
+      const { promise, resolve } = Promise.withResolvers<Response>();
+      waiting.push({
+        input: callSchema.parse(await request.json()).json,
+        procedure: `${String(params.namespace)}.${String(params.procedure)}`,
+        respond: resolve,
+      });
 
-        return await Promise.resolve(Response.json({ json: { layout } }));
-      }
-
-      default: {
-        const { promise, resolve } = Promise.withResolvers<Response>();
-        waiting.push({ input: callSchema.parse(body).json, procedure, respond: resolve });
-
-        return await promise;
-      }
-    }
-  });
+      return await promise;
+    }),
+  );
 
   return {
     answer: (index: number, layout: Layout, activityIds: readonly string[] = []) => {
@@ -441,7 +440,7 @@ describe("a layout's edit mode", () => {
   });
 
   test("a section's menu saves the viewer's change to it for everyone, or resets everyone's", async (t) => {
-    const server = holdCalls();
+    const calls = holdCalls();
     const { idle, page } = await mountWorkspace(t, { home: CHANGED, withPlace: true });
     await settled(() => {
       page().dispatch({ type: "start" });
@@ -451,26 +450,26 @@ describe("a layout's edit mode", () => {
     assert.ok(ones.includes("Save for everyone"));
     assert.ok(!ones.includes("Reset for everyone"), "everyone's layout leaves One alone");
     await pick("Save for everyone");
-    await settledUntil(() => server.received().length === 1);
-    assert.deepEqual(server.received(), [
+    await settledUntil(() => calls.received().length === 1);
+    assert.deepEqual(calls.received(), [
       {
         input: { promote: [ONE], surface: "home", workspace },
         procedure: "layouts.saveForEveryone",
       },
     ]);
-    server.answer(0, CHANGED);
+    calls.answer(0, CHANGED);
 
     const twos = await openMenu("Two");
     assert.ok(twos.includes("Reset for everyone"));
     assert.ok(!twos.includes("Save for everyone"), "the viewer changed nothing of Two");
     assert.ok(!twos.includes("Reset this section"));
     await pick("Reset for everyone");
-    await settledUntil(() => server.received().length === 2);
-    assert.deepEqual(server.received()[1], {
+    await settledUntil(() => calls.received().length === 2);
+    assert.deepEqual(calls.received()[1], {
       input: { ops: [{ id: TWO, op: "reset" }], surface: "home", workspace },
       procedure: "layouts.saveForEveryone",
     });
-    server.answer(1, CHANGED);
+    calls.answer(1, CHANGED);
     await idle();
   });
 
@@ -491,7 +490,7 @@ describe("a layout's edit mode", () => {
   });
 
   test("Undo goes back through the viewer's changes to the page, newest first", async (t) => {
-    const server = holdCalls();
+    const calls = holdCalls();
     const { page, queryClient } = await mountWorkspace(t);
 
     const undoReady = async () => {
@@ -506,29 +505,29 @@ describe("a layout's edit mode", () => {
       dispatch({ op: HIDE_ONE, type: "op" });
       dispatch({ op: HIDE_TWO, type: "op" });
     });
-    await settledUntil(() => server.received().length === 1);
-    server.answer(0, layoutOf("home"), ["hid-one"]);
-    await settledUntil(() => server.received().length === 2);
-    server.answer(1, layoutOf("home"), ["hid-two"]);
+    await settledUntil(() => calls.received().length === 1);
+    calls.answer(0, layoutOf("home"), ["hid-one"]);
+    await settledUntil(() => calls.received().length === 2);
+    calls.answer(1, layoutOf("home"), ["hid-two"]);
     await undoReady();
 
     await click(undoButton());
-    await settledUntil(() => server.received().length === 3);
-    server.answer(2, layoutOf("home"), ["undid-two"]);
+    await settledUntil(() => calls.received().length === 3);
+    calls.answer(2, layoutOf("home"), ["undid-two"]);
     await undoReady();
     await click(undoButton());
-    await settledUntil(() => server.received().length === 4);
-    assert.deepEqual(server.received().slice(2), [
+    await settledUntil(() => calls.received().length === 4);
+    assert.deepEqual(calls.received().slice(2), [
       { input: { activityIds: ["hid-two"], workspace }, procedure: "activity.undo" },
       { input: { activityIds: ["hid-one"], workspace }, procedure: "activity.undo" },
     ]);
-    server.answer(3, layoutOf("home"), ["undid-one"]);
+    calls.answer(3, layoutOf("home"), ["undid-one"]);
     await undoReady();
     assert.equal(undoButton().disabled, true, "an undo's own entries aren't undone in turn");
   });
 
   test("a reset undone from its toast leaves the toolbar nothing of it to undo again", async (t) => {
-    const server = holdCalls();
+    const calls = holdCalls();
     const toaster = await mount(<Toaster />);
     t.onTestFinished(toaster.unmount);
     const { page, queryClient } = await mountWorkspace(t, { home: CHANGED });
@@ -543,19 +542,19 @@ describe("a layout's edit mode", () => {
     await settled(() => {
       page().resetMine();
     });
-    await settledUntil(() => server.received().length === 1);
-    server.answer(0, layoutOf("home"), ["reset-1"]);
+    await settledUntil(() => calls.received().length === 1);
+    calls.answer(0, layoutOf("home"), ["reset-1"]);
     await undoReady();
     assert.equal(undoButton().disabled, false);
     await settledUntil(() => buttonNamed("Undo", toaster.container) !== undefined);
 
     await click(buttonNamed("Undo", toaster.container));
-    await settledUntil(() => server.received().length === 2);
-    assert.deepEqual(server.received()[1], {
+    await settledUntil(() => calls.received().length === 2);
+    assert.deepEqual(calls.received()[1], {
       input: { activityIds: ["reset-1"], workspace },
       procedure: "activity.undo",
     });
-    server.answer(1, CHANGED, ["undid-reset"]);
+    calls.answer(1, CHANGED, ["undid-reset"]);
     await undoReady();
     assert.equal(undoButton().disabled, true, "the reset was undone already");
   });
@@ -585,7 +584,7 @@ describe("a layout's edit mode", () => {
   });
 
   test("a change is saved for the viewer at once, and shows until the saved layout is read", async (t) => {
-    const server = holdCalls();
+    const calls = holdCalls();
     const { page, stored } = await mountWorkspace(t);
     await settled(() => {
       page().dispatch({ type: "start" });
@@ -593,19 +592,19 @@ describe("a layout's edit mode", () => {
     await settled(() => {
       page().dispatch({ op: HIDE_ONE, type: "op" });
     });
-    await settledUntil(() => server.received().length === 1);
-    assert.deepEqual(server.received(), [update(HIDE_ONE)]);
+    await settledUntil(() => calls.received().length === 1);
+    assert.deepEqual(calls.received(), [update(HIDE_ONE)]);
     assert.equal(hiddenBy(page().layout, ONE), "me");
     assert.equal(page().layout.layers.me.customized, true);
 
     const saved = page().layout;
-    server.answer(0, saved);
+    calls.answer(0, saved);
     await settledUntil(() => stored()?.layers.me.customized === true && page().layout === stored());
     assert.deepEqual(page().layout, saved, "the page goes on to the saved layout");
   });
 
   test("changes go one at a time, in order; the page shows them all, and announces the last", async (t) => {
-    const server = holdCalls();
+    const calls = holdCalls();
     const { page, stored } = await mountWorkspace(t);
     await settled(() => {
       page().dispatch({ type: "start" });
@@ -615,15 +614,15 @@ describe("a layout's edit mode", () => {
       dispatch({ op: HIDE_ONE, type: "op" });
       dispatch({ op: HIDE_TWO, type: "op" });
     });
-    await settledUntil(() => server.received().length === 1);
+    await settledUntil(() => calls.received().length === 1);
     assert.equal(hiddenBy(page().layout, ONE), "me");
     assert.equal(hiddenBy(page().layout, TWO), "me");
     assert.equal(page().announcement, "Two hidden");
 
-    server.answer(0, layoutOf("home"));
-    await settledUntil(() => server.received().length === 2);
-    assert.deepEqual(server.received(), [update(HIDE_ONE), update(HIDE_TWO)]);
-    server.answer(1, layoutOf("home"));
+    calls.answer(0, layoutOf("home"));
+    await settledUntil(() => calls.received().length === 2);
+    assert.deepEqual(calls.received(), [update(HIDE_ONE), update(HIDE_TWO)]);
+    calls.answer(1, layoutOf("home"));
     await settledUntil(() => page().layout === stored());
   });
 
@@ -642,7 +641,7 @@ describe("a layout's edit mode", () => {
   });
 
   test("a move no editable section showed takes no focus from a later one", async (t) => {
-    const server = holdCalls();
+    const calls = holdCalls();
     const { page, stored } = await mountWorkspace(t);
     await settled(() => {
       page().dispatch({ type: "start" });
@@ -658,8 +657,8 @@ describe("a layout's edit mode", () => {
       },
     });
     assert.equal(focused, false);
-    await settledUntil(() => server.received().length === 1);
-    server.answer(0, layoutOf("home"));
+    await settledUntil(() => calls.received().length === 1);
+    calls.answer(0, layoutOf("home"));
     await settledUntil(() => page().layout === stored());
   });
 });

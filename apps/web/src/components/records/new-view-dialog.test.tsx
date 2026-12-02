@@ -16,13 +16,14 @@ import {
   typeInto,
 } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { http } from "msw";
 import { describe, test } from "vitest";
 import { z } from "zod";
 
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
 import { appRegistry } from "#/plugin-host/registry.ts";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import { NewViewDialog } from "./new-view-dialog.tsx";
 import type { ViewSaveOutcome } from "./view-edits.ts";
@@ -55,7 +56,7 @@ describe("the new view dialog", () => {
   test("a change can't be dismissed while it saves, then shows the view and offers Undo", async (t) => {
     const flushed = Promise.withResolvers<ViewSaveOutcome>();
     const saved = Promise.withResolvers<Response>();
-    fakeFetch(async () => await saved.promise);
+    server.use(http.post("*/api/orpc/*", async () => await saved.promise));
     const closes: string[] = [];
     const shown: string[] = [];
     const undoable: string[] = [];
