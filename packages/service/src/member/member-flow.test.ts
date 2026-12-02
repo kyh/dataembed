@@ -21,6 +21,7 @@ import { answerOf, approvedRun, failureOf } from "../testing/approvals.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import type { SignedUpPerson } from "../testing/people.ts";
 import { asKey, asPerson, removePeople, sessionOf, signUp } from "../testing/people.ts";
+import { fromTestClient } from "../testing/test-client.ts";
 import { closeTestPools } from "../testing/workspace.fixture.ts";
 import { landingWorkspace } from "../workspace/resolve-workspace.ts";
 import { sessionWorkspace } from "../workspace/workspace-context.ts";
@@ -906,7 +907,7 @@ describe("member procedures", { skip: dbSuiteSkip }, () => {
 
     await runInOrder(DISABLED_WORKSPACE_PATHS, async (path) => {
       await runInOrder(["GET", "POST"], async (method) => {
-        const headers = new Headers(owner.headers);
+        const headers = fromTestClient(owner.headers);
         headers.set("origin", "http://localhost:3000");
         headers.set("content-type", "application/json");
 
