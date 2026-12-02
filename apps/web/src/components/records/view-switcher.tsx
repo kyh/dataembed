@@ -503,7 +503,7 @@ export const ViewSwitcher = ({
                 variant="ghost"
                 size="icon-xs"
                 aria-label="New view"
-                className="shrink-0 text-subtle-foreground"
+                className="shrink-0"
                 loading={create.isPending}
               />
             }

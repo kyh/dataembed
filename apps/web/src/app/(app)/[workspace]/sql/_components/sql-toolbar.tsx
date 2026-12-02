@@ -189,26 +189,28 @@ export const SqlToolbar = ({
     actions;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <ItemSelect
-        aria-label="Data source"
-        className="min-w-40"
-        items={state.sources.map(({ id, name }) => ({ label: name, value: id }))}
-        value={state.source.id}
-        onValueChange={pickSource}
-      />
-      <SavedQueriesMenu onOpen={openSaved} />
-      <SqlHistoryMenu history={state.history} sources={state.sources} onOpen={openHistory} />
-      <HintedButton label="Query log" hint={logHint}>
-        <Button variant="ghost" onClick={log}>
-          <ScrollTextIcon />
-          Log
-        </Button>
-      </HintedButton>
-      <span className="text-xs text-muted-foreground">
-        {modeLabelOf(state.source)} · stops after 30 s
-      </span>
-      <div className="ms-auto flex flex-wrap items-center gap-2">
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
+        <ItemSelect
+          aria-label="Data source"
+          className="me-1 min-w-40"
+          items={state.sources.map(({ id, name }) => ({ label: name, value: id }))}
+          value={state.source.id}
+          onValueChange={pickSource}
+        />
+        <SavedQueriesMenu onOpen={openSaved} />
+        <SqlHistoryMenu history={state.history} sources={state.sources} onOpen={openHistory} />
+        <HintedButton label="Query log" hint={logHint}>
+          <Button variant="ghost" onClick={log}>
+            <ScrollTextIcon />
+            Log
+          </Button>
+        </HintedButton>
+        <div className="ms-auto flex flex-wrap items-center gap-2">
+          <RunButtons actions={actions} state={state} />
+        </div>
+      </div>
+      <div className="-ms-2.5 flex flex-wrap items-center gap-x-1 gap-y-2">
         <HintedButton label="Format" hint={formatHint}>
           <Button variant="ghost" disabled={state.blank} onClick={format}>
             <WandSparklesIcon />
@@ -233,7 +235,9 @@ export const SqlToolbar = ({
         </Button>
         <ExportShown shown={state.shown} />
         <ExplainMenu disabled={state.blank || state.running} explain={explain} />
-        <RunButtons actions={actions} state={state} />
+        <span className="ms-auto text-xs text-subtle-foreground">
+          {modeLabelOf(state.source)} · stops after 30 s
+        </span>
       </div>
     </div>
   );

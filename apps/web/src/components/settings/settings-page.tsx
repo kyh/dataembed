@@ -37,7 +37,7 @@ const SettingsHeading = ({
       {title}
     </h1>
     {hasContent(description) ? (
-      <p className="mt-0.5 max-w-xl text-(length:--ui-text) leading-normal text-muted-foreground [overflow-wrap:anywhere]">
+      <p className="mt-0.5 max-w-110 text-(length:--ui-text) leading-normal text-muted-foreground [overflow-wrap:anywhere]">
         {description}
       </p>
     ) : null}

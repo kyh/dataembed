@@ -162,7 +162,7 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
         <PopoverContent
           align="start"
           aria-labelledby={`${menuId}-title`}
-          className="w-auto max-w-(--available-width) gap-3.5 p-4 sm:min-w-95"
+          className="w-auto max-w-(--available-width) gap-3.5 p-4 sm:min-w-72"
         >
           <div className="flex flex-col gap-1">
             <h4 id={`${menuId}-title`} className="leading-none font-medium">

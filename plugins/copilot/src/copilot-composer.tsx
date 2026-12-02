@@ -113,7 +113,7 @@ export const CopilotComposer = ({ draft = "", inputRef, onSend, status }: Copilo
               size="icon-sm"
               variant="secondary"
               aria-label={status.stopping ? "Stopping" : "Stop"}
-              className="ml-auto rounded-full"
+              className="ml-auto rounded-md"
               loading={status.stopping}
               onClick={() => {
                 status.onStop();
@@ -127,7 +127,7 @@ export const CopilotComposer = ({ draft = "", inputRef, onSend, status }: Copilo
               size="icon-sm"
               variant="default"
               aria-label="Send"
-              className="ml-auto rounded-full"
+              className="ml-auto rounded-md"
               disabled={!canSend}
             >
               <ArrowUpIcon />

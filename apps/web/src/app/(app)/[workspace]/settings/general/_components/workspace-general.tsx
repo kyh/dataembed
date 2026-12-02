@@ -122,13 +122,13 @@ const DangerZone = ({
   return (
     <section
       aria-labelledby="delete-workspace"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-card border bg-fill-hover p-4"
+      className="flex min-h-14 flex-wrap items-center justify-between gap-3 rounded-card border bg-fill-hover px-4 py-2.5"
     >
       <div className="min-w-0">
-        <h3 id="delete-workspace" className="text-title font-[560]">
+        <h3 id="delete-workspace" className="text-(length:--ui-text) font-medium">
           Delete workspace
         </h3>
-        <p className="mt-0.5 max-w-xl text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">
+        <p className="mt-0.5 max-w-xl text-xs text-muted-foreground [overflow-wrap:anywhere]">
           Deletes {workspace.name} for everyone. Connected databases aren&apos;t touched.
         </p>
       </div>

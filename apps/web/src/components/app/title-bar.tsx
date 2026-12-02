@@ -22,10 +22,10 @@ import { useSidebar } from "./sidebar-provider.tsx";
 import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 const NAV_BUTTON =
-  "flex h-6.5 w-6.25 shrink-0 items-center justify-center rounded-sm text-subtle-foreground outline-none hover:bg-fill-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5";
+  "flex h-6.5 w-6.25 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-fill-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5";
 
 const END_BUTTON =
-  "flex size-7 shrink-0 items-center justify-center rounded-lg text-subtle-foreground outline-none hover:bg-fill-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5";
+  "flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-fill-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5";
 
 const StripButton = ({
   children,
@@ -102,7 +102,7 @@ const StripTab = ({
       aria-label={`Close ${tab.title}`}
       onClick={onClose}
       className={cn(
-        "flex h-5 shrink-0 items-center justify-center overflow-hidden rounded-sm text-subtle-foreground outline-none hover:bg-fill-strong hover:text-foreground focus-visible:w-5 focus-visible:opacity-100 [&_svg]:size-3",
+        "flex h-5 shrink-0 items-center justify-center overflow-hidden rounded-sm text-muted-foreground outline-none hover:bg-fill-strong hover:text-foreground focus-visible:w-5 focus-visible:opacity-100 [&_svg]:size-3",
         active ? "w-5 opacity-100" : "w-0 opacity-0 group-hover:w-5 group-hover:opacity-100",
       )}
     >

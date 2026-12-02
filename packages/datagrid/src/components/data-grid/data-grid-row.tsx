@@ -137,7 +137,6 @@ const DataGridUtilityCellImpl = <TData extends RowData>({
       onFocus={onFocus}
       className={cn("size-full px-3 py-2 text-(length:--ui-text) outline-none", {
         "bg-primary/10": isRowSelected,
-        "ring-1 ring-ring ring-inset": isFocused,
       })}
     >
       {flexRender(cell.column.columnDef.cell, cell.getContext())}

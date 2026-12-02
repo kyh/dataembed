@@ -51,7 +51,7 @@
   /* Yoji's corners on an 8px base: 5 for what sits inside a control, 7 for a control and a row,
      8 for a tab and the page's card, 10 for a card in the page, 11 for what floats. */
   --text-title: calc(var(--ui-text) + 0.0625rem);
-  --text-title--line-height: 1.4;
+  --text-title--line-height: 1.25rem;
   --text-title--letter-spacing: -0.02em;
   --radius-sm: calc(var(--radius) * 0.625);
   --radius-md: calc(var(--radius) * 0.875);
@@ -137,9 +137,6 @@
   --chart-5: oklch(0.6 0.118 334);
   --radius: 0.5rem;
   --ui-text: 0.8125rem;
-  /* A button's and a field's height: Yoji's 28 and 30 in the app, roomier on the site. */
-  --control: 2rem;
-  --field-height: 2rem;
   /* Tailwind's own font variables, over its defaults: the root layout's next/font faces (with
      their size-matched fallbacks), which a theme swaps for others of the catalog. */
   --font-sans: var(--font-geist, ui-sans-serif, system-ui, sans-serif);
@@ -155,7 +152,7 @@
   /* A field's own ground: lifted off the page and off a card's wash. */
   --field: var(--card);
   /* Text a step under muted: a section's label, a count, a placeholder. */
-  --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 80%, var(--background));
+  --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 88%, var(--background));
   /* The lit top edge of a card and of what floats, and their shadows. */
   --highlight: oklch(100% 0 0 / 70%);
   --pop-shadow:
@@ -207,7 +204,7 @@
   --fill-selected: color-mix(in oklab, var(--foreground) 8.5%, transparent);
   --fill-strong: color-mix(in oklab, var(--foreground) 12%, transparent);
   --field: color-mix(in oklab, var(--foreground) 4.5%, transparent);
-  --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 72%, var(--background));
+  --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 82%, var(--background));
   --highlight: oklch(100% 0 0 / 4%);
   --pop-shadow:
     inset 0 1px 0 var(--highlight), 0 16px 40px oklch(0% 0 0 / 38%), 0 3px 8px oklch(0% 0 0 / 18%),
@@ -225,6 +222,11 @@
   --sidebar-ring: var(--ring);
 }
 
+/* In the app a field is a well: the window's ground, under the page and its cards. */
+:root:has([data-frame]) {
+  --field: var(--shell-frame);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -235,6 +237,12 @@
 
   /* The app, and what it floats over the page: Yoji's text, a step heavier than regular and a
      little tight. Code and keys keep their own spacing. */
+  /* A button's and a field's height: roomier on the site, Yoji's 28 and 30 in the app, and a
+     finger's on a touch screen. */
+  :root {
+    --control: 2rem;
+    --field-height: 2rem;
+  }
   :root:has([data-frame]) {
     --font-weight-normal: 450;
     --font-weight-semibold: 560;
@@ -242,7 +250,13 @@
     --text-sm: var(--ui-text);
     --control: 1.75rem;
     --field-height: 1.875rem;
-    --text-sm--line-height: 1.4;
+    --text-sm--line-height: calc(var(--ui-text) + 0.3125rem);
+  }
+  @media (pointer: coarse) {
+    :root:has([data-frame]) {
+      --control: 2.25rem;
+      --field-height: 2.5rem;
+    }
   }
   :root:has([data-frame]) body {
     font-weight: 450;

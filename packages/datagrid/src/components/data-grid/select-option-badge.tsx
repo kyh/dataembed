@@ -61,7 +61,7 @@ export const SelectOptionBadge = ({
     data-slot="select-option-badge"
     className={cn(
       badgeVariants({ variant: "outline" }),
-      "h-5.5 max-w-full gap-1.25 px-2 text-muted-foreground",
+      "h-5.5 max-w-full gap-1.25 bg-fill-hover px-2 text-foreground",
       className,
     )}
     {...props}

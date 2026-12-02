@@ -99,7 +99,7 @@ const Choice = ({
       onClick={onPick}
       className={cn(
         "flex h-full w-full flex-col gap-3 rounded-card border p-3 text-start outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50",
-        worn && "border-foreground/50 bg-fill-hover",
+        worn && "border-foreground/25 bg-fill-selected hover:bg-fill-selected",
       )}
     >
       {children}

@@ -16,7 +16,7 @@ export const SettingsTable = ({
   children: ReactNode;
   columns: readonly SettingsTableColumn[];
 }) => (
-  <div className="relative min-w-0 overflow-x-auto">
+  <div className="relative min-w-0 overflow-x-auto rounded-card border bg-fill-hover px-4 pt-3 pb-0.5">
     <table className="w-full min-w-[40rem] text-left text-(length:--ui-text)">
       <thead className="border-b text-xs text-subtle-foreground">
         <tr>

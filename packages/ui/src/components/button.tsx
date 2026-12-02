@@ -33,14 +33,12 @@ const buttonClasses = cva(
         "icon-xs":
           "size-6 rounded-[min(var(--radius-md),8px)] in-data-[slot=button-group]:rounded-md [&_svg:not([class*='size-'])]:size-3",
         lg: "h-10 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        sm: "h-7 gap-1.5 rounded-[min(var(--radius-md),10px)] px-2.5 text-(length:--ui-text) in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
+        sm: "h-7 pointer-coarse:h-(--control) gap-1.5 rounded-[min(var(--radius-md),10px)] px-2.5 text-(length:--ui-text) in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
         xs: "h-6 gap-1 rounded-[min(var(--radius-md),8px)] px-2 text-xs in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
       },
       variant: {
-        default:
-          "bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-fill-strong disabled:text-subtle-foreground disabled:opacity-100 data-disabled:bg-fill-strong data-disabled:text-subtle-foreground data-disabled:opacity-100",
-        destructive:
-          "border-destructive/30 bg-transparent text-destructive hover:border-destructive/50 hover:bg-destructive/8",
+        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        destructive: "bg-fill-selected text-destructive hover:bg-destructive/12",
         ghost:
           "text-muted-foreground hover:bg-fill-hover hover:text-foreground aria-expanded:bg-fill-hover aria-expanded:text-foreground",
         link: "text-primary underline-offset-4 hover:underline",
