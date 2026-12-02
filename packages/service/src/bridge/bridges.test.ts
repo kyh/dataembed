@@ -230,7 +230,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   test("a local source reads a grid page in one round trip, writes with activity and Undo, and holds no password", async () => {
     const { bridge: made, token } = await pairBridge("Grid laptop");
     const vault = memoryVault();
-    const pump = startPump(token, vault);
+    const pump = await startPump(token, vault);
 
     try {
       const { dataSource: created } = await owner().dataSources.connect({
@@ -409,7 +409,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     };
 
     const vault = memoryVault();
-    const pump = startPump(token, vault);
+    const pump = await startPump(token, vault);
 
     try {
       const tested = await owner().dataSources.testConnection({
@@ -500,7 +500,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
     const { bridge: made, token } = await pairBridge("Two databases laptop");
     const vault = knowing();
-    const pump = startPump(token, vault);
+    const pump = await startPump(token, vault);
 
     try {
       const { dataSource: first } = await owner().dataSources.connect({
@@ -582,7 +582,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
       const forgetful = memoryVault();
       await pump.stop();
-      const again = startPump(token, forgetful);
+      const again = await startPump(token, forgetful);
 
       try {
         await assert.rejects(
@@ -626,7 +626,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   test("an old bridge is refused with the update message, never a hang, and its sources say why", async () => {
     const { bridge: made, token } = await pairBridge("Old laptop");
 
-    const pump = startPump(token, knowing());
+    const pump = await startPump(token, knowing());
 
     try {
       await owner().dataSources.connect({
@@ -665,7 +665,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
     const { bridge: made, token } = await pairBridge("Copy laptop");
 
-    const pump = startPump(token, knowing());
+    const pump = await startPump(token, knowing());
 
     try {
       const local = await owner().dataSources.connect({
@@ -744,7 +744,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
   test("two Macs of one name are two bridges: neither's sources move, and one online is replaced only on confirmation", async () => {
     const { bridge: first, token: firstToken } = await pairBridge("MacBook Pro");
-    const pump = startPump(firstToken, knowing());
+    const pump = await startPump(firstToken, knowing());
 
     try {
       await until(async () => {
@@ -810,7 +810,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   test("revoking stops its credential; a bridge in use stays, so its source still names it", async () => {
     const { bridge: made, token } = await pairBridge("Revoked laptop");
 
-    const pump = startPump(token, knowing());
+    const pump = await startPump(token, knowing());
 
     try {
       await owner().dataSources.connect({
