@@ -33,8 +33,7 @@ const IN_APP_APPS = { "core-views": coreViewsApp } satisfies Record<
   PluginAppDefinition
 >;
 
-/** Every bundled plugin's app entry, by id: `null` for one with no UI of its own. */
-export const PLUGIN_APPS = { ...BUNDLED_APPS, ...IN_APP_APPS } satisfies Record<
+const PLUGIN_APPS = { ...BUNDLED_APPS, ...IN_APP_APPS } satisfies Record<
   BundledId,
   PluginAppDefinition | null
 >;
@@ -140,11 +139,8 @@ const fieldTypeOf = new Map<string, ClientFieldType>(
   fieldTypes.map((fieldType) => [fieldType.type, fieldType]),
 );
 
-/**
- * Never throws: a module-scope throw would fail every page's hydration. Each `load` binding's
- * React.lazy is made once per id. registry.test.tsx holds the bindings to the manifests.
- */
-export const createAppRegistry = (
+// WARNING: never throws, as a module-scope throw would fail every page's hydration.
+const createAppRegistry = (
   manifests: readonly PluginManifest[],
   apps: Readonly<Record<string, PluginAppDefinition | null>>,
 ) => {

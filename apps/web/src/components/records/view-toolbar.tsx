@@ -49,7 +49,6 @@ interface ViewSaveChipProps {
   onReset: () => void;
   onRetry: () => void;
   onSaveForEveryone?: () => void;
-  /** A reset or a save for everyone is on its way: the chip offers neither meanwhile. */
   pending: boolean;
   status: ViewSaveStatus;
 }
@@ -71,8 +70,7 @@ const NotSaved = ({ children, reason }: { children: ReactNode; reason: string | 
   </output>
 );
 
-/** The draft's state against what the view stores, in the Just-me chip's place. */
-export const ViewSaveChip = ({
+const ViewSaveChip = ({
   mine,
   onDiscard,
   onReset,

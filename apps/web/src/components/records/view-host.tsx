@@ -34,7 +34,7 @@ import { appRegistry } from "#/plugin-host/registry.ts";
 import { useObjectActions, usePluginCatalog } from "#/plugin-host/use-plugins.ts";
 
 import { AskFilter } from "./ask-filter.tsx";
-import { groupCellUpdates, useGridFields } from "./grid-fields.ts";
+import { groupAppCellUpdates, useGridFields } from "./grid-field-types.ts";
 import { ImportDialog } from "./import/import-dialog.tsx";
 import { buildRecordColumns } from "./record-columns.tsx";
 import { SeedDialog } from "./seed-dialog.tsx";
@@ -323,7 +323,7 @@ export const ViewHost = ({
     () => ({
       fieldsById,
       columns,
-      groupCellUpdates,
+      groupCellUpdates: groupAppCellUpdates,
       onFilterAdd,
       recordActions: actions.filter(
         (action) => action.target === "records" && actionOfferProblem(action, { object }) === null,

@@ -14,6 +14,8 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState }
 import type { SyntheticEvent } from "react";
 import { toast } from "sonner";
 
+import { procedureUtilsAt } from "#/orpc/client.ts";
+
 import type { FrameContextMessage } from "./frame-bridge-host.ts";
 import { frameConnection } from "./frame-bridge-host.ts";
 
@@ -47,7 +49,7 @@ const THEME_TOKENS = [
 
 const PROPERTY_TOKENS = ["color-scheme"] as const;
 
-export const themeTokensOf = (style: Pick<CSSStyleDeclaration, "getPropertyValue">) =>
+const themeTokensOf = (style: Pick<CSSStyleDeclaration, "getPropertyValue">) =>
   Object.fromEntries(
     [
       ...THEME_TOKENS.map((name) => [name, `--${name}`] as const),
@@ -173,6 +175,7 @@ const FrameDocument = ({
         navigate: (to) => {
           host.navigate(hrefOf(host.slug, to));
         },
+        procedures: procedureUtilsAt,
         queryClient,
         resize: (next) => {
           setHeight(clampHeight(next));

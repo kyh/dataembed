@@ -47,7 +47,7 @@ const ALLOWED_DEPENDENCIES = new Set([
 
 const COPILOT_DEPENDENCIES = new Set(["@orpc/client", "streamdown"]);
 const ALLOWED_PEERS = new Set(["@tanstack/react-query", "react"]);
-const TOOLING = /^(?:@kyh\/tsconfig|@types\/.+|react-dom|typescript|vitest)$/u;
+const TOOLING = /^(?:@kyh\/tsconfig|@types\/.+|react-dom|typescript)$/u;
 
 describe("plugin boundaries", () => {
   test("every plugin package is bundled, and every bundled manifest is a package", () => {

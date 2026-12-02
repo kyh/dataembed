@@ -270,9 +270,10 @@ which ships to the browser.
   [shadcn: package imports](https://ui.shadcn.com/docs/package-imports)).
 - **JSX stays out of Node-run paths.** Node runs no `.tsx`, so logic a component needs lives in a
   `.ts` beside it and its test is a `*.test.ts` (`components/app/workspace-slug.ts` beside
-  `workspace-provider.tsx`). A suite that renders or loads a component is a `*.test.tsx` and runs
-  on vitest, after `node --test` in the same `test` script (`apps/web`, `packages/{ui,datagrid}`,
-  `plugins/{copilot,kanban}`); see the `practices-testing` skill.
+  `workspace-provider.tsx`).
+- **Tests are node tests of logic.** Only substantial logic gets a test, on `node --test`: no
+  component, DOM, browser or end-to-end tests. Base UI is trusted, and what a person sees is
+  checked in the browser. See the `practices-testing` skill.
 - **No code debt.** No shims, compatibility layers, upgrade steps, backfills or dead code: delete
   what a change replaces. knip fails the gate on an export, file or dependency nothing uses.
 - **Use the library.** Before writing a parser, a poller, a store, a debounce, a shortcut, a focus
