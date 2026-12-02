@@ -5,5 +5,7 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.tsx"],
     restoreMocks: true,
+    silent: "passed-only",
+    setupFiles: ["src/test/msw-lifecycle.ts"],
   },
 });

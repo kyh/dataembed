@@ -14,12 +14,13 @@ import {
   typeInto,
 } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { http } from "msw";
 import { useState } from "react";
 import { describe, test } from "vitest";
 import type { TestContext } from "vitest";
 
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import { InviteDialog } from "./invite-dialog.tsx";
 
@@ -48,11 +49,13 @@ const emailInput = () => {
 const mountInvite = async (t: TestContext, answer: () => Promise<Response>) => {
   const sent: string[] = [];
   const openChanges: boolean[] = [];
-  fakeFetch(async (url: string) => {
-    sent.push(url);
+  server.use(
+    http.post("*/api/orpc/*", async ({ request }) => {
+      sent.push(request.url);
 
-    return await answer();
-  });
+      return await answer();
+    }),
+  );
 
   const client = new QueryClient({
     defaultOptions: {

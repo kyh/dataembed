@@ -15,6 +15,7 @@ import {
   typeInto,
 } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { describe, test } from "vitest";
@@ -23,7 +24,7 @@ import type { TestContext } from "vitest";
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import { AddFieldSheet, FieldEditorSheet } from "./field-editor-sheet.tsx";
 
@@ -39,9 +40,7 @@ const ADMIN: WorkspaceSummary = {
   workspace: { id: "w1", name: "Acme", role: "admin", slug: WORKSPACE },
 };
 
-const answered = async (url: string, answers: Record<string, () => Promise<Response>>) =>
-  await (Object.entries(answers).find(([path]) => url.endsWith(path))?.[1]() ??
-    Promise.resolve(Response.json({ json: null })));
+const otherReadsAnswered = http.post("*/api/orpc/*", () => HttpResponse.json({ json: null }));
 
 const mountSheet = async (t: TestContext, sheet: ReactNode) => {
   const client = createQueryClient();
@@ -70,9 +69,9 @@ const sheetTitle = () => document.body.querySelector('[role="dialog"] h2')?.text
 describe("the field sheets", () => {
   test("an edit can't be dismissed while it saves, then offers Undo", async (t) => {
     const saved = Promise.withResolvers<Response>();
-    fakeFetch(
-      async (url: string) =>
-        await answered(url, { "/fields/update": async () => await saved.promise }),
+    server.use(
+      http.post("*/api/orpc/fields/update", async () => await saved.promise),
+      otherReadsAnswered,
     );
     const closes: string[] = [];
     await mountSheet(
@@ -106,19 +105,18 @@ describe("the field sheets", () => {
   test("a new column can't be dismissed while it runs, and its refusal shows in the sheet", async (t) => {
     const changed = Promise.withResolvers<Response>();
     const sent: string[] = [];
-    fakeFetch(async (url: string) => {
-      sent.push(url);
-
-      return await answered(url, {
-        "/schema/change": async () => await changed.promise,
-        "/schema/preview": async () =>
-          await Promise.resolve(
-            Response.json({
-              json: { refusal: null, statements: ['ALTER TABLE "deals" ADD COLUMN "stage" text'] },
-            }),
-          ),
-      });
+    server.events.on("request:start", ({ request }) => {
+      sent.push(request.url);
     });
+    server.use(
+      http.post("*/api/orpc/schema/change", async () => await changed.promise),
+      http.post("*/api/orpc/schema/preview", () =>
+        HttpResponse.json({
+          json: { refusal: null, statements: ['ALTER TABLE "deals" ADD COLUMN "stage" text'] },
+        }),
+      ),
+      otherReadsAnswered,
+    );
     const openChanges: boolean[] = [];
     await mountSheet(
       t,

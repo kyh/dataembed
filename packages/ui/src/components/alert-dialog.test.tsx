@@ -3,12 +3,14 @@ import "../test/browser.ts";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 
-import { describe, test, vi } from "vitest";
+import { describe, test } from "vitest";
 import type { TestContext } from "vitest";
 
 import { buttonNamed, mount, pressEscape, settled, shownAlert } from "../test/client-render.ts";
 import { alertDialog, GlobalAlertDialog } from "./alert-dialog.tsx";
 import type { AlertHandle, AlertOptions } from "./alert-dialog.tsx";
+
+const HELD_UNTIL_FINISHED_MS = 60_000;
 
 interface HeldAction {
   readonly onClick: () => Promise<void>;
@@ -140,16 +142,16 @@ describe("alertDialog", () => {
 
   test("keeps a closing dialog's content through its exit animation, its buttons doing nothing", async (t) => {
     await mountRoot(t);
-    const exit = new Animation();
-    // oxlint-disable-next-line landmines-testing/no-test-doubles -- happy-dom runs no CSS animations: holds the exit animation open
-    vi.spyOn(Element.prototype, "getAnimations").mockImplementation(function held(this: Element) {
-      return this.matches('[role="alertdialog"][data-closed]') ? [exit] : [];
-    });
     const action = holdAction();
 
     const handle = await open(t, "Delete it?", {
       action: { label: "Delete", onClick: action.onClick },
     });
+
+    const dialog = shownAlert();
+    assert.ok(dialog instanceof HTMLElement);
+
+    const exit = dialog.animate({ opacity: [1, 0] }, { duration: HELD_UNTIL_FINISHED_MS });
 
     await press("Cancel");
     assert.equal(await handle.outcome, "dismissed");
@@ -230,8 +232,6 @@ describe("alertDialog", () => {
   });
 
   test("shows a dialog opened before its root mounted, once it does", async (t) => {
-    // oxlint-disable-next-line landmines-testing/no-test-doubles -- silences the warning the code under test logs on purpose
-    vi.spyOn(console, "warn").mockImplementation(() => {});
     const early = alertDialog.open("Early?", { action: { label: "OK" } });
     t.onTestFinished(early.close);
     await mountRoot(t);

@@ -9,6 +9,7 @@ import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { Toaster } from "@repo/ui/components/sonner";
 import { buttonNamed, mount, settled, settledUntil, typeInto } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import { describe, test } from "vitest";
 import type { TestContext } from "vitest";
 
@@ -16,7 +17,7 @@ import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
 import { TestRouter } from "#/test/app-router.tsx";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import { ObjectSettings } from "./object-settings.tsx";
 
@@ -63,25 +64,25 @@ const stubServer = (t: TestContext, reads: "answered" | "failed", saves: unknown
     answers.set("/api/orpc/objects/list", readsOf(SAVED).list);
   }
 
-  fakeFetch(async (url: string, init?: RequestInit) => {
-    const { pathname } = new URL(url);
-    sent.push(pathname);
+  server.use(
+    http.post("*/api/orpc/*", async ({ request }) => {
+      const { pathname } = new URL(request.url);
+      sent.push(pathname);
 
-    if (pathname === "/api/orpc/objects/update" || pathname === "/api/orpc/activity/undo") {
-      saves.push(await new Response(init?.body).json());
-    }
+      if (pathname === "/api/orpc/objects/update" || pathname === "/api/orpc/activity/undo") {
+        saves.push(await request.json());
+      }
 
-    const answer = answers.get(pathname);
+      const answer = answers.get(pathname);
 
-    return await Promise.resolve(
-      answer === undefined
-        ? Response.json(
+      return answer === undefined
+        ? HttpResponse.json(
             { json: { code: "NOT_FOUND", defined: false, message: "Gone" } },
             { status: 404 },
           )
-        : Response.json({ json: answer }),
-    );
-  });
+        : HttpResponse.json({ json: answer });
+    }),
+  );
 
   return sent;
 };

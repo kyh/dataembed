@@ -8,11 +8,12 @@ import { makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import { describe, test } from "vitest";
 import { z } from "zod";
 
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import { RecordKeyForm } from "./record-key-form.tsx";
 
@@ -24,11 +25,13 @@ describe("RecordKeyForm", () => {
   test("Save key asks first, saying the key can't be changed, and only then sets it", async (t) => {
     const object = makeObject({ labelSingular: "Person", keyColumns: null });
     const sent: { body: JsonValue; url: string }[] = [];
-    fakeFetch(async (url: string, init: RequestInit) => {
-      sent.push({ body: rpcBodySchema.parse(await new Response(init.body).json()).json, url });
+    server.use(
+      http.post("*/api/orpc/*", async ({ request }) => {
+        sent.push({ body: rpcBodySchema.parse(await request.json()).json, url: request.url });
 
-      return await Promise.resolve(Response.json({ json: { object } }));
-    });
+        return HttpResponse.json({ json: { object } });
+      }),
+    );
 
     const client = new QueryClient({
       defaultOptions: { mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false } },

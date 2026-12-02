@@ -5,13 +5,14 @@ import assert from "node:assert/strict";
 import type { UndoState } from "@repo/contract/activity/activity-schema";
 import { click, mount, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import { describe, test } from "vitest";
 import type { TestContext } from "vitest";
 import { z } from "zod";
 
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import { ActivityUndo } from "./activity-undo.tsx";
 
@@ -21,14 +22,16 @@ const rpcSchema = z.object({ json: z.unknown() });
 
 const serve = () => {
   const calls: { input: unknown; procedure: string }[] = [];
-  fakeFetch(async (url: string, init: RequestInit) => {
-    calls.push({
-      input: rpcSchema.parse(await new Response(init.body).json()).json,
-      procedure: url.split("/").slice(-2).join("."),
-    });
+  server.use(
+    http.post("*/api/orpc/:namespace/:procedure", async ({ params, request }) => {
+      calls.push({
+        input: rpcSchema.parse(await request.json()).json,
+        procedure: `${String(params.namespace)}.${String(params.procedure)}`,
+      });
 
-    return await Promise.resolve(Response.json({ json: { activityIds: [] } }));
-  });
+      return HttpResponse.json({ json: { activityIds: [] } });
+    }),
+  );
 
   return calls;
 };

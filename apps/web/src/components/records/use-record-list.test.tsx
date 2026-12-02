@@ -6,6 +6,7 @@ import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema"
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { mount, settled, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import { describe, test } from "vitest";
 import type { TestContext } from "vitest";
 import { z } from "zod";
@@ -13,7 +14,7 @@ import { z } from "zod";
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import type { ObjectViewQuery } from "./use-record-list.ts";
 import { useRecordList } from "./use-record-list.ts";
@@ -43,29 +44,22 @@ const serve = () => {
   const saves: PromiseWithResolvers<Response>[] = [];
   const table = new Map([ada, bob].map((stored) => [stored.id, stored] as const));
 
-  fakeFetch(async (url: string, init: RequestInit) => {
-    const procedure = new URL(url).pathname.split("/").slice(-2).join(".");
-    const input = rpcBody.parse(await new Response(init.body).json()).json;
+  server.use(
+    http.post("*/api/orpc/records/list", async ({ request }) => {
+      const { search } = listInput.parse(rpcBody.parse(await request.json()).json);
 
-    if (procedure === "records.list") {
-      const { search } = listInput.parse(input);
-
-      return await Promise.resolve(
-        Response.json({
-          json: pageOf([...table.values()].filter((listed) => listed.id === "1" || !search)),
-        }),
-      );
-    }
-
-    if (procedure === "records.update") {
+      return HttpResponse.json({
+        json: pageOf([...table.values()].filter((listed) => listed.id === "1" || !search)),
+      });
+    }),
+    http.post("*/api/orpc/records/update", async () => {
       const save = Promise.withResolvers<Response>();
       saves.push(save);
 
       return await save.promise;
-    }
-
-    return await Promise.resolve(Response.json({ json: {} }));
-  });
+    }),
+    http.post("*/api/orpc/*", () => HttpResponse.json({ json: {} })),
+  );
 
   const answerOf = (index: number) => {
     const save = saves[index];
@@ -145,7 +139,7 @@ const openList = async (t: TestContext) => {
 
 describe("the grid's saves", () => {
   test("an edit shows at once, a refused one goes, and a stored one stays", async (t) => {
-    const server = serve();
+    const backend = serve();
     const grid = await openList(t);
 
     await settled(() => {
@@ -160,21 +154,21 @@ describe("the grid's saves", () => {
     ]);
 
     await settled(() => {
-      server.refuse(1);
+      backend.refuse(1);
     });
     await settledUntil(() => grid.list().rows[1]?.values.name === "Bob");
     assert.deepEqual(grid.list().rows, [row("1", { ...ada.values, name: "Ada L" }), bob]);
 
     const stored = row("1", { ...ada.values, name: "Ada L (stored)" });
     await settled(() => {
-      server.store(0, [stored]);
+      backend.store(0, [stored]);
     });
     await grid.idle();
     assert.deepEqual(grid.list().rows, [stored, bob]);
   });
 
   test("an answer lands on the read the grid shows now, as well as the one it started on", async (t) => {
-    const server = serve();
+    const backend = serve();
     const grid = await openList(t);
 
     await settled(() => {
@@ -186,7 +180,7 @@ describe("the grid's saves", () => {
 
     const stored = row("1", { ...ada.values, name: "Ada L" });
     await settled(() => {
-      server.store(0, [stored]);
+      backend.store(0, [stored]);
     });
     await grid.idle();
 

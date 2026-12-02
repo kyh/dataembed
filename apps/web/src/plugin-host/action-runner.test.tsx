@@ -18,6 +18,7 @@ import {
   settledUntil,
 } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { http } from "msw";
 import { toast } from "sonner";
 import { describe, test, vi } from "vitest";
 import type { TestContext } from "vitest";
@@ -25,7 +26,7 @@ import { z } from "zod";
 
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import { useActionRunner } from "./action-runner.tsx";
 
@@ -86,16 +87,18 @@ const isRunning = (name: string) => buttonNamed(name)?.getAttribute("aria-disabl
 
 const holdRequests = () => {
   const sent: { answer: (response: Response) => void; body: JsonValue; url: string }[] = [];
-  fakeFetch(async (url: string, init: RequestInit) => {
-    const { promise, resolve } = Promise.withResolvers<Response>();
-    sent.push({
-      answer: resolve,
-      body: rpcBodySchema.parse(await new Response(init.body).json()).json,
-      url,
-    });
+  server.use(
+    http.post("*/api/orpc/*", async ({ request }) => {
+      const { promise, resolve } = Promise.withResolvers<Response>();
+      sent.push({
+        answer: resolve,
+        body: rpcBodySchema.parse(await request.json()).json,
+        url: request.url,
+      });
 
-    return await promise;
-  });
+      return await promise;
+    }),
+  );
 
   return sent;
 };

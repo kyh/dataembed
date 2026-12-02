@@ -20,6 +20,7 @@ import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, test } from "vitest";
@@ -28,7 +29,7 @@ import { z } from "zod";
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { NO_VALUE } from "#/components/charts/measure-text.ts";
 import { orpc, procedureUtilsAt } from "#/orpc/client.ts";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import { SpecPanel } from "./spec-panel.tsx";
 
@@ -296,15 +297,15 @@ describe("a spec panel", () => {
 
   test("a failed read says so wherever it shows, and Try again reads it again", async (t) => {
     const lists: string[] = [];
-    fakeFetch(async (url: string) => {
-      lists.push(url);
+    server.use(
+      http.post("*/api/orpc/*", ({ request }) => {
+        lists.push(request.url);
 
-      return await Promise.resolve(
-        lists.length === 1
-          ? Response.json({ json: SERVER_FAULT }, { status: 500 })
-          : Response.json({ json: OPEN_DEALS }),
-      );
-    });
+        return lists.length === 1
+          ? HttpResponse.json({ json: SERVER_FAULT }, { status: 500 })
+          : HttpResponse.json({ json: OPEN_DEALS });
+      }),
+    );
     const client = clientWith({ aggregates: true });
 
     const page = await mount(
@@ -337,13 +338,13 @@ describe("a spec panel", () => {
 describe("a spec panel's button", () => {
   test("asks first when its write may overwrite data, then makes it in the panel's workspace", async (t) => {
     const sent: { body: JsonValue; url: string }[] = [];
-    fakeFetch(async (url: string, init: RequestInit) => {
-      sent.push({ body: rpcBodySchema.parse(await new Response(init.body).json()).json, url });
+    server.use(
+      http.post("*/api/orpc/*", async ({ request }) => {
+        sent.push({ body: rpcBodySchema.parse(await request.json()).json, url: request.url });
 
-      return await Promise.resolve(
-        Response.json({ json: { activityIds: [], records: [{ id: "7", values: {} }] } }),
-      );
-    });
+        return HttpResponse.json({ json: { activityIds: [], records: [{ id: "7", values: {} }] } });
+      }),
+    );
     const client = clientWith({ aggregates: true, deals: OPEN_DEALS });
 
     const page = await mount(

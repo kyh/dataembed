@@ -7,7 +7,7 @@ import { click, mount, settled } from "@repo/ui/test/client-render";
 import { Subscribe } from "@tanstack/react-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useState } from "react";
-import { describe, test, vi } from "vitest";
+import { describe, test } from "vitest";
 import type { TestContext } from "vitest";
 
 import { useDataGrid } from "../../../hooks/use-data-grid.ts";
@@ -77,6 +77,8 @@ const Cell = ({ onWrite }: { onWrite: (updates: CellUpdate[]) => void }) => {
     </Subscribe>
   );
 };
+
+const STILL_FADING_MS = 60_000;
 
 const option = (label: string) =>
   [...document.querySelectorAll("[cmdk-item]")].find((item) => item.textContent === label);
@@ -156,10 +158,14 @@ describe("a multi-select cell", () => {
   });
 
   test("reopened while its popup still fades out, starts again from the stored tags", async (t) => {
-    const fading = new Animation();
-    // oxlint-disable-next-line landmines-testing/no-test-doubles -- happy-dom runs no CSS animations: holds the exit animation open
-    vi.spyOn(Element.prototype, "getAnimations").mockImplementation(() => [fading]);
     const writes = await openEditor(t);
+    const popup = option("Beta")?.closest("[data-open]");
+    assert.ok(popup, "the editor's popup");
+
+    const fading = popup.animate({ opacity: [1, 0] }, { duration: STILL_FADING_MS });
+    t.onTestFinished(() => {
+      fading.cancel();
+    });
     await click(option("Beta"));
     await press("Escape");
     assert.ok(option("Beta"), "the popup is still mounted");

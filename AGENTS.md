@@ -259,8 +259,9 @@ which ships to the browser.
   (`node file.ts`, `node --test`): no tsx, no loader, no build step. Type stripping resolves nothing
   for you, so an import names the file: relative and `#/` imports carry `.ts`/`.tsx` (lint and
   `tsc` enforce it everywhere) and syntax must be erasable. A package with no `exports` map needs
-  its file path where Node loads it: `next/server.js` in `apps/web/src/proxy.ts` and the route
-  tests ([Node: TypeScript](https://nodejs.org/api/typescript.html)).
+  its file path where Node loads a value from it: `next/server.js` in `apps/web/src/proxy.ts` and
+  the route tests. A file that only imports types from it keeps the bare `next/server`: Node erases
+  the import ([Node: TypeScript](https://nodejs.org/api/typescript.html)).
 - **`#/` subpath imports, never tsconfig `paths`.** `apps/web`'s alias is `"#/*": "./src/*"` in
   its `package.json` `imports`; code imports `#/lib/foo.ts`, `#/components/x.tsx`. Node,
   TypeScript, Turbopack, Vite, knip and the shadcn CLI all read that one map. Code in another

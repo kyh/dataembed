@@ -7,6 +7,7 @@ import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 import { buttonNamed, mount, settled, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, test } from "vitest";
 import type { TestContext } from "vitest";
@@ -14,7 +15,7 @@ import type { TestContext } from "vitest";
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import { useViewCustomization } from "./use-view-customization.ts";
 import type { ViewSaveOutcome, ViewSaveStatus } from "./view-edits.ts";
@@ -127,7 +128,7 @@ const mountChip = async (t: TestContext, flush: () => Promise<ViewSaveOutcome>) 
 describe("the view's Just me chip", () => {
   test("offers neither Reset nor Save for everyone while one is on its way", async (t) => {
     const answer = Promise.withResolvers<Response>();
-    fakeFetch(async () => await answer.promise);
+    server.use(http.post("*/api/orpc/*", async () => await answer.promise));
     const { reset, share } = await mountChip(t, nothingToFlush);
 
     await settled(() => {
@@ -145,11 +146,13 @@ describe("the view's Just me chip", () => {
 
   test("offers neither from the click on, while the draft is saved first", async (t) => {
     const sent: string[] = [];
-    fakeFetch(async (url: string) => {
-      sent.push(new URL(url).pathname);
+    server.use(
+      http.post("*/api/orpc/*", ({ request }) => {
+        sent.push(new URL(request.url).pathname);
 
-      return await Promise.resolve(Response.json({ json: { activityIds: [] } }));
-    });
+        return HttpResponse.json({ json: { activityIds: [] } });
+      }),
+    );
     const flushed = Promise.withResolvers<ViewSaveOutcome>();
     const { reset, share } = await mountChip(t, async () => await flushed.promise);
 

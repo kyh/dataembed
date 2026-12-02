@@ -8,12 +8,13 @@ import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { buttonNamed, click, mount, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import { describe, test } from "vitest";
 import type { TestContext } from "vitest";
 import { z } from "zod";
 
 import { orpc } from "#/orpc/client.ts";
-import { fakeFetch } from "#/test/fake-fetch.ts";
+import { server } from "#/test/msw.ts";
 
 import { appRegistry } from "./registry.ts";
 
@@ -49,17 +50,19 @@ const update = (id: string, provenance: JsonObject) =>
 // oxlint-disable-next-line no-script-url -- the address a source must never link to
 const SCRIPT_URL = "javascript:alert(1)";
 
-const timelineServer = (t: TestContext, pageAfter: (cursor: string | null) => JsonObject) => {
+const timelineServer = (pageAfter: (cursor: string | null) => JsonObject) => {
   const asked: JsonObject[] = [];
-  fakeFetch(async (_url: string, init: RequestInit) => {
-    const input = rpcBodySchema.parse(await new Response(init.body).json()).json;
-    asked.push(input);
-    const { cursor = null } = input;
+  server.use(
+    http.post("*/api/orpc/*", async ({ request }) => {
+      const input = rpcBodySchema.parse(await request.json()).json;
+      asked.push(input);
+      const { cursor = null } = input;
 
-    return await Promise.resolve(
-      Response.json({ json: pageAfter(cursor !== null && isText(cursor) ? cursor : null) }),
-    );
-  });
+      return HttpResponse.json({
+        json: pageAfter(cursor !== null && isText(cursor) ? cursor : null),
+      });
+    }),
+  );
 
   return asked;
 };
@@ -99,7 +102,7 @@ describe("a record's timeline", () => {
   test("reads older history a page at a time, for as long as there is more", async (t) => {
     const older = "0b0e8d0c-6f0e-4c58-9f52-3d3c3a1f7a09";
 
-    const asked = timelineServer(t, (cursor) =>
+    const asked = timelineServer((cursor) =>
       cursor === older
         ? { entries: [note("n1", "Met at the fair")], nextCursor: null }
         : { entries: [note("n2", "Called them today")], nextCursor: older },
@@ -117,7 +120,7 @@ describe("a record's timeline", () => {
   });
 
   test("shows where a written value came from: its model, reasoning and sources", async (t) => {
-    timelineServer(t, () => ({
+    timelineServer(() => ({
       entries: [
         update("u1", {
           model: "anthropic/claude-opus-5.5",
@@ -144,7 +147,7 @@ describe("a record's timeline", () => {
   });
 
   test("keeps long reasoning to a couple of lines until asked for more", async (t) => {
-    timelineServer(t, () => ({
+    timelineServer(() => ({
       entries: [update("u1", { reasoning: "The page lists it. ".repeat(40) })],
       nextCursor: null,
     }));
