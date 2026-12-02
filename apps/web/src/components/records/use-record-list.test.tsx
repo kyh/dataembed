@@ -6,15 +6,14 @@ import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema"
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { mount, settled, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { http, HttpResponse } from "msw";
+import { HttpResponse } from "msw";
 import { describe, test } from "vitest";
 import type { TestContext } from "vitest";
-import { z } from "zod";
 
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
-import { server } from "#/test/msw.ts";
+import { rpc, server } from "#/test/msw.ts";
 
 import type { ObjectViewQuery } from "./use-record-list.ts";
 import { useRecordList } from "./use-record-list.ts";
@@ -34,9 +33,6 @@ const ALL: ObjectViewQuery = {
   timeZone: "UTC",
 };
 
-const rpcBody = z.object({ json: z.unknown() });
-const listInput = z.object({ search: z.string() });
-
 const pageOf = (records: CrmRecord[]) =>
   ({ nextCursor: null, records, referenceLabels: {}, total: null }) satisfies RecordPage;
 
@@ -45,20 +41,20 @@ const serve = () => {
   const table = new Map([ada, bob].map((stored) => [stored.id, stored] as const));
 
   server.use(
-    http.post("*/api/orpc/records/list", async ({ request }) => {
-      const { search } = listInput.parse(rpcBody.parse(await request.json()).json);
+    rpc("records", "list", async ({ request }) => {
+      const { json } = await request.json();
+      const searching = (json.search ?? "") !== "";
 
       return HttpResponse.json({
-        json: pageOf([...table.values()].filter((listed) => listed.id === "1" || !search)),
+        json: pageOf([...table.values()].filter((listed) => listed.id === "1" || !searching)),
       });
     }),
-    http.post("*/api/orpc/records/update", async () => {
+    rpc("records", "update", async () => {
       const save = Promise.withResolvers<Response>();
       saves.push(save);
 
       return await save.promise;
     }),
-    http.post("*/api/orpc/*", () => HttpResponse.json({ json: {} })),
   );
 
   const answerOf = (index: number) => {

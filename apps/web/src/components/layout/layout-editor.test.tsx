@@ -25,7 +25,7 @@ import {
   settledUntil,
 } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { http, HttpResponse } from "msw";
+import { HttpResponse } from "msw";
 import { Activity, useEffect } from "react";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -36,7 +36,7 @@ import { z } from "zod";
 import { WorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { createQueryClient } from "#/orpc/query-client.ts";
-import { server } from "#/test/msw.ts";
+import { rpc, server } from "#/test/msw.ts";
 
 import type { EditMode } from "./edit-mode.ts";
 import type { LayoutEditor } from "./layout-editor.tsx";
@@ -122,23 +122,30 @@ const holdCalls = () => {
     [];
 
   const stored = new Map<string, Layout>();
+
+  const held =
+    (procedure: string) =>
+    async ({ request }: { request: Request }) => {
+      const { promise, resolve } = Promise.withResolvers<Response>();
+      waiting.push({
+        input: callSchema.parse(await request.json()).json,
+        procedure,
+        respond: resolve,
+      });
+
+      return await promise;
+    };
+
   server.use(
-    http.post("*/api/orpc/layouts/get", async ({ request }) => {
+    rpc("layouts", "get", async ({ request }) => {
       const { surface } = readSchema.parse(await request.json()).json;
       const layout = stored.get(surface) ?? layoutOf(surface);
 
       return HttpResponse.json({ json: { layout } });
     }),
-    http.post("*/api/orpc/:namespace/:procedure", async ({ params, request }) => {
-      const { promise, resolve } = Promise.withResolvers<Response>();
-      waiting.push({
-        input: callSchema.parse(await request.json()).json,
-        procedure: `${String(params.namespace)}.${String(params.procedure)}`,
-        respond: resolve,
-      });
-
-      return await promise;
-    }),
+    rpc("layouts", "update", held("layouts.update")),
+    rpc("layouts", "saveForEveryone", held("layouts.saveForEveryone")),
+    rpc("activity", "undo", held("activity.undo")),
   );
 
   return {
