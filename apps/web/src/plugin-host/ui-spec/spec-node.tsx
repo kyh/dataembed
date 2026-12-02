@@ -335,11 +335,9 @@ const buildPrompt = (
   param: { name: string; object: CrmObject } | null,
 ) => {
   const takes =
-    param === null
-      ? ""
-      : ` It takes the param ${param.name}: a ${param.object.labelSingular.toLowerCase()}'s record id (${param.object.slug}).`;
+    param === null ? "" : ` It shows one ${param.object.labelSingular.toLowerCase()} at a time.`;
 
-  return `Build page ${page} of the ${source.pluginName} plugin (${source.pluginId}), which a link there already opens: ${build}${takes}`;
+  return `Build the “${page}” page that ${source.part.title} in ${source.pluginName} links to. ${build}${takes}`;
 };
 
 const LINK_CLASS = "text-primary underline-offset-4 hover:underline";
@@ -519,6 +517,7 @@ const useBoundAggregate = (key: string) => {
 const SpecChart = ({ node }: { node: UiNodeOf<"chart"> }) => (
   <AggregateResultChart
     aggregate={useBoundAggregate(node.data)}
+    className="flex-1"
     empty={node.empty}
     kind={node.kind ?? "bar"}
   />
@@ -647,7 +646,7 @@ const SpecCard = ({ children, node }: { children: ReactNode; node: UiNodeOf<"car
         )}
       </header>
     )}
-    <div className="flex flex-col gap-4">{children}</div>
+    <div className="flex flex-1 flex-col gap-4">{children}</div>
   </section>
 );
 
@@ -831,13 +830,46 @@ const SpecBody = ({ node, path }: { node: UiNode; path: string }) => {
   }
 };
 
+const nameOf = (node: UiNode) => {
+  switch (node.type) {
+    case "card": {
+      return node.title !== undefined && isText(node.title) ? node.title : null;
+    }
+
+    case "heading": {
+      return isText(node.text) ? node.text : null;
+    }
+
+    case "aggregateStat":
+    case "button":
+    case "link":
+    case "progress":
+    case "stat": {
+      return node.label;
+    }
+
+    case "callout": {
+      return node.title ?? null;
+    }
+
+    default: {
+      return null;
+    }
+  }
+};
+
 /**
  * The catalog's components: each node of a spec as the app's own UI draws it, marked with where it
  * sits (`root.children[1]`) for "Change this…". A node type this build lacks can't reach here: the
  * spec's schema refuses it.
  */
 export const SpecNode = ({ node, path }: { node: UiNode; path: string }) => (
-  <div className="contents" data-spec-path={path} data-spec-type={node.type}>
+  <div
+    className="contents"
+    data-spec-name={nameOf(node)}
+    data-spec-path={path}
+    data-spec-type={node.type}
+  >
     <SpecBody node={node} path={path} />
   </div>
 );

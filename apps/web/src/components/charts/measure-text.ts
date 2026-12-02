@@ -6,7 +6,7 @@ import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 
 import type { AggregateAnswer } from "./use-aggregate.ts";
 
-/** What shows where there is no value: a sum of nothing, or a list a spec node can't lay out. */
+/** What shows where there is no value: an average of nothing, or a list a spec node can't lay out. */
 export const NO_VALUE = "—";
 
 const rounded = (value: AggregateValue) => {
@@ -17,7 +17,8 @@ const rounded = (value: AggregateValue) => {
 
 /**
  * A measure's value as text: a count as a whole number, anything else as its field shows a value
- * (`format`, the host's: money in its currency, a date as a date).
+ * (`format`, the host's: money in its currency, a date as a date). A sum of nothing is 0; an
+ * average, a min or a max of nothing has no value.
  */
 export const measureText = (
   measure: AggregateMeasure,
@@ -25,16 +26,18 @@ export const measureText = (
   value: AggregateValue,
   format: FormatValue,
 ) => {
-  if (value === null) {
+  const given = value === null && measure.fn === "sum" ? 0 : value;
+
+  if (given === null) {
     return NO_VALUE;
   }
 
   if (measure.fn === "count") {
-    return formatNumberCellValue(Number(value));
+    return formatNumberCellValue(Number(given));
   }
 
   const field = findRef(fields, measure.field);
-  const shown = measure.fn === "avg" ? rounded(value) : value;
+  const shown = measure.fn === "avg" ? rounded(given) : given;
 
   return (field ? format(field, shown) : "") || String(shown);
 };

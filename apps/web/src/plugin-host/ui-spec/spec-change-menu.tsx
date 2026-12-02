@@ -45,28 +45,53 @@ const isNodeType = (value: string | null): value is UiNodeType =>
   value !== null && Object.hasOwn(NODE_LABELS, value);
 
 interface Target {
+  name: { own: boolean; text: string } | null;
   path: string;
   type: UiNodeType;
 }
 
+const nameAround = (marked: HTMLElement) => {
+  const named = marked.closest("[data-spec-name]");
+  const text = named instanceof HTMLElement ? (named.dataset.specName ?? null) : null;
+
+  return text === null ? null : { own: named === marked, text };
+};
+
 const innermostNodeTargetOf = (element: EventTarget) => {
   const marked = element instanceof Element ? element.closest("[data-spec-path]") : null;
-  const path = marked instanceof HTMLElement ? (marked.dataset.specPath ?? null) : null;
-  const type = marked instanceof HTMLElement ? (marked.dataset.specType ?? null) : null;
 
-  return path !== null && isNodeType(type) ? ({ path, type } satisfies Target) : null;
+  if (!(marked instanceof HTMLElement)) {
+    return null;
+  }
+
+  const path = marked.dataset.specPath ?? null;
+  const type = marked.dataset.specType ?? null;
+
+  return path !== null && isNodeType(type)
+    ? ({ name: nameAround(marked), path, type } satisfies Target)
+    : null;
 };
 
 const isEditable = (element: EventTarget) =>
   element instanceof HTMLElement &&
   (element.isContentEditable || element.closest("input, textarea, select") !== null);
 
-const changePrompt = ({ part, pluginId, pluginName }: SpecSource, target: Target | null) => {
-  const where = `the ${pluginName} plugin (${pluginId}), its ${part.kind} ${part.id} ("${part.title}")`;
+const whichOf = (target: Target) => {
+  const label = NODE_LABELS[target.type];
 
-  return target === null
-    ? `In ${where}, change `
-    : `In ${where}, change the ${NODE_LABELS[target.type]} at ${target.path} of its spec: `;
+  if (target.name === null) {
+    return `the ${label} at ${target.path}`;
+  }
+
+  return target.name.own
+    ? `the ${label} “${target.name.text}”`
+    : `the ${label} in “${target.name.text}”`;
+};
+
+const changePrompt = ({ part, pluginName }: SpecSource, target: Target | null) => {
+  const where = `In ${part.title} (${pluginName})`;
+
+  return target === null ? `${where}, change ` : `${where}, change ${whichOf(target)}: `;
 };
 
 /**
