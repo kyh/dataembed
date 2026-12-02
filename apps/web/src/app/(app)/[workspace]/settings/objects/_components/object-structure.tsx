@@ -80,7 +80,7 @@ const Part = ({
 );
 
 const Rows = ({ children }: { children: ReactNode }) => (
-  <ul className="divide-y rounded-lg border text-sm">{children}</ul>
+  <ul className="divide-y rounded-card border bg-fill-hover text-sm">{children}</ul>
 );
 
 const Row = ({ children }: { children: ReactNode }) => (
@@ -461,7 +461,7 @@ export const ObjectStructure = ({
         </p>
       </div>
       {object.missing ? (
-        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+        <p className="rounded-card border bg-fill-hover p-4 text-sm text-subtle-foreground">
           The table is gone from its database, so there is no structure to read until a sync finds
           it again.
         </p>

@@ -8,13 +8,32 @@
    other app's classes. */
 @source "../**/*.{ts,tsx}";
 
+/* A finger's screen: a coarse pointer, or the phone layout. */
+@custom-variant touch {
+  @media (pointer: coarse), (width < 48rem) {
+    @slot;
+  }
+}
+
 @theme inline {
   --font-heading: var(--heading-font);
 
   --color-shell-frame: var(--shell-frame);
   --color-fill-hover: var(--fill-hover);
   --color-fill-selected: var(--fill-selected);
-  --color-shell-tab-selected: var(--shell-tab-selected);
+  --color-fill-strong: var(--fill-strong);
+  --color-field: var(--field);
+  /* An option's or a status's dot: one lightness and strength across the hues, so no dot shouts. */
+  --color-dot-amber: oklch(0.74 0.13 80);
+  --color-dot-blue: oklch(0.64 0.13 255);
+  --color-dot-green: oklch(0.66 0.13 150);
+  --color-dot-indigo: oklch(0.6 0.13 280);
+  --color-dot-orange: oklch(0.7 0.13 55);
+  --color-dot-pink: oklch(0.68 0.13 350);
+  --color-dot-purple: oklch(0.62 0.13 310);
+  --color-dot-red: oklch(0.62 0.15 27);
+  --color-dot-teal: oklch(0.68 0.1 195);
+  --color-subtle-foreground: var(--subtle-foreground);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -46,13 +65,29 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  /* Yoji's corners on an 8px base: 5 for what sits inside a control, 7 for a control and a row,
+     8 for a tab and the page's card, 10 for a card in the page, 11 for what floats. */
+  --text-title: calc(var(--ui-text) + 0.0625rem);
+  --text-title--line-height: 1.25rem;
+  --text-title--letter-spacing: -0.02em;
+  --radius-sm: calc(var(--radius) * 0.625);
+  --radius-md: calc(var(--radius) * 0.875);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-xl: calc(var(--radius) * 1.375);
+  --radius-card: calc(var(--radius) * 1.25);
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* What floats (a menu, a popover, a dialog), a card that lifts a little, and a toast. */
+  --shadow-pop: var(--pop-shadow);
+  --shadow-overlay: var(--overlay-shadow);
+  --shadow-lift: var(--lift-shadow);
+
+  /* One motion scale, after Yoji's: standard moves and resizes, enter brings in, exit takes out. */
+  --ease-standard: cubic-bezier(0.35, 0.67, 0.04, 0.98);
+  --ease-enter: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 
   /* The pixel-grid loader's per-cell pulse (components/ai/loading-state). Its label's and the
      trace's `shimmer` comes from shadcn/tailwind.css. */
@@ -105,7 +140,7 @@
   --muted-foreground: oklch(56% 0.008 80);
   --accent: var(--muted);
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.52 0.2 27);
   --border: oklch(89.5% 0.007 90);
   --input: var(--border);
   --ring: oklch(21% 0.006 70 / 30%);
@@ -128,9 +163,21 @@
      the washes a row takes on hover and when selected, and the open tab on the frame, all mixed from
      the palette. */
   --shell-frame: color-mix(in oklab, var(--foreground) 6%, var(--background));
-  --fill-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
-  --fill-selected: color-mix(in oklab, var(--foreground) 8%, transparent);
-  --shell-tab-selected: var(--card);
+  --fill-hover: color-mix(in oklab, var(--foreground) 4%, transparent);
+  --fill-selected: color-mix(in oklab, var(--foreground) 7%, transparent);
+  --fill-strong: color-mix(in oklab, var(--foreground) 10%, transparent);
+  /* A field's own ground: lifted off the page and off a card's wash. */
+  --field: var(--card);
+  /* Text a step under muted: a section's label, a count, a placeholder. */
+  --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 88%, var(--background));
+  /* The lit top edge of a card and of what floats, and their shadows. */
+  --highlight: oklch(100% 0 0 / 70%);
+  --pop-shadow:
+    inset 0 1px 0 var(--highlight), 0 12px 32px oklch(0% 0 0 / 12%), 0 3px 8px oklch(0% 0 0 / 6%),
+    0 1px 1px oklch(0% 0 0 / 4%);
+  --overlay-shadow:
+    0 3px 8px oklch(0% 0 0 / 6%), 0 2px 5px oklch(0% 0 0 / 5%), 0 1px 1px oklch(0% 0 0 / 4%);
+  --lift-shadow: 0 1px 2px oklch(0% 0 0 / 5%);
   --sidebar: color-mix(in oklab, var(--foreground) 2.5%, var(--background));
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--foreground);
@@ -170,9 +217,18 @@
   --chart-4: oklch(0.59 0.17 40);
   --chart-5: oklch(0.67 0.118 334);
   --shell-frame: color-mix(in oklab, var(--foreground) 9%, var(--background));
-  --fill-hover: color-mix(in oklab, var(--foreground) 7%, transparent);
-  --fill-selected: color-mix(in oklab, var(--foreground) 10%, transparent);
-  --shell-tab-selected: color-mix(in oklab, var(--foreground) 12%, var(--shell-frame));
+  --fill-hover: color-mix(in oklab, var(--foreground) 4.5%, transparent);
+  --fill-selected: color-mix(in oklab, var(--foreground) 8.5%, transparent);
+  --fill-strong: color-mix(in oklab, var(--foreground) 12%, transparent);
+  --field: color-mix(in oklab, var(--foreground) 4.5%, transparent);
+  --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 90%, var(--background));
+  --highlight: oklch(100% 0 0 / 4%);
+  --pop-shadow:
+    inset 0 1px 0 var(--highlight), 0 16px 40px oklch(0% 0 0 / 38%), 0 3px 8px oklch(0% 0 0 / 18%),
+    0 1px 1px oklch(0% 0 0 / 13%);
+  --overlay-shadow:
+    0 3px 8px oklch(0% 0 0 / 13%), 0 2px 5px oklch(0% 0 0 / 13%), 0 1px 1px oklch(0% 0 0 / 13%);
+  --lift-shadow: 0 1px 2px oklch(0% 0 0 / 18%);
   --sidebar: color-mix(in oklab, var(--foreground) 4.5%, var(--background));
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--foreground);
@@ -183,6 +239,11 @@
   --sidebar-ring: var(--ring);
 }
 
+/* In the app a field is a well: the window's ground, under the page and its cards. */
+:root:has([data-frame]) {
+  --field: var(--shell-frame);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -191,20 +252,61 @@
     @apply bg-background text-foreground;
   }
 
-  ::-webkit-scrollbar {
-    width: 5px;
-    height: 5px;
+  /* The app, and what it floats over the page: Yoji's text, a step heavier than regular and a
+     little tight. Code and keys keep their own spacing. */
+  /* A button's and a field's height: roomier on the site, Yoji's 28 and 30 in the app, and a
+     finger's on a touch screen. */
+  :root {
+    --control: 2rem;
+    --field-height: 2rem;
   }
-  ::-webkit-scrollbar-track {
+  :root:has([data-frame]) {
+    --font-weight-normal: 450;
+    --font-weight-semibold: 560;
+    /* One size for the app's text, the theme's; a title is a pixel over it (`text-title`). */
+    --text-sm: var(--ui-text);
+    --control: 1.75rem;
+    --field-height: 1.875rem;
+    --text-sm--line-height: calc(var(--ui-text) + 0.3125rem);
+  }
+  @media (pointer: coarse), (width < 48rem) {
+    :root:has([data-frame]) {
+      --control: 2.5rem;
+      --field-height: 2.5rem;
+    }
+  }
+  :root:has([data-frame]) body {
+    font-weight: 450;
+    letter-spacing: -0.01em;
+    font-optical-sizing: auto;
+  }
+  :root:has([data-frame]) :is(code, kbd, pre, .font-mono, .tabular-nums) {
+    letter-spacing: 0;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 20%, transparent);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: color-mix(in oklab, var(--foreground) 25%, transparent);
-    border-radius: 5px;
+    background: color-mix(in oklab, var(--foreground) 16%, transparent);
+    background-clip: padding-box;
+    border: 3px solid transparent;
+    border-radius: 10px;
   }
 
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklab, var(--foreground) 25%, transparent) transparent;
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in oklab, var(--foreground) 16%, transparent) transparent;
+    }
   }
 }

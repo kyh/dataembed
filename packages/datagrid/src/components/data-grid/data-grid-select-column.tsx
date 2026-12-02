@@ -129,5 +129,6 @@ export const getDataGridSelectColumn = <TData extends RowData>() =>
     enableSorting: false,
     header: ({ table }) => <SelectAllHeader table={table} />,
     id: SELECT_COLUMN_ID,
+    minSize: 40,
     size: 40,
   }) satisfies ColumnDef<DataGridFeatures, TData>;

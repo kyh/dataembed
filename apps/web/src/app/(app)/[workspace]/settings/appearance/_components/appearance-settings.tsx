@@ -37,12 +37,12 @@ const Preview = ({
   <div
     data-theme-preview={id}
     aria-hidden="true"
-    className="flex h-28 overflow-hidden rounded-lg border bg-background font-sans text-foreground"
+    className="flex h-[112px] overflow-hidden rounded-lg border bg-background font-sans text-foreground"
   >
     <style>{themePreviewStyleOf(theme.theme, id)}</style>
-    {frame === "rail" ? <div className="w-8 shrink-0 bg-shell-frame" /> : null}
-    {frame === "sidebar" ? <div className="w-10 shrink-0 border-r bg-sidebar" /> : null}
-    <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
+    {frame === "rail" ? <div className="w-[32px] shrink-0 bg-shell-frame" /> : null}
+    {frame === "sidebar" ? <div className="w-[40px] shrink-0 bg-sidebar" /> : null}
+    <div className="flex min-w-0 flex-1 flex-col gap-[8px] p-[12px]">
       {frame === "tabs" ? (
         <div className="flex justify-center gap-1">
           <span className="h-2 w-6 rounded-full bg-foreground/70" />
@@ -56,22 +56,22 @@ const Preview = ({
         <span className="h-4 w-8 rounded-md bg-muted" />
         <span className="h-4 w-6 rounded-md border bg-card" />
       </div>
-      <span className="text-(length:--ui-text) text-muted-foreground">
-        Records, views and people
+      <span className="truncate text-(length:--ui-text) text-muted-foreground">
+        Records and views
       </span>
     </div>
   </div>
 );
 
 const SOURCE_LABELS = {
-  default: "The workspace's default",
-  everyone: "Picked for everyone",
-  me: "Picked just for you",
+  default: "Workspace default",
+  everyone: "Set for everyone",
+  me: "Your pick",
 } as const satisfies Record<ResolvedTemplate["setBy"], string>;
 
 const THEME_SOURCE_LABELS = {
   ...SOURCE_LABELS,
-  default: "The template's own",
+  default: "Comes with the template",
 } as const satisfies Record<ResolvedTheme["setBy"], string>;
 
 const Choice = ({
@@ -98,8 +98,8 @@ const Choice = ({
       disabled={disabled}
       onClick={onPick}
       className={cn(
-        "flex w-full flex-col gap-3 rounded-xl border bg-card p-3 text-start outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50",
-        worn && "ring-2 ring-foreground/80",
+        "flex h-full w-full flex-col gap-3 rounded-card border p-3 text-start outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50",
+        worn && "border-foreground/25 bg-fill-selected hover:bg-fill-selected",
       )}
     >
       {children}
@@ -177,16 +177,12 @@ export const AppearanceSettings = () => {
   return (
     <SettingsPage
       title="Appearance"
-      description="How the app is laid out and how it looks. Picking changes it for you; any plugin, your workspace's own too, can add templates and themes."
+      description="Choose how the app is laid out and how it looks. Your choice applies only to you. Plugins can add more templates and themes."
     >
       <SettingsCard
         title="Template"
-        description={
-          <>
-            A template is a frame, a theme, and the sidebar and home page as it lays them out: the
-            defaults your workspace&apos;s changes and yours apply over. {chipFor(layout.template)}
-          </>
-        }
+        actions={chipFor(layout.template)}
+        description="A template sets the layout, the theme, and what's in the sidebar and on the home page. Changes you make later are kept on top of it."
       >
         <ul className={GRID}>
           {layout.templates.map((template) => (
@@ -212,12 +208,8 @@ export const AppearanceSettings = () => {
       </SettingsCard>
       <SettingsCard
         title="Theme"
-        description={
-          <>
-            Colors, fonts and sizes. The template wears its own; pick another to wear it over the
-            template. {chipFor(layout.theme)}
-          </>
-        }
+        actions={chipFor(layout.theme)}
+        description="Colors, fonts and sizes. Each template has its own theme. Pick a different one to use it instead."
       >
         <ul className={GRID}>
           {layout.themes.map((theme) => (

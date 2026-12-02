@@ -18,24 +18,20 @@ export const JustMeChip = ({
   onSaveForEveryone,
   pending = false,
 }: JustMeChipProps) => (
-  <span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground">
-    {label}
+  <span className="inline-flex shrink-0 items-center text-xs whitespace-nowrap text-subtle-foreground">
+    <span className="pe-1">{label}</span>
     {onSaveForEveryone ? (
-      <>
-        <span aria-hidden="true">·</span>
-        <Button
-          variant="link"
-          size="xs"
-          className="h-auto p-0"
-          disabled={pending}
-          onClick={onSaveForEveryone}
-        >
-          Save for everyone
-        </Button>
-      </>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="px-2"
+        disabled={pending}
+        onClick={onSaveForEveryone}
+      >
+        Save for everyone
+      </Button>
     ) : null}
-    <span aria-hidden="true">·</span>
-    <Button variant="link" size="xs" className="h-auto p-0" disabled={pending} onClick={onReset}>
+    <Button variant="ghost" size="sm" className="px-2" disabled={pending} onClick={onReset}>
       Reset
     </Button>
   </span>

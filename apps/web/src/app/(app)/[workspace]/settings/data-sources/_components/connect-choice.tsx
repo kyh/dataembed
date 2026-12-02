@@ -53,7 +53,7 @@ const ChoiceCard = ({
   icon: IconName;
   title: string;
 }) => (
-  <div className="flex flex-col gap-4 rounded-lg border bg-card p-5 text-card-foreground">
+  <div className="flex flex-col gap-4 rounded-card border bg-fill-hover p-5 text-card-foreground">
     <span className="flex size-9 items-center justify-center rounded-md bg-muted text-muted-foreground">
       <Icon name={icon} className="size-4" />
     </span>

@@ -45,10 +45,7 @@ export const SelectCell = <TData extends RowData>(props: DataGridCellProps<TData
     return wrapper;
   }, []);
 
-  const badge =
-    value === null ? null : (
-      <OptionBadge data-slot="data-grid-cell-content" option={option} value={value} />
-    );
+  const badge = value === null ? null : <OptionBadge option={option} value={value} />;
 
   return (
     <DataGridCellWrapper<TData> {...props} ref={wrapperRef} onKeyDown={onTabKeyDown}>

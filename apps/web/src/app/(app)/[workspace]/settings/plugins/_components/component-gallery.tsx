@@ -108,7 +108,7 @@ const ComponentCard = ({ type }: { type: UiNodeType }) => {
   const example: UiSpecExample = UI_SPEC_EXAMPLES[type];
 
   return (
-    <li id={type} className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
+    <li id={type} className="flex min-w-0 flex-col gap-3 rounded-card border bg-fill-hover p-4">
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-mono text-sm font-medium">{type}</h3>
@@ -160,7 +160,7 @@ export const ComponentGallery = () => {
         title="Frames"
         description="When none of these fits, an agent writes its own HTML in a sandboxed frame. The de- classes style it like the app, on the workspace's theme."
       >
-        <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+        <div className="flex flex-col gap-3 rounded-card border bg-fill-hover p-4">
           <FramePanel body={FRAME_EXAMPLE} context={null} title="Frame styles" />
           <Collapsible>
             <CollapsibleTrigger className="group flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">

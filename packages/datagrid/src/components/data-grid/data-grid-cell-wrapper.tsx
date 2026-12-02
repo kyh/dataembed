@@ -90,7 +90,8 @@ export const DataGridCellWrapper = <TData extends RowData>({
         {
           "bg-primary/10": isSelected && !isEditing,
           "cursor-default": !isEditing,
-          "ring-1 ring-ring ring-inset": focus.kind !== "none",
+          "ring-1 ring-ring ring-inset":
+            focus.kind !== "none" && cell.column.columnDef.enableCellSelection !== false,
         },
         className,
       )}

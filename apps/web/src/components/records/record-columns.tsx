@@ -34,7 +34,7 @@ const OpenRecordLink = ({ object, recordId }: { object: CrmObject; recordId: str
     <NextLink
       href={recordHref(workspace, object.slug, recordId)}
       aria-label={`Open ${object.labelSingular.toLowerCase()}`}
-      className="-mx-2 flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none hover:bg-accent pointer-coarse:opacity-100 [[data-slot=data-grid-row]:hover_&]:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="-mx-2 flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none hover:bg-accent touch:opacity-100 [[data-slot=data-grid-row]:hover_&]:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <Maximize2Icon className="size-3.5" />
     </NextLink>

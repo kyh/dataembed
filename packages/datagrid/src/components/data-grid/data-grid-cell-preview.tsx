@@ -46,11 +46,7 @@ const getPreviewContent = ({ cellOpts, rowHeight, value, width }: PreviewParams)
       const selected = getOptionCellValue(value);
 
       return selected === null ? null : (
-        <OptionBadge
-          data-slot="data-grid-cell-content"
-          option={getOptionIndex(cellOpts.options).get(selected)}
-          value={selected}
-        />
+        <OptionBadge option={getOptionIndex(cellOpts.options).get(selected)} value={selected} />
       );
     }
 
@@ -81,7 +77,7 @@ const getPreviewContent = ({ cellOpts, rowHeight, value, width }: PreviewParams)
         <div data-slot="data-grid-cell-content" className="size-full overflow-hidden">
           <span
             data-invalid={link.kind === "blocked" ? "" : undefined}
-            className="truncate text-primary underline decoration-primary/30 underline-offset-2 data-invalid:text-destructive data-invalid:decoration-destructive/50"
+            className="truncate text-foreground underline decoration-foreground/25 underline-offset-[3px] data-invalid:text-destructive data-invalid:decoration-destructive/50"
           >
             {url}
           </span>

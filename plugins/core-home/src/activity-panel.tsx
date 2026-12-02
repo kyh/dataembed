@@ -88,8 +88,8 @@ const describeChange = (entry: Exclude<ActivityEntry, { kind: BatchKind }>) => {
 
     case "layer_updated": {
       return {
-        subject: targetName(entry),
-        verb: entry.audience === "me" ? "changed, for themselves," : "changed, for everyone,",
+        subject: `${targetName(entry)} ${entry.audience === "me" ? "for themselves" : "for everyone"}`,
+        verb: "changed",
       } satisfies EntryPhrase;
     }
 
@@ -219,7 +219,7 @@ export const ActivityPanel = () => {
 
   if (entries.length === 0) {
     return (
-      <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+      <p className="rounded-card border bg-fill-hover px-4 py-7 text-center text-sm text-subtle-foreground">
         Edits, new records and notes show up here.
       </p>
     );

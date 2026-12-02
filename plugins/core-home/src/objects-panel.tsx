@@ -7,13 +7,22 @@ import { pluralNoun } from "@repo/contract/text";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { Link, useHost, useObjects } from "@repo/plugin-sdk/app";
 import { Icon } from "@repo/ui/components/icon";
-import { TileIcon, tileVariants } from "@repo/ui/components/tile";
+import { tileVariants } from "@repo/ui/components/tile";
 import { ArrowRightIcon } from "lucide-react";
 
-const objectSubtitle = (object: CrmObject) =>
-  object.approxRecords === null
-    ? "Connected database"
-    : `${countLabel({ count: object.approxRecords, kind: "estimate" })} ${pluralNoun(object.approxRecords, "record")}`;
+const ObjectCount = ({ object }: { object: CrmObject }) =>
+  object.approxRecords === null ? (
+    <span className="text-(length:--ui-text) text-muted-foreground">Connected database</span>
+  ) : (
+    <span className="flex items-baseline gap-1.5">
+      <span className="text-xl leading-7 font-[600] tracking-[-0.02em] tabular-nums">
+        {countLabel({ count: object.approxRecords, kind: "estimate" })}
+      </span>
+      <span className="text-xs text-subtle-foreground">
+        {pluralNoun(object.approxRecords, "record")}
+      </span>
+    </span>
+  );
 
 const NoObjects = ({ href, text }: { href: string; text: string }) => (
   <Link
@@ -51,24 +60,23 @@ export const ObjectsPanel = () => {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-      {listed.map((object) => (
-        <Link
-          key={object.id}
-          href={objectHref(slug, object.slug)}
-          className={tileVariants({ className: "items-center gap-3 px-3 py-2.5" })}
-        >
-          <TileIcon className="text-foreground">
-            <Icon name={object.icon} />
-          </TileIcon>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium">{object.labelPlural}</span>
-            <span className="block truncate text-xs text-muted-foreground">
-              {objectSubtitle(object)}
+    <div className="overflow-hidden rounded-card border bg-fill-hover">
+      <div className="-me-px -mb-px flex flex-wrap">
+        {listed.map((object) => (
+          <Link
+            key={object.id}
+            href={objectHref(slug, object.slug)}
+            className="group/stat flex min-w-44 flex-1 flex-col gap-1.5 border-e border-b px-4 py-3 outline-none transition-colors duration-150 hover:bg-fill-hover focus-visible:bg-fill-hover"
+          >
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Icon name={object.icon} className="size-3.5 shrink-0 text-subtle-foreground" />
+              <span className="truncate">{object.labelPlural}</span>
+              <ArrowRightIcon className="ms-auto size-3.5 shrink-0 text-subtle-foreground opacity-0 transition-opacity duration-150 group-hover/stat:opacity-100 group-focus-visible/stat:opacity-100" />
             </span>
-          </span>
-        </Link>
-      ))}
+            <ObjectCount object={object} />
+          </Link>
+        ))}
+      </div>
     </div>
   );
 };

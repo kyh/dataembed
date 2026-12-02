@@ -243,7 +243,7 @@ export const DataGridColumnHeader = <TData extends RowData>({
         <DropdownMenuTrigger
           tabIndex={-1}
           className={cn(
-            "flex size-full h-9 items-center justify-between gap-2 px-3 text-(length:--ui-text) font-medium text-muted-foreground outline-none hover:bg-accent/40 hover:text-foreground data-popup-open:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:bg-accent/40 [&_svg]:size-4",
+            "group/column flex size-full h-9 items-center justify-between gap-2 px-3 text-(length:--ui-text) font-medium text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:bg-fill-hover data-popup-open:text-foreground [&_svg]:size-4",
             isAnyColumnResizing && "pointer-events-none",
             className,
           )}
@@ -256,7 +256,7 @@ export const DataGridColumnHeader = <TData extends RowData>({
               : null}
             <span className="truncate">{label}</span>
           </span>
-          <ChevronDownIcon className="shrink-0 text-muted-foreground" />
+          <ChevronDownIcon className="size-3.5! shrink-0 text-subtle-foreground opacity-0 group-hover/column:opacity-100 group-focus-visible/column:opacity-100 group-data-popup-open/column:opacity-100" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" sideOffset={0} className="w-60">
           {column.getCanSort() && <ColumnSortItems column={column} />}

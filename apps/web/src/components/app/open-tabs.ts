@@ -5,9 +5,17 @@ import { createAtom } from "@tanstack/react-store";
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
 
-const openTabSchema = z.object({ href: z.string(), id: z.string(), title: z.string() });
+const openTabSchema = z.object({
+  href: z.string(),
+  icon: z.string().optional(),
+  id: z.string(),
+  title: z.string(),
+});
 
-/** A page kept open in the title bar: `id` is the path it stands for, `href` where it was left. */
+/**
+ * A page kept open in the tab strip: `id` is the path it stands for, `href` where it was left,
+ * `icon` its glyph before the title.
+ */
 export type OpenTab = z.infer<typeof openTabSchema>;
 
 const NO_TABS: readonly OpenTab[] = [];
@@ -57,7 +65,7 @@ export const openTab = (workspace: string, tab: OpenTab) => {
     return;
   }
 
-  if (known.href !== tab.href || known.title !== tab.title) {
+  if (known.href !== tab.href || known.title !== tab.title || known.icon !== tab.icon) {
     save(
       workspace,
       tabs.map((candidate) => (candidate.id === tab.id ? tab : candidate)),
@@ -74,6 +82,17 @@ export const closeTab = (workspace: string, id: string) => {
 
   return rest[index] ?? rest[index - 1] ?? null;
 };
+
+/**
+ * The tab the page at `pathname` belongs to: its own, else the nearest tab it sits below (a
+ * record's sheet over its object, a settings page), never the workspace's root for a page under it.
+ */
+export const activeTabOf = (tabs: readonly OpenTab[], pathname: string) =>
+  tabs.find((tab) => tab.id === pathname) ??
+  tabs
+    .filter((tab) => tab.id.split("/").length > 2 && pathname.startsWith(`${tab.id}/`))
+    .toSorted((a, b) => b.id.length - a.id.length)[0] ??
+  null;
 
 /** None while the server renders and the page hydrates, then this browser's own. */
 export const useOpenTabs = (workspace: string) => {

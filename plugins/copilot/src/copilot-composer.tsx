@@ -91,7 +91,7 @@ export const CopilotComposer = ({ draft = "", inputRef, onSend, status }: Copilo
         submit();
       }}
     >
-      <InputGroup data-disabled={off} className="rounded-xl bg-background">
+      <InputGroup data-disabled={off} className="rounded-[12px] border-border bg-background">
         <InputGroupTextarea
           ref={inputRef}
           aria-label="Message the copilot"
@@ -106,14 +106,14 @@ export const CopilotComposer = ({ draft = "", inputRef, onSend, status }: Copilo
           onKeyDown={onKeyDown}
           className="max-h-48 min-h-11 px-3 disabled:cursor-not-allowed"
         />
-        <InputGroupAddon align="block-end">
+        <InputGroupAddon align="block-end" className="pr-2">
           <ContextChip context={context} />
           {status.kind === "running" ? (
             <InputGroupButton
               size="icon-sm"
               variant="secondary"
               aria-label={status.stopping ? "Stopping" : "Stop"}
-              className="ml-auto rounded-full"
+              className="ml-auto size-7 rounded-md touch:size-9"
               loading={status.stopping}
               onClick={() => {
                 status.onStop();
@@ -127,7 +127,7 @@ export const CopilotComposer = ({ draft = "", inputRef, onSend, status }: Copilo
               size="icon-sm"
               variant="default"
               aria-label="Send"
-              className="ml-auto rounded-full"
+              className="ml-auto size-7 rounded-md touch:size-9"
               disabled={!canSend}
             >
               <ArrowUpIcon />

@@ -166,7 +166,7 @@ const GeneralForm = ({ fields, object }: { fields: Field[]; object: CrmObject })
 
   return (
     <form
-      className="flex flex-col gap-4 rounded-lg border p-4"
+      className="flex flex-col gap-4 rounded-card border bg-fill-hover p-4"
       onSubmit={(event) => {
         event.preventDefault();
         void form.handleSubmit();
@@ -262,7 +262,7 @@ const VisibilityForm = ({ object }: { object: CrmObject }) => {
   const id = useId();
 
   return (
-    <FormField orientation="horizontal" className="rounded-lg border p-4">
+    <FormField orientation="horizontal" className="rounded-card border bg-fill-hover p-4">
       <ObjectVisibilitySwitch id={id} object={object} />
       <div className="flex flex-col gap-1">
         <FieldLabel htmlFor={id}>Show in the sidebar, home and search</FieldLabel>
@@ -304,7 +304,7 @@ const FieldsTable = ({ fields, object }: { fields: Field[]; object: CrmObject })
           Columns of the table: add one with + in its header, or in its database.
         </p>
       </div>
-      <div className="relative min-w-0 overflow-x-auto rounded-lg border">
+      <div className="relative min-w-0 overflow-x-auto rounded-card border bg-fill-hover">
         <table className="w-full min-w-xl text-sm">
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>

@@ -22,7 +22,7 @@ const DialogOverlay = ({ className, ...props }: DialogPrimitive.Backdrop.Props) 
   <DialogPrimitive.Backdrop
     data-slot="dialog-overlay"
     className={cn(
-      "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+      "fixed inset-0 isolate z-50 bg-black/20 duration-150 dark:bg-black/45 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
       className,
     )}
     {...props}
@@ -42,7 +42,7 @@ const DialogContent = ({
     <DialogPrimitive.Popup
       data-slot="dialog-content"
       className={cn(
-        "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-xl bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+        "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-input bg-popover p-4.5 text-(length:--ui-text) text-popover-foreground shadow-pop duration-150 ease-enter outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
         className,
       )}
       {...props}
@@ -51,7 +51,7 @@ const DialogContent = ({
       {showCloseButton && (
         <DialogPrimitive.Close
           data-slot="dialog-close"
-          render={<Button variant="ghost" className="absolute top-4 right-4" size="icon-sm" />}
+          render={<Button variant="ghost" className="absolute top-3 right-3" size="icon-sm" />}
         >
           <XIcon />
           <span className="sr-only">Close</span>
@@ -62,7 +62,7 @@ const DialogContent = ({
 );
 
 const DialogHeader = ({ className, ...props }: React.ComponentProps<"div">) => (
-  <div data-slot="dialog-header" className={cn("flex flex-col gap-2", className)} {...props} />
+  <div data-slot="dialog-header" className={cn("flex flex-col gap-1.5", className)} {...props} />
 );
 
 const DialogFooter = ({
@@ -80,7 +80,7 @@ const DialogFooter = ({
   >
     {children}
     {showCloseButton && (
-      <DialogPrimitive.Close render={<Button variant="outline" />}>Close</DialogPrimitive.Close>
+      <DialogPrimitive.Close render={<Button variant="secondary" />}>Close</DialogPrimitive.Close>
     )}
   </div>
 );
@@ -88,7 +88,7 @@ const DialogFooter = ({
 const DialogTitle = ({ className, ...props }: DialogPrimitive.Title.Props) => (
   <DialogPrimitive.Title
     data-slot="dialog-title"
-    className={cn("font-heading leading-none font-medium wrap-anywhere", className)}
+    className={cn("font-heading text-title leading-5 font-semibold wrap-anywhere", className)}
     {...props}
   />
 );
@@ -97,7 +97,7 @@ const DialogDescription = ({ className, ...props }: DialogPrimitive.Description.
   <DialogPrimitive.Description
     data-slot="dialog-description"
     className={cn(
-      "text-sm wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+      "text-[12.5px] leading-normal wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
       className,
     )}
     {...props}

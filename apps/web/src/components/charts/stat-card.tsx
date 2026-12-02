@@ -16,7 +16,7 @@ export const StatCard = <T,>({
   show: (value: T) => string;
   state: ReadState<T>;
 }) => (
-  <div className={cn("flex flex-col gap-1 rounded-lg border p-3", className)}>
+  <div className={cn("flex flex-col gap-1 rounded-card border bg-fill-hover p-3", className)}>
     <span className="text-xs text-muted-foreground">{label}</span>
     {state.kind === "ready" ? (
       <span className="text-2xl font-semibold tabular-nums">{show(state.data)}</span>

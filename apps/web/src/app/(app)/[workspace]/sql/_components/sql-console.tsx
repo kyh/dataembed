@@ -33,7 +33,7 @@ import { useSqlTabs } from "./use-sql-tabs.ts";
 
 const TITLE = "SQL console";
 
-const TAB = { title: TITLE };
+const TAB = { icon: "square-terminal", title: TITLE };
 const ICON = <SquareTerminalIcon />;
 const GHOST_KEY = "dataembed:sql-ghost-text";
 
@@ -194,7 +194,21 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 pe-4">
+      <PageHeader
+        icon={ICON}
+        tab={TAB}
+        title={TITLE}
+        actions={
+          aiOn ? (
+            <div className="flex items-center gap-1.5">
+              <Switch id="sql-ghost-text" checked={ghost.on} onCheckedChange={setGhost} />
+              <Label htmlFor="sql-ghost-text" className="text-xs font-normal max-md:sr-only">
+                AI suggestions as you type
+              </Label>
+            </div>
+          ) : null
+        }
+      >
         <SqlTabBar
           busy={busy}
           dispatch={(action) => {
@@ -206,15 +220,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
             newTab();
           }}
         />
-        {aiOn ? (
-          <div className="ms-auto flex items-center gap-1.5 pt-2">
-            <Switch id="sql-ghost-text" checked={ghost.on} onCheckedChange={setGhost} />
-            <Label htmlFor="sql-ghost-text" className="text-xs font-normal">
-              AI suggestions as you type
-            </Label>
-          </div>
-        ) : null}
-      </div>
+      </PageHeader>
       {state.tabs.map((tab) => (
         <SqlTabBody
           key={tab.id}
@@ -264,10 +270,12 @@ export const SqlConsole = () => {
 
   const [first, ...rest] = dataSources;
 
-  return (
+  return first ? (
+    <ConsoleBody sources={[first, ...rest]} />
+  ) : (
     <>
       <PageHeader icon={ICON} tab={TAB} title={TITLE} />
-      {first ? <ConsoleBody sources={[first, ...rest]} /> : <NoSources workspace={workspace} />}
+      <NoSources workspace={workspace} />
     </>
   );
 };

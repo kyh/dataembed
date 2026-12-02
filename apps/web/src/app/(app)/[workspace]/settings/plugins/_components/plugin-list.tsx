@@ -68,14 +68,14 @@ const PluginCard = ({
   const adds = addsLine(plugin);
 
   return (
-    <li className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+    <li className="flex flex-col gap-3 rounded-card border bg-fill-hover p-4">
       <div className="flex items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/50">
           <Icon name={plugin.icon} className="size-4" />
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-medium">{plugin.name}</h3>
+            <h3 className="text-title font-[560]">{plugin.name}</h3>
             {plugin.origin === "bundled" ? (
               <Badge variant="secondary">{CATEGORY_LABELS[plugin.category]}</Badge>
             ) : null}
@@ -198,7 +198,7 @@ export const PluginList = () => {
         )}
       </SettingsGroup>
       <SettingsGroup title="Core plugins" description="What the app is made of. Always on.">
-        <ul aria-label="Core plugins" className="divide-y rounded-lg border">
+        <ul aria-label="Core plugins" className="divide-y rounded-card border bg-fill-hover">
           {core.map((plugin) => (
             <CorePluginRow key={plugin.id} plugin={plugin} />
           ))}

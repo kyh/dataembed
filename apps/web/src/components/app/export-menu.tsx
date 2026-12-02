@@ -27,7 +27,7 @@ interface ExportMenuProps {
 export const ExportMenu = ({ disabled, onCancel, onExport, progress }: ExportMenuProps) =>
   progress === null ? (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={disabled} />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="sm" disabled={disabled} />}>
         <DownloadIcon />
         <span className="max-sm:sr-only">Export</span>
       </DropdownMenuTrigger>

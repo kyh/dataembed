@@ -5,11 +5,11 @@ import { cn } from "cn";
 import { Flag } from "#/components/settings/flag.tsx";
 
 const HEALTH_PILLS: Record<SourceHealth["state"], { dot: string; label: string }> = {
-  bridge_offline: { dot: "bg-amber-500", label: "Bridge offline" },
+  bridge_offline: { dot: "bg-dot-amber", label: "Bridge offline" },
   connection_failed: { dot: "bg-destructive", label: "Can't connect" },
   credentials_unreadable: { dot: "bg-destructive", label: "Password unreadable" },
-  ok: { dot: "bg-emerald-500", label: "Connected" },
-  sync_failed: { dot: "bg-amber-500", label: "Sync failed" },
+  ok: { dot: "bg-dot-green", label: "Connected" },
+  sync_failed: { dot: "bg-dot-amber", label: "Sync failed" },
   syncing: { dot: "animate-pulse bg-muted-foreground", label: "Syncing" },
 };
 

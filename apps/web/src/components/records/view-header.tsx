@@ -124,12 +124,9 @@ export interface ViewHeaderProps extends ViewTypeHeaderProps {
   onRunAction: (action: PluginActionSummary) => void;
   /** Opens Seed test records; null when the viewer may not, or records can't be added. */
   onSeed: (() => void) | null;
-  /** The object's views, in a row of their own under the title. */
+  /** The object's views, beside the title. */
   views?: ReactNode;
 }
-
-const VIEWS_ROW =
-  "flex h-10 shrink-0 items-center border-b px-5 max-md:px-3 [&_[role=tablist]]:gap-1";
 
 const MoreMenu = ({
   objectActions,
@@ -173,13 +170,12 @@ const MoreMenu = ({
     </DropdownMenu>
   ) : null;
 
-const TOOLBAR =
-  "flex shrink-0 items-center border-b px-5 max-md:px-3 max-md:py-2 md:h-10 [&_[data-slot=input-group]]:border-border [&_[data-slot=input-group]]:bg-background [&_[data-slot=input-group]]:shadow-xs [&_[data-slot=select-trigger]]:border-border [&_[data-slot=select-trigger]]:bg-background [&_[data-slot=select-trigger]]:shadow-xs [&_[data-slot=select-trigger]]:hover:bg-muted";
+const TOOLBAR = "flex shrink-0 items-center border-b ps-6 pe-3.5 max-md:px-3 max-md:py-2 md:h-10.5";
 
 /**
- * A records page's header: the object, the count its view type gives, plugin actions, Import and
- * Seed under More, and the type's "Add"; then the object's views, and the view's controls (the
- * children), each in a row of their own.
+ * A records page's header: the object, the count its view type gives, the object's views beside
+ * them, plugin actions, Import and Seed under More, and the type's "Add"; then the view's controls
+ * (the children) in a row of their own.
  */
 export const ViewHeader = ({
   add,
@@ -195,12 +191,12 @@ export const ViewHeader = ({
   <>
     <PageHeader
       icon={<Icon name={object.icon} />}
-      tab={{ title: object.labelPlural }}
+      tab={{ icon: object.icon, path: `/objects/${object.slug}`, title: object.labelPlural }}
       title={
         <span className="flex items-center gap-2.5">
           {object.labelPlural}
           {hasContent(count) ? (
-            <span className="flex items-center gap-2.5 font-normal text-muted-foreground tabular-nums">
+            <span className="flex items-center gap-2.5 font-normal tracking-normal text-subtle-foreground tabular-nums">
               <span
                 aria-hidden="true"
                 className="h-4 w-px bg-border [&:has(+[data-slot=data-grid-row-count]:empty)]:hidden"
@@ -223,6 +219,7 @@ export const ViewHeader = ({
           {add ? (
             <Button
               size="sm"
+              className="shrink-0 max-sm:w-(--control) max-sm:px-0"
               loading={add.pending}
               onClick={() => {
                 add.onClick();
@@ -234,8 +231,9 @@ export const ViewHeader = ({
           ) : null}
         </>
       }
-    />
-    {hasContent(views) ? <div className={VIEWS_ROW}>{views}</div> : null}
+    >
+      {views}
+    </PageHeader>
     {hasContent(children) ? <div className={TOOLBAR}>{children}</div> : null}
   </>
 );

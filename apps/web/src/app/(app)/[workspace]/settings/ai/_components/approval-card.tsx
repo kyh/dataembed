@@ -247,10 +247,10 @@ export const ApprovalCard = ({ approval, ...respond }: Respond & { approval: App
   const badge = badgeOf(approval);
 
   return (
-    <article className="@container flex flex-col gap-3 rounded-lg border p-4">
+    <article className="@container flex flex-col gap-3 rounded-card border bg-fill-hover p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-1">
-          <h4 className="font-medium break-words">{approval.summary}</h4>
+          <h4 className="text-title font-[560] break-words">{approval.summary}</h4>
           {approval.affectedRecords === null ? null : (
             <p className="text-sm break-words text-muted-foreground">{approval.affectedRecords}</p>
           )}

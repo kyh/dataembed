@@ -21,6 +21,7 @@ import {
 } from "@repo/ui/components/command";
 import { DialogClose } from "@repo/ui/components/dialog";
 import { Icon } from "@repo/ui/components/icon";
+import { Kbd } from "@repo/ui/components/kbd";
 import { Spinner } from "@repo/ui/components/spinner";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useDebouncedValue } from "@tanstack/react-pacer";
@@ -223,7 +224,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
           Close
         </DialogClose>
       </div>
-      <CommandList className="max-sm:max-h-none max-sm:flex-1 sm:max-h-96">
+      <CommandList className="pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.75rem),transparent)] max-sm:max-h-none max-sm:flex-1 sm:max-h-96">
         {slow ? (
           <CommandLoading label="Searching records">
             <Spinner />
@@ -251,6 +252,21 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
           </CommandGroup>
         ))}
       </CommandList>
+      <div className="flex h-9 shrink-0 items-center gap-3.5 border-t px-3.5 text-xs text-subtle-foreground max-sm:hidden">
+        <span className="flex items-center gap-1">
+          <Kbd>↑</Kbd>
+          <Kbd>↓</Kbd>
+          <span className="ms-0.5">move</span>
+        </span>
+        <span className="flex items-center gap-1.5">
+          <Kbd>↵</Kbd>
+          open
+        </span>
+        <span className="ms-auto flex items-center gap-1.5">
+          <Kbd>esc</Kbd>
+          close
+        </span>
+      </div>
     </Command>
   );
 };

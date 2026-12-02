@@ -88,6 +88,7 @@ export interface DataGridSortMenuProps {
 export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuProps) => {
   const menuId = React.useId();
   const [open, setOpen] = React.useState(false);
+  const [anchor, setAnchor] = React.useState<HTMLElement | null>(null);
   const sortedIds = new Set(value.map(getSortKey));
   const unsortedFields = fields.filter((field) => !sortedIds.has(field.id));
 
@@ -137,32 +138,35 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
       }}
     >
       <Popover open={open} onOpenChange={setOpen}>
-        {hasSorts ? (
-          <ButtonGroup>
-            <ButtonGroupText className="max-sm:hidden">Sort by</ButtonGroupText>
+        <span ref={setAnchor} className="inline-flex shrink-0">
+          {hasSorts ? (
+            <ButtonGroup>
+              <ButtonGroupText className="whitespace-nowrap max-sm:hidden">Sort by</ButtonGroupText>
+              <PopoverTrigger
+                render={<Button variant="outline" size="sm" onKeyDown={onTriggerKeyDown} />}
+                aria-label={`Sort by ${firstLabel} ${first?.direction === "desc" ? "descending" : "ascending"}${moreLabel}`}
+              >
+                {firstLabel}
+                <DirectionIcon className="text-muted-foreground" />
+                {moreLabel === "" ? null : (
+                  <span className="text-muted-foreground tabular-nums">{moreLabel.trim()}</span>
+                )}
+              </PopoverTrigger>
+            </ButtonGroup>
+          ) : (
             <PopoverTrigger
-              render={<Button variant="outline" size="sm" onKeyDown={onTriggerKeyDown} />}
-              aria-label={`Sort by ${firstLabel} ${first?.direction === "desc" ? "descending" : "ascending"}${moreLabel}`}
+              render={<Button variant="ghost" size="sm" onKeyDown={onTriggerKeyDown} />}
             >
-              {firstLabel}
-              <DirectionIcon className="text-muted-foreground" />
-              {moreLabel === "" ? null : (
-                <span className="text-muted-foreground tabular-nums">{moreLabel.trim()}</span>
-              )}
+              <ArrowDownUpIcon />
+              <span className="max-sm:sr-only">Sort</span>
             </PopoverTrigger>
-          </ButtonGroup>
-        ) : (
-          <PopoverTrigger
-            render={<Button variant="outline" size="sm" onKeyDown={onTriggerKeyDown} />}
-          >
-            <ArrowDownUpIcon className="text-muted-foreground" />
-            <span className="max-sm:sr-only">Sort</span>
-          </PopoverTrigger>
-        )}
+          )}
+        </span>
         <PopoverContent
           align="start"
+          anchor={anchor}
           aria-labelledby={`${menuId}-title`}
-          className="w-auto max-w-(--available-width) gap-3.5 p-4 sm:min-w-95"
+          className="w-auto max-w-(--available-width) gap-3.5 p-4 sm:min-w-72"
         >
           <div className="flex flex-col gap-1">
             <h4 id={`${menuId}-title`} className="leading-none font-medium">

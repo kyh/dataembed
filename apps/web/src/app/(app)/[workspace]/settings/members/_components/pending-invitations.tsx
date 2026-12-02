@@ -150,7 +150,10 @@ export const PendingInvitations = () => {
 
   return (
     <section aria-labelledby="pending-invitations" className="flex flex-col gap-3">
-      <h3 id="pending-invitations" className="font-medium">
+      <h3
+        id="pending-invitations"
+        className="text-(length:--ui-text) font-medium text-muted-foreground"
+      >
         Pending invitations
       </h3>
       {invitations.kind === "ready" ? (

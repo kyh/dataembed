@@ -233,7 +233,9 @@ export const LayoutPlace = <S extends AdditivePlaceId>({ context, place }: Layou
       {shown.map((section) =>
         PLACE_PRESENTATION[place] === "titled" ? (
           <section key={section.id} aria-label={section.title} className="flex flex-col gap-2">
-            <h2 className="text-sm font-semibold">{section.title}</h2>
+            <h2 className="text-(length:--ui-text) font-medium text-muted-foreground">
+              {section.title}
+            </h2>
             <SectionPanel context={context} section={section} />
           </section>
         ) : (

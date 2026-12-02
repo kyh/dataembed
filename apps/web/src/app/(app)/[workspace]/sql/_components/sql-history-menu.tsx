@@ -26,7 +26,7 @@ export const SqlHistoryMenu = ({ history, onOpen, sources }: SqlHistoryMenuProps
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="outline" />}>
+      <PopoverTrigger render={<Button variant="ghost" />}>
         <HistoryIcon />
         History
       </PopoverTrigger>

@@ -150,7 +150,7 @@ export const SavedQueriesMenu = ({ onOpen }: { onOpen: (query: SavedQuery) => vo
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="outline" />}>
+      <PopoverTrigger render={<Button variant="ghost" />}>
         <BookmarkIcon />
         Saved
       </PopoverTrigger>

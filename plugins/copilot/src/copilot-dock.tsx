@@ -223,8 +223,8 @@ export const CopilotDock = ({ context }: PanelProps<"beside">) => {
   }, [view]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
-      <header className="flex h-12 shrink-0 items-center gap-1 border-b px-2">
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex h-13 shrink-0 items-center gap-1 border-b px-2.5">
         <HeaderButton
           label="Threads"
           pressed={view === "history"}
@@ -234,7 +234,7 @@ export const CopilotDock = ({ context }: PanelProps<"beside">) => {
         >
           <HistoryIcon />
         </HeaderButton>
-        <h2 className="min-w-0 flex-1 truncate px-1 text-sm font-medium">
+        <h2 className="min-w-0 flex-1 truncate px-1 text-title font-[560]">
           {view === "history" ? "Threads" : (active?.title ?? "Copilot")}
         </h2>
         <HeaderButton
