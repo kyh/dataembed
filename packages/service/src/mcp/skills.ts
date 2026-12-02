@@ -74,6 +74,8 @@ export const registerSkills = (server: Server, skills: readonly Skill[]) => {
     })),
   }));
 
+  server.setRequestHandler("resources/templates/list", () => ({ resourceTemplates: [] }));
+
   server.setRequestHandler("resources/read", ({ params }) => {
     const skill = skillAt(params.uri);
 

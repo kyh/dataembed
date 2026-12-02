@@ -42,8 +42,8 @@ export const invalidInputMessage = (
 
 const APPROVALS_GET = toolNameOf(["approvals", "get"]);
 
-const pendingMessage = (toolName: string, { approval }: PendingApprovalData) =>
-  `${toolName} hasn't run: it can't be undone, so it waits for an owner or admin of the workspace to approve it in dataembed (approval ${approval.id}: ${approval.summary}). Tell the person; don't call it again. ${APPROVALS_GET} with {"approval": "${approval.id}"} says whether it ran, and what it answered.`;
+const pendingMessage = (toolName: string, approval: PendingApprovalData["approval"]) =>
+  `${toolName} hasn't run: it can't be undone, so it waits for an owner or admin of the workspace to approve it in dataembed (approval ${approval.id}: ${approval.summary}). Tell the person; don't call it again. ${APPROVALS_GET} with {"approvalId": "${approval.id}"} says whether it ran, and what it answered.`;
 
 /**
  * What became of one agent tool call. `text` is what the agent reads, whatever happened; MCP and the
@@ -61,6 +61,14 @@ export const agentCallOutcomeSchema = z.discriminatedUnion("kind", [
 
 export type AgentCallOutcome = z.infer<typeof agentCallOutcomeSchema>;
 
+/** A call held for an approval, as the agent that made it reads it. */
+export const heldOutcome = (toolName: string, approval: PendingApprovalData["approval"]) =>
+  ({
+    approval,
+    kind: "held",
+    text: pendingMessage(toolName, approval),
+  }) satisfies AgentCallOutcome;
+
 const isOutputSlip = (cause: ORPCError<string, unknown>) =>
   cause.cause instanceof ValidationError && cause.code !== "BAD_REQUEST";
 
@@ -74,11 +82,7 @@ export const outcomeOfError: (
     if (cause.code === PENDING_APPROVAL && pending.success) {
       const { approval } = pending.data;
 
-      return {
-        approval,
-        kind: "held",
-        text: pendingMessage(toolName, pending.data),
-      };
+      return heldOutcome(toolName, approval);
     }
 
     const text =

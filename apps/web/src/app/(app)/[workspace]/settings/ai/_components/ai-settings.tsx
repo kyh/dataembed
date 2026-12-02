@@ -1,10 +1,10 @@
 "use client";
 
+import { AI_PANEL_IDS } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Suspense } from "react";
 
-import { AI_PANEL_IDS } from "#/components/app/desktop-notices.ts";
 import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
 import { SettingsCard, SettingsPage } from "#/components/settings/settings-page.tsx";
 

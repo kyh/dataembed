@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import type { CallToolResult } from "@modelcontextprotocol/client";
+import type { CallToolResult, ClientOptions } from "@modelcontextprotocol/client";
 import {
   Client,
   LATEST_PROTOCOL_VERSION,
@@ -18,7 +18,7 @@ import { pendingApprovalData } from "@repo/contract/approval/approval-schema";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 import { runInOrder } from "@repo/contract/run-in-order";
 import type { JsonObject } from "@repo/contract/value/value-schema";
-import { invitationLink } from "@repo/contract/workspace/workspace-paths";
+import { approvalsHref, invitationLink } from "@repo/contract/workspace/workspace-paths";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { rateLimits, users } from "@repo/db/drizzle-schema-auth";
@@ -26,7 +26,7 @@ import { z } from "zod";
 
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry.ts";
 import { createApiKey, revokeApiKey } from "../api-key/api-keys.ts";
-import { approveApproval } from "../approval/approvals.ts";
+import { approveApproval, listApprovals } from "../approval/approvals.ts";
 import { APP_URL } from "../auth/app-url.ts";
 import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../connected-app/connected-app-auth.ts";
 import { setPluginEnabled, updatePluginSettings } from "../plugin/plugins.ts";
@@ -53,6 +53,13 @@ const ERAS: readonly Era[] = ["modern", "legacy"];
 
 const KEY = { id: "key", name: "Key", kind: "api_key" } as const;
 
+type OpenUrl = (url: string) => Promise<void>;
+
+const refusedOpen: OpenUrl = async () => {
+  await Promise.resolve();
+  assert.fail("only an owner or admin is sent to the approvals");
+};
+
 const inProcessFetch = async (input: string | URL, init?: RequestInit) => {
   const request = new Request(input, init);
   const response = await handleMcpRequest(request);
@@ -64,11 +71,27 @@ const inProcessFetch = async (input: string | URL, init?: RequestInit) => {
   return response;
 };
 
-const connect = async (token: string, era: Era = "modern") => {
-  const client = new Client(
-    { name: "dataembed-test", version: "1.0.0" },
-    era === "modern" ? { versionNegotiation: { mode: "auto" } } : {},
-  );
+const connect = async (token: string, era: Era = "modern", openUrl?: OpenUrl) => {
+  const options: ClientOptions = {};
+
+  if (era === "modern") {
+    options.versionNegotiation = { mode: "auto" };
+  }
+
+  if (openUrl) {
+    options.capabilities = { elicitation: { url: {} } };
+  }
+
+  const client = new Client({ name: "dataembed-test", version: "1.0.0" }, options);
+
+  if (openUrl) {
+    client.setRequestHandler("elicitation/create", async ({ params }) => {
+      assert.equal(params.mode, "url");
+      await openUrl(params.mode === "url" ? params.url : "");
+
+      return { action: "accept" };
+    });
+  }
 
   const transport = new StreamableHTTPClientTransport(new URL(ENDPOINT), {
     authProvider: { token: async () => await Promise.resolve(token) },
@@ -165,10 +188,14 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   const clientWith = async (
     name: string,
     scope: Scope,
-    { by = fixture.workspace, era = "modern" }: { by?: typeof fixture.workspace; era?: Era } = {},
+    {
+      by = fixture.workspace,
+      era = "modern",
+      openUrl,
+    }: { by?: typeof fixture.workspace; era?: Era; openUrl?: OpenUrl } = {},
   ) => {
     const { token } = await keyWith(name, scope, by);
-    const client = await connect(token, era);
+    const client = await connect(token, era, openUrl);
     clients.push(client);
 
     return client;
@@ -419,7 +446,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("serves the skills its scope reaches as skill:// resources, over skills/list and skills/get, and through skills_get, in either era", async () => {
+  test("serves the skills its scope reaches as skill:// resources (and no templates), over skills/list and skills/get, and through skills_get, in either era", async () => {
     await runInOrder(ERAS, async (era) => {
       const reader = await clientWith(`Reader (${era})`, "read", { era });
       const writer = await clientWith(`Writer (${era})`, "write", { era });
@@ -430,6 +457,9 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         ["skill://pipeline-review/SKILL.md"],
         era,
       );
+
+      const { resourceTemplates } = await reader.listResourceTemplates();
+      assert.deepEqual(resourceTemplates, [], `${era}: no templates, answered rather than refused`);
 
       const resource = await writer.readResource({ uri: "skill://importing-records/SKILL.md" });
       const [read] = resource.contents;
@@ -749,5 +779,74 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
     const { invitation } = read.approval.run.result;
     assert.equal(invitation.url, invitationLink(APP_URL, invitation.id));
+  });
+
+  test("an owner's host that opens URLs is sent to the approvals, and the call it retries answers what the approved call did", async () => {
+    const opened: string[] = [];
+
+    const client = await clientWith("Opener", "admin", {
+      openUrl: async (url) => {
+        opened.push(url);
+        const { approvals } = await listApprovals(fixture.workspace, "pending");
+        const waiting = approvals.find(({ summary }) => summary.includes("invitee-opener"));
+        assert.ok(waiting, "the held call waits while the person is away");
+        await approveApproval(fixture.workspace, {
+          always: false,
+          approvalId: waiting.id,
+          workspace: fixture.slug,
+        });
+      },
+    });
+
+    const result = await client.callTool({
+      arguments: { email: `invitee-opener-${randomUUID()}@example.com`, role: "member" },
+      name: "invitations_create",
+    });
+
+    assert.deepEqual(opened, [new URL(approvalsHref(fixture.slug), APP_URL).href]);
+    assert.notEqual(result.isError, true, textOf(result));
+    assert.match(textOf(result), /^invitations_create ran, approved in dataembed/u);
+  });
+
+  test("asks once: back without a decision, the call is still held, and no second approval waits", async () => {
+    let asked = 0;
+
+    const client = await clientWith("Asker", "admin", {
+      openUrl: async () => {
+        asked += 1;
+        await Promise.resolve();
+      },
+    });
+
+    const name = `Held ${randomUUID()}`;
+    const { approval } = await callHeld(client, "workspaces_set_name", { name });
+    assert.equal(asked, 1);
+
+    const { approvals } = await listApprovals(fixture.workspace, "pending");
+    assert.deepEqual(
+      approvals.filter(({ summary }) => summary.includes(name)).map(({ id }) => id),
+      [approval.id],
+    );
+  });
+
+  test("keeps the held result for a host that opens no URLs, the 2025 era, and a member who can't approve", async () => {
+    const plain = await clientWith("Plain", "admin");
+    await callHeld(plain, "workspaces_set_name", { name: "Held, no URLs" });
+
+    const legacy = await clientWith("Legacy", "admin", { era: "legacy" });
+    await callHeld(legacy, "workspaces_set_name", { name: "Held, 2025" });
+
+    const memberId = await addMember(fixture.workspaceId, "member", "Mo");
+
+    try {
+      const member = await clientWith("Member", "write", {
+        by: actingAs(memberId, "member"),
+        openUrl: refusedOpen,
+      });
+
+      await callHeld(member, "sql_execute", { dataSource: "Sales", sql: "SELECT 1" });
+    } finally {
+      await db.delete(users).where(eq(users.id, memberId));
+    }
   });
 });
