@@ -10,6 +10,7 @@ import { getAuth } from "../auth/auth.ts";
 import { mintSignInCode } from "../auth/sign-in-code.ts";
 import { createORPCContext } from "../orpc-context.ts";
 import { appRouter } from "../root-router.ts";
+import { fromTestClient } from "./test-client.ts";
 import { dropSalesSample } from "./workspace.fixture.ts";
 
 export interface SignedUpPerson {
@@ -91,7 +92,7 @@ export const sessionOf = async (person: { headers: Headers }) => {
 export const asPerson = (person: { headers: Headers }) =>
   createRouterClient(appRouter, {
     context: async () => ({
-      headers: new Headers(),
+      headers: fromTestClient(),
       principal: { kind: "user" as const, session: await sessionOf(person) },
     }),
   });
@@ -122,5 +123,5 @@ export const removePeople = async (userIds: readonly string[]) => {
 export const asKey = (token: string) =>
   createRouterClient(appRouter, {
     context: async () =>
-      await createORPCContext({ headers: new Headers({ authorization: `Bearer ${token}` }) }),
+      await createORPCContext({ headers: fromTestClient({ authorization: `Bearer ${token}` }) }),
   });

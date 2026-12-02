@@ -14,10 +14,10 @@ import {
 } from "@repo/contract/bridge/bridge-schema";
 import { passwordAskOf, refusalReasonOf } from "@repo/contract/error-data";
 import type { TableCopy } from "@repo/contract/table-copy/table-copy-schema";
-import { and, eq, like, sql } from "@repo/db";
+import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { bridgeFrames, bridges, dataSources } from "@repo/db/drizzle-schema";
-import { members, rateLimits } from "@repo/db/drizzle-schema-auth";
+import { members } from "@repo/db/drizzle-schema-auth";
 import postgres from "postgres";
 
 import { queueRecordChanges } from "../automation/automation-runs.ts";
@@ -30,6 +30,7 @@ import { asKey } from "../testing/people.ts";
 import { targetOf } from "../testing/pg-proxy.ts";
 import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
 import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database.ts";
+import { newClientIp } from "../testing/test-client.ts";
 import { until } from "../testing/timing.ts";
 import type { TlsServer } from "../testing/tls-server.ts";
 import { startTlsServer, TEST_CA } from "../testing/tls-server.ts";
@@ -48,23 +49,18 @@ import { pruneFrames, sendFrames, takeFrames } from "./relay.ts";
 
 const APP = "http://bridge.test";
 
-let claims = 0;
-
-const claim = async (code: string, protocol: number | null = BRIDGE_PROTOCOL) => {
-  claims += 1;
-
-  return await serveClaim(
+const claim = async (code: string, protocol: number | null = BRIDGE_PROTOCOL) =>
+  await serveClaim(
     new Request(`${APP}/api/bridge/pair`, {
       body: JSON.stringify({ code }),
       headers: {
         "content-type": "application/json",
-        "x-forwarded-for": `203.0.113.${claims}`,
+        "x-forwarded-for": newClientIp(),
         ...(protocol === null ? { "x-old": "1" } : { [BRIDGE_PROTOCOL_HEADER]: String(protocol) }),
       },
       method: "POST",
     }),
   );
-};
 
 const claimToken = async (code: string) => {
   const response = await claim(code);
@@ -117,7 +113,6 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   const bridgedConnection = { ...login, ca: null, password: "", sslMode: "disable" as const };
 
   before(async () => {
-    await db.delete(rateLimits).where(like(rateLimits.key, "%|bridge.claim"));
     fixture = await createTestWorkspace();
     tls = await startTlsServer(targetOf(sourceDatabaseUrl()));
     customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => {} });

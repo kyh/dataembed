@@ -17,12 +17,13 @@ import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { checkNameOf, violatesCheck } from "../testing/errors.ts";
 import { routerClientFor } from "../testing/router-client.ts";
 import { fakeSession } from "../testing/session.ts";
+import { newClientIp, testClientAddress } from "../testing/test-client.ts";
 import { closeTestPools } from "../testing/workspace.fixture.ts";
 import { approveAddress, joinWaitlist } from "./waitlist.ts";
 
-const ADDRESSES = { join: "198.51.100.21", limited: "198.51.100.22", other: "198.51.100.23" };
+const ADDRESSES = { join: newClientIp(), limited: newClientIp(), other: newClientIp() };
 
-const counterOf = (ip: string) => clientLimitKey(ip, RATE_LIMITS.waitlistJoin);
+const counterOf = (ip: string) => clientLimitKey(testClientAddress(ip), RATE_LIMITS.waitlistJoin);
 
 const visitor = (ip: string) =>
   routerClientFor({ kind: "anonymous" }, new Headers({ "x-forwarded-for": ip }));

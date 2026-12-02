@@ -24,6 +24,7 @@ import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode } from "../testing/errors.ts";
 import { fieldOf } from "../testing/records.ts";
 import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
+import { fromTestClient } from "../testing/test-client.ts";
 import { addMember, closeTestPools, setMemberRole } from "../testing/workspace.fixture.ts";
 import { createView, saveViewForEveryone, updateView } from "../view/views.ts";
 import {
@@ -180,7 +181,7 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
       const resHeaders = new Headers();
 
       const answer = await createRouterClient(appRouter, {
-        context: { headers: new Headers(), principal: { kind: "anonymous" }, resHeaders },
+        context: { headers: fromTestClient(), principal: { kind: "anonymous" }, resHeaders },
       }).viewLinks.unlock({ password, token });
 
       return { answer, cookie: resHeaders.get("set-cookie") };
