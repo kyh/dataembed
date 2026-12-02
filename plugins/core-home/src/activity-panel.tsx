@@ -9,6 +9,8 @@ import { Icon } from "@repo/ui/components/icon";
 import { Tile } from "@repo/ui/components/tile";
 import { useSuspenseQuery } from "@tanstack/react-query";
 
+import { foldFeed } from "./feed.ts";
+
 type LayerEntry = Extract<ActivityEntry, { kind: "layer_updated" }>;
 
 const viewOf = (entry: ActivityEntry) =>
@@ -227,7 +229,7 @@ export const ActivityPanel = () => {
 
   return (
     <Tile render={<ul />} className="flex-col divide-y">
-      {entries.map((entry) => {
+      {foldFeed(entries).map(({ count, entry }) => {
         const object = entry.objectId === null ? undefined : objectsById.get(entry.objectId);
         const { subject, verb } = describe(entry);
         const recordId = entry.kind === "record_deleted" ? null : entry.recordId;
@@ -237,6 +239,9 @@ export const ActivityPanel = () => {
             <span className="font-medium">{entry.actor.name}</span>{" "}
             <span className="text-muted-foreground">{verb}</span>{" "}
             <span className="font-medium">{subject}</span>
+            {count > 1 && (
+              <span className="text-muted-foreground">, {formatCount(count)} times</span>
+            )}
           </>
         );
 

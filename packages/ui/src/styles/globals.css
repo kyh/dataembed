@@ -23,16 +23,15 @@
   --color-fill-selected: var(--fill-selected);
   --color-fill-strong: var(--fill-strong);
   --color-field: var(--field);
-  /* An option's or a status's dot: one lightness and strength across the hues, so no dot shouts. */
-  --color-dot-amber: oklch(0.74 0.13 80);
-  --color-dot-blue: oklch(0.64 0.13 255);
-  --color-dot-green: oklch(0.66 0.13 150);
-  --color-dot-indigo: oklch(0.6 0.13 280);
-  --color-dot-orange: oklch(0.7 0.13 55);
-  --color-dot-pink: oklch(0.68 0.13 350);
-  --color-dot-purple: oklch(0.62 0.13 310);
-  --color-dot-red: oklch(0.62 0.15 27);
-  --color-dot-teal: oklch(0.68 0.1 195);
+  --color-dot-amber: var(--dot-amber);
+  --color-dot-blue: var(--dot-blue);
+  --color-dot-green: var(--dot-green);
+  --color-dot-indigo: var(--dot-indigo);
+  --color-dot-orange: var(--dot-orange);
+  --color-dot-pink: var(--dot-pink);
+  --color-dot-purple: var(--dot-purple);
+  --color-dot-red: var(--dot-red);
+  --color-dot-teal: var(--dot-teal);
   --color-subtle-foreground: var(--subtle-foreground);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -144,6 +143,17 @@
   --border: oklch(89.5% 0.007 90);
   --input: var(--border);
   --ring: oklch(21% 0.006 70 / 30%);
+  /* An option's or a status's dot, and its bar or slice in a chart: one lightness and strength
+     across the hues, so no dot shouts. */
+  --dot-amber: oklch(0.74 0.13 80);
+  --dot-blue: oklch(0.64 0.13 255);
+  --dot-green: oklch(0.66 0.13 150);
+  --dot-indigo: oklch(0.6 0.13 280);
+  --dot-orange: oklch(0.7 0.13 55);
+  --dot-pink: oklch(0.68 0.13 350);
+  --dot-purple: oklch(0.62 0.13 310);
+  --dot-red: oklch(0.62 0.15 27);
+  --dot-teal: oklch(0.68 0.1 195);
   /* A series' color: blue, orange, green, vermillion and purple after Okabe and Ito's, at the
      steps where any two differ with or without color vision and each is at least 3:1 on white
      (and on --muted). */
