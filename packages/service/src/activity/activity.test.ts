@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import { MAX_UNDO_ENTRIES } from "@repo/contract/activity/activity-schema";
+import { foldFeed } from "@repo/contract/activity/activity-feed";
+import { HOME_FEED_SIZE, MAX_UNDO_ENTRIES } from "@repo/contract/activity/activity-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
 import { runInOrder } from "@repo/contract/run-in-order";
 import { inArray } from "@repo/db";
@@ -34,7 +35,13 @@ import {
 import { createView, deleteView, saveViewForEveryone } from "../view/views.ts";
 import { sessionWorkspace } from "../workspace/workspace-context.ts";
 import { getWorkspaceSummary } from "../workspace/workspace.ts";
-import { addNote, clearOldActivityValues, listActivity, undoActivity } from "./activity.ts";
+import {
+  addNote,
+  clearOldActivityValues,
+  listActivity,
+  listFeed,
+  undoActivity,
+} from "./activity.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -689,5 +696,42 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     assert.ok(objectsMoved.activityIds.length > 0);
     await undoActivity(fixture.workspace, { activityIds: objectsMoved.activityIds });
     assert.deepEqual(await objectOrder(), slugs);
+  });
+
+  test("home's feed folds a run of layout changes as it reads, past one read, into whole rows", async () => {
+    const { view } = await createView(fixture.workspace, {
+      name: "Tuned",
+      object: "companies",
+      type: "table",
+    });
+
+    const RUN = 55;
+
+    await runInOrder(
+      Array.from({ length: RUN }, (_, index) => index),
+      async (index) =>
+        await saveViewForEveryone(fixture.workspace, {
+          config: {
+            filter: { conditions: [{ field: nameId, operator: "iLike", value: `Acme ${index}` }] },
+          },
+          object: "companies",
+          view: view.id,
+        }),
+    );
+
+    const { rows } = await listFeed(fixture.workspace);
+    const all = await listActivity(fixture.workspace, { limit: 200 });
+    const [first] = rows;
+
+    assert.ok(first !== undefined && first.entry.kind === "layer_updated");
+    assert.equal(first.count, RUN, "one row for the run, though it took two reads");
+    assert.equal(first.entry.id, all.entries[0]?.id, "the row is the run's newest entry");
+    assert.ok(rows.length > 1, "the rows after the run are read too");
+    assert.deepEqual(
+      rows.map((row) => [row.entry.id, row.count]),
+      foldFeed(all.entries)
+        .slice(0, HOME_FEED_SIZE)
+        .map((row) => [row.entry.id, row.count]),
+    );
   });
 });

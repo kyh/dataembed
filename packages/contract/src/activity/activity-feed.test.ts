@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
-
-import { foldFeed } from "./feed.ts";
+import { foldFeed } from "./activity-feed.ts";
+import type { ActivityEntry } from "./activity-schema.ts";
 
 type Actor = ActivityEntry["actor"];
 
@@ -39,6 +38,12 @@ const viewChange = (actor: Actor, viewId: string, audience: "everyone" | "me" = 
     cleared: true,
     kind: "layer_updated",
     target: { kind: "view", viewId },
+  }) satisfies ActivityEntry;
+
+const refused = () =>
+  ({
+    ...viewChange(SAM, DEALS_VIEW, "everyone"),
+    undo: { code: "forbidden", reason: "Only owners and admins.", state: "refused" },
   }) satisfies ActivityEntry;
 
 const created = (actor: Actor) =>
@@ -109,6 +114,37 @@ describe("the home feed", () => {
     assert.deepEqual(
       folded(entries),
       entries.map(({ id }) => [id, 1]),
+    );
+  });
+
+  test("a change the reader may not undo folds like any other", () => {
+    const [newest, oldest] = [refused(), refused()];
+
+    assert.deepEqual(folded([newest, oldest]), [[newest.id, 2]]);
+  });
+
+  test("a run goes on across two reads, onto the rows read before", () => {
+    const [newest, middle, oldest, other] = [
+      viewChange(JORDAN, DEALS_VIEW),
+      viewChange(JORDAN, DEALS_VIEW),
+      viewChange(JORDAN, DEALS_VIEW),
+      created(JORDAN),
+    ];
+
+    const first = foldFeed([newest, middle]);
+    const both = foldFeed([oldest, other], first);
+
+    assert.deepEqual(
+      both.map((row) => [row.entry.id, row.count]),
+      [
+        [newest.id, 3],
+        [other.id, 1],
+      ],
+    );
+    assert.deepEqual(
+      first.map((row) => row.count),
+      [2],
+      "the rows passed in are left as they were",
     );
   });
 

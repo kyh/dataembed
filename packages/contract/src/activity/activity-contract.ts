@@ -5,6 +5,7 @@ import { access, AGENT_READ } from "../access.ts";
 import { workspaceBase } from "../base.ts";
 import {
   activityEntrySchema,
+  activityFeedSchema,
   activityIdsSchema,
   activityPageSchema,
   addNoteInput,
@@ -24,6 +25,21 @@ export const activityContract = {
     )
     .input(addNoteInput)
     .output(z.object({ entry: activityEntrySchema })),
+
+  feed: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "Home's feed: the newest activity as the rows home shows, a run of one person's layout changes to one place folded into its newest entry with their count.",
+        summary: "Read home's feed",
+      }),
+      access({
+        callers: "people",
+        kind: "read",
+        reason: "Home's folded reading of the activity: activity_list has every entry.",
+      }),
+    )
+    .output(activityFeedSchema),
 
   list: workspaceBase
     .meta(

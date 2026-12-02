@@ -1,15 +1,12 @@
 "use client";
 
 import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
-import { HOME_FEED_SIZE } from "@repo/contract/activity/activity-schema";
 import { changedPluginName } from "@repo/contract/plugin/workspace-plugin-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { ActivityUndo, RecordLink, TimeAgo, useHost, useObjects } from "@repo/plugin-sdk/app";
 import { Icon } from "@repo/ui/components/icon";
 import { Tile } from "@repo/ui/components/tile";
 import { useSuspenseQuery } from "@tanstack/react-query";
-
-import { foldFeed } from "./feed.ts";
 
 type LayerEntry = Extract<ActivityEntry, { kind: "layer_updated" }>;
 
@@ -212,14 +209,14 @@ const describe = (entry: ActivityEntry) =>
 export const ActivityPanel = () => {
   const { orpc, slug } = useHost();
 
-  const { entries } = useSuspenseQuery(
-    orpc.activity.list.queryOptions({ input: { limit: HOME_FEED_SIZE, workspace: slug } }),
+  const { rows } = useSuspenseQuery(
+    orpc.activity.feed.queryOptions({ input: { workspace: slug } }),
   ).data;
 
   const objects = useObjects();
   const objectsById = new Map(objects.map((object) => [object.id, object]));
 
-  if (entries.length === 0) {
+  if (rows.length === 0) {
     return (
       <p className="rounded-card border bg-fill-hover px-4 py-7 text-center text-sm text-subtle-foreground">
         Edits, new records and notes show up here.
@@ -229,7 +226,7 @@ export const ActivityPanel = () => {
 
   return (
     <Tile render={<ul />} className="flex-col divide-y">
-      {foldFeed(entries).map(({ count, entry }) => {
+      {rows.map(({ count, entry }) => {
         const object = entry.objectId === null ? undefined : objectsById.get(entry.objectId);
         const { subject, verb } = describe(entry);
         const recordId = entry.kind === "record_deleted" ? null : entry.recordId;
