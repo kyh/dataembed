@@ -372,7 +372,7 @@ export const BridgeList = ({ origin }: { origin: string }) => {
           pnpm bridge there. Then connect a database it reaches: paste its URL, On a computer.
         </EmptyNote>
       ) : (
-        <ul className="divide-y rounded-lg border">
+        <ul className="divide-y rounded-card border bg-fill-hover">
           {list.map((bridge) => (
             <BridgeRow
               key={bridge.id}

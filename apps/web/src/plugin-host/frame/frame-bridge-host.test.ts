@@ -1,25 +1,29 @@
-import "@repo/ui/test/browser";
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 import { setImmediate, setTimeout } from "node:timers/promises";
 
+import { ORPCError } from "@orpc/client";
 import type { FrameNavigateTarget, FrameToastTone } from "@repo/contract/plugin/frame-bridge";
 import { FRAME_CONNECT } from "@repo/contract/plugin/frame-bridge";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import { runInOrder } from "@repo/contract/run-in-order";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
-import { jsonObjectSchema } from "@repo/contract/value/value-schema";
-import { QueryClient } from "@tanstack/react-query";
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
+import { environmentManager, QueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { orpc } from "#/orpc/client.ts";
+import { orpc, procedureUtilsOver } from "#/orpc/client.ts";
 
 import type { FrameBridgeOptions, FrameContextMessage } from "./frame-bridge-host.ts";
-import { frameConnection, MAX_READS_OBSERVED } from "./frame-bridge-host.ts";
+import { frameConnection, hearFrameConnects, MAX_READS_OBSERVED } from "./frame-bridge-host.ts";
 
-const rpcBodySchema = z.object({ json: jsonObjectSchema });
+// WARNING: Query counts a runtime without `window` as a server and collects no unused reads; the bridge's release of them is under test.
+environmentManager.setIsServer(() => false);
+
+const appWindow = new EventTarget();
+
+hearFrameConnects(appWindow);
 
 const WORKSPACE = "acme-k3x9q0";
 const OTHER_WORKSPACE = "other-q1w2e3";
@@ -45,19 +49,40 @@ const OUT_OF_VIEW = {
 
 interface Sent {
   body: JsonObject;
-  url: string;
+  route: string;
 }
 
-const fakeServer = (t: TestContext, answer: (url: string) => Response) => {
-  const sent: Sent[] = [];
-  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
-    sent.push({ body: rpcBodySchema.parse(await new Response(init.body).json()).json, url });
+type Answer = (route: string) => Response | Promise<Response>;
 
-    return await Promise.resolve(answer(url));
-  });
+const servers = new WeakMap<TestContext, { answer: Answer; sent: Sent[] }>();
+
+const fakeServer = (t: TestContext, answer: Answer) => {
+  const sent: Sent[] = [];
+  servers.set(t, { answer, sent });
 
   return sent;
 };
+
+const rpcAnswerSchema = z.object({ json: jsonValueSchema });
+const rpcRefusalSchema = z.object({ code: z.string(), message: z.string() });
+
+const proceduresFor = (t: TestContext) =>
+  procedureUtilsOver(async (path, input) => {
+    const server = servers.get(t);
+    assert.ok(server, "the test answers the calls it lets through");
+    const route = path.join(".");
+    server.sent.push({ body: input, route });
+    const response = await server.answer(route);
+    const { json } = rpcAnswerSchema.parse(await response.json());
+
+    if (!response.ok) {
+      const { code, message } = rpcRefusalSchema.parse(json);
+
+      throw new ORPCError(code, { message });
+    }
+
+    return json;
+  });
 
 const answering =
   (json: JsonValue, status = 200) =>
@@ -115,6 +140,7 @@ const optionsFor = (t: TestContext, calls: readonly string[], viewer = AGREEING)
     navigate: (to) => {
       heard.navigated.push(to);
     },
+    procedures: proceduresFor(t),
     queryClient,
     resize: (height) => {
       heard.resized.push(height);
@@ -163,7 +189,7 @@ const connectFrom = (t: TestContext, source: MessageEventSource, nonce: string) 
   t.after(() => {
     port1.close();
   });
-  window.dispatchEvent(
+  appWindow.dispatchEvent(
     new MessageEvent("message", { data: { nonce, type: FRAME_CONNECT }, ports: [port2], source }),
   );
 
@@ -193,7 +219,7 @@ describe("a frame's bridge", () => {
     });
     assert.deepEqual(await frame.next(), { data: PAGE, id: 0, ok: true, type: "result" });
     assert.equal(sent.length, 1);
-    assert.match(sent[0]?.url ?? "", /\/api\/orpc\/records\/list$/u);
+    assert.equal(sent[0]?.route, "records.list");
     assert.deepEqual(sent[0]?.body, { object: "deals", workspace: WORKSPACE });
   });
 
@@ -244,7 +270,7 @@ describe("a frame's bridge", () => {
 
   test("writes as the app's mutations do, and tells the frame when what it read changed", async (t) => {
     const updated = { activityIds: [], records: [{ id: "7", values: {} }] };
-    fakeServer(t, (url) => Response.json({ json: url.endsWith("/list") ? PAGE : updated }));
+    fakeServer(t, (route) => Response.json({ json: route === "records.list" ? PAGE : updated }));
     const { frame, heard, queryClient } = await bridged(t, ["records.list", "records.update"]);
     const written: unknown[] = [];
     t.after(
@@ -378,11 +404,7 @@ describe("a frame's bridge", () => {
       async () => await Promise.resolve(Response.json({ json: written })),
     ];
 
-    t.mock.method(
-      globalThis,
-      "fetch",
-      async () => await (answers.shift()?.() ?? assert.fail("a call too many")),
-    );
+    fakeServer(t, async () => await (answers.shift()?.() ?? assert.fail("a call too many")));
     const { frame, queryClient } = await bridged(t, ["records.list"]);
     frame.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
 
@@ -596,7 +618,7 @@ describe("a frame's bridge", () => {
   test("answers a call that started before the page hid: it ran", async (t) => {
     const server = Promise.withResolvers<Response>();
     const fetching = Promise.withResolvers<null>();
-    t.mock.method(globalThis, "fetch", async () => {
+    fakeServer(t, async () => {
       fetching.resolve(null);
 
       return await server.promise;
@@ -669,7 +691,7 @@ describe("a frame's connection", () => {
   test("a document in a new window, as React moves the iframe, connects anew; the old one hears nothing", async (t) => {
     const server = Promise.withResolvers<Response>();
     const fetching = Promise.withResolvers<null>();
-    t.mock.method(globalThis, "fetch", async () => {
+    fakeServer(t, async () => {
       fetching.resolve(null);
 
       return await server.promise;

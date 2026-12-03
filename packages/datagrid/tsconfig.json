@@ -8,6 +8,6 @@
     "jsx": "react-jsx",
     "types": ["node"]
   },
-  "include": ["src", "vitest.config.ts"],
+  "include": ["src"],
   "exclude": ["node_modules"]
 }

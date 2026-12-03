@@ -33,10 +33,8 @@ export const DataGridViewMenu = <TData extends RowData>({
     <Subscribe source={table.atoms.columnVisibility}>
       {(columnVisibility) => (
         <Faceted>
-          <FacetedTrigger
-            render={<Button aria-label="Toggle columns" variant="outline" size="sm" />}
-          >
-            <Settings2Icon className="text-muted-foreground" />
+          <FacetedTrigger render={<Button aria-label="Toggle columns" variant="ghost" size="sm" />}>
+            <Settings2Icon />
             <span className="max-sm:sr-only">View</span>
           </FacetedTrigger>
           <FacetedContent align="end" className="w-56">

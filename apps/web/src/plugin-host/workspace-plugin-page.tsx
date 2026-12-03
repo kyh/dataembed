@@ -119,7 +119,11 @@ export const WorkspacePluginPage = ({ pageId, pluginId }: { pageId: string; plug
 
   return (
     <>
-      <PageHeader title={page.title} icon={<Icon name={page.icon} />} tab={{ title: page.title }} />
+      <PageHeader
+        title={page.title}
+        icon={<Icon name={page.icon} />}
+        tab={{ icon: page.icon, title: page.title }}
+      />
       <div className={BODY_CLASS}>
         {page.description === undefined ? null : (
           <p className="text-sm text-muted-foreground">{page.description}</p>

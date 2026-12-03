@@ -68,7 +68,7 @@ const result = (groups: AggregateResult["groups"]) =>
   }) satisfies AggregateResult;
 
 describe("aggregateSeries", () => {
-  test("one grouping: a row per group, a series per measure", () => {
+  test("one grouping: a row per group in its option's color, a series per measure", () => {
     const series = aggregateSeries(
       result([
         { keys: ["lead"], values: [3, "1200.50"] },
@@ -85,12 +85,12 @@ describe("aggregateSeries", () => {
 
     assert.deepEqual(series, {
       rows: [
-        { key: '"lead"', label: "Lead", values: [3, 1200.5] },
-        { key: "null", label: "No Stage", values: [1, null] },
+        { color: "blue", key: '"lead"', label: "Lead", values: [3, 1200.5] },
+        { color: null, key: "null", label: "No Stage", values: [1, null] },
       ],
       series: [
-        { key: "0", label: "Count" },
-        { key: "1", label: "Sum of Amount" },
+        { color: null, key: "0", label: "Count" },
+        { color: null, key: "1", label: "Sum of Amount" },
       ],
       truncated: false,
     });
@@ -109,7 +109,7 @@ describe("aggregateSeries", () => {
         ...options,
         groupBy: [],
       }).rows,
-      [{ key: "null", label: "All", values: [7] }],
+      [{ color: null, key: "null", label: "All", values: [7] }],
     );
     assert.deepEqual(
       aggregateSeries(
@@ -133,7 +133,7 @@ describe("aggregateSeries", () => {
     );
   });
 
-  test("two groupings split the first measure by the second, holes as null", () => {
+  test("two groupings split the first measure by the second in its options' colors, holes as null", () => {
     const series = aggregateSeries(
       result([
         { keys: ["2024-01-01", "lead"], values: [2] },
@@ -150,8 +150,8 @@ describe("aggregateSeries", () => {
     );
 
     assert.deepEqual(series.series, [
-      { key: '"lead"', label: "Lead" },
-      { key: '"won"', label: "Won" },
+      { color: "blue", key: '"lead"', label: "Lead" },
+      { color: "green", key: '"won"', label: "Won" },
     ]);
     assert.deepEqual(
       series.rows.map(({ label, values }) => [label, values]),

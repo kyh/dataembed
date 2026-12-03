@@ -14,7 +14,7 @@ import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 
 const TAB_CLASS_NAME =
-  "flex h-10 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground [&_svg]:size-4 aria-[current=page]:border-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground";
+  "flex h-6.5 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium text-subtle-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 touch:h-9 [&_svg]:size-3.5 aria-[current=page]:bg-fill-selected aria-[current=page]:text-foreground";
 
 const APPROVALS_POLL_MS = 30_000;
 
@@ -49,7 +49,7 @@ export const SettingsNav = () => {
     <nav
       aria-label="Settings"
       className={cn(
-        "flex gap-5 overflow-x-auto border-b px-4 md:px-8",
+        "flex gap-0.5 overflow-x-auto border-b px-3 py-1.5 md:px-7",
         showsThisPage && "md:hidden",
       )}
     >

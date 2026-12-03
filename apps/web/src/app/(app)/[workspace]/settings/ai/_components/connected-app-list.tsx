@@ -121,7 +121,7 @@ export const ConnectedAppList = () => {
 
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="font-medium">Connected apps</h3>
+      <h3 className="text-(length:--ui-text) font-medium text-muted-foreground">Connected apps</h3>
       {apps.length === 0 ? (
         <EmptyNote icon={PlugIcon}>
           No apps connected yet. Add the MCP URL below to an app and sign in.

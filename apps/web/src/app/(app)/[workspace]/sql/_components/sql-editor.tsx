@@ -33,9 +33,10 @@ const surface = (dark: boolean) =>
       ".cm-gutters": {
         backgroundColor: "transparent",
         borderRight: "1px solid var(--border)",
-        color: "var(--muted-foreground)",
+        color: "var(--subtle-foreground)",
       },
-      ".cm-placeholder": { color: "var(--muted-foreground)" },
+      ".cm-activeLineGutter": { backgroundColor: "var(--fill-selected)" },
+      ".cm-placeholder": { color: "var(--subtle-foreground)" },
       ".cm-scroller": { fontFamily: "inherit" },
     },
     { dark },

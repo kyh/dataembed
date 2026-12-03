@@ -30,7 +30,7 @@ export const ConnectionDetails = ({ source }: DataSourceDetailsProps) => {
   const settings = source.connection;
 
   return settings ? (
-    <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-3">
+    <dl className="grid grid-cols-2 gap-4 rounded-card border bg-fill-hover p-4 sm:grid-cols-3">
       <Detail label={source.bridge === null ? "Host" : `Host, as ${source.bridge.name} reaches it`}>
         <span className="font-mono">
           {settings.host}:{settings.port}

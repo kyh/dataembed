@@ -59,15 +59,24 @@ const client: ContractClient = createORPCClient(link);
 /** A module export, not a React context: the browser only ever has one client. */
 export const orpc = createTanstackQueryUtils(client);
 
+/** Query and mutation options for a procedure named as data, its calls made by `callAt`. */
+export const procedureUtilsOver =
+  (callAt: (path: string[], input: JsonObject, signal?: AbortSignal) => Promise<JsonValue>) =>
+  ([namespace, procedure]: ProcedurePath) => {
+    const path = [namespace, procedure];
+
+    const call: Client<object, JsonObject, JsonValue, Error> = async (input, options) =>
+      await callAt(path, input, options?.signal);
+
+    return new ProcedureUtils(path, call);
+  };
+
 /**
  * For a procedure named as data (a workspace plugin's panel). Same keys as `orpc`, so cached reads
  * and write invalidations are shared.
  */
-export const procedureUtilsAt = ([namespace, procedure]: ProcedurePath) => {
-  const path = [namespace, procedure];
+export const procedureUtilsAt = procedureUtilsOver(async (path, input, signal) =>
+  jsonValueSchema.parse(await link.call(path, input, { context: {}, signal })),
+);
 
-  const call: Client<object, JsonObject, JsonValue, Error> = async (input, options) =>
-    jsonValueSchema.parse(await link.call(path, input, { ...options, context: {} }));
-
-  return new ProcedureUtils(path, call);
-};
+export type ProcedureUtilsAt = typeof procedureUtilsAt;

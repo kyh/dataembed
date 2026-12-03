@@ -1,8 +1,8 @@
 const CONTAINER_PADDING = 24;
 const BADGE_GAP = 4;
 const OVERFLOW_BADGE_WIDTH = 40;
-const BADGE_CHROME_WIDTH = 14;
-const BADGE_FONT = "500 12px";
+const BADGE_CHROME_WIDTH = 30;
+const BADGE_FONT = "450 12px";
 
 const badgeWidthCache = new Map<string, number>();
 let measureContext: CanvasRenderingContext2D | null | undefined;

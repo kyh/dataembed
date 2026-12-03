@@ -701,7 +701,7 @@ const DataGridViewport = <TData extends RowData>({
       ref={dataGridRef}
       className={cn(
         "relative isolate grid overflow-auto select-none focus:outline-none",
-        bleed ? "border-t" : "rounded-md border",
+        !bleed && "rounded-md border",
       )}
       style={{ maxHeight: `${height}px` }}
       onContextMenu={preventDefault}

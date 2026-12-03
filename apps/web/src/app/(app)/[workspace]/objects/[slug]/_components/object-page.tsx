@@ -68,7 +68,11 @@ export const ObjectPage = ({ slug }: { slug: string }) => {
       <>
         <PageHeader
           title={detail.data.object.labelPlural}
-          tab={{ title: detail.data.object.labelPlural }}
+          tab={{
+            icon: detail.data.object.icon,
+            path: `/objects/${slug}`,
+            title: detail.data.object.labelPlural,
+          }}
         />
         <p className="p-4 text-sm text-muted-foreground">This object has no view you can see.</p>
       </>

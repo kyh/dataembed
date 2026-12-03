@@ -17,6 +17,7 @@ import {
   ChevronsDownUpIcon,
   EqualIcon,
   MinusIcon,
+  Rows3Icon,
 } from "lucide-react";
 import * as React from "react";
 
@@ -47,10 +48,14 @@ export const DataGridRowHeightMenu = <TData extends RowData>({
           }
         }}
       >
-        <SelectTrigger size="sm" aria-label="Row height" className="[&>svg:last-child]:hidden">
+        <SelectTrigger
+          size="sm"
+          aria-label="Row height"
+          className="border-transparent bg-transparent font-medium text-muted-foreground hover:border-transparent hover:bg-fill-hover hover:text-foreground [&>svg:last-child]:hidden"
+        >
           <SelectValue placeholder="Row height">
-            {React.createElement(ROW_HEIGHT_ICONS[rowHeight])}
-            <span className="max-sm:sr-only">{ROW_HEIGHTS[rowHeight].label}</span>
+            <Rows3Icon />
+            <span className="max-sm:sr-only">Row height</span>
           </SelectValue>
         </SelectTrigger>
         <SelectContent>

@@ -268,7 +268,7 @@ const NoteForm = ({ object, recordId }: { object: CrmObject; recordId: string })
 
   return (
     <form
-      className="flex flex-col gap-2 rounded-lg border p-2"
+      className="flex flex-col gap-2 rounded-card border bg-fill-hover p-2"
       onSubmit={(event) => {
         event.preventDefault();
 

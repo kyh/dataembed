@@ -1,7 +1,6 @@
 "use client";
 
 import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
-import { HOME_FEED_SIZE } from "@repo/contract/activity/activity-schema";
 import { changedPluginName } from "@repo/contract/plugin/workspace-plugin-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { ActivityUndo, RecordLink, TimeAgo, useHost, useObjects } from "@repo/plugin-sdk/app";
@@ -88,8 +87,8 @@ const describeChange = (entry: Exclude<ActivityEntry, { kind: BatchKind }>) => {
 
     case "layer_updated": {
       return {
-        subject: targetName(entry),
-        verb: entry.audience === "me" ? "changed, for themselves," : "changed, for everyone,",
+        subject: `${targetName(entry)} ${entry.audience === "me" ? "for themselves" : "for everyone"}`,
+        verb: "changed",
       } satisfies EntryPhrase;
     }
 
@@ -210,16 +209,16 @@ const describe = (entry: ActivityEntry) =>
 export const ActivityPanel = () => {
   const { orpc, slug } = useHost();
 
-  const { entries } = useSuspenseQuery(
-    orpc.activity.list.queryOptions({ input: { limit: HOME_FEED_SIZE, workspace: slug } }),
+  const { rows } = useSuspenseQuery(
+    orpc.activity.feed.queryOptions({ input: { workspace: slug } }),
   ).data;
 
   const objects = useObjects();
   const objectsById = new Map(objects.map((object) => [object.id, object]));
 
-  if (entries.length === 0) {
+  if (rows.length === 0) {
     return (
-      <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+      <p className="rounded-card border bg-fill-hover px-4 py-7 text-center text-sm text-subtle-foreground">
         Edits, new records and notes show up here.
       </p>
     );
@@ -227,7 +226,7 @@ export const ActivityPanel = () => {
 
   return (
     <Tile render={<ul />} className="flex-col divide-y">
-      {entries.map((entry) => {
+      {rows.map(({ count, entry }) => {
         const object = entry.objectId === null ? undefined : objectsById.get(entry.objectId);
         const { subject, verb } = describe(entry);
         const recordId = entry.kind === "record_deleted" ? null : entry.recordId;
@@ -237,6 +236,9 @@ export const ActivityPanel = () => {
             <span className="font-medium">{entry.actor.name}</span>{" "}
             <span className="text-muted-foreground">{verb}</span>{" "}
             <span className="font-medium">{subject}</span>
+            {count > 1 && (
+              <span className="text-muted-foreground">, {formatCount(count)} times</span>
+            )}
           </>
         );
 

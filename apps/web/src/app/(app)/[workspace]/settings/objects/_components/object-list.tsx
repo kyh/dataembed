@@ -77,7 +77,7 @@ export const ObjectList = () => {
       }
     >
       {list.length > 0 ? (
-        <div className="relative min-w-0 overflow-x-auto rounded-lg border">
+        <div className="relative min-w-0 overflow-x-auto rounded-card border bg-fill-hover">
           <table className="w-full text-sm">
             <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
               <tr>

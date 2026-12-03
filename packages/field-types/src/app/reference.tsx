@@ -25,7 +25,7 @@ import { XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 const CHIP_CLASS =
-  "inline-flex h-5 max-w-full min-w-0 items-center gap-1 rounded-md border bg-muted/40 px-1.5 text-xs font-medium";
+  "inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-md bg-fill-selected px-2 text-xs font-medium";
 
 const ReferenceChip = ({
   label,

@@ -149,7 +149,7 @@ const RecordContent = ({ fields, object, recordId, slug, variant }: RecordConten
           <PageHeader
             breadcrumbs={[crumb]}
             title={title}
-            tab={{ title }}
+            tab={{ icon: object.icon, title }}
             actions={
               <>
                 {deleteButton}
@@ -173,7 +173,7 @@ const RecordContent = ({ fields, object, recordId, slug, variant }: RecordConten
           <div className="min-w-0 px-5 pt-5 [grid-area:title]">
             <RecordTitleCard object={object} title={title} />
           </div>
-          <aside className="mt-5 min-w-0 border-y px-3 py-3 [grid-area:side] @[900px]:mt-0 @[900px]:overflow-y-auto @[900px]:border-y-0 @[900px]:border-l @[900px]:px-3 @[900px]:py-4">
+          <aside className="mt-5 min-w-0 border-y px-5 py-3 [grid-area:side] @[900px]:mt-0 @[900px]:overflow-y-auto @[900px]:border-y-0 @[900px]:border-l @[900px]:px-5 @[900px]:py-4">
             <LayoutPlace place="record.side" context={context} />
           </aside>
           <div className="flex min-w-0 flex-col px-5 pt-4 pb-10 [grid-area:main] @[900px]:overflow-y-auto">

@@ -44,7 +44,7 @@ const TabName = ({
     <input
       autoFocus
       aria-label="Tab name"
-      className="h-7 w-32 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="h-6.5 w-32 rounded-md border border-input bg-field px-2 text-[12.5px] font-medium outline-none focus-visible:border-ring"
       maxLength={80}
       value={name}
       onBlur={() => {
@@ -99,19 +99,21 @@ export const SqlTabBar = ({
     return (
       <div
         className={cn(
-          "group/tab flex h-7 shrink-0 items-center rounded-md text-sm",
-          active ? "bg-accent text-accent-foreground" : "text-muted-foreground",
+          "group/tab relative flex h-6.5 shrink-0 items-center rounded-md",
+          active
+            ? "bg-fill-selected text-foreground"
+            : "text-subtle-foreground hover:bg-fill-hover hover:text-foreground",
         )}
       >
         <SortableItemHandle
           aria-label={`Reorder ${each.name}`}
-          className="flex h-full w-4 items-center justify-center rounded-l-md opacity-0 outline-none group-hover/tab:opacity-60 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="absolute inset-y-0 -left-1 z-1 flex w-3 items-center justify-center rounded-sm opacity-0 outline-none group-hover/tab:opacity-60 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
         >
           <GripVerticalIcon className="size-3" />
         </SortableItemHandle>
         <TabsTrigger
           value={each.id}
-          className="h-full flex-none border-0 py-0"
+          className="h-full flex-none text-inherit group-data-[variant=line]/tabs-list:hover:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent"
           onDoubleClick={() => {
             setRenaming(each.id);
           }}
@@ -124,7 +126,7 @@ export const SqlTabBar = ({
         <button
           type="button"
           aria-label={`Close ${each.name}`}
-          className="me-1 flex size-5 items-center justify-center rounded opacity-60 outline-none hover:bg-muted hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="-ml-1 mr-0.5 flex size-5 items-center justify-center rounded-sm text-subtle-foreground outline-none hover:bg-fill-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
           onClick={() => {
             onClose(each);
           }}
@@ -136,7 +138,7 @@ export const SqlTabBar = ({
   };
 
   return (
-    <div className="flex min-w-0 items-center gap-1 px-4 pt-2">
+    <div className="flex min-w-0 items-center gap-1">
       <Tabs
         value={state.active}
         onValueChange={(id: string) => {

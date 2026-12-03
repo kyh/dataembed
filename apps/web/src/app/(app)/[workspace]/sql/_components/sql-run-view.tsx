@@ -3,8 +3,12 @@
 import type { ErrorLocation } from "@repo/contract/sql/error-location";
 import { formatCount, pluralize } from "@repo/contract/text";
 import { Button } from "@repo/ui/components/button";
+import { Kbd } from "@repo/ui/components/kbd";
 import { Tabs, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
+import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { SparklesIcon, WandIcon } from "lucide-react";
+
+import { SHORTCUTS } from "#/lib/shortcuts.ts";
 
 import { SqlResultGrid } from "./sql-result-grid.tsx";
 import type { SqlAnswer, SqlRun, SqlRunFailed } from "./use-sql-run.ts";
@@ -190,9 +194,24 @@ const SettledResults = ({ onPick, picked, run }: PickedTab & { run: SettledRun }
   );
 };
 
+const NothingRunYet = () => {
+  const runHint = useHotkeyLabel(SHORTCUTS.runQuery.defaultHotkey);
+
+  return (
+    <div className="flex min-h-40 flex-1 flex-col items-center justify-center gap-1.5 border-t px-6 text-center">
+      <p className="text-(length:--ui-text) text-muted-foreground">
+        Rows show here once a query runs.
+      </p>
+      <p className="flex items-center gap-1.5 text-xs text-subtle-foreground">
+        <Kbd>{runHint}</Kbd> runs the statement the caret is in
+      </p>
+    </div>
+  );
+};
+
 export const RunResult = ({ onPick, picked, run }: PickedTab & { run: SqlRun }) => {
   if (run.phase === "idle") {
-    return null;
+    return <NothingRunYet />;
   }
 
   if (run.phase === "running") {

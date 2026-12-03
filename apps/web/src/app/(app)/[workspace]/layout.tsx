@@ -59,11 +59,11 @@ const WorkspaceLayoutBody = async ({ children, modal, params }: LayoutProps<"/[w
                 <DesktopConnectionLink />
                 <AppShell
                   beside={<Beside />}
+                  modal={modal}
                   user={<WorkspaceMenu email={session.user.email} name={session.user.name} />}
                 >
                   {children}
                 </AppShell>
-                {modal}
               </HydrateClient>
             </PluginHostProvider>
           </SidebarProvider>

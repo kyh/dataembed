@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { closeTab, openTab } from "./open-tabs.ts";
+import { activeTabOf, closeTab, openTab } from "./open-tabs.ts";
 
 const tab = (id: string, title = id) => ({ href: id, id, title });
 
@@ -31,5 +31,14 @@ describe("open tabs", () => {
 
     assert.equal(closeTab("w3", "/x"), null);
     assert.equal(closeTab("w4", "/y"), null);
+  });
+
+  test("a page lights its own tab, else the nearest tab above it, never the workspace's root", () => {
+    const tabs = [tab("/w5"), tab("/w5/objects/deals"), tab("/w5/settings")];
+
+    assert.equal(activeTabOf(tabs, "/w5")?.id, "/w5");
+    assert.equal(activeTabOf(tabs, "/w5/objects/deals/42")?.id, "/w5/objects/deals");
+    assert.equal(activeTabOf(tabs, "/w5/settings/members")?.id, "/w5/settings");
+    assert.equal(activeTabOf(tabs, "/w5/sql"), null);
   });
 });

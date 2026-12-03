@@ -458,7 +458,7 @@ const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
   const columns = node.columns.flatMap((ref) => findRef(fields, ref) ?? []);
 
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <div className="overflow-x-auto rounded-card border bg-fill-hover">
       <table className="w-full text-sm">
         <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
           <tr>
@@ -631,7 +631,7 @@ const RecordFields = ({ node }: { node: UiNodeOf<"recordFields"> }) => {
 };
 
 const SpecCard = ({ children, node }: { children: ReactNode; node: UiNodeOf<"card"> }) => (
-  <section className="flex flex-col gap-3 rounded-xl bg-muted p-4">
+  <section className="flex flex-col gap-3 rounded-card border bg-fill-hover p-4">
     {node.title === undefined && node.description === undefined ? null : (
       <header className="flex flex-col gap-0.5">
         {node.title === undefined ? null : (

@@ -1,5 +1,7 @@
+import { foldFeed } from "@repo/contract/activity/activity-feed";
 import type {
   ActivityBody,
+  ActivityFeedRow,
   ListActivityInput,
   RecordChange,
   UndoneBy,
@@ -9,6 +11,7 @@ import type {
 import {
   ACTIVITY_VALUES_KEPT_DAYS,
   activityBodySchema,
+  HOME_FEED_SIZE,
 } from "@repo/contract/activity/activity-schema";
 import type { LayerEntries } from "@repo/contract/layer/layer-schema";
 import {
@@ -552,6 +555,36 @@ export const listActivity = async (workspace: WorkspaceContext, input: ListActiv
     entries: await toEntries(workspace, parsedRows(page)),
     nextCursor: rows.length > input.limit && last ? last.row.id : null,
   };
+};
+
+const FEED_READ = 50;
+const FEED_READS = 6;
+
+interface FeedRead {
+  cursor?: string;
+  left: number;
+  rows: readonly ActivityFeedRow[];
+}
+
+const readFeed = async (workspace: WorkspaceContext, { cursor, left, rows }: FeedRead) => {
+  const page = await listActivity(workspace, { cursor, limit: FEED_READ });
+  const folded = foldFeed(page.entries, rows);
+
+  if (folded.length > HOME_FEED_SIZE || page.nextCursor === null || left === 1) {
+    return folded;
+  }
+
+  return await readFeed(workspace, { cursor: page.nextCursor, left: left - 1, rows: folded });
+};
+
+/**
+ * Home's feed, folded as it is read, so a page is whole rows however many entries a run took:
+ * it reads on until a row past the last starts, the log ends, or `FEED_READS` reads are spent.
+ */
+export const listFeed = async (workspace: WorkspaceContext) => {
+  const rows = await readFeed(workspace, { left: FEED_READS, rows: [] });
+
+  return { rows: rows.slice(0, HOME_FEED_SIZE) };
 };
 
 export const addNote = async (

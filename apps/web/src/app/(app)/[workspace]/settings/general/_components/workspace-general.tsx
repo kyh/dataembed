@@ -63,7 +63,7 @@ const RenameForm = ({
 
   return (
     <form
-      className="flex flex-col gap-4 rounded-lg border p-4"
+      className="flex flex-col gap-4 rounded-card border bg-fill-hover p-4"
       onSubmit={(event) => {
         event.preventDefault();
         void form.handleSubmit();
@@ -101,7 +101,7 @@ const RenameForm = ({
 };
 
 const ReadOnlyName = ({ workspace }: { workspace: Workspace }) => (
-  <div className="flex flex-col gap-3 rounded-lg border p-4">
+  <div className="flex flex-col gap-3 rounded-card border bg-fill-hover p-4">
     <div className="flex flex-col gap-1">
       <span className="text-sm font-medium">Workspace name</span>
       <span className="text-sm [overflow-wrap:anywhere]">{workspace.name}</span>
@@ -122,13 +122,13 @@ const DangerZone = ({
   return (
     <section
       aria-labelledby="delete-workspace"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-card p-4"
+      className="flex min-h-14 flex-wrap items-center justify-between gap-3 rounded-card border bg-fill-hover px-4 py-2.5"
     >
       <div className="min-w-0">
-        <h3 id="delete-workspace" className="font-medium">
+        <h3 id="delete-workspace" className="text-(length:--ui-text) font-medium">
           Delete workspace
         </h3>
-        <p className="mt-1 max-w-xl text-sm text-muted-foreground [overflow-wrap:anywhere]">
+        <p className="mt-0.5 max-w-xl text-xs text-subtle-foreground [overflow-wrap:anywhere]">
           Deletes {workspace.name} for everyone. Connected databases aren&apos;t touched.
         </p>
       </div>
@@ -168,7 +168,7 @@ export const WorkspaceGeneral = () => {
     <SettingsPage
       headingRef={headingRef}
       title="General"
-      description={mayDelete ? "The workspace's name, and deleting it." : "The workspace's name."}
+      description={mayDelete ? "Rename the workspace or delete it." : "The workspace's name."}
     >
       {mayRename ? (
         <RenameForm headingRef={headingRef} workspace={workspace} />

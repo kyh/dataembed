@@ -59,7 +59,7 @@ const SourceObjects = ({ mayHide, objects }: { mayHide: boolean; objects: CrmObj
       {objects.length === 0 ? (
         <p className="text-sm text-muted-foreground">No objects yet.</p>
       ) : (
-        <ul className="divide-y rounded-lg border">
+        <ul className="divide-y rounded-card border bg-fill-hover">
           {objects.map((object) => (
             <li key={object.id} className="flex items-center gap-3 px-3 py-2">
               <Link
@@ -95,7 +95,7 @@ const LastSynced = ({ source }: { source: DataSource }) => {
 };
 
 const SourceFacts = ({ source }: { source: DataSource }) => (
-  <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-3">
+  <dl className="grid grid-cols-2 gap-4 rounded-card border bg-fill-hover p-4 sm:grid-cols-3">
     {source.bridge === null ? null : (
       <Detail label="Bridge">
         <BridgeState bridge={source.bridge} />
@@ -258,7 +258,7 @@ const SourceHealthBanner = ({
     <div
       role="alert"
       className={cn(
-        "flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm",
+        "flex flex-wrap items-center gap-3 rounded-card border bg-fill-hover px-4 py-3 text-sm",
         health.state === "sync_failed" || health.state === "bridge_offline"
           ? "border-amber-500/40 bg-amber-500/10"
           : "border-destructive/40 bg-destructive/10",

@@ -1,6 +1,12 @@
 "use client";
 
-import type { AggregateRecordsQuery } from "@repo/contract/record/aggregate-schema";
+import { findRef } from "@repo/contract/field/field-ref";
+import type { Field, SelectOptionColor } from "@repo/contract/field/field-schema";
+import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
+import type {
+  AggregateMeasure,
+  AggregateRecordsQuery,
+} from "@repo/contract/record/aggregate-schema";
 import type { ChartKind } from "@repo/contract/record/aggregate-series";
 import { aggregateSeries, aggregateTitle } from "@repo/contract/record/aggregate-series";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
@@ -24,6 +30,38 @@ interface AggregateChartProps {
   /** Default bar. */
   kind?: ChartKind;
 }
+
+const OPTION_FILLS = {
+  amber: "var(--dot-amber)",
+  blue: "var(--dot-blue)",
+  gray: "color-mix(in oklab, var(--muted-foreground) 60%, transparent)",
+  green: "var(--dot-green)",
+  indigo: "var(--dot-indigo)",
+  orange: "var(--dot-orange)",
+  pink: "var(--dot-pink)",
+  purple: "var(--dot-purple)",
+  red: "var(--dot-red)",
+  teal: "var(--dot-teal)",
+} satisfies Record<SelectOptionColor, string>;
+
+const filled = <T extends { color: SelectOptionColor | null }>({ color, ...entry }: T) =>
+  color === null ? entry : { ...entry, color: OPTION_FILLS[color] };
+
+const SHORT = { maximumFractionDigits: 1, notation: "compact" } satisfies Intl.NumberFormatOptions;
+
+const axisTick = (measure: AggregateMeasure | undefined, fields: readonly Field[]) => {
+  const field =
+    measure === undefined || measure.fn === "count" ? null : findRef(fields, measure.field);
+
+  const short = new Intl.NumberFormat(
+    undefined,
+    field?.type === "currency"
+      ? { ...SHORT, currency: field.config.currency ?? DEFAULT_CURRENCY, style: "currency" }
+      : SHORT,
+  );
+
+  return (value: number) => short.format(value);
+};
 
 interface AggregateResultChartProps {
   aggregate: Aggregate;
@@ -84,10 +122,11 @@ export const AggregateResultChart = ({
     >
       <SeriesChart
         className={className}
+        formatTick={axisTick(oneMeasure ? first : undefined, fields)}
         formatValue={formatValue}
         kind={kind}
-        rows={rows}
-        series={series}
+        rows={rows.map(filled)}
+        series={series.map(filled)}
         stacked={groupBy.length > 1}
       />
       {truncated ? (

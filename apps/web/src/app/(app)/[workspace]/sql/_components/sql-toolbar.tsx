@@ -113,7 +113,7 @@ const ExplainMenu = ({
   explain: (analyze: boolean) => void;
 }) => (
   <DropdownMenu>
-    <DropdownMenuTrigger render={<Button variant="outline" disabled={disabled} />}>
+    <DropdownMenuTrigger render={<Button variant="ghost" disabled={disabled} />}>
       <NetworkIcon />
       Explain
       <ChevronDownIcon />
@@ -145,14 +145,14 @@ const RunButtons = ({ actions, state }: { actions: SqlToolbarActions; state: Sql
 
   return (
     <>
-      <div className="flex items-center gap-1.5">
+      <div className="mx-1.5 flex items-center gap-1.5">
         <Switch id={toggle} checked={state.transaction} onCheckedChange={setTransaction} />
-        <Label htmlFor={toggle} className="text-xs font-normal">
+        <Label htmlFor={toggle} className="text-xs font-normal text-muted-foreground">
           In one transaction
         </Label>
       </div>
       <HintedButton label="Run every statement, in order" hint={runAllHint}>
-        <Button variant="outline" disabled={state.running || state.blank} onClick={runAll}>
+        <Button variant="secondary" disabled={state.running || state.blank} onClick={runAll}>
           <ListOrderedIcon />
           Run all
         </Button>
@@ -166,7 +166,7 @@ const RunButtons = ({ actions, state }: { actions: SqlToolbarActions; state: Sql
         <Button disabled={state.blank} onClick={runHere}>
           <PlayIcon />
           Run
-          <Kbd className="bg-primary-foreground/15 text-primary-foreground">{runHint}</Kbd>
+          <Kbd className="border-current/25 bg-transparent text-inherit opacity-75">{runHint}</Kbd>
         </Button>
       )}
     </>
@@ -181,18 +181,14 @@ export const SqlToolbar = ({
   actions: SqlToolbarActions;
   state: SqlToolbarState;
 }) => {
-  const formatHint = useHotkeyLabel(SHORTCUTS.formatQuery.defaultHotkey);
-  const editHint = useHotkeyLabel(SHORTCUTS.editQueryWithAi.defaultHotkey);
   const logHint = useHotkeyLabel(SHORTCUTS.queryLog.defaultHotkey);
-
-  const { code, editWithAi, explain, format, log, openHistory, openSaved, pickSource, save } =
-    actions;
+  const { explain, log, openHistory, openSaved, pickSource } = actions;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
       <ItemSelect
         aria-label="Data source"
-        className="min-w-40"
+        className="me-1 min-w-40 data-[size=default]:h-(--control)"
         items={state.sources.map(({ id, name }) => ({ label: name, value: id }))}
         value={state.source.id}
         onValueChange={pickSource}
@@ -200,41 +196,59 @@ export const SqlToolbar = ({
       <SavedQueriesMenu onOpen={openSaved} />
       <SqlHistoryMenu history={state.history} sources={state.sources} onOpen={openHistory} />
       <HintedButton label="Query log" hint={logHint}>
-        <Button variant="outline" onClick={log}>
+        <Button variant="ghost" onClick={log}>
           <ScrollTextIcon />
           Log
         </Button>
       </HintedButton>
-      <span className="text-xs text-muted-foreground">
-        {modeLabelOf(state.source)} · stops after 30 s
-      </span>
-      <div className="ms-auto flex flex-wrap items-center gap-2">
-        <HintedButton label="Format" hint={formatHint}>
-          <Button variant="outline" disabled={state.blank} onClick={format}>
-            <WandSparklesIcon />
-            Format
-          </Button>
-        </HintedButton>
-        {editWithAi ? (
-          <HintedButton label="Edit the selection, or the tab, with AI" hint={editHint}>
-            <Button variant="outline" onClick={editWithAi}>
-              <SparklesIcon />
-              Edit with AI
-            </Button>
-          </HintedButton>
-        ) : null}
-        <Button variant="outline" disabled={state.blank} onClick={save}>
-          <BookmarkPlusIcon />
-          Save
-        </Button>
-        <Button variant="outline" disabled={state.blank} onClick={code}>
-          <BracesIcon />
-          Code
-        </Button>
+      <div className="ms-auto flex flex-wrap items-center gap-x-1 gap-y-2">
         <ExportShown shown={state.shown} />
         <ExplainMenu disabled={state.blank || state.running} explain={explain} />
         <RunButtons actions={actions} state={state} />
       </div>
+    </div>
+  );
+};
+
+/** What changes the editor's text or keeps it, at the editor's foot, with how its source runs a write. */
+export const SqlEditorActions = ({
+  actions,
+  state,
+}: {
+  actions: SqlToolbarActions;
+  state: SqlToolbarState;
+}) => {
+  const formatHint = useHotkeyLabel(SHORTCUTS.formatQuery.defaultHotkey);
+  const editHint = useHotkeyLabel(SHORTCUTS.editQueryWithAi.defaultHotkey);
+  const { code, editWithAi, format, save } = actions;
+
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-x-0.5 border-t bg-background px-1 py-1 font-sans">
+      <HintedButton label="Format" hint={formatHint}>
+        <Button variant="ghost" size="sm" disabled={state.blank} onClick={format}>
+          <WandSparklesIcon />
+          Format
+        </Button>
+      </HintedButton>
+      {editWithAi ? (
+        <HintedButton label="Edit the selection, or the tab, with AI" hint={editHint}>
+          <Button variant="ghost" size="sm" onClick={editWithAi}>
+            <SparklesIcon />
+            Edit with AI
+          </Button>
+        </HintedButton>
+      ) : null}
+      <Button variant="ghost" size="sm" disabled={state.blank} onClick={save}>
+        <BookmarkPlusIcon />
+        Save
+      </Button>
+      <Button variant="ghost" size="sm" disabled={state.blank} onClick={code}>
+        <BracesIcon />
+        Code
+      </Button>
+      <span className="ms-auto ps-2 pe-4 text-xs text-subtle-foreground">
+        {modeLabelOf(state.source)} · stops after 30 s
+      </span>
     </div>
   );
 };

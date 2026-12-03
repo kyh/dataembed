@@ -18,7 +18,7 @@ import { orpc } from "#/orpc/client.ts";
 
 const TITLE = "Schema";
 
-const TAB = { title: TITLE };
+const TAB = { icon: "workflow", title: TITLE };
 const ICON = <WorkflowIcon />;
 
 const CanvasSkeleton = () => (

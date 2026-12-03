@@ -296,8 +296,18 @@ export type ActivityEntry = z.infer<typeof activityEntrySchema>;
 
 const MAX_ACTIVITY_PAGE = 200;
 
-/** Shared by the feed panel's read and the page's prefetch, so they hit one cache entry. */
+/** The rows of home's feed. */
 export const HOME_FEED_SIZE = 20;
+
+const activityFeedRowSchema = z.object({
+  count: z.number().int().min(1),
+  entry: activityEntrySchema,
+});
+
+/** A row of home's feed: an entry, and how many in a row it stands for. */
+export type ActivityFeedRow = z.infer<typeof activityFeedRowSchema>;
+
+export const activityFeedSchema = z.object({ rows: z.array(activityFeedRowSchema) });
 
 export const listActivityInput = z.object({
   agentSession: z

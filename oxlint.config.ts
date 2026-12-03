@@ -75,7 +75,7 @@ const noNode = {
 
 const packageWalls = [
   {
-    excludeFiles: ["**/*.test.ts", "**/*.test.tsx"],
+    excludeFiles: ["**/*.test.ts"],
     files: ["apps/web/**"],
     rules: { "no-restricted-imports": ["error", { patterns: [noDatabase] }] },
   },
@@ -119,7 +119,6 @@ export default defineConfig({
       {
         allow: {
           "apps/web/src/plugin-host/frame/frame-bridge-host.test.ts": 10,
-          "packages/datagrid/src/components/data-grid/data-grid-filter-menu.test.tsx": 1,
           "packages/service/src/postgres/driver-patch.test.ts": 1,
           "packages/service/src/testing/pg-proxy.test.ts": 3,
         },

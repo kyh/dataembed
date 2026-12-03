@@ -131,7 +131,10 @@ export const EditableSection = ({
   return (
     <SortableItem
       value={section.id}
-      className={cn("flex flex-col gap-2 rounded-lg border bg-card p-2", hidden && "opacity-60")}
+      className={cn(
+        "flex flex-col gap-2 rounded-card border bg-fill-hover p-2",
+        hidden && "opacity-60",
+      )}
     >
       <div className="flex items-center gap-2">
         <SortableItemHandle

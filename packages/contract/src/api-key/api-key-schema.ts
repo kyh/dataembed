@@ -31,8 +31,6 @@ export type ApiKey = z.infer<typeof apiKeySchema>;
 
 export const createdApiKeySchema = z.object({ apiKey: apiKeySchema, token: z.string() });
 
-export type CreatedApiKey = z.infer<typeof createdApiKeySchema>;
-
 export const API_KEY_NAME_MAX_LENGTH = 80;
 
 export const createApiKeyInput = z.object({
