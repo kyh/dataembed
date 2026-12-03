@@ -118,7 +118,7 @@ export const AggregateResultChart = ({
   return (
     <figure
       aria-label={aggregateTitle({ groupBy, measures }, fields)}
-      className="flex flex-col gap-2"
+      className="flex flex-1 flex-col gap-2"
     >
       <SeriesChart
         className={className}
