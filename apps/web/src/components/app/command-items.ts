@@ -11,9 +11,6 @@ import {
   sqlHref,
   workspacePath,
 } from "@repo/contract/workspace/workspace-paths";
-import { formatForDisplay } from "@tanstack/react-hotkeys";
-
-import { SHORTCUTS } from "#/lib/shortcuts.ts";
 
 export type CommandRun =
   | { href: `/${string}`; kind: "navigate" }
@@ -63,6 +60,8 @@ export interface CommandSources {
   /** For the typed text, or the text before it while the search catches up. */
   results: readonly ObjectRecords[];
   settings: readonly SettingsSectionLink[];
+  /** The keyboard shortcuts list's hotkey, as this device spells it. */
+  shortcutsHint: string;
   slug: string;
 }
 
@@ -86,6 +85,7 @@ export const buildCommandGroups = ({
   query,
   results,
   settings,
+  shortcutsHint,
   slug,
 }: CommandSources) => {
   const text = query.trim();
@@ -200,7 +200,7 @@ export const buildCommandGroups = ({
       : [];
 
   const shortcuts: CommandMenuItem = {
-    hint: formatForDisplay(SHORTCUTS.shortcuts.defaultHotkey),
+    hint: shortcutsHint,
     icon: "list",
     id: "shortcuts",
     label: "Keyboard shortcuts",

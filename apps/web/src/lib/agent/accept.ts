@@ -1,5 +1,5 @@
 import Negotiator from "negotiator";
-import vary from "vary";
+import { append } from "vary";
 
 const PRODUCED = [
   { offer: "text/html", type: "text/html" },
@@ -27,7 +27,7 @@ export const negotiateMediaType = (accept: string | null) => {
 };
 
 /** A plain `set` would drop Next's RSC vary tokens and let a CDN serve a flight payload as HTML. */
-export const withVaryAccept = (existing: string | null) => vary.append(existing ?? "", "Accept");
+export const withVaryAccept = (existing: string | null) => append(existing ?? "", "Accept");
 
 /** Body for a 406, per RFC 9110's recommendation to list what is available. */
 export const notAcceptableBody = (requested: string | null) =>
