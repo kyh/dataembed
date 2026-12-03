@@ -79,7 +79,7 @@ A workspace plugin ([how](./plugins.mdx#build-a-plugin-by-asking)) starts as its
 Every change made through Dataembed, by a person or an agent, to your data or how it's shown is in the **activity log**: record edits, imports, views, layouts, workspace plugins, and object and field settings. Admin settings (turning plugins on or off, their settings, a data source's name and schemas) aren't. Undo it from:
 
 - the toast right after you make it;
-- **Recent activity** on home, or a record's **Activity** tab, one entry at a time;
+- **Recent activity** on home, or a record's **Activity** tab, one entry at a time (home folds a run of your changes to one view or layout into a single row, "3 times", whose **Undo** takes back the latest);
 - **Undo** in a layout's edit mode, back through the changes you made there since you opened the page.
 
 An undo writes the values from before back, all or none, never over a change made since. A record edit with a value changed since is refused (`CONFLICT`) and nothing is undone. A view, layout, workspace plugin, field or object change gets back only what wasn't changed since, and is refused (`CONFLICT`) only when all of it was. Undoing an undo redoes it. You undo your own changes; owners and admins anyone's.

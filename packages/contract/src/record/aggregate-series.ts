@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { findRef } from "../field/field-ref.ts";
-import type { Field } from "../field/field-schema.ts";
+import type { Field, SelectOptionColor } from "../field/field-schema.ts";
 import type { JsonValue } from "../value/value-schema.ts";
 import { isText } from "../value/value-schema.ts";
 import type {
@@ -23,6 +23,7 @@ export const chartKindSchema = z.enum(CHART_KINDS);
 export type ChartKind = z.infer<typeof chartKindSchema>;
 
 interface SeriesEntry {
+  color: SelectOptionColor | null;
   key: string;
   label: string;
 }
@@ -132,6 +133,11 @@ const keyLabel = (
   return format(field, key) || text;
 };
 
+const keyColor = ({ field, bucket }: Grouping, key: AggregateKey) =>
+  bucket === undefined && isText(key)
+    ? (field?.config.options?.find((option) => option.value === key)?.color ?? null)
+    : null;
+
 const plotted = (value: AggregateValue | undefined) => {
   if (value === undefined || value === null) {
     return null;
@@ -174,6 +180,11 @@ interface SeriesInput {
   sort: AggregateSort;
 }
 
+/**
+ * What a chart draws from an aggregate: a row per group of the first grouping and a series per
+ * measure, or per group of a second grouping. A row or series that is a select's option carries
+ * the option's color, the one its chip shows in the grid.
+ */
 export const aggregateSeries = (
   result: AggregateResult,
   { fields, format, groupBy, measures, sort }: SeriesInput,
@@ -193,6 +204,7 @@ export const aggregateSeries = (
       const key = group.keys[0] ?? null;
 
       return {
+        color: axis === undefined ? null : keyColor(axis, key),
         key: keyOf(key),
         label: rowLabel(key),
         values: measures.map((_, at) => plotted(group.values[at])),
@@ -202,6 +214,7 @@ export const aggregateSeries = (
     return {
       rows: inOptionOrder(rows, axis, sort),
       series: measures.map((measure, at) => ({
+        color: null,
         key: String(at),
         label: measureLabel(measure, fields),
       })),
@@ -210,18 +223,32 @@ export const aggregateSeries = (
   }
 
   const series = new Map<string, SeriesEntry>();
-  const rows = new Map<string, { label: string; values: Map<string, number | null> }>();
+
+  const rows = new Map<
+    string,
+    { color: SelectOptionColor | null; label: string; values: Map<string, number | null> }
+  >();
 
   for (const group of result.groups) {
     const [first = null, second = null] = group.keys;
     const seriesKey = keyOf(second);
 
     if (!series.has(seriesKey)) {
-      series.set(seriesKey, { key: seriesKey, label: labelOf(split, second) });
+      series.set(seriesKey, {
+        color: keyColor(split, second),
+        key: seriesKey,
+        label: labelOf(split, second),
+      });
     }
 
     const rowKey = keyOf(first);
-    const row = rows.get(rowKey) ?? { label: rowLabel(first), values: new Map() };
+
+    const row = rows.get(rowKey) ?? {
+      color: axis === undefined ? null : keyColor(axis, first),
+      label: rowLabel(first),
+      values: new Map(),
+    };
+
     row.values.set(seriesKey, plotted(group.values[0]));
     rows.set(rowKey, row);
   }
@@ -231,6 +258,7 @@ export const aggregateSeries = (
   return {
     rows: inOptionOrder(
       [...rows].map(([key, row]) => ({
+        color: row.color,
         key,
         label: row.label,
         values: entries.map((entry) => row.values.get(entry.key) ?? null),
