@@ -95,6 +95,7 @@ const OTPInput = ({
   normalizeValue,
   verify,
   onSuccess,
+  onValueChange,
   group = false,
   className,
   ...props
@@ -125,6 +126,8 @@ const OTPInput = ({
   verify?: (value: string) => boolean | string | Promise<boolean | string>;
   /** Fires after the success cascade has played. */
   onSuccess?: (value: string) => void;
+  /** Fires with the code so far when the person types, pastes or deletes; not when a wrong code clears itself. */
+  onValueChange?: (value: string) => void;
   /** Split the row in half, like codes read aloud. */
   group?: boolean;
   className?: string;
@@ -161,7 +164,9 @@ const OTPInput = ({
   };
 
   const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setValue(sanitize(event.target.value));
+    const next = sanitize(event.target.value);
+    setValue(next);
+    onValueChange?.(next);
   };
 
   const handleMouseDown = (event: React.MouseEvent) => {

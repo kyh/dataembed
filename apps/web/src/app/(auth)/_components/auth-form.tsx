@@ -3,7 +3,7 @@
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import { hasVisibleText, PERSON_NAME_MAX_LENGTH } from "@repo/contract/workspace/display-name";
 import { Button } from "@repo/ui/components/button";
-import { Field, FieldGroup, FieldLabel } from "@repo/ui/components/field";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
 import { OTPInput } from "@repo/ui/components/otp-input";
 import { useAppForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
@@ -32,6 +32,8 @@ const AUTH_INPUT_PROPS = {
 };
 
 const IDLE: SettledAttempt = { kind: "idle" };
+
+const CODE_ERROR_ID = "code-error";
 
 const leaveFor = (nextPath: string) => {
   window.location.replace(safeNextPath(nextPath));
@@ -110,9 +112,11 @@ interface CodeStepProps {
 const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
   const [resending, setResending] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const accepted = useRef<AuthAnswer | null>(null);
 
   const resend = async () => {
+    setError(null);
     setResending(true);
 
     const answer = await authClient.emailOtp
@@ -122,9 +126,9 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
     setResending(false);
 
     if (answer === null) {
-      toast.error(UNREACHABLE_MESSAGE);
+      setError(UNREACHABLE_MESSAGE);
     } else if (answer.error) {
-      toast.error(codeErrorMessage(answer.error));
+      setError(codeErrorMessage(answer.error));
     } else {
       toast.success(`Sent a new code to ${email}.`);
     }
@@ -142,7 +146,7 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
     }
 
     if (answer === null) {
-      toast.error(UNREACHABLE_MESSAGE);
+      setError(UNREACHABLE_MESSAGE);
 
       return false;
     }
@@ -151,7 +155,7 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
       if (answer.error.code === SIGN_UP_NOT_APPROVED) {
         onAnswer(answer);
       } else {
-        toast.error(codeErrorMessage(answer.error));
+        setError(codeErrorMessage(answer.error));
       }
 
       return false;
@@ -168,7 +172,7 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
         We sent a {SIGN_IN_CODE_LENGTH}-digit code to{" "}
         <span className="text-foreground">{email}</span>. Enter it to continue.
       </p>
-      <Field className="items-start">
+      <Field className="items-start" data-invalid={error !== null}>
         <FieldLabel className="sr-only" htmlFor="code">
           Sign-in code
         </FieldLabel>
@@ -179,13 +183,19 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
           group
           autoFocus
           className="items-start"
+          aria-invalid={error !== null || undefined}
+          aria-describedby={error === null ? undefined : CODE_ERROR_ID}
           verify={verify}
+          onValueChange={() => {
+            setError(null);
+          }}
           onSuccess={() => {
             if (accepted.current) {
               onAnswer(accepted.current);
             }
           }}
         />
+        <FieldError id={CODE_ERROR_ID}>{error}</FieldError>
       </Field>
       <div className="flex justify-between">
         <Button
