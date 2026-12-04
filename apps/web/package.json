@@ -80,7 +80,6 @@
     "@types/papaparse": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@types/vary": "catalog:",
     "dotenv-cli": "catalog:",
     "just-bash": "catalog:",
     "postcss": "^8.5.33",

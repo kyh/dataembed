@@ -23,6 +23,7 @@ import { DialogClose } from "@repo/ui/components/dialog";
 import { Icon } from "@repo/ui/components/icon";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Spinner } from "@repo/ui/components/spinner";
+import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useDebouncedValue } from "@tanstack/react-pacer";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -193,6 +194,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
     query,
     results,
     settings: SETTINGS_SECTIONS,
+    shortcutsHint: useHotkeyLabel(SHORTCUTS.shortcuts.defaultHotkey),
     slug,
   });
 

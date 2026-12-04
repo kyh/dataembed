@@ -47,6 +47,7 @@ const sources = (overrides: Partial<CommandSources> = {}) =>
     query: "",
     results: [],
     settings: SETTINGS_SECTIONS,
+    shortcutsHint: "?",
     slug: SLUG,
     ...overrides,
   }) satisfies CommandSources;

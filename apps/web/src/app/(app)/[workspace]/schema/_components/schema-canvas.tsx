@@ -151,7 +151,7 @@ export const SchemaCanvas = ({ diagram }: { diagram: ObjectDiagram }) => {
       nodes={nodes}
       edges={edges}
       nodeTypes={NODE_TYPES}
-      colorMode={resolvedTheme === "dark" ? "dark" : "light"}
+      forceColorMode={resolvedTheme === "dark" ? "dark" : "light"}
       nodesConnectable={false}
       nodesDraggable={false}
       fitView

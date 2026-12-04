@@ -1,7 +1,7 @@
 "use client";
 
 import { webLink } from "@repo/contract/value/value-text";
-import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
+import { useModLabel } from "@repo/ui/hooks/use-hotkey-label";
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
@@ -39,7 +39,7 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
   const link = webLink(value);
   const href = link?.kind === "link" ? link.href : undefined;
   const isBlocked = link?.kind === "blocked";
-  const openHint = `${useHotkeyLabel("Mod")}-click to open`;
+  const openHint = `${useModLabel()}-click to open`;
 
   const notifyBlocked = () => {
     cell.table.notify({ message: BLOCKED_LINK_MESSAGE, variant: "error" });
