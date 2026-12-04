@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
@@ -9,7 +10,7 @@ import type {
 } from "@repo/contract/mcp-server/mcp-server-schema";
 import { MAX_MCP_SERVERS } from "@repo/contract/mcp-server/mcp-server-schema";
 import { isUuid } from "@repo/contract/text";
-import { and, asc, count, eq, inArray, isNull } from "@repo/db";
+import { and, asc, count, eq, inArray, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { mcpServers } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
@@ -182,7 +183,10 @@ export const checkMcpServer = async (workspace: WorkspaceContext, ref: string) =
   return await checkStored(row);
 };
 
-const sealedHeaders = async (row: McpServerRow, headers: Record<string, string>) =>
+const sealedHeaders = async (
+  row: Pick<McpServerRow, "id" | "workspaceId">,
+  headers: Record<string, string>,
+) =>
   Object.keys(headers).length === 0
     ? await Promise.resolve(null)
     : await sealSecret(JSON.stringify(headers), mcpServerSecretAad(row));
@@ -204,34 +208,26 @@ export const createMcpServer = async (workspace: WorkspaceContext, input: Create
     throw nameTaken(`There's already an MCP server named ${input.name}.`);
   }
 
-  const created = await db.transaction(async (tx) => {
-    const [row] = await tx
-      .insert(mcpServers)
-      .values({
-        allowedTools: input.allowedTools,
-        createdByUserId: workspace.userId,
-        description: input.description,
-        headerNames: Object.keys(input.headers),
-        name: input.name,
-        workspaceId: workspace.workspaceId,
-        url: input.url,
-      })
-      .returning();
+  const id = randomUUID();
 
-    if (!row) {
-      throw new Error("The MCP server wasn't created.");
-    }
+  const [created] = await db
+    .insert(mcpServers)
+    .values({
+      allowedTools: input.allowedTools,
+      createdByUserId: workspace.userId,
+      description: input.description,
+      headerNames: Object.keys(input.headers),
+      id,
+      name: input.name,
+      secrets: await sealedHeaders({ id, workspaceId: workspace.workspaceId }, input.headers),
+      workspaceId: workspace.workspaceId,
+      url: input.url,
+    })
+    .returning();
 
-    const secrets = await sealedHeaders(row, input.headers);
-
-    const [sealed] = await tx
-      .update(mcpServers)
-      .set({ secrets })
-      .where(eq(mcpServers.id, row.id))
-      .returning();
-
-    return sealed ?? row;
-  });
+  if (!created) {
+    throw new Error("The MCP server wasn't created.");
+  }
 
   const [server, check] = await Promise.all([
     presentOne(created),
@@ -273,13 +269,9 @@ export const updateMcpServer = async (workspace: WorkspaceContext, input: Update
     values.secrets = await sealedHeaders(row, input.headers);
   }
 
-  if (moved) {
-    values.secretVersion = row.secretVersion + 1;
-  }
-
   const [updated] = await db
     .update(mcpServers)
-    .set(values)
+    .set({ ...values, secretVersion: moved ? sql`${mcpServers.secretVersion} + 1` : undefined })
     .where(eq(mcpServers.id, row.id))
     .returning();
 
