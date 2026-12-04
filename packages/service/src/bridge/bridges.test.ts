@@ -42,7 +42,8 @@ import {
   insertTestKey,
   testKeyPrincipal,
 } from "../testing/workspace.fixture.ts";
-import { serveClaim, servePoll, serveStatus } from "./bridge-endpoints.ts";
+import { authenticateBridge, retireBridge } from "./bridge-credential.ts";
+import { serveClaim, servePoll, serveStatus, serveUnpair } from "./bridge-endpoints.ts";
 import { bridgeRequest, memoryVault, postFrames, startPump } from "./bridge-pump.test-utils.ts";
 import { closeRelayListener } from "./relay-listener.ts";
 import { pruneFrames, sendFrames, takeFrames } from "./relay.ts";
@@ -78,6 +79,15 @@ const statusCode = async (response: Promise<Response>) => {
 
 const statusOf = async (token: string) => await serveStatus(bridgeRequest(token, "status"));
 
+const unpair = async (token: string) =>
+  await serveUnpair(bridgeRequest(token, "unpair", { method: "POST" }));
+
+const CONFIRMED_ALREADY = {
+  code: "CONFLICT",
+  data: undefined,
+  message: /pairing is confirmed already/u,
+};
+
 const TUNNEL = "1f0e2d3c-4b5a-4968-8776-655443322110";
 
 const DEALS = (S: string) => `
@@ -104,8 +114,11 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
   const owner = () => sessionClientFor(fixture.userId);
 
-  const pairBridge = async (name: string) => {
-    const made = await owner().bridges.create({ name, workspace: fixture.slug });
+  let adminUserId: string;
+  const admin = () => sessionClientFor(adminUserId);
+
+  const pairBridge = async (name: string, as = owner()) => {
+    const made = await as.bridges.create({ name, workspace: fixture.slug });
 
     return { bridge: made.bridge, token: await claimToken(made.pairing.code) };
   };
@@ -114,6 +127,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
+    adminUserId = await addMember(fixture.workspaceId, "admin", "Una");
     tls = await startTlsServer(targetOf(sourceDatabaseUrl()));
     customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => {} });
     await customer.unsafe(`CREATE SCHEMA ${S}`);
@@ -179,10 +193,22 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
     await assert.rejects(
       owner().bridges.create({ key, name: "Kim's desktop again", workspace: fixture.slug }),
-      (error: Error) => {
-        assert.equal("code" in error && error.code, "CONFLICT");
+      CONFIRMED_ALREADY,
+    );
 
-        return true;
+    const other = await admin().bridges.create({ name: "Kim's tablet", workspace: fixture.slug });
+
+    await assert.rejects(
+      admin().bridges.pair({ bridge: other.bridge.id, key, workspace: fixture.slug }),
+      CONFIRMED_ALREADY,
+    );
+
+    await assert.rejects(
+      admin().bridges.create({ name: "KIM'S TABLET", workspace: fixture.slug }),
+      {
+        code: "CONFLICT",
+        data: { reason: "name-taken" },
+        message: /A bridge named "KIM'S TABLET" already exists/u,
       },
     );
 
@@ -651,6 +677,16 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       }),
       /is on Old laptop, whose bridge is out of date: update it there/u,
     );
+
+    const again = await admin().bridges.pair({ bridge: made.id, workspace: fixture.slug });
+    await claimToken(again.pairing.code);
+    const { bridges: repaired } = await owner().bridges.list({ workspace: fixture.slug });
+
+    assert.deepEqual(
+      repaired.find(({ id }) => id === made.id)?.status,
+      { lastSeenAt: null, state: "offline" },
+      "a new pairing carries nothing of the computer it replaced",
+    );
   });
 
   test("a copy to or from a local source runs on its computer, a cloud side's login sent only to it", async () => {
@@ -843,6 +879,48 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       await owner().bridges.revoke({ bridge: unused.bridge.id, workspace: fixture.slug }),
       { bridge: null },
     );
+  });
+
+  test("a computer gives up its own pairing: an unused bridge goes, one in use stays revoked", async () => {
+    const unused = await pairBridge("Given-up laptop", admin());
+    assert.equal(await statusCode(unpair(unused.token)), 204);
+    const { bridges: afterUnused } = await owner().bridges.list({ workspace: fixture.slug });
+    assert.equal(
+      afterUnused.find(({ id }) => id === unused.bridge.id),
+      undefined,
+    );
+
+    const { bridge: made, token } = await pairBridge("Given-up used laptop", admin());
+    const pump = await startPump(token, knowing());
+
+    try {
+      await owner().dataSources.connect({
+        bridge: made.id,
+        connection: bridgedConnection,
+        name: "Through a given-up bridge",
+        schemas: [schema],
+        workspace: fixture.slug,
+      });
+    } finally {
+      await pump.stop();
+    }
+
+    assert.equal(await statusCode(unpair(token)), 204);
+    const { bridges: afterUsed } = await owner().bridges.list({ workspace: fixture.slug });
+    assert.equal(afterUsed.find(({ id }) => id === made.id)?.status.state, "revoked");
+    assert.equal(await statusCode(statusOf(token)), 401);
+  });
+
+  test("a superseded computer's unpair leaves the pairing made since", async () => {
+    const { bridge: made, token } = await pairBridge("Superseded laptop", admin());
+    const stale = await authenticateBridge(bridgeRequest(token, "unpair").headers);
+    assert.ok(stale);
+
+    await admin().bridges.pair({ bridge: made.id, workspace: fixture.slug });
+    assert.equal(await retireBridge(stale.row, "computer"), "superseded");
+
+    const { bridges: listed } = await owner().bridges.list({ workspace: fixture.slug });
+    assert.equal(listed.find(({ id }) => id === made.id)?.status.state, "pairing");
   });
 
   test("a bridge stops working once the member who paired it leaves", async () => {

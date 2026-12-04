@@ -17,14 +17,14 @@ import { connectionOfStored } from "@repo/contract/data-source/postgres-connecti
 import { pollWhile } from "@repo/contract/poll-while";
 import { and, eq, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { bridgeFrames, bridges, dataSources } from "@repo/db/drizzle-schema";
+import { bridges, dataSources } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
 import { rateLimitAddressOf } from "../auth/auth.ts";
 import { countRateLimit, RATE_LIMITS } from "../rate-limit.ts";
 import { reportBridgedCopy } from "../table-copy/table-copies.ts";
 import type { AuthenticatedBridge } from "./bridge-credential.ts";
-import { authenticateBridge, claimPairing } from "./bridge-credential.ts";
+import { authenticateBridge, claimPairing, retireBridge } from "./bridge-credential.ts";
 import { listenFor } from "./relay-listener.ts";
 import type { RelayBridge } from "./relay.ts";
 import { bridgeChannel, pruneFrames, sendFrames, takeFrames } from "./relay.ts";
@@ -305,26 +305,7 @@ export const serveUnpair = async (request: Request) => {
     return admitted;
   }
 
-  const { row } = admitted;
-  const ofRow = and(eq(bridges.workspaceId, row.workspaceId), eq(bridges.id, row.id));
-
-  const [used] = await db
-    .select({ id: dataSources.id })
-    .from(dataSources)
-    .where(and(eq(dataSources.workspaceId, row.workspaceId), eq(dataSources.bridgeId, row.id)))
-    .limit(1);
-
-  if (used === undefined) {
-    await db.delete(bridges).where(ofRow);
-  } else {
-    await db
-      .update(bridges)
-      .set({ onlineUntil: null, revokedAt: sql`now()`, tokenHash: null })
-      .where(ofRow);
-    await db
-      .delete(bridgeFrames)
-      .where(and(eq(bridgeFrames.workspaceId, row.workspaceId), eq(bridgeFrames.bridgeId, row.id)));
-  }
+  await retireBridge(admitted.row, "computer");
 
   return new Response(null, { status: 204 });
 };

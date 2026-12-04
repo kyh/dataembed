@@ -58,6 +58,7 @@ import type { Sealed } from "./sealed.ts";
 
 /** The unique indexes on a name: a write that breaks one is answered as the name being taken. */
 export const NAME_INDEXES = {
+  bridge: "bridges_workspace_id_name_key_index",
   dataSource: "data_sources_name_index",
   field: "fields_name_index",
   object: "objects_name_index",
@@ -65,6 +66,9 @@ export const NAME_INDEXES = {
 
 /** One sample per workspace: an insert that breaks it lost a race to another build. */
 export const SAMPLE_INDEX = "data_sources_sample_index";
+
+/** One pending pairing per key: a write that breaks it reuses a key whose pairing is confirmed already. */
+export const BRIDGE_PAIRING_INDEX = "bridges_pairing_code_hash_index";
 
 const workspaceId = () =>
   uuid()
@@ -119,9 +123,9 @@ export const bridges = snakeCase.table.withRLS(
   },
   (table) => [
     uniqueIndex().on(table.workspaceId, table.id),
-    uniqueIndex().on(table.workspaceId, table.nameKey),
+    uniqueIndex(NAME_INDEXES.bridge).on(table.workspaceId, table.nameKey),
     uniqueIndex().on(table.tokenHash),
-    uniqueIndex().on(table.pairingCodeHash),
+    uniqueIndex(BRIDGE_PAIRING_INDEX).on(table.pairingCodeHash),
     check(
       "bridges_phase_check",
       sql`(${table.pairingCodeHash} is not null and ${table.pairingExpiresAt} is not null and ${table.tokenHash} is null and ${table.revokedAt} is null) or (${table.pairingCodeHash} is null and ${table.pairingExpiresAt} is null and ${table.tokenHash} is not null and ${table.pairedAt} is not null and ${table.revokedAt} is null) or (${table.pairingCodeHash} is null and ${table.pairingExpiresAt} is null and ${table.tokenHash} is null and ${table.revokedAt} is not null)`,
