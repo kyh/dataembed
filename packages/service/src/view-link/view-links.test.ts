@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { createRouterClient } from "@orpc/server";
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { valueText } from "@repo/contract/value/value-text";
+import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import { publishViewLinkInput } from "@repo/contract/view-link/view-link-schema";
 import type { PublishViewLinkInput } from "@repo/contract/view-link/view-link-schema";
 import { eq } from "@repo/db";
@@ -26,7 +27,7 @@ import { fieldOf } from "../testing/records.ts";
 import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
 import { fromTestClient } from "../testing/test-client.ts";
 import { addMember, closeTestPools, setMemberRole } from "../testing/workspace.fixture.ts";
-import { createView, saveViewForEveryone, updateView } from "../view/views.ts";
+import { createView, deleteView, saveViewForEveryone, updateView } from "../view/views.ts";
 import {
   listViewLinks,
   publishViewLink,
@@ -254,6 +255,48 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
     const statuses = new Map(links.map((shown) => [shown.id, shown.status]));
     assert.equal(statuses.get(link.id), "expired");
     assert.equal(statuses.get(byAdmin.link.id), "dead");
+  });
+
+  test("a view with an open link can't be deleted; once revoked or expired it can, and undo restores the view", async () => {
+    const { view } = await createView(workspace(), {
+      config: emptyViewConfig(),
+      name: "Shared",
+      object: "deals",
+      type: "table",
+    });
+
+    const ref = { object: "deals", view: view.id };
+    const open = await publish({ name: "Shared deals", view: view.id });
+    const expiring = await publish({ expiresInDays: 1, name: "Old deals", view: view.id });
+
+    await assert.rejects(
+      deleteView(workspace(), ref),
+      hasCode("PRECONDITION_FAILED", /2 open public links.*revoke them first/u),
+    );
+
+    await db
+      .update(viewLinks)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(viewLinks.id, expiring.link.id));
+
+    await assert.rejects(
+      deleteView(workspace(), ref),
+      hasCode("PRECONDITION_FAILED", /1 open public link \(“Shared deals”\): revoke it first/u),
+    );
+
+    assert.equal(await kindAt(tokenOf(open.link.url)), "open");
+
+    const revoked = await revokeViewLink(workspace(), { viewLinkId: open.link.id });
+    const deleted = await deleteView(workspace(), ref);
+    await undoActivity(workspace(), { activityIds: deleted.activityIds });
+    const restored = await getObject(workspace(), "deals");
+    assert.ok(restored.views.some((shown) => shown.id === view.id));
+
+    await assert.rejects(
+      undoActivity(workspace(), { activityIds: revoked.activityIds }),
+      hasCode("CONFLICT", /gone/u),
+      "a closed link goes with its view",
+    );
   });
 
   test("a member can't publish or list; an agent's publish waits for an admin", async () => {
