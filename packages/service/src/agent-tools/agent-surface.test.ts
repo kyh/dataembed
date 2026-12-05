@@ -21,7 +21,7 @@ import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-sc
 import { z } from "zod";
 
 import { TOOL_GUIDE, toolGuide } from "../mcp/instructions.ts";
-import { META_TOOLS, searchTools } from "../mcp/tool-search.ts";
+import { META_TOOLS, SEARCH_TOOL, searchTools } from "../mcp/tool-search.ts";
 import { SKILLS } from "../skill/skills.ts";
 import { hasOwnPresenter } from "./presenters/index.ts";
 import { AGENT_TOOLS, agentToolsFor, findAgentTool, listedTool } from "./registry.ts";
@@ -379,6 +379,28 @@ describe("the agent surface", () => {
     assert.ok(longest <= 2450, `the longest guide: ${longest} tokens`);
     const own = textTokens(COPILOT_INSTRUCTIONS);
     assert.ok(own <= 1150, `the copilot's own instructions: ${own} tokens`);
+  });
+
+  test("what an agent must not miss arrives in the part of the guide a client shows", () => {
+    for (const role of MEMBER_ROLES) {
+      for (const scope of SCOPES) {
+        const guide = toolGuide(caller(role, scope));
+        const rulesEnd = guide.indexOf("\n", guide.indexOf("Just me or everyone:"));
+        const referenceStart = guide.indexOf("Records: records_search");
+
+        assert.ok(guide.startsWith("# Dataembed's tools\ndataembed is a CRM"), "what it is, first");
+        const search = guide.indexOf(SEARCH_TOOL);
+        const approvals = guide.indexOf("Approvals:");
+
+        assert.ok(search > 0 && search < rulesEnd, `${role}/${scope}: how to find a tool`);
+        assert.ok(approvals > 0 && approvals < rulesEnd, `${role}/${scope}: approvals`);
+        assert.ok(rulesEnd <= 2000, `${role}/${scope}: the rules end at ${rulesEnd}`);
+        assert.ok(
+          referenceStart <= 4096,
+          `${role}/${scope}: what this credential can't call ends at ${referenceStart}`,
+        );
+      }
+    }
   });
 
   test("only the everyday tools are listed up front, and they stay within their budget", () => {
