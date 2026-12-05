@@ -114,6 +114,20 @@ describe("the grid's undo steps", () => {
     assert.deepEqual(activity.asked, [["a1"], ["b1", "b2"]]);
   });
 
+  test("a toast's Undo takes nothing once its write was undone", async () => {
+    const steps = undoSteps();
+    const activity = fakeUndo();
+    const step = steps.wrote(Promise.resolve(["a1"]));
+
+    await steps.take("undo", activity.takeBack);
+    assert.deepEqual(await steps.take("undo", activity.takeBack, step), { kind: "none" });
+    assert.deepEqual(activity.asked, [["a1"]]);
+    assert.deepEqual(await steps.take("redo", activity.takeBack), {
+      kind: "taken",
+      logged: ["u2"],
+    });
+  });
+
   test("a refused step stays out of both stacks", async () => {
     const steps = undoSteps();
     steps.wrote(Promise.resolve(["a1"]));

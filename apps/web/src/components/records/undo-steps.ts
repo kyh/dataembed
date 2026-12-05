@@ -88,7 +88,7 @@ export const undoSteps = () => {
 
   return {
     take: async (direction, takeBack, step = stacks[direction].at(-1)) => {
-      if (step === undefined) {
+      if (step === undefined || !stacks[direction].includes(step)) {
         return { kind: "none" };
       }
 
