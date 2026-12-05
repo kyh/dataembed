@@ -176,12 +176,12 @@ export const ViewHost = ({
 
   const fieldsById = useMemo(() => new Map(visible.map((field) => [field.id, field])), [visible]);
 
-  const { config, discard, flush, saveStatus, setOptions, update } = useViewLayer(
+  const { config, discard, flush, requireSaved, saveStatus, setOptions, update } = useViewLayer(
     view,
     detail.fields,
   );
 
-  const customization = useViewCustomization(view, flush);
+  const customization = useViewCustomization(view, { flush, requireSaved });
   const [searchText, setSearchText] = useState("");
   const { plugins } = usePluginCatalog();
   const actions = useObjectActions(object.id);
@@ -371,7 +371,7 @@ export const ViewHost = ({
           active={view}
           fields={detail.fields}
           config={config}
-          flush={flush}
+          requireSaved={requireSaved}
           object={object}
           onRenamingChange={onRenamingViewChange}
           onSelect={onSelectView}
@@ -398,6 +398,7 @@ export const ViewHost = ({
       plugins,
       props,
       renamingViewId,
+      requireSaved,
       runAction,
       saveStatus,
       searchText,
