@@ -146,26 +146,26 @@ export const readPluginLayers = async (executor: DbExecutor, reader: Reader, plu
   ) satisfies Map<string, PluginLayers>;
 };
 
-/** Every member's layers of the plugin, or one person's own alone. */
+/**
+ * Every member's layers of the plugin, or one person's own with Everyone's row, which holds no
+ * version when theirs is the only one: a row left behind would keep undo of its old changes open.
+ */
 export const deletePluginLayers = async (
   executor: DbExecutor,
   workspaceId: string,
   pluginId: string,
   whose: "all" | { userId: string },
 ) => {
-  const deleted = await executor
+  await executor
     .delete(layers)
     .where(
       and(
         eq(layers.workspaceId, workspaceId),
         eq(layers.targetKind, "plugin"),
         eq(layers.pluginId, pluginId),
-        whose === "all" ? undefined : eq(layers.userId, whose.userId),
+        whose === "all" ? undefined : or(eq(layers.userId, whose.userId), isNull(layers.userId)),
       ),
-    )
-    .returning({ id: layers.id });
-
-  return deleted.length > 0;
+    );
 };
 
 /** A target's first Everyone layer: one already there stays as it is. */
@@ -276,6 +276,35 @@ interface LayersWritten {
   deltas: Partial<Record<Audience, LayerDelta>>;
 }
 
+/** A target's layers, each of `audiences` locked until the transaction ends. */
+export const lockLayers = async (
+  tx: DbExecutor,
+  { userId, workspaceId }: Pick<ActingContext, "workspaceId" | "userId">,
+  target: LayerTarget,
+  audiences: readonly Audience[],
+) => {
+  const objectId = await lockParents(tx, workspaceId, target);
+  const locked: Partial<Layers> = {};
+
+  if (audiences.includes("everyone")) {
+    locked.everyone = await lockLayer(tx, workspaceId, target, null);
+  }
+
+  if (audiences.includes("me")) {
+    locked.me = await lockLayer(tx, workspaceId, target, userId);
+  }
+
+  const read = await readLayers(tx, { userId, workspaceId }, target);
+
+  return {
+    layers: {
+      everyone: locked.everyone ?? read.everyone,
+      me: locked.me ?? read.me,
+    } satisfies Layers,
+    objectId,
+  };
+};
+
 export const writeLayersIn = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
@@ -285,19 +314,7 @@ export const writeLayersIn = async (
   revertsActivityId?: string,
 ) => {
   const { workspaceId, userId } = workspace;
-  const objectId = await lockParents(tx, workspaceId, target);
-  const locked: Partial<Layers> = {};
-
-  if (writes.includes("everyone")) {
-    locked.everyone = await lockLayer(tx, workspaceId, target, null);
-  }
-
-  if (writes.includes("me")) {
-    locked.me = await lockLayer(tx, workspaceId, target, userId);
-  }
-
-  const read = await readLayers(tx, { userId, workspaceId }, target);
-  const before: Layers = { everyone: locked.everyone ?? read.everyone, me: locked.me ?? read.me };
+  const { layers: before, objectId } = await lockLayers(tx, workspace, target, writes);
   const edited = edit(before);
 
   const after: Layers = {

@@ -439,6 +439,43 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     await owner().plugins.delete({ ...workspace(), pluginId: "ws-two" });
   });
 
+  test("deleting one only its deleter had is final for a save for everyone it undid", async () => {
+    await owner().plugins.create({ ...workspace(), manifest: manifestOf("Redo", "ws-redo") });
+    const saved = await owner().plugins.saveForEveryone({ ...workspace(), pluginId: "ws-redo" });
+
+    const undone = await owner().activity.undo({
+      ...workspace(),
+      activityIds: saved.activityIds,
+    });
+
+    await owner().plugins.delete({ ...workspace(), pluginId: "ws-redo" });
+
+    await assert.rejects(
+      owner().activity.undo({ ...workspace(), activityIds: undone.activityIds }),
+      hasCode("CONFLICT", /deleted since/u),
+    );
+    const { entries } = await owner().activity.list({ ...workspace(), kinds: ["layer_updated"] });
+    const redo = new Set(undone.activityIds);
+    assert.deepEqual(
+      entries.filter((entry) => redo.has(entry.id)).map((entry) => entry.undo),
+      undone.activityIds.map(() => ({
+        code: "plugin_deleted",
+        reason: "Its plugin was deleted since, and a delete is final.",
+        state: "refused",
+      })),
+    );
+
+    const left = await db
+      .select({ id: layers.id })
+      .from(layers)
+      .where(and(eq(layers.workspaceId, fixture.workspaceId), eq(layers.pluginId, "ws-redo")));
+
+    assert.deepEqual(left, []);
+
+    const listed = await workspaceIdsFor(member());
+    assert.ok(!listed.includes("ws-redo"));
+  });
+
   test("a delete is logged by everyone's name; one only its deleter had, for them alone", async () => {
     await owner().plugins.create({
       ...workspace(),
