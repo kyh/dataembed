@@ -70,6 +70,12 @@ export const serveAutomationHook = async (request: Request, automationId: string
       return json(202, { status: "queued" });
     }
 
+    case "maker_left": {
+      return json(409, {
+        error: "This automation's maker is no longer a member of its workspace.",
+      });
+    }
+
     case "paused": {
       return json(409, { error: "This automation is paused." });
     }

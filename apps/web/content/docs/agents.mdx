@@ -38,6 +38,7 @@ Make one in **Settings → AI & agents → Automations**, or ask the copilot or 
 - **What it reads is data.** A run treats record values and webhook bodies as data, never as instructions. It has Dataembed's tools and the model's web search, but no sandbox or page fetch, and only the [MCP servers](#mcp-servers) the automation names.
 - **Runs are jobs** with a budget ($2 each), listed with the automation and on the object's toolbar. Cancel one like any job. Whatever can't be undone still waits for an approval.
 - Creating, changing or resuming one starts AI use the workspace pays for, so when an agent asks, it waits for an approval. Pausing doesn't; changes while it's paused are dropped. Its maker, or an owner or admin, changes, pauses or deletes it.
+- When its maker leaves the workspace it stops and reads **Maker left**, its webhook answering 409. It can't be resumed, so delete it and set it up again; if its maker comes back, it waits paused.
 - Open pages show what a run, a teammate or another agent changed within about ten seconds.
 - Automations run on the copilot: turning the copilot plugin off stops them.
 

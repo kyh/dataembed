@@ -1,6 +1,7 @@
 import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
 
 import { asc, eq, inArray } from "@repo/db";
@@ -12,6 +13,7 @@ import { runAgentCron } from "../agent/cron.ts";
 import { purgeAgentSession } from "../agent/retire.ts";
 import type { AgentRuntime } from "../agent/runtime.ts";
 import { applyEveTransition, markStarted } from "../agent/session-state.ts";
+import { removeMember } from "../member/members.ts";
 import { getObject } from "../object/objects.ts";
 import { fakeEveRuntime } from "../testing/agent-sessions.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
@@ -85,6 +87,12 @@ describe("automations", { skip: dbSuiteSkip }, () => {
   let fake: FakeAgentPlatform;
   let runtime: AgentRuntime;
   let afterResponse: () => Promise<void>;
+
+  const standingOf = async (automationId: string) => {
+    const { automation: found } = await getAutomation(fixture.workspace, automationId);
+
+    return found.status;
+  };
 
   const memberWorkspace = () =>
     sessionWorkspace({ id: memberId, name: "Mo" }, fixture.workspaceId, "member");
@@ -364,22 +372,110 @@ describe("automations", { skip: dbSuiteSkip }, () => {
     assert.equal(await queuedOf(fixture.workspace, made.id), 0);
   });
 
-  test("an automation whose maker left pauses rather than waiting for ever", async () => {
-    const { automation: made } = await createAutomation(memberWorkspace(), {
-      mcpServers: [],
-      name: "Mo's watch",
-      prompt: "Tag industries.",
-      trigger: { fields: [], kind: "records", object: "companies", on: ["created"] },
+  describe("an automation whose maker left", () => {
+    const leavers: string[] = [];
+
+    type TriggerInput = Parameters<typeof createAutomation>[1]["trigger"];
+
+    const madeByMember = async (trigger: TriggerInput) => {
+      const makerId = await addMember(fixture.workspaceId, "member", "Lee");
+      leavers.push(makerId);
+
+      const made = await createAutomation(
+        sessionWorkspace({ id: makerId, name: "Lee" }, fixture.workspaceId, "member"),
+        { mcpServers: [], name: "Lee's watch", prompt: "Tag industries.", trigger },
+      );
+
+      return { ...made, makerId };
+    };
+
+    const madeByLeaver = async (trigger: TriggerInput) => {
+      const made = await madeByMember(trigger);
+      await db.delete(members).where(eq(members.userId, made.makerId));
+
+      return made;
+    };
+
+    const recordsTrigger: TriggerInput = {
+      fields: [],
+      kind: "records",
+      object: "companies",
+      on: ["created"],
+    };
+
+    after(async () => {
+      await db.delete(users).where(inArray(users.id, leavers));
     });
 
-    await db.delete(members).where(eq(members.userId, memberId));
-    await queueRecordChanges(runtime, fixture.workspaceId, companies, [
-      { body: { changes: [], kind: "record_created" }, recordId: "9" },
-    ]);
-    assert.equal(await runCount(made.id), 0);
-    const { automation: seen } = await getAutomation(fixture.workspace, made.id);
-    assert.equal(seen.status, "paused");
-    assert.equal(seen.queued, 0);
+    test("reads maker_left at once, and its first change pauses it with nothing kept", async () => {
+      const { automation: made } = await madeByLeaver(recordsTrigger);
+      assert.equal(await standingOf(made.id), "maker_left");
+
+      await queueRecordChanges(runtime, fixture.workspaceId, companies, [
+        { body: { changes: [], kind: "record_created" }, recordId: "9" },
+      ]);
+
+      assert.equal(await runCount(made.id), 0);
+      const { automation: seen } = await getAutomation(fixture.workspace, made.id);
+      assert.equal(seen.status, "maker_left");
+      assert.equal(seen.queued, 0);
+      const row = await db.query.automations.findFirst({ where: { id: made.id } });
+      assert.ok(row?.pausedAt);
+    });
+
+    test("removing its maker pauses it; a resume is refused, even an admin's; rejoining reads paused", async () => {
+      const { automation: made, makerId } = await madeByMember(recordsTrigger);
+
+      await removeMember(fixture.workspace, `${makerId}@example.com`, runtime);
+      assert.equal(await standingOf(made.id), "maker_left");
+      const row = await db.query.automations.findFirst({ where: { id: made.id } });
+      assert.ok(row?.pausedAt);
+
+      await assert.rejects(resumeAutomation(fixture.workspace, made.id), hasCode("CONFLICT"));
+      await db.insert(members).values({
+        createdAt: new Date(),
+        id: randomUUID(),
+        role: "member",
+        userId: makerId,
+        workspaceId: fixture.workspaceId,
+      });
+      assert.equal(await standingOf(made.id), "paused");
+    });
+
+    test("an account gone for good reads maker_left, and a drain empties its queue", async () => {
+      const { automation: made } = await watchingIndustry();
+      await db
+        .update(automations)
+        .set({
+          queue: [{ fieldIds: [], change: "updated", kind: "record", recordId: "1" }],
+          userId: null,
+        })
+        .where(eq(automations.id, made.id));
+
+      assert.equal(await standingOf(made.id), "maker_left");
+      await sweepAutomations(runtime, new Date(), fixture.workspaceId);
+      assert.equal(await runCount(made.id), 0);
+      assert.equal(await queuedOf(fixture.workspace, made.id), 0);
+    });
+
+    test("its webhook answers 409 and keeps nothing", async () => {
+      const { automation: made, hookSecret } = await madeByLeaver({ kind: "webhook" });
+      assert.ok(hookSecret !== null && hookSecret !== "");
+
+      assert.equal(await receiveHook(runtime, made.id, hookSecret, "{}"), "maker_left");
+
+      const answered = await serveAutomationHook(
+        new Request(`http://localhost/api/hooks/automations/${made.id}`, {
+          body: "{}",
+          headers: { authorization: `Bearer ${hookSecret}` },
+          method: "POST",
+        }),
+        made.id,
+      );
+
+      assert.equal(answered.status, 409);
+      assert.equal(await queuedOf(fixture.workspace, made.id), 0);
+    });
   });
 
   test("a run starts without its object when the object is gone", async () => {

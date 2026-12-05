@@ -9,6 +9,7 @@ import { purgeRetired, tombstoneSessions } from "../agent/retire.ts";
 import type { AgentRuntime } from "../agent/runtime.ts";
 import { deploymentAgentRuntime } from "../agent/runtime.ts";
 import { revokeKeysMadeBy } from "../api-key/api-keys.ts";
+import { pauseAutomationsMadeBy } from "../automation/automation-runs.ts";
 import { revokeMemberConnectedApps } from "../connected-app/connected-apps.ts";
 import { notFound } from "../errors.ts";
 import { closeInvitations } from "../invitation/invitations.ts";
@@ -102,6 +103,7 @@ const endMembership = async (tx: DbTransaction, workspaceId: string, ending: Fou
     .delete(members)
     .where(and(eq(members.workspaceId, workspaceId), eq(members.id, ending.memberId)));
   await revokeKeysMadeBy(tx, workspaceId, ending.userId);
+  await pauseAutomationsMadeBy(tx, workspaceId, ending.userId);
   await revokeMemberConnectedApps(tx, workspaceId, ending.userId);
   await closeInvitations(tx, { email: ending.email, workspaceId }, "revoked");
 
