@@ -8,6 +8,7 @@ import type {
   ApprovalStatus,
 } from "@repo/contract/approval/approval-schema";
 import { hasRun } from "@repo/contract/approval/approval-schema";
+import { schemaAlterInput } from "@repo/contract/schema/schema-alter-schema";
 import { changeSchemaInput } from "@repo/contract/schema/schema-change-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { formatPinnedDateTime } from "@repo/datagrid/lib/data-grid-values";
@@ -16,8 +17,12 @@ import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 
 import { TimeAgo } from "#/components/app/time-ago.tsx";
-import type { SchemaChange } from "#/components/schema/schema-change-state.ts";
-import { SchemaPreviewPanel, useSchemaPreview } from "#/components/schema/schema-change.tsx";
+import type { SchemaAlter, SchemaChange } from "#/components/schema/schema-change-state.ts";
+import {
+  SchemaPreviewPanel,
+  useAlterPreview,
+  useSchemaPreview,
+} from "#/components/schema/schema-change.tsx";
 
 type Pending = Extract<Approval, { status: "pending" }>;
 
@@ -127,6 +132,32 @@ const SchemaChangePreview = ({ change }: { change: SchemaChange }) => {
   return <SchemaPreviewPanel preview={preview} />;
 };
 
+const SchemaAlterPreview = ({ alter }: { alter: SchemaAlter }) => {
+  const preview = useAlterPreview(alter);
+
+  return <SchemaPreviewPanel preview={preview} />;
+};
+
+const SchemaCallPreview = ({ input, procedure }: { input: JsonValue; procedure: string }) => {
+  switch (procedure) {
+    case "schema.change": {
+      const change = changeSchemaInput.safeParse(input);
+
+      return change.success ? <SchemaChangePreview change={change.data} /> : null;
+    }
+
+    case "schema.alter": {
+      const alter = schemaAlterInput.safeParse(input);
+
+      return alter.success ? <SchemaAlterPreview alter={alter.data} /> : null;
+    }
+
+    default: {
+      return null;
+    }
+  }
+};
+
 const InputDetails = ({ input, procedure }: { input: JsonValue; procedure: string }) => (
   <details className="text-sm">
     <summary className="cursor-pointer text-muted-foreground">
@@ -143,16 +174,11 @@ const CallDetails = ({ approval }: { approval: Approval }) => {
     return null;
   }
 
-  const change =
-    approval.procedure === "schema.change" &&
-    approval.status === "pending" &&
-    approval.decide.approve.ok
-      ? changeSchemaInput.safeParse(approval.input)
-      : null;
-
   return (
     <>
-      {change?.success === true ? <SchemaChangePreview change={change.data} /> : null}
+      {approval.status === "pending" && approval.decide.approve.ok ? (
+        <SchemaCallPreview input={approval.input} procedure={approval.procedure} />
+      ) : null}
       <InputDetails input={approval.input} procedure={approval.procedure} />
     </>
   );

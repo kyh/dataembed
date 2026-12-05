@@ -52,7 +52,7 @@ A change that can't be undone (deleting records, fields, plugins, a data source 
 
 - the call fails with `PENDING_APPROVAL` (HTTP 403) and an approval id, summary and expiry; the same agent making the same call while it waits gets that same approval, never a second one;
 - any **owner or admin** answers it in one click, **Allow once**, **Always allow** or **Deny**: in **Settings → AI & agents → Approvals**, the page's first section (the sidebar and the AI & agents tab count those waiting, and Settings in the sidebar opens it while any wait), or on the copilot's card;
-- its card names what it would hit (a record delete names the records); one whose agent can no longer act (a revoked key, an ended thread or job) can't be allowed;
+- its card names what it would hit (a record delete names the records, and in Approvals a schema change shows the SQL it would run); one whose agent can no longer act (a revoked key, an ended thread or job) can't be allowed;
 - once allowed, it runs **as the agent that asked**; only that agent reads what it answered (`approvals_get`), and everyone sees what it came to ("Deleted 2 records.");
 - unanswered, it expires after 24 hours;
 - when you are an owner or admin and your MCP client can open links (one on the 2026-07-28 protocol that supports URL elicitation), it opens **Approvals** for you instead, and once you've answered, the agent gets what the call came to without calling again.
