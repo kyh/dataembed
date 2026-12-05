@@ -395,16 +395,16 @@ export const reconcileJob = async (runtime: AgentRuntime, row: AgentSessionRow) 
 
 const spentColumns = {
   budgetCents: agentSessions.budgetCents,
-  copiesCents:
-    sql`(SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(${agentSessions.copyCostCents}))`.mapWith(
-      Number,
-    ),
+  copyCostCents: agentSessions.copyCostCents,
   costCents: agentSessions.costCents,
 };
 
-const atBudget = (
-  row: { budgetCents: number; copiesCents: number; costCents: number } | undefined,
-) => row !== undefined && row.costCents + row.copiesCents >= row.budgetCents;
+/** True once a session and the copies `fan_out` runs for it have spent its budget. */
+export const isSpent = (
+  row: Pick<AgentSessionRow, "budgetCents" | "copyCostCents" | "costCents">,
+) =>
+  row.costCents + Object.values(row.copyCostCents).reduce((sum, cents) => sum + cents, 0) >=
+  row.budgetCents;
 
 const onEveSession = (agentSessionId: string, eveSessionNumber: number) =>
   and(eq(agentSessions.id, agentSessionId), eq(agentSessions.eveSessionNumber, eveSessionNumber));
@@ -456,7 +456,7 @@ export const saveEveSessionCost = async (
     return updated;
   });
 
-  return atBudget(row);
+  return row !== undefined && isSpent(row);
 };
 
 /** Counts what one copy `fan_out` runs has cost so far, as the eve session's own cost is counted. */
@@ -476,5 +476,5 @@ export const saveCopyCost = async (
     .where(onEveSession(agentSessionId, eveSessionNumber))
     .returning(spentColumns);
 
-  return atBudget(row);
+  return row !== undefined && isSpent(row);
 };
