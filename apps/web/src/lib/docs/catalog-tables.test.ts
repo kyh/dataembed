@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 
 import { SCOPE_INFOS, SCOPES, scopeSchema } from "@repo/contract/access";
 import { agentCatalog, excludedOperations } from "@repo/contract/agent-catalog";
+import { REFUSAL_REASONS } from "@repo/contract/error-data";
 import { PLACE_IDS, PLACES } from "@repo/contract/plugin/places";
 import { uiNodeSchema } from "@repo/contract/plugin/ui-spec";
 import { procedureNameOf } from "@repo/contract/procedure-path";
@@ -219,5 +220,18 @@ describe("docs tables from the contract", () => {
       ],
       "the agents guide shows the scopes, every tool and what agents can't do",
     );
+  });
+});
+
+describe("docs prose from the contract", () => {
+  test("the API page names every refusal reason, and only those", () => {
+    const page = docsPages.find(({ file }) => file === "api.mdx")?.source ?? "";
+    const paragraph = page.split("\n").find((line) => line.includes("`data.reason`")) ?? "";
+
+    const named = [...paragraph.matchAll(/`(?<reason>[a-z]+(?:-[a-z]+)+)`/gu)].map(
+      (match) => match.groups?.reason,
+    );
+
+    assert.deepEqual(new Set(named), new Set(REFUSAL_REASONS));
   });
 });
