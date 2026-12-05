@@ -37,7 +37,7 @@ Owners and admins can publish a view as a read-only page anyone with its link ca
 - **Expires after** 1, 7 or 30 days, or never. **At most** 100 to 10,000 records.
 - It shows the view's fields and sort as everyone sees the view (your own changes aren't in it), and its filters unless you untick **Apply the view's filters**. A SQL condition saved in the view runs on the page too.
 - Each visit reads your database fresh: nothing is copied. The page shows values and field names only: no record ids, no links into the workspace, nothing about the workspace. Search engines are asked not to index it, and each address may open shared pages 60 times a minute.
-- The link closes when it expires, when you revoke it, or when its publisher is no longer an owner or admin. **Public links** in the tab's menu, or **Settings → Public links**, lists them with **Copy** and **Revoke**; a revoke offers **Undo**.
+- The link closes when it expires, when you revoke it, or when its publisher is no longer an owner or admin. **Public links** in the tab's menu, or **Settings → Public links**, lists them with **Copy** and **Revoke**; a revoke offers **Undo**, which opens the link again only if it would still be open. **Revoke** a link its publisher's role closed to keep it closed even if they become an owner or admin again.
 - Publishing is in the activity log, and so is revoking. An agent's publish (`view_links_publish`) waits for an admin's approval, since it puts records where anyone can read them; `view_links_list` and `view_links_revoke` run at once.
 
 ## Page layouts
