@@ -296,7 +296,8 @@ which ships to the browser.
   nothing); `apps/web/src/proxy.ts` is only an optimistic redirect.
 - **Cache Components are on.** Request data (`headers()`, the session, `params`, `searchParams`)
   sits inside `<Suspense>`; no route segment `dynamic` or `revalidate`; what the server's
-  environment decides renders through `AtRequestTime`, never into the static shell.
+  environment decides renders through `AtRequestTime`, never into the static shell. The
+  version-matched Next docs are in `apps/web/node_modules/next/dist/docs` (`practices-nextjs`).
 - **Failed reads** show through `readStateOf` and `ReadFallback`; an RSC page's primary read is
   `fetchRead`.
 - **Email reports, never promises.** Mail goes out only through `deliverEmail`, after the change it
