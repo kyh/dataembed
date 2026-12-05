@@ -20,7 +20,7 @@ import { z } from "zod";
 
 import { agentToolsFor } from "../agent-tools/registry.ts";
 import { createApiKey } from "../api-key/api-keys.ts";
-import { hashApprovalInput } from "../approval/approval-requests.ts";
+import { hashApprovalInput } from "../approval/approval-state.ts";
 import { DISABLED_OAUTH_PATHS } from "../auth/oauth-provider-plugin.ts";
 import { agentInstructions } from "../mcp/instructions.ts";
 import { handleMcpRequest } from "../mcp/server.ts";
