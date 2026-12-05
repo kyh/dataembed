@@ -89,7 +89,7 @@ const write = async (
 ) => {
   const [written] = await db
     .update(agentSessions)
-    .set(values)
+    .set(values.status === undefined ? values : { ...values, automationClaim: null })
     .where(
       and(
         eq(agentSessions.id, row.id),
@@ -161,8 +161,8 @@ const finish = async (
   const finished = await write(row, AT_WORK, {
     ...values,
     endedAt: new Date(),
-    endReason,
-    status: END_REASON_STATUS[endReason],
+    endReason: sql`case when ${agentSessions.cancelRequestedAt} is null then ${endReason}::agent_session_end_reason else 'cancelled' end`,
+    status: sql`case when ${agentSessions.cancelRequestedAt} is null then ${END_REASON_STATUS[endReason]}::agent_session_status else ${END_REASON_STATUS.cancelled}::agent_session_status end`,
   });
 
   if (finished.written) {
@@ -195,7 +195,6 @@ export const markStarted = async (
   eveSessionId: string,
 ) => {
   const started = await write(row, ["starting"], {
-    automationClaim: null,
     eveSessionId,
     status: "running",
   });
@@ -331,15 +330,14 @@ export const applyEveTransition = async (
         return;
       }
 
-      const endReason = row.cancelRequestedAt === null ? transition.endReason : "cancelled";
-      await finish(runtime, row, endReason, known);
+      await finish(runtime, row, transition.endReason, known);
 
       return;
     }
 
     case "sessionEnded": {
       if (row.kind !== "thread") {
-        await finish(runtime, row, row.cancelRequestedAt === null ? "gone" : "cancelled", known);
+        await finish(runtime, row, "gone", known);
 
         return;
       }

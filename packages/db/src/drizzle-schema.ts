@@ -311,7 +311,7 @@ export const agentSessions = snakeCase.table.withRLS(
   "agent_sessions",
   {
     ...baseColumns,
-    /** What a run's start claimed from its automation's queue: put back if the start never lands. */
+    /** What a run's start claimed from its automation's queue, held only while it is starting: put back if the start never lands. */
     automationClaim: jsonb().$type<AutomationClaim>(),
     /** The automation this run is one of: its next run waits until this one settles. */
     automationId: uuid().references(automationColumn, { onDelete: "set null" }),

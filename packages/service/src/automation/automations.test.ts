@@ -199,6 +199,7 @@ describe("automations", { skip: dbSuiteSkip }, () => {
     );
     assert.equal(first.kind, "automation");
     assert.deepEqual([first.scope, first.userId], ["write", fixture.userId]);
+    assert.equal(first.automationClaim, null, "a run that started holds no claim");
 
     const [message] = fake.session(first.eveSessionId).sent;
     assert.ok(message);
@@ -222,6 +223,11 @@ describe("automations", { skip: dbSuiteSkip }, () => {
         second.eveSessionId !== "",
     );
     assert.match(fake.session(second.eveSessionId).sent[0]?.text ?? "", /record "2"/u);
+    assert.deepEqual(
+      runs.map((run) => run.automationClaim),
+      [null, null],
+      "a run that settled holds no claim",
+    );
     assert.equal(await queuedOf(fixture.workspace, made.id), 0);
   });
 
