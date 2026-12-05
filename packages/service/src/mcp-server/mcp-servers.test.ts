@@ -146,6 +146,43 @@ describe("workspace MCP servers", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await namesFor(await sessionOf("automation", named.id)), []);
   });
 
+  test("every header change moves a session's connection on, even two saved at once", async () => {
+    const thread = await sessionOf("thread");
+
+    const keyOfNotes = async () => {
+      const servers = await sessionConnections(thread);
+
+      return servers.find((server) => server.name === "notes")?.instanceKey;
+    };
+
+    const versionOfNotes = async () => {
+      const stored = await db.query.mcpServers.findFirst({
+        where: { name: "notes", workspaceId: fixture.workspaceId },
+      });
+
+      return stored?.secretVersion ?? -1;
+    };
+
+    const [key, version] = await Promise.all([keyOfNotes(), versionOfNotes()]);
+
+    await Promise.all(
+      ["Bearer sk_first", "Bearer sk_second"].map(
+        async (Authorization) =>
+          await updateMcpServer(fixture.workspace, {
+            headers: { Authorization },
+            mcpServer: "notes",
+          }),
+      ),
+    );
+
+    assert.equal(await versionOfNotes(), version + 2);
+    const moved = await keyOfNotes();
+    assert.notEqual(moved, key);
+
+    await updateMcpServer(fixture.workspace, { description: "Notes.", mcpServer: "notes" });
+    assert.equal(await keyOfNotes(), moved);
+  });
+
   test("a server whose headers no longer open still turns off, and says why it can't connect", async () => {
     await db
       .update(mcpServers)

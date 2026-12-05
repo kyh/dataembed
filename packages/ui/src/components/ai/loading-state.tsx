@@ -17,7 +17,7 @@ const LoaderGrid = ({ className }: { className?: string }) => (
     {CELLS.map((cell) => (
       <span
         key={cell.id}
-        className="size-1 animate-ai-pixel rounded-[1px] bg-foreground opacity-15 motion-reduce:animate-none"
+        className="size-1 animate-ai-pixel rounded-[1px] bg-foreground opacity-15"
         style={cell.style}
       />
     ))}

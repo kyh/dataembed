@@ -56,14 +56,14 @@ export const viewContract = {
     .meta(
       openapi({
         description:
-          "Deletes a saved view of an object for everyone, named by its name (objects_get lists them). An object's last view can't be deleted.",
+          "Deletes a view for everyone, by name (objects_get lists them). Refused for an object's last view or one with an open public link.",
         summary: "Delete a view",
       }),
       access({
         callers: "agents",
         destructive: true,
         idempotent: true,
-        invalidates: ["objects.get", "activity"],
+        invalidates: ["objects.get", "viewLinks", "activity"],
         kind: "write",
         scope: "admin",
       }),

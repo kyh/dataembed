@@ -34,8 +34,6 @@ import {
 import { orpc } from "#/orpc/client.ts";
 import type { ClientViewType } from "#/plugin-host/registry.ts";
 
-import type { ViewSaveOutcome } from "./view-edits.ts";
-
 export type NewViewTarget =
   | { kind: "create"; viewType: ClientViewType }
   | { kind: "change"; view: View; viewType: ClientViewType };
@@ -44,7 +42,7 @@ const viewName = contractRule(createViewInput.shape.name, "Enter a name.");
 
 interface NewViewDialogProps {
   fields: readonly Field[];
-  flush: () => Promise<ViewSaveOutcome>;
+  requireSaved: () => Promise<void>;
   object: CrmObject;
   /** A view changed its type: what the change logged, to undo it. */
   onChanged: (changed: { activityIds: string[] }) => void;
@@ -59,7 +57,7 @@ interface NewViewDialogProps {
  */
 export const NewViewDialog = ({
   fields,
-  flush,
+  requireSaved,
   object,
   onChanged,
   onClose,
@@ -75,14 +73,10 @@ export const NewViewDialog = ({
   );
 
   const create = useMutation(orpc.views.create.mutationOptions());
-  const change = useMutation(orpc.views.update.mutationOptions());
+  const change = useMutation(orpc.views.update.mutationOptions({ onMutate: requireSaved }));
 
   const save = async (name: string, options: JsonObject) => {
     if (target.kind === "change") {
-      if ((await flush()) === "failed") {
-        return null;
-      }
-
       const changed = await change.mutateAsync({
         object: object.id,
         options,

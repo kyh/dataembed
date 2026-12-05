@@ -16,13 +16,20 @@ import { users } from "@repo/db/drizzle-schema-auth";
 import type { z } from "zod";
 
 import { APP_URL } from "../auth/app-url.ts";
-import { badRequest, forbidden, notFound } from "../errors.ts";
+import { badRequest, conflict, forbidden, notFound } from "../errors.ts";
 import { presentJobRows } from "../job/jobs.ts";
 import { loadFieldRows, requireObjectRow, resolveFields } from "../object/metadata.ts";
 import { adminRefusal } from "../workspace/procedure-access.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import type { AutomationRow } from "./automation-runs.ts";
-import { hookSecretHash, queuedCount, triggerOf } from "./automation-runs.ts";
+import {
+  automationStateOf,
+  hookSecretHash,
+  pauseQueue,
+  queuedCount,
+  standingMakers,
+  triggerOf,
+} from "./automation-runs.ts";
 
 const MAX_AUTOMATIONS = 50;
 const RUNS_SHOWN = 20;
@@ -229,7 +236,14 @@ const lastRunsOf = async (workspace: WorkspaceContext, rows: readonly Automation
 };
 
 const present = async (workspace: WorkspaceContext, rows: readonly AutomationRow[]) => {
-  const [lookups, lastRuns] = await Promise.all([lookupsFor(rows), lastRunsOf(workspace, rows)]);
+  const [lookups, lastRuns, makers] = await Promise.all([
+    lookupsFor(rows),
+    lastRunsOf(workspace, rows),
+    standingMakers(
+      workspace.workspaceId,
+      rows.map((row) => row.userId),
+    ),
+  ]);
 
   return rows.map((row) => ({
     canEdit: editRefusal(workspace, row) === null,
@@ -246,7 +260,7 @@ const present = async (workspace: WorkspaceContext, rows: readonly AutomationRow
     prompt: row.prompt,
     queued: queuedCount(row),
     scope: row.scope,
-    status: row.pausedAt === null ? ("active" as const) : ("paused" as const),
+    status: automationStateOf(row, makers).status,
     trigger: triggerDto(row, lookups),
   }));
 };
@@ -412,19 +426,21 @@ export const pauseAutomation = async (workspace: WorkspaceContext, automationId:
     return await presentOne(workspace, row);
   }
 
-  const [paused] = await db
-    .update(automations)
-    .set({ pausedAt: new Date(), queue: [], queueOverflow: 0 })
-    .where(eq(automations.id, row.id))
-    .returning();
-
-  return await presentOne(workspace, paused ?? row);
+  return await presentOne(workspace, (await pauseQueue(db, row.id)) ?? row);
 };
 
 export const resumeAutomation = async (workspace: WorkspaceContext, automationId: string) => {
   const row = await editable(workspace, automationId);
+  const makers = await standingMakers(workspace.workspaceId, [row.userId]);
+  const { status } = automationStateOf(row, makers);
 
-  if (row.pausedAt === null) {
+  if (status === "maker_left") {
+    throw conflict(
+      "Its maker is no longer a member of this workspace, so it can't run: delete it and set it up again.",
+    );
+  }
+
+  if (status === "active") {
     return await presentOne(workspace, row);
   }
 

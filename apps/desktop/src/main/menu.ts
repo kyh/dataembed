@@ -9,11 +9,7 @@ interface MenuActions {
   onNewWindow: () => void;
 }
 
-const DEVELOPMENT_VIEW: MenuItemConstructorOptions[] = [
-  { role: "reload" },
-  { role: "toggleDevTools" },
-  { type: "separator" },
-];
+const DEVELOPMENT_VIEW: MenuItemConstructorOptions[] = [{ role: "toggleDevTools" }];
 
 /**
  * The standard macOS menu, plus Settings… (⌘,) and Bridge…, which the web app routes, New Window
@@ -68,7 +64,9 @@ export const installMenu = ({
   ];
 
   const viewMenu: MenuItemConstructorOptions[] = [
+    { role: "reload" },
     ...(development ? DEVELOPMENT_VIEW : []),
+    { type: "separator" },
     { role: "resetZoom" },
     { role: "zoomIn" },
     { role: "zoomOut" },

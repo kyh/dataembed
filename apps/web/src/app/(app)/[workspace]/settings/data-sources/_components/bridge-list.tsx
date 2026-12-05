@@ -181,7 +181,7 @@ const ConfirmPairingDialog = ({
   });
 
   const busy = create.isPending || pair.isPending;
-  const failure = create.error ?? pair.error;
+  const failure = (create.submittedAt > pair.submittedAt ? create : pair).error;
 
   return (
     <FormDialog
@@ -365,7 +365,7 @@ export const BridgeList = ({ origin }: { origin: string }) => {
           Add a computer
         </Button>
       </div>
-      <ThisMacBridge bridges={list} />
+      <ThisMacBridge bridges={bridges.isError ? list : bridges.data?.bridges} />
       {list.length === 0 ? (
         <EmptyNote icon={CableIcon}>
           No computers yet. In the Mac app, Use this Mac; on any other computer or a server, run

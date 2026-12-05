@@ -37,6 +37,7 @@ import type { LayerChangeEntry, PluginLayers } from "../layer/layers.ts";
 import {
   deletePluginLayers,
   insertEveryoneLayer,
+  lockLayers,
   readPluginLayers,
   undoLayerChange,
   writeLayers,
@@ -448,39 +449,42 @@ export const deleteWorkspacePlugin = async (
   workspace: WorkspaceContext,
   { pluginId }: { pluginId: string },
 ) => {
-  const resolved = await requireResolved(workspace, pluginId);
+  refuseBuiltIn(pluginId, "delete");
 
-  if (resolved.version === "built_in") {
-    throw builtInRefusal(resolved, "delete");
-  }
+  await db.transaction(async (tx) => {
+    const { layers } = await lockLayers(tx, workspace, targetOf(pluginId), ["everyone", "me"]);
+    const shown = shownWorkspacePlugin(layers);
+    const manifest = shown === null ? null : storedManifestOf(pluginId, shown.manifest);
 
-  const everyones =
-    resolved.version === "mine_over_everyone"
-      ? await resolveOne({ userId: null, workspaceId: workspace.workspaceId }, pluginId)
-      : resolved;
-
-  const whose = resolved.version === "mine" ? { userId: workspace.userId } : "all";
-
-  const deleted = await db.transaction(async (tx) => {
-    const gone = await deletePluginLayers(tx, workspace.workspaceId, pluginId, whose);
-
-    if (gone) {
-      await insertActivity(tx, workspace, [
-        {
-          body: {
-            audience: DELETION_SEEN_BY[resolved.version],
-            kind: "plugin_deleted",
-            name: (everyones ?? resolved).manifest.name,
-            pluginId,
-          },
-          objectId: null,
-          recordId: null,
-        },
-      ]);
+    if (shown === null || manifest === null) {
+      throw missing(pluginId);
     }
 
-    return gone;
+    const everyones = layers.everyone[WORKSPACE_PLUGIN_LAYER_PATH];
+
+    const named =
+      (everyones === undefined ? null : storedManifestOf(pluginId, everyones.value)) ?? manifest;
+
+    await deletePluginLayers(
+      tx,
+      workspace.workspaceId,
+      pluginId,
+      shown.version === "mine" ? { userId: workspace.userId } : "all",
+    );
+
+    await insertActivity(tx, workspace, [
+      {
+        body: {
+          audience: DELETION_SEEN_BY[shown.version],
+          kind: "plugin_deleted",
+          name: named.name,
+          pluginId,
+        },
+        objectId: null,
+        recordId: null,
+      },
+    ]);
   });
 
-  return { deleted };
+  return { deleted: true } satisfies { deleted: true };
 };

@@ -16,9 +16,8 @@ import {
 import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { sameJson, valueText } from "@repo/contract/value/value-text";
-import { ActivityUndo, ReadFallback, TimeAgo, useHost } from "@repo/plugin-sdk/app";
+import { ActivityUndo, LoadMore, ReadFallback, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
-import type { PagedRead } from "@repo/plugin-sdk/read-state";
 import { nextPageOf, readStateOf } from "@repo/plugin-sdk/read-state";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
@@ -303,38 +302,6 @@ const NoteForm = ({ object, recordId }: { object: CrmObject; recordId: string })
   );
 };
 
-const LoadMore = ({ list }: { list: PagedRead }) => {
-  const more = nextPageOf(list);
-
-  switch (more.kind) {
-    case "none": {
-      return null;
-    }
-
-    case "failed": {
-      return <ReadFallback read={more.read} />;
-    }
-
-    case "loading":
-    case "available": {
-      return (
-        <Button
-          variant="ghost"
-          size="xs"
-          loading={more.kind === "loading"}
-          onClick={more.kind === "available" ? more.load : undefined}
-        >
-          Load more
-        </Button>
-      );
-    }
-
-    default: {
-      return more satisfies never;
-    }
-  }
-};
-
 const PAGE_SIZE = 50;
 
 const Timeline = ({
@@ -391,7 +358,7 @@ const Timeline = ({
           <EntryItem key={entry.id} entry={entry} object={object} fieldsById={fieldsById} />
         ))}
       </ol>
-      <LoadMore list={query} />
+      <LoadMore more={nextPageOf(query)} />
     </div>
   );
 };

@@ -10,7 +10,7 @@ import type {
 import { layerEntriesSchema } from "@repo/contract/layer/layer-schema";
 import { layerDelta, undoPatch, withEveryone } from "@repo/contract/layer/layers";
 import { runInOrder } from "@repo/contract/run-in-order";
-import { and, eq, inArray, isNull, or } from "@repo/db";
+import { and, eq, inArray, isNotNull, isNull, notExists, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 import { layers, objects, views } from "@repo/db/drizzle-schema";
@@ -146,26 +146,43 @@ export const readPluginLayers = async (executor: DbExecutor, reader: Reader, plu
   ) satisfies Map<string, PluginLayers>;
 };
 
-/** Every member's layers of the plugin, or one person's own alone. */
+/**
+ * Every member's layers of the plugin, or one person's own, with Everyone's versionless row once
+ * no member's is left: a row left behind would keep undo of its old changes open, while another
+ * member's own plugin of that id may need it for theirs.
+ */
 export const deletePluginLayers = async (
   executor: DbExecutor,
   workspaceId: string,
   pluginId: string,
   whose: "all" | { userId: string },
 ) => {
-  const deleted = await executor
-    .delete(layers)
-    .where(
-      and(
-        eq(layers.workspaceId, workspaceId),
-        eq(layers.targetKind, "plugin"),
-        eq(layers.pluginId, pluginId),
-        whose === "all" ? undefined : eq(layers.userId, whose.userId),
-      ),
-    )
-    .returning({ id: layers.id });
+  const ofPlugin = and(
+    eq(layers.workspaceId, workspaceId),
+    eq(layers.targetKind, "plugin"),
+    eq(layers.pluginId, pluginId),
+  );
 
-  return deleted.length > 0;
+  if (whose === "all") {
+    await executor.delete(layers).where(ofPlugin);
+
+    return;
+  }
+
+  await executor.delete(layers).where(and(ofPlugin, eq(layers.userId, whose.userId)));
+
+  await executor.delete(layers).where(
+    and(
+      ofPlugin,
+      isNull(layers.userId),
+      notExists(
+        executor
+          .select({ id: layers.id })
+          .from(layers)
+          .where(and(ofPlugin, isNotNull(layers.userId))),
+      ),
+    ),
+  );
 };
 
 /** A target's first Everyone layer: one already there stays as it is. */
@@ -276,6 +293,35 @@ interface LayersWritten {
   deltas: Partial<Record<Audience, LayerDelta>>;
 }
 
+/** A target's layers, each of `audiences` locked until the transaction ends. */
+export const lockLayers = async (
+  tx: DbExecutor,
+  { userId, workspaceId }: Pick<ActingContext, "workspaceId" | "userId">,
+  target: LayerTarget,
+  audiences: readonly Audience[],
+) => {
+  const objectId = await lockParents(tx, workspaceId, target);
+  const locked: Partial<Layers> = {};
+
+  if (audiences.includes("everyone")) {
+    locked.everyone = await lockLayer(tx, workspaceId, target, null);
+  }
+
+  if (audiences.includes("me")) {
+    locked.me = await lockLayer(tx, workspaceId, target, userId);
+  }
+
+  const read = await readLayers(tx, { userId, workspaceId }, target);
+
+  return {
+    layers: {
+      everyone: locked.everyone ?? read.everyone,
+      me: locked.me ?? read.me,
+    } satisfies Layers,
+    objectId,
+  };
+};
+
 export const writeLayersIn = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
@@ -285,19 +331,7 @@ export const writeLayersIn = async (
   revertsActivityId?: string,
 ) => {
   const { workspaceId, userId } = workspace;
-  const objectId = await lockParents(tx, workspaceId, target);
-  const locked: Partial<Layers> = {};
-
-  if (writes.includes("everyone")) {
-    locked.everyone = await lockLayer(tx, workspaceId, target, null);
-  }
-
-  if (writes.includes("me")) {
-    locked.me = await lockLayer(tx, workspaceId, target, userId);
-  }
-
-  const read = await readLayers(tx, { userId, workspaceId }, target);
-  const before: Layers = { everyone: locked.everyone ?? read.everyone, me: locked.me ?? read.me };
+  const { layers: before, objectId } = await lockLayers(tx, workspace, target, writes);
   const edited = edit(before);
 
   const after: Layers = {

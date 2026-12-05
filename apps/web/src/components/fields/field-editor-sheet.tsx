@@ -187,7 +187,8 @@ const FieldSettingsForm = ({ editing, fields, object, onDone, save }: FieldSetti
   const id = useId();
   const offerUndo = useUndo();
   const confirmDelete = useDeleteField(editing);
-  const [config, setConfig] = useState<FieldConfigInput>(() => draftConfigOf(editing));
+  const [draft, setDraft] = useState<FieldConfigInput | null>(null);
+  const config = draft ?? draftConfigOf(editing);
   const { type } = editing;
   const fieldType = appRegistry.fieldType(type);
   const configProblem = configError(fieldType, config, false);
@@ -209,8 +210,11 @@ const FieldSettingsForm = ({ editing, fields, object, onDone, save }: FieldSetti
       }
 
       const trimmed = value.description.trim();
-      const patch = patchOf(config);
-      const changed = JSON.stringify(patch) !== JSON.stringify(patchOf(draftConfigOf(editing)));
+      const patch = draft === null ? null : patchOf(draft);
+
+      const changed =
+        patch !== null && JSON.stringify(patch) !== JSON.stringify(patchOf(draftConfigOf(editing)));
+
       save.mutate(
         {
           field: editing.id,
@@ -236,7 +240,7 @@ const FieldSettingsForm = ({ editing, fields, object, onDone, save }: FieldSetti
 
   const changeConfig = (next: FieldConfigInput) => {
     save.reset();
-    setConfig(next);
+    setDraft(next);
   };
 
   const mayAlter = useMayAlter(object) && hasLiveColumn(editing);
@@ -356,14 +360,15 @@ const FieldSettingsForm = ({ editing, fields, object, onDone, save }: FieldSetti
 };
 
 interface FieldEditorSheetProps {
-  field: Field | null;
+  fieldId: string | null;
   fields: Field[];
   object: CrmObject;
   onClose: () => void;
 }
 
-export const FieldEditorSheet = ({ field, fields, object, onClose }: FieldEditorSheetProps) => {
+export const FieldEditorSheet = ({ fieldId, fields, object, onClose }: FieldEditorSheetProps) => {
   const save = useSaveField();
+  const field = fields.find((candidate) => candidate.id === fieldId) ?? null;
 
   const finish = () => {
     save.reset();
@@ -551,6 +556,7 @@ const AddFieldForm = ({
             )}
           </form.AppField>
           <TypeConfig
+            key={draft.type}
             field={null}
             fields={fields}
             disabled={schemaChange.applying}

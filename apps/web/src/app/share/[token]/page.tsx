@@ -1,5 +1,5 @@
 import { formatCount, pluralNoun } from "@repo/contract/text";
-import { clientAddressOf } from "@repo/service/auth/auth";
+import { rateLimitAddressOf } from "@repo/service/auth/auth";
 import type { SharedView } from "@repo/service/view-link/view-links";
 import { readViewLink, viewLinkCookieName } from "@repo/service/view-link/view-links";
 import { Skeleton } from "@repo/ui/components/skeleton";
@@ -76,7 +76,7 @@ const Shared = async ({ params }: Pick<PageProps<"/share/[token]">, "params">) =
   const [cookieStore, requestHeaders] = await Promise.all([cookies(), headers(), connection()]);
 
   const shown = await readViewLink({
-    client: clientAddressOf(requestHeaders) ?? "unknown",
+    client: rateLimitAddressOf(requestHeaders),
     proof: cookieStore.get(viewLinkCookieName(token))?.value ?? null,
     token,
   });

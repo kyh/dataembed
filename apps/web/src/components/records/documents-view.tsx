@@ -13,6 +13,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { ChevronsDownUpIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useState } from "react";
 
+import { LoadMore } from "#/components/app/load-more.tsx";
 import { ReadFallback } from "#/components/app/read-fallback.tsx";
 
 import { recordDocument } from "./record-values.ts";
@@ -108,20 +109,11 @@ export const DocumentsView = ({ fields, Header, object, query }: DocumentsViewPr
       </Header>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         {body()}
-        {more?.kind === "available" ? (
+        {more && more.kind !== "none" ? (
           <div className="flex justify-center pt-3">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                more.load();
-              }}
-            >
-              Load more
-            </Button>
+            <LoadMore more={more} />
           </div>
         ) : null}
-        {more?.kind === "failed" ? <ReadFallback read={more.read} /> : null}
       </div>
     </>
   );

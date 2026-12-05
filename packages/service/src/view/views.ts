@@ -21,6 +21,7 @@ import {
   withEveryone,
   withMine,
 } from "@repo/contract/layer/layers";
+import { listSome, pluralize } from "@repo/contract/text";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import {
@@ -93,6 +94,7 @@ import type { PluginAvailability } from "../plugin/availability.ts";
 import { loadPluginAvailability } from "../plugin/availability.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
 import { planReorder, positionCase } from "../reorder.ts";
+import { openViewLinkNamesOf } from "../view-link/open-view-links.ts";
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
 import type { ViewRow } from "./view-dto.ts";
 import { toView } from "./view-dto.ts";
@@ -794,6 +796,18 @@ export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput)
     if (rows.length <= 1) {
       throw badRequest(
         `${object.labelPlural}' last view can't be deleted: an object always has a view.`,
+      );
+    }
+
+    await tx.select({ id: views.id }).from(views).where(eq(views.id, row.id)).for("update");
+    const openLinks = await openViewLinkNamesOf(tx, workspace.workspaceId, row.id);
+
+    if (openLinks.length > 0) {
+      throw preconditionFailed(
+        `“${row.name}” has ${pluralize(openLinks.length, "open public link")} (${listSome(
+          openLinks.map((name) => `“${name}”`),
+          3,
+        )}): revoke ${openLinks.length === 1 ? "it" : "them"} first.`,
       );
     }
 

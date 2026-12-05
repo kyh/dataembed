@@ -1,23 +1,21 @@
 import { z } from "zod";
 
 import { DESKTOP_MENU_ACTIONS } from "./desktop-shell.ts";
+import type { DESKTOP_COMMANDS, DesktopCommandKey } from "./desktop-shell.ts";
 
 export const desktopUpdateStateSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("idle") }),
   z.object({ status: z.literal("available"), version: z.string() }),
   z.object({ downloadPercent: z.number(), status: z.literal("downloading") }),
   z.object({ status: z.literal("downloaded"), version: z.string() }),
+  z.object({ status: z.literal("installing"), version: z.string() }),
   z.object({ message: z.string(), status: z.literal("error") }),
 ]);
 
 /** What the shell's updater is doing, as a page shows it. */
 export type DesktopUpdateState = z.infer<typeof desktopUpdateStateSchema>;
 
-/**
- * `bridge` is the id of the bridge this app's own pairing names, so "Use this Mac" pairs that one
- * again and never another computer's of the same name.
- */
-export const desktopBridgeStateSchema = z.discriminatedUnion("status", [
+const desktopBridgeStateSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("unpaired") }),
   z.object({
     bridge: z.string(),
@@ -35,14 +33,17 @@ export const desktopBridgeStateSchema = z.discriminatedUnion("status", [
   z.object({ bridge: z.string().nullable(), message: z.string(), status: z.literal("error") }),
 ]);
 
+/**
+ * `bridge` is the id of the bridge this app's own pairing names, so "Use this Mac" pairs that one
+ * again and never another computer's of the same name.
+ */
 export type DesktopBridgeState = z.infer<typeof desktopBridgeStateSchema>;
 
-export const desktopDiscoveredSchema = z.object({
+const desktopDiscoveredSchema = z.object({
   computer: z.string(),
   found: z.array(
     z.object({
       database: z.string().nullable(),
-      /** `.pgpass` holds a password for it, which the bridge signs in with: never sent. */
       hasPassword: z.boolean(),
       host: z.string(),
       name: z.string(),
@@ -53,6 +54,7 @@ export const desktopDiscoveredSchema = z.object({
   ),
 });
 
+/** `hasPassword`: `.pgpass` holds a password for it, which the bridge signs in with; never sent. */
 export type DesktopDiscovered = z.infer<typeof desktopDiscoveredSchema>;
 
 export const desktopNoticeSchema = z.object({
@@ -64,7 +66,7 @@ export const desktopNoticeSchema = z.object({
   title: z.string(),
 });
 
-export const desktopNotifyOutcomeSchema = z.discriminatedUnion("status", [
+const desktopNotifyOutcomeSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("shown") }),
   z.object({ status: z.literal("in-focus") }),
   z.object({ status: z.literal("duplicate") }),
@@ -77,3 +79,24 @@ export type DesktopNotifyOutcome = z.infer<typeof desktopNotifyOutcomeSchema>;
 export const desktopMenuActionSchema = z.enum(DESKTOP_MENU_ACTIONS);
 
 export type DesktopMenuAction = z.infer<typeof desktopMenuActionSchema>;
+
+/** What each command answers: main writes it, the page parses it. */
+export const desktopAnswerSchemas = {
+  bridgeState: desktopBridgeStateSchema,
+  checkForUpdates: desktopUpdateStateSchema,
+  discoverDatabases: desktopDiscoveredSchema,
+  downloadUpdate: desktopUpdateStateSchema,
+  installUpdate: desktopUpdateStateSchema,
+  notify: desktopNotifyOutcomeSchema,
+  pairBridge: desktopBridgeStateSchema,
+  takeConnection: z.string().nullable(),
+  unpairBridge: desktopBridgeStateSchema,
+  updateState: desktopUpdateStateSchema,
+} satisfies Record<DesktopCommandKey, z.ZodType>;
+
+/** Each command's answer, by the name it travels under. */
+export type DesktopAnswers = {
+  [K in DesktopCommandKey as (typeof DESKTOP_COMMANDS)[K]]: z.infer<
+    (typeof desktopAnswerSchemas)[K]
+  >;
+};

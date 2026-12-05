@@ -15,7 +15,7 @@ import type { Fact } from "eve/events";
 import { findAgentTool } from "../agent-tools/registry.ts";
 import { agentInstructions, toolGuide } from "../mcp/instructions.ts";
 import { setPluginEnabled, updatePluginSettings } from "../plugin/plugins.ts";
-import { agentSessionLimitKey, RATE_LIMITS } from "../rate-limit.ts";
+import { RATE_LIMITS, rateLimitKey } from "../rate-limit.ts";
 import { agentSessionRow, createAgentSession } from "../testing/agent-sessions.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { eveAuthOf } from "../testing/fake-agent-platform.ts";
@@ -257,7 +257,11 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     const limited = { count: RATE_LIMITS.agentSession.max, lastRequest: Date.now() };
     await db
       .insert(rateLimits)
-      .values({ ...limited, id: randomUUID(), key: agentSessionLimitKey(thread) })
+      .values({
+        ...limited,
+        id: randomUUID(),
+        key: rateLimitKey(RATE_LIMITS.agentSession, { agentSession: thread }),
+      })
       .onConflictDoUpdate({ set: limited, target: rateLimits.key });
     const refused = await runAgentTool(authOf(thread), get, {});
     assert.deepEqual(refused, { kind: "failed", text: RATE_LIMITS.agentSession.message });

@@ -90,22 +90,22 @@ const LinkRow = ({ link, onRevoke }: { link: ViewLink; onRevoke: () => void }) =
       </td>
       <td className="py-3 text-right align-top whitespace-nowrap">
         {active ? (
-          <>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => {
-                void copyLink(link);
-              }}
-            >
-              <CopyIcon />
-              Copy<span className="sr-only"> the link to {link.name}</span>
-            </Button>
-            <Button type="button" variant="ghost" size="xs" onClick={onRevoke}>
-              Revoke<span className="sr-only"> {link.name}</span>
-            </Button>
-          </>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => {
+              void copyLink(link);
+            }}
+          >
+            <CopyIcon />
+            Copy<span className="sr-only"> the link to {link.name}</span>
+          </Button>
+        ) : null}
+        {active || link.status === "dead" ? (
+          <Button type="button" variant="ghost" size="xs" onClick={onRevoke}>
+            Revoke<span className="sr-only"> {link.name}</span>
+          </Button>
         ) : null}
       </td>
     </tr>
@@ -135,12 +135,19 @@ export const ViewLinkList = ({ view }: { view?: string }) => {
         label: "Revoke",
         onClick: async () => {
           const { activityIds } = await revoke.mutateAsync({ viewLinkId: link.id, workspace });
-          offerUndo(`“${link.name}” revoked`, activityIds);
+
+          if (link.status === "dead") {
+            toast.success(`“${link.name}” revoked`);
+          } else {
+            offerUndo(`“${link.name}” revoked`, activityIds);
+          }
         },
         variant: "destructive",
       },
       description:
-        "Anyone opening it from now on sees that it isn't available. Undo opens it again.",
+        link.status === "dead"
+          ? "It stays closed even if its publisher becomes an admin again."
+          : "Anyone opening it from now on sees that it isn't available. Undo opens it again.",
     });
   };
 

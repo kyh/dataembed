@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 import type { RecordActivityBody } from "@repo/contract/activity/activity-schema";
 import type {
+  Automation,
   AutomationClaim,
   QueuedChange,
   StoredTrigger,
@@ -264,14 +265,69 @@ const runIsLive = async (executor: Pick<typeof db, "select">, automationId: stri
   return live !== undefined;
 };
 
-const isMember = async (workspaceId: string, userId: string) => {
-  const [found] = await db
-    .select({ id: members.id })
-    .from(members)
-    .where(and(eq(members.workspaceId, workspaceId), eq(members.userId, userId)))
-    .limit(1);
+/** Which of these makers are still members of the workspace. */
+export const standingMakers = async (workspaceId: string, userIds: readonly (string | null)[]) => {
+  const ids = [...new Set(userIds.flatMap((id) => (id === null ? [] : [id])))];
 
-  return found !== undefined;
+  if (ids.length === 0) {
+    return new Set<string>();
+  }
+
+  const rows = await db
+    .select({ userId: members.userId })
+    .from(members)
+    .where(and(eq(members.workspaceId, workspaceId), inArray(members.userId, ids)));
+
+  return new Set(rows.map((row) => row.userId));
+};
+
+type AutomationState =
+  | { status: "maker_left" }
+  | { makerId: string; status: Exclude<Automation["status"], "maker_left"> };
+
+/** Whether an automation runs: its maker must still be a member, and it must not be paused. */
+export const automationStateOf = (
+  row: Pick<AutomationRow, "pausedAt" | "userId">,
+  makers: ReadonlySet<string>,
+) => {
+  if (row.userId === null || !makers.has(row.userId)) {
+    return { status: "maker_left" } satisfies AutomationState;
+  }
+
+  return {
+    makerId: row.userId,
+    status: row.pausedAt === null ? "active" : "paused",
+  } satisfies AutomationState;
+};
+
+const pauseWhere = (executor: Pick<typeof db, "update">, which: SQL | undefined) =>
+  executor
+    .update(automations)
+    .set({ pausedAt: new Date(), queue: [], queueOverflow: 0 })
+    .where(which)
+    .returning();
+
+/** The one way an automation stops: what was queued is dropped with it. */
+export const pauseQueue = async (executor: Pick<typeof db, "update">, automationId: string) => {
+  const [paused] = await pauseWhere(executor, eq(automations.id, automationId));
+
+  return paused;
+};
+
+/** Pauses what a leaving member made, so coming back doesn't start it spending again unasked. */
+export const pauseAutomationsMadeBy = async (
+  executor: Pick<typeof db, "update">,
+  workspaceId: string,
+  userId: string,
+) => {
+  await pauseWhere(
+    executor,
+    and(
+      eq(automations.workspaceId, workspaceId),
+      eq(automations.userId, userId),
+      isNull(automations.pausedAt),
+    ),
+  );
 };
 
 const fence = (text: string) => {
@@ -354,16 +410,19 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
       .where(eq(automations.id, automationId))
       .for("update");
 
-    if (!row || row.pausedAt !== null || row.userId === null || queuedCount(row) === 0) {
+    if (!row || queuedCount(row) === 0) {
       return null;
     }
 
-    if (!(await isMember(row.workspaceId, row.userId))) {
-      await tx
-        .update(automations)
-        .set({ pausedAt: new Date(), queue: [], queueOverflow: 0 })
-        .where(eq(automations.id, automationId));
+    const state = automationStateOf(row, await standingMakers(row.workspaceId, [row.userId]));
 
+    if (state.status === "maker_left") {
+      await pauseQueue(tx, automationId);
+
+      return null;
+    }
+
+    if (state.status === "paused") {
       return null;
     }
 
@@ -405,7 +464,7 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
         scope: row.scope,
         progressTotal: null,
         title: row.name,
-        userId: row.userId,
+        userId: state.makerId,
       })
       .returning();
 
@@ -523,7 +582,7 @@ const sameSecret = (secret: string, hash: string) => {
   return given.length === stored.length && timingSafeEqual(given, stored);
 };
 
-type HookOutcome = "accepted" | "paused" | "refused";
+type HookOutcome = "accepted" | "maker_left" | "paused" | "refused";
 
 /** Whether `secret` is this webhook automation's, paused or not. */
 export const hookAccepts = async (automationId: string, secret: string | null) => {
@@ -559,8 +618,10 @@ export const receiveHook = async (
     return "refused" satisfies HookOutcome;
   }
 
-  if (row.pausedAt !== null) {
-    return "paused" satisfies HookOutcome;
+  const { status } = automationStateOf(row, await standingMakers(row.workspaceId, [row.userId]));
+
+  if (status !== "active") {
+    return status satisfies HookOutcome;
   }
 
   await queueAndDrain(runtime, automationId, [

@@ -1,14 +1,17 @@
 "use client";
 
 import type { Layout } from "@repo/contract/layout/layout-schema";
-import { useQuery } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { createContext, use, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
-import { orpc } from "#/orpc/client.ts";
+import { useLayout } from "#/components/layout/layout-editor.tsx";
+import { shownSections } from "#/components/layout/layout-place.tsx";
 import { appRegistry } from "#/plugin-host/registry.ts";
 
+import { SHELL } from "./shell-layout.ts";
+import type { SidebarDisplay } from "./sidebar-display.ts";
+import { sidebarDisplayOf } from "./sidebar-display.ts";
 import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 interface Picked {
@@ -17,7 +20,7 @@ interface Picked {
 }
 
 interface SidebarChoice {
-  collapsed: boolean;
+  display: SidebarDisplay;
   picked: Picked | null;
   setCollapsed: (collapsed: boolean) => void;
   setPicked: (picked: Picked) => void;
@@ -25,23 +28,28 @@ interface SidebarChoice {
 
 const SidebarContext = createContext<SidebarChoice | null>(null);
 
-/** Which sidebar the rail opened and whether it's hidden, for the shell and the pages beside it. */
-export const SidebarProvider = ({ children }: { children: ReactNode }) => {
+/**
+ * Which sidebar the rail opened and what the sidebar draws, for the shell and the pages beside it.
+ * `editing` is the shell editor's: while it edits, the sidebar draws the editor and stays as it was.
+ */
+export const SidebarProvider = ({
+  children,
+  editing,
+}: {
+  children: ReactNode;
+  editing: boolean;
+}) => {
   const [collapsed, setCollapsed] = useState(false);
   const [picked, setPicked] = useState<Picked | null>(null);
+  const display = sidebarDisplayOf({ collapsed, editing });
 
-  const choice = useMemo(
-    () => ({ collapsed, picked, setCollapsed, setPicked }),
-    [collapsed, picked],
+  const choice = useMemo<SidebarChoice>(
+    () => ({ display, picked, setCollapsed, setPicked }),
+    [display, picked],
   );
 
   return <SidebarContext value={choice}>{children}</SidebarContext>;
 };
-
-const shownSidebars = (layout: Layout | undefined) =>
-  layout?.places
-    .find((place) => place.place === "sidebar")
-    ?.sections.filter((section) => section.shown) ?? [];
 
 const openSidebarOf = ({
   layout,
@@ -49,12 +57,12 @@ const openSidebarOf = ({
   picked,
   slug,
 }: {
-  layout: Layout | undefined;
+  layout: Layout;
   pathname: string;
   picked: Picked | null;
   slug: string;
 }) => {
-  const sidebars = shownSidebars(layout);
+  const sidebars = shownSections(layout, "sidebar");
 
   const chosen =
     picked?.pathname === pathname
@@ -72,28 +80,25 @@ const openSidebarOf = ({
 };
 
 /**
- * The sidebars as the rail lists them, the open one, the rail button's click, the title bar's
- * toggle, and whether the open sidebar is this page's own (Settings on a settings page), so the page
- * needn't repeat it.
+ * The open sidebar, what the sidebar draws, the rail button's click and the title bar's toggle
+ * (both refused while the editor shows), and whether the open sidebar is this page's own (Settings
+ * on a settings page), so the page needn't repeat it.
  */
 export const useSidebar = () => {
   const choice = use(SidebarContext);
   const slug = useWorkspaceSlug();
   const pathname = usePathname();
+  const layout = useLayout(SHELL);
 
-  const layout = useQuery(
-    orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace: slug } }),
-  ).data?.layout;
-
-  const collapsed = choice?.collapsed ?? false;
+  const display = choice?.display ?? "sections";
   const open = openSidebarOf({ layout, pathname, picked: choice?.picked ?? null, slug });
 
   const select = (id: string) => {
-    if (!choice) {
+    if (!choice || display === "editor") {
       return;
     }
 
-    if (id === open?.id && !collapsed) {
+    if (id === open?.id && display === "sections") {
       choice.setCollapsed(true);
 
       return;
@@ -103,10 +108,15 @@ export const useSidebar = () => {
     choice.setCollapsed(false);
   };
 
-  const toggle = () => choice?.setCollapsed(!collapsed);
+  const toggle = () => {
+    if (display !== "editor") {
+      choice?.setCollapsed(display === "sections");
+    }
+  };
 
   const showsThisPage =
-    !collapsed && (appRegistry.panel(open?.id ?? "")?.opensAt?.({ pathname, slug }) ?? false);
+    display !== "hidden" &&
+    (appRegistry.panel(open?.id ?? "")?.opensAt?.({ pathname, slug }) ?? false);
 
-  return { collapsed, open, select, showsThisPage, sidebars: shownSidebars(layout), toggle };
+  return { display, open, select, showsThisPage, toggle };
 };

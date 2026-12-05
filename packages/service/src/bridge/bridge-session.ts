@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { CloseReason, Frame } from "@repo/contract/bridge/bridge-frames";
+import type { Frame } from "@repo/contract/bridge/bridge-frames";
 import {
   closeFrame,
   closeReasonOf,
@@ -16,13 +16,12 @@ import {
   bridgeMessageSchema,
   encodeMessage,
   messageReader,
-  NEEDS_SECRETS,
 } from "@repo/contract/bridge/bridge-protocol";
-import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source-schema";
 import { pollWhile } from "@repo/contract/poll-while";
 import postgres from "postgres";
 
-import { connectionError, DataSourceError, passwordAsked } from "../postgres/errors.ts";
+import { connectionError, DataSourceError } from "../postgres/errors.ts";
+import { closeError, placeOf } from "./close-error.ts";
 import type { Wakeup } from "./relay-listener.ts";
 import { listenFor } from "./relay-listener.ts";
 import type { RelayBridge } from "./relay.ts";
@@ -44,64 +43,6 @@ export interface BridgeRoute {
 }
 
 const QUIET_CHECK_MS = 5000;
-
-const UNREACHABLE_CODES = new Set([
-  "EAI_AGAIN",
-  "ECONNREFUSED",
-  "ECONNRESET",
-  "EHOSTDOWN",
-  "EHOSTUNREACH",
-  "ENETUNREACH",
-  "ENOTFOUND",
-  "EPIPE",
-]);
-
-const KINDS_BY_CODE = new Map<string, ConnectionErrorKind>([
-  ["BLOCKED", "blocked_host"],
-  ["ETIMEDOUT", "timeout"],
-  [NEEDS_SECRETS, "needs_password"],
-  ["STOPPED", "bridge_offline"],
-  ["TLS", "tls"],
-]);
-
-const kindOfClose = (code: string) =>
-  UNREACHABLE_CODES.has(code) ? "unreachable" : (KINDS_BY_CODE.get(code) ?? "unknown");
-
-const placeOf = (route: BridgeRoute) => `${route.source} is on ${route.computer}`;
-
-const closeError = (route: BridgeRoute, reason: CloseReason | null) => {
-  if (reason === null) {
-    return connectionError("unreachable", `${placeOf(route)}, whose bridge closed the connection.`);
-  }
-
-  const kind = kindOfClose(reason.code);
-  const where = `${route.target.host}:${route.target.port}`;
-
-  switch (kind) {
-    case "needs_password": {
-      return passwordAsked(
-        `${placeOf(route)}, which has no password for ${where}: enter it, and it's kept on ${route.computer} alone.`,
-        route.sourceId,
-      );
-    }
-
-    case "bridge_offline": {
-      return connectionError(kind, `${placeOf(route)}, which is offline: its bridge stopped.`);
-    }
-
-    case "unreachable":
-    case "timeout": {
-      return connectionError(
-        kind,
-        `${placeOf(route)}, whose bridge couldn't reach ${where} there (${reason.code}). Check that the database, or the VPN or tunnel it is reached through, is running there.`,
-      );
-    }
-
-    default: {
-      return connectionError(kind, `${placeOf(route)}, whose bridge refused: ${reason.message}`);
-    }
-  }
-};
 
 /** Postgres's own error, as the bridge read it: every refusal maps as a direct connection's does. */
 export const serverErrorOf = (fields: ServerError) => {

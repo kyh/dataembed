@@ -156,7 +156,7 @@ export const dataFrames = (tunnel: string, seq: number, bytes: Uint8Array) =>
   })) satisfies Frame[];
 
 export interface CloseReason {
-  /** A socket error code (`ECONNREFUSED`), or empty for a plain close. */
+  /** One of the bridge's own codes (`BRIDGE_CLOSE_CODES`), a socket's code, or empty. */
   code: string;
   message: string;
 }

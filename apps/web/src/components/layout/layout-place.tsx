@@ -88,6 +88,9 @@ export const SectionPanel = ({
 const placeIn = (places: readonly ResolvedPlace[], place: PlaceId) =>
   places.find((candidate) => candidate.place === place);
 
+export const shownSections = (layout: Pick<Layout, "places">, place: PlaceId) =>
+  placeIn(layout.places, place)?.sections.filter((section) => section.shown) ?? [];
+
 export const shownSectionIds = ({ places }: Pick<Layout, "places">) =>
   places.flatMap((place) =>
     place.sections.filter((section) => section.shown).map((section) => section.id),
@@ -178,7 +181,7 @@ const selectTab = (id: string) => {
 const LayoutPlaceTabs = <S extends AdditivePlaceId>({ context, place }: LayoutPlaceProps<S>) => {
   const { layout } = useLayoutEditorContext();
   const tab = useSearchParams().get("tab");
-  const shown = placeIn(layout.places, place)?.sections.filter((section) => section.shown) ?? [];
+  const shown = shownSections(layout, place);
   const [first] = shown;
 
   if (!first) {

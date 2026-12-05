@@ -29,6 +29,12 @@ const RUN_STATUS_LABELS = {
   stopping: "Stopping",
 } as const satisfies Record<Job["status"], string>;
 
+const STATUS_LABELS = {
+  active: "Active",
+  maker_left: "Maker left",
+  paused: "Paused",
+} as const satisfies Record<Automation["status"], string>;
+
 const LastRun = ({ run }: { run: Job | null }) => {
   if (run === null) {
     return <span className="text-muted-foreground">Never</span>;
@@ -72,21 +78,42 @@ const TriggerCell = ({ automation }: { automation: Automation }) => {
 
 const AutomationRow = ({
   automation,
-  busy,
   onDelete,
   onEdit,
-  onToggle,
 }: {
   automation: Automation;
-  busy: boolean;
   onDelete: () => void;
   onEdit: () => void;
-  onToggle: () => void;
 }) => {
-  const paused = automation.status === "paused";
+  const workspace = useWorkspaceSlug();
+
+  const pause = useMutation(
+    orpc.automations.pause.mutationOptions({
+      onSuccess: ({ automation: paused }) => {
+        toast.success(`“${paused.name}” paused`);
+      },
+    }),
+  );
+
+  const resume = useMutation(
+    orpc.automations.resume.mutationOptions({
+      onSuccess: ({ automation: resumed }) => {
+        toast.success(`“${resumed.name}” resumed`);
+      },
+    }),
+  );
+
+  const input = { automationId: automation.id, workspace };
+  const active = automation.status === "active";
+
+  const toggle = {
+    active: { label: "Pause", mutation: pause },
+    maker_left: null,
+    paused: { label: "Resume", mutation: resume },
+  }[automation.status];
 
   return (
-    <tr className={cn("border-b last:border-0", paused && "text-muted-foreground")}>
+    <tr className={cn("border-b last:border-0", !active && "text-muted-foreground")}>
       <td className="py-3 pr-3 align-top">
         <div className="flex flex-col gap-1">
           <span className="font-medium text-foreground">{automation.name}</span>
@@ -101,7 +128,7 @@ const AutomationRow = ({
         <TriggerCell automation={automation} />
       </td>
       <td className="py-3 pr-3 align-top">
-        <Badge variant={paused ? "secondary" : "default"}>{paused ? "Paused" : "Active"}</Badge>
+        <Badge variant={active ? "default" : "secondary"}>{STATUS_LABELS[automation.status]}</Badge>
       </td>
       <td className="py-3 pr-3 align-top">{automation.owner ?? "A former member"}</td>
       <td className="py-3 pr-3 align-top">
@@ -113,10 +140,20 @@ const AutomationRow = ({
             <Button type="button" variant="ghost" size="xs" onClick={onEdit}>
               Edit<span className="sr-only"> {automation.name}</span>
             </Button>
-            <Button type="button" variant="ghost" size="xs" disabled={busy} onClick={onToggle}>
-              {paused ? "Resume" : "Pause"}
-              <span className="sr-only"> {automation.name}</span>
-            </Button>
+            {toggle === null ? null : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={pause.isPending || resume.isPending}
+                onClick={() => {
+                  toggle.mutation.mutate(input);
+                }}
+              >
+                {toggle.label}
+                <span className="sr-only"> {automation.name}</span>
+              </Button>
+            )}
             <Button type="button" variant="ghost" size="xs" onClick={onDelete}>
               Delete<span className="sr-only"> {automation.name}</span>
             </Button>
@@ -126,11 +163,6 @@ const AutomationRow = ({
     </tr>
   );
 };
-
-const pendingOn = (mutation: {
-  isPending: boolean;
-  variables: { automationId: string } | undefined;
-}) => (mutation.isPending ? mutation.variables?.automationId : undefined);
 
 const AUTOMATION_COLUMNS = [
   { label: "Automation" },
@@ -147,22 +179,6 @@ export const AutomationList = () => {
   const [opened, setOpened] = useState<{ automation?: Automation } | null>(null);
   const { data } = useSuspenseQuery(orpc.automations.list.queryOptions({ input: { workspace } }));
 
-  const pause = useMutation(
-    orpc.automations.pause.mutationOptions({
-      onSuccess: ({ automation }) => {
-        toast.success(`“${automation.name}” paused`);
-      },
-    }),
-  );
-
-  const resume = useMutation(
-    orpc.automations.resume.mutationOptions({
-      onSuccess: ({ automation }) => {
-        toast.success(`“${automation.name}” resumed`);
-      },
-    }),
-  );
-
   const remove = useMutation(
     orpc.automations.delete.mutationOptions({
       onSuccess: () => {
@@ -170,16 +186,6 @@ export const AutomationList = () => {
       },
     }),
   );
-
-  const toggle = (automation: Automation) => {
-    const input = { automationId: automation.id, workspace };
-
-    if (automation.status === "paused") {
-      resume.mutate(input);
-    } else {
-      pause.mutate(input);
-    }
-  };
 
   const confirmDelete = (automation: Automation) => {
     alertDialog.open(`Delete “${automation.name}”?`, {
@@ -224,15 +230,11 @@ export const AutomationList = () => {
             <AutomationRow
               key={automation.id}
               automation={automation}
-              busy={pendingOn(pause) === automation.id || pendingOn(resume) === automation.id}
               onDelete={() => {
                 confirmDelete(automation);
               }}
               onEdit={() => {
                 setOpened({ automation });
-              }}
-              onToggle={() => {
-                toggle(automation);
               }}
             />
           ))}

@@ -6,13 +6,18 @@ import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 import { cn } from "cn";
 import { MenuIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { BesideToggle } from "#/components/beside/beside-toggle.tsx";
+import {
+  LayoutEditorProvider,
+  useLayout,
+  useLayoutEditor,
+} from "#/components/layout/layout-editor.tsx";
+import { panelOptionsParser } from "#/components/layout/panel-options.ts";
 import { siteConfig } from "#/lib/site-config.ts";
 
 import {
-  ShellEditor,
   ShellEditorColumn,
   ShellNavigation,
   SidebarSectionsSkeleton,
@@ -20,13 +25,13 @@ import {
 } from "./app-sidebar.tsx";
 import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu.tsx";
 import { PageSurfaceContext } from "./page-surface-context.ts";
+import { SHELL } from "./shell-layout.ts";
 import { SHELL_SIDEBAR_COLUMN, ShellSidebar } from "./shell-sidebar.tsx";
 import { ShellTabs } from "./shell-tabs.tsx";
 import { SidebarNavigateContext } from "./sidebar-navigate-context.ts";
-import { useSidebar } from "./sidebar-provider.tsx";
+import { SidebarProvider, useSidebar } from "./sidebar-provider.tsx";
 import { ThemeStyle } from "./theme-style.tsx";
 import { TitleBar } from "./title-bar.tsx";
-import { useFrame } from "./use-frame.ts";
 
 const RAIL_FRAME = "flex h-dvh flex-col overflow-hidden bg-background md:bg-shell-frame";
 
@@ -63,8 +68,17 @@ const SearchIconButton = () => {
   );
 };
 
-const FrameEditor = ({ children, tabs }: { children: ReactElement; tabs: boolean }) =>
-  tabs ? <ShellEditor>{children}</ShellEditor> : children;
+const parseOptions = panelOptionsParser([]);
+
+const ShellEditor = ({ children }: { children: ReactNode }) => {
+  const editor = useLayoutEditor(SHELL, parseOptions);
+
+  return (
+    <LayoutEditorProvider editor={editor}>
+      <SidebarProvider editing={editor.mode.kind === "editing"}>{children}</SidebarProvider>
+    </LayoutEditorProvider>
+  );
+};
 
 interface AppShellProps {
   beside: ReactNode;
@@ -89,19 +103,12 @@ const PhoneBar = ({ onMenu }: { onMenu: () => void }) => (
   </div>
 );
 
-/**
- * The window in its template's frame. `sidebar`, after Yoji's: one sidebar on the window, its
- * height; beside it the open pages' tabs, and under them the page as a card. `rail`, after
- * Superego's: the same tab strip across the whole window, the rail and the open sidebar on the
- * frame, the page as a card. `tabs`: a bar of tabs across the top. What's beside the page is a card
- * of its own. Below `md` each goes to a top bar, and its navigation in a sheet.
- */
-export const AppShell = ({ beside, children, modal, user }: AppShellProps) => {
+const AppFrame = ({ beside, children, modal, user }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [surface, setSurface] = useState<HTMLElement | null>(null);
   const name = useWorkspaceName();
-  const frame = useFrame();
-  const { collapsed } = useSidebar();
+  const frame = useLayout(SHELL).template?.frame ?? "sidebar";
+  const { display } = useSidebar();
   const tabs = frame === "tabs";
   const rail = frame === "rail";
 
@@ -145,8 +152,8 @@ export const AppShell = ({ beside, children, modal, user }: AppShellProps) => {
                 ref={setSurface}
                 className={cn(
                   CARD,
-                  "transition-[margin-left] duration-250 ease-standard motion-reduce:transition-none",
-                  collapsed && "md:ml-2",
+                  "transition-[margin-left] duration-250 ease-standard",
+                  display === "hidden" && "md:ml-2",
                 )}
               >
                 <PhoneBar onMenu={openMenu} />
@@ -166,33 +173,45 @@ export const AppShell = ({ beside, children, modal, user }: AppShellProps) => {
   return (
     <CommandMenuProvider>
       <ThemeStyle />
-      <FrameEditor tabs={tabs}>
-        <div data-frame={frame} className={rail ? RAIL_FRAME : FLAT_FRAME}>
-          {tabs ? (
-            <ShellTabs
-              name={name}
-              end={
-                <>
-                  <BesideToggle />
-                  {user}
-                </>
-              }
-            />
-          ) : null}
-          {rail ? <TitleBar over="window" /> : null}
-          <div className="flex min-h-0 flex-1">
-            {tabs ? <ShellEditorColumn /> : <ShellNavigation variant="window" user={user} />}
-            <div ref={setSurface} className={rail ? CARD : FLAT_CONTENT}>
-              <PhoneBar onMenu={openMenu} />
-              {page}
-            </div>
-            {beside}
+      <div data-frame={frame} className={rail ? RAIL_FRAME : FLAT_FRAME}>
+        {tabs ? (
+          <ShellTabs
+            name={name}
+            end={
+              <>
+                <BesideToggle />
+                {user}
+              </>
+            }
+          />
+        ) : null}
+        {rail ? <TitleBar over="window" /> : null}
+        <div className="flex min-h-0 flex-1">
+          {tabs ? <ShellEditorColumn /> : <ShellNavigation variant="window" user={user} />}
+          <div ref={setSurface} className={rail ? CARD : FLAT_CONTENT}>
+            <PhoneBar onMenu={openMenu} />
+            {page}
           </div>
-          {sheet}
+          {beside}
         </div>
-      </FrameEditor>
+        {sheet}
+      </div>
       <PageSurfaceContext value={surface}>{modal}</PageSurfaceContext>
       <CommandMenu />
     </CommandMenuProvider>
   );
 };
+
+/**
+ * The window in its template's frame, under the shell's one editor (Customize, from any frame).
+ * `sidebar`, after Yoji's: one sidebar on the window, its height; beside it the open pages' tabs,
+ * and under them the page as a card. `rail`, after Superego's: the same tab strip across the whole
+ * window, the rail and the open sidebar on the frame, the page as a card. `tabs`: a bar of tabs
+ * across the top. What's beside the page is a card of its own. Below `md` each goes to a top bar,
+ * and its navigation in a sheet.
+ */
+export const AppShell = (props: AppShellProps) => (
+  <ShellEditor>
+    <AppFrame {...props} />
+  </ShellEditor>
+);

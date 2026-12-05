@@ -17,7 +17,7 @@ import { callAgentTool } from "../agent-tools/call.ts";
 import { LIST_TEXT_LIMIT, MAX_READ_RESULT_CHARS } from "../agent-tools/compact.ts";
 import { findAgentTool } from "../agent-tools/registry.ts";
 import { isORPCError } from "../error-status.ts";
-import { personLimitKey, RATE_LIMITS } from "../rate-limit.ts";
+import { RATE_LIMITS, rateLimitKey } from "../rate-limit.ts";
 import type { ConnectedFixture } from "../testing/connected-source.ts";
 import { createConnectedFixture } from "../testing/connected-source.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
@@ -192,7 +192,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
   });
 
   test("a person past the limit is refused until the minute is up", async () => {
-    const key = personLimitKey(fixture.owner.userId, RATE_LIMITS.sqlQuery);
+    const key = rateLimitKey(RATE_LIMITS.sqlQuery, { person: fixture.owner.userId });
     await db.insert(rateLimits).values({
       count: RATE_LIMITS.sqlQuery.max,
       id: randomUUID(),

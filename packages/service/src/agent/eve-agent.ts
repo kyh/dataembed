@@ -9,7 +9,7 @@ import { agentToolsFor, findAgentTool } from "../agent-tools/registry.ts";
 import { APP_URL } from "../auth/app-url.ts";
 import { serverHeaders, sessionServers } from "../mcp-server/mcp-servers.ts";
 import { agentInstructions } from "../mcp/instructions.ts";
-import { countAgentSessionRequest, RATE_LIMITS } from "../rate-limit.ts";
+import { countRateLimit, RATE_LIMITS } from "../rate-limit.ts";
 import { archiveThreadEvents, threadTranscript } from "../thread/thread-archive.ts";
 import { recordedThreadEvent } from "../thread/thread-events.ts";
 import { slugOf } from "../workspace/resolve-workspace.ts";
@@ -221,7 +221,11 @@ export const runAgentTool = async (auth: EveAuth, tool: AgentTool, input: AgentT
     return { kind: "failed", text: acting.message } satisfies AgentCallOutcome;
   }
 
-  if (!(await countAgentSessionRequest(acting.principal.agentSessionId))) {
+  if (
+    !(await countRateLimit(RATE_LIMITS.agentSession, {
+      agentSession: acting.principal.agentSessionId,
+    }))
+  ) {
     return { kind: "failed", text: RATE_LIMITS.agentSession.message } satisfies AgentCallOutcome;
   }
 

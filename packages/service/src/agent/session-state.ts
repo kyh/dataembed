@@ -89,7 +89,7 @@ const write = async (
 ) => {
   const [written] = await db
     .update(agentSessions)
-    .set(values)
+    .set(values.status === undefined ? values : { ...values, automationClaim: null })
     .where(
       and(
         eq(agentSessions.id, row.id),
@@ -161,8 +161,8 @@ const finish = async (
   const finished = await write(row, AT_WORK, {
     ...values,
     endedAt: new Date(),
-    endReason,
-    status: END_REASON_STATUS[endReason],
+    endReason: sql`case when ${agentSessions.cancelRequestedAt} is null then ${endReason}::agent_session_end_reason else 'cancelled' end`,
+    status: sql`case when ${agentSessions.cancelRequestedAt} is null then ${END_REASON_STATUS[endReason]}::agent_session_status else ${END_REASON_STATUS.cancelled}::agent_session_status end`,
   });
 
   if (finished.written) {
@@ -195,7 +195,6 @@ export const markStarted = async (
   eveSessionId: string,
 ) => {
   const started = await write(row, ["starting"], {
-    automationClaim: null,
     eveSessionId,
     status: "running",
   });
@@ -331,15 +330,14 @@ export const applyEveTransition = async (
         return;
       }
 
-      const endReason = row.cancelRequestedAt === null ? transition.endReason : "cancelled";
-      await finish(runtime, row, endReason, known);
+      await finish(runtime, row, transition.endReason, known);
 
       return;
     }
 
     case "sessionEnded": {
       if (row.kind !== "thread") {
-        await finish(runtime, row, row.cancelRequestedAt === null ? "gone" : "cancelled", known);
+        await finish(runtime, row, "gone", known);
 
         return;
       }
@@ -397,16 +395,16 @@ export const reconcileJob = async (runtime: AgentRuntime, row: AgentSessionRow) 
 
 const spentColumns = {
   budgetCents: agentSessions.budgetCents,
-  copiesCents:
-    sql`(SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(${agentSessions.copyCostCents}))`.mapWith(
-      Number,
-    ),
+  copyCostCents: agentSessions.copyCostCents,
   costCents: agentSessions.costCents,
 };
 
-const atBudget = (
-  row: { budgetCents: number; copiesCents: number; costCents: number } | undefined,
-) => row !== undefined && row.costCents + row.copiesCents >= row.budgetCents;
+/** True once a session and the copies `fan_out` runs for it have spent its budget. */
+export const isSpent = (
+  row: Pick<AgentSessionRow, "budgetCents" | "copyCostCents" | "costCents">,
+) =>
+  row.costCents + Object.values(row.copyCostCents).reduce((sum, cents) => sum + cents, 0) >=
+  row.budgetCents;
 
 const onEveSession = (agentSessionId: string, eveSessionNumber: number) =>
   and(eq(agentSessions.id, agentSessionId), eq(agentSessions.eveSessionNumber, eveSessionNumber));
@@ -458,7 +456,7 @@ export const saveEveSessionCost = async (
     return updated;
   });
 
-  return atBudget(row);
+  return row !== undefined && isSpent(row);
 };
 
 /** Counts what one copy `fan_out` runs has cost so far, as the eve session's own cost is counted. */
@@ -478,5 +476,5 @@ export const saveCopyCost = async (
     .where(onEveSession(agentSessionId, eveSessionNumber))
     .returning(spentColumns);
 
-  return atBudget(row);
+  return row !== undefined && isSpent(row);
 };

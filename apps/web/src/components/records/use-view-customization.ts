@@ -3,7 +3,7 @@
 import type { View } from "@repo/contract/view/view-schema";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useMutation } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { useUndo } from "#/components/activity/use-undo.ts";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
@@ -21,69 +21,64 @@ export interface ViewCustomization {
   saveForEveryone?: () => void;
 }
 
-/** Each saves the draft first (`flush`); Save for everyone only once it's saved. */
+/** Each saves the draft first (`flush`); Save for everyone only once it's saved (`requireSaved`). */
 export const useViewCustomization = (
   view: Pick<View, "id" | "mine" | "objectId">,
-  flush: () => Promise<ViewSaveOutcome>,
+  {
+    flush,
+    requireSaved,
+  }: {
+    flush: () => Promise<ViewSaveOutcome>;
+    requireSaved: () => Promise<void>;
+  },
 ) => {
   const workspace = useWorkspaceSlug();
   const offerUndo = useUndo();
   const mayShare = useMayCall(["views", "saveForEveryone"]);
-  const { isPending: resetting, mutate: update } = useMutation(orpc.views.update.mutationOptions());
 
-  const { isPending: sharing, mutate: share } = useMutation(
-    orpc.views.saveForEveryone.mutationOptions(),
+  const { isPending: resetting, mutate: update } = useMutation(
+    orpc.views.update.mutationOptions({
+      onMutate: async () => {
+        await flush();
+      },
+    }),
   );
 
-  const [asked, setAsked] = useState(false);
+  const { isPending: sharing, mutate: share } = useMutation(
+    orpc.views.saveForEveryone.mutationOptions({ onMutate: requireSaved }),
+  );
+
   const { id, mine, objectId } = view;
 
   const writes = useMemo(() => {
     const ref = { object: objectId, view: id, workspace };
 
-    const afterFlush = (write: (outcome: ViewSaveOutcome) => void) => {
-      const run = async () => {
-        setAsked(true);
-        const outcome = await flush();
-        write(outcome);
-        setAsked(false);
-      };
-
-      void run();
-    };
-
     const reset = (paths?: readonly string[]) => {
-      afterFlush(() => {
-        update(
-          { ...ref, reset: paths ? [...paths] : true },
-          {
-            onSuccess: ({ activityIds }) => {
-              offerUndo("Back to everyone's", activityIds);
-            },
+      update(
+        { ...ref, reset: paths ? [...paths] : true },
+        {
+          onSuccess: ({ activityIds }) => {
+            offerUndo("Back to everyone's", activityIds);
           },
-        );
-      });
+        },
+      );
     };
 
     const saveForEveryone = () => {
-      afterFlush((outcome) => {
-        if (outcome === "saved") {
-          share(
-            { ...ref, promote: true },
-            {
-              onSuccess: ({ activityIds }) => {
-                offerUndo("Saved for everyone", activityIds);
-              },
-            },
-          );
-        }
-      });
+      share(
+        { ...ref, promote: true },
+        {
+          onSuccess: ({ activityIds }) => {
+            offerUndo("Saved for everyone", activityIds);
+          },
+        },
+      );
     };
 
     return { reset, saveForEveryone: mayShare ? saveForEveryone : undefined };
-  }, [flush, id, mayShare, objectId, offerUndo, share, update, workspace]);
+  }, [id, mayShare, objectId, offerUndo, share, update, workspace]);
 
-  const pending = asked || resetting || sharing;
+  const pending = resetting || sharing;
 
   return useMemo(() => ({ ...writes, mine, pending }), [mine, pending, writes]);
 };

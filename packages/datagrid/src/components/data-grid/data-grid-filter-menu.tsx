@@ -32,6 +32,7 @@ import { useBufferedValue } from "../../hooks/use-buffered-value.ts";
 import { useListKeys } from "../../hooks/use-list-keys.ts";
 import {
   coerceFilterValue,
+  filterPathText,
   getConditionFieldKey,
   getDefaultFilterCondition,
   getFilterFieldKey,
@@ -137,6 +138,7 @@ const ConditionRow = ({
   const field = fields.find((candidate) => getFilterFieldKey(candidate) === fieldKey);
   const rowId = `${menuId}-${key}`;
   const status = conditionStatus(condition);
+  const [pathDraft, setPathDraft] = React.useState("");
 
   return (
     <MenuRow
@@ -172,20 +174,19 @@ const ConditionRow = ({
       <div className="flex min-w-0 items-center gap-2">
         {field?.takesPath === true ? (
           <Input
-            key={fieldKey}
             id={`${rowId}-path`}
             aria-label={`${field.label} path`}
             placeholder="Path, e.g. address.city"
-            defaultValue={condition.path?.join(".") ?? ""}
+            value={filterPathText(condition.path, pathDraft)}
             className="h-8 w-36 shrink-0"
             onChange={(event) => {
+              setPathDraft(event.target.value);
               onConditionInput(index, withFilterPath(field, condition, event.target.value));
             }}
           />
         ) : null}
         {field ? (
           <DataGridFilterValue
-            key={`${fieldKey}:${condition.operator}`}
             condition={condition}
             field={field}
             inputId={`${rowId}-value`}
@@ -266,7 +267,7 @@ const SqlConditionRow = ({
         id={`${rowId}-sql`}
         aria-label="SQL condition"
         placeholder="amount > 1000 AND closed_at IS NULL"
-        defaultValue={condition.sql}
+        value={condition.sql}
         spellCheck={false}
         className="col-span-3 h-8 font-mono text-xs"
         onChange={(event) => {

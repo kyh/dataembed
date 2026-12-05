@@ -1,12 +1,9 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-
-import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
-import { orpc } from "#/orpc/client.ts";
+import { besideOccupantOf, SHELL } from "#/components/app/shell-layout.ts";
+import { useLayout } from "#/components/layout/layout-editor.tsx";
 
 import { useBeside } from "./beside-provider.tsx";
-import { besideOccupantOf } from "./beside.tsx";
 
 const COPILOT_DOCK = "copilot/dock";
 
@@ -17,12 +14,7 @@ const COPILOT_DOCK = "copilot/dock";
  */
 export const useAskCopilot = () => {
   const beside = useBeside();
-  const workspace = useWorkspaceSlug();
-
-  const layout = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }))
-    .data?.layout;
-
-  const occupant = layout ? besideOccupantOf(layout) : null;
+  const occupant = besideOccupantOf(useLayout(SHELL));
 
   return beside && occupant?.id === COPILOT_DOCK ? beside.ask : null;
 };

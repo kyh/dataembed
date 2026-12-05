@@ -1,36 +1,23 @@
 "use client";
 
-import type { ActionTarget } from "@repo/contract/action/action-schema";
 import type { Field } from "@repo/contract/field/field-schema";
 import { AI_FILL_PROMPT_MAX_CHARS } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionFormProps } from "@repo/plugin-sdk/app";
-import { useHost, useMayCallOnceKnown } from "@repo/plugin-sdk/app";
+import { ReadFallback, useHost, useMayCallOnceKnown } from "@repo/plugin-sdk/app";
+import { readStateOf, unreadable } from "@repo/plugin-sdk/read-state";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { FieldLabel, Field as FormField } from "@repo/ui/components/field";
 import { ItemSelect } from "@repo/ui/components/item-select";
+import { Skeleton } from "@repo/ui/components/skeleton";
 import { useAppForm } from "@repo/ui/lib/form";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import type { ReactNode } from "react";
 
 const fillable = (field: Field) => field.writable.update && !field.hidden;
 
-const useFillField = (object: CrmObject | null, target: ActionTarget) => {
-  const { orpc, slug } = useHost();
-  const objectRef = object?.slug ?? target.object ?? "";
-
-  const detail = useQuery({
-    ...orpc.objects.get.queryOptions({ input: { object: objectRef, workspace: slug } }),
-    enabled: objectRef !== "",
-  });
-
-  const [chosenId, setChosenId] = useState<string | null>(target.field ?? null);
-  const fields = detail.data?.fields.filter(fillable) ?? [];
-  const chosen = fields.find((candidate) => candidate.id === chosenId) ?? null;
-
-  return { chosen, choose: setChosenId, fields };
-};
+type FillPick = { field: Field; kind: "column" } | { fields: readonly Field[]; kind: "records" };
 
 interface FieldPickerProps {
   fields: readonly Field[];
@@ -86,23 +73,40 @@ const OnlyEmptyField = ({ checked, disabled, onChange, plural }: OnlyEmptyFieldP
   );
 };
 
-export const FillForm = ({
-  action,
-  object,
-  onCancel,
-  onSubmit,
-  submitting,
-  target,
-}: ActionFormProps) => {
+const FormNotice = ({ children, onCancel }: { children: ReactNode; onCancel: () => void }) => (
+  <div className="flex flex-col gap-5">
+    <div className="text-sm text-muted-foreground">{children}</div>
+    <div className="flex justify-end">
+      <Button type="button" variant="ghost" onClick={onCancel}>
+        Cancel
+      </Button>
+    </div>
+  </div>
+);
+
+interface FillFieldsFormProps extends Pick<
+  ActionFormProps,
+  "onCancel" | "onSubmit" | "submitting"
+> {
+  pick: FillPick;
+  plural: string;
+}
+
+const FillFieldsForm = ({ onCancel, onSubmit, pick, plural, submitting }: FillFieldsFormProps) => {
   const { orpc, slug } = useHost();
-  const { chosen, choose, fields } = useFillField(object, target);
+  const [chosenId, setChosenId] = useState<string | null>(null);
   const mayEditFields = useMayCallOnceKnown(["fields", "update"]);
   const saving = useMutation(orpc.fields.update.mutationOptions());
 
-  const forColumn = action.target === "field";
+  const forColumn = pick.kind === "column";
+
+  const chosen =
+    pick.kind === "column"
+      ? pick.field
+      : (pick.fields.find((candidate) => candidate.id === chosenId) ?? null);
+
   const saved = chosen?.config.ai?.prompt ?? "";
   const busy = submitting || saving.isPending;
-  const plural = (object?.labelPlural ?? "records").toLowerCase();
 
   const form = useAppForm({
     defaultValues: { onlyEmpty: true, prompt: saved },
@@ -134,9 +138,9 @@ export const FillForm = ({
         void form.handleSubmit();
       }}
     >
-      {forColumn ? null : (
-        <FieldPicker fields={fields} chosen={chosen} disabled={busy} onChoose={choose} />
-      )}
+      {pick.kind === "records" ? (
+        <FieldPicker fields={pick.fields} chosen={chosen} disabled={busy} onChoose={setChosenId} />
+      ) : null}
       <form.AppField name="prompt">
         {(field) => (
           <field.TextareaField
@@ -178,5 +182,58 @@ export const FillForm = ({
         </form.Subscribe>
       </div>
     </form>
+  );
+};
+
+export const FillForm = ({
+  action,
+  object,
+  onCancel,
+  onSubmit,
+  submitting,
+  target,
+}: ActionFormProps) => {
+  const { orpc, slug } = useHost();
+  const objectRef = object?.slug ?? target.object;
+
+  const detail = useQuery(
+    orpc.objects.get.queryOptions({
+      input: objectRef === undefined ? skipToken : { object: objectRef, workspace: slug },
+    }),
+  );
+
+  const read =
+    objectRef === undefined
+      ? unreadable("Fill with AI runs on an object's records.")
+      : readStateOf(detail);
+
+  if (read.kind !== "ready") {
+    return (
+      <FormNotice onCancel={onCancel}>
+        <ReadFallback read={read} loading={<Skeleton className="h-28 w-full" />} />
+      </FormNotice>
+    );
+  }
+
+  const fields = read.data.fields.filter(fillable);
+  const plural = read.data.object.labelPlural.toLowerCase();
+  const props = { onCancel, onSubmit, plural, submitting };
+
+  if (action.target === "field") {
+    const field = fields.find((candidate) => candidate.id === target.field);
+
+    return field ? (
+      <FillFieldsForm {...props} pick={{ field, kind: "column" }} />
+    ) : (
+      <FormNotice onCancel={onCancel}>This field can&apos;t be filled with AI.</FormNotice>
+    );
+  }
+
+  return fields.length > 0 ? (
+    <FillFieldsForm {...props} pick={{ fields, kind: "records" }} />
+  ) : (
+    <FormNotice onCancel={onCancel}>
+      None of the {read.data.object.labelSingular.toLowerCase()} fields can be filled with AI.
+    </FormNotice>
   );
 };

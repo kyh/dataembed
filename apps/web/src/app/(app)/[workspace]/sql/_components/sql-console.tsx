@@ -1,6 +1,5 @@
 "use client";
 
-import { useIsHydrated } from "@base-ui/utils/hydration";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { SavedQuery } from "@repo/contract/saved-query/saved-query-schema";
 import { SAVED_QUERY_PARAM, settingsHref, sqlHref } from "@repo/contract/workspace/workspace-paths";
@@ -8,7 +7,8 @@ import { buttonVariants } from "@repo/ui/components/button";
 import { Label } from "@repo/ui/components/label";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Switch } from "@repo/ui/components/switch";
-import { readStored, writeStored } from "@repo/ui/lib/stored";
+import { useStored } from "@repo/ui/hooks/use-stored";
+import { storedValue } from "@repo/ui/lib/stored";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { SquareTerminalIcon } from "lucide-react";
@@ -35,7 +35,14 @@ const TITLE = "SQL console";
 
 const TAB = { icon: "square-terminal", title: TITLE };
 const ICON = <SquareTerminalIcon />;
-const GHOST_KEY = "dataembed:sql-ghost-text";
+
+const ghostText = storedValue({
+  keyOf: () => "dataembed:sql-ghost-text",
+  onServer: false,
+  parse: (text) => text !== "off",
+  scope: "browser",
+  text: (on) => (on ? null : "off"),
+})();
 
 const NoSources = ({ workspace }: { workspace: string }) => (
   <div className="flex flex-col items-start gap-3 p-8 text-sm">
@@ -49,18 +56,12 @@ const NoSources = ({ workspace }: { workspace: string }) => (
   </div>
 );
 
-const useGhostSetting = () => {
-  const hydrated = useIsHydrated();
-  const [chosen, setChosen] = useState<boolean | null>(null);
-  const on = chosen ?? (hydrated ? readStored(GHOST_KEY) !== "off" : false);
-
-  const set = (next: boolean) => {
-    setChosen(next);
-    writeStored(GHOST_KEY, next ? null : "off");
-  };
-
-  return { on, set };
-};
+const useGhostSetting = () => ({
+  on: useStored(ghostText),
+  set: (next: boolean) => {
+    ghostText.update(() => next);
+  },
+});
 
 const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource[]] }) => {
   const workspace = useWorkspaceSlug();
@@ -78,7 +79,9 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
 
   const activeTab = state.tabs.find((tab) => tab.id === state.active);
 
-  const newTab = () => dispatch({ id: crypto.randomUUID(), kind: "open", tab: {} });
+  const newTab = () => {
+    dispatch({ id: crypto.randomUUID(), kind: "open", tab: {} });
+  };
 
   const closeTab = (tab: SqlTab) => {
     const index = state.tabs.findIndex((each) => each.id === tab.id);
@@ -124,7 +127,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
     { ignoreInputs: false },
   );
 
-  const openSaved = (query: SavedQuery) =>
+  const openSaved = (query: SavedQuery) => {
     dispatch({
       id: crypto.randomUUID(),
       kind: "open",
@@ -137,6 +140,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
         sql: query.sql,
       },
     });
+  };
 
   const router = useRouter();
 
@@ -165,7 +169,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
     }
   }, [linkedId, savedQueries]);
 
-  const openHistory = (entry: SqlHistoryEntry) =>
+  const openHistory = (entry: SqlHistoryEntry) => {
     dispatch({
       change: {
         dataSource: sources.some((source) => source.id === entry.dataSource)
@@ -177,6 +181,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
       id: state.active,
       kind: "change",
     });
+  };
 
   const busyFor = (id: string) => (running: boolean) => {
     setBusy((before) => {

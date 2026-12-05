@@ -14,7 +14,7 @@ import { retireAgentSessions } from "../agent/retire.ts";
 import { deploymentAgentRuntime } from "../agent/runtime.ts";
 import { startBackground } from "../background.ts";
 import { env } from "../env.ts";
-import { createPersonalWorkspace } from "../member/members.ts";
+import { createPersonalWorkspace } from "../workspace/workspaces.ts";
 import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url.ts";
 import { advancedDatabase, authDatabase, workspaceSchema } from "./auth-schema.ts";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip.ts";
@@ -122,6 +122,9 @@ const guardSignInCodes = createAuthMiddleware(async (ctx) => {
 
 export const clientAddressOf = (headers: Headers) =>
   getIP(headers, { advanced: { ipAddress: clientIp.ipAddress } });
+
+/** The address a rate limit counts per: every request without one shares a single counter. */
+export const rateLimitAddressOf = (headers: Headers) => clientAddressOf(headers) ?? "unknown";
 
 const workspacePlugin = organization({ schema: workspaceSchema });
 

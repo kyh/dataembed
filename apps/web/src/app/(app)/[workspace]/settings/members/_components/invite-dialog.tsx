@@ -121,6 +121,7 @@ export const InviteDialog = ({
 
   return (
     <FormDialog
+      busy={invite.isPending}
       finalFocus={finalFocus}
       open={open}
       onOpenChange={onOpenChange}
@@ -164,7 +165,7 @@ export const InviteDialog = ({
             <field.TextField
               label="Email"
               type="email"
-              disabled={refused}
+              disabled={refused || invite.isPending}
               required
               maxLength={254}
               autoComplete="off"
@@ -176,7 +177,7 @@ export const InviteDialog = ({
           {(field) => (
             <field.SelectField
               label="Role"
-              disabled={refused}
+              disabled={refused || invite.isPending}
               options={INVITED_ROLES.map((option) => ({
                 label: ROLE_LABELS[option],
                 value: option,

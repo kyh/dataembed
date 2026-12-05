@@ -87,8 +87,22 @@ export const createBridgedSource = (
     runCopy: async (job) => {
       const session = await openBridgeSession(route);
 
+      const answer = async () => {
+        try {
+          return await session.request([{ job, type: "copy" }]);
+        } catch (error) {
+          console.warn("[copy] the bridge didn't answer a copy it may run", error);
+
+          return null;
+        }
+      };
+
       try {
-        const reply = await session.request([{ job, type: "copy" }]);
+        const reply = await answer();
+
+        if (reply === null) {
+          return;
+        }
 
         if (reply.type === "failed") {
           throw serverErrorOf(reply.error);

@@ -1,6 +1,7 @@
 import type { Frame } from "@repo/contract/bridge/bridge-frames";
 import { FRAME_KINDS } from "@repo/contract/bridge/bridge-frames";
 import { and, eq, lt, sql } from "@repo/db";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { db } from "@repo/db/drizzle-client";
 import { bridgeFrames } from "@repo/db/drizzle-schema";
 import { z } from "zod";
@@ -88,6 +89,15 @@ export const takeFrames = async (
         }) satisfies Frame,
     )
     .toSorted((a, b) => a.tunnel.localeCompare(b.tunnel) || a.seq - b.seq);
+};
+
+/** Every frame on its way through the bridge: a credential that ends takes its tunnels with it. */
+export const dropFrames = async (bridge: RelayBridge, executor: DbExecutor = db) => {
+  await executor
+    .delete(bridgeFrames)
+    .where(
+      and(eq(bridgeFrames.workspaceId, bridge.workspaceId), eq(bridgeFrames.bridgeId, bridge.id)),
+    );
 };
 
 /** Frames nobody took: a tunnel whose other end went away. Per bridge, or everywhere. */

@@ -6,7 +6,7 @@ import { isListedPage } from "@repo/contract/plugin/workspace-plugin-schema";
 import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
 import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import type { ReadState } from "@repo/plugin-sdk/read-state";
-import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { joinReads, readStateOf } from "@repo/plugin-sdk/read-state";
 import { Button } from "@repo/ui/components/button";
 import {
   Command,
@@ -108,15 +108,19 @@ export const useOpenCommandMenu = () => {
 
 const SearchOutcome = ({
   listed,
+  objects,
   read,
 }: {
   listed: readonly CrmObject[];
+  objects: ReadState<unknown>;
   read: ReadState<{ skipped?: string[] }> | null;
 }) => {
-  if (read?.kind === "failed" || read?.kind === "unavailable") {
+  const refused = read ?? objects;
+
+  if (refused.kind === "failed" || refused.kind === "unavailable") {
     return (
       <div className="px-3 py-2">
-        <ReadFallback read={read} />
+        <ReadFallback read={refused} />
       </div>
     );
   }
@@ -137,6 +141,9 @@ const SearchOutcome = ({
   );
 };
 
+const listedObjectsOf = (objects: ReadState<{ objects: readonly CrmObject[] }>) =>
+  objects.kind === "ready" ? objects.data.objects.filter(isListed) : [];
+
 const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   const slug = useWorkspaceSlug();
   const [query, setQuery] = useState("");
@@ -145,13 +152,16 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   const mayRunActions = useMayCallOnceKnown(["actions", "run"]);
   const mayQuery = useMayCallOnceKnown(["sql", "query"]);
   const mayCopyTables = useMayCallOnceKnown(["tableCopies", "create"]);
-  const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } }));
+
+  const objects = readStateOf(
+    useQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } })),
+  );
 
   const actions = useQuery(
     orpc.actions.list.queryOptions({ enabled: mayRunActions, input: { workspace: slug } }),
   );
 
-  const listed = (objects.data?.objects ?? []).filter(isListed);
+  const listed = listedObjectsOf(objects);
   const plugins = useQuery(orpc.plugins.list.queryOptions({ input: { workspace: slug } }));
 
   const pages = (plugins.data?.plugins ?? []).flatMap((plugin) =>
@@ -170,7 +180,14 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
     }),
   );
 
-  const read = searched === "" ? null : readStateOf(search);
+  const read =
+    searched === ""
+      ? null
+      : joinReads(objects, readStateOf(search), (_objects, answer) => ({
+          data: answer,
+          kind: "ready" as const,
+        }));
+
   const found = read?.kind === "ready" ? read.data.results : [];
 
   const results = listed.flatMap((object) => {
@@ -179,7 +196,9 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
     return records.length > 0 ? [{ object, records }] : [];
   });
 
-  const searching = text !== "" && (searched !== text || search.isFetching);
+  const searching =
+    text !== "" && (searched !== text || search.isFetching || read?.kind === "loading");
+
   const pending = searching ? text : null;
   const [pendingAWhile] = useDebouncedValue(pending, { wait: 400 });
   const slow = pending !== null && pendingAWhile === pending;
@@ -233,7 +252,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
             Searching records…
           </CommandLoading>
         ) : null}
-        {searching ? null : <SearchOutcome listed={listed} read={read} />}
+        {searching ? null : <SearchOutcome listed={listed} objects={objects} read={read} />}
         {groups.map((group) => (
           <CommandGroup key={group.heading} heading={group.heading}>
             {group.items.map((item) => (

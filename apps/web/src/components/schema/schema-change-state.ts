@@ -82,3 +82,30 @@ export const failedOutcomeOf = (cause: unknown) =>
   (refusalReasonOf(cause) === "schema-ran" && cause instanceof Error
     ? { kind: "ran", message: cause.message }
     : { kind: "refused" }) satisfies Exclude<SchemaChangeOutcome, { kind: "applied" }>;
+
+/** What applying a ready preview sends: the very change its statements are for. */
+export const applyInputOf = <Change extends object>(
+  ready: ReadySchemaPreview<Change>,
+  workspace: string,
+) => ({ ...ready.change, workspace });
+
+interface ApplyAttempt {
+  error: Error | null;
+  variables: unknown;
+}
+
+/**
+ * The last attempt's refusal, only while the preview shows the change it was for: an edit clears
+ * it. A change that ran wasn't refused.
+ */
+export const applyRefusalOf = <Change extends object>(
+  { error, variables }: ApplyAttempt,
+  preview: SchemaPreviewState<Change>,
+  workspace: string,
+) =>
+  error === null ||
+  failedOutcomeOf(error).kind === "ran" ||
+  preview.kind !== "ready" ||
+  JSON.stringify(applyInputOf(preview, workspace)) !== JSON.stringify(variables)
+    ? null
+    : error.message;

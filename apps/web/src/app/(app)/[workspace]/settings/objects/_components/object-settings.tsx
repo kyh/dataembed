@@ -287,7 +287,7 @@ const FieldTypeName = ({ type }: { type: string }) => {
 
 const FieldsTable = ({ fields, object }: { fields: Field[]; object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
-  const [editing, setEditing] = useState<Field | null>(null);
+  const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
   const offerUndo = useUndo();
   const reorder = useMutation(orpc.fields.reorder.mutationOptions());
   const stored = fields.toSorted((a, b) => a.position - b.position);
@@ -370,7 +370,7 @@ const FieldsTable = ({ fields, object }: { fields: Field[]; object: CrmObject })
                     size="xs"
                     aria-label={`Edit ${field.label}`}
                     onClick={() => {
-                      setEditing(field);
+                      setEditingFieldId(field.id);
                     }}
                   >
                     <PencilIcon />
@@ -383,9 +383,9 @@ const FieldsTable = ({ fields, object }: { fields: Field[]; object: CrmObject })
         </table>
       </div>
       <FieldEditorSheet
-        field={editing}
+        fieldId={editingFieldId}
         onClose={() => {
-          setEditing(null);
+          setEditingFieldId(null);
         }}
         fields={fields}
         object={object}

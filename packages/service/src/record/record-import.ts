@@ -43,6 +43,10 @@ interface ParsedRow {
   writes: ValueWrite[];
 }
 
+interface LocatedRow extends ParsedRow {
+  keyId: string | null;
+}
+
 interface Plan {
   failures: ImportFailure[];
   inserts: ParsedRow[];
@@ -127,19 +131,13 @@ const valueOf = (writes: readonly ValueWrite[], target: FieldRow) =>
 const requiredOf = (opened: OpenedObject) =>
   opened.fields.filter((row) => isRequiredOnCreate(row, capabilitiesOf(row, opened.dto).writable));
 
-const lookUp = async (opened: OpenedObject, match: Match, rows: readonly ParsedRow[]) => {
+const lookUp = async (opened: OpenedObject, match: Match, rows: readonly LocatedRow[]) => {
   const matched = new Map<number, { found: readonly SourceRow[]; text: string }>();
 
   if (match.kind === "key") {
-    const ids = new Map<number, string>();
-
-    for (const row of rows) {
-      const id = explicitIdOf(opened.binding, columnValues(row.writes));
-
-      if (id !== null) {
-        ids.set(row.index, id);
-      }
-    }
+    const ids = new Map(
+      rows.flatMap<[number, string]>((row) => (row.keyId === null ? [] : [[row.index, row.keyId]])),
+    );
 
     const stored = await lookUpRows(opened, [...ids.values()], []);
 
@@ -299,7 +297,18 @@ const planOf = async (opened: OpenedObject, input: ImportRecordsInput, match: Ma
       return [];
     }
 
-    return [{ index: row.index, writes: outcome?.writes ?? row.writes }];
+    const writes = outcome?.writes ?? row.writes;
+
+    try {
+      const keyId =
+        match.kind === "key" ? explicitIdOf(opened.binding, columnValues(writes)) : null;
+
+      return [{ index: row.index, keyId, writes } satisfies LocatedRow];
+    } catch (error) {
+      plan.failures.push(failureOf(opened, row.index, error));
+
+      return [];
+    }
   });
 
   const matched = await lookUp(opened, match, parsed);

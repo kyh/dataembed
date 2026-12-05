@@ -6,7 +6,7 @@ const apiKeys = os.apiKeys.use(requireWorkspace);
 
 export const apiKeyRouter = {
   create: apiKeys.create.handler(async ({ context, input }) => {
-    await takeRateLimit(RATE_LIMITS.apiKeyCreate, context.workspace.userId);
+    await takeRateLimit(RATE_LIMITS.apiKeyCreate, { person: context.workspace.userId });
 
     return await createApiKey(context.workspace, input);
   }),

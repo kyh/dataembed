@@ -108,7 +108,8 @@ interface ViewEditsOptions {
  * a `flush` retries it, the next change carries it, or `discard` drops it. A change elsewhere
  * (`stored`) replaces only the parts it changed; it is held while a change or save is under way, and
  * a save's own answer stands for what the page read before it: an older save's echo would pass for
- * a change elsewhere.
+ * a change elsewhere. `requireSaved` is `flush` for a write that must not run over an unsaved
+ * draft: it rejects when the draft stays refused, so a mutation awaiting it in `onMutate` fails.
  */
 export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions) => {
   const state = createStore<{ draft: ViewConfig; status: ViewSaveStatus }>({
@@ -257,6 +258,12 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
 
   const flush = async () => await settle(true);
 
+  const requireSaved = async () => {
+    if ((await flush()) === "failed") {
+      throw new Error("This view has a change that isn't saved. Retry or discard it first.");
+    }
+  };
+
   return {
     change: (edit: (previous: ViewConfig) => ViewConfig) => {
       show(edit(draft()));
@@ -284,6 +291,7 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
     prepareWith: (preparing: (next: ViewConfig) => ViewConfig) => {
       prepare = preparing;
     },
+    requireSaved,
     state,
     stored: (config: ViewConfig) => {
       if (phase.kind === "waiting" || phase.kind === "saving") {

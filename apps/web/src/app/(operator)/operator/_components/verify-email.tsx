@@ -35,14 +35,16 @@ export const VerifyEmail = ({ email }: { email: string }) => {
     if (answer === null) {
       setError(UNREACHABLE_MESSAGE);
 
-      return false;
+      return null;
     }
 
     if (answer.error) {
       setError(codeErrorMessage(answer.error));
+
+      return null;
     }
 
-    return answer.error === null;
+    return answer;
   };
 
   return (

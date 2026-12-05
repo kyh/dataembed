@@ -1,3 +1,4 @@
+import type { ContractPath } from "@repo/contract";
 import type { WorkspaceInput } from "@repo/contract/base";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { jsonValueSchema } from "@repo/contract/value/value-schema";
@@ -102,4 +103,8 @@ export const answerWithIndex = async <TResult>(
   return { index: read.value, result: result.value };
 };
 
-export type Presenters = Readonly<Record<string, Presenter>>;
+type ProcedureNameOf<TPath extends ContractPath> = TPath extends unknown
+  ? `${TPath[0]}.${TPath[1]}`
+  : never;
+
+export type Presenters = Readonly<Partial<Record<ProcedureNameOf<ContractPath>, Presenter>>>;
