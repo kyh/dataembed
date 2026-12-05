@@ -6,13 +6,14 @@ type CopyRow = typeof tableCopies.$inferSelect;
 /** How often a copy this server runs says it is still alive, rows streaming or not. */
 export const COPY_HEARTBEAT_MS = 30_000;
 
-const SILENT_AFTER_MS = { bridged: 20 * 60 * 1000, direct: 2 * 60 * 1000 } as const;
+const MINUTE_MS = 60 * 1000;
+
+const SILENT_AFTER_MS = { bridged: 20 * MINUTE_MS, direct: 2 * MINUTE_MS } as const;
 
 const INTERRUPTED = {
-  bridged:
-    "No word from the computer running it for 20 minutes. If its bridge still runs, the copy goes on; else check the target before starting it again.",
+  bridged: `No word from the computer running it for ${SILENT_AFTER_MS.bridged / MINUTE_MS} minutes. If its bridge still runs, the copy goes on; else check the target before starting it again.`,
   direct:
-    "It stopped before it said how it ended. Its transaction rolled back unless it had just committed: check the target before starting it again.",
+    "It stopped before it said how it ended. Its transaction rolled back unless it had committed: check the target before starting it again.",
 } as const;
 
 /**

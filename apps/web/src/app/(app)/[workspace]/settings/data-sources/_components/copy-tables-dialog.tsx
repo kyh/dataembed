@@ -189,13 +189,20 @@ const COPY_STATES = {
   succeeded: "Copied",
 } as const satisfies Record<TableCopy["state"], string>;
 
+const POLL_MS = {
+  failed: false,
+  interrupted: 10_000,
+  running: 1000,
+  succeeded: false,
+} as const satisfies Record<TableCopy["state"], number | false>;
+
 const Progress = ({ started }: { started: TableCopy }) => {
   const workspace = useWorkspaceSlug();
 
   const status = useQuery({
     ...orpc.tableCopies.get.queryOptions({ input: { tableCopyId: started.id, workspace } }),
     initialData: { copy: started },
-    refetchInterval: (query) => (query.state.data?.copy.state === "running" ? 1000 : false),
+    refetchInterval: (query) => POLL_MS[query.state.data?.copy.state ?? "running"],
   });
 
   const { copy } = status.data;

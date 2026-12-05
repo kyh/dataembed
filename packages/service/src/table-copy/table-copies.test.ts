@@ -345,7 +345,7 @@ describe("table copies", { skip: dbSuiteSkip }, () => {
     const { copy } = await owner().tableCopies.get({ tableCopyId: row.id, workspace: workspace() });
 
     assert.deepEqual([copy.state, copy.finishedAt], ["interrupted", null]);
-    assert.match(copy.error ?? "", /unless it had just committed/u);
+    assert.match(copy.error ?? "", /unless it had committed/u);
   });
 
   test("a target that doesn't allow schema changes is refused, read-only or not", async () => {
