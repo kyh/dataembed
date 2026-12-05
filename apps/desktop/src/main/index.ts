@@ -8,6 +8,7 @@ import {
 } from "@repo/contract/bridge/desktop-shell";
 import type { DesktopCommand, DesktopEvent } from "@repo/contract/bridge/desktop-shell";
 import type {
+  DesktopAnswers,
   DesktopMenuAction,
   DesktopUpdateState,
 } from "@repo/contract/bridge/desktop-shell-schema";
@@ -147,6 +148,12 @@ const codeSchema = z.object({ code: z.string().trim().min(1).max(200) });
 // oxlint-disable-next-line anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns -- a command's argument and answer cross IPC as structured clones: parsed here, and by the page
 type Answer = (window: BrowserWindow, argument: unknown) => unknown;
 
+type Answering = {
+  [C in DesktopCommand]: (
+    ...asked: Parameters<Answer>
+  ) => DesktopAnswers[C] | Promise<DesktopAnswers[C]>;
+};
+
 const answers = {
   [DESKTOP_COMMANDS.bridgeState]: () => bridge.state(),
   [DESKTOP_COMMANDS.checkForUpdates]: async () => await updater.check(),
@@ -164,7 +171,7 @@ const answers = {
   [DESKTOP_COMMANDS.takeConnection]: () => connections.take(Date.now()),
   [DESKTOP_COMMANDS.unpairBridge]: async () => await bridge.forget(),
   [DESKTOP_COMMANDS.updateState]: () => updater.state(),
-} satisfies Record<DesktopCommand, Answer>;
+} satisfies Answering;
 
 const checkFromMenu = async () => {
   try {

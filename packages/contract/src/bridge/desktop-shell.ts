@@ -16,7 +16,9 @@ export const DESKTOP_COMMANDS = {
   updateState: "update_state",
 } as const;
 
-export type DesktopCommand = (typeof DESKTOP_COMMANDS)[keyof typeof DESKTOP_COMMANDS];
+export type DesktopCommandKey = keyof typeof DESKTOP_COMMANDS;
+
+export type DesktopCommand = (typeof DESKTOP_COMMANDS)[DesktopCommandKey];
 
 /** What the shell sends a window. */
 export const DESKTOP_EVENTS = {
@@ -27,6 +29,9 @@ export const DESKTOP_EVENTS = {
 } as const;
 
 export type DesktopEvent = (typeof DESKTOP_EVENTS)[keyof typeof DESKTOP_EVENTS];
+
+/** The `on…` function `window.desktopBridge` has for each event. */
+export type DesktopEventKey = `on${Capitalize<keyof typeof DESKTOP_EVENTS>}`;
 
 /** What the menu asks of the front window. */
 export const DESKTOP_MENU_ACTIONS = ["open-settings", "open-bridges"] as const;

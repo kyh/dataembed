@@ -542,9 +542,12 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   `open-settings`, which opens the workspace's settings from inside one; Bridge… sends
   `open-bridges`). Main answers a command only from a window's top frame on our origin
   (`index.ts`), so a sign-in provider's page or a plugin's frame gets nothing, and `pair_bridge`
-  claims from that origin. The page parses every answer and event with zod, and main parses every
-  argument. Installed copies lag the deployed web app: its side must keep working with every shell
-  still in use, and renaming a command or an event breaks them.
+  claims from that origin. `desktopAnswerSchemas` says which shape each command answers: main's
+  answers are typed against it and the page parses every answer and event with it, and main parses
+  every argument. Installed copies lag the deployed web app, so the page asks for each function by
+  name: a command a shell predates answers its fallback (null, or an error state) and an event it
+  predates never fires, so a new one never hides the bridge from an older copy. Renaming or
+  dropping a command or an event still breaks them.
 - **The bridge in the app** (`bridge.ts`). It is `@repo/bridge`'s relay, the one `pnpm bridge`
   runs, serving the workspace's local sources on this Mac while the app is open: its pairing in a
   0600 file in the app's data folder, the passwords the server hands over in a file there sealed

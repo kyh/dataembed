@@ -1,14 +1,14 @@
+import type { DesktopCommandKey, DesktopEventKey } from "@repo/contract/bridge/desktop-shell";
 import {
-  desktopBridgeStateSchema,
-  desktopDiscoveredSchema,
+  desktopAnswerSchemas,
   desktopMenuActionSchema,
-  desktopNotifyOutcomeSchema,
   desktopUpdateStateSchema,
 } from "@repo/contract/bridge/desktop-shell-schema";
 import type {
   DesktopBridgeState,
   DesktopDiscovered,
   DesktopMenuAction,
+  desktopNoticeSchema,
   DesktopNotifyOutcome,
   DesktopUpdateState,
 } from "@repo/contract/bridge/desktop-shell-schema";
@@ -22,15 +22,13 @@ export type {
 
 export { NOTICE_LIMITS } from "@repo/contract/bridge/desktop-shell";
 
-export interface DesktopNotice {
-  body: string;
-  /** A path of the web app's, opened in this window when the notification is clicked. */
-  path: `/${string}`;
-  /** What the notice is about: the same tag is shown once, whichever window asks. */
-  tag: string;
-  title: string;
-}
+/** `path`: a path of the web app's, opened in this window when the notification is clicked. */
+export type DesktopNotice = z.input<typeof desktopNoticeSchema> & { path: `/${string}` };
 
+/**
+ * The Mac app's shell, as the page asks it. A shell released before a command answers it with that
+ * command's fallback (null, or an error state), and never fires an event it predates.
+ */
 export interface DesktopBridge {
   onMenuAction: (listener: (action: DesktopMenuAction) => void) => () => void;
   checkForUpdates: () => Promise<DesktopUpdateState>;
@@ -43,6 +41,7 @@ export interface DesktopBridge {
   bridgeState: () => Promise<DesktopBridgeState | null>;
   /** Claims a pairing code for this app, which relays while it is open. */
   pairBridge: (code: string) => Promise<DesktopBridgeState>;
+  /** Stops relaying, gives up the pairing and forgets the passwords kept for it. */
   unpairBridge: () => Promise<DesktopBridgeState>;
   /** The Postgres this Mac seems to reach, never a password; null from an app before it could. */
   discoverDatabases: () => Promise<DesktopDiscovered | null>;
@@ -68,23 +67,6 @@ type NativeCall = (argument?: NativeArgument) => Promise<unknown>;
 
 type NativeOn = (listener: ShellListener) => () => void;
 
-interface NativeBridge {
-  bridgeState: NativeCall;
-  checkForUpdates: NativeCall;
-  discoverDatabases: NativeCall;
-  downloadUpdate: NativeCall;
-  installUpdate: NativeCall;
-  notify: NativeCall;
-  onBridgeState: NativeOn;
-  onConnectionLink: NativeOn;
-  onMenuAction: NativeOn;
-  onUpdateState: NativeOn;
-  pairBridge: NativeCall;
-  takeConnection: NativeCall;
-  unpairBridge: NativeCall;
-  updateState: NativeCall;
-}
-
 declare global {
   interface Window {
     /** The Mac app's preload sets it, on the web app's origin only (`apps/desktop/src/preload`). */
@@ -92,27 +74,30 @@ declare global {
   }
 }
 
-const nativeBridgeSchema = z.object({
-  bridgeState: z.function(),
-  checkForUpdates: z.function(),
-  discoverDatabases: z.function(),
-  downloadUpdate: z.function(),
-  installUpdate: z.function(),
-  notify: z.function(),
-  onBridgeState: z.function(),
-  onConnectionLink: z.function(),
-  onMenuAction: z.function(),
-  onUpdateState: z.function(),
-  pairBridge: z.function(),
-  takeConnection: z.function(),
-  unpairBridge: z.function(),
-  updateState: z.function(),
-});
+const shellSchema = z.record(z.string(), z.unknown());
 
-const isNative = (value: unknown): value is NativeBridge =>
-  nativeBridgeSchema.safeParse(value).success;
+type Shell = z.infer<typeof shellSchema>;
 
-const listen = <T>(on: NativeOn, schema: z.ZodType<T>, listener: (value: T) => void) => {
+const isCall = (value: unknown): value is NativeCall => typeof value === "function";
+
+const isOn = (value: unknown): value is NativeOn => typeof value === "function";
+
+const OUTDATED = "This version of the Mac app can't do that: update it.";
+
+const unsubscribed = () => null;
+
+const listen = <T>(
+  shell: Shell,
+  name: DesktopEventKey,
+  schema: z.ZodType<T>,
+  listener: (value: T) => void,
+) => {
+  const on = shell[name];
+
+  if (!isOn(on)) {
+    return unsubscribed;
+  }
+
   try {
     return on((payload) => {
       const parsed = schema.safeParse(payload);
@@ -122,11 +107,22 @@ const listen = <T>(on: NativeOn, schema: z.ZodType<T>, listener: (value: T) => v
       }
     });
   } catch {
-    return () => null;
+    return unsubscribed;
   }
 };
 
-const read = async <T>(call: NativeCall, schema: z.ZodType<T>, argument?: NativeArgument) => {
+const read = async <T>(
+  shell: Shell,
+  name: DesktopCommandKey,
+  schema: z.ZodType<T>,
+  argument?: NativeArgument,
+) => {
+  const call = shell[name];
+
+  if (!isCall(call)) {
+    return null;
+  }
+
   try {
     return schema.parse(await call(argument));
   } catch {
@@ -134,16 +130,22 @@ const read = async <T>(call: NativeCall, schema: z.ZodType<T>, argument?: Native
   }
 };
 
-const askUpdater = async (call: NativeCall) =>
-  (await read(call, desktopUpdateStateSchema)) ??
+const askUpdater = async (shell: Shell, name: DesktopCommandKey) =>
+  (await read(shell, name, desktopUpdateStateSchema)) ??
   ({
     message: "The app couldn't reach its updater.",
     status: "error",
   } satisfies DesktopUpdateState);
 
-const askBridge = async (call: NativeCall, argument?: NativeArgument) => {
+const askBridge = async (shell: Shell, name: DesktopCommandKey, argument?: NativeArgument) => {
+  const call = shell[name];
+
+  if (!isCall(call)) {
+    return { bridge: null, message: OUTDATED, status: "error" } satisfies DesktopBridgeState;
+  }
+
   try {
-    return desktopBridgeStateSchema.parse(await call(argument));
+    return desktopAnswerSchemas.bridgeState.parse(await call(argument));
   } catch (error) {
     return {
       bridge: null,
@@ -153,34 +155,34 @@ const askBridge = async (call: NativeCall, argument?: NativeArgument) => {
   }
 };
 
-const bridgeOf = (native: NativeBridge) =>
+/** The page's side of what the shell exposes, asking each command and event by name. */
+export const bridgeOf = (shell: Shell) =>
   ({
-    bridgeState: async () => await read(native.bridgeState, desktopBridgeStateSchema),
-    checkForUpdates: async () => await askUpdater(native.checkForUpdates),
-    discoverDatabases: async () => await read(native.discoverDatabases, desktopDiscoveredSchema),
-    downloadUpdate: async () => await askUpdater(native.downloadUpdate),
-    installUpdate: async () => await askUpdater(native.installUpdate),
-    notify: async (notice) => await read(native.notify, desktopNotifyOutcomeSchema, notice),
-    onBridgeState: (listener) => listen(native.onBridgeState, desktopBridgeStateSchema, listener),
+    bridgeState: async () => await read(shell, "bridgeState", desktopAnswerSchemas.bridgeState),
+    checkForUpdates: async () => await askUpdater(shell, "checkForUpdates"),
+    discoverDatabases: async () =>
+      await read(shell, "discoverDatabases", desktopAnswerSchemas.discoverDatabases),
+    downloadUpdate: async () => await askUpdater(shell, "downloadUpdate"),
+    installUpdate: async () => await askUpdater(shell, "installUpdate"),
+    notify: async (notice) => await read(shell, "notify", desktopAnswerSchemas.notify, notice),
+    onBridgeState: (listener) =>
+      listen(shell, "onBridgeState", desktopAnswerSchemas.bridgeState, listener),
     onConnectionLink: (listener) =>
-      listen(native.onConnectionLink, z.unknown(), () => {
+      listen(shell, "onConnectionLink", z.unknown(), () => {
         listener();
       }),
-    onMenuAction: (listener) => listen(native.onMenuAction, desktopMenuActionSchema, listener),
-    onUpdateState: (listener) => listen(native.onUpdateState, desktopUpdateStateSchema, listener),
-    pairBridge: async (code) => await askBridge(native.pairBridge, code),
-    takeConnection: async () => await read(native.takeConnection, z.string().nullable()),
-    unpairBridge: async () => await askBridge(native.unpairBridge),
-    updateState: async () => await askUpdater(native.updateState),
+    onMenuAction: (listener) => listen(shell, "onMenuAction", desktopMenuActionSchema, listener),
+    onUpdateState: (listener) => listen(shell, "onUpdateState", desktopUpdateStateSchema, listener),
+    pairBridge: async (code) => await askBridge(shell, "pairBridge", code),
+    takeConnection: async () =>
+      await read(shell, "takeConnection", desktopAnswerSchemas.takeConnection),
+    unpairBridge: async () => await askBridge(shell, "unpairBridge"),
+    updateState: async () => await askUpdater(shell, "updateState"),
   }) satisfies DesktopBridge;
 
-/** The Mac app, or null in a browser tab. */
-export const desktopBridge = () => {
-  if (typeof window === "undefined") {
-    return null;
-  }
+const exposed = typeof window === "undefined" ? null : shellSchema.safeParse(window.desktopBridge);
 
-  const native = window.desktopBridge;
+const bridge = exposed?.success === true ? bridgeOf(exposed.data) : null;
 
-  return isNative(native) ? bridgeOf(native) : null;
-};
+/** The Mac app, or null in a browser tab; render reads it with `useDesktopBridge`. */
+export const desktopBridge = () => bridge;
