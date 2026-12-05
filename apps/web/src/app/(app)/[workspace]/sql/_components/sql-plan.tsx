@@ -2,7 +2,9 @@
 
 import type { PlanNode, SqlExplainResult } from "@repo/contract/sql/sql-schema";
 import { formatCount, pluralize } from "@repo/contract/text";
+import { Button } from "@repo/ui/components/button";
 import { cn } from "cn";
+import { XIcon } from "lucide-react";
 
 const costText = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
@@ -85,20 +87,42 @@ const Step = ({ node, root }: { node: PlanNode; root: PlanNode }) => {
  * analyzed, the rows and time it took; a bar shows its share of the whole, and an estimate ten
  * times off shows in amber.
  */
-export const SqlPlan = ({ plan, sourceName }: { plan: SqlExplainResult; sourceName: string }) => {
+export const SqlPlan = ({
+  onClose,
+  plan,
+  sourceName,
+}: {
+  onClose: () => void;
+  plan: SqlExplainResult;
+  sourceName: string;
+}) => {
   const [root] = plan.nodes;
 
+  const close = (
+    <Button variant="ghost" size="icon-xs" aria-label="Close the plan" onClick={onClose}>
+      <XIcon />
+    </Button>
+  );
+
   if (!root) {
-    return <p className="px-4 text-sm text-muted-foreground">Postgres answered no plan.</p>;
+    return (
+      <div className="flex items-center gap-2 px-4">
+        <p className="text-sm text-muted-foreground">Postgres answered no plan.</p>
+        {close}
+      </div>
+    );
   }
 
   return (
     <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
-      <p className="pb-1 text-xs text-muted-foreground">
-        {plan.analyzed ? "Plan, as it ran" : "Plan, estimated"} · {sourceName}
-        {plan.planningMs === null ? "" : ` · planning ${msText.format(plan.planningMs)} ms`}
-        {plan.executionMs === null ? "" : ` · execution ${msText.format(plan.executionMs)} ms`}
-      </p>
+      <div className="flex items-center gap-2 pb-1">
+        <p className="text-xs text-muted-foreground">
+          {plan.analyzed ? "Plan, as it ran" : "Plan, estimated"} · {sourceName}
+          {plan.planningMs === null ? "" : ` · planning ${msText.format(plan.planningMs)} ms`}
+          {plan.executionMs === null ? "" : ` · execution ${msText.format(plan.executionMs)} ms`}
+        </p>
+        <span className="ms-auto">{close}</span>
+      </div>
       <ol aria-label="Plan" className="divide-y text-sm">
         {plan.nodes.map((node, index) => (
           <Step key={index} node={node} root={root} />
