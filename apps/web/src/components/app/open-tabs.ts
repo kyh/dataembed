@@ -29,7 +29,7 @@ const openTabsOf = storedValue({
       .readonly()
       .catch(NO_TABS)
       .parse(jsonFromText(text ?? "")),
-  scope: "browser",
+  scope: "window",
   text: (tabs) => JSON.stringify(tabs),
 });
 
@@ -70,5 +70,5 @@ export const activeTabOf = (tabs: readonly OpenTab[], pathname: string) =>
     .toSorted((a, b) => b.id.length - a.id.length)[0] ??
   null;
 
-/** None while the server renders and the page hydrates, then this browser's own. */
+/** None while the server renders and the page hydrates, then this window's own. */
 export const useOpenTabs = (workspace: string) => useStored(openTabsOf(workspace));

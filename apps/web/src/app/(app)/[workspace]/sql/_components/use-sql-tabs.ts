@@ -184,12 +184,7 @@ export const nextTabs = (state: SqlTabs, action: SqlTabsAction) => {
   }
 };
 
-/**
- * Each workspace's tabs, each tab's SQL, source and toggle with them, kept in this browser like the
- * draft was. Each window keeps its own from load: the active tab and every tab's text are in it,
- * so following another window would switch or rewrite this one's.
- */
-export const sqlTabsOf = storedValue({
+const sqlTabsOf = storedValue({
   keyOf: (workspace: string) => `dataembed:sql-tabs:${workspace}`,
   onServer: FIRST_TABS,
   parse: (text) => tabsSchema.catch(FIRST_TABS).parse(jsonFromText(text ?? "")),
@@ -198,9 +193,11 @@ export const sqlTabsOf = storedValue({
 });
 
 /**
- * The console's tabs: the first blank tab while the server renders and the page hydrates, as what
- * renders hangs on the text, then this browser's. Each action applies to the tabs as every action
- * before it left them, however many one handler sends.
+ * The console's tabs per workspace, each tab's SQL, source and toggle with them, kept in this
+ * browser like the draft was: the first blank tab while the server renders and the page hydrates,
+ * as what renders hangs on the text, then this window's. Each window keeps its own from load, as
+ * following another would switch or rewrite this one's. Each action applies to the tabs as every
+ * action before it left them, however many one handler sends.
  */
 export const useSqlTabs = (workspace: string) => {
   const tabs = sqlTabsOf(workspace);

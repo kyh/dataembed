@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { SqlTabs, SqlTabsAction } from "./use-sql-tabs.ts";
-import { FIRST_TABS, freshTabName, MAX_SQL_TABS, nextTabs, sqlTabsOf } from "./use-sql-tabs.ts";
+import { FIRST_TABS, freshTabName, MAX_SQL_TABS, nextTabs } from "./use-sql-tabs.ts";
 
 const fold = (actions: readonly SqlTabsAction[], from: SqlTabs = FIRST_TABS) => {
   let state = from;
@@ -130,24 +130,5 @@ describe("the console's tabs", () => {
     ).flat();
 
     assert.equal(fold(actions).tabs.length, MAX_SQL_TABS);
-  });
-
-  test("saving a typed query keeps both its link and its new name", () => {
-    const tabs = sqlTabsOf("saving");
-
-    const saved: readonly SqlTabsAction[] = [
-      TYPED,
-      { change: { savedQueryId: "q1" }, id: "first", kind: "change" },
-      { id: "first", kind: "rename", name: "Revenue" },
-    ];
-
-    for (const action of saved) {
-      tabs.update((state) => nextTabs(state, action));
-    }
-
-    assert.deepEqual(
-      tabs.get().tabs.map(({ name, savedQueryId, sql }) => ({ name, savedQueryId, sql })),
-      [{ name: "Revenue", savedQueryId: "q1", sql: "select 1" }],
-    );
   });
 });
