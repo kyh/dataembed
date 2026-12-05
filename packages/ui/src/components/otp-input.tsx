@@ -308,7 +308,7 @@ const OTPInput = <TAccepted,>({
                   </motion.span>
                 )}
                 {active && (char === undefined || char === "") && (
-                  <span className="h-5 w-[1.5px] animate-otp-caret rounded-[1px] bg-foreground motion-reduce:animate-none" />
+                  <span className="h-5 w-[1.5px] animate-otp-caret rounded-[1px] bg-foreground" />
                 )}
               </div>
             );

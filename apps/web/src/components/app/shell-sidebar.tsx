@@ -38,7 +38,7 @@ import { useWorkspaceSlug } from "./workspace-slug.ts";
  * own. Hidden, it slides out to the left and the page's card takes its width.
  */
 export const SHELL_SIDEBAR_COLUMN =
-  "hidden w-59 shrink-0 flex-col overflow-hidden px-2.5 pb-2.5 text-sidebar-foreground transition-[margin-left,opacity] duration-250 ease-standard md:flex data-collapsed:invisible data-collapsed:-ml-59 data-collapsed:opacity-0 motion-reduce:transition-none";
+  "hidden w-59 shrink-0 flex-col overflow-hidden px-2.5 pb-2.5 text-sidebar-foreground transition-[margin-left,opacity] duration-250 ease-standard md:flex data-collapsed:invisible data-collapsed:-ml-59 data-collapsed:opacity-0";
 
 const HEAD_BUTTON =
   "flex size-7 shrink-0 items-center justify-center rounded-md text-subtle-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4";

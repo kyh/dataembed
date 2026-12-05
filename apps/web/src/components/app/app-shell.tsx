@@ -152,7 +152,7 @@ const AppFrame = ({ beside, children, modal, user }: AppShellProps) => {
                 ref={setSurface}
                 className={cn(
                   CARD,
-                  "transition-[margin-left] duration-250 ease-standard motion-reduce:transition-none",
+                  "transition-[margin-left] duration-250 ease-standard",
                   display === "hidden" && "md:ml-2",
                 )}
               >
