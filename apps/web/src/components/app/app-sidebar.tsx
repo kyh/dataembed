@@ -1,6 +1,6 @@
 "use client";
 
-import type { Layout, LayoutTarget, ResolvedSection } from "@repo/contract/layout/layout-schema";
+import type { Layout, ResolvedSection } from "@repo/contract/layout/layout-schema";
 import { byDefaultPlace } from "@repo/contract/layout/resolve-layout";
 import { Field, FieldLabel } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
@@ -11,19 +11,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { useQuery } from "@tanstack/react-query";
 import { SearchIcon } from "lucide-react";
-import { Suspense, useId } from "react";
+import { useId } from "react";
 import type { ReactNode } from "react";
 
 import { CustomizeButton } from "#/components/layout/customize-button.tsx";
 import { LayoutJustMeChip } from "#/components/layout/just-me-chip.tsx";
-import {
-  LayoutEditorProvider,
-  LayoutEditorToolbar,
-  useLayoutEditor,
-  useLayoutEditorContext,
-} from "#/components/layout/layout-editor.tsx";
+import { LayoutEditorToolbar, useLayoutEditorContext } from "#/components/layout/layout-editor.tsx";
 import { LayoutPlace, SectionPanel, shownSections } from "#/components/layout/layout-place.tsx";
-import { panelOptionsParser } from "#/components/layout/panel-options.ts";
 import { SHORTCUTS } from "#/lib/shortcuts.ts";
 import { orpc } from "#/orpc/client.ts";
 
@@ -47,10 +41,6 @@ export const SidebarSectionsSkeleton = () => (
     <Skeleton className="h-5 w-28" />
   </div>
 );
-
-const SHELL: LayoutTarget = { surface: "shell" };
-
-const parseOptions = panelOptionsParser([]);
 
 const SIDEBAR_COLUMN =
   "hidden w-60 shrink-0 flex-col overflow-hidden text-sidebar-foreground md:mb-2 md:flex";
@@ -197,10 +187,14 @@ const OpenSidebar = ({ section }: { section: ResolvedSection | null }) => (
   </div>
 );
 
-const ShellNavigationBody = ({ user, variant }: ShellNavigationProps) => {
-  const { layout, mode } = useLayoutEditorContext();
-  const { collapsed, open, select } = useSidebar();
-  const editing = mode.kind === "editing";
+/**
+ * Superego's window, left of the page: the rail (its own buttons, then one per sidebar, the account
+ * at its foot) and the open sidebar. On a phone, the sheet: the rail's buttons in a row above it,
+ * the open sidebar under them.
+ */
+export const ShellNavigation = ({ user, variant }: ShellNavigationProps) => {
+  const { layout } = useLayoutEditorContext();
+  const { display, open, select } = useSidebar();
 
   const buttons = (
     <NavStyleContext value="rail">
@@ -213,7 +207,7 @@ const ShellNavigationBody = ({ user, variant }: ShellNavigationProps) => {
         <RailButton
           key={section.id}
           section={section}
-          open={section.id === open?.id && (variant === "sheet" || !collapsed)}
+          open={section.id === open?.id && (variant === "sheet" || display !== "hidden")}
           onSelect={() => {
             select(section.id);
           }}
@@ -222,15 +216,13 @@ const ShellNavigationBody = ({ user, variant }: ShellNavigationProps) => {
     </NavStyleContext>
   );
 
-  const sidebar = editing ? <SidebarEditor /> : <OpenSidebar section={open} />;
-
   if (variant === "sheet") {
     return (
       <>
         <nav aria-label="Rail" className="flex flex-wrap gap-1 border-b border-sidebar-border p-2">
           {buttons}
         </nav>
-        {sidebar}
+        <OpenSidebar section={open} />
         <div className="border-t border-sidebar-border p-1.5">{user}</div>
       </>
     );
@@ -248,23 +240,16 @@ const ShellNavigationBody = ({ user, variant }: ShellNavigationProps) => {
           <NavStyleContext value="rail">{user}</NavStyleContext>
         </div>
       </nav>
-      {editing || !collapsed ? (
+      {display === "hidden" ? null : (
         <aside data-sidebar="" data-shell-nav="" className={SIDEBAR_COLUMN}>
-          {sidebar}
+          {display === "editor" ? <SidebarEditor /> : <OpenSidebar section={open} />}
         </aside>
-      ) : null}
+      )}
     </>
   );
 };
 
-/** The `tabs` frame's shell editor: one for the bar's Customize button and the column it edits in. */
-export const ShellEditor = ({ children }: { children: ReactNode }) => {
-  const editor = useLayoutEditor(SHELL, parseOptions);
-
-  return <LayoutEditorProvider editor={editor}>{children}</LayoutEditorProvider>;
-};
-
-/** Under `ShellEditor`, while editing: the rail, the sidebars and beside, left of the page. */
+/** In the `tabs` frame, while the shell's editor edits: the rail, the sidebars and beside, left of the page. */
 export const ShellEditorColumn = () => {
   const { mode } = useLayoutEditorContext();
 
@@ -274,35 +259,3 @@ export const ShellEditorColumn = () => {
     </aside>
   ) : null;
 };
-
-const ShellNavigationLayout = (props: ShellNavigationProps) => {
-  const editor = useLayoutEditor(SHELL, parseOptions);
-
-  return (
-    <LayoutEditorProvider editor={editor}>
-      <ShellNavigationBody {...props} />
-    </LayoutEditorProvider>
-  );
-};
-
-const ShellNavigationSkeleton = ({ variant }: { variant: ShellNavVariant }) =>
-  variant === "sheet" ? (
-    <SidebarSectionsSkeleton />
-  ) : (
-    <>
-      <div className="hidden w-13 shrink-0 md:block" />
-      <aside data-sidebar="" className={SIDEBAR_COLUMN}>
-        <SidebarSectionsSkeleton />
-      </aside>
-    </>
-  );
-
-/**
- * Superego's window, left of the page: the rail (its own buttons, then one per sidebar, the account
- * at its foot) and the open sidebar. On a phone, the sheet: the rail's buttons in a row above it.
- */
-export const ShellNavigation = (props: ShellNavigationProps) => (
-  <Suspense fallback={<ShellNavigationSkeleton variant={props.variant} />}>
-    <ShellNavigationLayout {...props} />
-  </Suspense>
-);

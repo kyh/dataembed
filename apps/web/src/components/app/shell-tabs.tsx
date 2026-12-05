@@ -74,7 +74,7 @@ const SearchButton = () => {
 /**
  * The `tabs` frame's bar: the workspace's name, then the rail's links and the sidebars as one row of
  * tabs centered across the top, then Customize, search, what's beside the page and the account.
- * It renders under `ShellEditor`, whose column edits the sections while Customize is on.
+ * It renders under the shell's editor, whose column edits the sections while Customize is on.
  */
 export const ShellTabs = ({ end, name }: { end: ReactNode; name: ReactNode }) => {
   const { layout } = useLayoutEditorContext();

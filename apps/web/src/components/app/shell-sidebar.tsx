@@ -1,6 +1,6 @@
 "use client";
 
-import type { Layout, LayoutTarget, ResolvedSection } from "@repo/contract/layout/layout-schema";
+import type { Layout, ResolvedSection } from "@repo/contract/layout/layout-schema";
 import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 import {
   Collapsible,
@@ -16,31 +16,22 @@ import { cn } from "cn";
 import { ChevronDownIcon, ChevronRightIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, use, useState } from "react";
+import { use, useState } from "react";
 import type { ReactNode } from "react";
 
 import { CustomizeButton } from "#/components/layout/customize-button.tsx";
-import {
-  LayoutEditorProvider,
-  useLayoutEditor,
-  useLayoutEditorContext,
-} from "#/components/layout/layout-editor.tsx";
+import { useLayoutEditorContext } from "#/components/layout/layout-editor.tsx";
 import { SectionPanel, shownSections } from "#/components/layout/layout-place.tsx";
-import { panelOptionsParser } from "#/components/layout/panel-options.ts";
 import { SHORTCUTS } from "#/lib/shortcuts.ts";
 import { siteConfig } from "#/lib/site-config.ts";
 import { appRegistry } from "#/plugin-host/registry.ts";
 
-import { SidebarEditor, SidebarSectionsSkeleton } from "./app-sidebar.tsx";
+import { SidebarEditor } from "./app-sidebar.tsx";
 import { useOpenCommandMenu } from "./command-menu.tsx";
 import { navLinkClassName } from "./nav-link.tsx";
 import { SidebarNavigateContext } from "./sidebar-navigate-context.ts";
 import { useSidebar } from "./sidebar-provider.tsx";
 import { useWorkspaceSlug } from "./workspace-slug.ts";
-
-const SHELL: LayoutTarget = { surface: "shell" };
-
-const parseOptions = panelOptionsParser([]);
 
 /**
  * The `sidebar` frame's column, as Yoji's: on the window itself, its own height, no edge of its
@@ -152,44 +143,45 @@ const SidebarGroups = ({ layout }: { layout: Layout }) => {
   ));
 };
 
-type ShellSidebarVariant = "sheet" | "window";
-
 interface ShellSidebarProps {
   /** The workspace and account menu, at the sidebar's head. */
   user: ReactNode;
-  variant: ShellSidebarVariant;
+  variant: "sheet" | "window";
 }
 
-const ShellSidebarBody = ({ user, variant }: ShellSidebarProps) => {
-  const { layout, mode } = useLayoutEditorContext();
-  const { collapsed } = useSidebar();
-  const editing = mode.kind === "editing";
+/**
+ * The `sidebar` frame, left of the page, laid out as Yoji's: the product's name with search and
+ * Customize, the rail's links, then each sidebar as a group that folds (the first, and the one this
+ * page belongs to, start open; a folded one is a row with its icon), and the workspace and account
+ * menu at its foot. On a phone the same column fills the sheet.
+ */
+export const ShellSidebar = ({ user, variant }: ShellSidebarProps) => {
+  const { layout } = useLayoutEditorContext();
+  const { display } = useSidebar();
 
-  const body = (
-    <>
-      <SidebarHead />
-      {editing ? (
-        <SidebarEditor />
-      ) : (
-        <nav
-          aria-label="Sections"
-          className="-mx-2.5 flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2.5 pt-2.5 pb-2"
-        >
-          {shownSections(layout, "rail").map((section) => (
-            <SectionPanel key={section.id} context={{}} section={section} />
-          ))}
-          <SidebarGroups layout={layout} />
-        </nav>
-      )}
-      <div className="shrink-0 pt-2">{user}</div>
-    </>
+  const sections = (
+    <nav
+      aria-label="Sections"
+      className="-mx-2.5 flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2.5 pt-2.5 pb-2"
+    >
+      {shownSections(layout, "rail").map((section) => (
+        <SectionPanel key={section.id} context={{}} section={section} />
+      ))}
+      <SidebarGroups layout={layout} />
+    </nav>
   );
 
   if (variant === "sheet") {
-    return <div className="flex min-h-0 flex-1 flex-col px-2.5 pb-2.5">{body}</div>;
+    return (
+      <div className="flex min-h-0 flex-1 flex-col px-2.5 pb-2.5">
+        <SidebarHead />
+        {sections}
+        <div className="shrink-0 pt-2">{user}</div>
+      </div>
+    );
   }
 
-  const hidden = collapsed && !editing;
+  const hidden = display === "hidden";
 
   return (
     <aside
@@ -199,39 +191,9 @@ const ShellSidebarBody = ({ user, variant }: ShellSidebarProps) => {
       inert={hidden}
       className={SHELL_SIDEBAR_COLUMN}
     >
-      {body}
+      <SidebarHead />
+      {display === "editor" ? <SidebarEditor /> : sections}
+      <div className="shrink-0 pt-2">{user}</div>
     </aside>
   );
 };
-
-const ShellSidebarLayout = (props: ShellSidebarProps) => {
-  const editor = useLayoutEditor(SHELL, parseOptions);
-
-  return (
-    <LayoutEditorProvider editor={editor}>
-      <ShellSidebarBody {...props} />
-    </LayoutEditorProvider>
-  );
-};
-
-const ShellSidebarSkeleton = ({ variant }: { variant: ShellSidebarVariant }) =>
-  variant === "sheet" ? (
-    <SidebarSectionsSkeleton />
-  ) : (
-    <aside data-sidebar="" className={SHELL_SIDEBAR_COLUMN}>
-      <div className="h-10.5 shrink-0" />
-      <SidebarSectionsSkeleton />
-    </aside>
-  );
-
-/**
- * The `sidebar` frame, left of the page, laid out as Yoji's: the product's name with search and
- * Customize, the rail's links, then each sidebar as a group that folds (the first, and the one this
- * page belongs to, start open; a folded one is a row with its icon), and the workspace and account menu at its foot. On a phone the same
- * column fills the sheet.
- */
-export const ShellSidebar = (props: ShellSidebarProps) => (
-  <Suspense fallback={<ShellSidebarSkeleton variant={props.variant} />}>
-    <ShellSidebarLayout {...props} />
-  </Suspense>
-);

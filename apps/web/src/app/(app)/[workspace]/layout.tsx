@@ -10,7 +10,6 @@ import { DesktopConnectionLink } from "#/components/app/desktop-connection-link.
 import { DesktopNotifications } from "#/components/app/desktop-notifications.tsx";
 import { FollowActivity } from "#/components/app/follow-activity.tsx";
 import { PageContextProvider } from "#/components/app/page-context.tsx";
-import { SidebarProvider } from "#/components/app/sidebar-provider.tsx";
 import { WorkspaceMenu } from "#/components/app/workspace-menu.tsx";
 import { WorkspaceProvider } from "#/components/app/workspace-provider.tsx";
 import { BESIDE_COOKIE } from "#/components/beside/beside-cookie.ts";
@@ -51,22 +50,20 @@ const WorkspaceLayoutBody = async ({ children, modal, params }: LayoutProps<"/[w
     <WorkspaceProvider slug={workspace}>
       <PageContextProvider>
         <BesideProvider defaultOpen={besideOpen}>
-          <SidebarProvider>
-            <PluginHostProvider>
-              <HydrateClient queries={snapshot}>
-                <FollowActivity />
-                <DesktopNotifications />
-                <DesktopConnectionLink />
-                <AppShell
-                  beside={<Beside />}
-                  modal={modal}
-                  user={<WorkspaceMenu email={session.user.email} name={session.user.name} />}
-                >
-                  {children}
-                </AppShell>
-              </HydrateClient>
-            </PluginHostProvider>
-          </SidebarProvider>
+          <PluginHostProvider>
+            <HydrateClient queries={snapshot}>
+              <FollowActivity />
+              <DesktopNotifications />
+              <DesktopConnectionLink />
+              <AppShell
+                beside={<Beside />}
+                modal={modal}
+                user={<WorkspaceMenu email={session.user.email} name={session.user.name} />}
+              >
+                {children}
+              </AppShell>
+            </HydrateClient>
+          </PluginHostProvider>
         </BesideProvider>
       </PageContextProvider>
     </WorkspaceProvider>
