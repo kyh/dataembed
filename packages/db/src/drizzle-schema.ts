@@ -207,6 +207,14 @@ export const dataSources = snakeCase.table.withRLS(
       "data_sources_sync_error_check",
       sql`(${table.syncError} is null) = (${table.syncFailedAt} is null)`,
     ),
+    check(
+      "data_sources_local_secrets_check",
+      sql`${table.bridgeId} is null or ${table.secrets} is null`,
+    ),
+    check(
+      "data_sources_sample_direct_check",
+      sql`${table.sampleBuiltAt} is null or ${table.bridgeId} is null`,
+    ),
     index().on(table.workspaceId, table.bridgeId),
     foreignKey({
       columns: [table.workspaceId, table.bridgeId],
