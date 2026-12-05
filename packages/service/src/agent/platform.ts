@@ -8,6 +8,7 @@ import { APP_URL } from "../auth/app-url.ts";
 import { env } from "../env.ts";
 import type { EveTokenSubject } from "./eve-token.ts";
 import { eveOperationId, mintEveToken } from "./eve-token.ts";
+import { JOB_ENDED_ROUTE } from "./job-events.ts";
 
 /** One event of an eve session's stream, where it was recorded (`meta.position`) attached. */
 export type EveStreamEvent = SessionStreamEvent;
@@ -97,6 +98,11 @@ export interface AgentPlatform {
   compact: (caller: AgentCaller, sessionId: string) => Promise<void>;
   /** Retires the eve session for good, stopping whatever it runs: "gone" when it already was. */
   end: (caller: AgentCaller, sessionId: string) => Promise<"ended" | "gone">;
+  /**
+   * Tells the agent that the caller's job ended, so every session subscribed to its `job.ended`
+   * hears it (`agent/channels/jobs.ts`).
+   */
+  jobEnded: (caller: AgentCaller) => Promise<void>;
   /** What the session recorded through its tail, read once: what its hooks were handed. */
   snapshot: (caller: AgentCaller, sessionId: string) => Promise<readonly EveStreamEvent[]>;
   stream: (
@@ -245,6 +251,16 @@ export const deploymentAgentPlatform = (source: DeploymentEnv = env) => {
 
         throw failure;
       }
+    },
+
+    jobEnded: async (caller) => {
+      await calling(async () => {
+        const response = await clientFor(caller, null).fetch(JOB_ENDED_ROUTE, { method: "POST" });
+
+        if (!response.ok) {
+          throw new ClientError(response.status, await response.text(), response.headers);
+        }
+      });
     },
 
     send: async (caller, sessionId, message) =>

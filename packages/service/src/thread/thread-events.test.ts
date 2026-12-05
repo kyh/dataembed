@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/server";
@@ -9,6 +10,7 @@ import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { CallSettledData, Fact, JsonValue } from "eve/events";
 
 import { outcomeOfError } from "../agent-tools/call-outcome.ts";
+import { jobEndedNotice } from "../agent/job-events.ts";
 import {
   BUDGET_HOOK,
   comparePositions,
@@ -87,6 +89,20 @@ describe("a thread's events as the panel sees them", () => {
         outcome,
       );
     }
+  });
+
+  test("a job's end notice reaches the model, never the thread as the person's message", () => {
+    assert.equal(
+      shown({
+        data: {
+          deliveryId: "dlv_3",
+          parts: [{ kind: "text", text: jobEndedNotice(randomUUID(), "{}") }],
+          turnId: "turn_3",
+        },
+        type: "delivery.consumed",
+      }),
+      null,
+    );
   });
 
   test("messages carry their eve session's number, since eve's ids repeat across sessions", () => {

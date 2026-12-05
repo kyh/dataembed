@@ -386,9 +386,11 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     const done = await read(job);
     assert.deepEqual([done.status, "canCancel" in done], ["done", false]);
     assert.equal(fake.session(eveSessionId).ended, false);
+    assert.deepEqual(fake.jobsEnded(), []);
 
     await afterResponse();
     assert.equal(fake.session(eveSessionId).ended, true);
+    assert.deepEqual(fake.jobsEnded(), [job.id]);
     const released = await rowOf(job.id);
     assert.deepEqual(
       [released.status, released.endReason, released.eveSessionId],
