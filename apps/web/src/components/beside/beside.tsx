@@ -2,7 +2,7 @@
 
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { Suspense } from "react";
+import { Activity, Suspense, useState } from "react";
 
 import { besideOccupantOf, SHELL } from "#/components/app/shell-layout.ts";
 import { useLayout } from "#/components/layout/layout-editor.tsx";
@@ -23,7 +23,12 @@ const BesideOccupant = ({
 }) => {
   const layout = useLayout(SHELL);
   const occupant = besideOccupantOf(layout);
+  const [opened, setOpened] = useState(open);
   useHotkey(SHORTCUTS.beside, toggle, { enabled: occupant !== null });
+
+  if (open && !opened) {
+    setOpened(true);
+  }
 
   if (!occupant) {
     return null;
@@ -52,10 +57,12 @@ const BesideOccupant = ({
   );
 
   if (isDesktop) {
-    return open ? (
-      <aside aria-label={occupant.title} data-beside="" className={DOCK}>
-        {content}
-      </aside>
+    return opened ? (
+      <Activity mode={open ? "visible" : "hidden"}>
+        <aside aria-label={occupant.title} data-beside="" className={DOCK}>
+          {content}
+        </aside>
+      </Activity>
     ) : null;
   }
 
@@ -76,6 +83,9 @@ const BesideOccupant = ({
 /**
  * Suspends within its own boundary, so a layout the server couldn't prefetch leaves only the panel
  * to the client. Meanwhile a docked panel keeps its width, so the page doesn't reflow when it lands.
+ * Closed on a desktop, a panel once opened is hidden, not unmounted: its state (a thread, a half-typed
+ * message) is there when it opens again, and its effects stop meanwhile. One never opened isn't
+ * loaded at all.
  */
 export const Beside = () => {
   const beside = useBeside();
