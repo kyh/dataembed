@@ -2,7 +2,10 @@
 
 import { cn } from "cn";
 import { motion, MotionConfig, useReducedMotion } from "motion/react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
+
+import { nextOtpEntry } from "./otp-entry.ts";
+import type { OtpEntry } from "./otp-entry.ts";
 
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
@@ -33,12 +36,13 @@ const SANITIZE = {
   numeric: /[^0-9]/gu,
 } satisfies Record<"numeric" | "alphanumeric", RegExp>;
 
-type VerifyState = "idle" | "success" | "error";
+type VerifyState = OtpEntry<unknown>["kind"];
 
 const LIVE_MESSAGE: Record<VerifyState, string> = {
   error: "Wrong code, the field will clear. Try again.",
   idle: "",
   success: "Code verified.",
+  verifying: "Checking code.",
 };
 
 const idleTone = (selected: boolean, active: boolean) => {
@@ -55,6 +59,7 @@ const CELL_TONE = {
   idle: "border-input bg-input/40 text-foreground",
   selected: "border-input bg-primary/25 text-foreground",
   success: "border-emerald-500/60 bg-emerald-500/10 text-emerald-500",
+  verifying: "border-input bg-input/40 text-foreground",
 } satisfies Record<"idle" | "active" | "selected" | VerifyState, string>;
 
 const glyphMotion = (state: VerifyState, index: number) =>
@@ -88,7 +93,7 @@ const rowMotion = (state: VerifyState) => {
   return { animate: { x: 0, y: 0 }, transition: SHAKE_TRANSITION };
 };
 
-const OTPInput = ({
+const OTPInput = <TAccepted,>({
   length,
   defaultValue = "",
   validationType = "numeric",
@@ -118,14 +123,10 @@ const OTPInput = ({
   validationType?: "numeric" | "alphanumeric";
   /** Post-sanitize pass, e.g. uppercasing. Applied to typed, pasted and default values alike. */
   normalizeValue?: (value: string) => string;
-  /**
-   * Your check — sync or async (hit your API). Return `true` for success,
-   * `false` for failure, or a string to pass a canonicalized value to
-   * `onSuccess` in place of the typed one.
-   */
-  verify?: (value: string) => boolean | string | Promise<boolean | string>;
-  /** Fires after the success cascade has played. */
-  onSuccess?: (value: string) => void;
+  /** Checks a full code: what a right one is accepted with, null for a wrong one. A throw reads as wrong. */
+  verify: (code: string) => Promise<TAccepted | null>;
+  /** Fires with what `verify` accepted the code with, after the success cascade has played. */
+  onSuccess: (accepted: TAccepted) => void;
   /** Fires with the code so far when the person types, pastes or deletes; not when a wrong code clears itself. */
   onValueChange?: (value: string) => void;
   /** Split the row in half, like codes read aloud. */
@@ -138,13 +139,17 @@ const OTPInput = ({
     return normalizeValue ? normalizeValue(stripped) : stripped;
   };
 
-  const [value, setValue] = useState(() => sanitize(defaultValue));
+  const [entry, dispatch] = useReducer(
+    nextOtpEntry<TAccepted>,
+    defaultValue,
+    (initial) => ({ kind: "idle", value: sanitize(initial) }) satisfies OtpEntry<TAccepted>,
+  );
+
   const [sel, setSel] = useState({ end: 0, start: 0 });
   const [focused, setFocused] = useState(false);
-  const [state, setState] = useState<VerifyState>("idle");
 
+  const { value, kind: state } = entry;
   const inputRef = useRef<HTMLInputElement>(null);
-  const settleTimerRef = useRef<number>(0);
   const reducedMotion = useReducedMotion();
 
   const collapsed = sel.start === sel.end;
@@ -164,8 +169,12 @@ const OTPInput = ({
   };
 
   const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (state !== "idle") {
+      return;
+    }
+
     const next = sanitize(event.target.value);
-    setValue(next);
+    dispatch({ type: "typed", value: next });
     onValueChange?.(next);
   };
 
@@ -177,75 +186,86 @@ const OTPInput = ({
     syncSel();
   };
 
-  const runVerify = useEffectEvent(async (candidate: string) => {
+  const runVerify = useEffectEvent(async (code: string) => {
     try {
-      return await Promise.resolve(verify ? verify(candidate) : true);
+      return await verify(code);
     } catch {
-      return false;
+      return null;
     }
   });
 
-  const settle = useEffectEvent((result: boolean | string, candidate: string) => {
-    if (result === false) {
-      setState("error");
+  const succeed = useEffectEvent((accepted: TAccepted) => {
+    onSuccess(accepted);
+  });
 
-      const clearDelay =
-        reducedMotion === true
-          ? 400
-          : SHAKE_TRANSITION.duration * 1000 + length * STAGGER_S * 1000 + 260;
+  const resetSelection = useEffectEvent(() => {
+    const el = inputRef.current;
 
-      settleTimerRef.current = window.setTimeout(() => {
-        setValue("");
-        setState("idle");
-        const el = inputRef.current;
-
-        if (el && document.activeElement === el) {
-          el.setSelectionRange(0, 0);
-          syncSel();
-        } else {
-          setSel({ end: 0, start: 0 });
-        }
-      }, clearDelay);
+    if (el && document.activeElement === el) {
+      el.setSelectionRange(0, 0);
+      syncSel();
     } else {
-      setState("success");
-      const successDelay = reducedMotion === true ? 0 : length * FILL_S * 1000 + 500;
-      settleTimerRef.current = window.setTimeout(
-        () => onSuccess?.(result === true ? candidate : result),
-        successDelay,
-      );
+      setSel({ end: 0, start: 0 });
     }
   });
 
-  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the timer that verifies a full code once typing pauses, cancelled when the code or state moves on
+  const stepOf = useEffectEvent((current: OtpEntry<TAccepted>) => {
+    switch (current.kind) {
+      case "idle": {
+        return current.value.length === length
+          ? {
+              delayMs: VERIFY_DELAY_MS,
+              run: () => {
+                dispatch({ type: "submitted" });
+                void (async () => {
+                  dispatch({ accepted: await runVerify(current.value), type: "answered" });
+                })();
+              },
+            }
+          : null;
+      }
+
+      case "error": {
+        return {
+          delayMs:
+            reducedMotion === true
+              ? 400
+              : SHAKE_TRANSITION.duration * 1000 + length * STAGGER_S * 1000 + 260,
+          run: () => {
+            dispatch({ type: "cleared" });
+            resetSelection();
+          },
+        };
+      }
+
+      case "success": {
+        return {
+          delayMs: reducedMotion === true ? 0 : length * FILL_S * 1000 + 500,
+          run: () => {
+            succeed(current.accepted);
+          },
+        };
+      }
+
+      case "verifying": {
+        return null;
+      }
+
+      default: {
+        return current satisfies never;
+      }
+    }
+  });
+
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the one timer an entry waits on: verifying a full code once typing pauses, clearing a wrong one, announcing a right one
   useEffect(() => {
-    let cancelled = false;
-
-    const timer =
-      state === "idle" && value.length === length
-        ? window.setTimeout(() => {
-            void (async () => {
-              const result = await runVerify(value);
-
-              if (!cancelled) {
-                settle(result, value);
-              }
-            })();
-          }, VERIFY_DELAY_MS)
-        : undefined;
+    const step = stepOf(entry);
+    const timer = step === null ? undefined : window.setTimeout(step.run, step.delayMs);
 
     return () => {
-      cancelled = true;
       clearTimeout(timer);
     };
-  }, [value, state, length]);
-
-  // oxlint-disable-next-line dataembed/no-unexplained-effect -- clears the timer that clears a wrong code or announces a right one, when the input unmounts
-  useEffect(
-    () => () => {
-      clearTimeout(settleTimerRef.current);
-    },
-    [],
-  );
+  }, [entry]);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -311,6 +331,7 @@ const OTPInput = ({
             spellCheck={false}
             autoCorrect="off"
             readOnly={state !== "idle"}
+            aria-busy={state === "verifying" || undefined}
             onChange={handleChange}
             onSelect={syncSel}
             onMouseDown={handleMouseDown}

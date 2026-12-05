@@ -113,7 +113,6 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
   const [resending, setResending] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const accepted = useRef<AuthAnswer | null>(null);
 
   const resend = async () => {
     setError(null);
@@ -148,7 +147,7 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
     if (answer === null) {
       setError(UNREACHABLE_MESSAGE);
 
-      return false;
+      return null;
     }
 
     if (answer.error) {
@@ -158,12 +157,10 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
         setError(codeErrorMessage(answer.error));
       }
 
-      return false;
+      return null;
     }
 
-    accepted.current = answer;
-
-    return true;
+    return answer;
   };
 
   return (
@@ -189,11 +186,7 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
           onValueChange={() => {
             setError(null);
           }}
-          onSuccess={() => {
-            if (accepted.current) {
-              onAnswer(accepted.current);
-            }
-          }}
+          onSuccess={onAnswer}
         />
         <FieldError id={CODE_ERROR_ID}>{error}</FieldError>
       </Field>
