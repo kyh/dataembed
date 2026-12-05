@@ -19,7 +19,7 @@ export type ThisMac =
 
 /**
  * `read`: the shell's answer, undefined until it lands and null from an app that can't run a
- * bridge. `bridges`: the workspace's, undefined until they land.
+ * bridge. `bridges`: the workspace's, undefined only while they load: a failed read passes none.
  */
 export const thisMacOf = (
   read: DesktopBridgeState | null | undefined,

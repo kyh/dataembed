@@ -365,7 +365,7 @@ export const BridgeList = ({ origin }: { origin: string }) => {
           Add a computer
         </Button>
       </div>
-      <ThisMacBridge bridges={bridges.data?.bridges} />
+      <ThisMacBridge bridges={bridges.isError ? list : bridges.data?.bridges} />
       {list.length === 0 ? (
         <EmptyNote icon={CableIcon}>
           No computers yet. In the Mac app, Use this Mac; on any other computer or a server, run

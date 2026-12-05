@@ -1,6 +1,5 @@
 "use client";
 
-import { invalidationsOf } from "@repo/contract/agent-catalog";
 import type { Bridge } from "@repo/contract/bridge/bridge-schema";
 import { uniqueComputerName } from "@repo/contract/bridge/bridge-schema";
 import { postgresUrlOf } from "@repo/contract/data-source/postgres-connection";
@@ -8,7 +7,7 @@ import { refusalReasonOf } from "@repo/contract/error-data";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { LaptopIcon, PlusIcon } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "sonner";
@@ -18,7 +17,6 @@ import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { useDesktopBridge } from "#/hooks/use-desktop-bridge.ts";
 import type { DesktopBridge, DesktopDiscovered } from "#/lib/desktop-bridge.ts";
 import { orpc } from "#/orpc/client.ts";
-import { invalidateReads } from "#/orpc/query-client.ts";
 
 import type { ThisMac } from "./this-mac.ts";
 import { thisMacOf } from "./this-mac.ts";
@@ -78,9 +76,18 @@ const served = () => {
   toast.success("This Mac serves this workspace's local databases while the app is open");
 };
 
+const pairedWithOf = (mac: ThisMac) => {
+  if (mac.kind !== "elsewhere") {
+    return "";
+  }
+
+  const other = mac.state.status === "running" ? mac.state.workspace : "another workspace";
+
+  return ` It's paired with ${other}, whose databases on this Mac can't be read or changed until another computer serves them.`;
+};
+
 const stopNote = (mac: ThisMac) => {
-  const forgets =
-    "This Mac stops serving databases, and forgets its pairing and the passwords kept on it.";
+  const forgets = `This Mac stops serving databases, and forgets its pairing and the passwords kept on it.${pairedWithOf(mac)}`;
 
   const sources = (listedOf(mac)?.dataSources ?? []).map(({ name }) => name).join(", ");
 
@@ -158,7 +165,6 @@ const ThisMacCard = ({
 }) => {
   const workspace = useWorkspaceSlug();
   const mayConnect = useMayCall(["dataSources", "connect"]);
-  const queryClient = useQueryClient();
 
   const state = useQuery({
     queryFn: async () => await desktop.bridgeState(),
@@ -198,7 +204,7 @@ const ThisMacCard = ({
       try {
         await claim(pairing.code);
       } catch (error) {
-        await orpc.bridges.revoke.call({ bridge: bridge.id, workspace });
+        await orpc.bridges.revoke.call({ bridge: bridge.id, workspace }).catch(() => null);
 
         throw error;
       }
@@ -244,9 +250,7 @@ const ThisMacCard = ({
         throw new Error(left.message);
       }
     },
-    onSettled: async () => {
-      await invalidateReads(queryClient, invalidationsOf(["bridges", "revoke"]));
-    },
+    mutationKey: orpc.bridges.revoke.mutationKey(),
     onSuccess: () => {
       toast.success("This Mac no longer serves this workspace's databases");
     },
@@ -329,7 +333,7 @@ const ThisMacCard = ({
 /**
  * In the Mac app: this Mac as a computer that serves the databases only it reaches, paired by one
  * click of an owner or admin and stopped by another, and what Postgres's own conventions find on
- * it, each with Add. `bridges`: the workspace's, undefined until they land. Nothing in a browser
+ * it, each with Add. `bridges`: the workspace's, undefined while they load. Nothing in a browser
  * tab.
  */
 export const ThisMacBridge = ({ bridges }: { bridges: readonly Bridge[] | undefined }) => {
