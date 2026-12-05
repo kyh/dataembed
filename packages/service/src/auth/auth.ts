@@ -14,7 +14,7 @@ import { retireAgentSessions } from "../agent/retire.ts";
 import { deploymentAgentRuntime } from "../agent/runtime.ts";
 import { startBackground } from "../background.ts";
 import { env } from "../env.ts";
-import { createPersonalWorkspace } from "../member/members.ts";
+import { createPersonalWorkspace } from "../workspace/workspaces.ts";
 import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url.ts";
 import { advancedDatabase, authDatabase, workspaceSchema } from "./auth-schema.ts";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip.ts";

@@ -1,14 +1,14 @@
-import {
-  createOwnWorkspace,
-  deleteWorkspace,
-  leaveWorkspace,
-  listWorkspaces,
-  setWorkspaceName,
-} from "../member/members.ts";
+import { leaveWorkspace } from "../member/members.ts";
 import { os, requireSession, requireWorkspace } from "../orpc.ts";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit.ts";
 import { describeWorkspace } from "./describe.ts";
-import { getWorkspaceSummary } from "./workspace.ts";
+import {
+  createOwnWorkspace,
+  deleteWorkspace,
+  getWorkspaceSummary,
+  listWorkspaces,
+  setWorkspaceName,
+} from "./workspaces.ts";
 
 const inWorkspace = os.workspaces.use(requireWorkspace);
 const signedIn = os.workspaces.use(requireSession);

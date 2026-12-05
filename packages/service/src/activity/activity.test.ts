@@ -34,7 +34,7 @@ import {
 } from "../testing/workspace.fixture.ts";
 import { createView, deleteView, saveViewForEveryone } from "../view/views.ts";
 import { sessionWorkspace } from "../workspace/workspace-context.ts";
-import { getWorkspaceSummary } from "../workspace/workspace.ts";
+import { getWorkspaceSummary } from "../workspace/workspaces.ts";
 import {
   addNote,
   clearOldActivityValues,
