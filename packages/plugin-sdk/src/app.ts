@@ -37,7 +37,7 @@ import type {
   OptionsSchemaOf,
   PluginManifest,
 } from "./manifest.ts";
-import type { NotReady } from "./read-state.ts";
+import type { MoreRows, NotReady } from "./read-state.ts";
 
 export interface ActionFormProps {
   action: PluginActionSummary;
@@ -205,6 +205,12 @@ export interface ReadFallbackProps {
   read: NotReady;
 }
 
+export interface LoadMoreProps {
+  className?: string;
+  /** The list's `nextPageOf`. */
+  more: MoreRows;
+}
+
 export interface HostComponents {
   /** An activity entry's Undo button, "Undone by …", or nothing when it can't be undone. */
   ActivityUndo: ComponentType<ActivityUndoProps>;
@@ -213,6 +219,8 @@ export interface HostComponents {
   FieldValue: ComponentType<FieldValueProps>;
   /** Closes the mobile sidebar sheet when it navigates from inside it. */
   Link: ComponentType<LinkProps>;
+  /** A paged list's Load more: spins while a page or a refresh loads, says why a page failed. */
+  LoadMore: ComponentType<LoadMoreProps>;
   /** The sidebar's link: shows its active state and closes the mobile sheet. */
   NavLink: ComponentType<NavLinkProps>;
   /**
@@ -392,6 +400,10 @@ export const FieldValue = (props: FieldValueProps) =>
   createElement(useHost().components.FieldValue, props);
 
 export const Link = (props: LinkProps) => createElement(useHost().components.Link, props);
+
+export const LoadMore = (props: LoadMoreProps) =>
+  createElement(useHost().components.LoadMore, props);
+
 export const NavLink = (props: NavLinkProps) => createElement(useHost().components.NavLink, props);
 
 export const ReadFallback = (props: ReadFallbackProps) =>

@@ -5,8 +5,8 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import type { PluginHost } from "@repo/plugin-sdk/app";
 import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
-import type { NotReady, QueryRead } from "@repo/plugin-sdk/read-state";
-import { readStateOf } from "@repo/plugin-sdk/read-state";
+import type { MoreRows, NotReady, PagedRead, QueryRead } from "@repo/plugin-sdk/read-state";
+import { nextPageOf, readStateOf } from "@repo/plugin-sdk/read-state";
 import { noop, notifyManager, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -47,27 +47,13 @@ export const columnListOptions = (
     }),
   });
 
-/** Load more, while the column has pages left to read. */
-interface ColumnMore {
-  load: () => void;
-  loading: boolean;
-}
-
 /**
  * What a column's own read shows beside the cards the board passes it. A failed refresh keeps what
  * was read (`readStateOf`); a column the board hasn't scrolled near yet reads as loading.
  */
-export type ColumnPhase =
-  | NotReady
-  | { kind: "loaded"; more: ColumnMore | null; total: RecordPage["total"] };
+export type ColumnPhase = NotReady | { kind: "loaded"; more: MoreRows; total: RecordPage["total"] };
 
-export interface ColumnQuery extends QueryRead<ColumnPages> {
-  fetchNextPage: () => void;
-  hasNextPage: boolean;
-  isFetchingNextPage: boolean;
-}
-
-export const columnPhaseOf = (query: ColumnQuery) => {
+export const columnPhaseOf = (query: QueryRead<ColumnPages> & PagedRead) => {
   const read = readStateOf(query);
 
   if (read.kind !== "ready") {
@@ -76,14 +62,7 @@ export const columnPhaseOf = (query: ColumnQuery) => {
 
   return {
     kind: "loaded",
-    more: query.hasNextPage
-      ? {
-          load: () => {
-            query.fetchNextPage();
-          },
-          loading: query.isFetchingNextPage,
-        }
-      : null,
+    more: nextPageOf(query),
     total: read.data.pages[0]?.total ?? null,
   } satisfies ColumnPhase;
 };

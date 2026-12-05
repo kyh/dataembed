@@ -18,6 +18,7 @@ import type { ReactNode } from "react";
 
 import { ActivityUndo } from "#/components/activity/activity-undo.tsx";
 import { useUndo } from "#/components/activity/use-undo.ts";
+import { LoadMore } from "#/components/app/load-more.tsx";
 import {
   railLinkClassName,
   NavLink as SidebarNavLink,
@@ -78,6 +79,7 @@ const COMPONENTS: HostComponents = {
   FieldInput,
   FieldValue: HostFieldValue,
   Link,
+  LoadMore,
   NavLink,
   ReadFallback,
   RecordLink,

@@ -5,7 +5,7 @@ import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { countLabel, mergeReferenceLabels } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { pluralize, pluralNoun } from "@repo/contract/text";
-import { ReadFallback, useHost, useReferenceLabels } from "@repo/plugin-sdk/app";
+import { LoadMore, ReadFallback, useHost, useReferenceLabels } from "@repo/plugin-sdk/app";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 import { Button } from "@repo/ui/components/button";
@@ -190,7 +190,6 @@ const Column = ({
   const phase = useBoardColumn(orpc, params, column, near);
   const listed = phase.kind === "unavailable" ? NO_CARDS : cards;
   const count = phase.kind === "loaded" && phase.total ? countLabel(phase.total) : null;
-  const more = phase.kind === "loaded" ? phase.more : null;
   let footer: ReactNode = null;
 
   if (newCard && adding) {
@@ -286,18 +285,7 @@ const Column = ({
           />
         ))}
       </ul>
-      {more ? (
-        <Button
-          variant="ghost"
-          size="xs"
-          loading={more.loading}
-          onClick={() => {
-            more.load();
-          }}
-        >
-          Load more
-        </Button>
-      ) : null}
+      {phase.kind === "loaded" ? <LoadMore more={phase.more} /> : null}
       {footer}
     </KanbanColumn>
   );
