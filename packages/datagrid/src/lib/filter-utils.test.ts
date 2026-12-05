@@ -4,12 +4,15 @@ import { describe, it } from "node:test";
 import type { FilterField } from "./filter-utils.ts";
 import {
   coerceFilterValue,
+  filterPathText,
   getConditionFieldKey,
   getDefaultFilterCondition,
   getFilterFieldKey,
   getFilterOperators,
   getOperatorLabel,
   getValueFilterCondition,
+  relativeDateAmountText,
+  relativeDateValueOf,
   withFilterPath,
 } from "./filter-utils.ts";
 
@@ -93,6 +96,36 @@ describe("a path into a json field", () => {
 
     assert.deepEqual(typed, { field: FIELD_ID, operator: "isEmpty", value: "" });
     assert.deepEqual(withFilterPath(meta, whole, ".").path, []);
+  });
+});
+
+describe("the text a filter input shows", () => {
+  it("keeps a path typed mid-way while it still reads as the condition's path", () => {
+    assert.equal(filterPathText(["address"], "address."), "address.");
+    assert.equal(filterPathText(undefined, ""), "");
+  });
+
+  it("shows a path written elsewhere over a draft that no longer reads as it", () => {
+    assert.equal(filterPathText(["address", "city"], "address"), "address.city");
+    assert.equal(filterPathText(undefined, "address"), "");
+  });
+
+  it("keeps a relative amount typed while it sends the value", () => {
+    assert.equal(relativeDateAmountText("12345 days", "12345", "days"), "12345");
+    assert.equal(relativeDateAmountText("7 weeks", "7.5", "weeks"), "7.5");
+    assert.equal(relativeDateAmountText("", "", "days"), "");
+  });
+
+  it("shows a relative amount written elsewhere over a stale draft", () => {
+    assert.equal(relativeDateAmountText("30 days", "7", "days"), "30");
+    assert.equal(relativeDateAmountText("", "7", "days"), "");
+  });
+
+  it("builds a relative value only from a number", () => {
+    assert.equal(relativeDateValueOf("-7", "days"), "-7 days");
+    assert.equal(relativeDateValueOf("2.9", "months"), "2 months");
+    assert.equal(relativeDateValueOf(" ", "days"), "");
+    assert.equal(relativeDateValueOf("x", "days"), "");
   });
 });
 
