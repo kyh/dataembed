@@ -209,8 +209,9 @@ reaches, at any URL it reaches. A source's handle (`bridged-source.ts`, a `Sourc
 transaction's `begin` (the source's host, port, database and user) and its first batch in one
 post, each batch the statements asked in one tick; `bridgedConsole` hands the console the same
 tunnel. A database that asks for a password the computer lacks closes the tunnel
-`NEEDS_SECRETS`, a `needs_password` connection error refused as `needs-password` with the
-source's id; `dataSources.setPassword` (and a password typed in the connect form) sends one to
+`NEEDS_SECRETS`, and one that refuses the password kept there closes it `AUTH`: either is a
+`needs_password` connection error refused as `needs-password` with the source's id
+(`close-error.ts` reads every close code); `dataSources.setPassword` (and a password typed in the connect form) sends one to
 that bridge in a `password` message, which it keeps. Messages are `@repo/contract/bridge/bridge-protocol.ts`, carried in `bridge_frames` rows
 (with NOTIFY), taken as they're notified (`relay-listener.ts`, LISTEN on the direct URL, since a
 transaction pooler can't hold one). The bridge's computer streams its frames from

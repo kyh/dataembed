@@ -457,6 +457,21 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       assert.equal(blocked.ok ? null : blocked.kind, "blocked_host");
       assert.match(blocked.ok ? "" : blocked.message, /link-local|linkLocal/u);
 
+      const refused = await owner().dataSources.testConnection({
+        bridge: made.id,
+        connection: { ...connection, password: `${password}-wrong` },
+        workspace: fixture.slug,
+      });
+
+      assert.equal(refused.ok ? null : refused.kind, "needs_password");
+      assert.match(
+        refused.ok ? "" : refused.message,
+        new RegExp(
+          `whose database refused the password kept there for localhost:${tls.port}: enter the right one, and it replaces it on Relay laptop`,
+          "u",
+        ),
+      );
+
       const withPassword = await owner().dataSources.testConnection({
         bridge: made.id,
         connection: { ...connection, password },

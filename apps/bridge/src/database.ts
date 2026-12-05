@@ -4,7 +4,7 @@ import { connect, isIP } from "node:net";
 
 import type { CloseReason } from "@repo/contract/bridge/bridge-frames";
 import type { BridgedLogin, ServerError } from "@repo/contract/bridge/bridge-protocol";
-import { NEEDS_SECRETS } from "@repo/contract/bridge/bridge-protocol";
+import { bridgeClose } from "@repo/contract/bridge/bridge-protocol";
 import postgres from "postgres";
 import { z } from "zod";
 
@@ -17,10 +17,10 @@ const where = (login: BridgedLogin) =>
   `${login.user} on ${login.database} at ${login.host}:${login.port}`;
 
 const noPassword = (login: BridgedLogin) =>
-  ({
-    code: NEEDS_SECRETS,
-    message: `This computer has no password for ${where(login)}: enter it in dataembed, and it's kept here.`,
-  }) satisfies CloseReason;
+  bridgeClose(
+    "NEEDS_SECRETS",
+    `This computer has no password for ${where(login)}: enter it in dataembed, and it's kept here.`,
+  );
 
 interface TlsSettings {
   ca?: string;
@@ -181,17 +181,25 @@ export const closeReasonOf = (error: Error, login: BridgedLogin, hadPassword: bo
       return noPassword(login);
     }
 
-    return {
-      code: "AUTH",
-      message: `${error.message}. Enter the right password for ${where(login)} in dataembed, and it's kept on this computer.`,
-    } satisfies CloseReason;
+    return bridgeClose(
+      "AUTH",
+      `${error.message}. Enter the right password for ${where(login)} in dataembed, and it's kept on this computer.`,
+    );
   }
 
-  const code = error instanceof TargetRefusedError ? error.code : coded.safeParse(error).data?.code;
-
-  if (code !== undefined && (TLS_CODES.has(code) || code.startsWith("ERR_TLS_"))) {
-    return { code: "TLS", message: error.message } satisfies CloseReason;
+  if (error instanceof TargetRefusedError) {
+    return bridgeClose("BLOCKED", error.message);
   }
 
-  return { code: code ?? "ERROR", message: error.message } satisfies CloseReason;
+  const code = coded.safeParse(error).data?.code;
+
+  if (code === undefined) {
+    return bridgeClose("ERROR", error.message);
+  }
+
+  if (TLS_CODES.has(code) || code.startsWith("ERR_TLS_")) {
+    return bridgeClose("TLS", error.message);
+  }
+
+  return { code, message: error.message } satisfies CloseReason;
 };

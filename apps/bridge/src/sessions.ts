@@ -9,9 +9,9 @@ import type {
   StatementResult,
 } from "@repo/contract/bridge/bridge-protocol";
 import {
+  bridgeClose,
   encodeMessage,
   messageReader,
-  NEEDS_SECRETS,
   serverMessageSchema,
 } from "@repo/contract/bridge/bridge-protocol";
 import postgres from "postgres";
@@ -297,7 +297,7 @@ export const createSessions = (options: SessionsOptions) => {
     if (
       error instanceof postgres.PostgresError &&
       reason.code !== "AUTH" &&
-      reason.code !== NEEDS_SECRETS
+      reason.code !== "NEEDS_SECRETS"
     ) {
       reply(tunnel, { error: serverErrorOf(error), results: [], type: "failed" });
       close(tunnel, null);
@@ -393,7 +393,7 @@ export const createSessions = (options: SessionsOptions) => {
         close(
           tunnel,
           pooled === null
-            ? { code: "LOST", message: failure.message }
+            ? bridgeClose("LOST", failure.message)
             : closeReasonOf(failure, pooled.login, pooled.hadPassword),
         );
       }
@@ -503,10 +503,7 @@ export const createSessions = (options: SessionsOptions) => {
       if (frame.kind !== "open" || frame.seq !== 0) {
         if (frame.kind !== "close") {
           post([
-            closeFrame(frame.tunnel, 0xff_ff_ff_ff, {
-              code: "LOST",
-              message: "The bridge restarted.",
-            }),
+            closeFrame(frame.tunnel, 0xff_ff_ff_ff, bridgeClose("LOST", "The bridge restarted.")),
           ]);
         }
 
@@ -534,10 +531,7 @@ export const createSessions = (options: SessionsOptions) => {
         receive(tunnel, ready);
       }
     } catch (error) {
-      close(tunnel, {
-        code: "LOST",
-        message: error instanceof Error ? error.message : String(error),
-      });
+      close(tunnel, bridgeClose("LOST", error instanceof Error ? error.message : String(error)));
     }
   };
 
@@ -546,7 +540,7 @@ export const createSessions = (options: SessionsOptions) => {
 
     for (const tunnel of tunnels.values()) {
       if (now - tunnel.lastActive > IDLE_TUNNEL_MS) {
-        close(tunnel, { code: "IDLE", message: "idle for 10 minutes" });
+        close(tunnel, bridgeClose("IDLE", "idle for 10 minutes"));
       }
     }
 
@@ -566,7 +560,7 @@ export const createSessions = (options: SessionsOptions) => {
 
     for (const tunnel of open) {
       tunnel.next = 0xff_ff_ff_ff;
-      close(tunnel, { code: "STOPPED", message: "The bridge stopped." });
+      close(tunnel, bridgeClose("STOPPED", "The bridge stopped."));
     }
 
     await posting;
