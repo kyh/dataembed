@@ -9,8 +9,9 @@ import { agentSessions, automations } from "@repo/db/drizzle-schema";
 import { members, users } from "@repo/db/drizzle-schema-auth";
 
 import { runAgentCron } from "../agent/cron.ts";
+import { purgeAgentSession } from "../agent/retire.ts";
 import type { AgentRuntime } from "../agent/runtime.ts";
-import { applyEveTransition } from "../agent/session-state.ts";
+import { applyEveTransition, markStarted } from "../agent/session-state.ts";
 import { getObject } from "../object/objects.ts";
 import { fakeEveRuntime } from "../testing/agent-sessions.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
@@ -443,6 +444,41 @@ describe("automations", { skip: dbSuiteSkip }, () => {
     assert.equal(retired?.automationClaim, null);
     await runAgentCron(null, { workspaceId: fixture.workspaceId });
     assert.equal(await queuedOf(fixture.workspace, made.id), 3);
+  });
+
+  test("a hook that moves a run before its start does drops the claim, so the run can be purged", async () => {
+    const { automation: made } = await watchingIndustry();
+
+    const [starting] = await db
+      .insert(agentSessions)
+      .values({
+        automationClaim: {
+          changes: [{ fieldIds: [], change: "updated", kind: "record", recordId: "7" }],
+          overflow: 0,
+        },
+        automationId: made.id,
+        budgetCents: 100,
+        kind: "automation",
+        scope: "write",
+        title: "Raced",
+        workspaceId: fixture.workspaceId,
+        userId: fixture.userId,
+      })
+      .returning();
+
+    assert.ok(starting);
+
+    await applyEveTransition(runtime, starting, "sess-raced", { kind: "turnStarted" });
+    const started = await markStarted(runtime, starting, "sess-raced");
+    assert.deepEqual([started.status, started.automationClaim], ["running", null]);
+
+    await db
+      .update(agentSessions)
+      .set({ deletedAt: new Date() })
+      .where(eq(agentSessions.id, starting.id));
+    await purgeAgentSession(runtime.platform, started);
+    assert.equal(await db.query.agentSessions.findFirst({ where: { id: starting.id } }), undefined);
+    assert.equal(await queuedOf(fixture.workspace, made.id), 0);
   });
 
   test("overlapping sweeps tick a schedule once a period", async () => {

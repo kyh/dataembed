@@ -159,7 +159,12 @@ const composerStatus = (phase: ThreadPhase, sending: boolean, stop: () => void) 
     }
 
     case "ended": {
-      return { kind: "off", reason: "This thread isn't available." } satisfies ComposerStatus;
+      return {
+        kind: "off",
+        reason: isRetryable(phase.failure)
+          ? "This thread lost its connection."
+          : "This thread isn't available.",
+      } satisfies ComposerStatus;
     }
 
     case "outOfBudget": {
