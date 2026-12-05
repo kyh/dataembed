@@ -108,15 +108,19 @@ export const useOpenCommandMenu = () => {
 
 const SearchOutcome = ({
   listed,
+  objects,
   read,
 }: {
   listed: readonly CrmObject[];
+  objects: ReadState<unknown>;
   read: ReadState<{ skipped?: string[] }> | null;
 }) => {
-  if (read?.kind === "failed" || read?.kind === "unavailable") {
+  const refused = read ?? objects;
+
+  if (refused.kind === "failed" || refused.kind === "unavailable") {
     return (
       <div className="px-3 py-2">
-        <ReadFallback read={read} />
+        <ReadFallback read={refused} />
       </div>
     );
   }
@@ -248,7 +252,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
             Searching records…
           </CommandLoading>
         ) : null}
-        {searching ? null : <SearchOutcome listed={listed} read={read} />}
+        {searching ? null : <SearchOutcome listed={listed} objects={objects} read={read} />}
         {groups.map((group) => (
           <CommandGroup key={group.heading} heading={group.heading}>
             {group.items.map((item) => (

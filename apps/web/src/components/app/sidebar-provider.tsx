@@ -5,10 +5,11 @@ import { usePathname } from "next/navigation";
 import { createContext, use, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
+import { useLayout } from "#/components/layout/layout-editor.tsx";
 import { shownSections } from "#/components/layout/layout-place.tsx";
 import { appRegistry } from "#/plugin-host/registry.ts";
 
-import { useShellLayout } from "./shell-layout.ts";
+import { SHELL } from "./shell-layout.ts";
 import type { SidebarDisplay } from "./sidebar-display.ts";
 import { sidebarDisplayOf } from "./sidebar-display.ts";
 import { useWorkspaceSlug } from "./workspace-slug.ts";
@@ -56,12 +57,12 @@ const openSidebarOf = ({
   picked,
   slug,
 }: {
-  layout: Layout | undefined;
+  layout: Layout;
   pathname: string;
   picked: Picked | null;
   slug: string;
 }) => {
-  const sidebars = layout ? shownSections(layout, "sidebar") : [];
+  const sidebars = shownSections(layout, "sidebar");
 
   const chosen =
     picked?.pathname === pathname
@@ -87,7 +88,7 @@ export const useSidebar = () => {
   const choice = use(SidebarContext);
   const slug = useWorkspaceSlug();
   const pathname = usePathname();
-  const layout = useShellLayout();
+  const layout = useLayout(SHELL);
 
   const display = choice?.display ?? "sections";
   const open = openSidebarOf({ layout, pathname, picked: choice?.picked ?? null, slug });

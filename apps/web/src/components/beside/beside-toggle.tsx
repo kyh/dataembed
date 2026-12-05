@@ -7,7 +7,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { PanelRightIcon } from "lucide-react";
 
-import { besideOccupantOf, useShellLayout } from "#/components/app/shell-layout.ts";
+import { besideOccupantOf, SHELL } from "#/components/app/shell-layout.ts";
+import { useLayout } from "#/components/layout/layout-editor.tsx";
 import { SHORTCUTS } from "#/lib/shortcuts.ts";
 
 import type { BesideState } from "./beside-provider.tsx";
@@ -21,8 +22,8 @@ const BesideToggleButton = ({
   const open = isDesktop ? docked : openMobile;
   const hydrated = useIsHydrated();
   const hint = useHotkeyLabel(SHORTCUTS.beside.defaultHotkey);
-  const layout = useShellLayout();
-  const occupant = hydrated && layout ? besideOccupantOf(layout) : undefined;
+  const layout = useLayout(SHELL);
+  const occupant = hydrated ? besideOccupantOf(layout) : undefined;
 
   if (occupant === null) {
     return null;

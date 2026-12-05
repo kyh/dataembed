@@ -9,7 +9,11 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { BesideToggle } from "#/components/beside/beside-toggle.tsx";
-import { LayoutEditorProvider, useLayoutEditor } from "#/components/layout/layout-editor.tsx";
+import {
+  LayoutEditorProvider,
+  useLayout,
+  useLayoutEditor,
+} from "#/components/layout/layout-editor.tsx";
 import { panelOptionsParser } from "#/components/layout/panel-options.ts";
 import { siteConfig } from "#/lib/site-config.ts";
 
@@ -21,7 +25,7 @@ import {
 } from "./app-sidebar.tsx";
 import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu.tsx";
 import { PageSurfaceContext } from "./page-surface-context.ts";
-import { SHELL, useShellLayout } from "./shell-layout.ts";
+import { SHELL } from "./shell-layout.ts";
 import { SHELL_SIDEBAR_COLUMN, ShellSidebar } from "./shell-sidebar.tsx";
 import { ShellTabs } from "./shell-tabs.tsx";
 import { SidebarNavigateContext } from "./sidebar-navigate-context.ts";
@@ -103,7 +107,7 @@ const AppFrame = ({ beside, children, modal, user }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [surface, setSurface] = useState<HTMLElement | null>(null);
   const name = useWorkspaceName();
-  const frame = useShellLayout()?.template?.frame ?? "sidebar";
+  const frame = useLayout(SHELL).template?.frame ?? "sidebar";
   const { display } = useSidebar();
   const tabs = frame === "tabs";
   const rail = frame === "rail";

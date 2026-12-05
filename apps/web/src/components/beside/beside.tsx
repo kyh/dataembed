@@ -2,7 +2,7 @@
 
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { Activity, Suspense, useState } from "react";
+import { Activity, useState } from "react";
 
 import { besideOccupantOf, SHELL } from "#/components/app/shell-layout.ts";
 import { useLayout } from "#/components/layout/layout-editor.tsx";
@@ -81,22 +81,12 @@ const BesideOccupant = ({
 };
 
 /**
- * Suspends within its own boundary, so a layout the server couldn't prefetch leaves only the panel
- * to the client. Meanwhile a docked panel keeps its width, so the page doesn't reflow when it lands.
- * Closed on a desktop, a panel once opened is hidden, not unmounted: its state (a thread, a half-typed
- * message) is there when it opens again, and its effects stop meanwhile. One never opened isn't
- * loaded at all.
+ * Closed on a desktop, a panel once opened is hidden, not unmounted: its state (a thread, a
+ * half-typed message) is there when it opens again, and its effects stop meanwhile. One never
+ * opened isn't loaded at all.
  */
 export const Beside = () => {
   const beside = useBeside();
 
-  if (!beside) {
-    return null;
-  }
-
-  return (
-    <Suspense fallback={beside.open ? <div aria-hidden className={DOCK} /> : null}>
-      <BesideOccupant beside={beside} />
-    </Suspense>
-  );
+  return beside ? <BesideOccupant beside={beside} /> : null;
 };

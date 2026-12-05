@@ -2,14 +2,13 @@
 
 import { themeStyleOf } from "@repo/contract/theme/theme-style";
 
-import { useShellLayout } from "./shell-layout.ts";
+import { useLayout } from "#/components/layout/layout-editor.tsx";
 
-/**
- * The shell's theme over the base tokens, from the layout the workspace's layout prefetched; the
- * base alone while that read is missing.
- */
+import { SHELL } from "./shell-layout.ts";
+
+/** The shell's theme over the base tokens; the base alone when the shell wears none. */
 export const ThemeStyle = () => {
-  const theme = useShellLayout()?.theme;
+  const { theme } = useLayout(SHELL);
 
   const style = theme ? themeStyleOf(theme.theme) : "";
 

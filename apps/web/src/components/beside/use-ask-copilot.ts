@@ -1,6 +1,7 @@
 "use client";
 
-import { besideOccupantOf, useShellLayout } from "#/components/app/shell-layout.ts";
+import { besideOccupantOf, SHELL } from "#/components/app/shell-layout.ts";
+import { useLayout } from "#/components/layout/layout-editor.tsx";
 
 import { useBeside } from "./beside-provider.tsx";
 
@@ -13,8 +14,7 @@ const COPILOT_DOCK = "copilot/dock";
  */
 export const useAskCopilot = () => {
   const beside = useBeside();
-  const layout = useShellLayout();
-  const occupant = layout ? besideOccupantOf(layout) : null;
+  const occupant = besideOccupantOf(useLayout(SHELL));
 
   return beside && occupant?.id === COPILOT_DOCK ? beside.ask : null;
 };
