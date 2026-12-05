@@ -312,15 +312,18 @@ export const useObjects = () => {
 };
 
 /**
- * A FieldValueContext's labels: those a read brought (`loaded`), plus those remembered since for
- * the records no read has named yet (a record just picked). A read's label wins: the record may
- * have been renamed since. Whoever builds the context calls it, so a field's picker writes where
- * its chip reads.
+ * What field values on one surface read: the workspace's objects, and the labels a read brought
+ * (`loaded`) plus those remembered since for the records no read has named yet (a record just
+ * picked). A read's label wins: the record may have been renamed since. One per surface, so a
+ * field's picker writes where its chip reads. Suspends like useObjects.
  */
-export const useReferenceLabels: (
+export const useFieldValueContext: (loaded: ReferenceLabels) => FieldValueContext = (
   loaded: ReferenceLabels,
-) => Pick<FieldValueContext, "labelOf" | "remember"> = (loaded: ReferenceLabels) => {
+) => {
+  const listed = useObjects();
   const [remembered, setRemembered] = useState<ReferenceLabels>({});
+
+  const objects = useMemo(() => new Map(listed.map((object) => [object.id, object])), [listed]);
 
   const remember = useCallback((targetObjectId: string, recordId: string, label: string) => {
     setRemembered((before) => ({
@@ -337,9 +340,10 @@ export const useReferenceLabels: (
 
     return {
       labelOf: (targetObjectId, recordId) => referenceLabelOf(labels, targetObjectId, recordId),
+      objects,
       remember,
     };
-  }, [loaded, remember, remembered]) satisfies Pick<FieldValueContext, "labelOf" | "remember">;
+  }, [loaded, objects, remember, remembered]) satisfies FieldValueContext;
 };
 
 /** Suspends like useWorkspaceRole. */

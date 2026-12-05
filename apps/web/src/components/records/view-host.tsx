@@ -7,7 +7,7 @@ import type { Field } from "@repo/contract/field/field-schema";
 import { isVisibleField } from "@repo/contract/field/field-schema";
 import type { FilterCondition } from "@repo/contract/filter/filter-schema";
 import { activeFilterGroup, MAX_FILTER_CONDITIONS } from "@repo/contract/filter/filter-schema";
-import type { CrmObject, ObjectDetail } from "@repo/contract/object/object-schema";
+import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { View } from "@repo/contract/view/view-schema";
@@ -149,7 +149,6 @@ const ViewBody = ({
 };
 
 interface ViewHostProps {
-  objectsById: ReadonlyMap<string, CrmObject>;
   onRenamingViewChange: (viewId: string | null) => void;
   onSelectView: (viewId: string) => void;
   /** Kept by the page across view switches. */
@@ -165,7 +164,6 @@ interface ViewHostProps {
  * per view and type (`key`): the draft starts from that view.
  */
 export const ViewHost = ({
-  objectsById,
   onRenamingViewChange,
   onSelectView,
   renamingViewId,
@@ -255,7 +253,6 @@ export const ViewHost = ({
       fields: detail.fields,
       config,
       object,
-      objects: objectsById,
       onConfigChange: update,
       onEditField,
       onOptionsChange,
@@ -264,18 +261,7 @@ export const ViewHost = ({
       query,
       view,
     }),
-    [
-      config,
-      object,
-      objectsById,
-      onEditField,
-      onOptionsChange,
-      options,
-      query,
-      detail.fields,
-      update,
-      view,
-    ],
+    [config, object, onEditField, onOptionsChange, options, query, detail.fields, update, view],
   );
 
   const columns = useMemo(

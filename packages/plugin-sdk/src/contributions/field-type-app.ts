@@ -6,10 +6,9 @@ import type { ComponentType } from "react";
 
 import type { FieldSaveResult } from "./panels.ts";
 
-/** Built with `useReferenceLabels` (`@repo/plugin-sdk/app`), which reads and remembers the labels. */
+/** Built with `useFieldValueContext` (`@repo/plugin-sdk/app`), which reads and remembers the labels. */
 export interface FieldValueContext {
   labelOf: (targetObjectId: string, recordId: string) => string;
-  object: CrmObject;
   objects: ReadonlyMap<string, CrmObject>;
   /** Names a record a picker found, so a newly linked one shows its name before the refetch. */
   remember: (targetObjectId: string, recordId: string, label: string) => void;
