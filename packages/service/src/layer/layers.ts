@@ -10,7 +10,7 @@ import type {
 import { layerEntriesSchema } from "@repo/contract/layer/layer-schema";
 import { layerDelta, undoPatch, withEveryone } from "@repo/contract/layer/layers";
 import { runInOrder } from "@repo/contract/run-in-order";
-import { and, eq, inArray, isNull, or } from "@repo/db";
+import { and, eq, inArray, isNotNull, isNull, notExists, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 import { layers, objects, views } from "@repo/db/drizzle-schema";
@@ -147,8 +147,9 @@ export const readPluginLayers = async (executor: DbExecutor, reader: Reader, plu
 };
 
 /**
- * Every member's layers of the plugin, or one person's own with Everyone's row, which holds no
- * version when theirs is the only one: a row left behind would keep undo of its old changes open.
+ * Every member's layers of the plugin, or one person's own, with Everyone's versionless row once
+ * no member's is left: a row left behind would keep undo of its old changes open, while another
+ * member's own plugin of that id may need it for theirs.
  */
 export const deletePluginLayers = async (
   executor: DbExecutor,
@@ -156,16 +157,32 @@ export const deletePluginLayers = async (
   pluginId: string,
   whose: "all" | { userId: string },
 ) => {
-  await executor
-    .delete(layers)
-    .where(
-      and(
-        eq(layers.workspaceId, workspaceId),
-        eq(layers.targetKind, "plugin"),
-        eq(layers.pluginId, pluginId),
-        whose === "all" ? undefined : or(eq(layers.userId, whose.userId), isNull(layers.userId)),
+  const ofPlugin = and(
+    eq(layers.workspaceId, workspaceId),
+    eq(layers.targetKind, "plugin"),
+    eq(layers.pluginId, pluginId),
+  );
+
+  if (whose === "all") {
+    await executor.delete(layers).where(ofPlugin);
+
+    return;
+  }
+
+  await executor.delete(layers).where(and(ofPlugin, eq(layers.userId, whose.userId)));
+
+  await executor.delete(layers).where(
+    and(
+      ofPlugin,
+      isNull(layers.userId),
+      notExists(
+        executor
+          .select({ id: layers.id })
+          .from(layers)
+          .where(and(ofPlugin, isNotNull(layers.userId))),
       ),
-    );
+    ),
+  );
 };
 
 /** A target's first Everyone layer: one already there stays as it is. */

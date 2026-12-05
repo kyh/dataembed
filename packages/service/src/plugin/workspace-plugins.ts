@@ -486,5 +486,5 @@ export const deleteWorkspacePlugin = async (
     ]);
   });
 
-  return { deleted: true };
+  return { deleted: true } satisfies { deleted: true };
 };

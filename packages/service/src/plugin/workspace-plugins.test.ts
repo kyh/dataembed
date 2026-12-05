@@ -532,6 +532,28 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     await member().plugins.reset({ ...workspace(), pluginId: "ws-twin" });
   });
 
+  test("deleting one only its deleter had keeps another admin's undo of a save for everyone", async () => {
+    const admin = sessionClientFor(await addMember(fixture.workspaceId, "admin", "Ada"));
+    await admin.plugins.create({ ...workspace(), manifest: manifestOf("Ada's", "ws-kin") });
+    const saved = await admin.plugins.saveForEveryone({ ...workspace(), pluginId: "ws-kin" });
+
+    const undone = await admin.activity.undo({
+      ...workspace(),
+      activityIds: saved.activityIds,
+    });
+
+    const created = await owner().plugins.create({
+      ...workspace(),
+      manifest: manifestOf("Owner's", "ws-kin"),
+    });
+
+    assert.equal(created.plugin.version, "mine");
+    await owner().plugins.delete({ ...workspace(), pluginId: "ws-kin" });
+    await admin.activity.undo({ ...workspace(), activityIds: undone.activityIds });
+    assert.equal(await titleFor(owner(), "ws-kin"), "Ada's");
+    await owner().plugins.delete({ ...workspace(), pluginId: "ws-kin" });
+  });
+
   test("a delete takes every member's version with it", async () => {
     await member().plugins.update({ ...workspace(), manifest: manifestOf("Mine") });
     assert.deepEqual(await owner().plugins.delete({ ...workspace(), pluginId: "ws-pipeline" }), {
