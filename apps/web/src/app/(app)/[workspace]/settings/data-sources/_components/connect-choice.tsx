@@ -10,7 +10,6 @@ import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
@@ -18,15 +17,14 @@ import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
 import { orpc } from "#/orpc/client.ts";
 import { appRegistry } from "#/plugin-host/registry.ts";
 
-import { ConnectSourceDialog } from "./connect-source-dialog.tsx";
-
 const sourceHref = (workspace: string, objects: readonly CrmObject[], source: DataSource) => {
   const first = objects.find((object) => object.dataSourceId === source.id && isListed(object));
 
   return first ? objectHref(workspace, first.slug) : dataSourceSettingsHref(workspace, source.id);
 };
 
-const useOpenConnectedSource = () => {
+/** Opens a source just connected: its first object, else its page in settings. */
+export const useOpenConnectedSource = () => {
   const workspace = useWorkspaceSlug();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -97,14 +95,12 @@ export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Butto
 
 /**
  * A workspace's first source, offered while it has none. The sample stays when a database of the
- * workspace's own is connected later.
+ * workspace's own is connected later. `onConnect`: opens the connect dialog.
  */
-export const ConnectChoice = () => {
+export const ConnectChoice = ({ onConnect }: { onConnect: () => void }) => {
   const workspace = useWorkspaceSlug();
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const mayConnect = useMayCall(["dataSources", "connect"]);
-  const open = useOpenConnectedSource();
-  const [connecting, setConnecting] = useState(false);
   const form = appRegistry.dataSourceType;
 
   return (
@@ -114,12 +110,7 @@ export const ConnectChoice = () => {
           icon="database"
           title={`Connect ${form?.title ?? "your database"}`}
           action={
-            <Button
-              disabled={!mayConnect || !form}
-              onClick={() => {
-                setConnecting(true);
-              }}
-            >
+            <Button disabled={!mayConnect || !form} onClick={onConnect}>
               Connect
             </Button>
           }
@@ -144,15 +135,6 @@ export const ConnectChoice = () => {
       {mayConnect ? null : (
         <AdminOnlyNote>Only workspace owners and admins can connect a database.</AdminOnlyNote>
       )}
-      {mayConnect && form ? (
-        <ConnectSourceDialog
-          open={connecting}
-          onOpenChange={setConnecting}
-          onConnected={(dataSource) => {
-            void open(dataSource);
-          }}
-        />
-      ) : null}
     </div>
   );
 };
