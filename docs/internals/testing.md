@@ -83,16 +83,21 @@ owner runs `pnpm agent:smoke` (below). An agent session never does: it spends re
   gets before and after screenshots and no test.
 - Never module-mock; the fakes are real implementations of a seam
   (`packages/service/src/testing/fake-agent-platform.ts`). Never skip a test to get past a failure.
-- No test fakes HTTP or replaces `fetch`, a global or a prototype (landmines'
-  `no-test-doubles`). Code that calls the app server takes its calls as a dependency
-  (`procedureUtilsOver`), so a test passes a function that answers as the server would.
+- No test fakes HTTP to the app server: code that calls it takes its calls as a dependency
+  (`procedureUtilsOver`), so a test passes a function that answers as the server would. An
+  outside vendor reached only through an SDK that takes no `fetch` (Resend, GitHub through
+  better-auth, eve's client) is stood in for with `t.mock.method(globalThis, "fetch", ...)` on the
+  test's context, which Node restores when the test ends (`packages/service/src/testing/github.ts`).
+  Silencing `console` and one injected failure (`Server.prototype.connect` in the MCP server's
+  test) are the only other replacements. Lint doesn't hold this: landmines' `no-test-doubles`
+  matches only Vitest and Jest callees, so review does.
 - A test that waits, waits on the thing: `until(...)` on a state, `t.mock.timers` for a clock.
   Never a bare sleep or a raised timeout: landmines' `no-fixed-sleep` and `no-flake-masking` hold
   it. The few files that still wait a fixed time (proving nothing arrives, or a real backend's
   timing) are counted in `oxlint.config.ts`'s allow lists; lower a count as soon as one goes.
 - A test sits beside what it tests and is named `<subject>.test.ts`; test data is
   `<name>.fixture.ts`. The service's helpers live in `src/testing/`.
-- A test's setup is a side-effect import, its first: `import "../testing/test-env"` in the service
+- A test's setup is a side-effect import, its first: `import "../testing/test-env.ts"` in the service
   (the service's `env` is parsed once, on import, so its variables must be set and `RESEND_API_KEY`
   removed before anything loads `env.ts`). The formatter sorts every other import and
   keeps side-effect ones on top, so a setup imported for its names can land after what it sets up.
