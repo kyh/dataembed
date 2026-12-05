@@ -30,6 +30,7 @@ import { RATE_LIMITS, rateLimitKey } from "../rate-limit.ts";
 import { appRouter } from "../root-router.ts";
 import { answerOnceApproved, approvedRun, failureOf } from "../testing/approvals.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { violatesUnique } from "../testing/errors.ts";
 import {
   authFetch,
   authorize,
@@ -366,6 +367,20 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const app = await asApp(tokens.access_token);
     const { workspace } = await app.workspaces.get({ workspace: ada.slug });
     assert.equal(workspace.id, ada.workspaceId);
+  });
+
+  test("an app holds one grant per person and workspace", async () => {
+    const ada = await person("Ada");
+    const authorization = await authorize(ada, { clientId: await newClientId() });
+    await nextUrl(await giveConsent(ada, authorization.url, { scope: STANDARD }));
+
+    const grant = await db.query.connectedApps.findFirst({
+      where: { clientId: authorization.clientId, userId: ada.id },
+    });
+
+    assert.ok(grant);
+    const { createdAt, id, updatedAt, ...copy } = grant;
+    await assert.rejects(db.insert(connectedApps).values(copy), violatesUnique);
   });
 
   test("several workspaces: the picker's link names one in the request, which the consent is bound to", async () => {

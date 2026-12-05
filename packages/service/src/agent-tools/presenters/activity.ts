@@ -194,6 +194,12 @@ const presentChangeBody = (
       return body;
     }
 
+    case "order_updated": {
+      const body: JsonObject = { list: entry.list, moves: toJson(entry.moves) };
+
+      return body;
+    }
+
     case "sql_executed": {
       const body: JsonObject = {
         dataSource: entry.dataSource.name,
