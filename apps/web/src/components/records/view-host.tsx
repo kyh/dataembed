@@ -186,7 +186,7 @@ export const ViewHost = ({
   const { plugins } = usePluginCatalog();
   const actions = useObjectActions(object.id);
   const { dialog: actionDialog, run: runAction } = useActionRunner(object);
-  const [editing, setEditing] = useState<Field | null>(null);
+  const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
   const [selected, setSelected] = useState<readonly string[]>([]);
   const relatedSchemas = useRelatedSchemas(visible);
   const { filterFields, sortFields } = useGridFields(visible, object.dataSourceId, relatedSchemas);
@@ -211,7 +211,7 @@ export const ViewHost = ({
   );
 
   const onEditField = useCallback((field: Field) => {
-    setEditing(field);
+    setEditingFieldId(field.id);
   }, []);
 
   const [addingField, setAddingField] = useState(false);
@@ -412,9 +412,9 @@ export const ViewHost = ({
     <ViewHostContext value={host}>
       <ViewBody props={props} viewType={viewType} />
       <FieldEditorSheet
-        field={editing}
+        fieldId={editingFieldId}
         onClose={() => {
-          setEditing(null);
+          setEditingFieldId(null);
         }}
         fields={detail.fields}
         object={object}
