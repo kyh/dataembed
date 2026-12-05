@@ -32,7 +32,7 @@ const ownCloseError = (route: BridgeRoute, reason: CloseReason) => {
 
     case "AUTH": {
       return passwordAsked(
-        `${placeOf(route)}, whose database refused the password kept there for ${whereOf(route)}: enter the right one, and it replaces it on ${route.computer}.`,
+        `${placeOf(route)}, whose database refused the password kept there for ${whereOf(route)} (${reason.message}): enter the right one, and it replaces it on ${route.computer}.`,
         route.sourceId,
       );
     }

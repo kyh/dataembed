@@ -467,7 +467,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       assert.match(
         refused.ok ? "" : refused.message,
         new RegExp(
-          `whose database refused the password kept there for localhost:${tls.port}: enter the right one, and it replaces it on Relay laptop`,
+          `whose database refused the password kept there for localhost:${tls.port} \\(.+\\): enter the right one, and it replaces it on Relay laptop`,
           "u",
         ),
       );

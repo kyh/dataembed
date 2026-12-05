@@ -46,14 +46,14 @@ describe("why a bridge closed a tunnel", () => {
 
   test("a missing or refused password asks for it, for the source", () => {
     const missing = closeError(route, bridgeClose("NEEDS_SECRETS", "none"));
-    const refused = closeError(route, bridgeClose("AUTH", "wrong"));
+    const refused = closeError(route, bridgeClose("AUTH", 'role "kim" does not exist'));
 
     assert.equal(missing.askingSourceId, SOURCE_ID);
     assert.equal(refused.askingSourceId, SOURCE_ID);
     assert.match(missing.message, /has no password for localhost:5432/u);
     assert.match(
       refused.message,
-      /^Warehouse is on Kim's MacBook, whose database refused the password kept there for localhost:5432/u,
+      /^Warehouse is on Kim's MacBook, whose database refused the password kept there for localhost:5432 \(role "kim" does not exist\)/u,
     );
   });
 
