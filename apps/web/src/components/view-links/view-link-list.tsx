@@ -135,7 +135,12 @@ export const ViewLinkList = ({ view }: { view?: string }) => {
         label: "Revoke",
         onClick: async () => {
           const { activityIds } = await revoke.mutateAsync({ viewLinkId: link.id, workspace });
-          offerUndo(`“${link.name}” revoked`, activityIds);
+
+          if (link.status === "dead") {
+            toast.success(`“${link.name}” revoked`);
+          } else {
+            offerUndo(`“${link.name}” revoked`, activityIds);
+          }
         },
         variant: "destructive",
       },

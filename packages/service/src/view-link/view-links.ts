@@ -8,7 +8,7 @@ import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { PublishViewLinkInput, ViewLink } from "@repo/contract/view-link/view-link-schema";
 import { viewLinkPath } from "@repo/contract/view-link/view-link-schema";
 import type { ViewConfig } from "@repo/contract/view/view-schema";
-import { and, desc, eq, inArray, isNull, sql } from "@repo/db";
+import { and, desc, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 import { fields, objects, viewLinks, views } from "@repo/db/drizzle-schema";
@@ -27,6 +27,7 @@ import { listRecords } from "../record/records.ts";
 import { everyonesViewConfig, resolveViewRow } from "../view/views.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { sessionWorkspace } from "../workspace/workspace-context.ts";
+import { viewLinkIsOpen } from "./open-view-links.ts";
 
 type LinkRow = typeof viewLinks.$inferSelect;
 
@@ -327,7 +328,7 @@ export const publishViewLink = async (workspace: WorkspaceContext, input: Publis
   return { activityIds, link: await requireLink(workspace.workspaceId, id) };
 };
 
-/** Already closed: answered as it is, logging nothing. */
+/** Already closed, expired included whoever published it: answered as it is, logging nothing. */
 export const revokeViewLink = async (
   workspace: WorkspaceContext,
   input: { viewLinkId: string },
@@ -346,7 +347,7 @@ export const revokeViewLink = async (
         and(
           eq(viewLinks.workspaceId, workspace.workspaceId),
           eq(viewLinks.id, link.id),
-          isNull(viewLinks.revokedAt),
+          viewLinkIsOpen(),
         ),
       )
       .returning({ id: viewLinks.id });
@@ -375,6 +376,16 @@ export const undoViewUnpublish = async (
   objectId: string,
   body: Extract<ConfigActivityBody, { kind: "view_unpublished" }>,
 ) => {
+  const [view] = await tx
+    .select({ id: views.id })
+    .from(views)
+    .where(and(eq(views.workspaceId, workspace.workspaceId), eq(views.id, body.viewId)))
+    .for("key share");
+
+  if (!view) {
+    throw conflict("That link is gone, or open already.");
+  }
+
   const [reopened] = await tx
     .update(viewLinks)
     .set({ revokedAt: null })
