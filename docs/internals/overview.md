@@ -387,7 +387,12 @@ Vercel Sandbox once deployed, open network), eve's fetch, the model's own web se
 MCP servers (`connections/workspace.ts`). An automation's run gets neither sandbox nor fetch, and
 only the MCP servers its automation names. Its channel
 (`channels/eve.ts`) admits only the app; its hooks keep thread history and the session's row
-(`hooks/facts.ts`) and its budget (`hooks/budget.ts`). AI is on once the gateway is reachable:
+(`hooks/facts.ts`) and its budget (`hooks/budget.ts`). A copilot that starts a job subscribes to
+its end (`channels/jobs.ts`, eve's experimental subscriptions) rather than waiting on it: a job's
+end posts its own eve token to that channel's route (`AgentPlatform.jobEnded`), which emits
+`job.ended` to every session watching it, and each hears the job as `jobs_get` would show it to
+its person now (`agent/job-subscriptions.ts`); the thread keeps that notice from the person's
+messages. AI is on once the gateway is reachable:
 the deployment's OIDC token on Vercel, `AI_GATEWAY_API_KEY` elsewhere.
 
 In `packages/service/src`:

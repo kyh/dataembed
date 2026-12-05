@@ -43,6 +43,8 @@ export interface FakeAgentPlatform extends AgentPlatform {
   expire: (sessionId: string) => Promise<void>;
   /** The next call fails so, whatever it is. */
   failNext: (failure: AgentPlatformError["failure"]) => void;
+  /** The agent sessions whose job end was announced, in order. */
+  jobsEnded: () => readonly string[];
   onFact: (hook: FakeAgentHook) => void;
   respond: (script: FakeAgentScript) => void;
   session: (sessionId: string) => FakeEveSession;
@@ -100,6 +102,7 @@ export const createFakeAgentPlatform = () => {
   let hook: FakeAgentHook | null = null;
   let script: FakeAgentScript | null = null;
   let failure: AgentPlatformError["failure"] | null = null;
+  const announced: string[] = [];
   const instance = randomBytes(4).toString("hex");
   let lastId = 0;
 
@@ -298,6 +301,11 @@ export const createFakeAgentPlatform = () => {
     },
 
     expire: end,
+    jobEnded: async (caller) => {
+      announced.push(caller.agentSessionId);
+      await Promise.resolve();
+    },
+    jobsEnded: () => [...announced],
 
     failNext: (next) => {
       failure = next;

@@ -18,6 +18,7 @@ import type { BashToolOutput } from "eve/tools/bash";
 import { z } from "zod";
 
 import { agentCallOutcomeSchema } from "../agent-tools/call-outcome.ts";
+import { isJobEndedNotice } from "../agent/job-events.ts";
 
 const MAX_SUMMARY_CHARS = 2000;
 
@@ -231,7 +232,7 @@ export const recordedThreadEvent = (fact: Fact | Progress, at: ThreadPosition) =
       const text = fact.data.parts.flatMap((part) => (part.kind === "text" ? [part.text] : []));
 
       return (
-        text.length === 0
+        text.length === 0 || text.some(isJobEndedNotice)
           ? null
           : {
               id: own(fact.data.deliveryId),
