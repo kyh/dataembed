@@ -172,8 +172,6 @@ const checkFromMenu = async () => {
     const state = await updater.check();
 
     if (state.status !== "idle") {
-      sendAll(DESKTOP_EVENTS.updateState, state);
-
       return;
     }
 
