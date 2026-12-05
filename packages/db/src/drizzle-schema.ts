@@ -390,6 +390,10 @@ export const agentSessions = snakeCase.table.withRLS(
       sql`(${table.kind} = 'thread' or ${table.status} <> 'idle') and (${table.kind} <> 'thread' or ${table.cancelRequestedAt} is null)`,
     ),
     check("agent_sessions_scope_check", sql`(${table.kind} = 'thread') = (${table.scope} is null)`),
+    check(
+      "agent_sessions_claim_check",
+      sql`${table.automationClaim} is null or ${table.status} = 'starting'`,
+    ),
   ],
 );
 

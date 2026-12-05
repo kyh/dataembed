@@ -17,7 +17,7 @@ import { removeMember } from "../member/members.ts";
 import { getObject } from "../object/objects.ts";
 import { fakeEveRuntime } from "../testing/agent-sessions.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
-import { hasCode } from "../testing/errors.ts";
+import { checkNameOf, hasCode, violatesCheck } from "../testing/errors.ts";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform.ts";
 import { routerClientFor } from "../testing/router-client.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
@@ -567,6 +567,13 @@ describe("automations", { skip: dbSuiteSkip }, () => {
     await applyEveTransition(runtime, starting, "sess-raced", { kind: "turnStarted" });
     const started = await markStarted(runtime, starting, "sess-raced");
     assert.deepEqual([started.status, started.automationClaim], ["running", null]);
+    await assert.rejects(
+      db
+        .update(agentSessions)
+        .set({ automationClaim: { changes: [], overflow: 0 } })
+        .where(eq(agentSessions.id, starting.id)),
+      violatesCheck(checkNameOf(agentSessions, "claim")),
+    );
 
     await db
       .update(agentSessions)
