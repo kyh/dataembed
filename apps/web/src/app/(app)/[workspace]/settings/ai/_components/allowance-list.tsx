@@ -55,6 +55,46 @@ export const useAllowancesOf = (kind: ListedKind) => {
   return byAgent;
 };
 
+const AllowanceItem = ({
+  agentName,
+  allowance,
+  mayRevoke,
+}: {
+  agentName: string;
+  allowance: Allowance;
+  mayRevoke: boolean;
+}) => {
+  const workspace = useWorkspaceSlug();
+  const title = toolTitle(allowance.procedure);
+
+  const revoke = useMutation(
+    orpc.allowances.revoke.mutationOptions({
+      onSuccess: ({ allowance: revoked }) => {
+        toast.success(`${agentName} asks again before “${toolTitle(revoked.procedure)}”`);
+      },
+    }),
+  );
+
+  return (
+    <li className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      <span>Always allowed: {title}</span>
+      {mayRevoke ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          loading={revoke.isPending}
+          onClick={() => {
+            revoke.mutate({ allowanceId: allowance.id, workspace });
+          }}
+        >
+          Revoke<span className="sr-only"> always allowing {title}</span>
+        </Button>
+      ) : null}
+    </li>
+  );
+};
+
 /** The tools an owner or admin always allowed one key or app; they revoke each in one click. */
 export const AllowanceList = ({
   agentName,
@@ -63,16 +103,7 @@ export const AllowanceList = ({
   agentName: string;
   allowances: readonly Allowance[];
 }) => {
-  const workspace = useWorkspaceSlug();
   const mayRevoke = roleReaches(useWorkspaceRole(), "admin");
-
-  const revoke = useMutation(
-    orpc.allowances.revoke.mutationOptions({
-      onSuccess: ({ allowance }) => {
-        toast.success(`${agentName} asks again before “${toolTitle(allowance.procedure)}”`);
-      },
-    }),
-  );
 
   if (allowances.length === 0) {
     return null;
@@ -80,31 +111,14 @@ export const AllowanceList = ({
 
   return (
     <ul className="flex flex-col gap-0.5" aria-label={`Always allowed for ${agentName}`}>
-      {allowances.map((allowance) => {
-        const title = toolTitle(allowance.procedure);
-
-        return (
-          <li
-            key={allowance.id}
-            className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
-          >
-            <span>Always allowed: {title}</span>
-            {mayRevoke ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                loading={revoke.isPending && revoke.variables.allowanceId === allowance.id}
-                onClick={() => {
-                  revoke.mutate({ allowanceId: allowance.id, workspace });
-                }}
-              >
-                Revoke<span className="sr-only"> always allowing {title}</span>
-              </Button>
-            ) : null}
-          </li>
-        );
-      })}
+      {allowances.map((allowance) => (
+        <AllowanceItem
+          key={allowance.id}
+          agentName={agentName}
+          allowance={allowance}
+          mayRevoke={mayRevoke}
+        />
+      ))}
     </ul>
   );
 };
