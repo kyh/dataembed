@@ -11,7 +11,7 @@ import type { createTableCopyInput, TableCopy } from "@repo/contract/table-copy/
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { dataSources } from "@repo/db/drizzle-schema";
+import { dataSources, tableCopies } from "@repo/db/drizzle-schema";
 import { members } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
@@ -324,6 +324,28 @@ describe("table copies", { skip: dbSuiteSkip }, () => {
 
     assert.equal(tables.length, 0, "its transaction rolled back every table it made");
     await fixture.customer.unsafe(`DROP TYPE ${T}.tier`);
+  });
+
+  test("a copy whose function died reads as interrupted, saying it may have committed", async () => {
+    const [row] = await db
+      .insert(tableCopies)
+      .values({
+        createdAt: new Date(Date.now() - 3 * 60 * 1000),
+        fromDataSourceId: fixture.dataSourceId,
+        mode: "into_empty",
+        startedByUserId: fixture.owner.userId,
+        tables: [],
+        toDataSourceId: targetId,
+        workspaceId: fixture.owner.workspaceId,
+      })
+      .returning();
+
+    assert.ok(row);
+
+    const { copy } = await owner().tableCopies.get({ tableCopyId: row.id, workspace: workspace() });
+
+    assert.deepEqual([copy.state, copy.finishedAt], ["interrupted", null]);
+    assert.match(copy.error ?? "", /unless it had just committed/u);
   });
 
   test("a target that doesn't allow schema changes is refused, read-only or not", async () => {

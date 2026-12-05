@@ -23,7 +23,7 @@ import postgres from "postgres";
 import { queueRecordChanges } from "../automation/automation-runs.ts";
 import { createAutomation, getAutomation } from "../automation/automations.ts";
 import { getObject } from "../object/objects.ts";
-import { getTableCopy } from "../table-copy/table-copies.ts";
+import { getTableCopy, reportBridgedCopy } from "../table-copy/table-copies.ts";
 import { fakeEveRuntime } from "../testing/agent-sessions.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { asKey } from "../testing/people.ts";
@@ -757,6 +757,26 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
       assert.equal(copied, 60);
       assert.ok(pump.lines.some((line) => line.includes("started copy")));
+
+      const bridgeRow = await db.query.bridges.findFirst({ where: { id: made.id } });
+      assert.ok(bridgeRow);
+
+      const late = await Promise.all([
+        reportBridgedCopy(bridgeRow, { copy: up.id, kind: "progress", rows: [1] }),
+        reportBridgedCopy(bridgeRow, { copy: up.id, error: "late", kind: "finished", rows: [1] }),
+      ]);
+
+      assert.deepEqual(
+        late.map((answer) => (answer.kind === "refused" ? answer.status : answer.kind)),
+        [409, 409],
+      );
+
+      const { copy: ended } = await getTableCopy(fixture.workspace, up.id);
+      assert.deepEqual(
+        [ended.state, ended.error, ended.tables.map((table) => table.rows)],
+        ["succeeded", null, [60]],
+        "an ended copy's late reports change nothing",
+      );
 
       const back = await owner().tableCopies.create({
         dataSource: cloud.dataSource.id,

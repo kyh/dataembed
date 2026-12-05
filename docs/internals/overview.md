@@ -76,8 +76,9 @@ the workspace, never from input. A column naming a row by its role says the tabl
   every visit, as its publisher with the read scope) or the token (an HMAC of its id under a key
   derived from the auth secret, so rotating that secret closes every link).
 - `table_copies`: one copy of tables between data sources, its plan and rows copied so far (never
-  a row), `running` until it succeeds or fails; one still running past any function's life reads
-  as `interrupted`.
+  a row), `running` until it succeeds or fails, every write to it only while it runs. A running
+  copy whose runner went silent reads as `interrupted` (`table-copy/table-copy-state.ts`): 2
+  minutes past this server's heartbeat, 20 past its bridge's.
 - `automations` (a trigger, a prompt, the person and scope it runs as, its queue, the MCP servers
   it may use), `mcp_servers` (a workspace's MCP server, its headers sealed) and `ai_spend` (by
   feature, each increase of an agent session's model spend as it is recorded, and each one-shot
@@ -255,9 +256,9 @@ admin by what it runs), `schema/schema-ops.ts` (`schema.preview`, `schema.change
 table on a `schema_write` source, then a sync), `schema/schema-alter.ts` (`schema.previewAlter`,
 `schema.alter`: drop, rename and retype columns and tables, indexes, constraints, enums, triggers
 and RLS, each op resolved against the table's live structure, then a sync that keeps a renamed
-column's field and a renamed table's object), `data-source/table-copies.ts`
-(`tableCopies.plan`, `copyTables`, `copyStatus`: a copy runs after the response, its progress
-in `table_copies`), and `workspace/describe.ts` (`workspaces.describe`, where an agent starts).
+column's field and a renamed table's object), `table-copy/table-copies.ts`
+(`tableCopies.plan`, `.create`, `.get`: a copy runs after the response, its progress in
+`table_copies`), and `workspace/describe.ts` (`workspaces.describe`, where an agent starts).
 
 ## Activity and undo
 

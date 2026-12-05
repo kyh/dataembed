@@ -89,7 +89,7 @@ With **Rows and schema**, owners and admins change tables from the app ([how](./
 - It makes each table with its columns and types, primary key, unique and check constraints, indexes and the enums it uses, then streams every row (`COPY … TO STDOUT` into `COPY … FROM STDIN`), then adds the foreign keys among the copied tables. A foreign key to a table left out isn't made, and the copy names it. Identity and serial columns carry on past the copied ids. A column of a type other than Postgres's own or an enum (a domain, an extension's type) refuses the copy.
 - **Copy into empty** refuses when the target schema has a table of the same name; **Copy and replace** drops those tables (`CASCADE`) first.
 - The dialog lists what it will copy and what it will replace before you confirm. Nothing undoes a copy, so an agent's waits for an [approval](./agents.mdx#approvals).
-- It runs in the background, one transaction on the target: the dialog follows its rows table by table, and you can close it. If it fails, or is cut off, nothing of it stays. Rows are read from one snapshot of the source, so a copy is consistent even while the source changes. When it finishes, the target is synced and its new tables are objects.
+- It runs in the background, one transaction on the target: the dialog follows its rows table by table, and you can close it. If it fails, nothing of it stays. If it's cut off, it reads **Interrupted** and says what's known: check the target before starting it again. Rows are read from one snapshot of the source, so a copy is consistent even while the source changes. When it finishes, the target is synced and its new tables are objects.
 
 ## Health
 

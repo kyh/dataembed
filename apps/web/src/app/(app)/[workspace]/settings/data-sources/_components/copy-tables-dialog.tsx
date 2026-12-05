@@ -222,12 +222,6 @@ const Progress = ({ started }: { started: TableCopy }) => {
           </li>
         ))}
       </ul>
-      {copy.state === "interrupted" ? (
-        <FieldError>
-          The copy stopped before it finished, so its transaction rolled back: nothing of it stays.
-          Start it again.
-        </FieldError>
-      ) : null}
       <FieldError>{copy.error}</FieldError>
       <DialogFooter>
         {copy.state === "succeeded" ? (
