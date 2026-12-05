@@ -6,6 +6,8 @@ const EXTERNAL_SCHEMES = new Set(["http:", "https:", "mailto:"]);
 
 const ROUTE_MAX = 2048;
 
+const UNREACHABLE_CODES = new Set([-21, -102, -105, -106, -109, -118, -137]);
+
 const parse = (url: string) => {
   try {
     return new URL(url);
@@ -75,3 +77,9 @@ export const mayDownload = (target: string, appUrl: string) => {
 
   return origin !== undefined && origin !== "null" && origin === new URL(appUrl).origin;
 };
+
+/**
+ * Whether a page that failed with Chromium's net error `code` couldn't reach the server (offline,
+ * refused, unresolved, timed out), so loading it again later may work.
+ */
+export const retriesLoad = (code: number) => UNREACHABLE_CODES.has(code);

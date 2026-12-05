@@ -41,7 +41,6 @@ if (development) {
 const windows = createWindows({
   allowed: allowedOrigins(appUrl),
   appUrl,
-  development,
   title: APP_NAME,
 });
 

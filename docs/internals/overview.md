@@ -521,7 +521,9 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   (`target="_blank"`, `window.open`) for a web page or `mailto:` reaches the system, so an off-site
   link must open in a new tab (`SiteLink` does). An origin the web app embeds must be allowed
   there. No page opens a window of its own or a webview, or gets a device permission, and a download
-  is the web app's own (an export, a blob it made) or nothing. The renderer is `contextIsolation` +
+  is the web app's own (an export, a blob it made) or nothing. A main-frame load that couldn't reach
+  the server (offline, refused, unresolved) is loaded again every 2 s until it does, unless the window
+  navigates elsewhere first, and View → Reload (⌘R) is the way back from any other failure. The renderer is `contextIsolation` +
   `sandbox` with no node; Chromium is the engine on every Mac, so the floor (macOS 13.3) is
   electron-builder's `minimumSystemVersion` alone. The updater doesn't check it, so raising it later
   strands older Macs on their version.
