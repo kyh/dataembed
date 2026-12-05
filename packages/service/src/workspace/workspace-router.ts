@@ -15,7 +15,7 @@ const signedIn = os.workspaces.use(requireSession);
 
 export const workspaceRouter = {
   create: signedIn.create.handler(async ({ context, input }) => {
-    await takeRateLimit(RATE_LIMITS.workspaceCreate, context.session.user.id);
+    await takeRateLimit(RATE_LIMITS.workspaceCreate, { person: context.session.user.id });
 
     return await createOwnWorkspace(context.session.user, input.name);
   }),

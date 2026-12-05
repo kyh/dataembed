@@ -12,14 +12,15 @@ import { rateLimits } from "@repo/db/drizzle-schema-auth";
 import { APP_URL } from "./auth/app-url.ts";
 import { getAuth } from "./auth/auth.ts";
 import type { RateLimit } from "./rate-limit.ts";
-import { RATE_LIMITS, takeClientRateLimit, takeRateLimit } from "./rate-limit.ts";
+import { RATE_LIMITS, takeRateLimit } from "./rate-limit.ts";
 import { dbSuiteSkip } from "./testing/db-suite.ts";
 import { until } from "./testing/timing.ts";
 
-const limit: RateLimit = {
+const limit: RateLimit<"person"> = {
   id: `test-${randomUUID()}`,
   max: 3,
   message: "Slow down.",
+  per: "person",
   windowMs: 60_000,
 };
 
@@ -38,14 +39,14 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
     await runInOrder(
       Array.from({ length: 3 }, (_, call) => call),
       async (call) => {
-        await takeRateLimit(limit, person, start + call * 1000);
+        await takeRateLimit(limit, { person }, start + call * 1000);
       },
     );
 
-    await assert.rejects(takeRateLimit(limit, person, start + 30_000), tooMany);
-    await assert.rejects(takeRateLimit(limit, person, start + 59_999), tooMany);
-    await takeRateLimit(limit, person, start + 60_000);
-    await takeRateLimit(limit, person, start + 60_001);
+    await assert.rejects(takeRateLimit(limit, { person }, start + 30_000), tooMany);
+    await assert.rejects(takeRateLimit(limit, { person }, start + 59_999), tooMany);
+    await takeRateLimit(limit, { person }, start + 60_000);
+    await takeRateLimit(limit, { person }, start + 60_001);
   });
 
   test("counts racing calls once each, and each person on their own", async () => {
@@ -54,38 +55,39 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
 
     const outcomes = await Promise.allSettled(
       Array.from({ length: 8 }, async () => {
-        await takeRateLimit(limit, person, now);
+        await takeRateLimit(limit, { person }, now);
       }),
     );
 
     assert.equal(outcomes.filter((outcome) => outcome.status === "fulfilled").length, 3);
-    await takeRateLimit(limit, randomUUID(), now);
+    await takeRateLimit(limit, { person: randomUUID() }, now);
   });
 
-  test("counts a client IP on its own, apart from a person with the same id", async () => {
-    const ip = "203.0.113.7";
+  test("counts each subject apart, under limits that share an id", async () => {
+    const byAddress: RateLimit<"address"> = { ...limit, per: "address" };
+    const subject = "203.0.113.7";
     const now = Date.now();
 
     await runInOrder(
       Array.from({ length: 3 }, (_, call) => call),
       async () => {
-        await takeClientRateLimit(limit, ip, now);
+        await takeRateLimit(byAddress, { address: subject }, now);
       },
     );
 
-    await assert.rejects(takeClientRateLimit(limit, ip, now), tooMany);
-    await takeRateLimit(limit, ip, now);
+    await assert.rejects(takeRateLimit(byAddress, { address: subject }, now), tooMany);
+    await takeRateLimit(limit, { person: subject }, now);
   });
 
   test("our longest window outlives better-auth pruning its own counters", async () => {
-    const longest: RateLimit = {
+    const longest: RateLimit<"person"> = {
       ...limit,
       max: 1,
       windowMs: Math.max(...Object.values(RATE_LIMITS).map(({ windowMs }) => windowMs)),
     };
 
     const person = randomUUID();
-    await takeRateLimit(longest, person, Date.now() - longest.windowMs + 60_000);
+    await takeRateLimit(longest, { person }, Date.now() - longest.windowMs + 60_000);
     const pruned = `stale|${randomUUID()}`;
     const ip = `198.18.${randomInt(256)}.${randomInt(1, 255)}`;
     const signIn = `${ip}|/sign-in/email-otp`;
@@ -107,7 +109,7 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
 
         return rows.length === 0;
       }, "better-auth pruned its rows");
-      await assert.rejects(takeRateLimit(longest, person), tooMany);
+      await assert.rejects(takeRateLimit(longest, { person }), tooMany);
     } finally {
       await db.delete(rateLimits).where(inArray(rateLimits.key, [pruned, signIn]));
     }

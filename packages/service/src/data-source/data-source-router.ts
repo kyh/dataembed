@@ -20,7 +20,7 @@ import {
 const dataSources = os.dataSources.use(requireWorkspace);
 
 const takeConnectionAttempt = async (workspace: WorkspaceContext) => {
-  await takeRateLimit(RATE_LIMITS.connection, workspace.userId);
+  await takeRateLimit(RATE_LIMITS.connection, { person: workspace.userId });
 };
 
 export const dataSourceRouter = {
@@ -30,7 +30,7 @@ export const dataSourceRouter = {
     return await connectDataSource(context.workspace, input);
   }),
   connectSample: dataSources.connectSample.handler(async ({ context }) => {
-    await takeRateLimit(RATE_LIMITS.sample, context.workspace.userId);
+    await takeRateLimit(RATE_LIMITS.sample, { person: context.workspace.userId });
 
     return await connectSample(context.workspace);
   }),

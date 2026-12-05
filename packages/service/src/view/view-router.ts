@@ -8,7 +8,7 @@ const views = os.views.use(requireWorkspace);
 
 export const viewRouter = {
   askFilter: views.askFilter.handler(async ({ context, input, signal }) => {
-    await takeRateLimit(RATE_LIMITS.aiAssist, context.workspace.userId);
+    await takeRateLimit(RATE_LIMITS.aiAssist, { person: context.workspace.userId });
 
     return await askFilter(await deploymentOneShotRuntime(), context.workspace, input, signal);
   }),

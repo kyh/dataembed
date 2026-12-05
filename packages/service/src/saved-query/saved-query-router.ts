@@ -21,7 +21,7 @@ export const savedQueryRouter = {
   list: savedQueries.list.handler(async ({ context }) => await listSavedQueries(context.workspace)),
   run: savedQueries.run.handler(async ({ context, input, signal }) => {
     const query = await requireSavedQuery(context.workspace, input.query);
-    await takeRateLimit(RATE_LIMITS.sqlQuery, context.workspace.userId);
+    await takeRateLimit(RATE_LIMITS.sqlQuery, { person: context.workspace.userId });
 
     return await runSqlQuery(
       context.workspace,

@@ -22,7 +22,7 @@ import { deriveSecret } from "../crypto/derive-secret.ts";
 import { conflict, notFound } from "../errors.ts";
 import type { FieldRow } from "../field/field-dto.ts";
 import { requireObjectRow } from "../object/metadata.ts";
-import { countClientRequest, RATE_LIMITS } from "../rate-limit.ts";
+import { countRateLimit, RATE_LIMITS } from "../rate-limit.ts";
 import { listRecords } from "../record/records.ts";
 import { everyonesViewConfig, resolveViewRow } from "../view/views.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
@@ -500,7 +500,7 @@ export const readViewLink = async (visit: {
   proof: string | null;
   token: string;
 }) => {
-  if (!(await countClientRequest(RATE_LIMITS.viewLinkVisit, visit.client))) {
+  if (!(await countRateLimit(RATE_LIMITS.viewLinkVisit, { address: visit.client }))) {
     return { kind: "limited" } satisfies SharedView;
   }
 

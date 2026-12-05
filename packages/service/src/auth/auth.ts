@@ -123,6 +123,9 @@ const guardSignInCodes = createAuthMiddleware(async (ctx) => {
 export const clientAddressOf = (headers: Headers) =>
   getIP(headers, { advanced: { ipAddress: clientIp.ipAddress } });
 
+/** The address a rate limit counts per: every request without one shares a single counter. */
+export const rateLimitAddressOf = (headers: Headers) => clientAddressOf(headers) ?? "unknown";
+
 const workspacePlugin = organization({ schema: workspaceSchema });
 
 export const DISABLED_WORKSPACE_PATHS = Object.values(workspacePlugin.endpoints).map(

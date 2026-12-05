@@ -169,8 +169,9 @@ Auth is better-auth (`auth/auth.ts`); a workspace is one of its organizations. S
 `auth/sign-up-gate.ts`: operators (`OPERATOR_EMAILS`), approved waitlist addresses and pending
 invitations get in; it is open while no operator is set, except on Vercel. MCP clients sign in
 through its OAuth provider (`auth/oauth-provider-plugin.ts`): one workspace per grant (`pickOf` in
-`connected-app/workspace-pick.ts`), scopes up to the person's role. `rate-limit.ts` counts per
-person, credential, agent session and address, in Postgres.
+`connected-app/workspace-pick.ts`), scopes up to the person's role. `rate-limit.ts` counts in
+Postgres, each limit per the subject its `per` names: a person, a credential, an agent session, an
+address, a bridge or an automation.
 
 ## Data sources
 

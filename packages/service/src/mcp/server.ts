@@ -35,7 +35,7 @@ import {
   OAUTH_SCOPES,
 } from "../connected-app/connected-app-auth.ts";
 import type { CredentialPrincipal } from "../orpc-context.ts";
-import { countCredentialRequests, RATE_LIMITS } from "../rate-limit.ts";
+import { countRateLimit, RATE_LIMITS } from "../rate-limit.ts";
 import { skillsFor } from "../skill/skill-catalog.ts";
 import type { Skill } from "../skill/skills.ts";
 import type { CredentialWorkspace } from "../workspace/workspace-context.ts";
@@ -109,7 +109,11 @@ const requestsIn = (body: JSONValue) =>
   Math.max(1, [body].flat().filter((message) => isJSONRPCRequest(message)).length);
 
 const limitRefusing = async (workspace: CredentialWorkspace, body: JSONValue) =>
-  (await countCredentialRequests(workspace.actor.id, requestsIn(body)))
+  (await countRateLimit(
+    RATE_LIMITS.credential,
+    { credential: workspace.actor.id },
+    requestsIn(body),
+  ))
     ? null
     : RATE_LIMITS.credential;
 

@@ -9,7 +9,7 @@ import { db } from "@repo/db/drizzle-client";
 import { waitlist } from "@repo/db/drizzle-schema";
 import { rateLimits } from "@repo/db/drizzle-schema-auth";
 
-import { clientLimitKey, RATE_LIMITS } from "../rate-limit.ts";
+import { RATE_LIMITS, rateLimitKey } from "../rate-limit.ts";
 import { dbSuiteSkip } from "./db-suite.ts";
 import { authFetch } from "./oauth.ts";
 import { routerClientFor } from "./router-client.ts";
@@ -26,7 +26,7 @@ describe("the test client", { skip: dbSuiteSkip }, () => {
       .where(
         inArray(rateLimits.key, [
           `${testClientAddress()}|/ok`,
-          clientLimitKey(testClientAddress(), RATE_LIMITS.waitlistJoin),
+          rateLimitKey(RATE_LIMITS.waitlistJoin, { address: testClientAddress() }),
         ]),
       );
     await db.delete(waitlist).where(eq(waitlist.email, email));
@@ -51,7 +51,12 @@ describe("the test client", { skip: dbSuiteSkip }, () => {
     const rows = await db
       .select()
       .from(rateLimits)
-      .where(eq(rateLimits.key, clientLimitKey(testClientAddress(), RATE_LIMITS.waitlistJoin)));
+      .where(
+        eq(
+          rateLimits.key,
+          rateLimitKey(RATE_LIMITS.waitlistJoin, { address: testClientAddress() }),
+        ),
+      );
 
     assert.equal(rows.length, 1);
   });

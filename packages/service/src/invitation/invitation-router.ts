@@ -17,7 +17,7 @@ export const invitationRouter = {
     async ({ context, input }) => await acceptInvitation(context.session.user, input.invitationId),
   ),
   create: inWorkspace.create.handler(async ({ context, input }) => {
-    await takeRateLimit(RATE_LIMITS.invite, context.workspace.userId);
+    await takeRateLimit(RATE_LIMITS.invite, { person: context.workspace.userId });
 
     return await inviteMember(context.workspace, input);
   }),
