@@ -10,7 +10,6 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import { ChevronRightIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { pastedConnection } from "#/components/app/desktop-connection-link.tsx";
@@ -24,8 +23,6 @@ import { ConnectChoice, UseSampleButton } from "./connect-choice.tsx";
 import { ConnectSourceDialog } from "./connect-source-dialog.tsx";
 import { CopyTablesButton } from "./copy-tables-dialog.tsx";
 import { AccessPill, SourcePill, StatusPill } from "./data-source-badges.tsx";
-
-const COPY_PARAM = "copy";
 
 const SourceSummary = ({ source }: { source: DataSource }) => {
   const summary =
@@ -65,7 +62,6 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
   const form = appRegistry.dataSourceType;
   const empty = sources.data.dataSources.length === 0;
   const connectsMore = mayConnect && form && !empty;
-  const copyAsked = useSearchParams().has(COPY_PARAM);
 
   const offersSample =
     !empty &&
@@ -80,7 +76,7 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
       actions={
         offersSample || connectsMore === true || !empty ? (
           <>
-            {empty ? null : <CopyTablesButton from={null} openAtFirst={copyAsked} />}
+            {empty ? null : <CopyTablesButton from={null} />}
             {offersSample ? <UseSampleButton size="sm" /> : null}
             {connectsMore === true ? (
               <Button

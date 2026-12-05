@@ -7,7 +7,10 @@ import type {
   TableCopyMode,
 } from "@repo/contract/table-copy/table-copy-schema";
 import { formatCount, pluralize } from "@repo/contract/text";
-import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
+import {
+  COPY_TABLES_PARAM,
+  dataSourceSettingsHref,
+} from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
@@ -29,6 +32,7 @@ import { keepPreviousData, skipToken, useMutation, useQuery } from "@tanstack/re
 import { cn } from "cn";
 import { CopyIcon } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useId, useState } from "react";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
@@ -388,17 +392,24 @@ const CopyTablesForm = ({
   );
 };
 
+const showCopyTables = (shown: boolean) => {
+  const params = new URLSearchParams(window.location.search);
+
+  if (shown) {
+    params.set(COPY_TABLES_PARAM, "");
+  } else {
+    params.delete(COPY_TABLES_PARAM);
+  }
+
+  const query = params.toString();
+  window.history.replaceState(null, "", query === "" ? window.location.pathname : `?${query}`);
+};
+
 /** Offered to those who may copy; the plan says why a target can't take it. */
-export const CopyTablesButton = ({
-  from,
-  openAtFirst = false,
-}: {
-  from: DataSource | null;
-  openAtFirst?: boolean;
-}) => {
+export const CopyTablesButton = ({ from }: { from: DataSource | null }) => {
   const workspace = useWorkspaceSlug();
   const mayCopy = useMayCall(["tableCopies", "create"]);
-  const [open, setOpen] = useState(openAtFirst);
+  const open = useSearchParams().has(COPY_TABLES_PARAM);
   const sources = useQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const origin = from ?? sources.data?.dataSources[0] ?? null;
 
@@ -412,14 +423,18 @@ export const CopyTablesButton = ({
         size="sm"
         variant="outline"
         onClick={() => {
-          setOpen(true);
+          showCopyTables(true);
         }}
       >
         <CopyIcon />
         Copy tables
       </Button>
       {open && sources.data && origin ? (
-        <CopyTablesForm origin={origin} sources={sources.data.dataSources} onOpenChange={setOpen} />
+        <CopyTablesForm
+          origin={origin}
+          sources={sources.data.dataSources}
+          onOpenChange={showCopyTables}
+        />
       ) : null}
     </>
   );
