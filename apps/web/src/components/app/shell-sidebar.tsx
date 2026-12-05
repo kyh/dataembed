@@ -25,7 +25,7 @@ import {
   useLayoutEditor,
   useLayoutEditorContext,
 } from "#/components/layout/layout-editor.tsx";
-import { SectionPanel } from "#/components/layout/layout-place.tsx";
+import { SectionPanel, shownSections } from "#/components/layout/layout-place.tsx";
 import { panelOptionsParser } from "#/components/layout/panel-options.ts";
 import { SHORTCUTS } from "#/lib/shortcuts.ts";
 import { siteConfig } from "#/lib/site-config.ts";
@@ -51,10 +51,6 @@ export const SHELL_SIDEBAR_COLUMN =
 
 const HEAD_BUTTON =
   "flex size-7 shrink-0 items-center justify-center rounded-md text-subtle-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4";
-
-const shownIn = (layout: Layout, place: "rail" | "sidebar") =>
-  layout.places.find((candidate) => candidate.place === place)?.sections.filter((s) => s.shown) ??
-  [];
 
 const SearchButton = () => {
   const openCommandMenu = useOpenCommandMenu();
@@ -141,7 +137,7 @@ const SidebarGroups = ({ layout }: { layout: Layout }) => {
   const pathname = usePathname();
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
 
-  return shownIn(layout, "sidebar").map((section, index) => (
+  return shownSections(layout, "sidebar").map((section, index) => (
     <SidebarGroup
       key={section.id}
       section={section}
@@ -179,7 +175,7 @@ const ShellSidebarBody = ({ user, variant }: ShellSidebarProps) => {
           aria-label="Sections"
           className="-mx-2.5 flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2.5 pt-2.5 pb-2"
         >
-          {shownIn(layout, "rail").map((section) => (
+          {shownSections(layout, "rail").map((section) => (
             <SectionPanel key={section.id} context={{}} section={section} />
           ))}
           <SidebarGroups layout={layout} />

@@ -20,13 +20,13 @@ import {
 } from "./app-sidebar.tsx";
 import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu.tsx";
 import { PageSurfaceContext } from "./page-surface-context.ts";
+import { useShellLayout } from "./shell-layout.ts";
 import { SHELL_SIDEBAR_COLUMN, ShellSidebar } from "./shell-sidebar.tsx";
 import { ShellTabs } from "./shell-tabs.tsx";
 import { SidebarNavigateContext } from "./sidebar-navigate-context.ts";
 import { useSidebar } from "./sidebar-provider.tsx";
 import { ThemeStyle } from "./theme-style.tsx";
 import { TitleBar } from "./title-bar.tsx";
-import { useFrame } from "./use-frame.ts";
 
 const RAIL_FRAME = "flex h-dvh flex-col overflow-hidden bg-background md:bg-shell-frame";
 
@@ -100,7 +100,7 @@ export const AppShell = ({ beside, children, modal, user }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [surface, setSurface] = useState<HTMLElement | null>(null);
   const name = useWorkspaceName();
-  const frame = useFrame();
+  const frame = useShellLayout()?.template?.frame ?? "sidebar";
   const { collapsed } = useSidebar();
   const tabs = frame === "tabs";
   const rail = frame === "rail";

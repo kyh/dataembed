@@ -1,14 +1,14 @@
 "use client";
 
 import type { Layout } from "@repo/contract/layout/layout-schema";
-import { useQuery } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { createContext, use, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
-import { orpc } from "#/orpc/client.ts";
+import { shownSections } from "#/components/layout/layout-place.tsx";
 import { appRegistry } from "#/plugin-host/registry.ts";
 
+import { useShellLayout } from "./shell-layout.ts";
 import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 interface Picked {
@@ -38,11 +38,6 @@ export const SidebarProvider = ({ children }: { children: ReactNode }) => {
   return <SidebarContext value={choice}>{children}</SidebarContext>;
 };
 
-const shownSidebars = (layout: Layout | undefined) =>
-  layout?.places
-    .find((place) => place.place === "sidebar")
-    ?.sections.filter((section) => section.shown) ?? [];
-
 const openSidebarOf = ({
   layout,
   pathname,
@@ -54,7 +49,7 @@ const openSidebarOf = ({
   picked: Picked | null;
   slug: string;
 }) => {
-  const sidebars = shownSidebars(layout);
+  const sidebars = layout ? shownSections(layout, "sidebar") : [];
 
   const chosen =
     picked?.pathname === pathname
@@ -72,7 +67,7 @@ const openSidebarOf = ({
 };
 
 /**
- * The sidebars as the rail lists them, the open one, the rail button's click, the title bar's
+ * The open sidebar, the rail button's click, the title bar's
  * toggle, and whether the open sidebar is this page's own (Settings on a settings page), so the page
  * needn't repeat it.
  */
@@ -80,10 +75,7 @@ export const useSidebar = () => {
   const choice = use(SidebarContext);
   const slug = useWorkspaceSlug();
   const pathname = usePathname();
-
-  const layout = useQuery(
-    orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace: slug } }),
-  ).data?.layout;
+  const layout = useShellLayout();
 
   const collapsed = choice?.collapsed ?? false;
   const open = openSidebarOf({ layout, pathname, picked: choice?.picked ?? null, slug });
@@ -108,5 +100,5 @@ export const useSidebar = () => {
   const showsThisPage =
     !collapsed && (appRegistry.panel(open?.id ?? "")?.opensAt?.({ pathname, slug }) ?? false);
 
-  return { collapsed, open, select, showsThisPage, sidebars: shownSidebars(layout), toggle };
+  return { collapsed, open, select, showsThisPage, toggle };
 };

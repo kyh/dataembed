@@ -22,7 +22,7 @@ import {
   useLayoutEditor,
   useLayoutEditorContext,
 } from "#/components/layout/layout-editor.tsx";
-import { LayoutPlace, SectionPanel } from "#/components/layout/layout-place.tsx";
+import { LayoutPlace, SectionPanel, shownSections } from "#/components/layout/layout-place.tsx";
 import { panelOptionsParser } from "#/components/layout/panel-options.ts";
 import { SHORTCUTS } from "#/lib/shortcuts.ts";
 import { orpc } from "#/orpc/client.ts";
@@ -86,9 +86,6 @@ const RailButton = ({
     </button>
   </RailTip>
 );
-
-const railSections = (layout: Layout) =>
-  layout.places.find((place) => place.place === "rail")?.sections.filter((s) => s.shown) ?? [];
 
 const besideCandidates = (layout: Layout) =>
   layout.contributions
@@ -202,17 +199,17 @@ const OpenSidebar = ({ section }: { section: ResolvedSection | null }) => (
 
 const ShellNavigationBody = ({ user, variant }: ShellNavigationProps) => {
   const { layout, mode } = useLayoutEditorContext();
-  const { collapsed, open, select, sidebars } = useSidebar();
+  const { collapsed, open, select } = useSidebar();
   const editing = mode.kind === "editing";
 
   const buttons = (
     <NavStyleContext value="rail">
-      {railSections(layout).map((section) => (
+      {shownSections(layout, "rail").map((section) => (
         <RailTip key={section.id} title={section.title}>
           <SectionPanel context={{}} section={section} />
         </RailTip>
       ))}
-      {sidebars.map((section) => (
+      {shownSections(layout, "sidebar").map((section) => (
         <RailButton
           key={section.id}
           section={section}

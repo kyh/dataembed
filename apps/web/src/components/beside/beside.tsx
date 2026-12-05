@@ -1,10 +1,10 @@
 "use client";
 
-import type { Layout } from "@repo/contract/layout/layout-schema";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { Suspense } from "react";
 
+import { besideOccupantOf, SHELL } from "#/components/app/shell-layout.ts";
 import { useLayout } from "#/components/layout/layout-editor.tsx";
 import { SHORTCUTS } from "#/lib/shortcuts.ts";
 import { ContributionBoundary, UnknownContribution } from "#/plugin-host/contribution-boundary.tsx";
@@ -12,12 +12,6 @@ import { appRegistry } from "#/plugin-host/registry.ts";
 
 import type { BesideState } from "./beside-provider.tsx";
 import { useBeside } from "./beside-provider.tsx";
-
-export const besideOccupantOf = (layout: Layout) => {
-  const place = layout.places.find((candidate) => candidate.place === "beside");
-
-  return place?.sections.find((section) => section.id === place.occupant) ?? null;
-};
 
 const DOCK =
   "hidden w-[22rem] shrink-0 flex-col overflow-hidden rounded-lg border bg-background shadow-[inset_0_1px_0_var(--highlight)] md:mr-2 md:mb-2 md:flex lg:w-[26rem]";
@@ -27,7 +21,7 @@ const BesideOccupant = ({
 }: {
   beside: BesideState;
 }) => {
-  const layout = useLayout({ surface: "shell" });
+  const layout = useLayout(SHELL);
   const occupant = besideOccupantOf(layout);
   useHotkey(SHORTCUTS.beside, toggle, { enabled: occupant !== null });
 

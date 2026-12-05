@@ -3,15 +3,14 @@
 import type { ResolvedSection } from "@repo/contract/layout/layout-schema";
 import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
-import { useQuery } from "@tanstack/react-query";
 import { SearchIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
 import type { ReactNode } from "react";
 
 import { CustomizeButton } from "#/components/layout/customize-button.tsx";
-import { SectionPanel } from "#/components/layout/layout-place.tsx";
-import { orpc } from "#/orpc/client.ts";
+import { useLayoutEditorContext } from "#/components/layout/layout-editor.tsx";
+import { SectionPanel, shownSections } from "#/components/layout/layout-place.tsx";
 import { appRegistry } from "#/plugin-host/registry.ts";
 
 import { useOpenCommandMenu } from "./command-menu.tsx";
@@ -21,9 +20,6 @@ import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 const TAB =
   "flex h-8 items-center gap-1.5 rounded-md px-2.5 text-(length:--ui-text) text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 aria-expanded:bg-card aria-expanded:text-foreground aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-xs";
-
-const shownIn = (sections: readonly ResolvedSection[] | undefined) =>
-  sections?.filter((section) => section.shown) ?? [];
 
 const ActiveSidebarTab = ({ section }: { section: ResolvedSection }) => {
   const slug = useWorkspaceSlug();
@@ -81,14 +77,7 @@ const SearchButton = () => {
  * It renders under `ShellEditor`, whose column edits the sections while Customize is on.
  */
 export const ShellTabs = ({ end, name }: { end: ReactNode; name: ReactNode }) => {
-  const slug = useWorkspaceSlug();
-
-  const layout = useQuery(
-    orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace: slug } }),
-  ).data?.layout;
-
-  const sectionsOf = (place: "rail" | "sidebar") =>
-    shownIn(layout?.places.find((candidate) => candidate.place === place)?.sections);
+  const { layout } = useLayoutEditorContext();
 
   return (
     <header className="hidden h-14 shrink-0 items-center gap-3 border-b bg-card px-5 md:flex">
@@ -98,11 +87,11 @@ export const ShellTabs = ({ end, name }: { end: ReactNode; name: ReactNode }) =>
         className="flex shrink-0 items-center gap-0.5 rounded-[calc(var(--radius)+3px)] bg-muted p-[3px]"
       >
         <NavStyleContext value="tab">
-          {sectionsOf("rail").map((section) => (
+          {shownSections(layout, "rail").map((section) => (
             <SectionPanel key={section.id} context={{}} section={section} />
           ))}
         </NavStyleContext>
-        {sectionsOf("sidebar").map((section) => (
+        {shownSections(layout, "sidebar").map((section) => (
           <SidebarTab key={section.id} section={section} />
         ))}
       </nav>
