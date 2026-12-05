@@ -181,7 +181,7 @@ const ConfirmPairingDialog = ({
   });
 
   const busy = create.isPending || pair.isPending;
-  const failure = create.error ?? pair.error;
+  const failure = (create.submittedAt > pair.submittedAt ? create : pair).error;
 
   return (
     <FormDialog
