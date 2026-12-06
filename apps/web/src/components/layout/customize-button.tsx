@@ -12,12 +12,15 @@ import { useLayoutEditorContext } from "./layout-editor.tsx";
  * Starts the page's edit mode, from `md` up, for people who may change layouts. It reads the
  * viewer's role (`useMayCall`), so wherever it renders `workspaces.get` is settled in the page's
  * hydration scope: the server renders it exactly as the hydrated page does. It is disabled while
- * another layout is in edit mode (one at a time). `iconOnly` draws the icon alone, named by `label`.
+ * another layout is in edit mode (one at a time). `iconOnly` draws the icon alone, named by `label`;
+ * `className` adds to its look, as the rail's buttons do.
  */
 export const CustomizeButton = ({
+  className,
   iconOnly = false,
   label = "Customize",
 }: {
+  className?: string;
   iconOnly?: boolean;
   label?: string;
 }) => {
@@ -46,7 +49,7 @@ export const CustomizeButton = ({
       size={iconOnly ? "icon-sm" : "sm"}
       aria-label={iconOnly ? label : undefined}
       title={iconOnly ? label : undefined}
-      className={cn("hidden md:inline-flex", iconOnly && "text-subtle-foreground")}
+      className={cn("hidden md:inline-flex", iconOnly && "text-subtle-foreground", className)}
       disabled={mode.kind !== "viewing" || mode.blocked !== null}
       onClick={() => {
         dispatch({ type: "start" });

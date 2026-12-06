@@ -1,11 +1,11 @@
 {
-  "description": "The built-in template: a sidebar, a tab for each open page, and the page as a card, in warm greys with thin borders.",
+  "description": "The built-in template: a rail with a sidebar per button, a tab for each open page, and the page as a card, in warm greys with thin borders.",
   "icon": "palette",
   "id": "ws-query",
   "name": "Query",
   "templates": [
     {
-      "description": "A sidebar, a tab for each open page, dense tables, and the standard home page.",
+      "description": "A rail with a sidebar per button, a tab for each open page, dense tables, and the standard home page.",
       "frame": "sidebar",
       "id": "template",
       "theme": "ws-query/theme",

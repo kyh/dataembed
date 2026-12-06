@@ -303,7 +303,7 @@ and each answers what it changed, for undo.
   (`@repo/contract/theme`) is only the look: colors per mode, fonts from a closed catalog, radius,
   the spacing unit and the UI text size, each over the base tokens in `@repo/ui/globals.css`. Every
   value parses to a closed type before `themeStyleOf` writes it into a stylesheet, so a theme can't
-  inject CSS. A template is a frame (`sidebar`, `rail` or `tabs`), a theme and a layout doc for the shell and
+  inject CSS. A template is a frame (`sidebar` or `tabs`), a theme and a layout doc for the shell and
   for home: the worn template's docs are the Defaults layer those surfaces resolve under Everyone and
   Just-me, so picking one changes what everyone's and each person's changes apply over, not the
   changes. The shell layout's `template` and `theme` paths pick them (`resolveTemplate`, `resolveTheme`); a

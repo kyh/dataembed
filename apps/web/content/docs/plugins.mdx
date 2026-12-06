@@ -1,7 +1,7 @@
 ---
 title: Plugins
 description: The plugins Dataembed ships, and building your own by asking — pages and panels as a UI spec or a sandboxed frame.
-modified: 2026-11-30
+modified: 2026-12-06
 ---
 
 The [field types](./objects-and-fields.mdx#field-types) are built in; every other feature ships as a plugin: view types, the sections of each page, actions, agent instructions, data source types. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
@@ -62,7 +62,7 @@ A workspace plugin is up to 10 **panels**, each a section in one place: `home`, 
 
 ### Templates and themes
 
-A workspace plugin can also add up to 5 **themes** (colors per mode, fonts, radius, spacing, text size) and up to 5 **templates**: a `frame` (`sidebar`, `rail` or `tabs`), a `theme` by its full id (`"my-plugin/dusk"`) and `layouts` for `shell` and `home`, each `items` (hide, show, options) and `order` per place, as a layout's changes are written. People pick them in [Appearance](./customize.mdx#templates-and-themes); agents with the `template` and `theme` ops of `layouts_update` on the shell.
+A workspace plugin can also add up to 5 **themes** (colors per mode, fonts, radius, spacing, text size) and up to 5 **templates**: a `frame` (`sidebar` or `tabs`), a `theme` by its full id (`"my-plugin/dusk"`) and `layouts` for `shell` and `home`, each `items` (hide, show, options) and `order` per place, as a layout's changes are written. People pick them in [Appearance](./customize.mdx#templates-and-themes); agents with the `template` and `theme` ops of `layouts_update` on the shell.
 
 **Query** and **Today** are built this way: built-in workspace plugins, listed first under **Made in this workspace** with a **Built in** badge. Nothing can change or delete them; **Duplicate** copies one under a new id, yours to change.
 

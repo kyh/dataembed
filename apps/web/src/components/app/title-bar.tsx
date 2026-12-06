@@ -152,12 +152,11 @@ const StripTabs = () => {
 };
 
 /**
- * The window's top row, as Yoji's tab strip: the sidebar's toggle and history, the open pages'
- * tabs with a button that opens another, and what's beside the page at the end. `over` says what it
- * sits above: the page alone (the `sidebar` frame, whose sidebar runs the window's height), or the
- * whole window, its first buttons over the rail and sidebar (the `rail` frame).
+ * The window's top row over the page, as Yoji's tab strip: the sidebar's toggle and history, the
+ * open pages' tabs with a button that opens another, and what's beside the page at the end. It
+ * shares its line with the rail's head and the open sidebar's title.
  */
-export const TitleBar = ({ over }: { over: "page" | "window" }) => {
+export const TitleBar = () => {
   const router = useRouter();
   const { collapsed, toggle } = useSidebar();
   const hint = useHotkeyLabel(SHORTCUTS.sidebar.defaultHotkey);
@@ -165,12 +164,7 @@ export const TitleBar = ({ over }: { over: "page" | "window" }) => {
 
   return (
     <div className="hidden h-10.5 shrink-0 items-center gap-0.5 px-2 md:flex">
-      <div
-        className={cn(
-          "mr-1.5 flex shrink-0 items-center gap-px",
-          over === "window" && !collapsed && "w-[calc(44px+15rem)] pl-1",
-        )}
-      >
+      <div className="mr-1.5 flex shrink-0 items-center gap-px">
         <StripButton
           label={collapsed ? "Show sidebar" : "Hide sidebar"}
           hint={hint}
