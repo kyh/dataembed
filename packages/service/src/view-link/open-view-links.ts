@@ -6,8 +6,7 @@ import { viewLinks } from "@repo/db/drizzle-schema";
  * A link that is open, or would open again if its publisher became an admin again: neither
  * revoked nor expired.
  */
-export const viewLinkIsOpen = () =>
-  and(
+export const VIEW_LINK_OPEN = and(
     isNull(viewLinks.revokedAt),
     or(isNull(viewLinks.expiresAt), gt(viewLinks.expiresAt, sql`now()`)),
   );
@@ -18,7 +17,7 @@ export const openViewLinkNamesOf = async (tx: DbExecutor, workspaceId: string, v
     .select({ name: viewLinks.name })
     .from(viewLinks)
     .where(
-      and(eq(viewLinks.workspaceId, workspaceId), eq(viewLinks.viewId, viewId), viewLinkIsOpen()),
+      and(eq(viewLinks.workspaceId, workspaceId), eq(viewLinks.viewId, viewId), VIEW_LINK_OPEN),
     )
     .orderBy(viewLinks.createdAt);
 

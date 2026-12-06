@@ -21,7 +21,6 @@ import { and, eq, inArray, isNotNull, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import type { DbTransaction } from "@repo/db/drizzle-client";
 import { agentSessions, automations, fields } from "@repo/db/drizzle-schema";
-import { members } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { jobBudgetCents } from "../agent/budgets.ts";
@@ -31,6 +30,7 @@ import { deploymentAgentRuntime } from "../agent/runtime.ts";
 import { sessionPluginOff } from "../agent/session-principal.ts";
 import { scheduleBackground } from "../background.ts";
 import { objectSourceRefusal } from "../bridge/bridges.ts";
+import { membersAmong } from "../workspace/membership.ts";
 import type { ActingContext } from "../workspace/workspace-context.ts";
 
 export type AutomationRow = typeof automations.$inferSelect;
@@ -265,22 +265,6 @@ const runIsLive = async (executor: Pick<typeof db, "select">, automationId: stri
   return live !== undefined;
 };
 
-/** Which of these makers are still members of the workspace. */
-export const standingMakers = async (workspaceId: string, userIds: readonly (string | null)[]) => {
-  const ids = [...new Set(userIds.flatMap((id) => (id === null ? [] : [id])))];
-
-  if (ids.length === 0) {
-    return new Set<string>();
-  }
-
-  const rows = await db
-    .select({ userId: members.userId })
-    .from(members)
-    .where(and(eq(members.workspaceId, workspaceId), inArray(members.userId, ids)));
-
-  return new Set(rows.map((row) => row.userId));
-};
-
 type AutomationState =
   | { status: "maker_left" }
   | { makerId: string; status: Exclude<Automation["status"], "maker_left"> };
@@ -414,7 +398,7 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
       return null;
     }
 
-    const state = automationStateOf(row, await standingMakers(row.workspaceId, [row.userId]));
+    const state = automationStateOf(row, await membersAmong(tx, row.workspaceId, [row.userId]));
 
     if (state.status === "maker_left") {
       await pauseQueue(tx, automationId);
@@ -618,7 +602,7 @@ export const receiveHook = async (
     return "refused" satisfies HookOutcome;
   }
 
-  const { status } = automationStateOf(row, await standingMakers(row.workspaceId, [row.userId]));
+  const { status } = automationStateOf(row, await membersAmong(db, row.workspaceId, [row.userId]));
 
   if (status !== "active") {
     return status satisfies HookOutcome;

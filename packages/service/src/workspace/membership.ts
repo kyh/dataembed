@@ -1,8 +1,8 @@
 import { roleReaches } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/member/member-schema";
-import { and, eq, sql } from "@repo/db";
+import { and, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import type { DbTransaction } from "@repo/db/drizzle-client";
+import type { DbExecutor, DbTransaction } from "@repo/db/drizzle-client";
 import { members, users, workspaces } from "@repo/db/drizzle-schema-auth";
 
 import { forbidden, notFound } from "../errors.ts";
@@ -21,6 +21,25 @@ export interface FoundMember {
   role: MemberRole;
   userId: string;
 }
+
+/** Which of `userIds` are members of the workspace now; a null id is no one's. */
+export const membersAmong = async (
+  executor: DbExecutor,
+  workspaceId: string,
+  userIds: readonly (string | null)[],
+) => {
+  const ids = [...new Set(userIds.flatMap((id) => (id === null ? [] : [id])))];
+
+  const rows =
+    ids.length === 0
+      ? []
+      : await executor
+          .select({ userId: members.userId })
+          .from(members)
+          .where(and(eq(members.workspaceId, workspaceId), inArray(members.userId, ids)));
+
+  return new Set(rows.map((row) => row.userId));
+};
 
 export const membershipIdOf = async (workspaceId: string, userId: string) => {
   const membership = await db.query.members.findFirst({

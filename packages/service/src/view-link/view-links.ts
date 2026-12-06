@@ -27,7 +27,7 @@ import { listRecords } from "../record/records.ts";
 import { everyonesViewConfig, resolveViewRow } from "../view/views.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { sessionWorkspace } from "../workspace/workspace-context.ts";
-import { viewLinkIsOpen } from "./open-view-links.ts";
+import { VIEW_LINK_OPEN } from "./open-view-links.ts";
 
 type LinkRow = typeof viewLinks.$inferSelect;
 
@@ -347,7 +347,7 @@ export const revokeViewLink = async (
         and(
           eq(viewLinks.workspaceId, workspace.workspaceId),
           eq(viewLinks.id, link.id),
-          viewLinkIsOpen(),
+          VIEW_LINK_OPEN,
         ),
       )
       .returning({ id: viewLinks.id });

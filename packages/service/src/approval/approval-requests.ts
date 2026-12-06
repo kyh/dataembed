@@ -20,6 +20,7 @@ import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-sc
 import type { SQL } from "@repo/db";
 import { and, desc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { approvals } from "@repo/db/drizzle-schema";
 
 import { allowanceFor } from "../allowance/allowances.ts";
@@ -65,7 +66,7 @@ interface Requester {
     | "requesterScope"
     | "userId"
   >;
-  same: SQL;
+  same: SQL | undefined;
 }
 
 const requesterOf = async (principal: CredentialPrincipal) => {
@@ -110,7 +111,10 @@ const requesterOf = async (principal: CredentialPrincipal) => {
           requesterLabel: name,
           requesterScope: scope,
         },
-        same: sql`(${eq(approvals.connectedAppId, connectedAppId)} and ${eq(approvals.requesterScope, scope)})`,
+        same: and(
+          eq(approvals.connectedAppId, connectedAppId),
+          eq(approvals.requesterScope, scope),
+        ),
       } satisfies Requester;
     }
 
@@ -260,6 +264,35 @@ export const holdForApproval = async <T extends { output: unknown }>(
   const allowance = await allowanceFor(workspaceId, requester.agent, procedure);
   const id = randomUUID();
   const now = new Date();
+
+  const pendingAsk = async (executor: DbExecutor) => {
+    const [asking] = await executor
+      .select({ expiresAt: approvals.expiresAt, id: approvals.id, summary: approvals.summary })
+      .from(approvals)
+      .where(
+        and(
+          eq(approvals.workspaceId, workspaceId),
+          eq(approvals.procedure, procedure),
+          eq(approvals.inputHash, inputHash),
+          requester.same,
+          STATUS_FILTERS.pending(now),
+        ),
+      )
+      .orderBy(desc(approvals.createdAt))
+      .limit(1);
+
+    return asking;
+  };
+
+  const askedAlready = allowance ? undefined : await pendingAsk(db);
+
+  if (askedAlready) {
+    throw pendingApprovalError({
+      ...askedAlready,
+      expiresAt: askedAlready.expiresAt.toISOString(),
+    });
+  }
+
   const summary = callTitle(tool, maskWriteOnly(tool, own));
   const affected = await affectedRecordsOf(workspace, procedure, own);
 
@@ -294,20 +327,7 @@ export const holdForApproval = async <T extends { output: unknown }>(
       sql`SELECT pg_advisory_xact_lock(hashtext(${`${workspaceId}:${procedure}:${inputHash}`}))`,
     );
 
-    const [asking] = await tx
-      .select({ expiresAt: approvals.expiresAt, id: approvals.id, summary: approvals.summary })
-      .from(approvals)
-      .where(
-        and(
-          eq(approvals.workspaceId, workspaceId),
-          eq(approvals.procedure, procedure),
-          eq(approvals.inputHash, inputHash),
-          requester.same,
-          STATUS_FILTERS.pending(now),
-        ),
-      )
-      .orderBy(desc(approvals.createdAt))
-      .limit(1);
+    const asking = await pendingAsk(tx);
 
     if (asking) {
       return asking;

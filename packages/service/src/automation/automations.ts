@@ -19,6 +19,7 @@ import { APP_URL } from "../auth/app-url.ts";
 import { badRequest, conflict, forbidden, notFound } from "../errors.ts";
 import { presentJobRows } from "../job/jobs.ts";
 import { loadFieldRows, requireObjectRow, resolveFields } from "../object/metadata.ts";
+import { membersAmong } from "../workspace/membership.ts";
 import { adminRefusal } from "../workspace/procedure-access.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import type { AutomationRow } from "./automation-runs.ts";
@@ -27,7 +28,6 @@ import {
   hookSecretHash,
   pauseQueue,
   queuedCount,
-  standingMakers,
   triggerOf,
 } from "./automation-runs.ts";
 
@@ -239,7 +239,8 @@ const present = async (workspace: WorkspaceContext, rows: readonly AutomationRow
   const [lookups, lastRuns, makers] = await Promise.all([
     lookupsFor(rows),
     lastRunsOf(workspace, rows),
-    standingMakers(
+    membersAmong(
+      db,
       workspace.workspaceId,
       rows.map((row) => row.userId),
     ),
@@ -431,7 +432,7 @@ export const pauseAutomation = async (workspace: WorkspaceContext, automationId:
 
 export const resumeAutomation = async (workspace: WorkspaceContext, automationId: string) => {
   const row = await editable(workspace, automationId);
-  const makers = await standingMakers(workspace.workspaceId, [row.userId]);
+  const makers = await membersAmong(db, workspace.workspaceId, [row.userId]);
   const { status } = automationStateOf(row, makers);
 
   if (status === "maker_left") {

@@ -15,7 +15,7 @@ import {
 import { members, users } from "@repo/db/drizzle-schema-auth";
 
 import { conflict, forbidden, nameTaken, notFound } from "../errors.ts";
-import { violatesIndex, withNameIndex } from "../names.ts";
+import { refusingOnIndexes } from "../names.ts";
 import { membershipIdOf } from "../workspace/membership.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { mintPairing, retireBridge } from "./bridge-credential.ts";
@@ -28,14 +28,6 @@ const pairedAlready = () =>
   conflict(
     "This computer's pairing is confirmed already: run pnpm bridge there again to pair anew.",
   );
-
-const withPairingIndex = async <T>(write: () => Promise<T>) => {
-  try {
-    return await write();
-  } catch (error) {
-    throw violatesIndex(error, BRIDGE_PAIRING_INDEX) ? pairedAlready() : error;
-  }
-};
 
 interface ReadBridge {
   ownerName: string | null;
@@ -154,23 +146,22 @@ export const createBridge = async (workspace: WorkspaceContext, input: CreateBri
 
   const pairing = mintPairing(input.key);
 
-  const [inserted] = await withNameIndex(
-    NAME_INDEXES.bridge,
-    () => bridgeNameTaken(input.name),
+  const [inserted] = await refusingOnIndexes(
+    {
+      [BRIDGE_PAIRING_INDEX]: pairedAlready,
+      [NAME_INDEXES.bridge]: () => bridgeNameTaken(input.name),
+    },
     async () =>
-      await withPairingIndex(
-        async () =>
-          await db
-            .insert(bridges)
-            .values({
-              ...pairing.columns,
-              name: input.name,
-              nameKey: nameKey(input.name),
-              workspaceId: workspace.workspaceId,
-              createdByMemberId,
-            })
-            .returning(),
-      ),
+      await db
+        .insert(bridges)
+        .values({
+          ...pairing.columns,
+          name: input.name,
+          nameKey: nameKey(input.name),
+          workspaceId: workspace.workspaceId,
+          createdByMemberId,
+        })
+        .returning(),
   );
 
   if (!inserted) {
@@ -219,7 +210,8 @@ export const pairBridge = async (
 
   const pairing = mintPairing(input.key);
 
-  await withPairingIndex(
+  await refusingOnIndexes(
+    { [BRIDGE_PAIRING_INDEX]: pairedAlready },
     async () =>
       await db
         .update(bridges)

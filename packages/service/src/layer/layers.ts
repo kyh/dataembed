@@ -14,11 +14,12 @@ import { and, eq, inArray, isNotNull, isNull, notExists, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 import { layers, objects, views } from "@repo/db/drizzle-schema";
-import { members, workspaces } from "@repo/db/drizzle-schema-auth";
+import { workspaces } from "@repo/db/drizzle-schema-auth";
 
 import type { NewActivity } from "../activity/activity-log.ts";
 import { insertActivity } from "../activity/activity-log.ts";
 import { badRequest, firstIssueText, notFound, warnUnreadableOnce } from "../errors.ts";
+import { membersAmong } from "../workspace/membership.ts";
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
 import { changedAgainSince } from "./config-changes.ts";
 
@@ -436,17 +437,12 @@ export const restoreViewLayers = async (
   viewId: string,
   copied: readonly { entries: LayerEntries; userId: string | null }[],
 ) => {
-  const people = copied.flatMap(({ userId }) => (userId === null ? [] : [userId]));
+  const present = await membersAmong(
+    tx,
+    workspaceId,
+    copied.map(({ userId }) => userId),
+  );
 
-  const owners =
-    people.length === 0
-      ? []
-      : await tx
-          .select({ userId: members.userId })
-          .from(members)
-          .where(and(eq(members.workspaceId, workspaceId), inArray(members.userId, people)));
-
-  const present = new Set(owners.map((row) => row.userId));
   const kept = copied.filter(({ userId }) => userId === null || present.has(userId));
 
   if (kept.length > 0) {
