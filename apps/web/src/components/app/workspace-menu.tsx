@@ -162,13 +162,15 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
 
   const initial =
     workspaceName === undefined ? (
-      <Skeleton className={cn("size-7 rounded-full", navStyle === "rail" && "size-6 rounded-md")} />
+      <Skeleton
+        className={cn("size-7 rounded-full", navStyle === "rail" && "size-5 rounded-[5px]")}
+      />
     ) : (
       <WorkspaceInitial
         name={workspaceName}
         className={
           navStyle === "rail"
-            ? "size-6 rounded-md text-[10.5px] dark:bg-transparent dark:text-foreground dark:shadow-[inset_0_0_0_1px_var(--border)]"
+            ? "size-5 rounded-[5px] text-[10px] dark:bg-transparent dark:text-foreground dark:shadow-[inset_0_0_0_1px_var(--border)]"
             : undefined
         }
       />
@@ -183,7 +185,7 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={`${workspaceName ?? "Workspace"} and ${person}: workspace and account`}
-          className="flex size-8 items-center justify-center rounded-lg touch:size-10 outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-fill-selected"
+          className="flex size-7 items-center justify-center rounded-md touch:size-10 outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-fill-selected"
         >
           {initial}
         </DropdownMenuTrigger>

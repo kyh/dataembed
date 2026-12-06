@@ -13,7 +13,7 @@ export const ObjectsSection = ({ options }: PanelProps<"sidebar", ObjectsOptions
   const objects = useObjects();
 
   return (
-    <div className="flex flex-col gap-px">
+    <div className="flex flex-col">
       {visibleObjects(objects, options.hidden).map((object) => (
         <NavLink key={object.id} href={objectHref(slug, object.slug)} matchPrefix>
           <Icon name={object.icon} />

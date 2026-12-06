@@ -35,7 +35,7 @@ export const AppShellSkeleton = () => (
   <div data-frame="sidebar" className={SIDEBAR_FRAME}>
     <ShellSidebarSkeleton variant="window" />
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="hidden h-10.5 shrink-0 md:block" />
+      <div className="hidden h-10 shrink-0 md:block" />
       <div className="flex min-h-0 flex-1">
         <div className={CARD} />
       </div>

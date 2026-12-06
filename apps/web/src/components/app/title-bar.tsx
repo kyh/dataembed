@@ -163,7 +163,7 @@ export const TitleBar = () => {
   useHotkey(SHORTCUTS.sidebar, toggle);
 
   return (
-    <div className="hidden h-10.5 shrink-0 items-center gap-0.5 px-2 md:flex">
+    <div className="hidden h-10 shrink-0 items-center gap-0.5 px-2 md:flex">
       <div className="mr-1.5 flex shrink-0 items-center gap-px">
         <StripButton
           label={collapsed ? "Show sidebar" : "Hide sidebar"}

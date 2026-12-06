@@ -22,8 +22,8 @@
             "accent": "oklch(29% 0.006 70)",
             "muted-foreground": "oklch(65.5% 0.008 80)",
             "popover": "oklch(24% 0.006 70)",
-            "shell-frame": "oklch(13.5% 0.005 70)",
-            "sidebar": "oklch(13.5% 0.005 70)"
+            "shell-frame": "oklch(16% 0.005 70)",
+            "sidebar": "oklch(16% 0.005 70)"
           },
           "light": {
             "border": "oklch(21% 0.006 70 / 9%)",

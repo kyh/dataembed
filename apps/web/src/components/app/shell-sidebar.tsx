@@ -31,14 +31,14 @@ const SHELL: LayoutTarget = { surface: "shell" };
 const parseOptions = panelOptionsParser([]);
 
 const SHELL_SIDEBAR_COLUMN =
-  "hidden w-72 shrink-0 overflow-hidden text-sidebar-foreground transition-[margin-left,opacity] duration-250 ease-standard md:flex data-collapsed:invisible data-collapsed:-ml-72 data-collapsed:opacity-0 motion-reduce:transition-none";
+  "hidden w-66 shrink-0 overflow-hidden text-sidebar-foreground transition-[margin-left,opacity] duration-250 ease-standard md:flex data-collapsed:invisible data-collapsed:-ml-66 data-collapsed:opacity-0 motion-reduce:transition-none";
 
 const RAIL_BUTTON =
-  "flex size-8 shrink-0 items-center justify-center rounded-lg touch:size-10 text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 aria-[current=true]:bg-fill-strong aria-[current=true]:text-foreground";
+  "flex size-7 shrink-0 items-center justify-center rounded-md touch:size-10 text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5 [&_svg]:shrink-0 aria-[current=true]:bg-fill-strong aria-[current=true]:text-foreground";
 
-const RAIL = "flex w-12 shrink-0 flex-col items-center bg-fill-hover dark:bg-black/30";
+const RAIL = "flex w-10 touch:w-12 shrink-0 flex-col items-center bg-fill-hover dark:bg-black/35";
 
-const HEAD_ROW = "flex h-10.5 shrink-0 items-center";
+const HEAD_ROW = "flex h-10 shrink-0 items-center";
 
 const shownIn = (layout: Layout, place: "rail" | "sidebar") =>
   layout.places.find((candidate) => candidate.place === place)?.sections.filter((s) => s.shown) ??
@@ -110,7 +110,7 @@ const Rail = ({ layout, user }: { layout: Layout; user: ReactNode }) => {
       <div className={cn(HEAD_ROW, "justify-center")}>
         <NavStyleContext value="rail">{user}</NavStyleContext>
       </div>
-      <nav aria-label="Rail" className="flex min-h-0 flex-1 flex-col items-center gap-1 pt-1">
+      <nav aria-label="Rail" className="flex min-h-0 flex-1 flex-col items-center gap-0.75 pt-0.5">
         <NavStyleContext value="rail">
           {shownIn(layout, "rail").map((section) => (
             <RailTip key={section.id} title={section.title}>
@@ -129,11 +129,11 @@ const Rail = ({ layout, user }: { layout: Layout; user: ReactNode }) => {
           />
         ))}
       </nav>
-      <div className="flex flex-col items-center gap-1">
+      <div className="flex flex-col items-center gap-0.75">
         <CustomizeButton
           label="Customize sidebar"
           iconOnly
-          className="size-8 rounded-lg text-muted-foreground hover:bg-fill-hover hover:text-foreground [&_svg]:size-4"
+          className="size-7 rounded-md text-muted-foreground hover:bg-fill-hover hover:text-foreground [&_svg]:size-3.5"
         />
         <SearchButton />
       </div>
@@ -150,7 +150,7 @@ const OpenSidebar = () => {
   const list = open ? (
     <nav
       aria-label={open.title}
-      className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pt-1.5 pb-2"
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pt-0.5 pb-2"
     >
       <SectionPanel context={{}} section={open} />
     </nav>
@@ -158,7 +158,7 @@ const OpenSidebar = () => {
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className={cn(HEAD_ROW, "px-4")}>
+      <div className={cn(HEAD_ROW, "px-3")}>
         <h2 className="min-w-0 flex-1 truncate text-title font-[560]">{title}</h2>
       </div>
       {editing ? <SidebarEditor /> : list}
@@ -211,11 +211,11 @@ export const ShellSidebarSkeleton = ({ variant }: { variant: ShellSidebarProps["
     <>
       <div className={RAIL}>
         <div className={HEAD_ROW}>
-          <Skeleton className="size-6 rounded-md" />
+          <Skeleton className="size-5 rounded-[5px]" />
         </div>
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className={cn(HEAD_ROW, "pl-4")}>
+        <div className={cn(HEAD_ROW, "pl-3")}>
           <Skeleton className="h-4 w-20" />
         </div>
         <SidebarSectionsSkeleton />
