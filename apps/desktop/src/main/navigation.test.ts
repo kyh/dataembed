@@ -7,6 +7,7 @@ import {
   mayDownload,
   opensExternally,
   retriesLoad,
+  retryDelayOf,
   route,
 } from "./navigation.ts";
 
@@ -106,5 +107,12 @@ describe("a page that failed to load", () => {
     for (const code of [-3, -200, -202, -501, 0, -1]) {
       assert.ok(!retriesLoad(code), String(code));
     }
+  });
+
+  test("waits twice as long after each failure in a row, never more than 30 seconds", () => {
+    assert.deepEqual(
+      [0, 1, 2, 3, 4, 5, 20].map(retryDelayOf),
+      [2000, 4000, 8000, 16_000, 30_000, 30_000, 30_000],
+    );
   });
 });

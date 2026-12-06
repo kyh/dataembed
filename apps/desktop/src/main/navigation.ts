@@ -83,3 +83,10 @@ export const mayDownload = (target: string, appUrl: string) => {
  * refused, unresolved, timed out), so loading it again later may work.
  */
 export const retriesLoad = (code: number) => UNREACHABLE_CODES.has(code);
+
+const FIRST_RETRY_MS = 2000;
+const LONGEST_RETRY_MS = 30_000;
+
+/** How long to wait before the next try, after `failures` in a row: doubling, up to 30 seconds. */
+export const retryDelayOf = (failures: number) =>
+  Math.min(FIRST_RETRY_MS * 2 ** failures, LONGEST_RETRY_MS);

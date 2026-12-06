@@ -5,13 +5,19 @@ import { DESKTOP_APP_ORIGIN_ARG } from "@repo/contract/bridge/desktop-shell";
 import { app, BrowserWindow, shell } from "electron";
 import type { WebContents } from "electron";
 
-import { keeps, mayDownload, opensExternally, retriesLoad, route } from "./navigation.ts";
+import {
+  keeps,
+  mayDownload,
+  opensExternally,
+  retriesLoad,
+  retryDelayOf,
+  route,
+} from "./navigation.ts";
 import type { Places } from "./window-place.ts";
 import { MAIN_LABEL, nextLabel, placesSchema } from "./window-place.ts";
 
 const CASCADE = 28;
 const FIRST_PATH = "/workspaces";
-const RETRY_MS = 2000;
 const SIZE = { height: 800, minHeight: 600, minWidth: 800, width: 1200 } as const;
 
 const load = async (window: BrowserWindow, url: string) => {
@@ -182,11 +188,15 @@ export const createWindows = ({ allowed, appUrl, title }: WindowsOptions) => {
     });
 
     let retry: NodeJS.Timeout | undefined;
+    let failures = 0;
 
     window.webContents.on("did-start-navigation", ({ isMainFrame }) => {
       if (isMainFrame) {
         clearTimeout(retry);
       }
+    });
+    window.webContents.on("did-finish-load", () => {
+      failures = 0;
     });
     window.webContents.on("did-fail-load", (_event, code, _description, failed, isMainFrame) => {
       if (isMainFrame && retriesLoad(code) && keeps(failed, allowed)) {
@@ -194,7 +204,8 @@ export const createWindows = ({ allowed, appUrl, title }: WindowsOptions) => {
           if (!window.isDestroyed()) {
             void load(window, failed);
           }
-        }, RETRY_MS);
+        }, retryDelayOf(failures));
+        failures += 1;
       }
     });
 
