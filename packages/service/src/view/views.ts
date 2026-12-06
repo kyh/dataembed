@@ -94,7 +94,7 @@ import type { PluginAvailability } from "../plugin/availability.ts";
 import { loadPluginAvailability } from "../plugin/availability.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
 import type { Move } from "../reorder.ts";
-import { logOrder, planReorder, positionCase, undoneMoves } from "../reorder.ts";
+import { planReorder, undoOrder, writeOrder } from "../reorder.ts";
 import { openViewLinkNamesOf } from "../view-link/open-view-links.ts";
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
 import type { ViewRow } from "./view-dto.ts";
@@ -830,38 +830,6 @@ export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput)
   return { activityIds, deleted: true };
 };
 
-const writeViewOrder = async (
-  tx: DbExecutor,
-  workspace: WorkspaceContext,
-  objectId: string,
-  moves: readonly Move[],
-  revertsActivityId?: string,
-) => {
-  if (moves.length === 0) {
-    return [];
-  }
-
-  await tx
-    .update(views)
-    .set({ position: positionCase(views.id, moves) })
-    .where(
-      and(
-        eq(views.workspaceId, workspace.workspaceId),
-        inArray(
-          views.id,
-          moves.map((move) => move.id),
-        ),
-      ),
-    );
-
-  return await logOrder(tx, workspace, {
-    list: "views",
-    moves: [...moves],
-    objectId,
-    revertsActivityId,
-  });
-};
-
 export const reorderViews = async (workspace: WorkspaceContext, input: ReorderViewsInput) => {
   const object = await requireObjectRow(db, workspace.workspaceId, input.object);
 
@@ -875,7 +843,7 @@ export const reorderViews = async (workspace: WorkspaceContext, input: ReorderVi
       unknown: (ref) => noSuchView(object, rows, ref).message,
     });
 
-    return await writeViewOrder(tx, workspace, object.id, moves);
+    return await writeOrder(tx, workspace, { list: "views", objectId: object.id }, moves);
   });
 
   return { activityIds, ok: true };
@@ -886,18 +854,14 @@ export const undoViewOrder = async (
   workspace: WorkspaceContext,
   entryId: string,
   objectId: string,
-  { moves }: Extract<ConfigActivityBody, { kind: "order_updated" }>,
-) => {
-  const rows = await lockObjectViews(tx, workspace.workspaceId, objectId);
-
-  return await writeViewOrder(
-    tx,
-    workspace,
-    objectId,
-    undoneMoves(rows, moves, "The views' order"),
+  moves: readonly Move[],
+) =>
+  await undoOrder(tx, workspace, await lockObjectViews(tx, workspace.workspaceId, objectId), {
     entryId,
-  );
-};
+    list: "views",
+    moves,
+    objectId,
+  });
 
 const VIEW_SNAPSHOT_KEYS = ["name", "position"] as const satisfies readonly (keyof ViewSnapshot)[];
 

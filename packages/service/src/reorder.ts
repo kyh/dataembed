@@ -1,7 +1,8 @@
 import type { ConfigActivityBody } from "@repo/contract/activity/activity-schema";
 import type { SQLWrapper } from "@repo/db";
-import { sql } from "@repo/db";
+import { and, eq, inArray, sql } from "@repo/db";
 import type { DbExecutor } from "@repo/db/drizzle-client";
+import { fields, objects, views } from "@repo/db/drizzle-schema";
 
 import { insertActivity } from "./activity/activity-log.ts";
 import { badRequest, listChanged } from "./errors.ts";
@@ -26,8 +27,7 @@ interface Listing<T> {
   unknown: (ref: string) => string;
 }
 
-/** Each moved row's new position, for an UPDATE of the moved ids only. */
-export const positionCase = (column: SQLWrapper, moves: readonly Move[]) => {
+const positionCase = (column: SQLWrapper, moves: readonly Move[]) => {
   const cases = moves.map((move) => sql`WHEN ${move.id}::uuid THEN ${move.after}`);
 
   return sql`(CASE ${column} ${sql.join(cases, sql` `)} END)::integer`;
@@ -68,6 +68,51 @@ export const planReorder = <T extends Placed>(
   );
 };
 
+const ORDERED_TABLES = { fields, objects, views } as const;
+
+interface Ordering {
+  list: OrderBody["list"];
+  /** The object whose fields or views these are; null for the objects. */
+  objectId: string | null;
+}
+
+/** Writes the moves and logs them as one entry, so its undo puts the whole order back. */
+export const writeOrder = async (
+  executor: DbExecutor,
+  workspace: WorkspaceContext,
+  { list, objectId }: Ordering,
+  moves: readonly Move[],
+  revertsActivityId?: string,
+) => {
+  if (moves.length === 0) {
+    return [];
+  }
+
+  const table = ORDERED_TABLES[list];
+
+  await executor
+    .update(table)
+    .set({ position: positionCase(table.id, moves) })
+    .where(
+      and(
+        eq(table.workspaceId, workspace.workspaceId),
+        inArray(
+          table.id,
+          moves.map((move) => move.id),
+        ),
+      ),
+    );
+
+  return await insertActivity(executor, workspace, [
+    {
+      body: { kind: "order_updated", list, moves: [...moves] },
+      objectId,
+      recordId: null,
+      revertsActivityId,
+    },
+  ]);
+};
+
 /**
  * The moves that undo `moves`, all or none: every moved row must still be where the reorder put
  * it. Itself a reorder, so undoing an undo redoes it.
@@ -82,25 +127,17 @@ export const undoneMoves = (locked: readonly Placed[], moves: readonly Move[], s
   return moves.map<Move>((move) => ({ after: move.before, before: move.after, id: move.id }));
 };
 
-/** One entry for a whole reorder, so its undo puts the whole order back. */
-export const logOrder = async (
+/** Undoes the reorder logged as `entryId`, given its list's rows, locked. */
+export const undoOrder = async (
   executor: DbExecutor,
   workspace: WorkspaceContext,
-  {
-    list,
-    moves,
-    objectId,
-    revertsActivityId,
-  }: Omit<OrderBody, "kind"> & {
-    objectId: string | null;
-    revertsActivityId?: string;
-  },
+  locked: readonly Placed[],
+  { entryId, moves, ...ordering }: Ordering & { entryId: string; moves: readonly Move[] },
 ) =>
-  await insertActivity(executor, workspace, [
-    {
-      body: { kind: "order_updated", list, moves },
-      objectId,
-      recordId: null,
-      revertsActivityId,
-    },
-  ]);
+  await writeOrder(
+    executor,
+    workspace,
+    ordering,
+    undoneMoves(locked, moves, `The ${ordering.list}' order`),
+    entryId,
+  );

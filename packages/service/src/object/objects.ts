@@ -10,7 +10,7 @@ import type {
 } from "@repo/contract/object/object-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { pluralize } from "@repo/contract/text";
-import { and, asc, count, eq, inArray, sql } from "@repo/db";
+import { and, asc, count, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import type { DbExecutor, DbTransaction } from "@repo/db/drizzle-client";
 import { dataSources, fields as fieldTable, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
@@ -28,7 +28,7 @@ import { objectNameTaken, storableLabel, withNameIndex } from "../names.ts";
 import { DataSourceError } from "../postgres/errors.ts";
 import type { ObjectBinding } from "../postgres/source.ts";
 import type { Move } from "../reorder.ts";
-import { logOrder, planReorder, positionCase, undoneMoves } from "../reorder.ts";
+import { planReorder, undoOrder, writeOrder } from "../reorder.ts";
 import { listViewsByObject } from "../view/views.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { forCaller } from "./capabilities.ts";
@@ -388,37 +388,6 @@ const lockObjectOrder = (executor: DbExecutor, workspaceId: string) =>
     .orderBy(asc(objects.position), asc(objects.createdAt))
     .for("update");
 
-const writeObjectOrder = async (
-  executor: DbExecutor,
-  workspace: WorkspaceContext,
-  moves: readonly Move[],
-  revertsActivityId?: string,
-) => {
-  if (moves.length === 0) {
-    return [];
-  }
-
-  await executor
-    .update(objects)
-    .set({ position: positionCase(objects.id, moves) })
-    .where(
-      and(
-        eq(objects.workspaceId, workspace.workspaceId),
-        inArray(
-          objects.id,
-          moves.map((move) => move.id),
-        ),
-      ),
-    );
-
-  return await logOrder(executor, workspace, {
-    list: "objects",
-    moves: [...moves],
-    objectId: null,
-    revertsActivityId,
-  });
-};
-
 export const reorderObjects = async (workspace: WorkspaceContext, input: ReorderObjectsInput) => {
   const activityIds = await db.transaction(async (tx) => {
     const rows = await lockObjectOrder(tx, workspace.workspaceId);
@@ -438,7 +407,7 @@ export const reorderObjects = async (workspace: WorkspaceContext, input: Reorder
         ),
     });
 
-    return await writeObjectOrder(tx, workspace, moves);
+    return await writeOrder(tx, workspace, { list: "objects", objectId: null }, moves);
   });
 
   return { activityIds, ok: true };
@@ -448,11 +417,11 @@ export const undoObjectOrder = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
   entryId: string,
-  { moves }: Extract<ConfigActivityBody, { kind: "order_updated" }>,
+  moves: readonly Move[],
 ) =>
-  await writeObjectOrder(
-    tx,
-    workspace,
-    undoneMoves(await lockObjectOrder(tx, workspace.workspaceId), moves, "The objects' order"),
+  await undoOrder(tx, workspace, await lockObjectOrder(tx, workspace.workspaceId), {
     entryId,
-  );
+    list: "objects",
+    moves,
+    objectId: null,
+  });

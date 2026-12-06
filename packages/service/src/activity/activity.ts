@@ -744,7 +744,7 @@ const undoConfig = async (
 
     case "order_updated": {
       if (body.list === "objects") {
-        return await undoObjectOrder(tx, workspace, row.id, body);
+        return await undoObjectOrder(tx, workspace, row.id, body.moves);
       }
 
       if (row.objectId === null) {
@@ -752,8 +752,8 @@ const undoConfig = async (
       }
 
       return body.list === "fields"
-        ? await undoFieldOrder(tx, workspace, row.id, row.objectId, body)
-        : await undoViewOrder(tx, workspace, row.id, row.objectId, body);
+        ? await undoFieldOrder(tx, workspace, row.id, row.objectId, body.moves)
+        : await undoViewOrder(tx, workspace, row.id, row.objectId, body.moves);
     }
 
     case "view_unpublished": {

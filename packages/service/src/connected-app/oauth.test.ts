@@ -18,6 +18,7 @@ import {
 } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
+import { isUniqueViolation } from "../errors.ts";
 import { agentToolsFor } from "../agent-tools/registry.ts";
 import { createApiKey } from "../api-key/api-keys.ts";
 import { hashApprovalInput } from "../approval/approval-state.ts";
@@ -30,7 +31,6 @@ import { RATE_LIMITS, rateLimitKey } from "../rate-limit.ts";
 import { appRouter } from "../root-router.ts";
 import { answerOnceApproved, approvedRun, failureOf } from "../testing/approvals.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
-import { violatesUnique } from "../testing/errors.ts";
 import {
   authFetch,
   authorize,
@@ -380,7 +380,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
 
     assert.ok(grant);
     const { createdAt, id, updatedAt, ...copy } = grant;
-    await assert.rejects(db.insert(connectedApps).values(copy), violatesUnique);
+    await assert.rejects(db.insert(connectedApps).values(copy), isUniqueViolation);
   });
 
   test("several workspaces: the picker's link names one in the request, which the consent is bound to", async () => {

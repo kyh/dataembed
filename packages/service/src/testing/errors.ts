@@ -32,12 +32,6 @@ export const violatesCheck = (constraint?: string) => (error: Error) =>
       (constraint === undefined || cause.constraint_name === constraint),
   );
 
-/** A row a unique index of our own database refused. */
-export const violatesUnique = (error: Error) =>
-  causesOf(error).some(
-    (cause) => cause instanceof postgres.PostgresError && cause.code === "23505",
-  );
-
 /** The name of `table`'s `<table>_<purpose>_check`, which must exist. */
 export const checkNameOf = (table: PgTable, purpose: string) => {
   const { checks, name } = getTableConfig(table);
