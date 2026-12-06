@@ -98,8 +98,6 @@ const FillFieldsForm = ({ onCancel, onSubmit, pick, plural, submitting }: FillFi
   const mayEditFields = useMayCallOnceKnown(["fields", "update"]);
   const saving = useMutation(orpc.fields.update.mutationOptions());
 
-  const forColumn = pick.kind === "column";
-
   const chosen =
     pick.kind === "column"
       ? pick.field
@@ -126,7 +124,7 @@ const FillFieldsForm = ({ onCancel, onSubmit, pick, plural, submitting }: FillFi
         });
       }
 
-      onSubmit(forColumn ? { onlyEmpty: value.onlyEmpty, prompt } : { field: chosen.id, prompt });
+      onSubmit(pick.kind === "column" ? { onlyEmpty: value.onlyEmpty, prompt } : { field: chosen.id, prompt });
     },
   });
 
@@ -157,7 +155,7 @@ const FillFieldsForm = ({ onCancel, onSubmit, pick, plural, submitting }: FillFi
           />
         )}
       </form.AppField>
-      {forColumn ? (
+      {pick.kind === "column" ? (
         <form.Field name="onlyEmpty">
           {(field) => (
             <OnlyEmptyField

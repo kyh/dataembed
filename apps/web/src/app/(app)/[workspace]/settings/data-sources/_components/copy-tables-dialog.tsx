@@ -37,6 +37,7 @@ import { useId, useState } from "react";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
+import { replaceSearchParam } from "#/lib/search-param.ts";
 
 const MODES = [
   { label: "Copy into empty: refuse if a table is there", value: "into_empty" },
@@ -394,16 +395,7 @@ const CopyTablesForm = ({
 };
 
 const showCopyTables = (shown: boolean) => {
-  const params = new URLSearchParams(window.location.search);
-
-  if (shown) {
-    params.set(COPY_TABLES_PARAM, "");
-  } else {
-    params.delete(COPY_TABLES_PARAM);
-  }
-
-  const query = params.toString();
-  window.history.replaceState(null, "", query === "" ? window.location.pathname : `?${query}`);
+  replaceSearchParam(COPY_TABLES_PARAM, shown ? "" : null);
 };
 
 /** Offered to those who may copy; the plan says why a target can't take it. */

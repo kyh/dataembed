@@ -17,6 +17,7 @@ import { lazy, useState } from "react";
 
 import { ContributionBoundary, UnknownContribution } from "#/plugin-host/contribution-boundary.tsx";
 import { appRegistry } from "#/plugin-host/registry.ts";
+import { replaceSearchParam } from "#/lib/search-param.ts";
 
 import { AddSectionMenu } from "./add-section-menu.tsx";
 import { ConfigureSectionSheet } from "./configure-section-sheet.tsx";
@@ -173,9 +174,7 @@ const EditLayoutPlace = <S extends AdditivePlaceId>({
 };
 
 const selectTab = (id: string) => {
-  const params = new URLSearchParams(window.location.search);
-  params.set("tab", id);
-  window.history.replaceState(null, "", `?${params.toString()}`);
+  replaceSearchParam("tab", id);
 };
 
 const LayoutPlaceTabs = <S extends AdditivePlaceId>({ context, place }: LayoutPlaceProps<S>) => {

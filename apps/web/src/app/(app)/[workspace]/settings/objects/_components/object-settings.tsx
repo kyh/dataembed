@@ -50,6 +50,7 @@ import { SettingsBackLink, SettingsPage } from "#/components/settings/settings-p
 import { showError } from "#/lib/show-error.ts";
 import { orpc } from "#/orpc/client.ts";
 import { appRegistry } from "#/plugin-host/registry.ts";
+import { replaceSearchParam } from "#/lib/search-param.ts";
 
 import { IconPicker } from "./icon-picker.tsx";
 import { ObjectCodeTab } from "./object-code-tab.tsx";
@@ -68,9 +69,7 @@ const objectTabOf = (value: string | null) =>
   OBJECT_TABS.find((candidate) => candidate.id === value)?.id ?? ("settings" satisfies ObjectTab);
 
 const showTab = (id: string) => {
-  const params = new URLSearchParams(window.location.search);
-  params.set(OBJECT_TAB_PARAM, id);
-  window.history.replaceState(null, "", `?${params.toString()}`);
+  replaceSearchParam(OBJECT_TAB_PARAM, id);
 };
 
 const LABEL_TYPES = new Set(["text", "email", "url", "phone", "number"]);

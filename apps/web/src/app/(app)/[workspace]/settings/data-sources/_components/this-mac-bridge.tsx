@@ -7,7 +7,7 @@ import { refusalReasonOf } from "@repo/contract/error-data";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LaptopIcon, PlusIcon } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "sonner";
@@ -21,7 +21,19 @@ import { orpc } from "#/orpc/client.ts";
 import type { ThisMac } from "./this-mac.ts";
 import { thisMacOf } from "./this-mac.ts";
 
-const BRIDGE_STATE_KEY = ["desktop", "bridge-state"] as const;
+const bridgeStateOptions = (desktop: DesktopBridge) =>
+  queryOptions({
+    queryFn: async () => await desktop.bridgeState(),
+    queryKey: ["desktop", "bridge-state"],
+    staleTime: 0,
+  });
+
+const discoveryOptions = (desktop: DesktopBridge) =>
+  queryOptions({
+    queryFn: async () => await desktop.discoverDatabases(),
+    queryKey: ["desktop", "discover-databases"],
+    staleTime: 30_000,
+  });
 
 type Found = DesktopDiscovered["found"][number];
 
@@ -116,11 +128,7 @@ const FoundRow = ({ found, onAdd }: { found: Found; onAdd: () => void }) => (
 );
 
 const FoundList = ({ desktop }: { desktop: DesktopBridge }) => {
-  const discovered = useQuery({
-    queryFn: async () => await desktop.discoverDatabases(),
-    queryKey: ["desktop", "discover-databases"],
-    staleTime: 30_000,
-  });
+  const discovered = useQuery(discoveryOptions(desktop));
 
   if (discovered.isPending) {
     return <p className="text-xs text-muted-foreground">Looking for Postgres on this Mac…</p>;
@@ -166,21 +174,17 @@ const ThisMacCard = ({
   const workspace = useWorkspaceSlug();
   const mayConnect = useMayCall(["dataSources", "connect"]);
 
-  const state = useQuery({
-    queryFn: async () => await desktop.bridgeState(),
-    queryKey: BRIDGE_STATE_KEY,
-    staleTime: 0,
-  });
-
+  const queryClient = useQueryClient();
+  const state = useQuery(bridgeStateOptions(desktop));
   const { refetch } = state;
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the shell's bridge-state events: its relay runs outside the page and reports each change through them
   useEffect(
     () =>
-      desktop.onBridgeState(() => {
-        void refetch();
+      desktop.onBridgeState((shown) => {
+        queryClient.setQueryData(bridgeStateOptions(desktop).queryKey, shown);
       }),
-    [desktop, refetch],
+    [desktop, queryClient],
   );
 
   const claim = async (code: string) => {
@@ -194,7 +198,7 @@ const ThisMacCard = ({
 
   const create = useMutation({
     mutationFn: async (taken: readonly string[]) => {
-      const discovered = await desktop.discoverDatabases();
+      const discovered = await queryClient.query(discoveryOptions(desktop));
 
       const { bridge, pairing } = await orpc.bridges.create.call({
         name: uniqueComputerName(discovered?.computer ?? "This Mac", taken),

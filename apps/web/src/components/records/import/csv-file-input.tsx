@@ -28,7 +28,7 @@ export const CsvFileInput = ({
   label?: string;
   onPicked: (file: CsvFile) => void;
 }) => {
-  const read = useMutation({ meta: { errorToast: false }, mutationFn: readCsvFile });
+  const read = useMutation({ gcTime: 0, meta: { errorToast: false }, mutationFn: readCsvFile });
   const blocked = disabled || read.isPending;
 
   return (
