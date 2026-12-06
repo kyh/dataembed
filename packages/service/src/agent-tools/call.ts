@@ -53,6 +53,7 @@ export const callAgentTool = async (
 
     if (!presented.ok) {
       return {
+        guidance: `Call ${tool.name} again with each input named fixed, and only the inputs it takes.`,
         kind: "failed",
         text: invalidInputMessage(tool.name, presented.issues, Object.keys(tool.input.shape)),
       } satisfies AgentCallOutcome;

@@ -22,6 +22,7 @@ import {
 } from "better-auth/oauth2";
 
 import type { AgentCallOutcome } from "../agent-tools/call-outcome.ts";
+import { failureText } from "../agent-tools/call-outcome.ts";
 import { callAgentTool } from "../agent-tools/call.ts";
 import type { AgentTool } from "../agent-tools/registry.ts";
 import { agentToolsFor, findAgentTool, listedTool } from "../agent-tools/registry.ts";
@@ -95,7 +96,12 @@ const toolResultOf = (outcome: AgentCallOutcome) => {
     }
 
     case "failed": {
-      return errorResult(outcome.text);
+      return outcome.guidance === undefined
+        ? errorResult(outcome.text)
+        : {
+            ...errorResult(failureText(outcome)),
+            structuredContent: { guidance: outcome.guidance },
+          };
     }
 
     default: {
