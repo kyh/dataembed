@@ -1,5 +1,7 @@
+import { jsonFromText } from "@repo/contract/value/value-text";
 import { createAtom } from "@tanstack/react-store";
 import type { Atom } from "@tanstack/react-store";
+import type { z } from "zod";
 
 /** `local` outlives the browser tab; `session` lasts as long as it, a reload included. */
 type StorageArea = "local" | "session";
@@ -83,8 +85,7 @@ export const storedValue = <T, Args extends readonly string[]>({
   scope,
   text,
 }: StoredValueOptions<T, Args>) => {
-  const atoms = new Map<string, Atom<T>>();
-  const values = new Map<string, StoredValue<T>>();
+  const kept = new Map<string, { atom: Atom<T>; value: StoredValue<T> }>();
   let following = false;
 
   const follow = () => {
@@ -98,7 +99,7 @@ export const storedValue = <T, Args extends readonly string[]>({
         return;
       }
 
-      for (const [key, atom] of atoms) {
+      for (const [key, { atom }] of kept) {
         if (event.key === null || event.key === key) {
           atom.set(parse(readStored(key, area)));
         }
@@ -109,9 +110,8 @@ export const storedValue = <T, Args extends readonly string[]>({
   const make = (key: string) => {
     follow();
     const atom = createAtom(parse(readStored(key, area)));
-    atoms.set(key, atom);
 
-    return {
+    const value = {
       get: () => atom.get(),
       onServer,
       subscribe: (onChange) => atom.subscribe(onChange).unsubscribe,
@@ -121,19 +121,27 @@ export const storedValue = <T, Args extends readonly string[]>({
         writeStored(key, text(next), area);
       },
     } satisfies StoredValue<T>;
+
+    kept.set(key, { atom, value });
+
+    return value;
   };
 
   return (...args: Args) => {
     const key = keyOf(...args);
-    const known = values.get(key);
 
-    if (known) {
-      return known;
-    }
-
-    const made = make(key);
-    values.set(key, made);
-
-    return made;
+    return kept.get(key)?.value ?? make(key);
   };
+};
+
+/** A value kept as JSON: `fallback` for none stored, and for text `schema` doesn't read. */
+export const storedJson = <T>(schema: z.ZodType<T>, fallback: T) => ({
+  parse: (text: string | null) => schema.catch(fallback).parse(jsonFromText(text ?? "")),
+  text: (value: T) => JSON.stringify(value),
+});
+
+/** A setting that is on until turned off: only "off" is stored. */
+export const ON_UNLESS_OFF = {
+  parse: (text: string | null) => text !== "off",
+  text: (on: boolean) => (on ? null : "off"),
 };

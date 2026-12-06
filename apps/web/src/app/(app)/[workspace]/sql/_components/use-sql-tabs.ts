@@ -1,8 +1,7 @@
 "use client";
 
-import { jsonFromText } from "@repo/contract/value/value-text";
 import { useStored } from "@repo/ui/hooks/use-stored";
-import { storedValue } from "@repo/ui/lib/stored";
+import { storedJson, storedValue } from "@repo/ui/lib/stored";
 import { z } from "zod";
 
 export const MAX_SQL_TABS = 20;
@@ -187,9 +186,8 @@ export const nextTabs = (state: SqlTabs, action: SqlTabsAction) => {
 const sqlTabsOf = storedValue({
   keyOf: (workspace: string) => `dataembed:sql-tabs:${workspace}`,
   onServer: FIRST_TABS,
-  parse: (text) => tabsSchema.catch(FIRST_TABS).parse(jsonFromText(text ?? "")),
   scope: "window",
-  text: (tabs) => JSON.stringify(tabs),
+  ...storedJson(tabsSchema, FIRST_TABS),
 });
 
 /**

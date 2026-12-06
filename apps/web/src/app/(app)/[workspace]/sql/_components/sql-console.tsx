@@ -8,7 +8,7 @@ import { Label } from "@repo/ui/components/label";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Switch } from "@repo/ui/components/switch";
 import { useStored } from "@repo/ui/hooks/use-stored";
-import { storedValue } from "@repo/ui/lib/stored";
+import { ON_UNLESS_OFF, storedValue } from "@repo/ui/lib/stored";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { SquareTerminalIcon } from "lucide-react";
@@ -39,9 +39,8 @@ const ICON = <SquareTerminalIcon />;
 const ghostText = storedValue({
   keyOf: () => "dataembed:sql-ghost-text",
   onServer: false,
-  parse: (text) => text !== "off",
   scope: "browser",
-  text: (on) => (on ? null : "off"),
+  ...ON_UNLESS_OFF,
 })();
 
 const NoSources = ({ workspace }: { workspace: string }) => (

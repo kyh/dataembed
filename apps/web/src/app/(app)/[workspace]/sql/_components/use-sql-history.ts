@@ -1,8 +1,7 @@
 "use client";
 
-import { jsonFromText } from "@repo/contract/value/value-text";
 import { useStored } from "@repo/ui/hooks/use-stored";
-import { storedValue } from "@repo/ui/lib/stored";
+import { storedJson, storedValue } from "@repo/ui/lib/stored";
 import { z } from "zod";
 
 export const MAX_SQL_HISTORY = 50;
@@ -28,14 +27,8 @@ export const withRan = (history: readonly SqlHistoryEntry[], entry: SqlHistoryEn
 const sqlHistoryOf = storedValue({
   keyOf: (workspace: string) => `dataembed:sql-history:${workspace}`,
   onServer: NO_HISTORY,
-  parse: (text) =>
-    z
-      .array(historyEntrySchema)
-      .readonly()
-      .catch(NO_HISTORY)
-      .parse(jsonFromText(text ?? "")),
   scope: "browser",
-  text: (history) => JSON.stringify(history),
+  ...storedJson(z.array(historyEntrySchema).readonly(), NO_HISTORY),
 });
 
 /**

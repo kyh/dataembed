@@ -1,8 +1,7 @@
 "use client";
 
-import { jsonFromText } from "@repo/contract/value/value-text";
 import { useStored } from "@repo/ui/hooks/use-stored";
-import { storedValue } from "@repo/ui/lib/stored";
+import { storedJson, storedValue } from "@repo/ui/lib/stored";
 import { z } from "zod";
 
 const MAX_SQL_LOG = 500;
@@ -26,14 +25,8 @@ const sqlLogOf = storedValue({
   area: "session",
   keyOf: (workspace: string) => `dataembed:sql-log:${workspace}`,
   onServer: NO_LOG,
-  parse: (text) =>
-    z
-      .array(logEntrySchema)
-      .readonly()
-      .catch(NO_LOG)
-      .parse(jsonFromText(text ?? "")),
   scope: "window",
-  text: (log) => JSON.stringify(log),
+  ...storedJson(z.array(logEntrySchema).readonly(), NO_LOG),
 });
 
 const withLogged = (log: readonly SqlLogEntry[], entry: SqlLogEntry) => [

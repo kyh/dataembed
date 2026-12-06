@@ -1,8 +1,7 @@
 "use client";
 
-import { jsonFromText } from "@repo/contract/value/value-text";
 import { useStored } from "@repo/ui/hooks/use-stored";
-import { storedValue } from "@repo/ui/lib/stored";
+import { storedJson, storedValue } from "@repo/ui/lib/stored";
 import { z } from "zod";
 
 const openTabSchema = z.object({
@@ -23,14 +22,8 @@ const NO_TABS: readonly OpenTab[] = [];
 const openTabsOf = storedValue({
   keyOf: (workspace: string) => `dataembed:tabs:${workspace}`,
   onServer: NO_TABS,
-  parse: (text) =>
-    z
-      .array(openTabSchema)
-      .readonly()
-      .catch(NO_TABS)
-      .parse(jsonFromText(text ?? "")),
   scope: "window",
-  text: (tabs) => JSON.stringify(tabs),
+  ...storedJson(z.array(openTabSchema).readonly(), NO_TABS),
 });
 
 /** Opens the page's tab, or brings its tab up to date: where it was left, and its title. */

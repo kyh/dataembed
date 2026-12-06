@@ -4,7 +4,7 @@ import { runInOrder } from "@repo/contract/run-in-order";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { DropdownMenuCheckboxItem } from "@repo/ui/components/dropdown-menu";
 import { useStored } from "@repo/ui/hooks/use-stored";
-import { storedValue } from "@repo/ui/lib/stored";
+import { ON_UNLESS_OFF, storedValue } from "@repo/ui/lib/stored";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellIcon } from "lucide-react";
 
@@ -20,9 +20,8 @@ const LOOK_MS = 30_000;
 const notificationsOn = storedValue({
   keyOf: () => "dataembed:desktop-notifications",
   onServer: false,
-  parse: (text) => text !== "off",
   scope: "browser",
-  text: (on) => (on ? null : "off"),
+  ...ON_UNLESS_OFF,
 })();
 
 const lookKey = (workspace: string, what: "approvals" | "runs") =>
