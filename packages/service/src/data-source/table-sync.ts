@@ -606,11 +606,18 @@ export const syncSoon = async (source: SyncCandidate, trigger: Exclude<SyncTrigg
   return true;
 };
 
-/** A sync someone asked for and nobody waits on: claimed now, run after the response. */
+/**
+ * A sync someone asked for and nobody waits on: claimed now, run after the response.
+ * Never rejects: the change that asked for it stands.
+ */
 export const syncAfterResponse = async (source: SyncCandidate) => {
-  const attempt = await startSync(source, "asked");
+  try {
+    const attempt = await startSync(source, "asked");
 
-  if (attempt !== null) {
-    runAfterResponse(attempt);
+    if (attempt !== null) {
+      runAfterResponse(attempt);
+    }
+  } catch (error) {
+    console.error(`[sync] the sync of data source ${source.id} couldn't be claimed`, error);
   }
 };

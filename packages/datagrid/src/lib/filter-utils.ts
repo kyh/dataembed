@@ -1,8 +1,13 @@
 import type { FilterVariant } from "@repo/contract/field/field-schema";
-import type { FilterCondition, FilterOperator } from "@repo/contract/filter/filter-schema";
+import type {
+  FilterCondition,
+  FilterOperator,
+  RelativeDateUnit,
+} from "@repo/contract/filter/filter-schema";
 import {
   FILTER_OPERATOR_LABELS,
   filterValueSchema,
+  formatRelativeDate,
   isListOperator,
   isValuelessOperator,
   JSON_PATH_OPERATOR_LABELS,
@@ -92,13 +97,28 @@ export const getDefaultFilterCondition = (field: FilterField) => {
   } satisfies FilterCondition;
 };
 
+const filterPathOf = (text: string) =>
+  text.trim() === "" ? undefined : text.split(".").filter((key) => key !== "");
+
+const samePath = (a: readonly string[] | undefined, b: readonly string[] | undefined) =>
+  a === undefined || b === undefined
+    ? a === b
+    : a.length === b.length && a.every((key, index) => key === b[index]);
+
+/**
+ * What a path input shows: the person's own text while it still reads as `path` (`address.` mid
+ * typing), else `path` as written elsewhere.
+ */
+export const filterPathText = (path: readonly string[] | undefined, draft: string) =>
+  samePath(filterPathOf(draft), path) ? draft : (path?.join(".") ?? "");
+
 /**
  * The path typed as `address.city`, blank for the field itself. The operator stays where the
  * field still takes it on its new subject.
  */
 export const withFilterPath = (field: FilterField, condition: FilterCondition, text: string) => {
   const { path: _previous, ...rest } = condition;
-  const path = text.trim() === "" ? undefined : text.split(".").filter((key) => key !== "");
+  const path = filterPathOf(text);
   const operators = getFilterOperators(field, { path });
 
   const operator = operators.includes(condition.operator)
@@ -116,6 +136,27 @@ export const withFilterPath = (field: FilterField, condition: FilterCondition, t
   }
 
   return next;
+};
+
+/** An `isRelativeToToday` value from the amount typed and its unit; blank while it isn't a number. */
+export const relativeDateValueOf = (amountText: string, unit: RelativeDateUnit) => {
+  const amount = amountText.trim() === "" ? Number.NaN : Math.trunc(Number(amountText));
+
+  return Number.isFinite(amount) ? formatRelativeDate(amount, unit) : "";
+};
+
+/**
+ * What a relative date's amount input shows: the person's own text while it sends `value`
+ * (`7.5`, or `12345`, which `value` can't parse back), else the amount `value` holds.
+ */
+export const relativeDateAmountText = (value: string, draft: string, unit: RelativeDateUnit) => {
+  if (relativeDateValueOf(draft, unit) === value) {
+    return draft;
+  }
+
+  const parsed = parseRelativeDate(value);
+
+  return parsed ? String(parsed.amount) : "";
 };
 
 const isEmptyValue = (value: CellValue) =>

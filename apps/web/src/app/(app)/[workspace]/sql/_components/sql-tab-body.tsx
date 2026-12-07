@@ -4,17 +4,13 @@ import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { SavedQuery } from "@repo/contract/saved-query/saved-query-schema";
 import type { ErrorLocation } from "@repo/contract/sql/error-location";
 import { errorLocation, locationAt } from "@repo/contract/sql/error-location";
-import type {
-  SqlAssistInput,
-  SqlAssistTask,
-  SqlExplainResult,
-} from "@repo/contract/sql/sql-schema";
+import type { SqlAssistTask, SqlExplainResult } from "@repo/contract/sql/sql-schema";
 import { sqlErrorData } from "@repo/contract/sql/sql-schema";
 import type { SqlStatement } from "@repo/contract/sql/sql-statements";
 import { statementAt, statementsOf } from "@repo/contract/sql/sql-statements";
 import { statementKind } from "@repo/contract/sql/statement-kind";
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { mutationOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
 import type { RefObject } from "react";
@@ -22,12 +18,16 @@ import { toast } from "sonner";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { useAskCopilot } from "#/components/beside/use-ask-copilot.ts";
+import { useAbortableRun } from "#/hooks/use-abortable-run.ts";
 import { SHORTCUTS } from "#/lib/shortcuts.ts";
+import { showError } from "#/lib/show-error.ts";
 import { orpc } from "#/orpc/client.ts";
 
+import { abortableMutationOptions } from "./abortable-mutation.ts";
 import { SaveQueryDialog } from "./save-query-dialog.tsx";
 import { savedQueryLayer } from "./saved-queries-menu.tsx";
-import type { SqlEditTarget, SqlProposal } from "./sql-ai.tsx";
+import type { SqlAiEdit, SqlAiEditEvent } from "./sql-ai-edit.ts";
+import { editTargetOf, fixTargetOf, nextAiEdit, targetHolds } from "./sql-ai-edit.ts";
 import { AiPrompt, SqlDiff } from "./sql-ai.tsx";
 import { SqlCodeDialog } from "./sql-code-dialog.tsx";
 import type { SqlEditorHandle } from "./sql-editor.tsx";
@@ -67,21 +67,12 @@ const copilotPromptOf = (failed: SqlRunFailed) =>
     "What's wrong with it, and how do I fix it?",
   ].join("\n");
 
-interface Sent<T> {
-  input: T & { workspace: string };
-  signal: AbortSignal;
-}
-
-const completeOptions = mutationOptions<{ sql: string }, Error, Sent<SqlAssistInput>>({
-  meta: { errorToast: false },
-  mutationFn: async ({ input, signal }) => await orpc.sql.assist.call(input, { signal }),
-  mutationKey: orpc.sql.assist.mutationKey(),
-});
+const assistOptions = abortableMutationOptions(orpc.sql.assist);
 
 type PlanView =
   | { kind: "none" }
   | { analyze: boolean; kind: "planning" }
-  | { kind: "plan"; plan: SqlExplainResult }
+  | { kind: "plan"; plan: SqlExplainResult; sourceName: string }
   | { kind: "failed"; location: ErrorLocation | null; message: string };
 
 const planFailure = (error: Error, document: string, statement: SqlStatement) => {
@@ -111,8 +102,13 @@ const usePlan = (source: DataSource, logged: Logged) => {
   const [plan, setPlan] = useState<PlanView>({ kind: "none" });
 
   const explain = async (document: string, statement: SqlStatement, analyze: boolean) => {
-    setPlan({ analyze, kind: "planning" });
+    const asked = { analyze, kind: "planning" } satisfies PlanView;
+    setPlan(asked);
     const started = performance.now();
+
+    const land = (next: PlanView) => {
+      setPlan((shown) => (shown === asked ? next : shown));
+    };
 
     const log = (outcome: SqlLogEntry["outcome"], rows: number | null) => {
       logged({
@@ -133,11 +129,11 @@ const usePlan = (source: DataSource, logged: Logged) => {
       });
 
       log("ran", answer.nodes.length);
-      setPlan({ kind: "plan", plan: answer });
+      land({ kind: "plan", plan: answer, sourceName: source.name });
     } catch (error) {
       log("failed", null);
       const failure = error instanceof Error ? error : new Error("The plan didn't come back.");
-      setPlan(planFailure(failure, document, statement));
+      land(planFailure(failure, document, statement));
     }
   };
 
@@ -160,7 +156,13 @@ const PlanNotice = ({ plan }: { plan: PlanView }) => {
   }
 
   return plan.kind === "failed" ? (
-    <SqlErrorNotice location={plan.location} message={plan.message} onAsk={null} onFix={null} />
+    <SqlErrorNotice
+      fixing={false}
+      location={plan.location}
+      message={plan.message}
+      onAsk={null}
+      onFix={null}
+    />
   ) : null;
 };
 
@@ -172,73 +174,97 @@ interface AiEdits {
 
 const useAiEdits = ({ editor, source, sql }: AiEdits) => {
   const workspace = useWorkspaceSlug();
-  const [prompting, setPrompting] = useState<SqlEditTarget | null>(null);
-  const [proposal, setProposal] = useState<SqlProposal | null>(null);
-  const assist = useMutation(orpc.sql.assist.mutationOptions());
+  const [edit, setEdit] = useState<SqlAiEdit>({ kind: "idle" });
+  const assist = useMutation(assistOptions);
+  const runs = useAbortableRun();
 
-  const propose = (task: SqlAssistTask, title: string, range: { from: number; to: number }) => {
-    assist.mutate(
-      { dataSource: source.id, task, workspace },
-      {
-        onSuccess: ({ sql: after }) => {
-          setPrompting(null);
-          setProposal({ ...range, after, before: sql.slice(range.from, range.to), title });
-        },
-      },
-    );
-  };
+  const ask = (event: Extract<SqlAiEditEvent, { kind: "ask" }>, task: SqlAssistTask) => {
+    const asking = nextAiEdit(edit, event);
 
-  const edit = () => {
-    const selection = editor.current?.selection() ?? { from: 0, to: 0 };
-    const whole = selection.from === selection.to;
-    const from = whole ? 0 : Math.min(selection.from, selection.to);
-    const to = whole ? sql.length : Math.max(selection.from, selection.to);
-    setProposal(null);
-    setPrompting({ from, text: sql.slice(from, to), to, whole });
-  };
+    if (asking === edit) {
+      return;
+    }
 
-  const fix = ({ message, statement }: SqlRunFailed) => {
-    propose({ error: message, kind: "fix", sql: statement.sql }, "Fix with AI", {
-      from: statement.from,
-      to: statement.from + statement.sql.length,
+    void runs.start(async (signal) => {
+      setEdit(asking);
+
+      const land = (landed: SqlAiEditEvent) => {
+        setEdit((shown) => (shown === asking ? nextAiEdit(shown, landed) : shown));
+      };
+
+      try {
+        const { sql: after } = await assist.mutateAsync({
+          input: { dataSource: source.id, task, workspace },
+          signal,
+        });
+
+        land({ after, kind: "answered" });
+      } catch (error) {
+        if (!signal.aborted) {
+          showError(error instanceof Error ? error : "The model didn't answer. Try again.");
+          land({ kind: "refused" });
+        }
+      }
     });
   };
 
+  const close = () => {
+    runs.stop();
+    setEdit((shown) => nextAiEdit(shown, { kind: "close" }));
+  };
+
+  const prompt = () => {
+    const target = editTargetOf(sql, editor.current?.selection() ?? { from: 0, to: 0 });
+    setEdit(nextAiEdit(edit, { kind: "prompt", target }));
+  };
+
+  const fix = ({ message, statement }: SqlRunFailed) => {
+    ask(
+      { kind: "ask", target: fixTargetOf(statement), via: "fix" },
+      { error: message, kind: "fix", sql: statement.sql },
+    );
+  };
+
+  const prompted =
+    edit.kind === "prompting" || (edit.kind === "asking" && edit.via === "edit") ? edit : null;
+
   const panel = (
     <>
-      {prompting ? (
+      {prompted ? (
         <AiPrompt
-          busy={assist.isPending}
-          target={prompting}
-          onCancel={() => {
-            setPrompting(null);
-          }}
+          busy={prompted.kind === "asking"}
+          target={prompted.target}
+          onCancel={close}
           onSubmit={(instruction) => {
-            propose({ instruction, kind: "edit", sql: prompting.text }, "Edit with AI", prompting);
+            ask(
+              { kind: "ask", target: prompted.target, via: "edit" },
+              { instruction, kind: "edit", sql: prompted.target.text },
+            );
           }}
         />
       ) : null}
-      {proposal ? (
+      {edit.kind === "proposed" ? (
         <SqlDiff
-          proposal={proposal}
-          onReject={() => {
-            setProposal(null);
-          }}
+          applies={targetHolds(sql, edit.target)}
+          proposal={edit}
+          onReject={close}
           onAccept={() => {
-            editor.current?.replace(proposal.from, proposal.to, proposal.after);
-            setProposal(null);
+            if (targetHolds(sql, edit.target)) {
+              editor.current?.replace(edit.target.from, edit.target.to, edit.after);
+              close();
+            }
           }}
         />
       ) : null}
     </>
   );
 
-  return { edit, fix, panel };
+  return { edit: prompt, fix, fixing: edit.kind === "asking" && edit.via === "fix", panel };
 };
 
 const useGhost = (source: DataSource, on: boolean) => {
   const workspace = useWorkspaceSlug();
-  const complete = useMutation(completeOptions);
+  const complete = useMutation(assistOptions);
 
   return on
     ? async (before: string, after: string, signal: AbortSignal) => {
@@ -259,10 +285,8 @@ const formatIn = (editor: SqlEditorHandle | null, sql: string) => {
     return;
   }
 
-  const whole = selection.from === selection.to;
-  const from = whole ? 0 : Math.min(selection.from, selection.to);
-  const to = whole ? sql.length : Math.max(selection.from, selection.to);
-  const formatted = formatSql(sql.slice(from, to));
+  const { from, text, to } = editTargetOf(sql, selection);
+  const formatted = formatSql(text);
 
   if (formatted.ok) {
     editor?.replace(from, to, formatted.sql);
@@ -431,14 +455,15 @@ export const SqlTabBody = ({
     formatIn(editor.current, sql);
   };
 
-  const failed = run.phase === "failed" ? run : null;
+  const fixable =
+    run.phase === "failed" && targetHolds(sql, fixTargetOf(run.statement)) ? run : null;
 
   const fixFailed = () => {
-    if (failed === null) {
+    if (fixable === null) {
       return false;
     }
 
-    ai.fix(failed);
+    ai.fix(fixable);
 
     return true;
   };
@@ -448,12 +473,12 @@ export const SqlTabBody = ({
   useHotkey(
     SHORTCUTS.fixQueryWithAi,
     () => {
-      if (failed) {
-        ai.fix(failed);
+      if (fixable) {
+        ai.fix(fixable);
       }
     },
     {
-      enabled: active && aiOn && failed !== null,
+      enabled: active && aiOn && fixable !== null,
       ignoreInputs: false,
     },
   );
@@ -534,6 +559,7 @@ export const SqlTabBody = ({
           <SqlEditorActions state={toolbarState} actions={toolbarActions} />
         </div>
         <RunStatus
+          fixing={ai.fixing}
           run={run}
           onAsk={
             askCopilot
@@ -542,12 +568,18 @@ export const SqlTabBody = ({
                 }
               : null
           }
-          onFix={aiOn ? ai.fix : null}
+          onFix={aiOn && fixable !== null ? ai.fix : null}
         />
         <PlanNotice plan={plans.plan} />
       </div>
       {plans.plan.kind === "plan" ? (
-        <SqlPlan plan={plans.plan.plan} sourceName={source.name} />
+        <SqlPlan
+          plan={plans.plan.plan}
+          sourceName={plans.plan.sourceName}
+          onClose={() => {
+            plans.clear();
+          }}
+        />
       ) : (
         <RunResult
           run={run}

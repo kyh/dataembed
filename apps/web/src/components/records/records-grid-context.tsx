@@ -5,7 +5,7 @@ import { createContext, useContext } from "react";
 
 /** In context so the column definitions don't change whenever data does. */
 export interface RecordsGridContextValue {
-  /** One for every cell: it changes only with the object, the objects or the labels. */
+  /** One for every cell: it changes only with the objects or the labels. */
   fieldContext: FieldValueContext;
 }
 

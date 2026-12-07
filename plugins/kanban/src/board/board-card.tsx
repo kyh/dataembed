@@ -1,6 +1,7 @@
 "use client";
 
 import type { Field } from "@repo/contract/field/field-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { FieldValue, RecordLink, useHost } from "@repo/plugin-sdk/app";
@@ -33,6 +34,7 @@ interface BoardCardProps {
   fields: readonly Field[];
   movable: boolean;
   moveFocus: BoardMoveFocus;
+  object: Pick<CrmObject, "keyColumns" | "slug">;
   onMove: (recordId: string, column: BoardColumn) => void;
   title: string;
 }
@@ -45,11 +47,11 @@ const BoardCardBody = ({
   fields,
   movable,
   moveFocus,
+  object,
   onMove,
   title,
 }: BoardCardProps) => {
   const { navigate, slug } = useHost();
-  const { object } = context;
   const menu = useRef<HTMLButtonElement>(null);
   const others = columns.filter((column) => column.value !== current.value);
   const canMove = movable && others.length > 0;

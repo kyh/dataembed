@@ -50,14 +50,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # Its install fails on a missing or out-of-date lockfile, or a patch (patches/) that no longer
+      # applies to the version it patches: an upgrade can't ship with a patch silently dropped.
       - uses: pnpm/setup@v2.1.0
         with:
           cache: true
-
-      # Fails when the lockfile is out of date, or when a patch (patches/) no longer applies to the
-      # version it patches: an upgrade can't ship with a patch silently dropped.
-      - name: Install
-        run: pnpm install --frozen-lockfile
+          require-lockfile: true
 
       - name: Typecheck
         run: pnpm typecheck
@@ -117,9 +115,7 @@ jobs:
       - uses: pnpm/setup@v2.1.0
         with:
           cache: true
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
+          require-lockfile: true
 
       - name: Push schema
         run: pnpm db:push

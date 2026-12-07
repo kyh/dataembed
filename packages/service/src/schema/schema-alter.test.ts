@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/server";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
+import { refusalReasonOf } from "@repo/contract/error-data";
 import { runInOrder } from "@repo/contract/run-in-order";
 import type { schemaAlterInput } from "@repo/contract/schema/schema-alter-schema";
 import { eq } from "@repo/db";
@@ -19,7 +20,11 @@ import { approvedRun } from "../testing/approvals.ts";
 import type { ConnectedFixture } from "../testing/connected-source.ts";
 import { createConnectedFixture } from "../testing/connected-source.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
+import type { PgProxy } from "../testing/pg-proxy.ts";
+import { startPgProxy, targetOf } from "../testing/pg-proxy.ts";
 import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
+import { sourceDatabaseUrl } from "../testing/source-database.ts";
+import { until } from "../testing/timing.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
 import { previewSchemaAlter } from "./schema-alter.ts";
@@ -417,5 +422,76 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(ran.run, { outcome: null, state: "succeeded" });
     const size = await columnOf("companies", "size");
     assert.equal(size?.data_type, "integer");
+  });
+
+  describe("when the sync after the SQL fails", () => {
+    let proxy: PgProxy;
+    let proxied: ConnectedFixture;
+
+    before(async () => {
+      proxy = await startPgProxy(targetOf(sourceDatabaseUrl()));
+      proxied = await createConnectedFixture(FIXTURE, {
+        via: { host: "127.0.0.1", port: proxy.port },
+      });
+      await db
+        .update(dataSources)
+        .set({ accessMode: "schema_write" })
+        .where(eq(dataSources.id, proxied.dataSourceId));
+    });
+
+    after(async () => {
+      try {
+        await proxied.remove();
+      } finally {
+        await proxy.close();
+      }
+    });
+
+    test("it is schema-ran, logged on the object, and the sync it started finds the change", async () => {
+      const client = sessionClientFor(proxied.owner.userId);
+      const { slug } = proxied.owner;
+      proxy.addRule({ action: { kind: "kill" }, match: /pg_relation_is_updatable/u, once: true });
+
+      await assert.rejects(
+        client.schema.alter({
+          object: "scratch",
+          ops: [{ column: "note", op: "renameColumn", to: "remark" }],
+          workspace: slug,
+        }),
+        (error: Error) => {
+          assert.ok(error instanceof ORPCError, String(error));
+          assert.equal(error.code, "PRECONDITION_FAILED", error.message);
+          assert.equal(refusalReasonOf(error), "schema-ran", JSON.stringify(error.data));
+          assert.match(error.message, /Don't make this change again\./u);
+
+          return true;
+        },
+      );
+
+      const columns = await proxied.customer.unsafe(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'scratch' AND column_name = 'remark'",
+        [proxied.schema],
+      );
+
+      assert.equal(columns.length, 1);
+      const { object: scratch } = await client.objects.get({ object: "scratch", workspace: slug });
+
+      const logged = await db.query.activity.findMany({
+        where: { kind: "schema_changed", workspaceId: proxied.owner.workspaceId },
+      });
+
+      assert.deepEqual(
+        logged.map((entry) => entry.objectId),
+        [scratch.id],
+      );
+      await until(async () => {
+        const row = await db.query.dataSources.findFirst({ where: { id: proxied.dataSourceId } });
+
+        return row?.syncClaimedAt === null;
+      }, "the sync it started ends");
+
+      const { fields } = await client.objects.get({ object: "scratch", workspace: slug });
+      assert.ok(fields.some((one) => one.sourceColumn === "remark" && !one.missing));
+    });
   });
 });

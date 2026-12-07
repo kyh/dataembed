@@ -1,9 +1,10 @@
 "use client";
 
 import { mutationOptions, useMutation } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { useAbortableRun } from "#/hooks/use-abortable-run.ts";
 import { orpc } from "#/orpc/client.ts";
 
 import type { ImportIo, ImportRequest, ImportRun, SettledImportRun } from "./import-run.ts";
@@ -40,40 +41,28 @@ export const useImportRun = () => {
     }),
   );
 
-  const going = useRef<AbortController | null>(null);
-
-  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the run under way (its AbortController): leaving the page stops it, which only a cleanup sees
-  useEffect(() => () => going.current?.abort(), []);
+  const runs = useAbortableRun();
 
   const start = async (request: ImportRequest) => {
-    if (going.current) {
-      return null;
-    }
-
-    const controller = new AbortController();
-    going.current = controller;
-
-    const settled = await (
+    const settled = await runs.start(async (signal) =>
       request.mode === "check"
-        ? runImport(request, {
+        ? await runImport(request, {
             call: async (input) => await check.mutateAsync({ ...input, workspace }),
             onProgress: setRun,
-            signal: controller.signal,
+            signal,
           })
-        : write.mutateAsync({ request, signal: controller.signal })
-    ).finally(() => {
-      going.current = null;
-    });
+        : await write.mutateAsync({ request, signal }),
+    );
 
-    setRun(settled);
+    if (settled !== null) {
+      setRun(settled);
+    }
 
     return settled;
   };
 
   const stop = () => {
-    if (going.current) {
-      going.current.abort();
-    } else {
+    if (!runs.stop()) {
       setRun({ phase: "idle" });
     }
   };

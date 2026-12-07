@@ -137,7 +137,9 @@ export const automationSchema = z.object({
   prompt: z.string(),
   queued: z.number().int().nonnegative(),
   scope: scopeSchema,
-  status: z.enum(["active", "paused"]),
+  status: z
+    .enum(["active", "paused", "maker_left"])
+    .describe("maker_left: its maker is no longer a member, so it never runs"),
   trigger: automationTriggerSchema,
 });
 

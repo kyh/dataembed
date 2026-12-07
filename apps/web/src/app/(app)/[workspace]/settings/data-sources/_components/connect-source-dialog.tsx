@@ -1,15 +1,12 @@
 "use client";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { DataSourceFormProps } from "@repo/plugin-sdk/contributions/data-source-types";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
 import { busyClose } from "@repo/ui/lib/busy-close";
 import { matchMutation, useIsMutating } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { ContributionBoundary, UnknownContribution } from "#/plugin-host/contribution-boundary.tsx";
 import { appRegistry } from "#/plugin-host/registry.ts";
@@ -27,7 +24,7 @@ const useSaving = () =>
   }) > 0;
 
 interface ConnectSourceDialogProps {
-  /** Where a new source goes once connected; by default, its page in settings. */
+  /** Where a new source goes once connected; it stays on the page without one. */
   onConnected?: (dataSource: DataSource) => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
@@ -39,10 +36,9 @@ interface ConnectSourceDialogProps {
 
 /**
  * Connects a Postgres database, or edits a stored one. The dialog is the app's; its body
- * (description, fields, footer) is the `DataSourceForm` a plugin binds. A new source opens its
- * page once saved, unless the caller takes it elsewhere (`onConnected`). It holds while a save the
- * plugin's form sent is out, which it reads from the mutation cache, so the form stays to show how
- * the save ends.
+ * (description, fields, footer) is the `DataSourceForm` a plugin binds. The caller decides where a
+ * new source goes once saved (`onConnected`). It holds while a save the plugin's form sent is out,
+ * which it reads from the mutation cache, so the form stays to show how the save ends.
  */
 export const ConnectSourceDialog = ({
   onConnected,
@@ -51,8 +47,6 @@ export const ConnectSourceDialog = ({
   pasted,
   source,
 }: ConnectSourceDialogProps) => {
-  const router = useRouter();
-  const workspace = useWorkspaceSlug();
   const form = appRegistry.dataSourceType;
   const title = form?.title ?? "a database";
   const Form = form?.binding.DataSourceForm;
@@ -62,12 +56,7 @@ export const ConnectSourceDialog = ({
 
     if (created) {
       toast.success(`${dataSource.name} connected`);
-
-      if (onConnected) {
-        onConnected(dataSource);
-      } else {
-        router.push(dataSourceSettingsHref(workspace, dataSource.id));
-      }
+      onConnected?.(dataSource);
     } else {
       toast.success("Connection saved");
     }

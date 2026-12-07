@@ -218,7 +218,8 @@ const TLS_CODES = new Set([
   "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
 ]);
 
-const kindOfCode = (code: string) => {
+/** What a socket's or the driver's error code says of a connection; null for a code it doesn't know. */
+export const kindOfCode = (code: string) => {
   if (TIMEOUT_CODES.has(code)) {
     return "timeout" satisfies ConnectionErrorKind | null;
   }

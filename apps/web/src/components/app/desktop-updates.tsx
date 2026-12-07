@@ -66,6 +66,16 @@ const showUpdate = (bridge: DesktopBridge, state: DesktopUpdateState) => {
       return;
     }
 
+    case "installing": {
+      toast.loading(`Restarting to install ${siteConfig.name} ${state.version}`, {
+        ...lasting,
+        action: undefined,
+        description: undefined,
+      });
+
+      return;
+    }
+
     case "error": {
       toast.error("Couldn't update", {
         ...lasting,

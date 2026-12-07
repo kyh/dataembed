@@ -22,18 +22,27 @@ export const storableLabel = (label: string, what: string) => {
 export const violatesIndex = (cause: unknown, index: string) =>
   uniqueViolationOf(cause)?.constraint_name === index;
 
-/** A concurrent writer that took the name first fails `write` on the index: that is `onTaken`. */
-export const withNameIndex = async <T>(
-  index: (typeof NAME_INDEXES)[keyof typeof NAME_INDEXES],
-  onTaken: () => Error,
+/** `write`, with the refusal each unique index it fails on stands for, by the index's name. */
+export const refusingOnIndexes = async <T>(
+  refusals: Readonly<Record<string, () => Error>>,
   write: () => Promise<T>,
 ) => {
   try {
     return await write();
   } catch (error) {
-    throw violatesIndex(error, index) ? onTaken() : error;
+    const index = uniqueViolationOf(error)?.constraint_name;
+    const refusal = index === undefined ? undefined : refusals[index];
+
+    throw refusal ? refusal() : error;
   }
 };
+
+/** A concurrent writer that took the name first fails `write` on the index: that is `onTaken`. */
+export const withNameIndex = async <T>(
+  index: (typeof NAME_INDEXES)[keyof typeof NAME_INDEXES],
+  onTaken: () => Error,
+  write: () => Promise<T>,
+) => await refusingOnIndexes({ [index]: onTaken }, write);
 
 export const fieldLabelTaken = (objectLabel: string, label: string) =>
   nameTaken(

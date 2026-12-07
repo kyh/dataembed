@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import type { Access, Scope } from "@repo/contract/access";
 import { ACTIVITY_VALUES_KEPT_DAYS } from "@repo/contract/activity/activity-schema";
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
@@ -13,6 +15,7 @@ import type {
 } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
+import { canonicalJson } from "@repo/contract/value/value-text";
 import type { SQL } from "@repo/db";
 import { and, desc, eq, gt, lt, lte, not, or, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -26,13 +29,21 @@ import { openSecret } from "../crypto/secret-box.ts";
 import type { Refusal } from "../errors.ts";
 import { accessRefusal, adminRefusal, procedureAccess } from "../workspace/procedure-access.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
-import type { Ran } from "./approval-requests.ts";
-import {
-  approvalAffectedRecordsAad,
-  approvalInputAad,
-  approvalResultAad,
-  hashApprovalInput,
-} from "./approval-requests.ts";
+
+// WARNING: these labels are sealed into stored ciphertext, not table names: changing one leaves every sealed row unreadable.
+/** Where an approval's sealed input is bound, so it opens nowhere else. */
+export const approvalInputAad = (workspaceId: string, id: string) =>
+  `${workspaceId}:pending_approval:${id}:input`;
+
+export const approvalResultAad = (workspaceId: string, id: string) =>
+  `${workspaceId}:pending_approval:${id}:result`;
+
+export const approvalAffectedRecordsAad = (workspaceId: string, id: string) =>
+  `${workspaceId}:pending_approval:${id}:targets`;
+
+/** Keys are sorted first, so equal inputs hash alike however they were built. */
+export const hashApprovalInput = (input: JsonObject) =>
+  createHash("sha256").update(canonicalJson(input)).digest("hex");
 
 /**
  * Longer than the 90 s `maxDuration` of `/api/orpc` and `/api/v1`, the routes that serve
@@ -82,6 +93,9 @@ type StoredRun =
   | { outcome: string | null; sealed: Sealed; state: "succeeded" }
   | { error: string; state: "failed" }
   | { state: "unknown" };
+
+/** What a run came to, as its approval records it. */
+export type Ran = Extract<StoredRun, { state: "failed" | "succeeded" }>;
 
 export type ApprovalState =
   | { status: "pending" }

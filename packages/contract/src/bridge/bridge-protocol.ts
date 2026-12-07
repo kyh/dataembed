@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { CloseReason } from "./bridge-frames.ts";
+
 /**
  * What a bridge and the server say inside a tunnel (`bridge-frames.ts`): the server opens it, then
  * each side's `data` frames carry messages, each a u32 length and that much JSON. A tunnel is one
@@ -164,10 +166,28 @@ export const copyReportSchema = z.discriminatedUnion("kind", [
 export type CopyReport = z.infer<typeof copyReportSchema>;
 
 /**
- * The close code of a tunnel whose database asked for a password the bridge's computer doesn't
- * have: the server asks a person for it and sends it there (`password`).
+ * The bridge's own close codes, beside the socket codes it passes through. `NEEDS_SECRETS`: the
+ * database asked for a password the computer doesn't have; `AUTH`: it refused the one kept there.
+ * Either way the server asks a person for it and sends it there (`password`).
  */
-export const NEEDS_SECRETS = "NEEDS_SECRETS";
+export const BRIDGE_CLOSE_CODES = [
+  "AUTH",
+  "BLOCKED",
+  "ERROR",
+  "IDLE",
+  "LOST",
+  "NEEDS_SECRETS",
+  "STOPPED",
+  "TLS",
+] as const;
+
+export const bridgeCloseCodeSchema = z.enum(BRIDGE_CLOSE_CODES);
+
+export type BridgeCloseCode = z.infer<typeof bridgeCloseCodeSchema>;
+
+/** A tunnel's close, in one of the bridge's own codes. */
+export const bridgeClose = (code: BridgeCloseCode, message: string) =>
+  ({ code, message }) satisfies CloseReason;
 
 const MAX_MESSAGE_BYTES = 32 * 1024 * 1024;
 

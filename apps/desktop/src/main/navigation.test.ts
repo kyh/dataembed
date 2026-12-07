@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { allowedOrigins, keeps, mayDownload, opensExternally, route } from "./navigation.ts";
+import {
+  allowedOrigins,
+  keeps,
+  mayDownload,
+  opensExternally,
+  retriesLoad,
+  retryDelayOf,
+  route,
+} from "./navigation.ts";
 
 const APP = "https://www.dataembed.com/";
 
@@ -85,5 +93,26 @@ describe("what a window loads", () => {
     assert.ok(!mayDownload("blob:https://example.com/0b0e4c5e-6c3f-4a52-9a43-3f1e2f1b1a11", APP));
     assert.ok(!mayDownload("data:text/csv,a,b", APP));
     assert.ok(!mayDownload("https://github.com/x.zip", APP));
+  });
+});
+
+describe("a page that failed to load", () => {
+  test("is retried when the server couldn't be reached", () => {
+    for (const code of [-21, -102, -105, -106, -109, -118, -137]) {
+      assert.ok(retriesLoad(code), String(code));
+    }
+  });
+
+  test("is left alone when it was aborted, refused by a certificate or failed otherwise", () => {
+    for (const code of [-3, -200, -202, -501, 0, -1]) {
+      assert.ok(!retriesLoad(code), String(code));
+    }
+  });
+
+  test("waits twice as long after each failure in a row, never more than 30 seconds", () => {
+    assert.deepEqual(
+      [0, 1, 2, 3, 4, 5, 20].map(retryDelayOf),
+      [2000, 4000, 8000, 16_000, 30_000, 30_000, 30_000],
+    );
   });
 });

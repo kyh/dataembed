@@ -14,16 +14,14 @@ import type { JsonObject } from "@repo/contract/value/value-schema";
 import { createSecretBox, sealSecret } from "../crypto/secret-box.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context.ts";
-import {
-  approvalAffectedRecordsAad,
-  approvalInputAad,
-  approvalResultAad,
-  hashApprovalInput,
-} from "./approval-requests.ts";
 import type { ApprovalState, StoredApproval } from "./approval-state.ts";
 import {
   approvability,
+  approvalAffectedRecordsAad,
+  approvalInputAad,
+  approvalResultAad,
   approvalStateAt,
+  hashApprovalInput,
   requesterOf,
   RUN_DEADLINE_MS,
   toApproval,

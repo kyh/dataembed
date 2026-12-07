@@ -23,11 +23,12 @@ export const crossOriginBlocked = () =>
   orpcErrorResponse("FORBIDDEN", "Cross-origin request blocked.");
 
 /**
- * An ORPCError is a deliberate answer its caller renders; anything else is a real fault.
- * `undefined` because oRPC types an interceptor's error over an error map with optional keys.
+ * An ORPCError is a deliberate answer its caller renders, except `INTERNAL_SERVER_ERROR`: oRPC's own
+ * (an output that fails its schema) or ours (a procedure served wrong) is a fault, as is any other
+ * error. `undefined` because oRPC types an interceptor's error over an error map with optional keys.
  */
 export const reportUnexpectedError = (error: Error | undefined) => {
-  if (error instanceof ORPCError) {
+  if (error instanceof ORPCError && error.code !== "INTERNAL_SERVER_ERROR") {
     return;
   }
 

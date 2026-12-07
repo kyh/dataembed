@@ -8,7 +8,7 @@ import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { PublishViewLinkInput, ViewLink } from "@repo/contract/view-link/view-link-schema";
 import { viewLinkPath } from "@repo/contract/view-link/view-link-schema";
 import type { ViewConfig } from "@repo/contract/view/view-schema";
-import { and, desc, eq, inArray, isNull, sql } from "@repo/db";
+import { and, desc, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 import { fields, objects, viewLinks, views } from "@repo/db/drizzle-schema";
@@ -22,11 +22,12 @@ import { deriveSecret } from "../crypto/derive-secret.ts";
 import { conflict, notFound } from "../errors.ts";
 import type { FieldRow } from "../field/field-dto.ts";
 import { requireObjectRow } from "../object/metadata.ts";
-import { countClientRequest, RATE_LIMITS } from "../rate-limit.ts";
+import { countRateLimit, RATE_LIMITS } from "../rate-limit.ts";
 import { listRecords } from "../record/records.ts";
 import { everyonesViewConfig, resolveViewRow } from "../view/views.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { sessionWorkspace } from "../workspace/workspace-context.ts";
+import { VIEW_LINK_OPEN } from "./open-view-links.ts";
 
 type LinkRow = typeof viewLinks.$inferSelect;
 
@@ -112,11 +113,15 @@ interface Publisher {
   role: string;
 }
 
-const publishersOf = async (workspaceId: string, userIds: readonly string[]) => {
+const publishersOf = async (
+  executor: DbExecutor,
+  workspaceId: string,
+  userIds: readonly string[],
+) => {
   const rows =
     userIds.length === 0
       ? []
-      : await db
+      : await executor
           .select({ id: users.id, name: users.name, role: members.role })
           .from(members)
           .innerJoin(users, eq(users.id, members.userId))
@@ -127,21 +132,32 @@ const publishersOf = async (workspaceId: string, userIds: readonly string[]) => 
   );
 };
 
-type Standing = { kind: "dead" } | { kind: "expired" } | { kind: "live" } | { kind: "revoked" };
+type Standing =
+  | { kind: "active"; until: Date | null }
+  | { kind: "dead" }
+  | { at: Date; kind: "expired" }
+  | { at: Date; kind: "revoked" };
 
 const standingOf = (row: LinkRow, publisher: Publisher | undefined, now: Date) => {
   if (row.revokedAt !== null) {
-    return { kind: "revoked" } satisfies Standing;
+    return { at: row.revokedAt, kind: "revoked" } satisfies Standing;
   }
 
   if (publisher === undefined || !PUBLISHERS.has(publisher.role)) {
     return { kind: "dead" } satisfies Standing;
   }
 
-  return row.expiresAt !== null && row.expiresAt <= now
-    ? ({ kind: "expired" } satisfies Standing)
-    : ({ kind: "live" } satisfies Standing);
+  if (row.expiresAt !== null && row.expiresAt <= now) {
+    return { at: row.expiresAt, kind: "expired" } satisfies Standing;
+  }
+
+  return { kind: "active", until: row.expiresAt } satisfies Standing;
 };
+
+const REOPEN_REFUSALS = {
+  dead: "Its publisher is no longer an admin, so it stays closed.",
+  expired: "That link expired since: publish the view again.",
+} satisfies Record<Exclude<Standing["kind"], "active" | "revoked">, string>;
 
 interface LinkNames {
   objectId: string;
@@ -175,7 +191,7 @@ const toViewLink = (
     case "revoked": {
       return {
         ...shared,
-        revokedAt: (row.revokedAt ?? now).toISOString(),
+        revokedAt: standing.at.toISOString(),
         status: "revoked",
       } satisfies ViewLink;
     }
@@ -187,15 +203,15 @@ const toViewLink = (
     case "expired": {
       return {
         ...shared,
-        expiresAt: (row.expiresAt ?? now).toISOString(),
+        expiresAt: standing.at.toISOString(),
         status: "expired",
       } satisfies ViewLink;
     }
 
-    case "live": {
+    case "active": {
       return {
         ...shared,
-        expiresAt: row.expiresAt?.toISOString() ?? null,
+        expiresAt: standing.until?.toISOString() ?? null,
         status: "active",
       } satisfies ViewLink;
     }
@@ -219,6 +235,7 @@ const linksWhere = async (workspaceId: string, where: ReturnType<typeof and>) =>
     .orderBy(desc(viewLinks.createdAt));
 
   const publishers = await publishersOf(
+    db,
     workspaceId,
     rows.flatMap(({ link }) => (link.createdByUserId === null ? [] : [link.createdByUserId])),
   );
@@ -311,14 +328,14 @@ export const publishViewLink = async (workspace: WorkspaceContext, input: Publis
   return { activityIds, link: await requireLink(workspace.workspaceId, id) };
 };
 
-/** Already closed: answered as it is, logging nothing. */
+/** Already closed, expired included whoever published it: answered as it is, logging nothing. */
 export const revokeViewLink = async (
   workspace: WorkspaceContext,
   input: { viewLinkId: string },
 ) => {
   const link = await requireLink(workspace.workspaceId, input.viewLinkId);
 
-  if (link.status === "revoked") {
+  if (link.status === "revoked" || link.status === "expired") {
     return { activityIds: [], link };
   }
 
@@ -330,7 +347,7 @@ export const revokeViewLink = async (
         and(
           eq(viewLinks.workspaceId, workspace.workspaceId),
           eq(viewLinks.id, link.id),
-          isNull(viewLinks.revokedAt),
+          VIEW_LINK_OPEN,
         ),
       )
       .returning({ id: viewLinks.id });
@@ -348,7 +365,10 @@ export const revokeViewLink = async (
   return { activityIds, link: await requireLink(workspace.workspaceId, link.id) };
 };
 
-/** Opens the link again, as it was: refused once it was deleted with its view. */
+/**
+ * Opens the link again, as it was: refused once it was deleted with its view, or when it would
+ * reopen closed (expired, or its publisher no longer an admin).
+ */
 export const undoViewUnpublish = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
@@ -356,7 +376,17 @@ export const undoViewUnpublish = async (
   objectId: string,
   body: Extract<ConfigActivityBody, { kind: "view_unpublished" }>,
 ) => {
-  const reopened = await tx
+  const [view] = await tx
+    .select({ id: views.id })
+    .from(views)
+    .where(and(eq(views.workspaceId, workspace.workspaceId), eq(views.id, body.viewId)))
+    .for("key share");
+
+  if (!view) {
+    throw conflict("That link is gone, or open already.");
+  }
+
+  const [reopened] = await tx
     .update(viewLinks)
     .set({ revokedAt: null })
     .where(
@@ -366,10 +396,28 @@ export const undoViewUnpublish = async (
         sql`${viewLinks.revokedAt} is not null`,
       ),
     )
-    .returning({ id: viewLinks.id });
+    .returning();
 
-  if (reopened.length === 0) {
+  if (!reopened) {
     throw conflict("That link is gone, or open already.");
+  }
+
+  const publisherId = reopened.createdByUserId;
+
+  const publishers = await publishersOf(
+    tx,
+    workspace.workspaceId,
+    publisherId === null ? [] : [publisherId],
+  );
+
+  const standing = standingOf(
+    reopened,
+    publisherId === null ? undefined : publishers.get(publisherId),
+    new Date(),
+  );
+
+  if (standing.kind === "dead" || standing.kind === "expired") {
+    throw conflict(REOPEN_REFUSALS[standing.kind]);
   }
 
   return await logLinkActivity(
@@ -401,10 +449,10 @@ const liveLinkOf = async (token: string) => {
     return null;
   }
 
-  const publishers = await publishersOf(found.link.workspaceId, [found.link.createdByUserId]);
+  const publishers = await publishersOf(db, found.link.workspaceId, [found.link.createdByUserId]);
   const publisher = publishers.get(found.link.createdByUserId);
 
-  return standingOf(found.link, publisher, new Date()).kind === "live" && publisher
+  return standingOf(found.link, publisher, new Date()).kind === "active" && publisher
     ? { ...found, publisher, publisherId: found.link.createdByUserId }
     : null;
 };
@@ -500,7 +548,7 @@ export const readViewLink = async (visit: {
   proof: string | null;
   token: string;
 }) => {
-  if (!(await countClientRequest(RATE_LIMITS.viewLinkVisit, visit.client))) {
+  if (!(await countRateLimit(RATE_LIMITS.viewLinkVisit, { address: visit.client }))) {
     return { kind: "limited" } satisfies SharedView;
   }
 

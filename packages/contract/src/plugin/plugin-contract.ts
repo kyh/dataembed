@@ -60,7 +60,7 @@ export const pluginContract = {
       }),
     )
     .input(workspacePluginRefInput)
-    .output(z.object({ deleted: z.boolean() })),
+    .output(z.object({ deleted: z.literal(true) })),
 
   get: workspaceBase
     .meta(

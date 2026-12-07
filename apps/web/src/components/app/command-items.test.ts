@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { PluginActionSummary } from "@repo/contract/action/action-schema";
-import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
+import { copyTablesHref, SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
 
 import { buildCommandGroups } from "./command-items.ts";
 import type { CommandMenuGroup, CommandSources } from "./command-items.ts";
@@ -84,7 +84,7 @@ test("the groups come in order: Records, Go to, Actions, Help", () => {
 test("copying tables is offered to those who may, and opens the data sources with its dialog", () => {
   const offered = buildCommandGroups(sources({ mayCopyTables: true, query: "migrate" }));
   const [copy] = offered.find((group) => group.heading === "Actions")?.items ?? [];
-  assert.deepEqual(copy?.run, { href: `/${SLUG}/settings/data-sources?copy`, kind: "navigate" });
+  assert.deepEqual(copy?.run, { href: copyTablesHref(SLUG), kind: "navigate" });
   assert.deepEqual(labels(buildCommandGroups(sources({ mayCopyTables: true })), "Actions"), [
     "Copy tables to another data source",
     "Web search",

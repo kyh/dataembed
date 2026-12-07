@@ -47,6 +47,7 @@ import { Flag } from "#/components/settings/flag.tsx";
 import { inOrder } from "#/components/settings/in-order.ts";
 import { ReorderArrows } from "#/components/settings/reorder.tsx";
 import { SettingsBackLink, SettingsPage } from "#/components/settings/settings-page.tsx";
+import { replaceSearchParam } from "#/lib/search-param.ts";
 import { showError } from "#/lib/show-error.ts";
 import { orpc } from "#/orpc/client.ts";
 import { appRegistry } from "#/plugin-host/registry.ts";
@@ -68,9 +69,7 @@ const objectTabOf = (value: string | null) =>
   OBJECT_TABS.find((candidate) => candidate.id === value)?.id ?? ("settings" satisfies ObjectTab);
 
 const showTab = (id: string) => {
-  const params = new URLSearchParams(window.location.search);
-  params.set(OBJECT_TAB_PARAM, id);
-  window.history.replaceState(null, "", `?${params.toString()}`);
+  replaceSearchParam(OBJECT_TAB_PARAM, id);
 };
 
 const LABEL_TYPES = new Set(["text", "email", "url", "phone", "number"]);
@@ -287,7 +286,7 @@ const FieldTypeName = ({ type }: { type: string }) => {
 
 const FieldsTable = ({ fields, object }: { fields: Field[]; object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
-  const [editing, setEditing] = useState<Field | null>(null);
+  const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
   const offerUndo = useUndo();
   const reorder = useMutation(orpc.fields.reorder.mutationOptions());
   const stored = fields.toSorted((a, b) => a.position - b.position);
@@ -370,7 +369,7 @@ const FieldsTable = ({ fields, object }: { fields: Field[]; object: CrmObject })
                     size="xs"
                     aria-label={`Edit ${field.label}`}
                     onClick={() => {
-                      setEditing(field);
+                      setEditingFieldId(field.id);
                     }}
                   >
                     <PencilIcon />
@@ -383,9 +382,9 @@ const FieldsTable = ({ fields, object }: { fields: Field[]; object: CrmObject })
         </table>
       </div>
       <FieldEditorSheet
-        field={editing}
+        fieldId={editingFieldId}
         onClose={() => {
-          setEditing(null);
+          setEditingFieldId(null);
         }}
         fields={fields}
         object={object}

@@ -30,7 +30,7 @@ import { approveApproval, listApprovals } from "../approval/approvals.ts";
 import { APP_URL } from "../auth/app-url.ts";
 import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../connected-app/connected-app-auth.ts";
 import { setPluginEnabled, updatePluginSettings } from "../plugin/plugins.ts";
-import { credentialLimitKey, RATE_LIMITS } from "../rate-limit.ts";
+import { RATE_LIMITS, rateLimitKey } from "../rate-limit.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
@@ -681,7 +681,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
   test("a key past its request limit gets 429 until the minute is over", async () => {
     const { apiKey, token } = await keyWith("Busy script", "read");
-    const key = credentialLimitKey(apiKey.id);
+    const key = rateLimitKey(RATE_LIMITS.credential, { credential: apiKey.id });
     await db.insert(rateLimits).values({
       count: RATE_LIMITS.credential.max,
       id: randomUUID(),
@@ -706,7 +706,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
   test("a batch counts each request in it against the key's limit", async () => {
     const { apiKey, token } = await keyWith("Batching script", "read");
-    const key = credentialLimitKey(apiKey.id);
+    const key = rateLimitKey(RATE_LIMITS.credential, { credential: apiKey.id });
     await db.insert(rateLimits).values({
       count: RATE_LIMITS.credential.max - 5,
       id: randomUUID(),

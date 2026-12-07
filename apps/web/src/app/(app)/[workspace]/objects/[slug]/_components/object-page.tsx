@@ -1,6 +1,5 @@
 "use client";
 
-import type { CrmObject } from "@repo/contract/object/object-schema";
 import { VIEW_PARAM, viewHref } from "@repo/contract/workspace/workspace-paths";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
@@ -43,18 +42,6 @@ export const ObjectPage = ({ slug }: { slug: string }) => {
     orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
   );
 
-  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
-
-  const objectsById = useMemo(() => {
-    const map = new Map<string, CrmObject>(
-      objects.data.objects.map((object) => [object.id, object]),
-    );
-
-    map.set(detail.data.object.id, detail.data.object);
-
-    return map;
-  }, [objects.data, detail.data]);
-
   const views = useMemo(
     () => detail.data.views.toSorted((a, b) => a.position - b.position),
     [detail.data.views],
@@ -85,7 +72,6 @@ export const ObjectPage = ({ slug }: { slug: string }) => {
       detail={detail.data}
       view={view}
       views={views}
-      objectsById={objectsById}
       onSelectView={selectView}
       renamingViewId={renamingViewId}
       onRenamingViewChange={setRenamingViewId}

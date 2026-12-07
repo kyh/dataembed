@@ -9,17 +9,21 @@ import {
 } from "@repo/contract/bridge/bridge-schema";
 import { and, eq, gt, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { bridges } from "@repo/db/drizzle-schema";
+import { bridges, dataSources } from "@repo/db/drizzle-schema";
 import { members, workspaces } from "@repo/db/drizzle-schema-auth";
 
 import { bearerToken } from "../api-key/api-key-auth.ts";
 import type { BridgeRow } from "./bridge-status.ts";
+import { dropFrames } from "./relay.ts";
 
 const PAIRING_TTL_MS = 15 * 60_000;
 
 const secretHash = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
 const pairingColumns = (hash: string, now: Date) => ({
+  lastSeenAt: null,
+  onlineUntil: null,
+  outdatedAt: null,
   pairingCodeHash: hash,
   pairingExpiresAt: new Date(now.getTime() + PAIRING_TTL_MS),
   revokedAt: null,
@@ -129,3 +133,53 @@ export const authenticateBridge = async (headers: Headers) => {
 
   return found ? authenticated(found) : null;
 };
+
+const revokedColumns = {
+  onlineUntil: null,
+  pairingCodeHash: null,
+  pairingExpiresAt: null,
+  revokedAt: sql`coalesce(${bridges.revokedAt}, now())`,
+  tokenHash: null,
+};
+
+/**
+ * Ends a bridge's credential: one no data source uses goes, one in use stays revoked, so its
+ * sources keep their link. Its computer ends only the credential it holds, never a pairing made
+ * since (`superseded`). The row is locked first, so a source connecting through it meanwhile is
+ * counted, never left naming a bridge that went.
+ */
+export const retireBridge = async (row: BridgeRow, asked: "admin" | "computer") =>
+  await db.transaction(async (tx) => {
+    const ofRow = and(eq(bridges.workspaceId, row.workspaceId), eq(bridges.id, row.id));
+
+    const [held] = await tx
+      .select({ id: bridges.id })
+      .from(bridges)
+      .where(
+        asked === "computer"
+          ? and(ofRow, sql`${bridges.tokenHash} is not distinct from ${row.tokenHash}`)
+          : ofRow,
+      )
+      .for("update");
+
+    if (held === undefined) {
+      return "superseded" as const;
+    }
+
+    const [used] = await tx
+      .select({ id: dataSources.id })
+      .from(dataSources)
+      .where(and(eq(dataSources.workspaceId, row.workspaceId), eq(dataSources.bridgeId, row.id)))
+      .limit(1);
+
+    if (used === undefined) {
+      await tx.delete(bridges).where(ofRow);
+
+      return "deleted" as const;
+    }
+
+    await tx.update(bridges).set(revokedColumns).where(ofRow);
+    await dropFrames(row, tx);
+
+    return "revoked" as const;
+  });

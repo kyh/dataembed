@@ -16,7 +16,6 @@ import { workspaces } from "@repo/db/drizzle-schema-auth";
 import { listActivity, undoActivity } from "../activity/activity.ts";
 import { deleteField } from "../field/fields.ts";
 import { insertEveryoneLayer } from "../layer/layers.ts";
-import { deleteWorkspace } from "../member/members.ts";
 import { getObject } from "../object/objects.ts";
 import { setPluginEnabled } from "../plugin/plugins.ts";
 import { listRecords } from "../record/records.ts";
@@ -36,6 +35,7 @@ import {
 } from "../testing/workspace.fixture.ts";
 import { describeWorkspace } from "../workspace/describe.ts";
 import { sessionWorkspace } from "../workspace/workspace-context.ts";
+import { deleteWorkspace } from "../workspace/workspaces.ts";
 import { createView, deleteView, reorderViews, saveViewForEveryone, updateView } from "./views.ts";
 
 const byTextOf = (left: string | null, right: string | null) =>

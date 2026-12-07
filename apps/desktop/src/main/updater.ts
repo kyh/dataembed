@@ -36,7 +36,6 @@ export const createUpdater = (
   installing: (quitting: boolean) => Promise<void>,
 ) => {
   let state: DesktopUpdateState = { status: "idle" };
-  let quitting = false;
 
   const publish = (next: DesktopUpdateState) => {
     state = next;
@@ -50,9 +49,7 @@ export const createUpdater = (
 
   if (enabled) {
     autoUpdater.on("error", (error) => {
-      if (quitting) {
-        void installFailed(error.message);
-      }
+      void installFailed(error.message);
     });
     autoUpdater.on("download-progress", ({ percent }) => {
       const now = percentOf(percent, 100);
@@ -64,18 +61,22 @@ export const createUpdater = (
   }
 
   const installFailed = async (message: string) => {
-    publish({ message, status: "error" });
-
-    if (quitting) {
-      quitting = false;
-      await installing(false);
+    if (state.status !== "installing") {
+      return;
     }
+
+    publish({ message, status: "error" });
+    await installing(false);
   };
 
   const installNow = async () => {
     try {
-      quitting = true;
       await installing(true);
+
+      if (state.status !== "installing") {
+        return;
+      }
+
       autoUpdater.quitAndInstall();
     } catch (error) {
       await installFailed(error instanceof Error ? error.message : String(error));
@@ -83,14 +84,18 @@ export const createUpdater = (
   };
 
   const check = async () => {
-    if (!enabled || holdsUpdate(state)) {
+    if (!enabled) {
       return state;
+    }
+
+    if (holdsUpdate(state)) {
+      return publish(state);
     }
 
     const found = await checkFeed();
 
     if (holdsUpdate(state)) {
-      return state;
+      return publish(state);
     }
 
     const version = found?.isUpdateAvailable === true ? found.updateInfo.version : null;
@@ -123,7 +128,7 @@ export const createUpdater = (
       return state;
     }
 
-    const shown = state;
+    const shown = publish({ status: "installing", version: state.version });
 
     setImmediate(() => {
       void installNow();

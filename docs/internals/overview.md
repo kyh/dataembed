@@ -76,8 +76,9 @@ the workspace, never from input. A column naming a row by its role says the tabl
   every visit, as its publisher with the read scope) or the token (an HMAC of its id under a key
   derived from the auth secret, so rotating that secret closes every link).
 - `table_copies`: one copy of tables between data sources, its plan and rows copied so far (never
-  a row), `running` until it succeeds or fails; one still running past any function's life reads
-  as `interrupted`.
+  a row), `running` until it succeeds or fails, every write to it only while it runs. A running
+  copy whose runner went silent reads as `interrupted` (`table-copy/table-copy-state.ts`): 2
+  minutes past this server's heartbeat, 20 past its bridge's.
 - `automations` (a trigger, a prompt, the person and scope it runs as, its queue, the MCP servers
   it may use), `mcp_servers` (a workspace's MCP server, its headers sealed) and `ai_spend` (by
   feature, each increase of an agent session's model spend as it is recorded, and each one-shot
@@ -169,8 +170,9 @@ Auth is better-auth (`auth/auth.ts`); a workspace is one of its organizations. S
 `auth/sign-up-gate.ts`: operators (`OPERATOR_EMAILS`), approved waitlist addresses and pending
 invitations get in; it is open while no operator is set, except on Vercel. MCP clients sign in
 through its OAuth provider (`auth/oauth-provider-plugin.ts`): one workspace per grant (`pickOf` in
-`connected-app/workspace-pick.ts`), scopes up to the person's role. `rate-limit.ts` counts per
-person, credential, agent session and address, in Postgres.
+`connected-app/workspace-pick.ts`), scopes up to the person's role. `rate-limit.ts` counts in
+Postgres, each limit per the subject its `per` names: a person, a credential, an agent session, an
+address, a bridge or an automation.
 
 ## Data sources
 
@@ -208,8 +210,9 @@ reaches, at any URL it reaches. A source's handle (`bridged-source.ts`, a `Sourc
 transaction's `begin` (the source's host, port, database and user) and its first batch in one
 post, each batch the statements asked in one tick; `bridgedConsole` hands the console the same
 tunnel. A database that asks for a password the computer lacks closes the tunnel
-`NEEDS_SECRETS`, a `needs_password` connection error refused as `needs-password` with the
-source's id; `dataSources.setPassword` (and a password typed in the connect form) sends one to
+`NEEDS_SECRETS`, and one that refuses the password kept there closes it `AUTH`: either is a
+`needs_password` connection error refused as `needs-password` with the source's id
+(`close-error.ts` reads every close code); `dataSources.setPassword` (and a password typed in the connect form) sends one to
 that bridge in a `password` message, which it keeps. Messages are `@repo/contract/bridge/bridge-protocol.ts`, carried in `bridge_frames` rows
 (with NOTIFY), taken as they're notified (`relay-listener.ts`, LISTEN on the direct URL, since a
 transaction pooler can't hold one). The bridge's computer streams its frames from
@@ -253,9 +256,9 @@ admin by what it runs), `schema/schema-ops.ts` (`schema.preview`, `schema.change
 table on a `schema_write` source, then a sync), `schema/schema-alter.ts` (`schema.previewAlter`,
 `schema.alter`: drop, rename and retype columns and tables, indexes, constraints, enums, triggers
 and RLS, each op resolved against the table's live structure, then a sync that keeps a renamed
-column's field and a renamed table's object), `data-source/table-copies.ts`
-(`tableCopies.plan`, `copyTables`, `copyStatus`: a copy runs after the response, its progress
-in `table_copies`), and `workspace/describe.ts` (`workspaces.describe`, where an agent starts).
+column's field and a renamed table's object), `table-copy/table-copies.ts`
+(`tableCopies.plan`, `.create`, `.get`: a copy runs after the response, its progress in
+`table_copies`), and `workspace/describe.ts` (`workspaces.describe`, where an agent starts).
 
 ## Activity and undo
 
@@ -518,7 +521,9 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   (`target="_blank"`, `window.open`) for a web page or `mailto:` reaches the system, so an off-site
   link must open in a new tab (`SiteLink` does). An origin the web app embeds must be allowed
   there. No page opens a window of its own or a webview, or gets a device permission, and a download
-  is the web app's own (an export, a blob it made) or nothing. The renderer is `contextIsolation` +
+  is the web app's own (an export, a blob it made) or nothing. A main-frame load that couldn't reach
+  the server (offline, refused, unresolved) is loaded again every 2 s until it does, unless the window
+  navigates elsewhere first, and View → Reload (⌘R) is the way back from any other failure. The renderer is `contextIsolation` +
   `sandbox` with no node; Chromium is the engine on every Mac, so the floor (macOS 13.3) is
   electron-builder's `minimumSystemVersion` alone. The updater doesn't check it, so raising it later
   strands older Macs on their version.
@@ -537,9 +542,12 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   `open-settings`, which opens the workspace's settings from inside one; Bridge… sends
   `open-bridges`). Main answers a command only from a window's top frame on our origin
   (`index.ts`), so a sign-in provider's page or a plugin's frame gets nothing, and `pair_bridge`
-  claims from that origin. The page parses every answer and event with zod, and main parses every
-  argument. Installed copies lag the deployed web app: its side must keep working with every shell
-  still in use, and renaming a command or an event breaks them.
+  claims from that origin. `desktopAnswerSchemas` says which shape each command answers: main's
+  answers are typed against it and the page parses every answer and event with it, and main parses
+  every argument. Installed copies lag the deployed web app, so the page asks for each function by
+  name: a command a shell predates answers its fallback (null, or an error state) and an event it
+  predates never fires, so a new one never hides the bridge from an older copy. Renaming or
+  dropping a command or an event still breaks them.
 - **The bridge in the app** (`bridge.ts`). It is `@repo/bridge`'s relay, the one `pnpm bridge`
   runs, serving the workspace's local sources on this Mac while the app is open: its pairing in a
   0600 file in the app's data folder, the passwords the server hands over in a file there sealed

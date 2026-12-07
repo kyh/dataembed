@@ -20,13 +20,13 @@ import { z } from "zod";
 
 import { agentToolsFor } from "../agent-tools/registry.ts";
 import { createApiKey } from "../api-key/api-keys.ts";
-import { hashApprovalInput } from "../approval/approval-requests.ts";
+import { hashApprovalInput } from "../approval/approval-state.ts";
 import { DISABLED_OAUTH_PATHS } from "../auth/oauth-provider-plugin.ts";
 import { agentInstructions } from "../mcp/instructions.ts";
 import { handleMcpRequest } from "../mcp/server.ts";
 import type { ORPCContext } from "../orpc-context.ts";
 import { createORPCContext } from "../orpc-context.ts";
-import { credentialLimitKey, RATE_LIMITS } from "../rate-limit.ts";
+import { RATE_LIMITS, rateLimitKey } from "../rate-limit.ts";
 import { appRouter } from "../root-router.ts";
 import { answerOnceApproved, approvedRun, failureOf } from "../testing/approvals.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
@@ -984,12 +984,16 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     await db.insert(rateLimits).values({
       count: RATE_LIMITS.credential.max,
       id: randomUUID(),
-      key: credentialLimitKey(connectedAppId),
+      key: rateLimitKey(RATE_LIMITS.credential, { credential: connectedAppId }),
       lastRequest: Date.now(),
     });
     const response = await mcpCall(`Bearer ${tokens.access_token}`);
     assert.equal(response.status, 429);
-    await db.delete(rateLimits).where(eq(rateLimits.key, credentialLimitKey(connectedAppId)));
+    await db
+      .delete(rateLimits)
+      .where(
+        eq(rateLimits.key, rateLimitKey(RATE_LIMITS.credential, { credential: connectedAppId })),
+      );
   });
 
   test("/api/v1 and /api/orpc refuse an app's token, cookie or not: it is for /mcp only", async () => {

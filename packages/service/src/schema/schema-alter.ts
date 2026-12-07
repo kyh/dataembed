@@ -8,7 +8,6 @@ import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { fields, objects } from "@repo/db/drizzle-schema";
 
-import { logBestEffort } from "../activity/activity-log.ts";
 import type { DataSourceRow } from "../data-source/data-source-dto.ts";
 import { assertTablePresent } from "../data-source/drift.ts";
 import { openSource } from "../data-source/source-handle.ts";
@@ -23,6 +22,7 @@ import { alterStatements } from "../postgres/ddl.ts";
 import type { SourceTableStructure } from "../postgres/source.ts";
 import type { SqlQuery } from "../postgres/sql.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { logSchemaChange } from "./schema-ops.ts";
 
 interface Renames {
   columns: [from: string, to: string][];
@@ -572,23 +572,6 @@ const carryRenames = async (workspace: WorkspaceContext, plan: AlterPlan) => {
   });
 };
 
-const logAlter = async (workspace: WorkspaceContext, plan: AlterPlan) =>
-  await logBestEffort(
-    workspace,
-    [
-      {
-        body: {
-          kind: "schema_changed",
-          statements: plan.statements.map((query) => query.text),
-          summary: plan.summary,
-        },
-        objectId: plan.object.id,
-        recordId: null,
-      },
-    ],
-    `the schema change "${plan.summary}"`,
-  );
-
 const setUp = async (workspace: WorkspaceContext, plan: AlterPlan) => {
   try {
     await carryRenames(workspace, plan);
@@ -604,7 +587,7 @@ const setUp = async (workspace: WorkspaceContext, plan: AlterPlan) => {
 
     return toCrmObject(synced, plan.source);
   } finally {
-    await logAlter(workspace, plan);
+    await logSchemaChange(workspace, plan, plan.object.id);
   }
 };
 
@@ -625,11 +608,7 @@ export const applySchemaAlter = async (workspace: WorkspaceContext, input: Schem
   } catch (error) {
     console.error(`[schema] "${plan.summary}" ran, but setting it up failed`, error);
 
-    try {
-      await syncAfterResponse(plan.source);
-    } catch (error_) {
-      console.error(`[schema] the sync after "${plan.summary}" couldn't be claimed`, error_);
-    }
+    await syncAfterResponse(plan.source);
 
     throw schemaRan(
       `${plan.summary} ran, but its objects and fields weren't set up: they show once a sync of ${plan.source.name} finds them (one has started). Don't make this change again.`,

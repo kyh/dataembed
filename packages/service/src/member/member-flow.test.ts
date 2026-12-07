@@ -16,7 +16,8 @@ import { z } from "zod";
 
 import { createApiKey } from "../api-key/api-keys.ts";
 import { DISABLED_WORKSPACE_PATHS, getAuth } from "../auth/auth.ts";
-import { personLimitKey, RATE_LIMITS } from "../rate-limit.ts";
+import type { RateLimit } from "../rate-limit.ts";
+import { RATE_LIMITS, rateLimitKey } from "../rate-limit.ts";
 import { answerOf, approvedRun, failureOf } from "../testing/approvals.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import type { SignedUpPerson } from "../testing/people.ts";
@@ -137,7 +138,7 @@ describe("member procedures", { skip: dbSuiteSkip }, () => {
     const userIds = people.map((person) => person.id);
 
     const limitKeys = Object.values(RATE_LIMITS).flatMap((limit) =>
-      userIds.map((id) => personLimitKey(id, limit)),
+      limit.per === "person" ? userIds.map((id) => rateLimitKey(limit, { person: id })) : [],
     );
 
     await db.delete(rateLimits).where(inArray(rateLimits.key, limitKeys));
@@ -785,11 +786,11 @@ describe("member procedures", { skip: dbSuiteSkip }, () => {
   test("invitations, new workspaces, API keys and connection attempts are limited per person", async () => {
     const busy = await newPerson("Bo Busy");
 
-    const fill = async (limit: (typeof RATE_LIMITS)[keyof typeof RATE_LIMITS]) => {
+    const fill = async (limit: RateLimit<"person">) => {
       await db.insert(rateLimits).values({
         count: limit.max,
         id: randomUUID(),
-        key: personLimitKey(busy.id, limit),
+        key: rateLimitKey(limit, { person: busy.id }),
         lastRequest: Date.now(),
       });
     };

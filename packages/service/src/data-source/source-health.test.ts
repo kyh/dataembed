@@ -10,6 +10,7 @@ import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
 
 import { sealSecret } from "../crypto/secret-box.ts";
+import { connectionError } from "../postgres/errors.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { violatesCheck } from "../testing/errors.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
@@ -219,6 +220,39 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
       await syncErrorAfter(new Error("connect ECONNREFUSED 10.0.0.7:5432")),
       "Its tables couldn't be read. Sync it to try again.",
     );
+  });
+
+  test("a bridge's absence is never recorded", async () => {
+    await reset(0);
+    const original = await stored();
+    const away = "Warehouse is on Kim's MacBook, which is offline.";
+
+    assert.equal(
+      await saveHealth(original, {
+        kind: "checked",
+        result: { kind: "bridge_offline", message: away, ok: false },
+      }),
+      false,
+    );
+
+    const checked = await stored();
+    assert.deepEqual(
+      [checked.checkedAt, checked.connectionError, checked.connectionErrorKind],
+      [original.checkedAt, null, null],
+    );
+
+    await failSync(connectionError("bridge_offline", away));
+    const synced = await stored();
+    assert.deepEqual(
+      [synced.syncError, synced.syncFailedAt, synced.syncClaimedAt],
+      [null, null, null],
+    );
+    assert.equal(await stateNow(), "ok");
+
+    await failSync(new ORPCError("BAD_REQUEST", { message: "No such schema." }));
+    await failSync(connectionError("bridge_offline", away));
+    const { syncError } = await stored();
+    assert.equal(syncError, "No such schema.", "an earlier real failure stands");
   });
 
   test("evidence gathered under a replaced connection is dropped", async () => {

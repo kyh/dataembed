@@ -1,11 +1,12 @@
 "use client";
 
 import type { Field, SelectOptionColor } from "@repo/contract/field/field-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { countLabel, mergeReferenceLabels } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { pluralize, pluralNoun } from "@repo/contract/text";
-import { ReadFallback, useHost, useReferenceLabels } from "@repo/plugin-sdk/app";
+import { LoadMore, ReadFallback, useFieldValueContext, useHost } from "@repo/plugin-sdk/app";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 import { Button } from "@repo/ui/components/button";
@@ -159,6 +160,7 @@ interface ColumnProps {
   movable: boolean;
   moveFocus: BoardMoveFocus;
   newCard: { add: (label: string) => Promise<void>; pending: boolean } | null;
+  object: CrmObject;
   onAddingChange: (adding: boolean) => void;
   onHide: () => void;
   onMove: (recordId: string, column: BoardColumn) => void;
@@ -177,6 +179,7 @@ const Column = ({
   movable,
   moveFocus,
   newCard,
+  object,
   onAddingChange,
   onHide,
   onMove,
@@ -190,14 +193,13 @@ const Column = ({
   const phase = useBoardColumn(orpc, params, column, near);
   const listed = phase.kind === "unavailable" ? NO_CARDS : cards;
   const count = phase.kind === "loaded" && phase.total ? countLabel(phase.total) : null;
-  const more = phase.kind === "loaded" ? phase.more : null;
   let footer: ReactNode = null;
 
   if (newCard && adding) {
     footer = (
       <NewCard
         column={column}
-        noun={context.object.labelSingular.toLowerCase()}
+        noun={object.labelSingular.toLowerCase()}
         onAdd={async (text) => {
           await newCard.add(text);
         }}
@@ -281,23 +283,13 @@ const Column = ({
             fields={fields}
             movable={movable}
             moveFocus={moveFocus}
+            object={object}
             onMove={onMove}
             title={titleOf(card)}
           />
         ))}
       </ul>
-      {more ? (
-        <Button
-          variant="ghost"
-          size="xs"
-          loading={more.loading}
-          onClick={() => {
-            more.load();
-          }}
-        >
-          Load more
-        </Button>
-      ) : null}
+      {phase.kind === "loaded" ? <LoadMore more={phase.more} /> : null}
       {footer}
     </KanbanColumn>
   );
@@ -316,7 +308,6 @@ const Board = ({
   groupBy,
   Header,
   object,
-  objects,
   onConfigChange,
   onOptionsChange,
   options,
@@ -404,12 +395,7 @@ const Board = ({
     [data],
   );
 
-  const references = useReferenceLabels(labels);
-
-  const context = useMemo<FieldValueContext>(
-    () => ({ ...references, object, objects }),
-    [object, objects, references],
-  );
+  const context = useFieldValueContext(labels);
 
   const move = useMoveCard({
     columns: loaded,
@@ -609,6 +595,7 @@ const Board = ({
                             }
                           : null
                       }
+                      object={object}
                       onAddingChange={(adding) => {
                         setAddingTo(adding ? key : null);
                       }}

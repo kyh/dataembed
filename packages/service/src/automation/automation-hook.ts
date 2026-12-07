@@ -1,9 +1,8 @@
-import { ORPCError } from "@orpc/server";
 import { MAX_HOOK_BODY_CHARS } from "@repo/contract/automation/automation-schema";
 import { z } from "zod";
 
 import { deploymentAgentRuntime } from "../agent/runtime.ts";
-import { RATE_LIMITS, takeRateLimit } from "../rate-limit.ts";
+import { countRateLimit, RATE_LIMITS } from "../rate-limit.ts";
 import { hookAccepts, receiveHook } from "./automation-runs.ts";
 
 const BEARER = /^Bearer\s+(?<token>\S+)$/iu;
@@ -54,14 +53,8 @@ export const serveAutomationHook = async (request: Request, automationId: string
     return json(404, { error: "No such webhook." });
   }
 
-  try {
-    await takeRateLimit(RATE_LIMITS.automationHook, `automation:${automationId}`);
-  } catch (error) {
-    if (error instanceof ORPCError) {
-      return json(429, { error: error.message });
-    }
-
-    throw error;
+  if (!(await countRateLimit(RATE_LIMITS.automationHook, { automation: automationId }))) {
+    return json(429, { error: RATE_LIMITS.automationHook.message });
   }
 
   const body = await boundedText(request, MAX_HOOK_BYTES);
@@ -75,6 +68,12 @@ export const serveAutomationHook = async (request: Request, automationId: string
   switch (outcome) {
     case "accepted": {
       return json(202, { status: "queued" });
+    }
+
+    case "maker_left": {
+      return json(409, {
+        error: "This automation's maker is no longer a member of its workspace.",
+      });
     }
 
     case "paused": {

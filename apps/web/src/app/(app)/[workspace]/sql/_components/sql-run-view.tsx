@@ -14,11 +14,13 @@ import { SqlResultGrid } from "./sql-result-grid.tsx";
 import type { SqlAnswer, SqlRun, SqlRunFailed } from "./use-sql-run.ts";
 
 export const SqlErrorNotice = ({
+  fixing,
   location,
   message,
   onAsk,
   onFix,
 }: {
+  fixing: boolean;
   location: ErrorLocation | null;
   message: string;
   onAsk: (() => void) | null;
@@ -37,7 +39,7 @@ export const SqlErrorNotice = ({
       ) : null}
     </div>
     {onFix ? (
-      <Button variant="outline" size="sm" onClick={onFix}>
+      <Button variant="outline" size="sm" loading={fixing} onClick={onFix}>
         <WandIcon />
         Fix with AI
       </Button>
@@ -81,10 +83,12 @@ const AnswerSummary = ({ answer, run }: { answer: SqlAnswer; run: SettledRun }) 
 );
 
 export const RunStatus = ({
+  fixing,
   onAsk,
   onFix,
   run,
 }: {
+  fixing: boolean;
   onAsk: ((failed: SqlRunFailed) => void) | null;
   onFix: ((failed: SqlRunFailed) => void) | null;
   run: SqlRun;
@@ -123,6 +127,7 @@ export const RunStatus = ({
     case "failed": {
       return (
         <SqlErrorNotice
+          fixing={fixing}
           location={run.location}
           message={run.message}
           onAsk={

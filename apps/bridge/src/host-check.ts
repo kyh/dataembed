@@ -38,8 +38,6 @@ const lookupAll = async (host: string) => {
 };
 
 export class TargetRefusedError extends Error {
-  readonly code = "BLOCKED";
-
   constructor(message: string) {
     super(message);
     this.name = "TargetRefusedError";

@@ -2,6 +2,8 @@ import type { Failure, ReadFailure } from "@repo/contract/failure";
 import { failureOf, isRetryable } from "@repo/contract/failure";
 import type { MoreRows } from "@repo/datagrid/lib/data-grid-rows-status";
 
+export type { MoreRows } from "@repo/datagrid/lib/data-grid-rows-status";
+
 export type ReadState<T> = { kind: "loading" } | { data: T; kind: "ready" } | ReadFailure;
 
 /** Not generic: a read that isn't ready passes for any other's (`if (a.kind !== "ready") return a`). */

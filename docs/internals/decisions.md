@@ -275,10 +275,12 @@ the owner: say so before you do.
   - `plugins/**` and `packages/field-types/**`, both written on the plugin API, may not import
     the app, a plugin, core's field types or Next (`boundaries.test.ts` holds what lint can't:
     exports, dependencies, versions).
-  - `no-fixed-sleep` and `no-flake-masking` allow exact counts in six test files: tests proving
-    that nothing arrives within a window (the frame bridge, the filter menu's debounce), that a
-    real Postgres times out (`pg-proxy`, the driver patch), and two hang guards, which in
-    `node:test` lower a timeout from none rather than raise it.
+  - `no-fixed-sleep` and `no-flake-masking` allow exact counts in five test files: one proving
+    that nothing arrives within a window (the frame bridge), two proving a real Postgres times out
+    (`pg-proxy`, the driver patch), and two hang guards (the frame-bridge contract, the MCP
+    server), which in `node:test` lower a timeout from none rather than raise it.
+  - landmines' `no-test-doubles` matches only Vitest and Jest callees, so `node:test`'s
+    `t.mock.method` is kept to what [testing.md](testing.md) allows by review, not lint.
 - **Packages export named entrypoints and folder namespaces, never `./*` to `src`**: a new
   top-level module of `contract`, `service` or `db` adds its line to `exports`, so what a package
   offers is a choice, not every file it happens to hold.

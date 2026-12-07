@@ -92,7 +92,7 @@ export const SaveQueryDialog = ({
   });
 
   const busy = mine.isPending || everyone.isPending;
-  const error = mine.error ?? everyone.error;
+  const { error } = mine.submittedAt > everyone.submittedAt ? mine : everyone;
 
   return (
     <FormDialog

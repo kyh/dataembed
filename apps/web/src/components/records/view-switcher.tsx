@@ -58,15 +58,14 @@ import { appRegistry } from "#/plugin-host/registry.ts";
 import type { NewViewTarget } from "./new-view-dialog.tsx";
 import { NewViewDialog } from "./new-view-dialog.tsx";
 import { newViewConfigOf } from "./view-config.ts";
-import type { ViewSaveOutcome } from "./view-edits.ts";
 
 interface ViewSwitcherProps {
   active: View;
   fields: readonly Field[];
   /** The open view's draft: "Duplicate" copies it. */
   config: ViewConfig;
-  /** Saves the open view's pending changes (before its type is switched). */
-  flush: () => Promise<ViewSaveOutcome>;
+  /** Saves the open view's pending changes before its type is switched; rejects if it can't. */
+  requireSaved: () => Promise<void>;
   object: CrmObject;
   onRenamingChange: (viewId: string | null) => void;
   onSelect: (viewId: string) => void;
@@ -136,7 +135,7 @@ export const ViewSwitcher = ({
   active,
   fields,
   config,
-  flush,
+  requireSaved,
   object,
   onRenamingChange: setRenamingId,
   onSelect,
@@ -154,7 +153,7 @@ export const ViewSwitcher = ({
   const [dialog, setDialog] = useState<NewViewTarget | null>(null);
   const offerUndo = useUndo();
   const create = useMutation(orpc.views.create.mutationOptions());
-  const update = useMutation(orpc.views.update.mutationOptions());
+  const update = useMutation(orpc.views.update.mutationOptions({ onMutate: requireSaved }));
   const saveForEveryone = useMutation(orpc.views.saveForEveryone.mutationOptions());
   const remove = useMutation(orpc.views.delete.mutationOptions());
   const reorder = useMutation(orpc.views.reorder.mutationOptions({ scope: { id: object.id } }));
@@ -215,14 +214,10 @@ export const ViewSwitcher = ({
     offerUndo(`Shown as ${viewType.declaration.title}`, activityIds);
   };
 
-  const changeTo = async (view: View, viewType: ClientViewType) => {
+  const changeTo = (view: View, viewType: ClientViewType) => {
     if (!hasOptionsFor(config, viewType)) {
       setDialog({ kind: "change", view, viewType });
 
-      return;
-    }
-
-    if ((await flush()) === "failed") {
       return;
     }
 
@@ -427,7 +422,7 @@ export const ViewSwitcher = ({
                         key={candidate.type}
                         disabled={changingType}
                         onClick={() => {
-                          void changeTo(view, candidate);
+                          changeTo(view, candidate);
                         }}
                       >
                         <Icon name={candidate.declaration.icon} />
@@ -570,7 +565,7 @@ export const ViewSwitcher = ({
         <NewViewDialog
           key={`${dialog.kind}:${dialog.viewType.type}`}
           fields={fields}
-          flush={flush}
+          requireSaved={requireSaved}
           object={object}
           onChanged={(changed) => {
             offerShownAs(dialog.viewType, changed);

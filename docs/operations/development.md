@@ -154,7 +154,9 @@ asks before it drops a table or when a CHECK took a new name; without a terminal
 prints the `--hints` to pass (`pnpm -F db with-env drizzle-kit push --hints '<json>'`), or
 `pnpm db:reset` rebuilds the local database from nothing. It runs one statement at a time, in no
 transaction, and warns of none of this: an enum that lost a value fails halfway, its column left
-as text, while a row still holds that value. Rewrite those rows first, right before the push.
+as text, while a row still holds that value. Rewrite those rows first, right before the push. The
+test database never asks: when drizzle-kit has a question about its old schema, `pnpm db:push`
+drops it and pushes the schema to an empty one.
 
 ## Env
 

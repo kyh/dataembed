@@ -4,7 +4,12 @@ import { describe, test } from "node:test";
 import { ORPCError } from "@orpc/client";
 
 import type { SchemaChange } from "./schema-change-state.ts";
-import { failedOutcomeOf, previewStateOf } from "./schema-change-state.ts";
+import {
+  applyInputOf,
+  applyRefusalOf,
+  failedOutcomeOf,
+  previewStateOf,
+} from "./schema-change-state.ts";
 
 const change: SchemaChange = {
   columns: [{ name: "notes", type: "text" }],
@@ -100,5 +105,50 @@ describe("failedOutcomeOf", () => {
     });
 
     assert.deepEqual(failedOutcomeOf(lost), { kind: "refused" });
+  });
+});
+
+describe("applyRefusalOf", () => {
+  const WORKSPACE = "acme";
+  const ready = { change, kind: "ready", statements: STATEMENTS } as const;
+
+  const refused = {
+    error: new ORPCError("CONFLICT", { message: "It has that column already." }),
+    variables: applyInputOf(ready, WORKSPACE),
+  };
+
+  test("nothing applied yet is no refusal", () => {
+    assert.equal(applyRefusalOf({ error: null, variables: undefined }, ready, WORKSPACE), null);
+  });
+
+  test("a refused apply shows its message while the same change is shown", () => {
+    assert.equal(applyRefusalOf(refused, ready, WORKSPACE), "It has that column already.");
+  });
+
+  test("an edit to the change clears the refusal", () => {
+    const edited = {
+      ...ready,
+      change: { ...change, columns: [{ name: "summary", type: "text" }] },
+    } as const;
+
+    assert.equal(applyRefusalOf(refused, edited, WORKSPACE), null);
+  });
+
+  test("a preview that isn't ready shows no refusal", () => {
+    for (const preview of [{ kind: "incomplete" }, { kind: "checking", previous: null }] as const) {
+      assert.equal(applyRefusalOf(refused, preview, WORKSPACE), null, preview.kind);
+    }
+  });
+
+  test("a change that ran isn't refused", () => {
+    const ran = {
+      error: new ORPCError("PRECONDITION_FAILED", {
+        data: { reason: "schema-ran" },
+        message: "Added notes to public.deals, but its fields weren't set up.",
+      }),
+      variables: refused.variables,
+    };
+
+    assert.equal(applyRefusalOf(ran, ready, WORKSPACE), null);
   });
 });

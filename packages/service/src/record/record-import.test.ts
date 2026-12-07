@@ -223,6 +223,41 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await people(), stored);
   });
 
+  test("a key the column can't hold fails its row, not the call", async () => {
+    const squads = await getObject(fixture.owner.workspace, "squads");
+    const idField = squads.fields.find((row) => row.sourceColumn === "id")?.id;
+    const rows = [{ id: "not-a-uuid", name: "X" }];
+
+    const squadCount = async () =>
+      await fixture.customer.unsafe(`SELECT count(*)::int AS n FROM ${fixture.S}.squads`);
+
+    const stored = await squadCount();
+
+    const checked = await owner().records.import({
+      dryRun: true,
+      object: "squads",
+      rows,
+      workspace: fixture.owner.slug,
+    });
+
+    assert.ok(checked.dryRun);
+    assert.equal(checked.failed, 1);
+    assert.deepEqual(
+      checked.failures.map(({ fieldId, index }) => ({ fieldId, index })),
+      [{ fieldId: idField, index: 0 }],
+    );
+    assert.match(checked.failures[0]?.message ?? "", /expects a UUID/u);
+
+    await assert.rejects(
+      owner().records.import({ object: "squads", rows, workspace: fixture.owner.slug }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST", /expects a UUID.+wrote nothing/u)(error) &&
+        error instanceof ORPCError &&
+        importRefusedData.safeParse(error.data).data?.index === 0,
+    );
+    assert.deepEqual(await squadCount(), stored);
+  });
+
   test("onConflict skip leaves a matching record as it is", async () => {
     const result = await importRows(
       [
