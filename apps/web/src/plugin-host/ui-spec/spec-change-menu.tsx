@@ -12,39 +12,67 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
 } from "@repo/ui/components/dropdown-menu";
-import { SparklesIcon } from "lucide-react";
+import { DatabaseIcon, SparklesIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 
+import { SpecSourceDialog } from "./spec-source-dialog.tsx";
 import type { SpecSource } from "./use-spec-data.ts";
 
 const NODE_LABELS = {
   aggregateStat: "number",
   ask: "ask box",
   badge: "badge",
+  bars: "bar chart",
   button: "button",
   callout: "note",
   card: "card",
   chart: "chart",
+  cohorts: "cohort table",
+  distribution: "distribution",
+  donut: "donut",
+  dumbbell: "dumbbell chart",
+  flow: "flow chart",
+  funnel: "funnel",
+  geoMap: "map",
   grid: "grid",
   heading: "heading",
+  heatmap: "heatmap",
+  intervals: "range chart",
+  keyValues: "facts",
+  kpi: "number",
+  kpis: "numbers",
+  leaderboard: "leaderboard",
   link: "link",
+  periodFilter: "period filter",
+  pointMap: "map",
   progress: "progress bar",
   recordFields: "fields",
   recordList: "list",
   recordTable: "table",
+  scatter: "scatter chart",
+  section: "section",
+  segmentedBar: "split bar",
+  selectFilter: "filter",
   separator: "line",
+  smallMultiples: "small charts",
   stack: "group",
   stat: "number",
+  table: "table",
   tabs: "tabs",
   tag: "tag",
   text: "text",
+  timeSeries: "chart",
+  timeline: "timeline",
+  treemap: "treemap",
+  waterfall: "waterfall",
 } as const satisfies Record<UiNodeType, string>;
 
 const isNodeType = (value: string | null): value is UiNodeType =>
   value !== null && Object.hasOwn(NODE_LABELS, value);
 
 interface Target {
+  source: { bindings: readonly string[]; label: string } | null;
   name: { own: boolean; text: string } | null;
   path: string;
   type: UiNodeType;
@@ -55,6 +83,23 @@ const nameAround = (marked: HTMLElement) => {
   const text = named instanceof HTMLElement ? (named.dataset.specName ?? null) : null;
 
   return text === null ? null : { own: named === marked, text };
+};
+
+const sourceAround = (marked: HTMLElement) => {
+  const reading = marked.closest("[data-spec-bindings]");
+
+  if (!(reading instanceof HTMLElement)) {
+    return null;
+  }
+
+  const bindings = (reading.dataset.specBindings ?? "").split(" ").filter(Boolean);
+  const type = reading.dataset.specType ?? null;
+  const name = reading.dataset.specName;
+  const label = isNodeType(type) ? NODE_LABELS[type] : "part";
+
+  return bindings.length === 0
+    ? null
+    : { bindings, label: name === undefined ? `this ${label}` : `“${name}”` };
 };
 
 const innermostNodeTargetOf = (element: EventTarget) => {
@@ -68,7 +113,7 @@ const innermostNodeTargetOf = (element: EventTarget) => {
   const type = marked.dataset.specType ?? null;
 
   return path !== null && isNodeType(type)
-    ? ({ name: nameAround(marked), path, type } satisfies Target)
+    ? ({ name: nameAround(marked), path, source: sourceAround(marked), type } satisfies Target)
     : null;
 };
 
@@ -96,7 +141,8 @@ const changePrompt = ({ part, pluginName }: SpecSource, target: Target | null) =
 
 /**
  * Right-click a node of a plugin's spec to change just it, or the whole page or panel: a new
- * copilot thread opens with where it is in the box, for the viewer to finish and send.
+ * copilot thread opens with where it is in the box, for the viewer to finish and send. On a node
+ * that reads data, "Where's this from?" shows the reads behind it.
  */
 export const SpecChangeMenu = ({
   children,
@@ -107,45 +153,66 @@ export const SpecChangeMenu = ({
 }) => {
   const { askCopilot } = useHost();
   const [target, setTarget] = useState<Target | null>(null);
+  const [inspecting, setInspecting] = useState(false);
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger
-        onContextMenu={(event) => {
-          if (isEditable(event.target)) {
-            event.preventBaseUIHandler();
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger
+          onContextMenu={(event) => {
+            if (isEditable(event.target)) {
+              event.preventBaseUIHandler();
 
-            return;
-          }
+              return;
+            }
 
-          setTarget(innermostNodeTargetOf(event.target));
-        }}
-      >
-        {children}
-      </ContextMenuTrigger>
-      <ContextMenuContent>
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>{source.part.title}</DropdownMenuLabel>
-          {target === null || target.path === "root" ? null : (
+            setTarget(innermostNodeTargetOf(event.target));
+          }}
+        >
+          {children}
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>{source.part.title}</DropdownMenuLabel>
+            {target === null || target.path === "root" ? null : (
+              <DropdownMenuItem
+                onClick={() => {
+                  askCopilot(changePrompt(source, target));
+                }}
+              >
+                <SparklesIcon />
+                Change this {NODE_LABELS[target.type]}…
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               onClick={() => {
-                askCopilot(changePrompt(source, target));
+                askCopilot(changePrompt(source, null));
               }}
             >
               <SparklesIcon />
-              Change this {NODE_LABELS[target.type]}…
+              Change this {source.part.kind === "page" ? "page" : "section"}…
             </DropdownMenuItem>
-          )}
-          <DropdownMenuItem
-            onClick={() => {
-              askCopilot(changePrompt(source, null));
-            }}
-          >
-            <SparklesIcon />
-            Change this {source.part.kind === "page" ? "page" : "section"}…
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-      </ContextMenuContent>
-    </ContextMenu>
+            {target?.source === null || target?.source === undefined ? null : (
+              <DropdownMenuItem
+                onClick={() => {
+                  setInspecting(true);
+                }}
+              >
+                <DatabaseIcon />
+                Where’s this from?
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuGroup>
+        </ContextMenuContent>
+      </ContextMenu>
+      {target?.source === null || target?.source === undefined ? null : (
+        <SpecSourceDialog
+          bindingKeys={target.source.bindings}
+          name={target.source.label}
+          open={inspecting}
+          onOpenChange={setInspecting}
+        />
+      )}
+    </>
   );
 };

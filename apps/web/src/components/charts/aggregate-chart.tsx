@@ -17,6 +17,7 @@ import { cn } from "cn";
 import { ReadFallback } from "#/components/app/read-fallback.tsx";
 
 import { measureText } from "./measure-text.ts";
+import { OPTION_FILLS } from "./option-fills.ts";
 import { SeriesChart } from "./series-chart.tsx";
 import type { Aggregate } from "./use-aggregate.ts";
 import { useAggregate } from "./use-aggregate.ts";
@@ -30,19 +31,6 @@ interface AggregateChartProps {
   /** Default bar. */
   kind?: ChartKind;
 }
-
-const OPTION_FILLS = {
-  amber: "var(--dot-amber)",
-  blue: "var(--dot-blue)",
-  gray: "color-mix(in oklab, var(--muted-foreground) 60%, transparent)",
-  green: "var(--dot-green)",
-  indigo: "var(--dot-indigo)",
-  orange: "var(--dot-orange)",
-  pink: "var(--dot-pink)",
-  purple: "var(--dot-purple)",
-  red: "var(--dot-red)",
-  teal: "var(--dot-teal)",
-} satisfies Record<SelectOptionColor, string>;
 
 const filled = <T extends { color: SelectOptionColor | null }>({ color, ...entry }: T) =>
   color === null ? entry : { ...entry, color: OPTION_FILLS[color] };

@@ -14,7 +14,8 @@ export const CHART_PALETTE = [
 ] as const;
 
 /** The nth series' color, wrapping. */
-export const colorAt = (index: number) => CHART_PALETTE[index % CHART_PALETTE.length] ?? "currentColor";
+export const colorAt = (index: number) =>
+  CHART_PALETTE[index % CHART_PALETTE.length] ?? "currentColor";
 
 /** What a chart with nothing of its own to color paints in. */
 export const MUTED_FILL = "color-mix(in oklab, var(--muted-foreground) 35%, transparent)";
@@ -44,7 +45,11 @@ export const shadeOf = (share: number, color: string = CHART_PALETTE[0]) =>
 
 /** The tooltip for a chart whose hovered mark is one datum: its title and rows. */
 export const datumTooltip = <TDatum>(
-  describe: (datum: TDatum) => { color?: string; rows: { label: string; value: string }[]; title: string },
+  describe: (datum: TDatum) => {
+    color?: string;
+    rows: { label: string; value: string }[];
+    title: string;
+  },
 ) => ({
   className: TOOLTIP_CLASS,
   content: (points: readonly ChartPoint<TDatum>[]) => {

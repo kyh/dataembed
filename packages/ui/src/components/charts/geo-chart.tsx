@@ -1,13 +1,14 @@
 "use client";
 
 import { defineChart } from "@tanstack/charts";
-import { geoShape } from "@tanstack/charts/geo";
+import * as geo from "@tanstack/charts/geo";
 import { Chart } from "@tanstack/charts/react";
 import { geoAlbersUsa, geoEqualEarth } from "d3-geo";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { use, useMemo } from "react";
 import { feature } from "topojson-client";
 import type { Topology } from "topojson-specification";
+import { z } from "zod";
 
 import type { FormatNumber } from "../../lib/chart-kit.ts";
 import { CHART_PALETTE, CHART_THEME, datumTooltip, shadeOf, shareOf } from "../../lib/chart-kit.ts";
@@ -26,55 +27,58 @@ interface Atlas {
 
 const ANTARCTICA = "010";
 
-const isTopology = (value: unknown): value is Topology =>
-  typeof value === "object" &&
-  value !== null &&
-  "type" in value &&
-  value.type === "Topology" &&
-  "objects" in value &&
-  "arcs" in value;
+const topologyFrame = z.object({
+  arcs: z.array(z.unknown()),
+  objects: z.record(z.string(), z.unknown()),
+  type: z.literal("Topology"),
+});
 
-const nameOf = (properties: unknown) =>
-  typeof properties === "object" &&
-  properties !== null &&
-  "name" in properties &&
-  typeof properties.name === "string"
-    ? properties.name
-    : "";
+const topologySchema = z.custom<Topology>((value) => topologyFrame.safeParse(value).success);
 
-const atlasOf = (topology: unknown, objectName: string) => {
-  const object = isTopology(topology) ? topology.objects[objectName] : undefined;
+const regionNameSchema = z.object({ name: z.string() });
 
-  if (!isTopology(topology) || object === undefined) {
-    return { features: [], idByName: new Map<string, string>() } satisfies Atlas;
+const EMPTY_ATLAS: Atlas = { features: [], idByName: new Map() };
+
+const atlasOf = (file: Topology, objectName: string) => {
+  const object = file.objects[objectName];
+
+  if (object === undefined) {
+    return EMPTY_ATLAS;
   }
 
-  const shapes = feature(topology, object);
-  const all = "features" in shapes ? shapes.features : [shapes];
+  const converted = feature(file, object);
+  const all = "features" in converted ? converted.features : [converted];
 
-  const features = all.flatMap<Feature<Geometry, Region>>((shape) => {
-    const id = shape.id === undefined ? "" : String(shape.id);
+  const features = all.flatMap<Feature<Geometry, Region>>((area) => {
+    const id = area.id === undefined ? "" : String(area.id);
+    const name = regionNameSchema.safeParse(area.properties).data?.name ?? "";
 
-    return id === ANTARCTICA || shape.geometry === null
+    return id === ANTARCTICA || area.geometry === null
       ? []
-      : [{ ...shape, properties: { id, name: nameOf(shape.properties) } }];
+      : [{ ...area, properties: { id, name } }];
   });
 
   return {
     features,
-    idByName: idByNameOf(features.map((shape) => shape.properties)),
+    idByName: idByNameOf(features.map((area) => area.properties)),
   } satisfies Atlas;
 };
 
+const atlasOfParsed = (parsed: ReturnType<typeof topologySchema.safeParse>, objectName: string) =>
+  parsed.success ? atlasOf(parsed.data, objectName) : EMPTY_ATLAS;
+
 const atlases = new Map<GeoScope, Promise<Atlas>>();
 
+// oxlint-disable-next-line typescript/promise-function-async -- use() suspends on the same promise each render, and an async function would make a new one
 const loadAtlas = (scope: GeoScope) => {
   const loaded =
     atlases.get(scope) ??
     (scope === "us"
-      ? import("us-atlas/states-10m.json").then((module) => atlasOf(module.default, "states"))
+      ? import("us-atlas/states-10m.json").then((module) =>
+          atlasOfParsed(topologySchema.safeParse(module.default), "states"),
+        )
       : import("world-atlas/countries-110m.json").then((module) =>
-          atlasOf(module.default, "countries"),
+          atlasOfParsed(topologySchema.safeParse(module.default), "countries"),
         ));
 
   atlases.set(scope, loaded);
@@ -94,7 +98,7 @@ const BORDER = "var(--background)";
 /**
  * Places shaded by a number on a map of the world or the US, with the top places listed beside
  * it. A place the map can't find is left off the map but stays in the list. Suspends while the
- * map's shapes load.
+ * map's regions load.
  */
 export const ChoroplethChart = ({
   ariaLabel,
@@ -130,13 +134,13 @@ export const ChoroplethChart = ({
     return defineChart({
       guides: false,
       marks: [
-        geoShape(atlas.features, {
-          fill: (shape) => {
-            const value = valueById.get(shape.properties.id);
+        geo.geoShape(atlas.features, {
+          fill: (area) => {
+            const value = valueById.get(area.properties.id);
 
             return value === undefined ? LAND : shadeOf(0.15 + shareOf(value, max) * 0.85);
           },
-          key: (shape) => shape.properties.id,
+          key: (area) => area.properties.id,
           projection: projectionOf(scope, fit),
           stroke: BORDER,
           strokeWidth: 0.5,
@@ -144,12 +148,12 @@ export const ChoroplethChart = ({
       ],
       scales: { x: null, y: null },
       theme: CHART_THEME,
-      tooltip: datumTooltip<Feature<Geometry, Region>>((shape) => {
-        const value = valueById.get(shape.properties.id);
+      tooltip: datumTooltip<Feature<Geometry, Region>>((area) => {
+        const value = valueById.get(area.properties.id);
 
         return {
           rows: [{ label: "Value", value: value === undefined ? "None" : format(value) }],
-          title: shape.properties.name,
+          title: area.properties.name,
         };
       }),
     });
@@ -171,7 +175,10 @@ export const ChoroplethChart = ({
             <span className="h-1 rounded-full bg-muted">
               <span
                 className="block h-full rounded-full"
-                style={{ background: CHART_PALETTE[0], width: `${shareOf(entry.value, top) * 100}%` }}
+                style={{
+                  background: CHART_PALETTE[0],
+                  width: `${shareOf(entry.value, top) * 100}%`,
+                }}
               />
             </span>
           </li>
@@ -213,13 +220,13 @@ export const PointMapChart = ({
     return defineChart({
       guides: false,
       marks: [
-        geoShape(atlas.features, {
+        geo.geoShape(atlas.features, {
           fill: LAND,
           projection: projectionOf(scope, fit),
           stroke: BORDER,
           strokeWidth: 0.5,
         }),
-        geoShape(points, {
+        geo.geoShape(points, {
           fill: CHART_PALETTE[0],
           fillOpacity: 0.75,
           projection: projectionOf(scope, fit),
@@ -236,13 +243,12 @@ export const PointMapChart = ({
           "size" in point.properties && point.properties.size !== null
             ? [{ label: "Value", value: format(point.properties.size) }]
             : [],
-        title:
-          "label" in point.properties
-            ? (point.properties.label ?? "")
-            : point.properties.name,
+        title: "label" in point.properties ? (point.properties.label ?? "") : point.properties.name,
       })),
     });
   }, [atlas, format, places, scope]);
 
-  return <Chart ariaLabel={ariaLabel} definition={definition} aspectRatio={scope === "us" ? 1.7 : 2} />;
+  return (
+    <Chart ariaLabel={ariaLabel} definition={definition} aspectRatio={scope === "us" ? 1.7 : 2} />
+  );
 };

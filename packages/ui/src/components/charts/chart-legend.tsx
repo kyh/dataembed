@@ -13,8 +13,11 @@ export const ChartLegend = ({
       <li key={item.label} className="inline-flex items-center gap-1.5">
         <span
           aria-hidden="true"
-          className={cn("shrink-0", item.dashed ? "h-0 w-3 border-t-2 border-dashed" : "size-2 rounded-sm")}
-          style={item.dashed ? { borderColor: item.color } : { background: item.color }}
+          className={cn(
+            "shrink-0",
+            item.dashed === true ? "h-0 w-3 border-t-2 border-dashed" : "size-2 rounded-sm",
+          )}
+          style={item.dashed === true ? { borderColor: item.color } : { background: item.color }}
         />
         {item.label}
       </li>

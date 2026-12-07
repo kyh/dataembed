@@ -5,7 +5,7 @@ import { dataSourceRefInput } from "../data-source/data-source-schema.ts";
 export const MAX_SQL_ROWS = 1000;
 const DEFAULT_SQL_ROWS = 200;
 
-export const MAX_SQL_PARAMS = 20;
+const MAX_SQL_PARAMS = 20;
 
 export const sqlQueryInput = dataSourceRefInput.extend({
   limit: z

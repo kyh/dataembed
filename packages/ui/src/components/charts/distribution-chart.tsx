@@ -68,7 +68,9 @@ export const HistogramChart = ({
     });
   }, [bins, format, formatTick, values]);
 
-  return <Chart ariaLabel={ariaLabel} className="text-xs" definition={definition} height={height} />;
+  return (
+    <Chart ariaLabel={ariaLabel} className="text-xs" definition={definition} height={height} />
+  );
 };
 
 /** How values spread per group: a box from the lower to the upper quartile, whiskers to the extremes, a dot at the median. */
@@ -125,7 +127,7 @@ export const BoxChart = ({ ariaLabel, format, formatTick, values }: Distribution
         },
         y: {
           axis: { line: false, ticks: { size: 0 } },
-          scale: scalePoint<string>().domain(groups).padding(0.5),
+          scale: scalePoint().domain(groups).padding(0.5),
         },
       },
       theme: CHART_THEME,

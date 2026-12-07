@@ -10,6 +10,7 @@ import type { SpecFilterValue } from "./spec-filters.ts";
 import { UI_SPEC_FIXTURE } from "./ui-spec.fixture.ts";
 import type { PageParams, UiNode, UiNodeType } from "./ui-spec.ts";
 import {
+  bindingKeysOf,
   childNodesOf,
   defaultFilterValuesOf,
   resolveInput,
@@ -78,6 +79,27 @@ const typesIn: (node: UiNode) => UiNodeType[] = (node: UiNode) => [
   node.type,
   ...childNodesOf(node).flatMap((child) => typesIn(child.node)),
 ];
+
+const sqlOf = (params: JsonObject[]) => ({
+  d: { input: { dataSource: "s", params, sql: "SELECT 1 AS n" }, procedure: "sql.query" },
+});
+
+const withRefs = (params: JsonObject[]) =>
+  diagnosticsOf(
+    specOf(
+      [
+        { default: "30d", name: "period", type: "periodFilter" },
+        {
+          label: "Stage",
+          name: "stage",
+          options: [{ label: "Won", value: "won" }],
+          type: "selectFilter",
+        },
+        { data: "d", label: "owner", type: "leaderboard", value: "n" },
+      ],
+      sqlOf(params),
+    ),
+  ).map(({ message }) => message);
 
 describe("the fixture", () => {
   test("holds every node of the catalog", () => {
@@ -545,7 +567,12 @@ describe("filters", () => {
       { filter: { conditions: [{ field: "owner", operator: "eq", value: "Sam" }] } },
     );
     assert.deepEqual(
-      resolveInput({ params: [{ $filter: "stage" }, { $filter: "owner" }], sql: "…" }, null, {}, filters),
+      resolveInput(
+        { params: [{ $filter: "stage" }, { $filter: "owner" }], sql: "…" },
+        null,
+        {},
+        filters,
+      ),
       { params: [null, "Sam"], sql: "…" },
     );
   });
@@ -554,10 +581,15 @@ describe("filters", () => {
     const off = new Map(values).set("period", { compare: false, kind: "period", range: "7d" });
 
     assert.deepEqual(
-      resolveInputOrMissing({ params: [{ $filter: "period", at: "previousEnd" }] }, null, {}, {
-        today,
-        values: off,
-      }),
+      resolveInputOrMissing(
+        { params: [{ $filter: "period", at: "previousEnd" }] },
+        null,
+        {},
+        {
+          today,
+          values: off,
+        },
+      ),
       { ok: false, reason: "off" },
     );
   });
@@ -587,22 +619,6 @@ describe("filters", () => {
   });
 
   test("a ref names a filter of the spec, a period with its date and a choice without", () => {
-    const sqlOf = (params: JsonObject[]) => ({
-      d: { input: { dataSource: "s", params, sql: "SELECT 1 AS n" }, procedure: "sql.query" },
-    });
-
-    const withRefs = (params: JsonObject[]) =>
-      diagnosticsOf(
-        specOf(
-          [
-            { default: "30d", name: "period", type: "periodFilter" },
-            { label: "Stage", name: "stage", options: [{ label: "Won", value: "won" }], type: "selectFilter" },
-            { data: "d", label: "owner", type: "leaderboard", value: "n" },
-          ],
-          sqlOf(params),
-        ),
-      ).map(({ message }) => message);
-
     assert.deepEqual(withRefs([{ $filter: "period", at: "start" }, { $filter: "stage" }]), []);
     assert.deepEqual(withRefs([{ $filter: "nope" }]), [
       "No filter nope: add a periodFilter or selectFilter named so",
@@ -647,7 +663,9 @@ describe("rows nodes", () => {
     assert.deepEqual(diagnosticsOf(specOf([leaderboard], { d: openDeals })), []);
     assert.deepEqual(
       diagnosticsOf(
-        specOf([leaderboard], { d: { input: { object: "deals", recordId: "1" }, procedure: "records.get" } }),
+        specOf([leaderboard], {
+          d: { input: { object: "deals", recordId: "1" }, procedure: "records.get" },
+        }),
       ).map(({ message }) => message),
       ["d must be a rows binding: sql.query, savedQueries.run, records.aggregate, records.list"],
     );
@@ -672,6 +690,25 @@ describe("rows nodes", () => {
           { p: sqlRead, t: sqlRead },
         ),
       ),
+      [],
+    );
+  });
+});
+
+describe("bindingKeysOf", () => {
+  test("names the bindings a node reads itself, once each", () => {
+    assert.deepEqual(
+      bindingKeysOf({
+        label: "Won",
+        previous: { $data: "wonBefore", path: "rows.0.value" },
+        trend: { data: "won", x: "month", y: "value" },
+        type: "kpi",
+        value: { $data: "won", path: "rows.0.value" },
+      }),
+      ["won", "wonBefore"],
+    );
+    assert.deepEqual(
+      bindingKeysOf({ children: [{ text: "Hi", type: "text" }], type: "stack" }),
       [],
     );
   });

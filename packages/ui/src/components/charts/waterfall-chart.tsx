@@ -49,7 +49,7 @@ export const WaterfallChart = ({
       scales: {
         x: {
           axis: { line: true, ticks: { size: 0 } },
-          scale: scaleBand<string>()
+          scale: scaleBand()
             .domain(bars.map((bar) => bar.label))
             .padding(0.25),
         },
@@ -75,5 +75,7 @@ export const WaterfallChart = ({
     });
   }, [format, formatTick, steps, total]);
 
-  return <Chart ariaLabel={ariaLabel} className="text-xs" definition={definition} height={height} />;
+  return (
+    <Chart ariaLabel={ariaLabel} className="text-xs" definition={definition} height={height} />
+  );
 };

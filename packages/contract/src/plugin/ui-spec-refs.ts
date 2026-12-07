@@ -15,7 +15,9 @@ export const dataRefSchema = z
       .max(200)
       .regex(/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/u, "Expected dot-separated keys")
       .optional()
-      .describe('Where in its answer, dot-separated: "total.count", "records.0.id", "rows.0.revenue"'),
+      .describe(
+        'Where in its answer, dot-separated: "total.count", "records.0.id", "rows.0.revenue"',
+      ),
   })
   .describe(
     "A binding's answer, or the value at path in it: one text, number or yes/no, — where it holds none; a list or object there says to point path at one value. A rows binding (sql.query, records.aggregate) answers rows by column name: rows.0.<column>",
@@ -31,9 +33,9 @@ export const numberSchema = z
   .union([z.number(), dataRefSchema])
   .describe("A literal number, or a $data ref to one");
 
-export const VALUE_FORMATS = ["number", "compact", "currency", "currencyCompact", "percent"] as const;
+const VALUE_FORMATS = ["number", "compact", "currency", "currencyCompact", "percent"] as const;
 
-export const valueFormatSchema = z
+const valueFormatSchema = z
   .enum(VALUE_FORMATS)
   .describe(
     "How numbers read: number (1,234.5), compact (1.2K), currency ($1,234), currencyCompact ($1.2M), percent (0.25 reads 25%); default as the field shows it, else number",
@@ -41,7 +43,7 @@ export const valueFormatSchema = z
 
 export type ValueFormat = z.infer<typeof valueFormatSchema>;
 
-export const formatPartsShape = {
+export const numberFormatFields = {
   currency: currencyCodeSchema.optional().describe("For a currency format; default USD"),
   format: valueFormatSchema.optional(),
 };
@@ -112,7 +114,9 @@ export const columnSchema = z
   .trim()
   .min(1)
   .max(100)
-  .describe("A column of the binding's rows, by name: a SQL column, or a records.aggregate group's field or measure (count, sum_amount)");
+  .describe(
+    "A column of the binding's rows, by name: a SQL column, or a records.aggregate group's field or measure (count, sum_amount)",
+  );
 
 export const seriesSchema = z
   .strictObject({
@@ -122,6 +126,3 @@ export const seriesSchema = z
   .describe("One series: a column of numbers");
 
 export type SeriesRef = z.infer<typeof seriesSchema>;
-
-/** At most this many rows reach a chart: more can't be read on one. */
-export const MAX_CHART_ROWS = 1000;

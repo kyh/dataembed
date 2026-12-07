@@ -221,6 +221,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
       ...OPTIONS,
       params: ["2026-01-31", null],
     });
+
     assert.deepEqual(result.rows, [["2026-02-01", "t"]]);
   });
 

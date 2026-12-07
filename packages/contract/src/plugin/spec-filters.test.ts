@@ -43,7 +43,10 @@ describe("periodBoundsOf", () => {
 });
 
 test("a custom range is two dates in order", () => {
-  assert.deepEqual(dateRangeOf("2026-01-01", "2026-01-31"), { from: "2026-01-01", to: "2026-01-31" });
+  assert.deepEqual(dateRangeOf("2026-01-01", "2026-01-31"), {
+    from: "2026-01-01",
+    to: "2026-01-31",
+  });
   assert.equal(dateRangeOf("2026-02-01", "2026-01-31"), null);
   assert.equal(dateRangeOf("soon", "2026-01-31"), null);
 });

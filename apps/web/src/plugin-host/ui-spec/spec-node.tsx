@@ -2,14 +2,10 @@
 
 import { findRef } from "@repo/contract/field/field-ref";
 import type { Field } from "@repo/contract/field/field-schema";
-import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { DataRef, PageOpen, UiNode, UiNodeOf } from "@repo/contract/plugin/ui-spec";
-import { valueAt } from "@repo/contract/plugin/ui-spec";
-import {
-  aggregateRecordsInput,
-  aggregateResultSchema,
-} from "@repo/contract/record/aggregate-schema";
+import type { PageOpen, UiNode, UiNodeOf } from "@repo/contract/plugin/ui-spec";
+import { bindingKeysOf } from "@repo/contract/plugin/ui-spec";
+import { plotted } from "@repo/contract/record/aggregate-series";
 import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
 import {
   crmRecordSchema,
@@ -25,13 +21,12 @@ import { SelectOptionBadge } from "@repo/datagrid/components/data-grid/select-op
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import { Link, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type { ReadState } from "@repo/plugin-sdk/read-state";
-import { joinReads, readStateOf, unreadable } from "@repo/plugin-sdk/read-state";
+import { joinReads, unreadable } from "@repo/plugin-sdk/read-state";
 import { Badge } from "@repo/ui/components/badge";
 import { Progress, ProgressLabel } from "@repo/ui/components/progress";
 import { Separator } from "@repo/ui/components/separator";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
-import { skipToken, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { CircleAlertIcon, InfoIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -41,79 +36,94 @@ import { ReadFallback } from "#/components/app/read-fallback.tsx";
 import { AggregateResultChart } from "#/components/charts/aggregate-chart.tsx";
 import { measureShown, NO_VALUE } from "#/components/charts/measure-text.ts";
 import { StatCard } from "#/components/charts/stat-card.tsx";
-import type { Aggregate } from "#/components/charts/use-aggregate.ts";
-import { orpc } from "#/orpc/client.ts";
+import type { AggregateAnswer } from "#/components/charts/use-aggregate.ts";
 
+import { isNumber, numberOf, ShownText, textOf, useShown } from "./shown-value.tsx";
 import { SpecAsk } from "./spec-ask.tsx";
 import { SpecButton } from "./spec-button.tsx";
-import type { BindingState, SpecSource } from "./use-spec-data.ts";
+import {
+  ChangeBadge,
+  SpecBars,
+  SpecCohorts,
+  SpecDistribution,
+  SpecDonut,
+  SpecDumbbell,
+  SpecFlow,
+  SpecFunnel,
+  SpecGeoMap,
+  SpecHeatmap,
+  SpecIntervals,
+  SpecKeyValues,
+  SpecKpi,
+  SpecKpis,
+  SpecLeaderboard,
+  SpecPointMap,
+  SpecScatter,
+  SpecSegmentedBar,
+  SpecSmallMultiples,
+  SpecTable,
+  SpecTimeline,
+  SpecTimeSeries,
+  SpecTreemap,
+  SpecWaterfall,
+  useShownChange,
+} from "./spec-dashboard.tsx";
+import { PeriodFilter, SelectFilter } from "./spec-filters.tsx";
+import { formatsOf } from "./spec-format.ts";
+import { offReason, useBoundAggregate, useBoundObject } from "./use-bound-rows.ts";
+import type { SpecSource } from "./use-spec-data.ts";
 import { useBindings, useSpecParams, useSpecSource } from "./use-spec-data.ts";
 
-const isNumber = (value: JsonValue | DataRef | undefined): value is number =>
-  typeof value === "number";
+type LeafNode = Exclude<UiNode, { type: "card" | "grid" | "section" | "stack" | "tabs" }>;
 
-type Scalar = string | number | boolean | null;
+const DASHBOARD_TYPES = [
+  "kpi",
+  "kpis",
+  "periodFilter",
+  "selectFilter",
+  "keyValues",
+  "table",
+  "timeSeries",
+  "smallMultiples",
+  "timeline",
+  "bars",
+  "leaderboard",
+  "dumbbell",
+  "distribution",
+  "intervals",
+  "donut",
+  "segmentedBar",
+  "treemap",
+  "waterfall",
+  "funnel",
+  "flow",
+  "scatter",
+  "heatmap",
+  "cohorts",
+  "geoMap",
+  "pointMap",
+] as const;
 
-const isScalar = (value: JsonValue): value is Scalar => value === null || typeof value !== "object";
+type DashboardNode = Extract<UiNode, { type: (typeof DASHBOARD_TYPES)[number] }>;
 
-const useShown = (value: string | number | DataRef) => {
-  const bindingOf = useBindings();
-
-  if (isText(value) || isNumber(value)) {
-    return { data: value, kind: "ready" } satisfies ReadState<Scalar | undefined>;
+type ChartNode = Exclude<
+  DashboardNode,
+  {
+    type:
+      | "bars"
+      | "dumbbell"
+      | "keyValues"
+      | "kpi"
+      | "kpis"
+      | "leaderboard"
+      | "periodFilter"
+      | "selectFilter"
+      | "smallMultiples"
+      | "table"
+      | "timeSeries"
+      | "timeline";
   }
-
-  const binding = bindingOf(value.$data);
-
-  if (binding.status === "unavailable") {
-    return unreadable(binding.reason);
-  }
-
-  if (binding.read.kind !== "ready") {
-    return binding.read;
-  }
-
-  const shown = valueAt(binding.read.data, value.path);
-
-  if (shown === undefined || isScalar(shown)) {
-    return { data: shown, kind: "ready" } satisfies ReadState<Scalar | undefined>;
-  }
-
-  const at = value.path === undefined ? value.$data : `${value.$data}.${value.path}`;
-
-  return unreadable(
-    `${at} is ${Array.isArray(shown) ? "a list" : "an object"}: point path at one value`,
-  );
-};
-
-const textOf = (value: Scalar | undefined) => {
-  if (value === undefined || value === null) {
-    return NO_VALUE;
-  }
-
-  if (isNumber(value)) {
-    return formatNumberCellValue(value);
-  }
-
-  if (isText(value)) {
-    return value;
-  }
-
-  return value ? "Yes" : "No";
-};
-
-const ShownText = ({ value }: { value: string | DataRef }) => {
-  const shown = useShown(value);
-
-  return shown.kind === "ready" ? (
-    textOf(shown.data)
-  ) : (
-    <ReadFallback
-      read={shown}
-      loading={<Skeleton className="inline-block h-4 w-24 align-middle" />}
-    />
-  );
-};
+>;
 
 const Notice = ({ children }: { children: ReactNode }) => (
   <p className="text-sm text-muted-foreground">{children}</p>
@@ -172,60 +182,33 @@ const SpecBadge = ({ node }: { node: UiNodeOf<"badge"> }) => (
   </Badge>
 );
 
-const numberFormatOf = (node: UiNodeOf<"stat">) => {
-  switch (node.format) {
-    case "currency": {
-      return {
-        currency: node.currency ?? DEFAULT_CURRENCY,
-        style: "currency",
-      } satisfies Intl.NumberFormatOptions;
-    }
-
-    case "percent": {
-      return { style: "percent" } satisfies Intl.NumberFormatOptions;
-    }
-
-    case "number":
-    case undefined: {
-      return {};
-    }
-
-    default: {
-      return node.format satisfies never;
-    }
-  }
-};
-
 const Stat = ({ node }: { node: UiNodeOf<"stat"> }) => {
-  const shown = useShown(node.value);
+  const read = useShownChange(node.value, node.previous);
+  const { format } = formatsOf(node.format, node.currency);
 
   return (
     <StatCard
+      renderChange={({ before, shown }) => {
+        const value = numberOf(shown);
+
+        return value === null ? null : (
+          <ChangeBadge
+            format={node.format}
+            goodWhen={node.goodWhen}
+            previous={before}
+            value={value}
+          />
+        );
+      }}
       label={node.label}
-      show={(value) =>
-        isNumber(value) ? formatNumberCellValue(value, numberFormatOf(node)) : textOf(value)
-      }
-      state={shown}
+      show={({ shown }) => {
+        const value = numberOf(shown);
+
+        return value === null ? textOf(shown) : format(value);
+      }}
+      state={read}
     />
   );
-};
-
-const useBoundObject = (key: string, binding: BindingState) => {
-  const { slug } = useHost();
-  const named = binding.status === "readable" ? binding.input.object : undefined;
-  const object = named !== undefined && isText(named) ? named : null;
-
-  const read = readStateOf(
-    useQuery(
-      orpc.objects.get.queryOptions({
-        input: object === null ? skipToken : { object, workspace: slug },
-      }),
-    ),
-  );
-
-  return object === null
-    ? unreadable(`${key} names its object (a slug, or { "$context": "object" })`)
-    : read;
 };
 
 const recordPageSchema = z.object({
@@ -249,8 +232,8 @@ const useBoundRecords = (key: string) => {
   const binding = useBindings()(key);
   const object = useBoundObject(key, binding);
 
-  if (binding.status === "unavailable") {
-    return unreadable(binding.reason);
+  if (binding.status !== "readable") {
+    return unreadable(binding.status === "off" ? offReason(key) : binding.reason);
   }
 
   return joinReads(binding.read, object, (answer, { fields, object: crmObject }) => {
@@ -266,8 +249,8 @@ const useBoundRecord = (key: string) => {
   const binding = useBindings()(key);
   const object = useBoundObject(key, binding);
 
-  if (binding.status === "unavailable") {
-    return unreadable(binding.reason);
+  if (binding.status !== "readable") {
+    return unreadable(binding.status === "off" ? offReason(key) : binding.reason);
   }
 
   return joinReads(binding.read, object, (answer, { fields }) => {
@@ -495,25 +478,6 @@ const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
   );
 };
 
-const useBoundAggregate = (key: string) => {
-  const binding = useBindings()(key);
-  const object = useBoundObject(key, binding);
-
-  if (binding.status === "unavailable") {
-    return unreadable(binding.reason);
-  }
-
-  const input = aggregateRecordsInput.safeParse(binding.input);
-
-  return joinReads(binding.read, object, (answer, { fields }) => {
-    const result = aggregateResultSchema.safeParse(answer);
-
-    return input.success && result.success
-      ? { data: { fields, input: input.data, result: result.data }, kind: "ready" }
-      : unreadable(`${key} isn't an aggregate of records`);
-  }) satisfies Aggregate;
-};
-
 const SpecChart = ({ node }: { node: UiNodeOf<"chart"> }) => (
   <AggregateResultChart
     aggregate={useBoundAggregate(node.data)}
@@ -523,12 +487,28 @@ const SpecChart = ({ node }: { node: UiNodeOf<"chart"> }) => (
   />
 );
 
+const measuredOf = (answer: AggregateAnswer, index: number) =>
+  plotted(answer.result.groups[0]?.values[index]) ??
+  (answer.input.measures[index]?.fn === "sum" ? 0 : null);
+
 const SpecAggregateStat = ({ node }: { node: UiNodeOf<"aggregateStat"> }) => {
   const aggregate = useBoundAggregate(node.data);
+  const before = useBoundAggregate(node.previous ?? node.data);
   const { fields } = useHost();
+  const index = node.measure ?? 0;
+
+  const previous =
+    node.previous !== undefined && before.kind === "ready" ? measuredOf(before.data, index) : null;
 
   return (
     <StatCard
+      renderChange={(answer) => {
+        const value = measuredOf(answer, index);
+
+        return value === null ? null : (
+          <ChangeBadge format={undefined} goodWhen={undefined} previous={previous} value={value} />
+        );
+      }}
       label={node.label}
       show={(answer) => measureShown(answer, fields.format, node.measure)}
       state={aggregate}
@@ -630,8 +610,40 @@ const RecordFields = ({ node }: { node: UiNodeOf<"recordFields"> }) => {
   );
 };
 
+const SPANS = {
+  1: "",
+  2: "sm:col-span-2",
+  3: "sm:col-span-3",
+  4: "sm:col-span-4",
+} as const;
+
+const SpecSection = ({ children, node }: { children: ReactNode; node: UiNodeOf<"section"> }) => (
+  <section className="flex flex-col gap-4">
+    {node.title === undefined && node.description === undefined ? null : (
+      <header className="flex flex-col gap-0.5">
+        {node.title === undefined ? null : (
+          <h2 className="font-heading text-base font-semibold">
+            <ShownText value={node.title} />
+          </h2>
+        )}
+        {node.description === undefined ? null : (
+          <p className="text-sm text-muted-foreground">
+            <ShownText value={node.description} />
+          </p>
+        )}
+      </header>
+    )}
+    {children}
+  </section>
+);
+
 const SpecCard = ({ children, node }: { children: ReactNode; node: UiNodeOf<"card"> }) => (
-  <section className="flex flex-col gap-3 rounded-card border bg-fill-hover p-4">
+  <section
+    className={cn(
+      "flex min-w-0 flex-col gap-3 rounded-card border bg-fill-hover p-4",
+      SPANS[node.span ?? 1],
+    )}
+  >
     {node.title === undefined && node.description === undefined ? null : (
       <header className="flex flex-col gap-0.5">
         {node.title === undefined ? null : (
@@ -725,11 +737,123 @@ const SpecCallout = ({ node }: { node: UiNodeOf<"callout"> }) => {
   );
 };
 
-const SpecLeaf = ({
-  node,
-}: {
-  node: Exclude<UiNode, { type: "stack" | "grid" | "card" | "tabs" }>;
-}) => {
+const SpecDashboardLeaf = ({ node }: { node: DashboardNode }) => {
+  switch (node.type) {
+    case "kpi": {
+      return <SpecKpi node={node} />;
+    }
+
+    case "kpis": {
+      return <SpecKpis node={node} />;
+    }
+
+    case "periodFilter": {
+      return <PeriodFilter node={node} />;
+    }
+
+    case "selectFilter": {
+      return <SelectFilter node={node} />;
+    }
+
+    case "keyValues": {
+      return <SpecKeyValues node={node} />;
+    }
+
+    case "table": {
+      return <SpecTable node={node} />;
+    }
+
+    case "timeSeries": {
+      return <SpecTimeSeries node={node} />;
+    }
+
+    case "smallMultiples": {
+      return <SpecSmallMultiples node={node} />;
+    }
+
+    case "timeline": {
+      return <SpecTimeline node={node} />;
+    }
+
+    case "bars": {
+      return <SpecBars node={node} />;
+    }
+
+    case "leaderboard": {
+      return <SpecLeaderboard node={node} />;
+    }
+
+    case "dumbbell": {
+      return <SpecDumbbell node={node} />;
+    }
+
+    default: {
+      return <SpecChartLeaf node={node} />;
+    }
+  }
+};
+
+const SpecChartLeaf = ({ node }: { node: ChartNode }) => {
+  switch (node.type) {
+    case "distribution": {
+      return <SpecDistribution node={node} />;
+    }
+
+    case "intervals": {
+      return <SpecIntervals node={node} />;
+    }
+
+    case "donut": {
+      return <SpecDonut node={node} />;
+    }
+
+    case "segmentedBar": {
+      return <SpecSegmentedBar node={node} />;
+    }
+
+    case "treemap": {
+      return <SpecTreemap node={node} />;
+    }
+
+    case "waterfall": {
+      return <SpecWaterfall node={node} />;
+    }
+
+    case "funnel": {
+      return <SpecFunnel node={node} />;
+    }
+
+    case "flow": {
+      return <SpecFlow node={node} />;
+    }
+
+    case "scatter": {
+      return <SpecScatter node={node} />;
+    }
+
+    case "heatmap": {
+      return <SpecHeatmap node={node} />;
+    }
+
+    case "cohorts": {
+      return <SpecCohorts node={node} />;
+    }
+
+    case "geoMap": {
+      return <SpecGeoMap node={node} />;
+    }
+
+    case "pointMap": {
+      return <SpecPointMap node={node} />;
+    }
+
+    default: {
+      return node satisfies never;
+    }
+  }
+};
+
+const SpecLeaf = ({ node }: { node: LeafNode }) => {
   switch (node.type) {
     case "heading": {
       return <Heading node={node} />;
@@ -796,7 +920,7 @@ const SpecLeaf = ({
     }
 
     default: {
-      return node satisfies never;
+      return <SpecDashboardLeaf node={node} />;
     }
   }
 };
@@ -820,6 +944,10 @@ const SpecBody = ({ node, path }: { node: UiNode; path: string }) => {
       return <SpecCard node={node}>{children(node.children)}</SpecCard>;
     }
 
+    case "section": {
+      return <SpecSection node={node}>{children(node.children)}</SpecSection>;
+    }
+
     case "tabs": {
       return <SpecTabs node={node} path={path} />;
     }
@@ -830,9 +958,54 @@ const SpecBody = ({ node, path }: { node: UiNode; path: string }) => {
   }
 };
 
+const valueNameOf = (node: UiNode) => {
+  switch (node.type) {
+    case "donut":
+    case "treemap":
+    case "waterfall":
+    case "geoMap":
+    case "heatmap":
+    case "leaderboard":
+    case "segmentedBar":
+    case "funnel":
+    case "flow":
+    case "cohorts": {
+      return node.value;
+    }
+
+    default: {
+      return null;
+    }
+  }
+};
+
+const labelNameOf = (node: UiNode) => {
+  switch (node.type) {
+    case "aggregateStat":
+    case "button":
+    case "kpi":
+    case "link":
+    case "progress":
+    case "selectFilter":
+    case "stat": {
+      return node.label;
+    }
+
+    case "timeSeries":
+    case "bars": {
+      return node.series.map((entry) => entry.label ?? entry.column).join(", ");
+    }
+
+    default: {
+      return valueNameOf(node);
+    }
+  }
+};
+
 const nameOf = (node: UiNode) => {
   switch (node.type) {
-    case "card": {
+    case "card":
+    case "section": {
       return node.title !== undefined && isText(node.title) ? node.title : null;
     }
 
@@ -840,12 +1013,12 @@ const nameOf = (node: UiNode) => {
       return isText(node.text) ? node.text : null;
     }
 
-    case "aggregateStat":
-    case "button":
-    case "link":
-    case "progress":
-    case "stat": {
-      return node.label;
+    case "periodFilter": {
+      return node.label ?? null;
+    }
+
+    case "kpis": {
+      return node.items.map((item) => item.label).join(", ");
     }
 
     case "callout": {
@@ -853,7 +1026,7 @@ const nameOf = (node: UiNode) => {
     }
 
     default: {
-      return null;
+      return labelNameOf(node);
     }
   }
 };
@@ -866,6 +1039,7 @@ const nameOf = (node: UiNode) => {
 export const SpecNode = ({ node, path }: { node: UiNode; path: string }) => (
   <div
     className="contents"
+    data-spec-bindings={bindingKeysOf(node).join(" ") || undefined}
     data-spec-name={nameOf(node)}
     data-spec-path={path}
     data-spec-type={node.type}

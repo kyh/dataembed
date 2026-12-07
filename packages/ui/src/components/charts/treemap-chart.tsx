@@ -16,7 +16,7 @@ interface TreemapTile {
   value: number;
 }
 
-const SEPARATOR = "\u001f";
+const SEPARATOR = "\u001F";
 
 /**
  * Parts of a whole as tiles sized by value, each labeled where it fits; with groups, tiles nest
@@ -33,7 +33,9 @@ export const TreemapChart = ({
   height?: number;
   tiles: readonly { color?: string; group?: string; label: string; value: number }[];
 }) => {
-  const groups = [...new Set(tiles.flatMap((tile) => (tile.group === undefined ? [] : [tile.group])))];
+  const groups = [
+    ...new Set(tiles.flatMap((tile) => (tile.group === undefined ? [] : [tile.group]))),
+  ];
 
   const colored = tiles
     .filter((tile) => tile.value > 0)
@@ -69,17 +71,19 @@ export const TreemapChart = ({
         ],
         scales: { x: null, y: null },
         theme: CHART_THEME,
-        tooltip: datumTooltip<{ data: TreemapTile | null; name: string; value: number }>((node) => ({
-          color: node.data?.color,
-          rows: [
-            ...(node.data?.group === null || node.data === null
-              ? []
-              : [{ label: "Group", value: node.data.group }]),
-            { label: "Value", value: format(node.value) },
-            { label: "Share", value: percentOf(node.value, total) },
-          ],
-          title: node.name,
-        })),
+        tooltip: datumTooltip<{ data: TreemapTile | null; name: string; value: number }>(
+          (node) => ({
+            color: node.data?.color,
+            rows: [
+              ...(node.data?.group === null || node.data === null
+                ? []
+                : [{ label: "Group", value: node.data.group }]),
+              { label: "Value", value: format(node.value) },
+              { label: "Share", value: percentOf(node.value, total) },
+            ],
+            title: node.name,
+          }),
+        ),
       }),
     [colored, format, total],
   );
@@ -88,7 +92,9 @@ export const TreemapChart = ({
     <div className="flex min-w-0 flex-col gap-2">
       <Chart ariaLabel={ariaLabel} className="text-xs" definition={definition} height={height} />
       {groups.length < 2 ? null : (
-        <ChartLegend items={groups.map((group, index) => ({ color: colorAt(index), label: group }))} />
+        <ChartLegend
+          items={groups.map((group, index) => ({ color: colorAt(index), label: group }))}
+        />
       )}
     </div>
   );

@@ -464,7 +464,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
       await assert.rejects(
         owner().sql.query({ dataSource: created.id, sql: "select $1", workspace: fixture.slug }),
-        /Parameters/u,
+        /reads 1 parameter \(\$1, …\) and params holds 0/u,
       );
 
       await assert.rejects(

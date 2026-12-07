@@ -143,8 +143,15 @@ export const UI_SPEC_FIXTURE = {
             type: "kpis",
           },
           { label: "Deals", type: "kpi", value: { $data: "byMonth", path: "rows.0.deals" } },
-          { items: [{ label: "Owner", value: { $data: "byMonth", path: "rows.0.owner" } }], type: "keyValues" },
-          { columns: [{ column: "owner" }, { column: "value", show: "bar" }], data: "byMonth", type: "table" },
+          {
+            items: [{ label: "Owner", value: { $data: "byMonth", path: "rows.0.owner" } }],
+            type: "keyValues",
+          },
+          {
+            columns: [{ column: "owner" }, { column: "value", show: "bar" }],
+            data: "byMonth",
+            type: "table",
+          },
           {
             data: "byMonth",
             previous: { column: "value", data: "byMonthBefore" },

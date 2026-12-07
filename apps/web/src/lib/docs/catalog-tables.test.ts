@@ -145,7 +145,7 @@ describe("docs tables from the contract", () => {
     const props = (type: string) => rows.find((cells) => cells[0]?.text === type)?.[2]?.text;
     assert.equal(props("stack"), "children, direction?, gap?");
     assert.equal(props("button"), "action, label, variant?");
-    assert.equal(props("stat"), "currency?, format?, label, value");
+    assert.equal(props("stat"), "currency?, format?, goodWhen?, label, previous?, value");
   });
 
   test("Markdown tables escape pipes, keep each row on one line and mark names as code", () => {

@@ -4,11 +4,11 @@ import { barX, defineChart, dot } from "@tanstack/charts";
 import { Chart } from "@tanstack/charts/react";
 import { scaleLinear } from "@tanstack/charts/scales/linear";
 import { scalePoint } from "@tanstack/charts/scales/point";
+import { tooltip } from "@tanstack/charts/tooltip";
 import { useMemo } from "react";
 
 import type { FormatNumber } from "../../lib/chart-kit.ts";
 import { CHART_PALETTE, CHART_THEME, TOOLTIP_CLASS } from "../../lib/chart-kit.ts";
-import { tooltip } from "@tanstack/charts/tooltip";
 import { ChartLegend } from "./chart-legend.tsx";
 
 /** A category's range: from low to high, with a dot at `value` inside it when given. */
@@ -31,7 +31,7 @@ export const RangeChart = ({
   formatTick,
   labels,
   ranges,
-  style,
+  look,
 }: {
   ariaLabel: string;
   format: FormatNumber;
@@ -39,19 +39,21 @@ export const RangeChart = ({
   /** dumbbell: [from, to]; band: [low–high, value]. */
   labels: readonly [string, string];
   ranges: readonly ChartRange[];
-  style: "band" | "dumbbell";
+  look: "band" | "dumbbell";
 }) => {
   const [first, second] = [CHART_PALETTE[1], CHART_PALETTE[0]];
 
   const definition = useMemo(() => {
     const ends =
-      style === "dumbbell"
+      look === "dumbbell"
         ? ranges.flatMap((range) => [
             { at: range.low, category: range.category, end: labels[0] },
             { at: range.high, category: range.category, end: labels[1] },
           ])
         : ranges.flatMap((range) =>
-            range.value === null ? [] : [{ at: range.value, category: range.category, end: labels[1] }],
+            range.value === null
+              ? []
+              : [{ at: range.value, category: range.category, end: labels[1] }],
           );
 
     return defineChart({
@@ -59,10 +61,10 @@ export const RangeChart = ({
       focus: "group-y",
       marks: [
         barX(ranges, {
-          fill: style === "dumbbell" ? "var(--muted-foreground)" : first,
-          fillOpacity: style === "dumbbell" ? 0.4 : 0.35,
-          maxThickness: style === "dumbbell" ? 2 : 10,
-          radius: style === "dumbbell" ? 0 : 5,
+          fill: look === "dumbbell" ? "var(--muted-foreground)" : first,
+          fillOpacity: look === "dumbbell" ? 0.4 : 0.35,
+          maxThickness: look === "dumbbell" ? 2 : 10,
+          radius: look === "dumbbell" ? 0 : 5,
           x1: "low",
           x2: "high",
           y: "category",
@@ -86,7 +88,7 @@ export const RangeChart = ({
         },
         y: {
           axis: { line: false, ticks: { size: 0 } },
-          scale: scalePoint<string>()
+          scale: scalePoint()
             .domain(ranges.map((range) => range.category))
             .padding(0.5),
         },
@@ -104,7 +106,7 @@ export const RangeChart = ({
 
           return {
             rows:
-              style === "dumbbell"
+              look === "dumbbell"
                 ? [
                     { color: first, label: labels[0], value: format(range.low) },
                     { color: second, label: labels[1], value: format(range.high) },
@@ -122,7 +124,7 @@ export const RangeChart = ({
         use: tooltip,
       },
     });
-  }, [first, format, formatTick, labels, ranges, second, style]);
+  }, [first, format, formatTick, labels, ranges, second, look]);
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -134,7 +136,10 @@ export const RangeChart = ({
       />
       <ChartLegend
         items={[
-          { color: style === "dumbbell" ? first : `color-mix(in oklab, ${first} 35%, transparent)`, label: labels[0] },
+          {
+            color: look === "dumbbell" ? first : `color-mix(in oklab, ${first} 35%, transparent)`,
+            label: labels[0],
+          },
           { color: second, label: labels[1] },
         ]}
       />

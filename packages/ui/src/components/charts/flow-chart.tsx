@@ -4,11 +4,11 @@ import type { ChartCurve } from "@tanstack/charts";
 import { defineChart, link, rect, text } from "@tanstack/charts";
 import { sankeyDiagram } from "@tanstack/charts/network/sankey";
 import { Chart } from "@tanstack/charts/react";
+import { tooltip } from "@tanstack/charts/tooltip";
 import { useMemo } from "react";
 
 import type { FormatNumber } from "../../lib/chart-kit.ts";
 import { CHART_THEME, colorAt, TOOLTIP_CLASS } from "../../lib/chart-kit.ts";
-import { tooltip } from "@tanstack/charts/tooltip";
 
 interface FlowLink {
   source: string;
@@ -62,7 +62,7 @@ export const FlowChart = ({
                 curve: BUMP_X,
                 key: "key",
                 lineCap: "butt",
-                stroke: (flow) => colorOf.get(flow.sourceKey.toString()) ?? "currentColor",
+                stroke: (flow) => colorOf.get(flow.sourceKey) ?? "currentColor",
                 strokeOpacity: 0.3,
                 strokeWidth: (flow) => Math.max(1, flow.width),
                 x1: "x1",
@@ -123,5 +123,7 @@ export const FlowChart = ({
     });
   }, [flows, format]);
 
-  return <Chart ariaLabel={ariaLabel} className="text-xs" definition={definition} height={height} />;
+  return (
+    <Chart ariaLabel={ariaLabel} className="text-xs" definition={definition} height={height} />
+  );
 };

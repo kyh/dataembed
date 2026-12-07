@@ -49,7 +49,7 @@ import type { DataRef } from "./ui-spec-refs.ts";
 import {
   bindingKeySchema,
   dataRefSchema,
-  formatPartsShape,
+  numberFormatFields,
   numberSchema,
   textSchema,
 } from "./ui-spec-refs.ts";
@@ -211,7 +211,7 @@ const badgeNodeSchema = z
 
 const statNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     goodWhen: z
       .enum(["up", "down"])
       .optional()
@@ -219,7 +219,9 @@ const statNodeSchema = z
     label: z.string().trim().min(1).max(60),
     previous: numberSchema
       .optional()
-      .describe("The same measure for the period before, to show the change; leave it out rather than guess"),
+      .describe(
+        "The same measure for the period before, to show the change; leave it out rather than guess",
+      ),
     type: z.literal("stat"),
     value: numberSchema,
   })
@@ -345,7 +347,7 @@ const recordFieldsNodeSchema = z
 
 const progressNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     label: z.string().trim().min(1).max(60),
     max: z
       .union([z.number().positive(), dataRefSchema])
@@ -414,7 +416,9 @@ export const uiNodeSchema = z.discriminatedUnion("type", [
       title: textSchema.optional(),
       type: z.literal("section"),
     })
-    .describe("A titled part of a page: its heading and a line saying what it shows, then its children"),
+    .describe(
+      "A titled part of a page: its heading and a line saying what it shows, then its children",
+    ),
   z
     .strictObject({
       get tabs() {
@@ -640,6 +644,9 @@ type RefValue = { kind: "drop" } | { kind: "value"; value: JsonValue };
 
 const DROP: RefValue = { kind: "drop" };
 
+const valueOf = (value: JsonValue | undefined) =>
+  value === undefined ? null : ({ kind: "value", value } satisfies RefValue);
+
 /**
  * The input with each ref put in, or the first ref it can't: no record off a record page, a param
  * the URL lacks, a filter the spec lacks. A filter with nothing chosen leaves out the nearest
@@ -655,9 +662,6 @@ export const resolveInputOrMissing = (
   let missing: InputRef | null = null;
   let off = false;
 
-  const valueOf = (value: JsonValue | undefined) =>
-    value === undefined ? undefined : ({ kind: "value", value } satisfies RefValue);
-
   const refValue = (ref: InputRef, unset: "drop" | "null") => {
     if (ref.kind === "context") {
       return valueOf(context?.[ref.key]);
@@ -671,7 +675,7 @@ export const resolveInputOrMissing = (
 
     switch (value.kind) {
       case "missing": {
-        return undefined;
+        return null;
       }
 
       case "off": {
@@ -703,7 +707,7 @@ export const resolveInputOrMissing = (
     if (ref !== null) {
       const resolved = refValue(ref, unset);
 
-      if (resolved === undefined) {
+      if (resolved === null) {
         missing ??= ref;
 
         return { kind: "value", value: null };
@@ -765,7 +769,9 @@ export const resolveInputOrMissing = (
     return { missing, ok: false, reason: "missing" } satisfies ResolvedInput;
   }
 
-  return (off ? { ok: false, reason: "off" } : { input: resolved, ok: true }) satisfies ResolvedInput;
+  return (
+    off ? { ok: false, reason: "off" } : { input: resolved, ok: true }
+  ) satisfies ResolvedInput;
 };
 
 /** Null when a ref can't resolve. */
@@ -961,17 +967,12 @@ const isDataRef = (value: string | number | DataRef): value is DataRef => typeof
 const dataRefsAt = (value: string | number | DataRef | undefined, at: string) =>
   value !== undefined && isDataRef(value) ? [{ path: at, ref: value }] : [];
 
-type RefAt = { path: string; ref: DataRef };
-
-const kpiRefsOf = (
-  kpi: Pick<UiNodeOf<"kpi">, "previous" | "trend" | "value">,
-  path: string,
-): RefAt[] => [
+const kpiRefsOf = (kpi: Pick<UiNodeOf<"kpi">, "previous" | "trend" | "value">, path: string) => [
   ...dataRefsAt(kpi.value, `${path}.value`),
   ...dataRefsAt(kpi.previous, `${path}.previous`),
 ];
 
-const valueRefsOf = (node: UiNode, path: string): RefAt[] => {
+const valueRefsOf = (node: UiNode, path: string) => {
   switch (node.type) {
     case "heading":
     case "text":
@@ -1020,35 +1021,71 @@ const valueRefsOf = (node: UiNode, path: string): RefAt[] => {
   }
 };
 
-/** A node's bindings it lays out itself, and the reads it takes them from. */
-type Bound = { key: string; path: string; reads: "aggregate" | "get" | "list" | "rows" };
+interface Bound {
+  key: string;
+  path: string;
+  reads: "aggregate" | "get" | "list" | "rows";
+}
 
-const rowsAt = (key: string, path: string): Bound => ({ key, path, reads: "rows" });
+const boundAt = (key: string, path: string, reads: Bound["reads"]) => ({ key, path, reads });
+
+const rowsAt = (key: string, path: string) => boundAt(key, path, "rows");
 
 const trendOf = (trend: UiNodeOf<"kpi">["trend"], path: string) =>
   trend === undefined ? [] : [rowsAt(trend.data, `${path}.trend.data`)];
 
-const boundOf = (node: UiNode, path: string): Bound[] => {
+const ROWS_NODE_TYPES = [
+  "table",
+  "smallMultiples",
+  "timeline",
+  "bars",
+  "leaderboard",
+  "dumbbell",
+  "distribution",
+  "intervals",
+  "donut",
+  "segmentedBar",
+  "treemap",
+  "waterfall",
+  "funnel",
+  "flow",
+  "scatter",
+  "heatmap",
+  "cohorts",
+  "geoMap",
+  "pointMap",
+] as const;
+
+const ROWS_NODE_TYPE_SET = new Set<string>(ROWS_NODE_TYPES);
+
+const isRowsNode = (node: UiNode): node is UiNodeOf<(typeof ROWS_NODE_TYPES)[number]> =>
+  ROWS_NODE_TYPE_SET.has(node.type);
+
+const boundOf = (node: UiNode, path: string) => {
+  if (isRowsNode(node)) {
+    return [rowsAt(node.data, `${path}.data`)];
+  }
+
   switch (node.type) {
     case "recordList":
     case "recordTable": {
-      return [{ key: node.data, path: `${path}.data`, reads: "list" }];
+      return [boundAt(node.data, `${path}.data`, "list")];
     }
 
     case "recordFields": {
-      return [{ key: node.data, path: `${path}.data`, reads: "get" }];
+      return [boundAt(node.data, `${path}.data`, "get")];
     }
 
     case "chart": {
-      return [{ key: node.data, path: `${path}.data`, reads: "aggregate" }];
+      return [boundAt(node.data, `${path}.data`, "aggregate")];
     }
 
     case "aggregateStat": {
       return [
-        { key: node.data, path: `${path}.data`, reads: "aggregate" },
+        boundAt(node.data, `${path}.data`, "aggregate"),
         ...(node.previous === undefined
           ? []
-          : [{ key: node.previous, path: `${path}.previous`, reads: "aggregate" } satisfies Bound]),
+          : [boundAt(node.previous, `${path}.previous`, "aggregate")]),
       ];
     }
 
@@ -1069,36 +1106,24 @@ const boundOf = (node: UiNode, path: string): Bound[] => {
       ];
     }
 
-    case "table":
-    case "smallMultiples":
-    case "timeline":
-    case "bars":
-    case "leaderboard":
-    case "dumbbell":
-    case "distribution":
-    case "intervals":
-    case "donut":
-    case "segmentedBar":
-    case "treemap":
-    case "waterfall":
-    case "funnel":
-    case "flow":
-    case "scatter":
-    case "heatmap":
-    case "cohorts":
-    case "geoMap":
-    case "pointMap": {
-      return [rowsAt(node.data, `${path}.data`)];
-    }
-
     default: {
       return [];
     }
   }
 };
 
-/** The reads whose answers a rows node lays out as rows of columns. */
-export const ROWS_PROCEDURES = [
+/**
+ * The bindings a node reads itself (not its children's), by key in the order it names them: what
+ * "Where's this from?" shows for it.
+ */
+export const bindingKeysOf = (node: UiNode) => [
+  ...new Set([
+    ...valueRefsOf(node, "").map(({ ref }) => ref.$data),
+    ...boundOf(node, "").map(({ key }) => key),
+  ]),
+];
+
+const ROWS_PROCEDURES = [
   "sql.query",
   "savedQueries.run",
   "records.aggregate",
@@ -1197,7 +1222,9 @@ export const defaultFilterValuesOf = (spec: UiSpec) =>
   new Map(
     placedNodes(spec.root).flatMap<[string, SpecFilterValue]>(({ node }) => {
       if (node.type === "periodFilter") {
-        return [[node.name, { compare: node.compare ?? true, kind: "period", range: node.default }]];
+        return [
+          [node.name, { compare: node.compare ?? true, kind: "period", range: node.default }],
+        ];
       }
 
       if (node.type === "selectFilter") {
@@ -1249,9 +1276,7 @@ const selectDefaultDiagnostics = (node: UiNode, path: string) => {
 };
 
 const periodDefaultDiagnostics = (node: UiNode, path: string) =>
-  node.type === "periodFilter" &&
-  node.presets !== undefined &&
-  !node.presets.includes(node.default)
+  node.type === "periodFilter" && node.presets !== undefined && !node.presets.includes(node.default)
     ? [{ message: `${node.default} isn't among its presets`, path: `${path}.default` }]
     : [];
 

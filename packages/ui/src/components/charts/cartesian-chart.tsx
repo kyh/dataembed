@@ -14,7 +14,7 @@ import type { FormatNumber } from "../../lib/chart-kit.ts";
 import { CHART_THEME, colorAt, TOOLTIP_CLASS } from "../../lib/chart-kit.ts";
 import { ChartLegend } from "./chart-legend.tsx";
 
-export type CartesianKind = "area" | "bar" | "line";
+type CartesianKind = "area" | "bar" | "line";
 
 /** One series: a value per category, in the categories' order. */
 export interface CartesianSeries {
@@ -38,6 +38,8 @@ interface CartesianChartProps {
   formatTick: FormatNumber;
   height?: number;
   kind: CartesianKind;
+  /** The value axis's top, shared by charts set side by side; default the largest value. */
+  max?: number;
   /** Bars only: horizontal lays categories down the side. */
   orientation?: "horizontal" | "vertical";
   /** The first series over the period before, drawn faint behind it. */
@@ -56,6 +58,8 @@ interface Datum {
   series: string;
   value: number;
 }
+
+const NO_REFERENCES: readonly { label: string; value: number }[] = [];
 
 const PREVIOUS_COLOR = "color-mix(in oklab, var(--muted-foreground) 55%, transparent)";
 
@@ -176,9 +180,10 @@ export const CartesianChart = ({
   formatTick,
   height = 240,
   kind,
+  max,
   orientation = "vertical",
   previous,
-  references = [],
+  references = NO_REFERENCES,
   series,
   stacked = false,
 }: CartesianChartProps) => {
@@ -186,7 +191,9 @@ export const CartesianChart = ({
 
   const legend = [
     ...series.map((entry, index) => ({ color: entry.color ?? colorAt(index), label: entry.label })),
-    ...(previous === undefined ? [] : [{ color: PREVIOUS_COLOR, dashed: true, label: previous.label }]),
+    ...(previous === undefined
+      ? []
+      : [{ color: PREVIOUS_COLOR, dashed: true, label: previous.label }]),
     ...references.map((reference) => ({
       color: "var(--foreground)",
       dashed: true,
@@ -202,7 +209,12 @@ export const CartesianChart = ({
     const before =
       previous === undefined
         ? []
-        : datumsOf(categories, { label: previous.label, values: previous.values }, PREVIOUS_COLOR, undefined);
+        : datumsOf(
+            categories,
+            { label: previous.label, values: previous.values },
+            PREVIOUS_COLOR,
+            undefined,
+          );
 
     const barFill = (datum: Datum) => (datum.faint ? FAINT(datum.color) : datum.color);
     const layout = series.length > 1 && !stacked ? group({ padding: 0.1 }) : undefined;
@@ -256,15 +268,15 @@ export const CartesianChart = ({
         : { line: false, ticks: { count: height < 200 ? 3 : 5, format: formatTick, size: 0 } },
       grid: !compact,
       nice: true,
-      scale: scaleLinear,
+      scale: max === undefined ? scaleLinear : scaleLinear().domain([0, max]),
     };
 
     const categoryScale = {
       axis: compact ? (false as const) : { line: true, ticks: { size: 0 } },
       scale:
         kind === "bar"
-          ? scaleBand<string>().domain(categories).padding(0.25)
-          : scalePoint<string>().domain(categories).padding(0.05),
+          ? scaleBand().domain(categories).padding(0.25)
+          : scalePoint().domain(categories).padding(0.05),
     };
 
     return defineChart({
@@ -278,9 +290,23 @@ export const CartesianChart = ({
         ? { x: valueScale, y: categoryScale }
         : { x: categoryScale, y: valueScale },
       theme: CHART_THEME,
-      ...(compact ? {} : { tooltip: tooltipOf(format, horizontal ? "y" : "x") }),
+      tooltip: compact ? undefined : tooltipOf(format, horizontal ? "y" : "x"),
     });
-  }, [categories, compact, forecastFrom, format, formatTick, height, horizontal, kind, previous, references, series, stacked]);
+  }, [
+    categories,
+    compact,
+    forecastFrom,
+    format,
+    formatTick,
+    height,
+    horizontal,
+    kind,
+    max,
+    previous,
+    references,
+    series,
+    stacked,
+  ]);
 
   return (
     <div className={cn("flex min-w-0 flex-col gap-2", className)}>

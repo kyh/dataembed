@@ -8,7 +8,7 @@ export const filterNameSchema = z
   .regex(/^[a-z][A-Za-z0-9]{0,39}$/u, "Expected camelCase, at most 40 characters")
   .describe('The filter\'s name: inputs read its value with { "$filter": "<name>" }');
 
-export const PERIOD_PRESETS = [
+const PERIOD_PRESETS = [
   "7d",
   "14d",
   "30d",
@@ -25,7 +25,7 @@ export const periodPresetSchema = z.enum(PERIOD_PRESETS);
 
 export type PeriodPreset = z.infer<typeof periodPresetSchema>;
 
-export const PERIOD_PRESET_LABELS: Readonly<Record<PeriodPreset, string>> = {
+const PERIOD_PRESET_LABELS: Readonly<Record<PeriodPreset, string>> = {
   "12m": "Last 12 months",
   "14d": "Last 14 days",
   "30d": "Last 30 days",
@@ -38,13 +38,13 @@ export const PERIOD_PRESET_LABELS: Readonly<Record<PeriodPreset, string>> = {
   ytd: "Year to date",
 };
 
-export const PERIOD_PARTS = ["start", "end", "previousStart", "previousEnd"] as const;
+const PERIOD_PARTS = ["start", "end", "previousStart", "previousEnd"] as const;
 
 const periodPartSchema = z.enum(PERIOD_PARTS);
 
 export type PeriodPart = z.infer<typeof periodPartSchema>;
 
-export const filterRefSchema = z
+const filterRefSchema = z
   .strictObject({
     $filter: filterNameSchema,
     at: periodPartSchema
@@ -73,6 +73,9 @@ export type SpecFilterValues = ReadonlyMap<string, SpecFilterValue>;
 
 export const NO_FILTER_VALUES: SpecFilterValues = new Map();
 
+const isChoiceList = (choice: string | readonly string[]): choice is readonly string[] =>
+  Array.isArray(choice);
+
 export const isDateRange = (range: PeriodRange): range is DateRange => typeof range === "object";
 
 const DAY_MS = 86_400_000;
@@ -81,7 +84,8 @@ const dateOf = (text: string) => new Date(`${text}T00:00:00Z`);
 
 const textOf = (date: Date) => date.toISOString().slice(0, 10);
 
-const addDays = (text: string, days: number) => textOf(new Date(dateOf(text).getTime() + days * DAY_MS));
+const addDays = (text: string, days: number) =>
+  textOf(new Date(dateOf(text).getTime() + days * DAY_MS));
 
 const daysInMonth = (year: number, month: number) =>
   new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
@@ -89,6 +93,7 @@ const daysInMonth = (year: number, month: number) =>
 const addMonths = (text: string, months: number) => {
   const date = dateOf(text);
   const target = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1));
+
   const day = Math.min(
     date.getUTCDate(),
     daysInMonth(target.getUTCFullYear(), target.getUTCMonth()),
@@ -186,11 +191,13 @@ export const periodBoundsOf = (range: PeriodRange, today: string) => {
   }
 };
 
-export type PeriodBounds = NonNullable<ReturnType<typeof periodBoundsOf>>;
+type PeriodBounds = NonNullable<ReturnType<typeof periodBoundsOf>>;
 
 /** A custom range as the viewer typed it, if it is one: two dates, the first not after the second. */
 export const dateRangeOf = (from: string, to: string) =>
-  isCalendarDate(from) && isCalendarDate(to) && from <= to ? ({ from, to } satisfies DateRange) : null;
+  isCalendarDate(from) && isCalendarDate(to) && from <= to
+    ? ({ from, to } satisfies DateRange)
+    : null;
 
 export const filterRefOf = (value: JsonValue) => {
   if (!isJsonObject(value) || value.$filter === undefined || !isText(value.$filter)) {
@@ -198,7 +205,7 @@ export const filterRefOf = (value: JsonValue) => {
   }
 
   const keys = Object.keys(value);
-  const at = value.at;
+  const { at } = value;
 
   if (keys.length === 1) {
     return { $filter: value.$filter } satisfies FilterRef;
@@ -211,14 +218,10 @@ export const filterRefOf = (value: JsonValue) => {
     : null;
 };
 
-export const isPreviousPart = (part: PeriodPart | undefined) =>
+const isPreviousPart = (part: PeriodPart | undefined) =>
   part === "previousStart" || part === "previousEnd";
 
-/**
- * What a filter ref stands for: a value, unset (a select with nothing chosen, all time's dates),
- * off (the previous period's dates while comparing is off), or missing (no such filter).
- */
-export type FilterRefValue =
+type FilterRefValue =
   | { kind: "missing" }
   | { kind: "off" }
   | { kind: "unset" }
@@ -241,11 +244,11 @@ export const filterRefValueOf = (ref: FilterRef, values: SpecFilterValues, today
   }
 
   if (value.kind === "select") {
-    if (value.value === null || (Array.isArray(value.value) && value.value.length === 0)) {
+    if (value.value === null || (isChoiceList(value.value) && value.value.length === 0)) {
       return UNSET;
     }
 
-    const chosen: JsonValue = typeof value.value === "string" ? value.value : [...value.value];
+    const chosen: JsonValue = isChoiceList(value.value) ? [...value.value] : value.value;
 
     return { kind: "value", value: chosen } satisfies FilterRefValue;
   }
@@ -268,3 +271,12 @@ export const filterRefValueOf = (ref: FilterRef, values: SpecFilterValues, today
 /** The label a period reads as in its picker. */
 export const periodLabelOf = (range: PeriodRange) =>
   isDateRange(range) ? `${range.from} – ${range.to}` : PERIOD_PRESET_LABELS[range];
+
+const CALENDAR_DATE = new Intl.DateTimeFormat("en-CA", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
+/** The calendar date (YYYY-MM-DD) it is at `instant` where the viewer is: what periods count from. */
+export const calendarDateOf = (instant: Date) => CALENDAR_DATE.format(instant);

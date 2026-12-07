@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { JsonValue } from "../value/value-schema.ts";
+import type { JsonObject, JsonValue } from "../value/value-schema.ts";
 import { jsonObjectSchema } from "../value/value-schema.ts";
 import type { PlaceId } from "./places.ts";
 import { placeIdSchema } from "./places.ts";
@@ -44,14 +44,16 @@ const thisRecord = {
   procedure: "records.get",
 } satisfies DataBinding;
 
-
 const SAMPLE = "Sales sample";
 
-const sql = (text: string, params?: JsonValue[]) =>
-  ({
-    input: { dataSource: SAMPLE, sql: text, ...(params === undefined ? {} : { params }) },
-    procedure: "sql.query",
-  }) satisfies DataBinding;
+const sql = (text: string, params?: JsonValue[]) => {
+  const input: JsonObject =
+    params === undefined
+      ? { dataSource: SAMPLE, sql: text }
+      : { dataSource: SAMPLE, params, sql: text };
+
+  return { input, procedure: "sql.query" } satisfies DataBinding;
+};
 
 const dealsByMonth = sql(
   "SELECT to_char(date_trunc('month', created_at), 'YYYY-MM') AS month, count(*) AS deals, sum(amount) AS value FROM deals GROUP BY 1 ORDER BY 1",
@@ -197,7 +199,13 @@ export const UI_SPEC_EXAMPLES = {
           "SELECT to_char(date_trunc('month', created_at), 'YYYY-MM') AS cohort, (date_part('year', age(close_date, created_at)) * 12 + date_part('month', age(close_date, created_at)))::int AS months, count(*) AS won FROM deals WHERE stage = 'won' GROUP BY 1, 2 ORDER BY 1, 2",
         ),
       },
-      root: { cohort: "cohort", data: "wonByCohort", period: "months", type: "cohorts", value: "won" },
+      root: {
+        cohort: "cohort",
+        data: "wonByCohort",
+        period: "months",
+        type: "cohorts",
+        value: "won",
+      },
     },
   },
   distribution: {
@@ -370,7 +378,11 @@ export const UI_SPEC_EXAMPLES = {
   kpi: {
     place: "home",
     spec: {
-      data: { dealsByMonth, won: wonIn("start", "end"), wonBefore: wonIn("previousStart", "previousEnd") },
+      data: {
+        dealsByMonth,
+        won: wonIn("start", "end"),
+        wonBefore: wonIn("previousStart", "previousEnd"),
+      },
       root: {
         children: [
           { default: "90d", name: "period", type: "periodFilter" },
@@ -403,7 +415,11 @@ export const UI_SPEC_EXAMPLES = {
             label: "Pipeline",
             value: { $data: "totals", path: "rows.0.pipeline" },
           },
-          { format: "percent", label: "Win rate", value: { $data: "totals", path: "rows.0.win_rate" } },
+          {
+            format: "percent",
+            label: "Win rate",
+            value: { $data: "totals", path: "rows.0.win_rate" },
+          },
         ],
         type: "kpis",
       },
@@ -440,8 +456,19 @@ export const UI_SPEC_EXAMPLES = {
       },
       root: {
         children: [
-          { default: "30d", label: "Closing", name: "period", presets: ["7d", "30d", "90d", "qtd"], type: "periodFilter" },
-          { data: "closed", label: "Value closing", previous: "closedBefore", type: "aggregateStat" },
+          {
+            default: "30d",
+            label: "Closing",
+            name: "period",
+            presets: ["7d", "30d", "90d", "qtd"],
+            type: "periodFilter",
+          },
+          {
+            data: "closed",
+            label: "Value closing",
+            previous: "closedBefore",
+            type: "aggregateStat",
+          },
         ],
         type: "stack",
       },
@@ -791,5 +818,5 @@ export const DASHBOARD_RULES = [
   "When the last period is still in progress (this month), say so in its card's description and set the time series' forecastFrom to it, so it draws dashed instead of looking like a fall.",
   "Titles name what is shown in a few plain words, never a question or a generic heading (Overview, Key insights). Category labels read as people write them: Health & beauty, not health_beauty; dates stay ISO (2026-10-08, 2026-10) and charts print them.",
   "Pick the chart for the question: change over time a timeSeries, a ranking bars or a leaderboard, parts of a whole a donut (six slices at most) or segmentedBar, steps a funnel, two numbers together a scatter. Every chart sits in a card with a title.",
-  "Write SQL so each column is one thing with a plain name, already aggregated to what the node draws; pass filter values as params ($1::date) through { \"$filter\" }, never into the SQL text.",
+  'Write SQL so each column is one thing with a plain name, already aggregated to what the node draws; pass filter values as params ($1::date) through { "$filter" }, never into the SQL text.',
 ] as const;

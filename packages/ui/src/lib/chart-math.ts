@@ -34,6 +34,7 @@ export const binsOf = (values: readonly number[], count: number) => {
 
   const [least, greatest] = [Math.min(...values), Math.max(...values)];
   const width = greatest === least ? 1 : (greatest - least) / count;
+
   const bins = Array.from({ length: greatest === least ? 1 : count }, (_, index) => ({
     count: 0,
     from: least + index * width,
@@ -85,23 +86,25 @@ export const waterfallOf = (
   steps: readonly { label: string; value: number }[],
   total: string | undefined,
 ) => {
-  const bars = steps.reduce<{ end: number; kind: "down" | "total" | "up"; label: string; start: number; value: number }[]>(
-    (all, step) => {
-      const start = all.at(-1)?.end ?? 0;
+  const bars: {
+    end: number;
+    kind: "down" | "total" | "up";
+    label: string;
+    start: number;
+    value: number;
+  }[] = [];
 
-      return [
-        ...all,
-        {
-          end: start + step.value,
-          kind: step.value < 0 ? "down" : "up",
-          label: step.label,
-          start,
-          value: step.value,
-        },
-      ];
-    },
-    [],
-  );
+  for (const step of steps) {
+    const start = bars.at(-1)?.end ?? 0;
+
+    bars.push({
+      end: start + step.value,
+      kind: step.value < 0 ? "down" : "up",
+      label: step.label,
+      start,
+      value: step.value,
+    });
+  }
 
   const end = bars.at(-1)?.end ?? 0;
 

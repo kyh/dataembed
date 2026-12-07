@@ -8,11 +8,9 @@ import { useMemo } from "react";
 import type { FormatNumber } from "../../lib/chart-kit.ts";
 import { CHART_THEME, datumTooltip, shadeOf, shareOf } from "../../lib/chart-kit.ts";
 
-/** Shades of the first chart color, lightest first: a cell takes the one its share of the top reaches. */
-export const SHADES = [0, 0.2, 0.4, 0.6, 0.8, 1].map((share) => shadeOf(share));
+const SHADES = [0, 0.2, 0.4, 0.6, 0.8, 1].map((share) => shadeOf(share));
 
-/** The shade a value takes, by its share of the largest. */
-export const shadeIndexOf = (value: number, max: number) =>
+const shadeIndexOf = (value: number, max: number) =>
   Math.min(SHADES.length - 1, Math.round(shareOf(value, max) * (SHADES.length - 1)));
 
 interface HeatCell {
@@ -50,8 +48,8 @@ export const HeatmapChart = ({
         }),
       ],
       scales: {
-        x: { axis: { line: false, ticks: { size: 0 } }, scale: scaleBand<string>().domain(xs) },
-        y: { axis: { line: false, ticks: { size: 0 } }, scale: scaleBand<string>().domain(ys) },
+        x: { axis: { line: false, ticks: { size: 0 } }, scale: scaleBand().domain(xs) },
+        y: { axis: { line: false, ticks: { size: 0 } }, scale: scaleBand().domain(ys) },
       },
       theme: CHART_THEME,
       tooltip: datumTooltip<HeatCell>((entry) => ({

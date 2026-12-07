@@ -43,7 +43,10 @@ export const ScatterChart = ({
   x: ScatterAxis;
   y: ScatterAxis;
 }) => {
-  const groups = [...new Set(points.map((point) => point.group ?? NO_GROUP))];
+  const groups = useMemo(
+    () => [...new Set(points.map((point) => point.group ?? NO_GROUP))],
+    [points],
+  );
 
   const definition = useMemo(() => {
     const sizes = points.flatMap((point) => (point.size === null ? [] : [point.size]));
@@ -106,7 +109,9 @@ export const ScatterChart = ({
     <div className="flex min-w-0 flex-col gap-2">
       <Chart ariaLabel={ariaLabel} className="text-xs" definition={definition} height={height} />
       {groups.length < 2 ? null : (
-        <ChartLegend items={groups.map((group, index) => ({ color: colorAt(index), label: group }))} />
+        <ChartLegend
+          items={groups.map((group, index) => ({ color: colorAt(index), label: group }))}
+        />
       )}
     </div>
   );

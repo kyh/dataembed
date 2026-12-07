@@ -39,8 +39,12 @@ export const TimelineChart = ({
   colors?: Readonly<Record<string, string>>;
   spans: readonly ChartSpan[];
 }) => {
-  const statuses = [...new Set(spans.flatMap((span) => (span.status === null ? [] : [span.status])))];
-  const lanes = [...new Set(spans.map((span) => span.lane))];
+  const statuses = useMemo(
+    () => [...new Set(spans.flatMap((span) => (span.status === null ? [] : [span.status])))],
+    [spans],
+  );
+
+  const lanes = useMemo(() => [...new Set(spans.map((span) => span.lane))], [spans]);
 
   const colorOf = (status: string | null) => statusColorOf(status, statuses, colors);
 
@@ -65,7 +69,7 @@ export const TimelineChart = ({
           },
           y: {
             axis: { line: false, ticks: { size: 0 } },
-            scale: scaleBand<string>().domain(lanes).padding(0.2),
+            scale: scaleBand().domain(lanes).padding(0.2),
           },
         },
         theme: CHART_THEME,
@@ -91,7 +95,9 @@ export const TimelineChart = ({
         height={lanes.length * 32 + 36}
       />
       {statuses.length < 2 ? null : (
-        <ChartLegend items={statuses.map((status) => ({ color: colorOf(status), label: status }))} />
+        <ChartLegend
+          items={statuses.map((status) => ({ color: colorOf(status), label: status }))}
+        />
       )}
     </div>
   );

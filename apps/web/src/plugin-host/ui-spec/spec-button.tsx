@@ -1,7 +1,12 @@
 "use client";
 
 import { accessAt } from "@repo/contract";
-import type { SpecContext, SpecParams, UiNodeOf } from "@repo/contract/plugin/ui-spec";
+import type {
+  SpecContext,
+  SpecFilterScope,
+  SpecParams,
+  UiNodeOf,
+} from "@repo/contract/plugin/ui-spec";
 import { actionProblem, resolveInputOrMissing } from "@repo/contract/plugin/ui-spec";
 import { procedurePathOf } from "@repo/contract/procedure-path";
 import type { JsonObject } from "@repo/contract/value/value-schema";
@@ -12,7 +17,12 @@ import { useMutation } from "@tanstack/react-query";
 
 import { procedureUtilsAt } from "#/orpc/client.ts";
 
-import { unresolvedReason, useSpecContext, useSpecParams } from "./use-spec-data.ts";
+import {
+  unresolvedReason,
+  useSpecContext,
+  useSpecFilters,
+  useSpecParams,
+} from "./use-spec-data.ts";
 
 type ButtonState =
   | { reason: string; status: "blocked" }
@@ -22,6 +32,7 @@ const buttonStateOf = (
   action: UiNodeOf<"button">["action"],
   context: SpecContext | null,
   params: SpecParams,
+  filters: SpecFilterScope,
   workspace: string,
 ) => {
   const problem = actionProblem(action.call, accessAt);
@@ -30,11 +41,14 @@ const buttonStateOf = (
     return { reason: problem, status: "blocked" } satisfies ButtonState;
   }
 
-  const resolved = resolveInputOrMissing(action.input ?? {}, context, params);
+  const resolved = resolveInputOrMissing(action.input ?? {}, context, params, filters);
 
   if (!resolved.ok) {
     return {
-      reason: unresolvedReason(resolved.missing, "works"),
+      reason:
+        resolved.reason === "off"
+          ? "It reads the period before, and Compare is off"
+          : unresolvedReason(resolved.missing, "works"),
       status: "blocked",
     } satisfies ButtonState;
   }
@@ -49,7 +63,15 @@ const buttonStateOf = (
 /** A `destructive` write asks first, though the activity log can still undo it. */
 export const SpecButton = ({ node }: { node: UiNodeOf<"button"> }) => {
   const { slug } = useHost();
-  const state = buttonStateOf(node.action, useSpecContext(), useSpecParams(), slug);
+
+  const state = buttonStateOf(
+    node.action,
+    useSpecContext(),
+    useSpecParams(),
+    useSpecFilters(),
+    slug,
+  );
+
   const write = useMutation(procedureUtilsAt(procedurePathOf(node.action.call)).mutationOptions());
 
   const press = () => {

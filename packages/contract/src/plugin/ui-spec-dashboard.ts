@@ -6,12 +6,12 @@ import {
   bindingKeySchema,
   columnSchema,
   dataRefSchema,
-  formatPartsShape,
+  numberFormatFields,
   numberSchema,
   seriesSchema,
 } from "./ui-spec-refs.ts";
 
-export const DASHBOARD_LIMITS = {
+const DASHBOARD_LIMITS = {
   filterOptions: 30,
   kpis: 6,
   keyValues: 20,
@@ -49,8 +49,8 @@ const trendSchema = z
   })
   .describe("A small line of how it got here, under the number");
 
-const kpiShape = {
-  ...formatPartsShape,
+const kpiFields = {
+  ...numberFormatFields,
   goodWhen: goodWhenSchema,
   label: labelSchema,
   previous: numberSchema
@@ -63,13 +63,13 @@ const kpiShape = {
 };
 
 export const kpiNodeSchema = z
-  .strictObject({ ...kpiShape, type: z.literal("kpi") })
+  .strictObject({ ...kpiFields, type: z.literal("kpi") })
   .describe("A headline number with its change from the period before and a small trend line");
 
 export const kpisNodeSchema = z
   .strictObject({
     items: z
-      .array(z.strictObject(kpiShape))
+      .array(z.strictObject(kpiFields))
       .min(1)
       .max(DASHBOARD_LIMITS.kpis)
       .describe("Each a kpi without its type"),
@@ -112,7 +112,10 @@ export const periodFilterNodeSchema = z
 export const selectFilterNodeSchema = z
   .strictObject({
     default: z
-      .union([z.string().max(200), z.array(z.string().max(200)).max(DASHBOARD_LIMITS.filterOptions)])
+      .union([
+        z.string().max(200),
+        z.array(z.string().max(200)).max(DASHBOARD_LIMITS.filterOptions),
+      ])
       .optional()
       .describe("What it shows at first; default nothing chosen (every row)"),
     label: labelSchema,
@@ -138,7 +141,7 @@ export const keyValuesNodeSchema = z
     items: z
       .array(
         z.strictObject({
-          ...formatPartsShape,
+          ...numberFormatFields,
           label: labelSchema,
           value: z.union([z.string().max(500), z.number(), dataRefSchema]),
         }),
@@ -150,7 +153,7 @@ export const keyValuesNodeSchema = z
   .describe("Labels and their values in two columns: facts about one thing");
 
 const tableColumnSchema = z.strictObject({
-  ...formatPartsShape,
+  ...numberFormatFields,
   column: columnSchema,
   label: labelSchema.optional().describe("Default the column's name"),
   show: z
@@ -182,7 +185,7 @@ const seriesListSchema = z.array(seriesSchema).min(1).max(DASHBOARD_LIMITS.serie
 
 export const timeSeriesNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     data: rowsKeySchema,
     empty: emptySchema,
     forecastFrom: z
@@ -201,7 +204,10 @@ export const timeSeriesNodeSchema = z
       ),
     references: z.array(referenceSchema).max(DASHBOARD_LIMITS.references).optional(),
     series: seriesListSchema,
-    stacked: z.boolean().optional().describe("Areas or bars stack: the series are parts of one whole"),
+    stacked: z
+      .boolean()
+      .optional()
+      .describe("Areas or bars stack: the series are parts of one whole"),
     type: z.literal("timeSeries"),
     x: columnSchema.describe("Dates (YYYY-MM-DD or YYYY-MM), in order"),
   })
@@ -209,7 +215,7 @@ export const timeSeriesNodeSchema = z
 
 export const smallMultiplesNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     by: columnSchema.describe("A small chart per value of it"),
     data: rowsKeySchema,
     empty: emptySchema,
@@ -218,7 +224,9 @@ export const smallMultiplesNodeSchema = z
     x: columnSchema.describe("Dates, in order"),
     y: columnSchema,
   })
-  .describe("One small chart per group on the same scale: each region's or rep's trend side by side");
+  .describe(
+    "One small chart per group on the same scale: each region's or rep's trend side by side",
+  );
 
 export const timelineNodeSchema = z
   .strictObject({
@@ -235,7 +243,7 @@ export const timelineNodeSchema = z
 
 export const barsNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     category: columnSchema.describe("A bar, or a group of bars, per value"),
     data: rowsKeySchema,
     empty: emptySchema,
@@ -245,14 +253,17 @@ export const barsNodeSchema = z
       .optional()
       .describe("Default horizontal, which fits long labels"),
     series: seriesListSchema,
-    stacked: z.boolean().optional().describe("Several series stack instead of standing side by side"),
+    stacked: z
+      .boolean()
+      .optional()
+      .describe("Several series stack instead of standing side by side"),
     type: z.literal("bars"),
   })
   .describe("Numbers compared across categories as bars, one series or several");
 
 export const leaderboardNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     data: rowsKeySchema,
     detail: columnSchema.optional().describe("A second line under each name"),
     empty: emptySchema,
@@ -265,7 +276,7 @@ export const leaderboardNodeSchema = z
 
 export const dumbbellNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     category: columnSchema,
     data: rowsKeySchema,
     empty: emptySchema,
@@ -278,7 +289,7 @@ export const dumbbellNodeSchema = z
 
 export const distributionNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     bins: z.number().int().min(3).max(50).optional().describe("A histogram's bars; default 12"),
     by: columnSchema.optional().describe("A box per value of it"),
     data: rowsKeySchema,
@@ -291,7 +302,7 @@ export const distributionNodeSchema = z
 
 export const intervalsNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     category: columnSchema,
     data: rowsKeySchema,
     empty: emptySchema,
@@ -305,7 +316,7 @@ export const intervalsNodeSchema = z
 
 export const donutNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     category: columnSchema.describe("A slice per value"),
     data: rowsKeySchema,
     empty: emptySchema,
@@ -317,7 +328,7 @@ export const donutNodeSchema = z
 
 export const segmentedBarNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     category: columnSchema.describe("A segment per value"),
     colors: z
       .record(z.string().max(200), selectOptionColorSchema)
@@ -332,7 +343,7 @@ export const segmentedBarNodeSchema = z
 
 export const treemapNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     category: columnSchema.describe("A tile per value"),
     data: rowsKeySchema,
     empty: emptySchema,
@@ -344,7 +355,7 @@ export const treemapNodeSchema = z
 
 export const waterfallNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     category: columnSchema.describe("A step per row, in order"),
     data: rowsKeySchema,
     empty: emptySchema,
@@ -356,7 +367,7 @@ export const waterfallNodeSchema = z
 
 export const funnelNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     data: rowsKeySchema,
     empty: emptySchema,
     stage: columnSchema.describe("A step per row, in order"),
@@ -367,7 +378,7 @@ export const funnelNodeSchema = z
 
 export const flowNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     data: rowsKeySchema,
     empty: emptySchema,
     source: columnSchema.describe("Where each flow comes from"),
@@ -387,15 +398,15 @@ export const scatterNodeSchema = z
     trend: z.boolean().optional().describe("A fitted straight line through the dots"),
     type: z.literal("scatter"),
     x: seriesSchema,
-    xFormat: formatPartsShape.format,
+    xFormat: numberFormatFields.format,
     y: seriesSchema,
-    yFormat: formatPartsShape.format,
+    yFormat: numberFormatFields.format,
   })
   .describe("Two numbers per row as dots, to see whether they move together");
 
 export const heatmapNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     data: rowsKeySchema,
     empty: emptySchema,
     type: z.literal("heatmap"),
@@ -403,11 +414,13 @@ export const heatmapNodeSchema = z
     x: columnSchema,
     y: columnSchema,
   })
-  .describe("A grid of two categories, each cell shaded by its number: weekday by hour, stage by rep");
+  .describe(
+    "A grid of two categories, each cell shaded by its number: weekday by hour, stage by rep",
+  );
 
 export const cohortsNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     cohort: columnSchema.describe("Each cohort's row: when it started (2026-01)"),
     data: rowsKeySchema,
     empty: emptySchema,
@@ -419,7 +432,7 @@ export const cohortsNodeSchema = z
 
 export const geoMapNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     data: rowsKeySchema,
     empty: emptySchema,
     region: columnSchema.describe(
@@ -429,11 +442,13 @@ export const geoMapNodeSchema = z
     type: z.literal("geoMap"),
     value: columnSchema.describe("Shades each place"),
   })
-  .describe("Places shaded by a number on a map of the world or the US, with a ranked list beside it");
+  .describe(
+    "Places shaded by a number on a map of the world or the US, with a ranked list beside it",
+  );
 
 export const pointMapNodeSchema = z
   .strictObject({
-    ...formatPartsShape,
+    ...numberFormatFields,
     data: rowsKeySchema,
     empty: emptySchema,
     label: columnSchema.optional().describe("What each point is, in its tooltip"),
