@@ -62,6 +62,15 @@ const settingsPhrase = (entry: SettingsEntry) =>
     verb: entry.revertsActivityId === null ? "changed" : "undid a change to",
   }) satisfies EntryPhrase;
 
+const orderPhrase = (entry: Extract<ActivityEntry, { kind: "order_updated" }>) =>
+  ({
+    subject:
+      entry.list === "objects"
+        ? "the objects"
+        : `the ${entry.objectLabel ?? "object's"} ${entry.list}`,
+    verb: entry.revertsActivityId === null ? "reordered" : "undid a reorder of",
+  }) satisfies EntryPhrase;
+
 const describeChange = (entry: Exclude<ActivityEntry, { kind: BatchKind }>) => {
   const record = `a ${entry.objectLabel?.toLowerCase() ?? "record"}`;
 
@@ -115,6 +124,10 @@ const describeChange = (entry: Exclude<ActivityEntry, { kind: BatchKind }>) => {
     case "field_updated":
     case "object_updated": {
       return settingsPhrase(entry);
+    }
+
+    case "order_updated": {
+      return orderPhrase(entry);
     }
 
     case "sql_executed": {

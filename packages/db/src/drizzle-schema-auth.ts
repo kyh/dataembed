@@ -273,6 +273,7 @@ export const connectedApps = snakeCase.table.withRLS(
     index().on(table.clientId),
     index().on(table.userId),
     uniqueIndex().on(table.workspaceId, table.id),
+    uniqueIndex().on(table.clientId, table.userId, table.workspaceId),
   ],
 );
 

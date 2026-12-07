@@ -665,7 +665,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     assert.equal(described.description, null);
   });
 
-  test("a reorder logs each move, and its undo puts the old order back", async () => {
+  test("a reorder is one entry: its undo puts the whole order back, all or none", async () => {
     const fieldOrder = async () => {
       const { fields } = await getObject(fixture.workspace, "companies");
 
@@ -679,10 +679,12 @@ describe("activity", { skip: dbSuiteSkip }, () => {
       object: "companies",
     });
 
-    assert.ok(moved.activityIds.length > 0);
+    assert.equal(moved.activityIds.length, 1);
     assert.deepEqual(await fieldOrder(), was.toReversed());
-    await undoActivity(fixture.workspace, { activityIds: moved.activityIds });
+    const undone = await undoActivity(fixture.workspace, { activityIds: moved.activityIds });
     assert.deepEqual(await fieldOrder(), was);
+    await undoActivity(fixture.workspace, { activityIds: undone.activityIds });
+    assert.deepEqual(await fieldOrder(), was.toReversed(), "undoing the undo redoes it");
 
     const objectOrder = async () => {
       const { objects } = await listObjects(fixture.workspace);
@@ -693,9 +695,14 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     const slugs = await objectOrder();
     assert.ok(slugs.length > 1);
     const objectsMoved = await reorderObjects(fixture.workspace, { objects: slugs.toReversed() });
-    assert.ok(objectsMoved.activityIds.length > 0);
-    await undoActivity(fixture.workspace, { activityIds: objectsMoved.activityIds });
+    assert.equal(objectsMoved.activityIds.length, 1);
+    await reorderObjects(fixture.workspace, { objects: slugs });
+    await assert.rejects(
+      undoActivity(fixture.workspace, { activityIds: objectsMoved.activityIds }),
+      hasCode("CONFLICT"),
+    );
     assert.deepEqual(await objectOrder(), slugs);
+    await reorderFields(fixture.workspace, { fields: was, object: "companies" });
   });
 
   test("home's feed folds a run of layout changes as it reads, past one read, into whole rows", async () => {

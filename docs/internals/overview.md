@@ -265,7 +265,8 @@ column's field and a renamed table's object), `table-copy/table-copies.ts`
 An entry is a kind and its payload (`@repo/contract/activity/activity-schema.ts`): record
 created, updated, deleted, `note_added`; `layer_updated`; view created, updated, deleted;
 `schema_changed`; `records_imported`; `plugin_deleted`; `field_updated`, `object_updated`
-(each setting that changed, before and after, `layer/config-changes.ts`). Config writes log in
+(each setting that changed, before and after, `layer/config-changes.ts`); `order_updated` (one
+reorder of an object's fields or views or the workspace's objects, as moves, `reorder.ts`). Config writes log in
 their own transaction, record writes after commit. A Just-me change is shown only to its person.
 Admin settings (a plugin's enablement and settings, a data source's name and schemas) and an
 object's key aren't logged.
@@ -275,10 +276,10 @@ undo alike: `undoable`, `undone` (by whom) or `refused` (with a code). `activity
 entry's `before` back, guarded by its `after`: a record value changed since is a CONFLICT; a config
 change puts back only what still holds its `after`, a CONFLICT when nothing does
 (`layer/config-changes.ts`, `undoLayerChange`). It covers record updates (an import's too), layer
-changes (a workspace plugin's while it isn't deleted), field and object settings, and a view's
-update or delete. Creates, deletes of records and plugins, schema changes and notes are final. Each
+changes (a workspace plugin's while it isn't deleted), field and object settings, a reorder (all
+its moves or none), and a view's update or delete. Creates, deletes of records and plugins, schema changes and notes are final. Each
 entry is undone once (`reverts_activity_id`, unique). People undo their own record, field and object
-changes, owners and admins any shared one. Pages offer it with `useUndo()`'s toast
+changes and their reorders of fields and objects, owners and admins any shared one. Pages offer it with `useUndo()`'s toast
 (`apps/web/src/components/activity/use-undo.ts`). A daily cron
 (`apps/web/src/app/api/cron/activity-prune/route.ts`) clears values after 90 days.
 

@@ -93,7 +93,8 @@ import type { ObjectRow } from "../object/object-dto.ts";
 import type { PluginAvailability } from "../plugin/availability.ts";
 import { loadPluginAvailability } from "../plugin/availability.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
-import { planReorder, positionCase } from "../reorder.ts";
+import type { Move } from "../reorder.ts";
+import { planReorder, undoOrder, writeOrder } from "../reorder.ts";
 import { openViewLinkNamesOf } from "../view-link/open-view-links.ts";
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
 import type { ViewRow } from "./view-dto.ts";
@@ -835,36 +836,32 @@ export const reorderViews = async (workspace: WorkspaceContext, input: ReorderVi
   const activityIds = await db.transaction(async (tx) => {
     const rows = await lockObjectViews(tx, workspace.workspaceId, object.id);
 
-    const { ids, moved, ordered } = planReorder(rows, input.views, {
+    const moves = planReorder(rows, input.views, {
       find: (ref) => findViewRow(object, rows, ref),
       label: (row) => row.name,
       noun: `view of ${object.labelPlural}`,
       unknown: (ref) => noSuchView(object, rows, ref).message,
     });
 
-    await tx
-      .update(views)
-      .set({ position: positionCase(views.id, ordered) })
-      .where(and(eq(views.workspaceId, workspace.workspaceId), inArray(views.id, ids)));
-
-    return await insertActivity(
-      tx,
-      workspace,
-      moved.map(({ position, row }) => ({
-        body: {
-          after: { position },
-          before: { position: row.position },
-          kind: "view_updated",
-          viewId: row.id,
-        },
-        objectId: object.id,
-        recordId: null,
-      })),
-    );
+    return await writeOrder(tx, workspace, { list: "views", objectId: object.id }, moves);
   });
 
   return { activityIds, ok: true };
 };
+
+export const undoViewOrder = async (
+  tx: DbExecutor,
+  workspace: WorkspaceContext,
+  entryId: string,
+  objectId: string,
+  moves: readonly Move[],
+) =>
+  await undoOrder(tx, workspace, await lockObjectViews(tx, workspace.workspaceId, objectId), {
+    entryId,
+    list: "views",
+    moves,
+    objectId,
+  });
 
 const VIEW_SNAPSHOT_KEYS = ["name", "position"] as const satisfies readonly (keyof ViewSnapshot)[];
 

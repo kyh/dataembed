@@ -207,6 +207,14 @@ export const dataSources = snakeCase.table.withRLS(
       "data_sources_sync_error_check",
       sql`(${table.syncError} is null) = (${table.syncFailedAt} is null)`,
     ),
+    check(
+      "data_sources_local_secrets_check",
+      sql`${table.bridgeId} is null or ${table.secrets} is null`,
+    ),
+    check(
+      "data_sources_sample_direct_check",
+      sql`${table.sampleBuiltAt} is null or ${table.bridgeId} is null`,
+    ),
     index().on(table.workspaceId, table.bridgeId),
     foreignKey({
       columns: [table.workspaceId, table.bridgeId],
@@ -390,6 +398,10 @@ export const agentSessions = snakeCase.table.withRLS(
       sql`(${table.kind} = 'thread' or ${table.status} <> 'idle') and (${table.kind} <> 'thread' or ${table.cancelRequestedAt} is null)`,
     ),
     check("agent_sessions_scope_check", sql`(${table.kind} = 'thread') = (${table.scope} is null)`),
+    check(
+      "agent_sessions_claim_check",
+      sql`${table.automationClaim} is null or ${table.status} = 'starting'`,
+    ),
   ],
 );
 

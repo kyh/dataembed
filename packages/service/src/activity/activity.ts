@@ -36,15 +36,15 @@ import {
   refusalError,
   warnUnreadableOnce,
 } from "../errors.ts";
-import { undoFieldChange } from "../field/fields.ts";
+import { undoFieldChange, undoFieldOrder } from "../field/fields.ts";
 import { undoLayerChange } from "../layer/layers.ts";
 import { requireObjectRow } from "../object/metadata.ts";
-import { undoObjectChange } from "../object/objects.ts";
+import { undoObjectChange, undoObjectOrder } from "../object/objects.ts";
 import { undoWorkspacePluginChange } from "../plugin/workspace-plugins.ts";
 import { undoSeed } from "../record/record-seed.ts";
 import { addRecordNote, revertRecordUpdates } from "../record/records.ts";
 import { undoViewUnpublish } from "../view-link/view-links.ts";
-import { undoViewDelete, undoViewUpdate } from "../view/views.ts";
+import { undoViewDelete, undoViewOrder, undoViewUpdate } from "../view/views.ts";
 import { adminRefusal, hasScope, scopeRefusal } from "../workspace/procedure-access.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import type { ActivityRow } from "./activity-log.ts";
@@ -267,6 +267,7 @@ type UndoableBody = Kept<
         | "field_updated"
         | "layer_updated"
         | "object_updated"
+        | "order_updated"
         | "record_updated"
         | "records_seeded"
         | "view_deleted"
@@ -325,6 +326,7 @@ const byKind = (body: ActivityBody) => {
 
     case "field_updated":
     case "object_updated":
+    case "order_updated":
     case "view_unpublished":
     case "view_updated": {
       return undoable(body);
@@ -351,7 +353,8 @@ const undoableByMaker = (body: ActivityBody) =>
   body.kind === "record_updated" ||
   body.kind === "records_seeded" ||
   body.kind === "field_updated" ||
-  body.kind === "object_updated";
+  body.kind === "object_updated" ||
+  (body.kind === "order_updated" && body.list !== "views");
 
 const personalLayer = (body: ActivityBody) =>
   body.kind === "layer_updated" && body.audience === "me" && body.target.kind !== "plugin";
@@ -643,6 +646,7 @@ const planOf = (entries: readonly UndoableEntry[]) => {
       case "field_updated":
       case "layer_updated":
       case "object_updated":
+      case "order_updated":
       case "view_unpublished":
       case "view_updated":
       case "view_deleted": {
@@ -736,6 +740,20 @@ const undoConfig = async (
       }
 
       return await undoObjectChange(tx, workspace, row.id, row.objectId, body);
+    }
+
+    case "order_updated": {
+      if (body.list === "objects") {
+        return await undoObjectOrder(tx, workspace, row.id, body.moves);
+      }
+
+      if (row.objectId === null) {
+        throw notFound("That object is gone.");
+      }
+
+      return body.list === "fields"
+        ? await undoFieldOrder(tx, workspace, row.id, row.objectId, body.moves)
+        : await undoViewOrder(tx, workspace, row.id, row.objectId, body.moves);
     }
 
     case "view_unpublished": {

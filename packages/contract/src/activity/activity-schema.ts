@@ -32,6 +32,7 @@ export const ACTIVITY_KINDS = [
   "plugin_deleted",
   "field_updated",
   "object_updated",
+  "order_updated",
   "sql_executed",
 ] as const;
 
@@ -49,6 +50,8 @@ const recordChangeSchema = z.object({
 });
 
 export type RecordChange = z.infer<typeof recordChangeSchema>;
+
+const REORDERED_LISTS = ["fields", "objects", "views"] as const;
 
 /** Then values are cleared, layer settings too: a filter can quote a customer's values. */
 export const ACTIVITY_VALUES_KEPT_DAYS = 90;
@@ -197,6 +200,13 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     name: z.string(),
   }),
   z.object({
+    kind: z.literal("order_updated"),
+    list: z.enum(REORDERED_LISTS),
+    moves: z
+      .array(z.object({ after: z.number().int(), before: z.number().int(), id: z.uuid() }))
+      .min(1),
+  }),
+  z.object({
     dataSource: z.object({ id: z.string(), name: z.string() }),
     kind: z.literal("sql_executed"),
     sql: z.string(),
@@ -246,6 +256,7 @@ export type ConfigActivityBody = Extract<
       | "field_updated"
       | "layer_updated"
       | "object_updated"
+      | "order_updated"
       | "view_created"
       | "view_deleted"
       | "view_published"
