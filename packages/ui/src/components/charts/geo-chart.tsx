@@ -163,27 +163,33 @@ export const ChoroplethChart = ({
   const top = ranked[0]?.value ?? 0;
 
   return (
-    <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[1fr_12rem]">
-      <Chart ariaLabel={ariaLabel} definition={definition} aspectRatio={scope === "us" ? 1.7 : 2} />
-      <ol className="flex flex-col gap-2 text-xs">
-        {ranked.map((entry) => (
-          <li key={entry.region} className="flex flex-col gap-1">
-            <span className="flex justify-between gap-2">
-              <span className="truncate">{entry.region}</span>
-              <span className="text-muted-foreground tabular-nums">{format(entry.value)}</span>
-            </span>
-            <span className="h-1 rounded-full bg-muted">
-              <span
-                className="block h-full rounded-full"
-                style={{
-                  background: CHART_PALETTE[0],
-                  width: `${shareOf(entry.value, top) * 100}%`,
-                }}
-              />
-            </span>
-          </li>
-        ))}
-      </ol>
+    <div className="@container">
+      <div className="grid grid-cols-1 items-center gap-4 @2xl:grid-cols-[1fr_12rem]">
+        <Chart
+          ariaLabel={ariaLabel}
+          definition={definition}
+          aspectRatio={scope === "us" ? 1.7 : 2}
+        />
+        <ol className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs @2xl:flex @2xl:flex-col">
+          {ranked.map((entry) => (
+            <li key={entry.region} className="flex flex-col gap-1">
+              <span className="flex justify-between gap-2">
+                <span className="truncate">{entry.region}</span>
+                <span className="text-muted-foreground tabular-nums">{format(entry.value)}</span>
+              </span>
+              <span className="h-1 rounded-full bg-muted">
+                <span
+                  className="block h-full rounded-full"
+                  style={{
+                    background: CHART_PALETTE[0],
+                    width: `${shareOf(entry.value, top) * 100}%`,
+                  }}
+                />
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
     </div>
   );
 };

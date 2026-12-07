@@ -144,7 +144,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       const { objects: listedObjects } = await listObjects(owner.workspace);
       assert.deepEqual(
         listedObjects.map((object) => object.approxRecords),
-        [20, 40, 30],
+        [20, 40, 36],
         "home's cards have a row estimate to show",
       );
 
@@ -156,7 +156,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
 
       assert.deepEqual(
         pages.map((page) => page.total?.count),
-        [20, 40, 30],
+        [20, 40, 36],
       );
       const completed = await listSourceTables(owner.workspace, dataSource.id);
       assert.deepEqual(

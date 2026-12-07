@@ -601,11 +601,13 @@ ALTER TABLE deals ADD CONSTRAINT deals_stage_check
           "Brightline telehealth pilot",
           "Copperleaf online orders",
           "Gone",
+          "Keystone audit",
           "Keystone identity bundle",
           "Loose",
+          "Lumen pilot",
           "Riverside booking widget",
         ],
-        total: 6,
+        total: 8,
       });
     });
 

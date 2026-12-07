@@ -140,7 +140,13 @@ INSERT INTO deals (id, name, amount, stage, close_date, created_at, owner, compa
   ('30000000-0000-4000-8000-000000000027', 'Maple Street API access', 26000, 'won', current_date - 12, current_date - 100, 'Priya Desai', '10000000-0000-4000-8000-000000000011'),
   ('30000000-0000-4000-8000-000000000028', 'Northstar reagent tracking', 17500, 'proposal', current_date + 18, current_date - 44, 'Jordan Lee', '10000000-0000-4000-8000-000000000012'),
   ('30000000-0000-4000-8000-000000000029', 'Summit warehouse sensors', 72000, 'qualified', current_date + 55, current_date - 64, 'Alex Chen', '10000000-0000-4000-8000-000000000016'),
-  ('30000000-0000-4000-8000-000000000030', 'Keystone identity bundle', 29000, 'lost', current_date - 8, current_date - 92, 'Sam Rivera', '10000000-0000-4000-8000-000000000014');
+  ('30000000-0000-4000-8000-000000000030', 'Keystone identity bundle', 29000, 'lost', current_date - 8, current_date - 92, 'Sam Rivera', '10000000-0000-4000-8000-000000000014'),
+  ('30000000-0000-4000-8000-000000000031', 'Globex parts catalog', 22000, 'won', current_date - 105, current_date - 200, 'Sam Rivera', '10000000-0000-4000-8000-000000000002'),
+  ('30000000-0000-4000-8000-000000000032', 'Harbor Foods pilot', 9000, 'won', current_date - 130, current_date - 210, 'Alex Chen', '10000000-0000-4000-8000-000000000005'),
+  ('30000000-0000-4000-8000-000000000033', 'Lumen pilot', 5500, 'lost', current_date - 120, current_date - 180, 'Jordan Lee', '10000000-0000-4000-8000-000000000010'),
+  ('30000000-0000-4000-8000-000000000034', 'Fernwood data feeds', 14000, 'won', current_date - 150, current_date - 230, 'Priya Desai', '10000000-0000-4000-8000-000000000006'),
+  ('30000000-0000-4000-8000-000000000035', 'Copperleaf point of sale', 6800, 'won', current_date - 45, current_date - 120, 'Jordan Lee', '10000000-0000-4000-8000-000000000008'),
+  ('30000000-0000-4000-8000-000000000036', 'Keystone audit', 12000, 'lost', current_date - 165, current_date - 240, 'Sam Rivera', '10000000-0000-4000-8000-000000000014');
 `;
 
 export const SALES: SampleServerBinding = {

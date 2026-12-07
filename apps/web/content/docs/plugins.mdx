@@ -1,7 +1,7 @@
 ---
 title: Plugins
 description: The plugins Dataembed ships, and building your own by asking — pages and panels as a UI spec or a sandboxed frame.
-modified: 2026-12-06
+modified: 2026-12-07
 ---
 
 The [field types](./objects-and-fields.mdx#field-types) are built in; every other feature ships as a plugin: view types, the sections of each page, actions, agent instructions, data source types. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
@@ -52,7 +52,7 @@ A workspace plugin can add up to 10 **pages**, each a whole page of the app at `
 - **Links** to a page give its params: literal text, or `{ "$param": "…" }` to pass one on. A record list or table's `open` opens each record on a page instead of its own, its id in a param: `"open": { "page": "account", "param": "company" }`.
 - **Pages not built yet:** a link or `open` naming a page the plugin lacks says what it shows in `build`. The first click asks the copilot to build it; once it exists, clicks go straight there.
 
-The sample database comes with **Sales pages**: a **Pipeline review**, whose accounts each open an **Account overview**.
+The sample database comes with **Sales pages**: a **Pipeline review** dashboard (period and owner filters, numbers with their change, charts, a map), whose accounts each open an **Account overview**.
 
 ### Panels and places
 
@@ -74,7 +74,7 @@ A panel's body is a **spec** (prefer it) or a **frame**. A spec is JSON: `data` 
 
 **Settings → Plugins → Components** draws every node live from the example agents are given, over your workspace's records (the examples use the sample's companies, people and deals), with its spec beside it.
 
-- **Bindings** (`data`, up to 20): a read the agent tools offer, by its procedure (`records.list`, `records.get`, `records.aggregate`, `objects.get`) and its input without `workspace`. A node shows one with `"data": "<key>"`, or a value of it with `{ "$data": "<key>", "path": "total.count" }`.
+- **Bindings** (`data`, up to 20): a read the agent tools offer, by its procedure (`records.list`, `records.get`, `records.aggregate`, `objects.get`, `sql.query`, `savedQueries.run`) and its input without `workspace`. A node shows one with `"data": "<key>"`, or a value of it with `{ "$data": "<key>", "path": "total.count" }` (a query's first row: `rows.0.won`).
 - **On a record page**, `{ "$context": "recordId" }` and `{ "$context": "object" }` stand for the record shown and its object's slug, anywhere in an input.
 - **Buttons** make one write that can be undone (`records.update`, `views.update`); one that may overwrite data asks the viewer first. Nothing irreversible, nothing admin, nothing that reaches outside the workspace.
 - **Links** go to a record, an object, a page of the plugin, or an `https` page in a new tab.
@@ -82,6 +82,18 @@ A panel's body is a **spec** (prefer it) or a **frame**. A spec is JSON: `data` 
 - **Limits:** 64 KB, 200 nodes, 8 levels deep, 50 children per node, 8 tabs, 12 columns per table, 30 fields per record. The whole manifest: 512 KB.
 
 Everything runs as the viewer: a panel never shows what its viewer can't read.
+
+### Dashboards
+
+The catalog draws dashboards too: a `kpis` strip, `section`s of cards (a card can `span` up to 4 grid columns), and charts for each question: `timeSeries`, `bars`, `leaderboard`, `donut`, `segmentedBar`, `funnel`, `flow`, `treemap`, `waterfall`, `scatter`, `heatmap`, `cohorts`, `distribution`, `dumbbell`, `intervals`, `timeline`, `smallMultiples`, a `geoMap` of countries or US states and a `pointMap`, plus `table` and `keyValues`.
+
+- **Rows:** each chart reads a binding as rows of columns: a query's (`sql.query`, `savedQueries.run`) by its column names, an aggregate's by field slug (`stage`, `close_date_month`) and measure (`count`, `sum_amount`), a record list's by field slug. Bars, slices and tags of a select take its options' colors.
+- **Filters:** a `periodFilter` (presets, a custom range, **Compare**) and `selectFilter`s (a menu or chips) sit at the top; every binding that reads one follows the viewer's pick. A binding reads a filter with `{ "$filter": "period", "at": "start" }` (or `end`, `previousStart`, `previousEnd`) and `{ "$filter": "owner" }`: in a record filter's value, where nothing chosen leaves the condition out, or in a query's `params` (`$1::date`), where it is null. Picks last while the page is open.
+- **Change from before:** a `stat` or `kpi` with `previous`, a value read over the period before, shows its change in green or red (`goodWhen: "down"` for costs). With **Compare** off, bindings that read the period before don't run.
+- **Where's this from?** Right-click any number or chart: it lists each binding the part reads, its SQL and input, and its first rows.
+- **Quality rules:** agents get a short list of what makes a dashboard read well (filters first, no number repeated, real comparisons only, plain titles) with the manifest schema.
+
+Charts are drawn with [TanStack Charts](https://tanstack.com/charts), in the app's chart colors, light and dark.
 
 ```json
 {

@@ -216,6 +216,25 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
     });
   });
 
+  test("one source's side connections take turns past its pool's size", async () => {
+    const shared = { ...connection(), maxConnections: 2 };
+    let running = 0;
+    let most = 0;
+
+    await Promise.all(
+      Array.from({ length: 5 }, async () => {
+        await withSideConnection(shared, async (sql) => {
+          running += 1;
+          most = Math.max(most, running);
+          await sql`SELECT pg_sleep(0.05)`;
+          running -= 1;
+        });
+      }),
+    );
+
+    assert.equal(most, 2);
+  });
+
   test("params bind $1, $2, … as text, null as NULL", async () => {
     const result = await raw("SELECT $1::date + 1 AS next, $2::text IS NULL AS unset", {
       ...OPTIONS,

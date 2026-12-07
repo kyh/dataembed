@@ -49,6 +49,9 @@ const requireText = (value: string, label: string) => {
 
 type PoolSizing = "pool" | "side";
 
+const poolSizeOf = (connection: SourceConnection) =>
+  Math.min(Math.max(1, Math.trunc(connection.maxConnections)), MAX_POOL_CONNECTIONS);
+
 const createSourceSql = (
   connection: SourceConnection,
   target: ResolvedHost,
@@ -66,9 +69,7 @@ const createSourceSql = (
     fetch_types: false,
     idle_timeout: IDLE_TIMEOUT_S,
     keep_alive: KEEP_ALIVE_S,
-    max: side
-      ? 1
-      : Math.min(Math.max(1, Math.trunc(connection.maxConnections)), MAX_POOL_CONNECTIONS),
+    max: side ? 1 : poolSizeOf(connection),
     max_lifetime: MAX_LIFETIME_S,
     onnotice: (notice) => {
       void notice;
@@ -218,16 +219,66 @@ const sideAddressOf = async (connection: SourceConnection) => {
   return await resolveTarget(connection);
 };
 
-/** For work that must not wait behind, or be lost with, the pool's connections. */
+interface SideTurns {
+  running: number;
+  waiting: (() => void)[];
+}
+
+const sideTurns = new Map<string, SideTurns>();
+
+const takeSideTurn = async (connection: SourceConnection) => {
+  const turns = sideTurns.get(connection.cacheKey) ?? { running: 0, waiting: [] };
+
+  sideTurns.set(connection.cacheKey, turns);
+
+  if (turns.running < poolSizeOf(connection)) {
+    turns.running += 1;
+  } else {
+    const turn = Promise.withResolvers<null>();
+
+    turns.waiting.push(() => {
+      turn.resolve(null);
+    });
+    await turn.promise;
+  }
+
+  return () => {
+    const next = turns.waiting.shift();
+
+    if (next !== undefined) {
+      next();
+
+      return;
+    }
+
+    turns.running -= 1;
+
+    if (turns.running === 0) {
+      sideTurns.delete(connection.cacheKey);
+    }
+  };
+};
+
+/**
+ * For work that must not wait behind, or be lost with, the pool's connections. A source opens as
+ * many of these at once as its pool holds, and the rest wait their turn: a dashboard's many queries
+ * stay within a database's connection limit.
+ */
 export const withSideConnection = async <T>(
   connection: SourceConnection,
   work: (sql: DataSourceSql) => Promise<T>,
 ) => {
-  const sql = createSourceSql(connection, await sideAddressOf(connection), "side");
+  const done = await takeSideTurn(connection);
 
   try {
-    return await work(sql);
+    const sql = createSourceSql(connection, await sideAddressOf(connection), "side");
+
+    try {
+      return await work(sql);
+    } finally {
+      await sql.end({ timeout: 0 });
+    }
   } finally {
-    await sql.end({ timeout: 0 });
+    done();
   }
 };
