@@ -1,11 +1,11 @@
 {
-  "description": "The built-in template: a sidebar, a tab for each open page, and the page as a card, in warm greys with thin borders.",
+  "description": "The built-in template: a rail with a sidebar per button, a tab for each open page, and the page as a card, in warm greys with thin borders.",
   "icon": "palette",
   "id": "ws-query",
   "name": "Query",
   "templates": [
     {
-      "description": "A sidebar, a tab for each open page, dense tables, and the standard home page.",
+      "description": "A rail with a sidebar per button, a tab for each open page, dense tables, and the standard home page.",
       "frame": "sidebar",
       "id": "template",
       "theme": "ws-query/theme",
@@ -22,8 +22,8 @@
             "accent": "oklch(29% 0.006 70)",
             "muted-foreground": "oklch(65.5% 0.008 80)",
             "popover": "oklch(24% 0.006 70)",
-            "shell-frame": "oklch(13.5% 0.005 70)",
-            "sidebar": "oklch(13.5% 0.005 70)"
+            "shell-frame": "oklch(16% 0.005 70)",
+            "sidebar": "oklch(16% 0.005 70)"
           },
           "light": {
             "border": "oklch(21% 0.006 70 / 9%)",

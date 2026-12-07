@@ -56,7 +56,14 @@ export const agentCallOutcomeSchema = z.discriminatedUnion("kind", [
     kind: z.literal("held"),
     text: z.string(),
   }),
-  z.strictObject({ kind: z.literal("failed"), text: z.string() }),
+  z.strictObject({
+    guidance: z
+      .string()
+      .optional()
+      .describe("What the agent should do next, apart from what went wrong"),
+    kind: z.literal("failed"),
+    text: z.string(),
+  }),
 ]);
 
 export type AgentCallOutcome = z.infer<typeof agentCallOutcomeSchema>;
@@ -68,6 +75,27 @@ export const heldOutcome = (toolName: string, approval: PendingApprovalData["app
     kind: "held",
     text: pendingMessage(toolName, approval),
   }) satisfies AgentCallOutcome;
+
+const FIX_INPUT = "Fix each input named, then call again.";
+
+const RETRY_ONCE =
+  "This failed on our side, not because of the call. Try again once; if it fails again, tell the person it isn't working.";
+
+const handlerGuidance = z.object({ guidance: z.string() });
+
+const guidanceOf = (cause: ORPCError<string, unknown>) => {
+  const given = handlerGuidance.safeParse(cause.data);
+
+  if (given.success) {
+    return given.data.guidance;
+  }
+
+  return cause.cause instanceof ValidationError ? FIX_INPUT : undefined;
+};
+
+/** A failed call's text as the agent reads it: what went wrong, then its guidance. */
+export const failureText = ({ guidance, text }: { guidance?: string | undefined; text: string }) =>
+  guidance === undefined ? text : `${text}\n\nGuidance: ${guidance}`;
 
 const isOutputSlip = (cause: ORPCError<string, unknown>) =>
   cause.cause instanceof ValidationError && cause.code !== "BAD_REQUEST";
@@ -90,15 +118,16 @@ export const outcomeOfError: (
         ? invalidInputMessage(toolName, cause.cause.issues)
         : cause.message;
 
-    return { kind: "failed", text };
+    return { guidance: guidanceOf(cause), kind: "failed", text };
   }
 
   console.error(`[agent-tools] ${toolName} failed`, cause);
 
   return {
+    guidance: RETRY_ONCE,
     kind: "failed",
     text: isDatabaseUnavailable(cause)
       ? databaseUnavailable(cause).message
-      : `${toolName} failed unexpectedly. Try again, or tell the person it isn't working.`,
+      : `${toolName} failed unexpectedly.`,
   };
 };

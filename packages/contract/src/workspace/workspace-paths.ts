@@ -76,17 +76,23 @@ export const savedQueryHref = (workspace: string, queryId: string) =>
 /** The schema diagram: every object, its fields and keys, and the references between them. */
 export const schemaHref = (workspace: string) => workspacePath(workspace, "/schema");
 
+/** The settings pages, in order: the workspace's, then the person's own (`you`). */
 export const SETTINGS_SECTIONS = [
-  { icon: "settings", label: "General", section: "general" },
-  { icon: "palette", label: "Appearance", section: "appearance" },
-  { icon: "users", label: "Members", section: "members" },
-  { icon: "database", label: "Data sources", section: "data-sources" },
-  { icon: "layers", label: "Objects", section: "objects" },
-  { icon: "plug", label: "Plugins", section: "plugins" },
-  { icon: "bot", label: "AI & agents", section: "ai" },
-  { icon: "link", label: "Public links", section: "links" },
-  { icon: "user", label: "Account", section: "account" },
-] as const satisfies readonly { icon: IconName; label: string; section: string }[];
+  { group: "workspace", icon: "building-2", label: "General", section: "general" },
+  { group: "workspace", icon: "palette", label: "Appearance", section: "appearance" },
+  { group: "workspace", icon: "users", label: "Members", section: "members" },
+  { group: "workspace", icon: "database", label: "Data sources", section: "data-sources" },
+  { group: "workspace", icon: "table", label: "Objects", section: "objects" },
+  { group: "workspace", icon: "plug", label: "Plugins", section: "plugins" },
+  { group: "workspace", icon: "bot", label: "AI & agents", section: "ai" },
+  { group: "workspace", icon: "link", label: "Public links", section: "links" },
+  { group: "you", icon: "user", label: "Account", section: "account" },
+] as const satisfies readonly {
+  group: "workspace" | "you";
+  icon: IconName;
+  label: string;
+  section: string;
+}[];
 
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["section"];
 

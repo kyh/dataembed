@@ -3,6 +3,7 @@ import type { Fact, Progress } from "eve/events";
 import type { ToolModelOutput } from "eve/tools";
 
 import type { AgentCallOutcome } from "../agent-tools/call-outcome.ts";
+import { failureText } from "../agent-tools/call-outcome.ts";
 import { callAgentTool } from "../agent-tools/call.ts";
 import type { AgentTool, AgentToolInput } from "../agent-tools/registry.ts";
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry.ts";
@@ -232,11 +233,14 @@ export const runAgentTool = async (auth: EveAuth, tool: AgentTool, input: AgentT
   return await callAgentTool(acting.principal, tool, input, APP_URL);
 };
 
-/** What the model reads of a call: its text, as an error's unless the call ran. */
-export const agentCallModelOutput = ({ kind, text }: AgentCallOutcome) =>
-  (kind === "ran"
-    ? { type: "text", value: text }
-    : { type: "error-text", value: text }) satisfies ToolModelOutput;
+/** What the model reads of a call: its text, as an error's unless the call ran, a failure's with its guidance. */
+export const agentCallModelOutput = (outcome: AgentCallOutcome) =>
+  (outcome.kind === "ran"
+    ? { type: "text", value: outcome.text }
+    : {
+        type: "error-text",
+        value: outcome.kind === "failed" ? failureText(outcome) : outcome.text,
+      }) satisfies ToolModelOutput;
 
 const CONTEXT_OVERFLOW = "The request exceeds the model's context window.";
 

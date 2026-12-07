@@ -70,12 +70,12 @@ export const isCustomized = (doc: LayoutDoc) =>
   doc.template !== undefined ||
   doc.theme !== undefined;
 
-const FRAMES = ["sidebar", "rail", "tabs"] as const;
+const FRAMES = ["sidebar", "tabs"] as const;
 
 const frameSchema = z
   .enum(FRAMES)
   .describe(
-    "sidebar: one sidebar on the left, the rail's links then each sidebar as a group, the page flush beside it; rail: the rail of icons and one sidebar at a time, the page a card; tabs: the same sections as tabs across the top, the page centered",
+    "sidebar: a rail of icons, one per sidebar, beside the one open, the page a card; tabs: the same sections as tabs across the top, the page centered",
   );
 
 export type Frame = z.infer<typeof frameSchema>;

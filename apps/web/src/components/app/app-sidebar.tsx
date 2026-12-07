@@ -1,29 +1,18 @@
 "use client";
 
-import type { Layout, ResolvedSection } from "@repo/contract/layout/layout-schema";
+import type { Layout } from "@repo/contract/layout/layout-schema";
 import { byDefaultPlace } from "@repo/contract/layout/resolve-layout";
 import { Field, FieldLabel } from "@repo/ui/components/field";
-import { Icon } from "@repo/ui/components/icon";
-import { Kbd } from "@repo/ui/components/kbd";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Switch } from "@repo/ui/components/switch";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
-import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { useQuery } from "@tanstack/react-query";
-import { SearchIcon } from "lucide-react";
 import { useId } from "react";
-import type { ReactNode } from "react";
 
-import { CustomizeButton } from "#/components/layout/customize-button.tsx";
 import { LayoutJustMeChip } from "#/components/layout/just-me-chip.tsx";
 import { LayoutEditorToolbar, useLayoutEditorContext } from "#/components/layout/layout-editor.tsx";
-import { LayoutPlace, SectionPanel, shownSections } from "#/components/layout/layout-place.tsx";
-import { SHORTCUTS } from "#/lib/shortcuts.ts";
+import { LayoutPlace } from "#/components/layout/layout-place.tsx";
 import { orpc } from "#/orpc/client.ts";
 
-import { useOpenCommandMenu } from "./command-menu.tsx";
-import { NavStyleContext } from "./nav-style-context.ts";
-import { useSidebar } from "./sidebar-provider.tsx";
 import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 /** For the shell, inside `HydrateClient` with `workspaces.get` fetched, so it never fetches again. */
@@ -44,38 +33,6 @@ export const SidebarSectionsSkeleton = () => (
 
 const SIDEBAR_COLUMN =
   "hidden w-60 shrink-0 flex-col overflow-hidden text-sidebar-foreground md:mb-2 md:flex";
-
-const RAIL_BUTTON =
-  "flex size-9 items-center justify-center rounded-[10px] text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-[18px] aria-pressed:bg-fill-selected aria-pressed:text-foreground";
-
-const RailTip = ({ children, title }: { children: ReactNode; title: string }) => (
-  <Tooltip>
-    <TooltipTrigger render={<div className="flex" />}>{children}</TooltipTrigger>
-    <TooltipContent side="right">{title}</TooltipContent>
-  </Tooltip>
-);
-
-const RailButton = ({
-  onSelect,
-  open,
-  section,
-}: {
-  onSelect: () => void;
-  open: boolean;
-  section: ResolvedSection;
-}) => (
-  <RailTip title={section.title}>
-    <button
-      type="button"
-      aria-label={section.title}
-      aria-pressed={open}
-      onClick={onSelect}
-      className={RAIL_BUTTON}
-    >
-      <Icon name={section.icon} />
-    </button>
-  </RailTip>
-);
 
 const besideCandidates = (layout: Layout) =>
   layout.contributions
@@ -123,14 +80,6 @@ const BesideSwitch = () => {
   );
 };
 
-type ShellNavVariant = "sheet" | "window";
-
-interface ShellNavigationProps {
-  /** The account's menu: at the rail's foot in the window, under the sidebar in the sheet. */
-  user: ReactNode;
-  variant: ShellNavVariant;
-}
-
 /** The rail, the sidebars and beside as Customize edits them, in place of the sidebar. */
 export const SidebarEditor = () => (
   <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2 pb-2">
@@ -144,117 +93,12 @@ export const SidebarEditor = () => (
   </div>
 );
 
-const SidebarSearch = () => {
-  const openCommandMenu = useOpenCommandMenu();
-  const hint = useHotkeyLabel(SHORTCUTS.commandMenu.defaultHotkey);
-
-  return (
-    <button
-      type="button"
-      onClick={openCommandMenu}
-      className="group flex h-7.5 w-full items-center gap-2 rounded-lg px-2 text-(length:--ui-text) font-medium text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0"
-    >
-      <SearchIcon strokeWidth={1.5} />
-      <span className="flex-1 text-left">Search</span>
-      <Kbd className="invisible h-5 border border-foreground/10 bg-fill-selected text-[10px] group-hover:visible group-focus-visible:visible">
-        {hint}
-      </Kbd>
-    </button>
-  );
-};
-
-const OpenSidebar = ({ section }: { section: ResolvedSection | null }) => (
-  <div className="flex min-h-0 flex-1 flex-col">
-    <div className="flex flex-col gap-px p-2">
-      <SidebarSearch />
-    </div>
-    {section ? (
-      <>
-        <h2 className="mt-1 flex h-7 shrink-0 items-center px-4 text-(length:--ui-text) font-medium text-muted-foreground">
-          {section.title}
-        </h2>
-        <nav
-          aria-label={section.title}
-          className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-2"
-        >
-          <SectionPanel context={{}} section={section} />
-        </nav>
-      </>
-    ) : null}
-    <div className="sticky bottom-0 mt-auto hidden p-2 md:block">
-      <CustomizeButton label="Customize sidebar" />
-    </div>
-  </div>
-);
-
-/**
- * Superego's window, left of the page: the rail (its own buttons, then one per sidebar, the account
- * at its foot) and the open sidebar. On a phone, the sheet: the rail's buttons in a row above it,
- * the open sidebar under them.
- */
-export const ShellNavigation = ({ user, variant }: ShellNavigationProps) => {
-  const { layout } = useLayoutEditorContext();
-  const { display, open, select } = useSidebar();
-
-  const buttons = (
-    <NavStyleContext value="rail">
-      {shownSections(layout, "rail").map((section) => (
-        <RailTip key={section.id} title={section.title}>
-          <SectionPanel context={{}} section={section} />
-        </RailTip>
-      ))}
-      {shownSections(layout, "sidebar").map((section) => (
-        <RailButton
-          key={section.id}
-          section={section}
-          open={section.id === open?.id && (variant === "sheet" || display !== "hidden")}
-          onSelect={() => {
-            select(section.id);
-          }}
-        />
-      ))}
-    </NavStyleContext>
-  );
-
-  if (variant === "sheet") {
-    return (
-      <>
-        <nav aria-label="Rail" className="flex flex-wrap gap-1 border-b border-sidebar-border p-2">
-          {buttons}
-        </nav>
-        <OpenSidebar section={open} />
-        <div className="border-t border-sidebar-border p-1.5">{user}</div>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <nav
-        aria-label="Rail"
-        data-shell-nav=""
-        className="hidden w-13 shrink-0 flex-col items-center gap-1.5 pt-1 pb-2 md:flex"
-      >
-        {buttons}
-        <div className="mt-auto flex flex-col items-center">
-          <NavStyleContext value="rail">{user}</NavStyleContext>
-        </div>
-      </nav>
-      {display === "hidden" ? null : (
-        <aside data-sidebar="" data-shell-nav="" className={SIDEBAR_COLUMN}>
-          {display === "editor" ? <SidebarEditor /> : <OpenSidebar section={open} />}
-        </aside>
-      )}
-    </>
-  );
-};
-
 /** In the `tabs` frame, while the shell's editor edits: the rail, the sidebars and beside, left of the page. */
 export const ShellEditorColumn = () => {
   const { mode } = useLayoutEditorContext();
 
   return mode.kind === "editing" ? (
-    <aside data-sidebar="" data-shell-nav="" className={SIDEBAR_COLUMN}>
+    <aside data-sidebar="" className={SIDEBAR_COLUMN}>
       <SidebarEditor />
     </aside>
   ) : null;

@@ -1,7 +1,7 @@
 ---
 title: Customize
 description: Change views, page layouts, the template and theme, and plugins for yourself or for everyone, by hand or by asking, and undo any of it.
-modified: 2026-12-04
+modified: 2026-12-06
 ---
 
 Four things are yours to change: an object's **views**, the **layout** of a page (the sidebar, home, a record page), the **template and theme** and the **workspace plugins**. Each has layers:
@@ -25,7 +25,7 @@ An object's views are tabs in a row under its page's title. Change a view's filt
 The tab's menu:
 
 - **Change to** another type (table, board, chart, documents: each record a card that expands to its fields as JSON), for you;
-- **Rename**, **Duplicate**, **Move left** / **Move right**, **Delete view** (owners and admins; the last view can't be deleted, nor one with an open public link: revoke it first).
+- **Rename**, **Duplicate**, **Move left** / **Move right**, **Delete view** (owners and admins; the last view can't be deleted).
 
 **+** after the tabs (New view) adds one with no filters or sorts (owners and admins); **Duplicate** copies the open view. A type whose plugin is off offers **Turn on**; a type that needs a field the object lacks (a board needs a select) says so.
 
@@ -37,12 +37,12 @@ Owners and admins can publish a view as a read-only page anyone with its link ca
 - **Expires after** 1, 7 or 30 days, or never. **At most** 100 to 10,000 records.
 - It shows the view's fields and sort as everyone sees the view (your own changes aren't in it), and its filters unless you untick **Apply the view's filters**. A SQL condition saved in the view runs on the page too.
 - Each visit reads your database fresh: nothing is copied. The page shows values and field names only: no record ids, no links into the workspace, nothing about the workspace. Search engines are asked not to index it, and each address may open shared pages 60 times a minute.
-- The link closes when it expires, when you revoke it, or when its publisher is no longer an owner or admin. **Public links** in the tab's menu, or **Settings → Public links**, lists them with **Copy** and **Revoke**; a revoke offers **Undo**, which opens the link again only if it would still be open. **Revoke** a link its publisher's role closed to keep it closed even if they become an owner or admin again.
+- The link closes when it expires, when you revoke it, or when its publisher is no longer an owner or admin. **Public links** in the tab's menu, or **Settings → Public links**, lists them with **Copy** and **Revoke**; a revoke offers **Undo**.
 - Publishing is in the activity log, and so is revoking. An agent's publish (`view_links_publish`) waits for an admin's approval, since it puts records where anyone can read them; `view_links_list` and `view_links_revoke` run at once.
 
 ## Page layouts
 
-**Customize** (top of the home page or a record page) or **Customize sidebar** (bottom of the sidebar) puts that layout in edit mode. A record page's layout belongs to its object. Each change saves at once, for you: the toolbar says "Changes save to Just me", with **Undo**, **Reset** (**Reset mine**; **Reset for everyone** for owners and admins), **Save for everyone** (owners and admins) and **Done** (or Escape). Edit mode needs a wider screen.
+**Customize** (top of the home page or a record page) or **Customize sidebar** (foot of the rail) puts that layout in edit mode. A record page's layout belongs to its object. Each change saves at once, for you: the toolbar says "Changes save to Just me", with **Undo**, **Reset** (**Reset mine**; **Reset for everyone** for owners and admins), **Save for everyone** (owners and admins) and **Done** (or Escape). Edit mode needs a wider screen.
 
 Each section's menu, or its drag handle:
 
@@ -65,7 +65,7 @@ Outside edit mode, a page or a sidebar you changed shows **Just me · Save for e
 
 **Settings → Appearance** has two lists.
 
-- **Template**: the frame (one sidebar on the left with every section in it and a tab for each open page across the top, a rail of icons with one sidebar at a time, or the sections as tabs across the top), a theme, and how it lays out the sidebar and home. A template is the starting point, the **Defaults** layer: your workspace's changes and yours still apply over it. The app ships two, **Query** (the default) and **Today**, whose home page opens with a box that asks the copilot.
+- **Template**: the frame (a rail of icons, one per sidebar, beside the sidebar that's open, with a tab for each open page across the top, or the sections as tabs across the top), a theme, and how it lays out the sidebar and home. A template is the starting point, the **Defaults** layer: your workspace's changes and yours still apply over it. The app ships two, **Query** (the default) and **Today**, whose home page opens with a box that asks the copilot.
 - **Theme**: colors, fonts and sizes. The template wears its own; pick another to wear it over the template.
 
 Clicking one wears it for you at once, with **Undo**; **Just me · Save for everyone · Reset** beside each list shares your pick (owners and admins) or drops it. Query and Today are built-in plugins, the same in every workspace: to change one, open it in **Settings → Plugins** and choose **Duplicate**, or ask the copilot (_"a template like Today but green, with deals on home"_). Light, dark or system stays your own choice, in the workspace menu.

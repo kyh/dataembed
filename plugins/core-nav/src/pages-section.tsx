@@ -24,7 +24,7 @@ export const PagesSection = () => {
   );
 
   return (
-    <div className="flex flex-col gap-px">
+    <div className="flex flex-col">
       {pages.map(({ page, pluginId }) => (
         <NavLink key={`${pluginId}/${page.id}`} href={pageHref(slug, pluginId, page.id)}>
           <Icon name={page.icon} />
@@ -33,7 +33,7 @@ export const PagesSection = () => {
       ))}
       <button
         type="button"
-        className="flex h-7.5 items-center gap-2 rounded-lg px-2 text-start text-(length:--ui-text) text-muted-foreground outline-none hover:bg-fill-hover hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0"
+        className="flex h-7 items-center gap-1.5 rounded-md pr-1.5 pl-1.75 text-start text-(length:--ui-text) text-muted-foreground outline-none touch:h-10 hover:bg-fill-hover hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5 [&_svg]:shrink-0"
         onClick={() => {
           askCopilot(NEW_PAGE_PROMPT);
         }}
