@@ -77,7 +77,7 @@ export const sqlContract = {
     .meta(
       openapi({
         description:
-          "Runs one statement that reads (SELECT, WITH, VALUES, TABLE, EXPLAIN, SHOW) against a data source, read-only, for at most 30 s: each object is a table of it. Answers each column's name and Postgres type and at most limit rows, values as Postgres writes them (timestamps in UTC); truncated: more rows matched, or values were cut. A refused query's error names the SQLSTATE, line and column.",
+          "Runs one statement that reads (SELECT, WITH, VALUES, TABLE, EXPLAIN, SHOW) against a data source, read-only, for at most 30 s: each object is a table of it. Answers each column's name and Postgres type and at most limit rows, values as Postgres writes them (timestamps in UTC); truncated: more rows matched, or values were cut. A refusal names the SQLSTATE, line and column.",
         summary: "Run a read-only SQL query",
       }),
       access(AGENT_READ),

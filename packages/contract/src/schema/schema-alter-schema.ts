@@ -55,7 +55,7 @@ const MAX_INDEX_COLUMNS = 32;
 
 const existingNameSchema = z.string().min(1).max(MAX_SQL_NAME_LENGTH);
 
-const columnRef = existingNameSchema.describe("A column of the table, by its name");
+const columnRef = existingNameSchema.describe("A column, by name");
 
 const columnsSchema = z.array(columnRef).min(1).max(MAX_INDEX_COLUMNS);
 

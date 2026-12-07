@@ -6,11 +6,14 @@ import { z } from "zod";
 import { accessAt } from "../index.ts";
 import type { JsonObject } from "../value/value-schema.ts";
 import type { FrameCallAccess } from "./frame-bridge.ts";
+import type { SpecFilterValue } from "./spec-filters.ts";
 import { UI_SPEC_FIXTURE } from "./ui-spec.fixture.ts";
 import type { PageParams, UiNode, UiNodeType } from "./ui-spec.ts";
 import {
   childNodesOf,
+  defaultFilterValuesOf,
   resolveInput,
+  resolveInputOrMissing,
   UI_SPEC_LIMITS,
   uiNodeSchema,
   uiSpecSchema,
@@ -22,6 +25,7 @@ const ACCESS = new Map<string, FrameCallAccess>([
   ["records.list", { callers: "agents", kind: "read" }],
   ["records.aggregate", { callers: "agents", kind: "read" }],
   ["records.get", { callers: "agents", kind: "read" }],
+  ["sql.query", { callers: "agents", kind: "read" }],
   ["objects.get", { callers: "agents", kind: "read" }],
   ["apiKeys.list", { callers: "people", kind: "read" }],
   ["records.update", { callers: "agents", kind: "write" }],
@@ -474,5 +478,201 @@ describe("a page's spec", () => {
       recordId: "7",
     });
     assert.equal(resolveInput({ recordId: { $param: "company" } }, null, {}), null);
+  });
+});
+
+describe("filters", () => {
+  const today = "2026-03-15";
+
+  const values = new Map<string, SpecFilterValue>([
+    ["period", { compare: true, kind: "period", range: "7d" }],
+    ["stage", { kind: "select", value: null }],
+    ["owner", { kind: "select", value: "Sam" }],
+  ]);
+
+  const filters = { today, values };
+
+  test("a period's dates and a choice's value go into the input", () => {
+    assert.deepEqual(
+      resolveInput(
+        {
+          filter: {
+            conditions: [
+              {
+                field: "close_date",
+                operator: "isBetween",
+                value: [
+                  { $filter: "period", at: "start" },
+                  { $filter: "period", at: "end" },
+                ],
+              },
+              { field: "owner", operator: "eq", value: { $filter: "owner" } },
+            ],
+          },
+          object: "deals",
+        },
+        null,
+        {},
+        filters,
+      ),
+      {
+        filter: {
+          conditions: [
+            { field: "close_date", operator: "isBetween", value: ["2026-03-09", today] },
+            { field: "owner", operator: "eq", value: "Sam" },
+          ],
+        },
+        object: "deals",
+      },
+    );
+  });
+
+  test("nothing chosen leaves out the condition holding it, or is a null SQL param", () => {
+    assert.deepEqual(
+      resolveInput(
+        {
+          filter: {
+            conditions: [
+              { field: "stage", operator: "inArray", value: { $filter: "stage" } },
+              { field: "owner", operator: "eq", value: { $filter: "owner" } },
+            ],
+          },
+        },
+        null,
+        {},
+        filters,
+      ),
+      { filter: { conditions: [{ field: "owner", operator: "eq", value: "Sam" }] } },
+    );
+    assert.deepEqual(
+      resolveInput({ params: [{ $filter: "stage" }, { $filter: "owner" }], sql: "…" }, null, {}, filters),
+      { params: [null, "Sam"], sql: "…" },
+    );
+  });
+
+  test("the period before is off while comparing is", () => {
+    const off = new Map(values).set("period", { compare: false, kind: "period", range: "7d" });
+
+    assert.deepEqual(
+      resolveInputOrMissing({ params: [{ $filter: "period", at: "previousEnd" }] }, null, {}, {
+        today,
+        values: off,
+      }),
+      { ok: false, reason: "off" },
+    );
+  });
+
+  test("a spec starts from its filters' defaults", () => {
+    const spec = parsed(
+      specOf([
+        { default: "30d", name: "period", type: "periodFilter" },
+        {
+          default: ["won"],
+          label: "Stage",
+          multiple: true,
+          name: "stage",
+          options: [{ label: "Won", value: "won" }],
+          type: "selectFilter",
+        },
+      ]),
+    );
+
+    assert.deepEqual(
+      defaultFilterValuesOf(spec),
+      new Map<string, SpecFilterValue>([
+        ["period", { compare: true, kind: "period", range: "30d" }],
+        ["stage", { kind: "select", value: ["won"] }],
+      ]),
+    );
+  });
+
+  test("a ref names a filter of the spec, a period with its date and a choice without", () => {
+    const sqlOf = (params: JsonObject[]) => ({
+      d: { input: { dataSource: "s", params, sql: "SELECT 1 AS n" }, procedure: "sql.query" },
+    });
+
+    const withRefs = (params: JsonObject[]) =>
+      diagnosticsOf(
+        specOf(
+          [
+            { default: "30d", name: "period", type: "periodFilter" },
+            { label: "Stage", name: "stage", options: [{ label: "Won", value: "won" }], type: "selectFilter" },
+            { data: "d", label: "owner", type: "leaderboard", value: "n" },
+          ],
+          sqlOf(params),
+        ),
+      ).map(({ message }) => message);
+
+    assert.deepEqual(withRefs([{ $filter: "period", at: "start" }, { $filter: "stage" }]), []);
+    assert.deepEqual(withRefs([{ $filter: "nope" }]), [
+      "No filter nope: add a periodFilter or selectFilter named so",
+    ]);
+    assert.deepEqual(withRefs([{ $filter: "period" }]), [
+      "period is a period: say which date with at (start, end, previousStart, previousEnd)",
+    ]);
+    assert.deepEqual(withRefs([{ $filter: "stage", at: "start" }]), [
+      "stage is a choice, not a period: drop at",
+    ]);
+  });
+
+  test("two filters of one name, and defaults the filter doesn't offer, are refused", () => {
+    assert.deepEqual(
+      diagnosticsOf(
+        specOf([
+          { default: "30d", name: "period", presets: ["7d"], type: "periodFilter" },
+          {
+            default: "lost",
+            label: "Stage",
+            name: "period",
+            options: [{ label: "Won", value: "won" }],
+            type: "selectFilter",
+          },
+        ]),
+      ).map(({ message }) => message),
+      [
+        "Another filter is named period: name each one apart",
+        "30d isn't among its presets",
+        "No option lost to start with",
+      ],
+    );
+  });
+});
+
+describe("rows nodes", () => {
+  test("read rows: SQL, an aggregate or a list, never a single record", () => {
+    const leaderboard = { data: "d", label: "owner", type: "leaderboard", value: "n" };
+    const sqlRead = { input: { dataSource: "s", sql: "SELECT 1" }, procedure: "sql.query" };
+
+    assert.deepEqual(diagnosticsOf(specOf([leaderboard], { d: sqlRead })), []);
+    assert.deepEqual(diagnosticsOf(specOf([leaderboard], { d: openDeals })), []);
+    assert.deepEqual(
+      diagnosticsOf(
+        specOf([leaderboard], { d: { input: { object: "deals", recordId: "1" }, procedure: "records.get" } }),
+      ).map(({ message }) => message),
+      ["d must be a rows binding: sql.query, savedQueries.run, records.aggregate, records.list"],
+    );
+  });
+
+  test("a kpi's trend and a time series' period before are bindings it shows", () => {
+    const sqlRead = { input: { dataSource: "s", sql: "SELECT 1" }, procedure: "sql.query" };
+
+    assert.deepEqual(
+      diagnosticsOf(
+        specOf(
+          [
+            { label: "N", trend: { data: "t", x: "m", y: "n" }, type: "kpi", value: 1 },
+            {
+              data: "t",
+              previous: { column: "n", data: "p" },
+              series: [{ column: "n" }],
+              type: "timeSeries",
+              x: "m",
+            },
+          ],
+          { p: sqlRead, t: sqlRead },
+        ),
+      ),
+      [],
+    );
   });
 });

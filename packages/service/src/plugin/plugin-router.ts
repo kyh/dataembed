@@ -1,4 +1,4 @@
-import { uiSpecExamplesOf } from "@repo/contract/plugin/ui-spec-examples";
+import { DASHBOARD_RULES, uiSpecExamplesOf } from "@repo/contract/plugin/ui-spec-examples";
 import { isWorkspacePluginId } from "@repo/contract/plugin/workspace-plugin-schema";
 
 import { os, requireWorkspace } from "../orpc.ts";
@@ -37,6 +37,7 @@ export const pluginRouter = {
     return { plugins: [...bundled, ...workspace] };
   }),
   manifestSchema: plugins.manifestSchema.handler(() => ({
+    dashboardRules: [...DASHBOARD_RULES],
     examples: uiSpecExamplesOf(),
     schema: WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA,
   })),

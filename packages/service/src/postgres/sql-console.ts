@@ -140,6 +140,8 @@ const TYPE_NAMES_SQL =
   "SELECT t::text AS oid, format_type(t, NULL) AS name FROM unnest($1::text::oid[]) AS t";
 
 export interface SqlRunOptions {
+  /** Values for $1, $2, … in order, as text; none by default. */
+  params?: readonly (string | null)[];
   rowCap: number;
   /** Aborting it cancels the statement on the server and refuses with SQLSTATE 57014. */
   signal?: AbortSignal;
@@ -153,6 +155,12 @@ const stoppedError = () => new SqlError("Stopped.", QUERY_CANCELED);
 const parametersRefused = () =>
   new SqlError(
     "Parameters ($1, …) aren't supported: write the values into the query.",
+    UNDEFINED_PARAMETER,
+  );
+
+const parametersMiscounted = (declared: number, given: number) =>
+  new SqlError(
+    `The query reads ${String(declared)} parameter${declared === 1 ? "" : "s"} ($1, …) and params holds ${String(given)}: give one value for each.`,
     UNDEFINED_PARAMETER,
   );
 
@@ -235,11 +243,11 @@ const columnsOf = async (transaction: ConsoleTransaction, results: readonly Stat
     }));
 };
 
-const consoleStatement = (text: string, rowCap: number) =>
+const consoleStatement = (text: string, rowCap: number, params: readonly (string | null)[] = []) =>
   ({
     cellChars: MAX_SQL_CELL_CHARS,
     describe: true,
-    params: [],
+    params: [...params],
     rowCap,
     text,
   }) satisfies ConsoleStatement;
@@ -247,14 +255,23 @@ const consoleStatement = (text: string, rowCap: number) =>
 export const runReadOnlySql = async (open: ConsoleOpener, text: string, options: SqlRunOptions) =>
   await inConsoleTransaction(open, true, options, async (transaction, opening) => {
     const cap = clampedCap(options.rowCap);
+    const params = options.params ?? [];
 
     const [, result] = await transaction.run([
       opening,
-      { ...consoleStatement(text, cap + 1), charCap: MAX_SQL_RESULT_CHARS, stopAtCap: true },
+      {
+        ...consoleStatement(text, cap + 1, params),
+        charCap: MAX_SQL_RESULT_CHARS,
+        stopAtCap: true,
+      },
     ]);
 
-    if (result === undefined || result.parameters > 0) {
+    if (result === undefined) {
       throw parametersRefused();
+    }
+
+    if (result.parameters !== params.length) {
+      throw parametersMiscounted(result.parameters, params.length);
     }
 
     const columns = await columnsOf(transaction, [result]);

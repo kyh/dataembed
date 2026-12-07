@@ -208,12 +208,20 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
     assert.equal(sequence?.is_called, false);
   });
 
-  test("a parameter is refused before anything binds it", async () => {
+  test("a parameter without its value is refused before anything binds it", async () => {
     assert.deepEqual(await refusal("SELECT $1"), {
       code: "42P02",
-      message: "Parameters ($1, …) aren't supported: write the values into the query.",
+      message: "The query reads 1 parameter ($1, …) and params holds 0: give one value for each.",
       position: null,
     });
+  });
+
+  test("params bind $1, $2, … as text, null as NULL", async () => {
+    const result = await raw("SELECT $1::date + 1 AS next, $2::text IS NULL AS unset", {
+      ...OPTIONS,
+      params: ["2026-01-31", null],
+    });
+    assert.deepEqual(result.rows, [["2026-02-01", "t"]]);
   });
 
   test("a query of comments alone answers at once, with nothing", async () => {

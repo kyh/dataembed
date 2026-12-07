@@ -82,6 +82,7 @@ export const runSqlQuery = async (
     const handle = await openSource(row);
 
     return await handle.sql(input.sql, {
+      params: input.params,
       rowCap: input.limit,
       signal,
       timeoutMs: SQL_STATEMENT_TIMEOUT_MS,

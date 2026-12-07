@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { Access } from "../access.ts";
 import { fieldRefSchema } from "../field/field-ref.ts";
-import { currencyCodeSchema, selectOptionColorSchema } from "../field/field-schema.ts";
+import { selectOptionColorSchema } from "../field/field-schema.ts";
 import { slugSchema } from "../object/object-schema.ts";
 import { procedureNameSchema, procedurePathOf } from "../procedure-path.ts";
 import { MAX_AGGREGATE_MEASURES } from "../record/aggregate-schema.ts";
@@ -15,7 +15,44 @@ import type { PanelAccessAt } from "./frame-bridge.ts";
 import { panelCallVerdict } from "./frame-bridge.ts";
 import type { PlaceId } from "./places.ts";
 import { isRecordPlace } from "./places.ts";
+import type { FilterRef, SpecFilterValue, SpecFilterValues } from "./spec-filters.ts";
+import { filterRefOf, filterRefValueOf, NO_FILTER_VALUES } from "./spec-filters.ts";
 import { localIdSchema } from "./type-id.ts";
+import {
+  barsNodeSchema,
+  cohortsNodeSchema,
+  distributionNodeSchema,
+  donutNodeSchema,
+  dumbbellNodeSchema,
+  flowNodeSchema,
+  funnelNodeSchema,
+  geoMapNodeSchema,
+  heatmapNodeSchema,
+  intervalsNodeSchema,
+  keyValuesNodeSchema,
+  kpiNodeSchema,
+  kpisNodeSchema,
+  leaderboardNodeSchema,
+  periodFilterNodeSchema,
+  pointMapNodeSchema,
+  scatterNodeSchema,
+  segmentedBarNodeSchema,
+  selectFilterNodeSchema,
+  smallMultiplesNodeSchema,
+  tableNodeSchema,
+  timelineNodeSchema,
+  timeSeriesNodeSchema,
+  treemapNodeSchema,
+  waterfallNodeSchema,
+} from "./ui-spec-dashboard.ts";
+import type { DataRef } from "./ui-spec-refs.ts";
+import {
+  bindingKeySchema,
+  dataRefSchema,
+  formatPartsShape,
+  numberSchema,
+  textSchema,
+} from "./ui-spec-refs.ts";
 
 export const UI_SPEC_LIMITS = {
   bindings: 20,
@@ -83,29 +120,8 @@ export type SpecHome = PlaceId | { page: PageSignature };
 
 const isPageHome = (home: SpecHome): home is { page: PageSignature } => typeof home === "object";
 
-const bindingKeySchema = z
-  .string()
-  .regex(/^[a-z][A-Za-z0-9]{0,39}$/u, "Expected camelCase, at most 40 characters")
-  .describe("A binding of the spec's data, by its key (openDeals)");
-
-const dataRefSchema = z
-  .strictObject({
-    $data: bindingKeySchema,
-    path: z
-      .string()
-      .max(200)
-      .regex(/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/u, "Expected dot-separated keys")
-      .optional()
-      .describe('Where in its answer, dot-separated: "total.count", "records.0.id"'),
-  })
-  .describe(
-    "A binding's answer, or the value at path in it: one text, number or yes/no, — where it holds none; a list or object there says to point path at one value",
-  );
-
-export type DataRef = z.infer<typeof dataRefSchema>;
-
 const inputSchema = jsonObjectSchema.describe(
-  'The procedure\'s input, without workspace (the host names it). On a record page\'s panel, { "$context": "recordId" } or { "$context": "object" } stands for the record shown or its object\'s slug, anywhere in it; on a page, { "$param": "<name>" } for one of its params',
+  'The procedure\'s input, without workspace (the host names it). On a record page\'s panel, { "$context": "recordId" } or { "$context": "object" } stands for the record shown or its object\'s slug, anywhere in it; on a page, { "$param": "<name>" } for one of its params; { "$filter": "<name>" } for a filter node\'s value, a period\'s with at',
 );
 
 const dataBindingSchema = z.strictObject({
@@ -116,10 +132,6 @@ const dataBindingSchema = z.strictObject({
 });
 
 export type DataBinding = z.infer<typeof dataBindingSchema>;
-
-const textSchema = z
-  .union([z.string().max(500), dataRefSchema])
-  .describe("Literal text, or a $data ref to show a bound value");
 
 const actionSchema = z
   .strictObject({
@@ -199,16 +211,19 @@ const badgeNodeSchema = z
 
 const statNodeSchema = z
   .strictObject({
-    currency: currencyCodeSchema.optional().describe("For format currency; default USD"),
-    format: z
-      .enum(["number", "currency", "percent"])
+    ...formatPartsShape,
+    goodWhen: z
+      .enum(["up", "down"])
       .optional()
-      .describe("Default number; percent shows 0.25 as 25%"),
+      .describe("Which way is good: down for costs or churn, colors the change; default up"),
     label: z.string().trim().min(1).max(60),
+    previous: numberSchema
+      .optional()
+      .describe("The same measure for the period before, to show the change; leave it out rather than guess"),
     type: z.literal("stat"),
-    value: z.union([z.number(), dataRefSchema]),
+    value: numberSchema,
   })
-  .describe("A number with its label");
+  .describe("A number with its label, and its change from the period before");
 
 const recordListNodeSchema = z
   .strictObject({
@@ -255,6 +270,11 @@ const aggregateStatNodeSchema = z
       .max(MAX_AGGREGATE_MEASURES - 1)
       .optional()
       .describe("Which of its measures, from 0; default 0"),
+    previous: bindingKeySchema
+      .optional()
+      .describe(
+        "A records.aggregate binding of the same measure over the period before, to show the change",
+      ),
     type: z.literal("aggregateStat"),
   })
   .describe(
@@ -325,15 +345,18 @@ const recordFieldsNodeSchema = z
 
 const progressNodeSchema = z
   .strictObject({
+    ...formatPartsShape,
     label: z.string().trim().min(1).max(60),
     max: z
       .union([z.number().positive(), dataRefSchema])
       .optional()
-      .describe("What full is; default 100"),
+      .describe("What full is, a goal or a target; default 100"),
     type: z.literal("progress"),
-    value: z.union([z.number(), dataRefSchema]),
+    value: numberSchema,
   })
-  .describe("How far a number is toward its max, as a bar with its label and percent");
+  .describe(
+    "How far a number is toward its max or goal, as a bar with its label and percent; with a format it reads $420K of $500K",
+  );
 
 const calloutNodeSchema = z
   .strictObject({
@@ -374,10 +397,24 @@ export const uiNodeSchema = z.discriminatedUnion("type", [
         return z.array(uiNodeSchema).min(1).max(UI_SPEC_LIMITS.children);
       },
       description: textSchema.optional(),
+      span: z
+        .literal([1, 2, 3, 4])
+        .optional()
+        .describe("In a grid, how many of its columns it takes; default 1"),
       title: textSchema.optional(),
       type: z.literal("card"),
     })
     .describe("Its children, in a column, on a panel of their own under an optional title"),
+  z
+    .strictObject({
+      get children() {
+        return z.array(uiNodeSchema).min(1).max(UI_SPEC_LIMITS.children);
+      },
+      description: textSchema.optional(),
+      title: textSchema.optional(),
+      type: z.literal("section"),
+    })
+    .describe("A titled part of a page: its heading and a line saying what it shows, then its children"),
   z
     .strictObject({
       get tabs() {
@@ -412,6 +449,31 @@ export const uiNodeSchema = z.discriminatedUnion("type", [
   recordFieldsNodeSchema,
   progressNodeSchema,
   calloutNodeSchema,
+  kpiNodeSchema,
+  kpisNodeSchema,
+  periodFilterNodeSchema,
+  selectFilterNodeSchema,
+  keyValuesNodeSchema,
+  tableNodeSchema,
+  timeSeriesNodeSchema,
+  smallMultiplesNodeSchema,
+  timelineNodeSchema,
+  barsNodeSchema,
+  leaderboardNodeSchema,
+  dumbbellNodeSchema,
+  distributionNodeSchema,
+  intervalsNodeSchema,
+  donutNodeSchema,
+  segmentedBarNodeSchema,
+  treemapNodeSchema,
+  waterfallNodeSchema,
+  funnelNodeSchema,
+  flowNodeSchema,
+  scatterNodeSchema,
+  heatmapNodeSchema,
+  cohortsNodeSchema,
+  geoMapNodeSchema,
+  pointMapNodeSchema,
 ]);
 
 export type UiNode = z.infer<typeof uiNodeSchema>;
@@ -431,7 +493,8 @@ export const childNodesOf = (node: UiNode) => {
   switch (node.type) {
     case "stack":
     case "grid":
-    case "card": {
+    case "card":
+    case "section": {
       return node.children.map((child, index) => ({ at: `.children[${index}]`, node: child }));
     }
 
@@ -525,10 +588,23 @@ export const actionProblem = (name: string, accessAt: PanelAccessAt) =>
 const isContextKey = (value: JsonValue | undefined): value is SpecContextKey =>
   SPEC_CONTEXT_KEYS.some((key) => key === value);
 
-export type InputRef = { key: SpecContextKey; kind: "context" } | { kind: "param"; name: string };
+export type InputRef =
+  | { key: SpecContextKey; kind: "context" }
+  | { kind: "filter"; ref: FilterRef }
+  | { kind: "param"; name: string };
 
 const inputRefOf = (value: JsonValue) => {
-  if (!isJsonObject(value) || Object.keys(value).length !== 1) {
+  if (!isJsonObject(value)) {
+    return null;
+  }
+
+  const filter = filterRefOf(value);
+
+  if (filter !== null) {
+    return { kind: "filter", ref: filter } satisfies InputRef;
+  }
+
+  if (Object.keys(value).length !== 1) {
     return null;
   }
 
@@ -541,13 +617,13 @@ const inputRefOf = (value: JsonValue) => {
   return name !== undefined && isText(name) ? ({ kind: "param", name } satisfies InputRef) : null;
 };
 
-const refValueOf = (ref: InputRef, context: SpecContext | null, params: SpecParams) => {
-  if (ref.kind === "context") {
-    return context?.[ref.key];
-  }
+/** The viewer's filters, and their today (YYYY-MM-DD) that periods count back from. */
+export interface SpecFilterScope {
+  today: string;
+  values: SpecFilterValues;
+}
 
-  return Object.hasOwn(params, ref.name) ? params[ref.name] : undefined;
-};
+const NO_FILTERS: SpecFilterScope = { today: "1970-01-01", values: NO_FILTER_VALUES };
 
 const contextRefOf = (value: JsonValue) => {
   const ref = inputRefOf(value);
@@ -555,47 +631,141 @@ const contextRefOf = (value: JsonValue) => {
   return ref?.kind === "context" ? ref.key : undefined;
 };
 
-type ResolvedInput = { input: JsonObject; ok: true } | { missing: InputRef; ok: false };
+type ResolvedInput =
+  | { input: JsonObject; ok: true }
+  | { missing: InputRef; ok: false; reason: "missing" }
+  | { ok: false; reason: "off" };
 
-/** The input with each ref put in, or the first ref it can't: no record off a record page, a param the URL lacks. */
+type RefValue = { kind: "drop" } | { kind: "value"; value: JsonValue };
+
+const DROP: RefValue = { kind: "drop" };
+
+/**
+ * The input with each ref put in, or the first ref it can't: no record off a record page, a param
+ * the URL lacks, a filter the spec lacks. A filter with nothing chosen leaves out the nearest
+ * object in a list holding it (a filter's condition), or else stands for null (a SQL param); off
+ * when it reads the period before while comparing is off.
+ */
 export const resolveInputOrMissing = (
   input: JsonObject,
   context: SpecContext | null,
   params: SpecParams = {},
+  filters: SpecFilterScope = NO_FILTERS,
 ) => {
   let missing: InputRef | null = null;
+  let off = false;
 
-  const resolve: (value: JsonValue) => JsonValue = (value: JsonValue) => {
+  const valueOf = (value: JsonValue | undefined) =>
+    value === undefined ? undefined : ({ kind: "value", value } satisfies RefValue);
+
+  const refValue = (ref: InputRef, unset: "drop" | "null") => {
+    if (ref.kind === "context") {
+      return valueOf(context?.[ref.key]);
+    }
+
+    if (ref.kind === "param") {
+      return valueOf(Object.hasOwn(params, ref.name) ? params[ref.name] : undefined);
+    }
+
+    const value = filterRefValueOf(ref.ref, filters.values, filters.today);
+
+    switch (value.kind) {
+      case "missing": {
+        return undefined;
+      }
+
+      case "off": {
+        off = true;
+
+        return valueOf(null);
+      }
+
+      case "unset": {
+        return unset === "drop" ? DROP : valueOf(null);
+      }
+
+      case "value": {
+        return valueOf(value.value);
+      }
+
+      default: {
+        return value satisfies never;
+      }
+    }
+  };
+
+  const resolve: (value: JsonValue, unset: "drop" | "null") => RefValue = (
+    value: JsonValue,
+    unset: "drop" | "null",
+  ) => {
     const ref = inputRefOf(value);
 
     if (ref !== null) {
-      const resolved = refValueOf(ref, context, params);
+      const resolved = refValue(ref, unset);
 
       if (resolved === undefined) {
         missing ??= ref;
 
-        return null;
+        return { kind: "value", value: null };
       }
 
       return resolved;
     }
 
     if (Array.isArray(value)) {
-      return value.map(resolve);
+      const items: JsonValue[] = [];
+
+      for (const item of value) {
+        const resolved = resolve(item, unset);
+
+        if (resolved.kind === "value") {
+          items.push(resolved.value);
+        } else if (!isJsonObject(item) || inputRefOf(item) !== null) {
+          return DROP;
+        }
+      }
+
+      return { kind: "value", value: items };
     }
 
-    return isJsonObject(value)
-      ? Object.fromEntries(Object.entries(value).map(([name, item]) => [name, resolve(item)]))
-      : value;
+    if (!isJsonObject(value)) {
+      return { kind: "value", value };
+    }
+
+    const entries: [string, JsonValue][] = [];
+
+    for (const [name, item] of Object.entries(value)) {
+      const resolved = resolve(item, unset);
+
+      if (resolved.kind === "drop") {
+        return DROP;
+      }
+
+      entries.push([name, resolved.value]);
+    }
+
+    return { kind: "value", value: Object.fromEntries(entries) };
   };
 
   const resolved = Object.fromEntries(
-    Object.entries(input).map(([key, value]) => [key, resolve(value)]),
+    Object.entries(input).map(([key, value]) => {
+      const dropping = resolve(value, "drop");
+
+      if (dropping.kind === "value") {
+        return [key, dropping.value];
+      }
+
+      const nulled = resolve(value, "null");
+
+      return [key, nulled.kind === "value" ? nulled.value : null];
+    }),
   );
 
-  return (
-    missing === null ? { input: resolved, ok: true } : { missing, ok: false }
-  ) satisfies ResolvedInput;
+  if (missing !== null) {
+    return { missing, ok: false, reason: "missing" } satisfies ResolvedInput;
+  }
+
+  return (off ? { ok: false, reason: "off" } : { input: resolved, ok: true }) satisfies ResolvedInput;
 };
 
 /** Null when a ref can't resolve. */
@@ -603,8 +773,9 @@ export const resolveInput = (
   input: JsonObject,
   context: SpecContext | null,
   params: SpecParams = {},
+  filters: SpecFilterScope = NO_FILTERS,
 ) => {
-  const resolved = resolveInputOrMissing(input, context, params);
+  const resolved = resolveInputOrMissing(input, context, params, filters);
 
   return resolved.ok ? resolved.input : null;
 };
@@ -631,7 +802,39 @@ interface UiSpecDiagnostic {
   path: string;
 }
 
-const refDiagnostic = (ref: InputRef, at: string, home: SpecHome) => {
+type FilterKinds = ReadonlyMap<string, "period" | "select">;
+
+const filterDiagnostic = (ref: FilterRef, at: string, filters: FilterKinds) => {
+  const kind = filters.get(ref.$filter);
+
+  if (kind === undefined) {
+    return [
+      {
+        message: `No filter ${ref.$filter}: add a periodFilter or selectFilter named so`,
+        path: at,
+      },
+    ];
+  }
+
+  if (kind === "period" && ref.at === undefined) {
+    return [
+      {
+        message: `${ref.$filter} is a period: say which date with at (start, end, previousStart, previousEnd)`,
+        path: at,
+      },
+    ];
+  }
+
+  return kind === "select" && ref.at !== undefined
+    ? [{ message: `${ref.$filter} is a choice, not a period: drop at`, path: `${at}.at` }]
+    : [];
+};
+
+const refDiagnostic = (ref: InputRef, at: string, home: SpecHome, filters: FilterKinds) => {
+  if (ref.kind === "filter") {
+    return filterDiagnostic(ref.ref, at, filters);
+  }
+
   if (ref.kind === "context") {
     return isPageHome(home) || !isRecordPlace(home)
       ? [{ message: "Only a record page's panel has a $context", path: at }]
@@ -647,7 +850,12 @@ const refDiagnostic = (ref: InputRef, at: string, home: SpecHome) => {
     : [{ message: `The page has no param ${ref.name}: declare it in its params`, path: at }];
 };
 
-const inputDiagnostics = (input: JsonObject | undefined, path: string, home: SpecHome) => {
+const inputDiagnostics = (
+  input: JsonObject | undefined,
+  path: string,
+  home: SpecHome,
+  filters: FilterKinds,
+) => {
   if (input === undefined) {
     return [];
   }
@@ -661,7 +869,7 @@ const inputDiagnostics = (input: JsonObject | undefined, path: string, home: Spe
     const ref = inputRefOf(value);
 
     if (ref !== null) {
-      diagnostics.push(...refDiagnostic(ref, at, home));
+      diagnostics.push(...refDiagnostic(ref, at, home, filters));
     } else if (Array.isArray(value)) {
       for (const [index, item] of value.entries()) {
         visit(item, `${at}[${index}]`);
@@ -670,7 +878,7 @@ const inputDiagnostics = (input: JsonObject | undefined, path: string, home: Spe
       for (const [key, item] of Object.entries(value)) {
         if (key.startsWith("$")) {
           diagnostics.push({
-            message: `Only { "$context": "recordId" }, { "$context": "object" } or { "$param": "<name>" } may use $`,
+            message: `Only { "$context": "recordId" }, { "$context": "object" }, { "$param": "<name>" } or { "$filter": "<name>" } may use $`,
             path: `${at}.${key}`,
           });
         } else {
@@ -695,7 +903,7 @@ const linkDiagnostics = (
   pages: PageIndex,
 ) => {
   const given = to.params ?? {};
-  const params = inputDiagnostics(given, `${path}.to.params`, home);
+  const params = inputDiagnostics(given, `${path}.to.params`, home, new Map());
   const target = pages.get(to.page);
 
   if (target === undefined) {
@@ -753,7 +961,17 @@ const isDataRef = (value: string | number | DataRef): value is DataRef => typeof
 const dataRefsAt = (value: string | number | DataRef | undefined, at: string) =>
   value !== undefined && isDataRef(value) ? [{ path: at, ref: value }] : [];
 
-const valueRefsOf = (node: UiNode, path: string) => {
+type RefAt = { path: string; ref: DataRef };
+
+const kpiRefsOf = (
+  kpi: Pick<UiNodeOf<"kpi">, "previous" | "trend" | "value">,
+  path: string,
+): RefAt[] => [
+  ...dataRefsAt(kpi.value, `${path}.value`),
+  ...dataRefsAt(kpi.previous, `${path}.previous`),
+];
+
+const valueRefsOf = (node: UiNode, path: string): RefAt[] => {
   switch (node.type) {
     case "heading":
     case "text":
@@ -763,7 +981,8 @@ const valueRefsOf = (node: UiNode, path: string) => {
       return dataRefsAt(node.text, `${path}.text`);
     }
 
-    case "card": {
+    case "card":
+    case "section": {
       return [
         ...dataRefsAt(node.title, `${path}.title`),
         ...dataRefsAt(node.description, `${path}.description`),
@@ -771,71 +990,136 @@ const valueRefsOf = (node: UiNode, path: string) => {
     }
 
     case "stat": {
-      return dataRefsAt(node.value, `${path}.value`);
+      return [
+        ...dataRefsAt(node.value, `${path}.value`),
+        ...dataRefsAt(node.previous, `${path}.previous`),
+      ];
     }
 
     case "progress": {
       return [...dataRefsAt(node.value, `${path}.value`), ...dataRefsAt(node.max, `${path}.max`)];
     }
 
+    case "kpi": {
+      return kpiRefsOf(node, path);
+    }
+
+    case "kpis": {
+      return node.items.flatMap((item, index) => kpiRefsOf(item, `${path}.items[${index}]`));
+    }
+
+    case "keyValues": {
+      return node.items.flatMap((item, index) =>
+        dataRefsAt(item.value, `${path}.items[${index}].value`),
+      );
+    }
+
     default: {
-      return [] satisfies { path: string; ref: DataRef }[];
+      return [];
     }
   }
 };
 
-const boundRefsOf = (node: UiNode, path: string) => {
+/** A node's bindings it lays out itself, and the reads it takes them from. */
+type Bound = { key: string; path: string; reads: "aggregate" | "get" | "list" | "rows" };
+
+const rowsAt = (key: string, path: string): Bound => ({ key, path, reads: "rows" });
+
+const trendOf = (trend: UiNodeOf<"kpi">["trend"], path: string) =>
+  trend === undefined ? [] : [rowsAt(trend.data, `${path}.trend.data`)];
+
+const boundOf = (node: UiNode, path: string): Bound[] => {
   switch (node.type) {
     case "recordList":
-    case "recordTable":
-    case "recordFields":
-    case "chart":
+    case "recordTable": {
+      return [{ key: node.data, path: `${path}.data`, reads: "list" }];
+    }
+
+    case "recordFields": {
+      return [{ key: node.data, path: `${path}.data`, reads: "get" }];
+    }
+
+    case "chart": {
+      return [{ key: node.data, path: `${path}.data`, reads: "aggregate" }];
+    }
+
     case "aggregateStat": {
-      return [{ path: `${path}.data`, ref: { $data: node.data } }] satisfies {
-        path: string;
-        ref: DataRef;
-      }[];
+      return [
+        { key: node.data, path: `${path}.data`, reads: "aggregate" },
+        ...(node.previous === undefined
+          ? []
+          : [{ key: node.previous, path: `${path}.previous`, reads: "aggregate" } satisfies Bound]),
+      ];
+    }
+
+    case "kpi": {
+      return trendOf(node.trend, path);
+    }
+
+    case "kpis": {
+      return node.items.flatMap((item, index) => trendOf(item.trend, `${path}.items[${index}]`));
+    }
+
+    case "timeSeries": {
+      return [
+        rowsAt(node.data, `${path}.data`),
+        ...(node.previous === undefined
+          ? []
+          : [rowsAt(node.previous.data, `${path}.previous.data`)]),
+      ];
+    }
+
+    case "table":
+    case "smallMultiples":
+    case "timeline":
+    case "bars":
+    case "leaderboard":
+    case "dumbbell":
+    case "distribution":
+    case "intervals":
+    case "donut":
+    case "segmentedBar":
+    case "treemap":
+    case "waterfall":
+    case "funnel":
+    case "flow":
+    case "scatter":
+    case "heatmap":
+    case "cohorts":
+    case "geoMap":
+    case "pointMap": {
+      return [rowsAt(node.data, `${path}.data`)];
     }
 
     default: {
-      return [] satisfies { path: string; ref: DataRef }[];
+      return [];
     }
   }
 };
 
-const dataRefsOf = (node: UiNode, path: string) => [
-  ...valueRefsOf(node, path),
-  ...boundRefsOf(node, path),
-];
+/** The reads whose answers a rows node lays out as rows of columns. */
+export const ROWS_PROCEDURES = [
+  "sql.query",
+  "savedQueries.run",
+  "records.aggregate",
+  "records.list",
+] as const;
+
+export type RowsProcedure = (typeof ROWS_PROCEDURES)[number];
+
+export const isRowsProcedure = (procedure: string): procedure is RowsProcedure =>
+  ROWS_PROCEDURES.some((candidate) => candidate === procedure);
+
+const READ_PROCEDURE = {
+  aggregate: "records.aggregate",
+  get: "records.get",
+  list: "records.list",
+} as const;
 
 const namesObject = (binding: DataBinding) => {
   const object = binding.input?.object;
 
   return object !== undefined && (isText(object) || contextRefOf(object) === "object");
-};
-
-type LaidOutRead = "records.aggregate" | "records.get" | "records.list" | null;
-
-const readLaidOutBy = (node: UiNode) => {
-  switch (node.type) {
-    case "recordList":
-    case "recordTable": {
-      return "records.list" satisfies LaidOutRead;
-    }
-
-    case "recordFields": {
-      return "records.get" satisfies LaidOutRead;
-    }
-
-    case "chart":
-    case "aggregateStat": {
-      return "records.aggregate" satisfies LaidOutRead;
-    }
-
-    default: {
-      return null;
-    }
-  }
 };
 
 const groups = (binding: DataBinding) => {
@@ -844,24 +1128,40 @@ const groups = (binding: DataBinding) => {
   return groupBy !== undefined && !(Array.isArray(groupBy) && groupBy.length === 0);
 };
 
-const laidOutDiagnostics = (node: UiNode, path: string, key: string, binding: DataBinding) => {
-  const read = readLaidOutBy(node);
+const objectDiagnostics = (key: string, binding: DataBinding) =>
+  binding.procedure.startsWith("records.") && !namesObject(binding)
+    ? [
+        {
+          message: `${key} names its object (a slug, or { "$context": "object" })`,
+          path: `data.${key}.input.object`,
+        },
+      ]
+    : [];
 
-  if (read === null) {
-    return [];
+const boundDiagnostics = (node: UiNode, bound: Bound, binding: DataBinding) => {
+  const { key, path, reads } = bound;
+
+  if (reads === "rows") {
+    return isRowsProcedure(binding.procedure)
+      ? objectDiagnostics(key, binding)
+      : [
+          {
+            message: `${key} must be a rows binding: ${ROWS_PROCEDURES.join(", ")}`,
+            path,
+          },
+        ];
   }
+
+  const read = READ_PROCEDURE[reads];
 
   if (binding.procedure !== read) {
     return [{ message: `${key} must be a ${read} binding`, path }] satisfies UiSpecDiagnostic[];
   }
 
-  if (!namesObject(binding)) {
-    return [
-      {
-        message: `${key} names its object (a slug, or { "$context": "object" })`,
-        path: `data.${key}.input.object`,
-      },
-    ] satisfies UiSpecDiagnostic[];
+  const objectProblems = objectDiagnostics(key, binding);
+
+  if (objectProblems.length > 0) {
+    return objectProblems;
   }
 
   return (
@@ -876,6 +1176,85 @@ const laidOutDiagnostics = (node: UiNode, path: string, key: string, binding: Da
   ) satisfies UiSpecDiagnostic[];
 };
 
+const filterOf = (node: UiNode) => {
+  switch (node.type) {
+    case "periodFilter": {
+      return { kind: "period", name: node.name } as const;
+    }
+
+    case "selectFilter": {
+      return { kind: "select", name: node.name } as const;
+    }
+
+    default: {
+      return null;
+    }
+  }
+};
+
+/** Each filter a spec's nodes declare, with what it shows at first. */
+export const defaultFilterValuesOf = (spec: UiSpec) =>
+  new Map(
+    placedNodes(spec.root).flatMap<[string, SpecFilterValue]>(({ node }) => {
+      if (node.type === "periodFilter") {
+        return [[node.name, { compare: node.compare ?? true, kind: "period", range: node.default }]];
+      }
+
+      if (node.type === "selectFilter") {
+        return [[node.name, { kind: "select", value: node.default ?? null }]];
+      }
+
+      return [];
+    }),
+  ) satisfies SpecFilterValues;
+
+const filterKindsOf = (placed: readonly PlacedNode[]) => {
+  const kinds = new Map<string, "period" | "select">();
+  const diagnostics: UiSpecDiagnostic[] = [];
+
+  for (const { node, path } of placed) {
+    const filter = filterOf(node);
+
+    if (filter !== null) {
+      if (kinds.has(filter.name)) {
+        diagnostics.push({
+          message: `Another filter is named ${filter.name}: name each one apart`,
+          path: `${path}.name`,
+        });
+      }
+
+      kinds.set(filter.name, filter.kind);
+    }
+  }
+
+  return { diagnostics, kinds };
+};
+
+const selectDefaultDiagnostics = (node: UiNode, path: string) => {
+  if (node.type !== "selectFilter" || node.default === undefined) {
+    return [];
+  }
+
+  const chosen = isText(node.default) ? [node.default] : node.default;
+  const values = new Set(node.options.map((option) => option.value));
+
+  return [
+    ...(Array.isArray(node.default) && node.multiple !== true
+      ? [{ message: "Only a multiple filter starts with several chosen", path: `${path}.default` }]
+      : []),
+    ...chosen
+      .filter((value) => !values.has(value))
+      .map((value) => ({ message: `No option ${value} to start with`, path: `${path}.default` })),
+  ];
+};
+
+const periodDefaultDiagnostics = (node: UiNode, path: string) =>
+  node.type === "periodFilter" &&
+  node.presets !== undefined &&
+  !node.presets.includes(node.default)
+    ? [{ message: `${node.default} isn't among its presets`, path: `${path}.default` }]
+    : [];
+
 /**
  * Empty when it renders as written; every message says what to change. `pages` are its plugin's:
  * what its links and record lists may open.
@@ -887,7 +1266,9 @@ export const validateUiSpec = (
   pages: PageIndex = new Map(),
 ) => {
   const bindings = new Map(Object.entries(spec.data ?? {}));
-  const diagnostics: UiSpecDiagnostic[] = [];
+  const placed = placedNodes(spec.root);
+  const filters = filterKindsOf(placed);
+  const diagnostics: UiSpecDiagnostic[] = [...filters.diagnostics];
 
   for (const [key, binding] of bindings) {
     const problem = bindingProblem(binding.procedure, accessAt);
@@ -896,22 +1277,35 @@ export const validateUiSpec = (
       diagnostics.push({ message: problem, path: `data.${key}.procedure` });
     }
 
-    diagnostics.push(...inputDiagnostics(binding.input, `data.${key}.input`, home));
+    diagnostics.push(...inputDiagnostics(binding.input, `data.${key}.input`, home, filters.kinds));
   }
 
   const shown = new Set<string>();
 
-  for (const { node, path } of placedNodes(spec.root)) {
-    for (const { path: at, ref } of dataRefsOf(node, path)) {
+  for (const { node, path } of placed) {
+    for (const { path: at, ref } of valueRefsOf(node, path)) {
       shown.add(ref.$data);
-      const binding = bindings.get(ref.$data);
 
-      if (binding === undefined) {
+      if (!bindings.has(ref.$data)) {
         diagnostics.push({ message: `No binding ${ref.$data} in data`, path: at });
-      } else {
-        diagnostics.push(...laidOutDiagnostics(node, at, ref.$data, binding));
       }
     }
+
+    for (const bound of boundOf(node, path)) {
+      shown.add(bound.key);
+      const binding = bindings.get(bound.key);
+
+      if (binding === undefined) {
+        diagnostics.push({ message: `No binding ${bound.key} in data`, path: bound.path });
+      } else {
+        diagnostics.push(...boundDiagnostics(node, bound, binding));
+      }
+    }
+
+    diagnostics.push(
+      ...selectDefaultDiagnostics(node, path),
+      ...periodDefaultDiagnostics(node, path),
+    );
 
     if (node.type === "button") {
       const problem = actionProblem(node.action.call, accessAt);
@@ -920,7 +1314,9 @@ export const validateUiSpec = (
         diagnostics.push({ message: problem, path: `${path}.action.call` });
       }
 
-      diagnostics.push(...inputDiagnostics(node.action.input, `${path}.action.input`, home));
+      diagnostics.push(
+        ...inputDiagnostics(node.action.input, `${path}.action.input`, home, filters.kinds),
+      );
     }
 
     if (node.type === "link" && "page" in node.to) {

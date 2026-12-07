@@ -89,12 +89,18 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "The JSON Schema of the manifest plugins_create and plugins_update take (identity, panels, places, bodies, the spec catalog's nodes, bindings and actions), and a working example spec per node",
+          "The JSON Schema of the manifest plugins_create and plugins_update take (identity, panels, places, bodies, the spec catalog's nodes, bindings and actions), a working example spec per node, and rules for dashboards",
         summary: "Get the plugin manifest schema",
       }),
       access(AGENT_READ),
     )
-    .output(z.object({ examples: z.array(uiSpecExampleSchema), schema: jsonObjectSchema })),
+    .output(
+      z.object({
+        dashboardRules: z.array(z.string()),
+        examples: z.array(uiSpecExampleSchema),
+        schema: jsonObjectSchema,
+      }),
+    ),
 
   reset: workspaceBase
     .meta(
