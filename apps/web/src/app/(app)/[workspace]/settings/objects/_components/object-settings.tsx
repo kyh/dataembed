@@ -47,10 +47,10 @@ import { Flag } from "#/components/settings/flag.tsx";
 import { inOrder } from "#/components/settings/in-order.ts";
 import { ReorderArrows } from "#/components/settings/reorder.tsx";
 import { SettingsBackLink, SettingsPage } from "#/components/settings/settings-page.tsx";
+import { replaceSearchParam } from "#/lib/search-param.ts";
 import { showError } from "#/lib/show-error.ts";
 import { orpc } from "#/orpc/client.ts";
 import { appRegistry } from "#/plugin-host/registry.ts";
-import { replaceSearchParam } from "#/lib/search-param.ts";
 
 import { IconPicker } from "./icon-picker.tsx";
 import { ObjectCodeTab } from "./object-code-tab.tsx";

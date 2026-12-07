@@ -36,8 +36,8 @@ import { useSearchParams } from "next/navigation";
 import { useId, useState } from "react";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
-import { orpc } from "#/orpc/client.ts";
 import { replaceSearchParam } from "#/lib/search-param.ts";
+import { orpc } from "#/orpc/client.ts";
 
 const MODES = [
   { label: "Copy into empty: refuse if a table is there", value: "into_empty" },

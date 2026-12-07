@@ -15,9 +15,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/ta
 import { useSearchParams } from "next/navigation";
 import { lazy, useState } from "react";
 
+import { replaceSearchParam } from "#/lib/search-param.ts";
 import { ContributionBoundary, UnknownContribution } from "#/plugin-host/contribution-boundary.tsx";
 import { appRegistry } from "#/plugin-host/registry.ts";
-import { replaceSearchParam } from "#/lib/search-param.ts";
 
 import { AddSectionMenu } from "./add-section-menu.tsx";
 import { ConfigureSectionSheet } from "./configure-section-sheet.tsx";

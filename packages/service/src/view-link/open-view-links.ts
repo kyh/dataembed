@@ -7,9 +7,9 @@ import { viewLinks } from "@repo/db/drizzle-schema";
  * revoked nor expired.
  */
 export const VIEW_LINK_OPEN = and(
-    isNull(viewLinks.revokedAt),
-    or(isNull(viewLinks.expiresAt), gt(viewLinks.expiresAt, sql`now()`)),
-  );
+  isNull(viewLinks.revokedAt),
+  or(isNull(viewLinks.expiresAt), gt(viewLinks.expiresAt, sql`now()`)),
+);
 
 /** The names of a view's open links: deleting the view would close them for good. */
 export const openViewLinkNamesOf = async (tx: DbExecutor, workspaceId: string, viewId: string) => {

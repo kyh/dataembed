@@ -124,7 +124,11 @@ const FillFieldsForm = ({ onCancel, onSubmit, pick, plural, submitting }: FillFi
         });
       }
 
-      onSubmit(pick.kind === "column" ? { onlyEmpty: value.onlyEmpty, prompt } : { field: chosen.id, prompt });
+      onSubmit(
+        pick.kind === "column"
+          ? { onlyEmpty: value.onlyEmpty, prompt }
+          : { field: chosen.id, prompt },
+      );
     },
   });
 
