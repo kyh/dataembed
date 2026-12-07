@@ -123,9 +123,12 @@ const lastDays = (today: string, days: number) => {
 };
 
 const lastMonths = (today: string, months: number) => {
-  const current = { from: addDays(addMonths(today, -months), 1), to: today };
+  const back = addMonths(today, -months);
 
-  return { current, previous: daysBefore(current) };
+  return {
+    current: { from: addDays(back, 1), to: today },
+    previous: { from: addDays(addMonths(today, -2 * months), 1), to: back },
+  };
 };
 
 const startOfMonths = (today: string, size: number) => {
@@ -263,9 +266,11 @@ export const filterRefValueOf = (ref: FilterRef, values: SpecFilterValues, today
 
   const bounds = periodBoundsOf(value.range, today);
 
-  return bounds === null
-    ? UNSET
-    : ({ kind: "value", value: PART_OF[ref.at](bounds) } satisfies FilterRefValue);
+  if (bounds === null) {
+    return isPreviousPart(ref.at) ? ({ kind: "off" } satisfies FilterRefValue) : UNSET;
+  }
+
+  return { kind: "value", value: PART_OF[ref.at](bounds) } satisfies FilterRefValue;
 };
 
 /** The label a period reads as in its picker. */

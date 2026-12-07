@@ -15,7 +15,7 @@ import {
 import { crmRecordSchema, referenceLabelsSchema } from "@repo/contract/record/record-schema";
 import { sqlResultSchema } from "@repo/contract/sql/sql-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
-import { isText } from "@repo/contract/value/value-schema";
+import { isJsonObject, isText } from "@repo/contract/value/value-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 import type { ReadState } from "@repo/plugin-sdk/read-state";
 import { joinReads, readStateOf, unreadable } from "@repo/plugin-sdk/read-state";
@@ -80,11 +80,43 @@ const recordPageSchema = z.object({
   referenceLabels: referenceLabelsSchema.default({}),
 });
 
+interface CachedRows {
+  rows: SpecRows;
+  with: readonly unknown[];
+}
+
+const rowsCache = new WeakMap<object, CachedRows>();
+
+const cachedRows = (answer: JsonValue, using: readonly unknown[], build: () => SpecRows) => {
+  if (answer === null || !(isJsonObject(answer) || Array.isArray(answer))) {
+    return build();
+  }
+
+  const cached = rowsCache.get(answer);
+
+  if (
+    cached !== undefined &&
+    cached.with.length === using.length &&
+    cached.with.every((value, index) => value === using[index])
+  ) {
+    return cached.rows;
+  }
+
+  const rows = build();
+
+  rowsCache.set(answer, { rows, with: using });
+
+  return rows;
+};
+
 const sqlRowsOf = (key: string, answer: JsonValue) => {
   const result = sqlResultSchema.safeParse(answer);
 
   return result.success
-    ? ({ data: rowsOfSql(result.data), kind: "ready" } satisfies ReadState<SpecRows>)
+    ? ({
+        data: cachedRows(answer, [], () => rowsOfSql(result.data)),
+        kind: "ready",
+      } satisfies ReadState<SpecRows>)
     : unreadable(`${key} isn't a query's rows`);
 };
 
@@ -119,7 +151,12 @@ export const useBoundRows = (key: string) => {
         const result = aggregateResultSchema.safeParse(answer);
 
         return input.success && result.success
-          ? { data: rowsOfAggregate(result.data, { fields, format, ...input.data }), kind: "ready" }
+          ? {
+              data: cachedRows(answer, [fields, format], () =>
+                rowsOfAggregate(result.data, { fields, format, ...input.data }),
+              ),
+              kind: "ready",
+            }
           : unreadable(`${key} isn't an aggregate of records`);
       }) satisfies ReadState<SpecRows | null>;
     }
@@ -130,12 +167,14 @@ export const useBoundRows = (key: string) => {
 
         return page.success
           ? {
-              data: rowsOfRecords(page.data.records, {
-                fields,
-                format,
-                referenceLabels: page.data.referenceLabels,
-                truncated: page.data.nextCursor !== null,
-              }),
+              data: cachedRows(answer, [fields, format], () =>
+                rowsOfRecords(page.data.records, {
+                  fields,
+                  format,
+                  referenceLabels: page.data.referenceLabels,
+                  truncated: page.data.nextCursor !== null,
+                }),
+              ),
               kind: "ready",
             }
           : unreadable(`${key} isn't a page of records`);

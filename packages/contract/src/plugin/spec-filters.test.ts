@@ -31,6 +31,10 @@ describe("periodBoundsOf", () => {
 
   test("months back end today; a custom range compares with as many days before it", () => {
     assert.deepEqual(periodBoundsOf("12m", TODAY)?.current, { from: "2025-03-16", to: TODAY });
+    assert.deepEqual(periodBoundsOf("6m", "2026-03-31"), {
+      current: { from: "2025-10-01", to: "2026-03-31" },
+      previous: { from: "2025-04-01", to: "2025-09-30" },
+    });
     assert.deepEqual(periodBoundsOf({ from: "2026-02-01", to: "2026-02-10" }, TODAY), {
       current: { from: "2026-02-01", to: "2026-02-10" },
       previous: { from: "2026-01-22", to: "2026-01-31" },
@@ -70,12 +74,15 @@ describe("filterRefValueOf", () => {
     });
   });
 
-  test("nothing chosen and all time are unset; the period before is off while comparing is", () => {
+  test("nothing chosen and all time are unset; the period before is off while comparing is, and for all time", () => {
     assert.deepEqual(filterRefValueOf({ $filter: "owner" }, values, TODAY), { kind: "unset" });
     assert.deepEqual(filterRefValueOf({ $filter: "ever", at: "start" }, values, TODAY), {
       kind: "unset",
     });
     assert.deepEqual(filterRefValueOf({ $filter: "period", at: "previousStart" }, values, TODAY), {
+      kind: "off",
+    });
+    assert.deepEqual(filterRefValueOf({ $filter: "ever", at: "previousEnd" }, values, TODAY), {
       kind: "off",
     });
     assert.deepEqual(filterRefValueOf({ $filter: "nope" }, values, TODAY), { kind: "missing" });

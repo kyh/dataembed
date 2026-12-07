@@ -5,7 +5,7 @@ import postgres from "postgres";
 
 import type { HostTrust, ResolvedHost } from "./connect.ts";
 import { resolveHost, tlsOptionsFor } from "./connect.ts";
-import { assertBetween, connectionKindOf, validationError } from "./errors.ts";
+import { assertBetween, connectionKindOf, timeoutError, validationError } from "./errors.ts";
 import { DEADLINE_GRACE_MS } from "./limits.ts";
 
 export interface SourceConnection {
@@ -221,64 +221,87 @@ const sideAddressOf = async (connection: SourceConnection) => {
 
 interface SideTurns {
   running: number;
-  waiting: (() => void)[];
+  waiting: Set<() => void>;
 }
 
 const sideTurns = new Map<string, SideTurns>();
 
-const takeSideTurn = async (connection: SourceConnection) => {
-  const turns = sideTurns.get(connection.cacheKey) ?? { running: 0, waiting: [] };
+const giveBackTurn = (key: string, turns: SideTurns) => {
+  const [next] = turns.waiting;
 
-  sideTurns.set(connection.cacheKey, turns);
+  if (next !== undefined) {
+    turns.waiting.delete(next);
+    next();
+
+    return;
+  }
+
+  turns.running -= 1;
+
+  if (turns.running === 0) {
+    sideTurns.delete(key);
+  }
+};
+
+const waitForTurn = async (turns: SideTurns, signal: AbortSignal) => {
+  const turn = Promise.withResolvers<null>();
+
+  const take = () => {
+    signal.removeEventListener("abort", giveUp);
+    turn.resolve(null);
+  };
+
+  const giveUp = () => {
+    turns.waiting.delete(take);
+    turn.reject(timeoutError());
+  };
+
+  turns.waiting.add(take);
+  signal.addEventListener("abort", giveUp, { once: true });
+
+  await turn.promise;
+};
+
+/**
+ * Runs SQL work on a side connection once it is the source's turn: a source runs as many at once
+ * as its pool holds and the rest wait, so a dashboard's many queries don't open a connection each.
+ * A wait past `waitMs`, or one its signal stops, fails as a timeout without running.
+ */
+export const withSqlTurn = async <T>(
+  connection: SourceConnection,
+  { signal, waitMs }: { signal?: AbortSignal; waitMs: number },
+  work: (sql: DataSourceSql) => Promise<T>,
+) => {
+  const key = connection.cacheKey;
+  const turns = sideTurns.get(key) ?? { running: 0, waiting: new Set<() => void>() };
+
+  sideTurns.set(key, turns);
 
   if (turns.running < poolSizeOf(connection)) {
     turns.running += 1;
   } else {
-    const turn = Promise.withResolvers<null>();
+    const deadline = AbortSignal.timeout(waitMs);
 
-    turns.waiting.push(() => {
-      turn.resolve(null);
-    });
-    await turn.promise;
+    await waitForTurn(turns, signal === undefined ? deadline : AbortSignal.any([signal, deadline]));
   }
 
-  return () => {
-    const next = turns.waiting.shift();
-
-    if (next !== undefined) {
-      next();
-
-      return;
-    }
-
-    turns.running -= 1;
-
-    if (turns.running === 0) {
-      sideTurns.delete(connection.cacheKey);
-    }
-  };
+  try {
+    return await withSideConnection(connection, work);
+  } finally {
+    giveBackTurn(key, turns);
+  }
 };
 
-/**
- * For work that must not wait behind, or be lost with, the pool's connections. A source opens as
- * many of these at once as its pool holds, and the rest wait their turn: a dashboard's many queries
- * stay within a database's connection limit.
- */
+/** For work that must not wait behind, or be lost with, the pool's connections. */
 export const withSideConnection = async <T>(
   connection: SourceConnection,
   work: (sql: DataSourceSql) => Promise<T>,
 ) => {
-  const done = await takeSideTurn(connection);
+  const sql = createSourceSql(connection, await sideAddressOf(connection), "side");
 
   try {
-    const sql = createSourceSql(connection, await sideAddressOf(connection), "side");
-
-    try {
-      return await work(sql);
-    } finally {
-      await sql.end({ timeout: 0 });
-    }
+    return await work(sql);
   } finally {
-    done();
+    await sql.end({ timeout: 0 });
   }
 };

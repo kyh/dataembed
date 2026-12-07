@@ -118,6 +118,8 @@ export const unresolvedReason = (missing: InputRef, verb: string) => {
   }
 };
 
+const unchosenReason = (filter: string) => `It needs a ${filter} picked`;
+
 const planOf: (
   key: string,
   binding: DataBinding,
@@ -151,9 +153,19 @@ const planOf: (
     };
   }
 
-  return resolved.reason === "off"
-    ? { key, status: "off" }
-    : { key, reason: unresolvedReason(resolved.missing, "shows"), status: "unavailable" };
+  switch (resolved.reason) {
+    case "off": {
+      return { key, status: "off" };
+    }
+
+    case "unchosen": {
+      return { key, reason: unchosenReason(resolved.filter), status: "unavailable" };
+    }
+
+    default: {
+      return { key, reason: unresolvedReason(resolved.missing, "shows"), status: "unavailable" };
+    }
+  }
 };
 
 /**

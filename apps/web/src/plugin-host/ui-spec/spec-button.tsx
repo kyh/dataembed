@@ -2,6 +2,7 @@
 
 import { accessAt } from "@repo/contract";
 import type {
+  InputRef,
   SpecContext,
   SpecFilterScope,
   SpecParams,
@@ -41,16 +42,10 @@ const buttonStateOf = (
     return { reason: problem, status: "blocked" } satisfies ButtonState;
   }
 
-  const resolved = resolveInputOrMissing(action.input ?? {}, context, params, filters);
+  const resolved = resolveInputOrMissing(action.input ?? {}, context, params, filters, "write");
 
   if (!resolved.ok) {
-    return {
-      reason:
-        resolved.reason === "off"
-          ? "It reads the period before, and Compare is off"
-          : unresolvedReason(resolved.missing, "works"),
-      status: "blocked",
-    } satisfies ButtonState;
+    return { reason: blockedReason(resolved), status: "blocked" } satisfies ButtonState;
   }
 
   return {
@@ -58,6 +53,27 @@ const buttonStateOf = (
     status: "ready",
     variables: { ...resolved.input, workspace },
   } satisfies ButtonState;
+};
+
+const blockedReason = (
+  resolved:
+    | { missing: InputRef; reason: "missing" }
+    | { filter: string; reason: "unchosen" }
+    | { reason: "off" },
+) => {
+  switch (resolved.reason) {
+    case "off": {
+      return "It reads the period before, and Compare is off";
+    }
+
+    case "unchosen": {
+      return `Pick a ${resolved.filter} first`;
+    }
+
+    default: {
+      return unresolvedReason(resolved.missing, "works");
+    }
+  }
 };
 
 /** A `destructive` write asks first, though the activity log can still undo it. */

@@ -61,7 +61,7 @@ const dealsByMonth = sql(
 
 const wonIn = (from: PeriodPart, to: PeriodPart) =>
   sql(
-    "SELECT coalesce(sum(amount), 0) AS value FROM deals WHERE stage = 'won' AND close_date BETWEEN $1::date AND $2::date",
+    "SELECT coalesce(sum(amount), 0) AS value FROM deals WHERE stage = 'won' AND ($1::date IS NULL OR close_date >= $1::date) AND ($2::date IS NULL OR close_date <= $2::date)",
     [
       { $filter: "period", at: from },
       { $filter: "period", at: to },
@@ -818,5 +818,5 @@ export const DASHBOARD_RULES = [
   "When the last period is still in progress (this month), say so in its card's description and set the time series' forecastFrom to it, so it draws dashed instead of looking like a fall.",
   "Titles name what is shown in a few plain words, never a question or a generic heading (Overview, Key insights). Category labels read as people write them: Health & beauty, not health_beauty; dates stay ISO (2026-10-08, 2026-10) and charts print them.",
   "Pick the chart for the question: change over time a timeSeries, a ranking bars or a leaderboard, parts of a whole a donut (six slices at most) or segmentedBar, steps a funnel, two numbers together a scatter. Every chart sits in a card with a title.",
-  'Write SQL so each column is one thing with a plain name, already aggregated to what the node draws; pass filter values as params ($1::date) through { "$filter" }, never into the SQL text.',
+  'Write SQL so each column is one thing with a plain name, already aggregated to what the node draws; pass filter values as params ($1::date) through { "$filter" }, never into the SQL text. All time passes null: ($1::date IS NULL OR day >= $1::date) AND ($2::date IS NULL OR day < $2::date + 1).',
 ] as const;

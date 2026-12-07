@@ -594,6 +594,41 @@ describe("filters", () => {
     );
   });
 
+  test("a filter that picks several can't be a SQL param", () => {
+    const messages = diagnosticsOf(
+      specOf(
+        [
+          {
+            label: "Stage",
+            multiple: true,
+            name: "stages",
+            options: [{ label: "Won", value: "won" }],
+            type: "selectFilter",
+          },
+          { data: "d", label: "owner", type: "leaderboard", value: "n" },
+        ],
+        sqlOf([{ $filter: "stages" }]),
+      ),
+    ).map(({ message }) => message);
+
+    assert.deepEqual(messages, [
+      "stages picks several, which a SQL param can't hold: make it single, or filter a record read with it",
+    ]);
+  });
+
+  test("a write waits for a pick instead of clearing a value", () => {
+    assert.deepEqual(
+      resolveInputOrMissing(
+        { records: [{ values: { stage: { $filter: "stage" } } }] },
+        null,
+        {},
+        filters,
+        "write",
+      ),
+      { filter: "stage", ok: false, reason: "unchosen" },
+    );
+  });
+
   test("a spec starts from its filters' defaults", () => {
     const spec = parsed(
       specOf([

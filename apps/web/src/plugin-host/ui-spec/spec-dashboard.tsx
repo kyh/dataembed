@@ -126,6 +126,7 @@ export const ChangeBadge = ({
   }
 
   const Arrow = ARROWS[change.direction];
+  const before = formatsOf(format, undefined).format(previous);
 
   return (
     <span
@@ -133,11 +134,11 @@ export const ChangeBadge = ({
         "inline-flex items-center gap-0.5 text-xs font-medium tabular-nums",
         TONES[change.tone],
       )}
-      title={`Before: ${formatsOf(format, undefined).format(previous)}`}
+      title={`Before: ${before}`}
     >
       <Arrow aria-hidden="true" className="size-3.5" />
       {change.text}
-      <span className="sr-only"> from the period before</span>
+      <span className="sr-only"> from {before} the period before</span>
     </span>
   );
 };

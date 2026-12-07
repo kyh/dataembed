@@ -45,7 +45,7 @@ const CustomRange = ({
       <PopoverTrigger
         render={
           <Button
-            aria-label="Pick dates"
+            aria-label={chosen === null ? "Pick dates" : `Dates: ${periodLabelOf(chosen)}`}
             variant={chosen === null ? "ghost" : "outline"}
             size="sm"
           />

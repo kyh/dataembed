@@ -638,6 +638,7 @@ const contextRefOf = (value: JsonValue) => {
 type ResolvedInput =
   | { input: JsonObject; ok: true }
   | { missing: InputRef; ok: false; reason: "missing" }
+  | { filter: string; ok: false; reason: "unchosen" }
   | { ok: false; reason: "off" };
 
 type RefValue = { kind: "drop" } | { kind: "value"; value: JsonValue };
@@ -651,15 +652,18 @@ const valueOf = (value: JsonValue | undefined) =>
  * The input with each ref put in, or the first ref it can't: no record off a record page, a param
  * the URL lacks, a filter the spec lacks. A filter with nothing chosen leaves out the nearest
  * object in a list holding it (a filter's condition), or else stands for null (a SQL param); off
- * when it reads the period before while comparing is off.
+ * when it reads the period before while comparing is off. For a write, a filter with nothing
+ * chosen is `unchosen` instead: the write waits for a pick rather than clearing a value.
  */
 export const resolveInputOrMissing = (
   input: JsonObject,
   context: SpecContext | null,
   params: SpecParams = {},
   filters: SpecFilterScope = NO_FILTERS,
+  use: "read" | "write" = "read",
 ) => {
   let missing: InputRef | null = null;
+  let unchosen: string | null = null;
   let off = false;
 
   const refValue = (ref: InputRef, unset: "drop" | "null") => {
@@ -685,6 +689,12 @@ export const resolveInputOrMissing = (
       }
 
       case "unset": {
+        if (use === "write") {
+          unchosen ??= ref.ref.$filter;
+
+          return valueOf(null);
+        }
+
         return unset === "drop" ? DROP : valueOf(null);
       }
 
@@ -769,6 +779,10 @@ export const resolveInputOrMissing = (
     return { missing, ok: false, reason: "missing" } satisfies ResolvedInput;
   }
 
+  if (unchosen !== null) {
+    return { filter: unchosen, ok: false, reason: "unchosen" } satisfies ResolvedInput;
+  }
+
   return (
     off ? { ok: false, reason: "off" } : { input: resolved, ok: true }
   ) satisfies ResolvedInput;
@@ -808,7 +822,9 @@ interface UiSpecDiagnostic {
   path: string;
 }
 
-type FilterKinds = ReadonlyMap<string, "period" | "select">;
+type FilterKind = "choices" | "period" | "select";
+
+type FilterKinds = ReadonlyMap<string, FilterKind>;
 
 const filterDiagnostic = (ref: FilterRef, at: string, filters: FilterKinds) => {
   const kind = filters.get(ref.$filter);
@@ -831,8 +847,17 @@ const filterDiagnostic = (ref: FilterRef, at: string, filters: FilterKinds) => {
     ];
   }
 
-  return kind === "select" && ref.at !== undefined
-    ? [{ message: `${ref.$filter} is a choice, not a period: drop at`, path: `${at}.at` }]
+  if (kind !== "period" && ref.at !== undefined) {
+    return [{ message: `${ref.$filter} is a choice, not a period: drop at`, path: `${at}.at` }];
+  }
+
+  return kind === "choices" && /\.input\.params\[\d+\]$/u.test(at)
+    ? [
+        {
+          message: `${ref.$filter} picks several, which a SQL param can't hold: make it single, or filter a record read with it`,
+          path: at,
+        },
+      ]
     : [];
 };
 
@@ -1208,7 +1233,7 @@ const filterOf = (node: UiNode) => {
     }
 
     case "selectFilter": {
-      return { kind: "select", name: node.name } as const;
+      return { kind: node.multiple === true ? "choices" : "select", name: node.name } as const;
     }
 
     default: {
@@ -1236,7 +1261,7 @@ export const defaultFilterValuesOf = (spec: UiSpec) =>
   ) satisfies SpecFilterValues;
 
 const filterKindsOf = (placed: readonly PlacedNode[]) => {
-  const kinds = new Map<string, "period" | "select">();
+  const kinds = new Map<string, FilterKind>();
   const diagnostics: UiSpecDiagnostic[] = [];
 
   for (const { node, path } of placed) {

@@ -71,17 +71,25 @@ const atlases = new Map<GeoScope, Promise<Atlas>>();
 
 // oxlint-disable-next-line typescript/promise-function-async -- use() suspends on the same promise each render, and an async function would make a new one
 const loadAtlas = (scope: GeoScope) => {
+  const cached = atlases.get(scope);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
   const loaded =
-    atlases.get(scope) ??
-    (scope === "us"
+    scope === "us"
       ? import("us-atlas/states-10m.json").then((module) =>
           atlasOfParsed(topologySchema.safeParse(module.default), "states"),
         )
       : import("world-atlas/countries-110m.json").then((module) =>
           atlasOfParsed(topologySchema.safeParse(module.default), "countries"),
-        ));
+        );
 
   atlases.set(scope, loaded);
+  loaded.catch(() => {
+    atlases.delete(scope);
+  });
 
   return loaded;
 };
