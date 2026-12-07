@@ -5,7 +5,7 @@ export const manifest = definePluginManifest({
   contributes: {
     samples: [
       {
-        description: "20 companies, 40 people and 30 deals, with a Pipeline board.",
+        description: "20 companies in 12 countries, 40 people and 30 deals, with a Pipeline board.",
         icon: "layout-template",
         id: "sales",
         tables: ["companies", "people", "deals"],

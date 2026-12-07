@@ -16,6 +16,10 @@ export const jsonObjectSchema: z.ZodType<JsonObject> = z.record(z.string(), json
 
 export const isText = (value: JsonValue): value is string => typeof value === "string";
 
+export const isNumber = (value: JsonValue): value is number => typeof value === "number";
+
+export const isBoolean = (value: JsonValue): value is boolean => typeof value === "boolean";
+
 export const isJsonObject = (value: JsonValue): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 

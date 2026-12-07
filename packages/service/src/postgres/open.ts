@@ -19,7 +19,7 @@ import type { SourceHandle } from "./handle.ts";
 import { STATEMENT_TIMEOUT_MS } from "./limits.ts";
 import { operationsOf } from "./operation.ts";
 import type { SourceConnection } from "./pool-cache.ts";
-import { evictSourcePool, getSourcePool, withSideConnection } from "./pool-cache.ts";
+import { evictSourcePool, getSourcePool, withSideConnection, withSqlTurn } from "./pool-cache.ts";
 import { createPostgresReader } from "./reader.ts";
 import { sideConsole } from "./side-console.ts";
 import { explainSql, runReadOnlySql, runSqlScript } from "./sql-console.ts";
@@ -32,6 +32,11 @@ export const MAX_CONNECTIONS = 3;
 /** The one read of DATA_SOURCE_ALLOW_PRIVATE_HOSTS: how far a host people entered is trusted. */
 export const enteredHostTrust = () =>
   (env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS ? "private" : "public") satisfies HostTrust;
+
+const turnOf = (options: { signal?: AbortSignal; timeoutMs: number }) =>
+  options.signal === undefined
+    ? { waitMs: options.timeoutMs }
+    : { signal: options.signal, waitMs: options.timeoutMs };
 
 /** A connection failure, or any failed `test`, forgets the pool so the next call starts fresh. */
 export const createSourceHandle = (connection: SourceConnection) => {
@@ -57,18 +62,21 @@ export const createSourceHandle = (connection: SourceConnection) => {
     reader: createPostgresReader(operations),
     session: async (work) => await withSideConnection(connection, work),
     sql: async (text, sqlOptions) =>
-      await withSideConnection(
+      await withSqlTurn(
         connection,
+        turnOf(sqlOptions),
         async (side) => await runReadOnlySql(sideConsole(side), text, sqlOptions),
       ),
     sqlPlan: async (text, planOptions) =>
-      await withSideConnection(
+      await withSqlTurn(
         connection,
+        turnOf(planOptions),
         async (side) => await explainSql(sideConsole(side), text, planOptions),
       ),
     sqlScript: async (script, scriptOptions) =>
-      await withSideConnection(
+      await withSqlTurn(
         connection,
+        turnOf(scriptOptions),
         async (side) => await runSqlScript(sideConsole(side), script, scriptOptions),
       ),
     writer: createPostgresWriter(operations),

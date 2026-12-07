@@ -104,7 +104,7 @@ interface Grouping {
   bucket: TimeBucket | undefined;
 }
 
-const keyLabel = (
+export const keyLabel = (
   { field, bucket }: Grouping,
   key: AggregateKey,
   labels: ReferenceLabels,
@@ -138,7 +138,7 @@ const keyColor = ({ field, bucket }: Grouping, key: AggregateKey) =>
     ? (field?.config.options?.find((option) => option.value === key)?.color ?? null)
     : null;
 
-const plotted = (value: AggregateValue | undefined) => {
+export const plotted = (value: AggregateValue | undefined) => {
   if (value === undefined || value === null) {
     return null;
   }

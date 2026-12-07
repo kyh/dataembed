@@ -5,6 +5,8 @@ import { dataSourceRefInput } from "../data-source/data-source-schema.ts";
 export const MAX_SQL_ROWS = 1000;
 const DEFAULT_SQL_ROWS = 200;
 
+const MAX_SQL_PARAMS = 20;
+
 export const sqlQueryInput = dataSourceRefInput.extend({
   limit: z
     .number()
@@ -13,6 +15,11 @@ export const sqlQueryInput = dataSourceRefInput.extend({
     .max(MAX_SQL_ROWS)
     .default(DEFAULT_SQL_ROWS)
     .describe(`Rows to return at most (at most ${MAX_SQL_ROWS})`),
+  params: z
+    .array(z.string().nullable())
+    .max(MAX_SQL_PARAMS)
+    .optional()
+    .describe("Text for $1, $2…; cast it ($1::date)"),
   sql: z
     .string()
     .min(1)

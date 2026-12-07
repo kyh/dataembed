@@ -8,69 +8,91 @@
       "id": "pipeline",
       "title": "Pipeline review",
       "icon": "chart-line",
-      "description": "What's open, what's won, and what closes next.",
+      "description": "What's won, what's coming in, and where the open pipeline sits.",
       "body": {
         "kind": "spec",
         "spec": {
           "data": {
-            "openValue": {
-              "procedure": "records.aggregate",
+            "summary": {
+              "procedure": "sql.query",
               "input": {
-                "object": "deals",
-                "filter": {
-                  "conditions": [
-                    {
-                      "field": "stage",
-                      "operator": "inArray",
-                      "value": ["lead", "qualified", "proposal"]
-                    }
-                  ]
-                },
-                "measures": [
+                "dataSource": "Sales sample",
+                "sql": "SELECT coalesce(sum(amount) FILTER (WHERE stage = 'won' AND ($1::date IS NULL OR close_date >= $1::date) AND ($2::date IS NULL OR close_date <= $2::date)), 0) AS won, coalesce(sum(amount) FILTER (WHERE ($1::date IS NULL OR created_at >= $1::date) AND ($2::date IS NULL OR created_at <= $2::date)), 0) AS created, round(count(*) FILTER (WHERE stage = 'won' AND ($1::date IS NULL OR close_date >= $1::date) AND ($2::date IS NULL OR close_date <= $2::date))::numeric / nullif(count(*) FILTER (WHERE stage IN ('won', 'lost') AND ($1::date IS NULL OR close_date >= $1::date) AND ($2::date IS NULL OR close_date <= $2::date)), 0), 3) AS win_rate FROM deals WHERE $3::text IS NULL OR owner = $3::text",
+                "params": [
                   {
-                    "field": "amount",
-                    "fn": "sum"
+                    "$filter": "period",
+                    "at": "start"
+                  },
+                  {
+                    "$filter": "period",
+                    "at": "end"
+                  },
+                  {
+                    "$filter": "owner"
                   }
                 ]
               }
             },
-            "wonValue": {
-              "procedure": "records.aggregate",
+            "summaryBefore": {
+              "procedure": "sql.query",
               "input": {
-                "object": "deals",
-                "filter": {
-                  "conditions": [
-                    {
-                      "field": "stage",
-                      "operator": "eq",
-                      "value": "won"
-                    }
-                  ]
-                },
-                "measures": [
+                "dataSource": "Sales sample",
+                "sql": "SELECT coalesce(sum(amount) FILTER (WHERE stage = 'won' AND ($1::date IS NULL OR close_date >= $1::date) AND ($2::date IS NULL OR close_date <= $2::date)), 0) AS won, coalesce(sum(amount) FILTER (WHERE ($1::date IS NULL OR created_at >= $1::date) AND ($2::date IS NULL OR created_at <= $2::date)), 0) AS created, round(count(*) FILTER (WHERE stage = 'won' AND ($1::date IS NULL OR close_date >= $1::date) AND ($2::date IS NULL OR close_date <= $2::date))::numeric / nullif(count(*) FILTER (WHERE stage IN ('won', 'lost') AND ($1::date IS NULL OR close_date >= $1::date) AND ($2::date IS NULL OR close_date <= $2::date)), 0), 3) AS win_rate FROM deals WHERE $3::text IS NULL OR owner = $3::text",
+                "params": [
                   {
-                    "field": "amount",
-                    "fn": "sum"
+                    "$filter": "period",
+                    "at": "previousStart"
+                  },
+                  {
+                    "$filter": "period",
+                    "at": "previousEnd"
+                  },
+                  {
+                    "$filter": "owner"
                   }
                 ]
               }
             },
-            "openDeals": {
-              "procedure": "records.aggregate",
+            "open": {
+              "procedure": "sql.query",
               "input": {
-                "object": "deals",
-                "filter": {
-                  "conditions": [
-                    {
-                      "field": "stage",
-                      "operator": "inArray",
-                      "value": ["lead", "qualified", "proposal"]
-                    }
-                  ]
-                },
-                "measures": [
+                "dataSource": "Sales sample",
+                "sql": "SELECT coalesce(sum(amount), 0) AS value, count(*) AS deals FROM deals WHERE stage IN ('lead', 'qualified', 'proposal') AND ($1::text IS NULL OR owner = $1::text)",
+                "params": [
                   {
-                    "fn": "count"
+                    "$filter": "owner"
+                  }
+                ]
+              }
+            },
+            "byMonth": {
+              "procedure": "sql.query",
+              "input": {
+                "dataSource": "Sales sample",
+                "sql": "SELECT to_char(month, 'YYYY-MM') AS month, coalesce(sum(amount) FILTER (WHERE date_trunc('month', created_at) = month), 0) AS created, coalesce(sum(amount) FILTER (WHERE stage = 'won' AND date_trunc('month', close_date) = month), 0) AS won FROM generate_series(date_trunc('month', coalesce($1::date, (SELECT min(created_at) FROM deals))), date_trunc('month', coalesce($2::date, current_date)), interval '1 month') AS month LEFT JOIN deals ON $3::text IS NULL OR deals.owner = $3::text GROUP BY month ORDER BY month",
+                "params": [
+                  {
+                    "$filter": "period",
+                    "at": "start"
+                  },
+                  {
+                    "$filter": "period",
+                    "at": "end"
+                  },
+                  {
+                    "$filter": "owner"
+                  }
+                ]
+              }
+            },
+            "reached": {
+              "procedure": "sql.query",
+              "input": {
+                "dataSource": "Sales sample",
+                "sql": "SELECT stage, reached FROM (VALUES ('Lead', 1, ARRAY['lead', 'qualified', 'proposal', 'won']), ('Qualified', 2, ARRAY['qualified', 'proposal', 'won']), ('Proposal', 3, ARRAY['proposal', 'won']), ('Won', 4, ARRAY['won'])) AS steps (stage, step, stages) CROSS JOIN LATERAL (SELECT count(*) AS reached FROM deals WHERE deals.stage = ANY (steps.stages) AND ($1::text IS NULL OR deals.owner = $1::text)) AS counted ORDER BY step",
+                "params": [
+                  {
+                    "$filter": "owner"
                   }
                 ]
               }
@@ -79,6 +101,22 @@
               "procedure": "records.aggregate",
               "input": {
                 "object": "deals",
+                "filter": {
+                  "conditions": [
+                    {
+                      "field": "stage",
+                      "operator": "inArray",
+                      "value": ["lead", "qualified", "proposal"]
+                    },
+                    {
+                      "field": "owner",
+                      "operator": "eq",
+                      "value": {
+                        "$filter": "owner"
+                      }
+                    }
+                  ]
+                },
                 "groupBy": [
                   {
                     "field": "stage"
@@ -88,6 +126,35 @@
                   {
                     "field": "amount",
                     "fn": "sum"
+                  }
+                ]
+              }
+            },
+            "wonByOwner": {
+              "procedure": "sql.query",
+              "input": {
+                "dataSource": "Sales sample",
+                "sql": "SELECT owner, sum(amount) AS won, count(*) || CASE WHEN count(*) = 1 THEN ' deal' ELSE ' deals' END AS deals FROM deals WHERE stage = 'won' AND ($1::date IS NULL OR close_date >= $1::date) AND ($2::date IS NULL OR close_date <= $2::date) GROUP BY owner ORDER BY won DESC",
+                "params": [
+                  {
+                    "$filter": "period",
+                    "at": "start"
+                  },
+                  {
+                    "$filter": "period",
+                    "at": "end"
+                  }
+                ]
+              }
+            },
+            "byCountry": {
+              "procedure": "sql.query",
+              "input": {
+                "dataSource": "Sales sample",
+                "sql": "SELECT companies.country, sum(deals.amount) AS value FROM deals JOIN companies ON companies.id = deals.company WHERE deals.stage IN ('lead', 'qualified', 'proposal') AND ($1::text IS NULL OR deals.owner = $1::text) GROUP BY companies.country ORDER BY value DESC",
+                "params": [
+                  {
+                    "$filter": "owner"
                   }
                 ]
               }
@@ -102,6 +169,13 @@
                       "field": "stage",
                       "operator": "inArray",
                       "value": ["lead", "qualified", "proposal"]
+                    },
+                    {
+                      "field": "owner",
+                      "operator": "eq",
+                      "value": {
+                        "$filter": "owner"
+                      }
                     }
                   ]
                 },
@@ -133,23 +207,98 @@
             "gap": "lg",
             "children": [
               {
-                "type": "grid",
-                "columns": 3,
+                "type": "stack",
+                "direction": "horizontal",
+                "gap": "sm",
                 "children": [
                   {
-                    "type": "aggregateStat",
-                    "data": "openValue",
-                    "label": "Open pipeline"
+                    "type": "periodFilter",
+                    "name": "period",
+                    "label": "Period",
+                    "default": "90d",
+                    "presets": ["30d", "90d", "qtd", "ytd", "12m"]
                   },
                   {
-                    "type": "aggregateStat",
-                    "data": "wonValue",
-                    "label": "Won"
+                    "type": "selectFilter",
+                    "name": "owner",
+                    "label": "Owner",
+                    "options": [
+                      {
+                        "label": "Alex Chen",
+                        "value": "Alex Chen"
+                      },
+                      {
+                        "label": "Jordan Lee",
+                        "value": "Jordan Lee"
+                      },
+                      {
+                        "label": "Priya Desai",
+                        "value": "Priya Desai"
+                      },
+                      {
+                        "label": "Sam Rivera",
+                        "value": "Sam Rivera"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "kpis",
+                "items": [
+                  {
+                    "label": "Won",
+                    "format": "currencyCompact",
+                    "value": {
+                      "$data": "summary",
+                      "path": "rows.0.won"
+                    },
+                    "previous": {
+                      "$data": "summaryBefore",
+                      "path": "rows.0.won"
+                    },
+                    "trend": {
+                      "data": "byMonth",
+                      "x": "month",
+                      "y": "won"
+                    }
                   },
                   {
-                    "type": "aggregateStat",
-                    "data": "openDeals",
-                    "label": "Open deals"
+                    "label": "New pipeline",
+                    "format": "currencyCompact",
+                    "value": {
+                      "$data": "summary",
+                      "path": "rows.0.created"
+                    },
+                    "previous": {
+                      "$data": "summaryBefore",
+                      "path": "rows.0.created"
+                    },
+                    "trend": {
+                      "data": "byMonth",
+                      "x": "month",
+                      "y": "created"
+                    }
+                  },
+                  {
+                    "label": "Win rate",
+                    "format": "percent",
+                    "value": {
+                      "$data": "summary",
+                      "path": "rows.0.win_rate"
+                    },
+                    "previous": {
+                      "$data": "summaryBefore",
+                      "path": "rows.0.win_rate"
+                    }
+                  },
+                  {
+                    "label": "Open pipeline",
+                    "format": "currencyCompact",
+                    "value": {
+                      "$data": "open",
+                      "path": "rows.0.value"
+                    }
                   }
                 ]
               },
@@ -159,13 +308,97 @@
                 "children": [
                   {
                     "type": "card",
-                    "title": "By stage",
-                    "description": "Deal value in each stage",
+                    "title": "Won and new pipeline by month",
+                    "description": "The current month is still in progress",
                     "children": [
                       {
-                        "type": "chart",
+                        "type": "timeSeries",
+                        "data": "byMonth",
+                        "x": "month",
+                        "kind": "bar",
+                        "format": "currencyCompact",
+                        "series": [
+                          {
+                            "column": "created",
+                            "label": "New pipeline"
+                          },
+                          {
+                            "column": "won",
+                            "label": "Won"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "card",
+                    "title": "How far deals get",
+                    "description": "Every deal, by the furthest stage it reached",
+                    "children": [
+                      {
+                        "type": "funnel",
+                        "data": "reached",
+                        "stage": "stage",
+                        "value": "reached"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "grid",
+                "columns": 2,
+                "children": [
+                  {
+                    "type": "card",
+                    "title": "Open value by stage",
+                    "children": [
+                      {
+                        "type": "bars",
                         "data": "byStage",
-                        "kind": "bar"
+                        "category": "stage",
+                        "format": "currencyCompact",
+                        "series": [
+                          {
+                            "column": "sum_amount",
+                            "label": "Value"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "card",
+                    "title": "Won by owner",
+                    "description": "In the period",
+                    "children": [
+                      {
+                        "type": "leaderboard",
+                        "data": "wonByOwner",
+                        "label": "owner",
+                        "value": "won",
+                        "detail": "deals",
+                        "format": "currencyCompact",
+                        "empty": "Nothing won in this period"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "grid",
+                "columns": 2,
+                "children": [
+                  {
+                    "type": "card",
+                    "title": "Open pipeline by country",
+                    "children": [
+                      {
+                        "type": "geoMap",
+                        "data": "byCountry",
+                        "region": "country",
+                        "value": "value",
+                        "format": "currencyCompact"
                       }
                     ]
                   },
@@ -177,7 +410,7 @@
                       {
                         "type": "recordTable",
                         "data": "closing",
-                        "columns": ["stage", "amount", "close_date"]
+                        "columns": ["stage", "amount", "close_date", "owner"]
                       }
                     ]
                   }
@@ -332,7 +565,7 @@
             "children": [
               {
                 "type": "link",
-                "label": "\u2190 Pipeline review",
+                "label": "← Pipeline review",
                 "to": {
                   "page": "pipeline"
                 }

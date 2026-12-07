@@ -14,7 +14,7 @@ import { closeSourceAdmin, sourceAdmin, sourceEndpoint } from "../testing/source
 import { connectionKindOf, DataSourceError } from "./errors.ts";
 import { createSourceHandle } from "./open.ts";
 import type { SourceConnection } from "./pool-cache.ts";
-import { closeSourcePools, withSideConnection } from "./pool-cache.ts";
+import { closeSourcePools, withSideConnection, withSqlTurn } from "./pool-cache.ts";
 import { sideConsole } from "./side-console.ts";
 import type { SqlRunOptions } from "./sql-console.ts";
 import {
@@ -26,6 +26,8 @@ import {
 } from "./sql-console.ts";
 
 const countSchema = z.object({ n: z.number() });
+
+const answer = async (value: number) => await Promise.resolve(value);
 
 const connection = () => {
   const { password, ...endpoint } = sourceEndpoint();
@@ -208,12 +210,65 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
     assert.equal(sequence?.is_called, false);
   });
 
-  test("a parameter is refused before anything binds it", async () => {
+  test("a parameter without its value is refused before anything binds it", async () => {
     assert.deepEqual(await refusal("SELECT $1"), {
       code: "42P02",
-      message: "Parameters ($1, …) aren't supported: write the values into the query.",
+      message: "The query reads 1 parameter ($1, …) and params holds 0: give one value for each.",
       position: null,
     });
+  });
+
+  test("one source's queries take turns past its pool's size, and a wait gives up", async () => {
+    const shared = { ...connection(), maxConnections: 2 };
+    let running = 0;
+    let most = 0;
+
+    await Promise.all(
+      Array.from({ length: 5 }, async () => {
+        await withSqlTurn(shared, { waitMs: 5000 }, async (sql) => {
+          running += 1;
+          most = Math.max(most, running);
+          await sql`SELECT pg_sleep(0.05)`;
+          running -= 1;
+        });
+      }),
+    );
+
+    assert.equal(most, 2);
+
+    const slow = async () => {
+      await withSqlTurn(shared, { waitMs: 5000 }, async (sql) => {
+        await sql`SELECT pg_sleep(0.3)`;
+      });
+    };
+
+    const stopped = new AbortController();
+    const held = [slow(), slow()];
+
+    const waiting = withSqlTurn(
+      shared,
+      { signal: stopped.signal, waitMs: 5000 },
+      async () => await answer(1),
+    );
+
+    stopped.abort();
+
+    await assert.rejects(waiting, /took too long/u);
+    await assert.rejects(
+      withSqlTurn(shared, { waitMs: 20 }, async () => await answer(1)),
+      /took too long/u,
+    );
+    await Promise.all(held);
+    assert.equal(await withSqlTurn(shared, { waitMs: 20 }, async () => await answer(2)), 2);
+  });
+
+  test("params bind $1, $2, … as text, null as NULL", async () => {
+    const result = await raw("SELECT $1::date + 1 AS next, $2::text IS NULL AS unset", {
+      ...OPTIONS,
+      params: ["2026-01-31", null],
+    });
+
+    assert.deepEqual(result.rows, [["2026-02-01", "t"]]);
   });
 
   test("a query of comments alone answers at once, with nothing", async () => {

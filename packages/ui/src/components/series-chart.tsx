@@ -1,27 +1,8 @@
 "use client";
 
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  XAxis,
-  YAxis,
-} from "recharts";
-
-import type { ChartConfig } from "./chart.tsx";
-import {
-  ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
-  ChartTooltip,
-  ChartTooltipContent,
-} from "./chart.tsx";
+import { MUTED_FILL } from "../lib/chart-kit.ts";
+import { CartesianChart } from "./charts/cartesian-chart.tsx";
+import { DonutChart } from "./charts/donut-chart.tsx";
 
 type SeriesChartKind = "area" | "bar" | "line" | "pie";
 
@@ -48,16 +29,6 @@ interface SeriesChartProps {
   stacked?: boolean;
 }
 
-const colorOf = (index: number) => `var(--chart-${(index % 5) + 1})`;
-
-const UNCOLORED = "color-mix(in oklab, var(--muted-foreground) 35%, transparent)";
-
-const BAR_WIDTH = 56;
-
-const MARGIN = { bottom: 0, left: 0, right: 8, top: 12 };
-
-const dataKeyOf = (index: number) => `s${index}`;
-
 /**
  * Series of numbers by category as a bar, line, area or pie chart, in the theme's chart colors or
  * the categories' own, with a tooltip and (for several series) a legend. A pie shows the first
@@ -72,123 +43,39 @@ export const SeriesChart = ({
   series,
   stacked = false,
 }: SeriesChartProps) => {
-  const config: ChartConfig = Object.fromEntries(
-    series.map((entry, index) => [
-      dataKeyOf(index),
-      { color: entry.color ?? colorOf(index), label: entry.label },
-    ]),
-  );
-
   const ownColors = series.length === 1 && rows.some((row) => row.color !== undefined);
-
-  const data = rows.map((row) => ({
-    ...Object.fromEntries(row.values.map((value, at) => [dataKeyOf(at), value])),
-    label: row.label,
-  }));
+  const title = series.map((entry) => entry.label).join(", ");
 
   if (kind === "pie") {
     return (
-      <ChartContainer config={config} className={className}>
-        <PieChart accessibilityLayer>
-          <ChartTooltip content={<ChartTooltipContent formatValue={formatValue} hideLabel />} />
-          <Pie
-            data={data.map((row, index) => ({
-              ...row,
-              fill: ownColors ? (rows[index]?.color ?? UNCOLORED) : colorOf(index),
-            }))}
-            dataKey={dataKeyOf(0)}
-            nameKey="label"
-            innerRadius="45%"
-          />
-        </PieChart>
-      </ChartContainer>
+      <DonutChart
+        ariaLabel={title}
+        className={className}
+        format={formatValue}
+        parts={rows.map((row) => ({
+          color: ownColors ? (row.color ?? MUTED_FILL) : undefined,
+          label: row.label,
+          value: row.values[0] ?? 0,
+        }))}
+      />
     );
   }
 
-  const decorations = (
-    <>
-      <CartesianGrid vertical={false} />
-      <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} />
-      <YAxis tickLine={false} axisLine={false} tickFormatter={formatTick} width="auto" />
-      <ChartTooltip content={<ChartTooltipContent formatValue={formatValue} />} />
-      {series.length > 1 ? <ChartLegend content={<ChartLegendContent />} /> : null}
-    </>
+  return (
+    <CartesianChart
+      ariaLabel={title}
+      categories={rows.map((row) => row.label)}
+      className={className}
+      format={formatValue}
+      formatTick={formatTick}
+      kind={kind}
+      series={series.map((entry, at) => ({
+        color: entry.color,
+        colors: ownColors ? rows.map((row) => row.color ?? MUTED_FILL) : undefined,
+        label: entry.label,
+        values: rows.map((row) => row.values[at] ?? null),
+      }))}
+      stacked={stacked}
+    />
   );
-
-  const stackId = stacked ? "stack" : undefined;
-
-  switch (kind) {
-    case "bar": {
-      return (
-        <ChartContainer config={config} className={className}>
-          <BarChart
-            data={
-              ownColors
-                ? data.map((row, index) => ({ ...row, fill: rows[index]?.color ?? UNCOLORED }))
-                : data
-            }
-            margin={MARGIN}
-            accessibilityLayer
-          >
-            {decorations}
-            {series.map((entry, index) => (
-              <Bar
-                key={entry.key}
-                dataKey={dataKeyOf(index)}
-                fill={`var(--color-${dataKeyOf(index)})`}
-                maxBarSize={BAR_WIDTH}
-                radius={stacked ? 0 : [4, 4, 0, 0]}
-                stackId={stackId}
-              />
-            ))}
-          </BarChart>
-        </ChartContainer>
-      );
-    }
-
-    case "line": {
-      return (
-        <ChartContainer config={config} className={className}>
-          <LineChart data={data} margin={MARGIN} accessibilityLayer>
-            {decorations}
-            {series.map((entry, index) => (
-              <Line
-                key={entry.key}
-                dataKey={dataKeyOf(index)}
-                stroke={`var(--color-${dataKeyOf(index)})`}
-                strokeWidth={2}
-                dot={false}
-                type="monotone"
-              />
-            ))}
-          </LineChart>
-        </ChartContainer>
-      );
-    }
-
-    case "area": {
-      return (
-        <ChartContainer config={config} className={className}>
-          <AreaChart data={data} margin={MARGIN} accessibilityLayer>
-            {decorations}
-            {series.map((entry, index) => (
-              <Area
-                key={entry.key}
-                dataKey={dataKeyOf(index)}
-                stroke={`var(--color-${dataKeyOf(index)})`}
-                fill={`var(--color-${dataKeyOf(index)})`}
-                fillOpacity={0.3}
-                stackId={stackId}
-                type="monotone"
-              />
-            ))}
-          </AreaChart>
-        </ChartContainer>
-      );
-    }
-
-    default: {
-      return kind satisfies never;
-    }
-  }
 };
