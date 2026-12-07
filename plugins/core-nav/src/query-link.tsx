@@ -31,7 +31,7 @@ export const QueryLink = () => {
   const mayQuery = useMayCall(["sql", "query"]);
 
   return (
-    <div className="flex flex-col gap-px">
+    <div className="flex flex-col">
       {mayQuery ? (
         <NavLink href={sqlHref(slug)}>
           <SquareTerminalIcon />

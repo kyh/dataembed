@@ -23,7 +23,6 @@ import { cn } from "cn";
 import {
   ArrowLeftRightIcon,
   CheckIcon,
-  ChevronUpIcon,
   LogOutIcon,
   MonitorIcon,
   MoonIcon,
@@ -132,10 +131,14 @@ interface WorkspaceMenuProps {
   name: string;
 }
 
-const MENU_SIDES = { list: "top", rail: "right", tab: "bottom" } as const;
+const MENU_PLACES = {
+  list: { align: "start", side: "top" },
+  rail: { align: "start", side: "right" },
+  tab: { align: "end", side: "bottom" },
+} as const;
 
 /**
- * The workspace and the person in it, at the sidebar's foot (the rail's, in the `rail` frame): the
+ * The workspace and the person in it, at the rail's head (the bar's end, in the `tabs` frame): the
  * workspace's settings and members, another workspace or a new one, their account, the theme, the
  * Mac app's notifications switch (in the app alone), and sign out. Settings is always here, so a
  * rail whose Settings button is hidden still reaches them.
@@ -154,15 +157,23 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
   const workspaceName = useWorkspaceName();
   const onNavigate = use(SidebarNavigateContext);
   const navStyle = use(NavStyleContext);
-  const inRail = navStyle !== "list";
   const [creating, setCreating] = useState(false);
   const person = name.trim() || email;
 
   const initial =
     workspaceName === undefined ? (
-      <Skeleton className="size-7 rounded-full" />
+      <Skeleton
+        className={cn("size-7 rounded-full", navStyle === "rail" && "size-5 rounded-[5px]")}
+      />
     ) : (
-      <WorkspaceInitial name={workspaceName} />
+      <WorkspaceInitial
+        name={workspaceName}
+        className={
+          navStyle === "rail"
+            ? "size-5 rounded-[5px] text-[10px] dark:bg-transparent dark:text-foreground dark:shadow-[inset_0_0_0_1px_var(--border)]"
+            : undefined
+        }
+      />
     );
 
   const link = (section: Parameters<typeof settingsHref>[1]) => (
@@ -172,31 +183,16 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
   return (
     <>
       <DropdownMenu>
-        {inRail ? (
-          <DropdownMenuTrigger
-            aria-label={`${workspaceName ?? "Workspace"} and ${person}: workspace and account`}
-            className="flex size-9 items-center justify-center rounded-[10px] outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-fill-selected"
-          >
-            {initial}
-          </DropdownMenuTrigger>
-        ) : (
-          <DropdownMenuTrigger className="group flex h-11 w-full items-center gap-2.5 rounded-[9px] pr-2.5 pl-1.5 text-left outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-fill-hover">
-            {initial}
-            <span className="flex min-w-0 flex-1 flex-col gap-px">
-              <span className="truncate text-(length:--ui-text) leading-4 font-medium">
-                {workspaceName}
-              </span>
-              <span className="truncate text-xs leading-[15px] text-subtle-foreground">
-                {email}
-              </span>
-            </span>
-            <ChevronUpIcon className="size-3 shrink-0 text-muted-foreground group-hover:text-muted-foreground group-aria-expanded:text-muted-foreground" />
-          </DropdownMenuTrigger>
-        )}
+        <DropdownMenuTrigger
+          aria-label={`${workspaceName ?? "Workspace"} and ${person}: workspace and account`}
+          className="flex size-7 items-center justify-center rounded-md touch:size-10 outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-fill-selected"
+        >
+          {initial}
+        </DropdownMenuTrigger>
         <DropdownMenuContent
-          side={MENU_SIDES[navStyle]}
-          align={inRail ? "end" : "start"}
-          className={inRail ? "w-60" : "w-54"}
+          side={MENU_PLACES[navStyle].side}
+          align={MENU_PLACES[navStyle].align}
+          className="w-60"
         >
           <DropdownMenuGroup>
             <DropdownMenuLabel className="flex flex-col">

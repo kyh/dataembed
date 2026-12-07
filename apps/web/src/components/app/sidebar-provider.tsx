@@ -25,7 +25,7 @@ interface SidebarChoice {
 
 const SidebarContext = createContext<SidebarChoice | null>(null);
 
-/** Which sidebar the rail opened and whether it's hidden, for the shell and the pages beside it. */
+/** Which sidebar the rail opened and whether the rail and sidebar are hidden, for the shell and the pages beside it. */
 export const SidebarProvider = ({ children }: { children: ReactNode }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -61,20 +61,21 @@ const openSidebarOf = ({
       ? sidebars.find((section) => section.id === picked.id)
       : undefined;
 
-  return (
-    chosen ??
-    sidebars.find(
-      (section) => appRegistry.panel(section.id)?.opensAt?.({ pathname, slug }) === true,
-    ) ??
-    sidebars[0] ??
-    null
+  const owner = sidebars.find(
+    (section) => appRegistry.panel(section.id)?.opensAt?.({ pathname, slug }) === true,
   );
+
+  const open = chosen ?? owner ?? sidebars[0] ?? null;
+
+  return { marked: open !== null && open === (chosen ?? owner), open };
 };
 
 /**
- * The sidebars as the rail lists them, the open one, the rail button's click, the title bar's
- * toggle, and whether the open sidebar is this page's own (Settings on a settings page), so the page
- * needn't repeat it.
+ * The sidebars as the rail lists them, the open one and whether the rail marks it (picked, or this
+ * page's own; not the first one shown on a page no sidebar owns, whose rail link is marked
+ * instead), the rail button's click, the title bar's toggle (which hides the rail and the sidebar
+ * together), and whether the open sidebar is this page's own (Settings on a settings page), so the
+ * page needn't repeat it.
  */
 export const useSidebar = () => {
   const choice = use(SidebarContext);
@@ -86,21 +87,16 @@ export const useSidebar = () => {
   ).data?.layout;
 
   const collapsed = choice?.collapsed ?? false;
-  const open = openSidebarOf({ layout, pathname, picked: choice?.picked ?? null, slug });
+
+  const { marked, open } = openSidebarOf({
+    layout,
+    pathname,
+    picked: choice?.picked ?? null,
+    slug,
+  });
 
   const select = (id: string) => {
-    if (!choice) {
-      return;
-    }
-
-    if (id === open?.id && !collapsed) {
-      choice.setCollapsed(true);
-
-      return;
-    }
-
-    choice.setPicked({ id, pathname });
-    choice.setCollapsed(false);
+    choice?.setPicked({ id, pathname });
   };
 
   const toggle = () => choice?.setCollapsed(!collapsed);
@@ -108,5 +104,13 @@ export const useSidebar = () => {
   const showsThisPage =
     !collapsed && (appRegistry.panel(open?.id ?? "")?.opensAt?.({ pathname, slug }) ?? false);
 
-  return { collapsed, open, select, showsThisPage, sidebars: shownSidebars(layout), toggle };
+  return {
+    collapsed,
+    marked,
+    open,
+    select,
+    showsThisPage,
+    sidebars: shownSidebars(layout),
+    toggle,
+  };
 };
