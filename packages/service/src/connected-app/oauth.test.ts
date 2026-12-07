@@ -18,11 +18,11 @@ import {
 } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { isUniqueViolation } from "../errors.ts";
 import { agentToolsFor } from "../agent-tools/registry.ts";
 import { createApiKey } from "../api-key/api-keys.ts";
 import { hashApprovalInput } from "../approval/approval-state.ts";
 import { DISABLED_OAUTH_PATHS } from "../auth/oauth-provider-plugin.ts";
+import { isUniqueViolation } from "../errors.ts";
 import { agentInstructions } from "../mcp/instructions.ts";
 import { handleMcpRequest } from "../mcp/server.ts";
 import type { ORPCContext } from "../orpc-context.ts";
