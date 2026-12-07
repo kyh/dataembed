@@ -1,0 +1,248 @@
+"use client";
+
+import { defineChart } from "@tanstack/charts";
+import { geoShape } from "@tanstack/charts/geo";
+import { Chart } from "@tanstack/charts/react";
+import { geoAlbersUsa, geoEqualEarth } from "d3-geo";
+import type { Feature, FeatureCollection, Geometry } from "geojson";
+import { use, useMemo } from "react";
+import { feature } from "topojson-client";
+import type { Topology } from "topojson-specification";
+
+import type { FormatNumber } from "../../lib/chart-kit.ts";
+import { CHART_PALETTE, CHART_THEME, datumTooltip, shadeOf, shareOf } from "../../lib/chart-kit.ts";
+import type { GeoScope } from "../../lib/geo-regions.ts";
+import { idByNameOf, regionIdOf } from "../../lib/geo-regions.ts";
+
+interface Region {
+  id: string;
+  name: string;
+}
+
+interface Atlas {
+  features: Feature<Geometry, Region>[];
+  idByName: ReadonlyMap<string, string>;
+}
+
+const ANTARCTICA = "010";
+
+const isTopology = (value: unknown): value is Topology =>
+  typeof value === "object" &&
+  value !== null &&
+  "type" in value &&
+  value.type === "Topology" &&
+  "objects" in value &&
+  "arcs" in value;
+
+const nameOf = (properties: unknown) =>
+  typeof properties === "object" &&
+  properties !== null &&
+  "name" in properties &&
+  typeof properties.name === "string"
+    ? properties.name
+    : "";
+
+const atlasOf = (topology: unknown, objectName: string) => {
+  const object = isTopology(topology) ? topology.objects[objectName] : undefined;
+
+  if (!isTopology(topology) || object === undefined) {
+    return { features: [], idByName: new Map<string, string>() } satisfies Atlas;
+  }
+
+  const shapes = feature(topology, object);
+  const all = "features" in shapes ? shapes.features : [shapes];
+
+  const features = all.flatMap<Feature<Geometry, Region>>((shape) => {
+    const id = shape.id === undefined ? "" : String(shape.id);
+
+    return id === ANTARCTICA || shape.geometry === null
+      ? []
+      : [{ ...shape, properties: { id, name: nameOf(shape.properties) } }];
+  });
+
+  return {
+    features,
+    idByName: idByNameOf(features.map((shape) => shape.properties)),
+  } satisfies Atlas;
+};
+
+const atlases = new Map<GeoScope, Promise<Atlas>>();
+
+const loadAtlas = (scope: GeoScope) => {
+  const loaded =
+    atlases.get(scope) ??
+    (scope === "us"
+      ? import("us-atlas/states-10m.json").then((module) => atlasOf(module.default, "states"))
+      : import("world-atlas/countries-110m.json").then((module) =>
+          atlasOf(module.default, "countries"),
+        ));
+
+  atlases.set(scope, loaded);
+
+  return loaded;
+};
+
+const projectionOf = (scope: GeoScope, fit: FeatureCollection) => ({
+  fit,
+  inset: 4,
+  type: scope === "us" ? geoAlbersUsa : geoEqualEarth,
+});
+
+const LAND = "color-mix(in oklab, var(--muted-foreground) 14%, transparent)";
+const BORDER = "var(--background)";
+
+/**
+ * Places shaded by a number on a map of the world or the US, with the top places listed beside
+ * it. A place the map can't find is left off the map but stays in the list. Suspends while the
+ * map's shapes load.
+ */
+export const ChoroplethChart = ({
+  ariaLabel,
+  format,
+  regions,
+  scope,
+}: {
+  ariaLabel: string;
+  format: FormatNumber;
+  regions: readonly { region: string; value: number }[];
+  scope: GeoScope;
+}) => {
+  const atlas = use(loadAtlas(scope));
+
+  const valueById = useMemo(() => {
+    const byId = new Map<string, number>();
+
+    for (const { region, value } of regions) {
+      const id = regionIdOf(region, scope, atlas.idByName);
+
+      if (id !== null) {
+        byId.set(id, (byId.get(id) ?? 0) + value);
+      }
+    }
+
+    return byId;
+  }, [atlas, regions, scope]);
+
+  const definition = useMemo(() => {
+    const max = Math.max(0, ...valueById.values());
+    const fit = { features: atlas.features, type: "FeatureCollection" } satisfies FeatureCollection;
+
+    return defineChart({
+      guides: false,
+      marks: [
+        geoShape(atlas.features, {
+          fill: (shape) => {
+            const value = valueById.get(shape.properties.id);
+
+            return value === undefined ? LAND : shadeOf(0.15 + shareOf(value, max) * 0.85);
+          },
+          key: (shape) => shape.properties.id,
+          projection: projectionOf(scope, fit),
+          stroke: BORDER,
+          strokeWidth: 0.5,
+        }),
+      ],
+      scales: { x: null, y: null },
+      theme: CHART_THEME,
+      tooltip: datumTooltip<Feature<Geometry, Region>>((shape) => {
+        const value = valueById.get(shape.properties.id);
+
+        return {
+          rows: [{ label: "Value", value: value === undefined ? "None" : format(value) }],
+          title: shape.properties.name,
+        };
+      }),
+    });
+  }, [atlas, format, scope, valueById]);
+
+  const ranked = regions.toSorted((left, right) => right.value - left.value).slice(0, 6);
+  const top = ranked[0]?.value ?? 0;
+
+  return (
+    <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[1fr_12rem]">
+      <Chart ariaLabel={ariaLabel} definition={definition} aspectRatio={scope === "us" ? 1.7 : 2} />
+      <ol className="flex flex-col gap-2 text-xs">
+        {ranked.map((entry) => (
+          <li key={entry.region} className="flex flex-col gap-1">
+            <span className="flex justify-between gap-2">
+              <span className="truncate">{entry.region}</span>
+              <span className="text-muted-foreground tabular-nums">{format(entry.value)}</span>
+            </span>
+            <span className="h-1 rounded-full bg-muted">
+              <span
+                className="block h-full rounded-full"
+                style={{ background: CHART_PALETTE[0], width: `${shareOf(entry.value, top) * 100}%` }}
+              />
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+};
+
+interface Place {
+  label: string | null;
+  size: number | null;
+}
+
+/** Points at latitude and longitude on a map of the world or the US, sized by a number. */
+export const PointMapChart = ({
+  ariaLabel,
+  format,
+  places,
+  scope,
+}: {
+  ariaLabel: string;
+  format: FormatNumber;
+  places: readonly (Place & { latitude: number; longitude: number })[];
+  scope: GeoScope;
+}) => {
+  const atlas = use(loadAtlas(scope));
+
+  const definition = useMemo(() => {
+    const fit = { features: atlas.features, type: "FeatureCollection" } satisfies FeatureCollection;
+    const largest = Math.max(1, ...places.map((place) => place.size ?? 0));
+
+    const points = places.map<Feature<Geometry, Place>>((place) => ({
+      geometry: { coordinates: [place.longitude, place.latitude], type: "Point" },
+      properties: { label: place.label, size: place.size },
+      type: "Feature",
+    }));
+
+    return defineChart({
+      guides: false,
+      marks: [
+        geoShape(atlas.features, {
+          fill: LAND,
+          projection: projectionOf(scope, fit),
+          stroke: BORDER,
+          strokeWidth: 0.5,
+        }),
+        geoShape(points, {
+          fill: CHART_PALETTE[0],
+          fillOpacity: 0.75,
+          projection: projectionOf(scope, fit),
+          r: (point) => point.properties.size ?? 0,
+          rScale: (size) => (size === 0 ? 4 : 3 + Math.sqrt(size / largest) * 9),
+          stroke: BORDER,
+          strokeWidth: 1,
+        }),
+      ],
+      scales: { x: null, y: null },
+      theme: CHART_THEME,
+      tooltip: datumTooltip<Feature<Geometry, Place | Region>>((point) => ({
+        rows:
+          "size" in point.properties && point.properties.size !== null
+            ? [{ label: "Value", value: format(point.properties.size) }]
+            : [],
+        title:
+          "label" in point.properties
+            ? (point.properties.label ?? "")
+            : point.properties.name,
+      })),
+    });
+  }, [atlas, format, places, scope]);
+
+  return <Chart ariaLabel={ariaLabel} definition={definition} aspectRatio={scope === "us" ? 1.7 : 2} />;
+};
