@@ -1,21 +1,14 @@
 "use client";
 
 import { themeStyleOf } from "@repo/contract/theme/theme-style";
-import { useQuery } from "@tanstack/react-query";
 
-import { orpc } from "#/orpc/client.ts";
+import { useLayout } from "#/components/layout/layout-editor.tsx";
 
-import { useWorkspaceSlug } from "./workspace-slug.ts";
+import { SHELL } from "./shell-layout.ts";
 
-/**
- * The shell's theme over the base tokens, from the layout the workspace's layout prefetched; the
- * base alone while that read is missing.
- */
+/** The shell's theme over the base tokens; the base alone when the shell wears none. */
 export const ThemeStyle = () => {
-  const workspace = useWorkspaceSlug();
-
-  const theme = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }))
-    .data?.layout.theme;
+  const { theme } = useLayout(SHELL);
 
   const style = theme ? themeStyleOf(theme.theme) : "";
 

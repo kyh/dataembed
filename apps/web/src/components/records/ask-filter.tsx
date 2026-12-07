@@ -34,6 +34,9 @@ export const AskFilter = ({ flush, objectId, viewId }: AskFilterProps) => {
   const ask = useMutation(
     orpc.views.askFilter.mutationOptions({
       meta: { errorToast: false },
+      onMutate: async () => {
+        await flush();
+      },
       onSuccess: ({ activityIds }) => {
         setRequest("");
         offerUndo("Filter set from your description, for you", activityIds);
@@ -45,14 +48,13 @@ export const AskFilter = ({ flush, objectId, viewId }: AskFilterProps) => {
     return null;
   }
 
-  const submit = async () => {
+  const submit = () => {
     const text = request.trim();
 
     if (text === "" || ask.isPending) {
       return;
     }
 
-    await flush();
     ask.mutate({ object: objectId, request: text, view: viewId, workspace });
   };
 
@@ -61,7 +63,7 @@ export const AskFilter = ({ flush, objectId, viewId }: AskFilterProps) => {
       className="grid gap-1.5"
       onSubmit={(event) => {
         event.preventDefault();
-        void submit();
+        submit();
       }}
     >
       <div className="flex gap-2">

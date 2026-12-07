@@ -7,18 +7,20 @@ import { errorLocation, locationAt } from "@repo/contract/sql/error-location";
 import type {
   SqlExecuteInput,
   SqlExecuteResult,
-  SqlQueryInput,
   SqlResult,
   SqlStatementResult,
 } from "@repo/contract/sql/sql-schema";
 import { MAX_SQL_ROWS, sqlExecuteErrorData } from "@repo/contract/sql/sql-schema";
 import type { SqlStatement } from "@repo/contract/sql/sql-statements";
 import { statementKind } from "@repo/contract/sql/statement-kind";
-import { mutationOptions, useMutation } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { useAbortableRun } from "#/hooks/use-abortable-run.ts";
 import { orpc } from "#/orpc/client.ts";
+
+import { abortableMutationOptions } from "./abortable-mutation.ts";
 
 /**
  * `each` runs the statements one at a time, each in its own transaction; `transaction` sends them
@@ -209,22 +211,9 @@ export const nextRun = (run: SqlRun, event: SqlRunEvent) => {
   }
 };
 
-interface Sent<T> {
-  input: T & { workspace: string };
-  signal: AbortSignal;
-}
+const queryMutationOptions = abortableMutationOptions(orpc.sql.query);
 
-const queryMutationOptions = mutationOptions<SqlResult, Error, Sent<SqlQueryInput>>({
-  meta: { errorToast: false },
-  mutationFn: async ({ input, signal }) => await orpc.sql.query.call(input, { signal }),
-  mutationKey: orpc.sql.query.mutationKey(),
-});
-
-const executeMutationOptions = mutationOptions<SqlExecuteResult, Error, Sent<SqlExecuteInput>>({
-  meta: { errorToast: false },
-  mutationFn: async ({ input, signal }) => await orpc.sql.execute.call(input, { signal }),
-  mutationKey: orpc.sql.execute.mutationKey(),
-});
+const executeMutationOptions = abortableMutationOptions(orpc.sql.execute);
 
 const TRANSACTION_CONTROL =
   "BEGIN, COMMIT and ROLLBACK don't run here: each run is its own transaction. Turn on “In one transaction” to run a script all or nothing.";
@@ -253,9 +242,7 @@ export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent
   const execute = useMutation(executeMutationOptions);
 
   const [run, setRun] = useState<SqlRun>({ phase: "idle" });
-  const going = useRef<AbortController | null>(null);
-  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the run under way (its AbortController): leaving the page stops its statement, which only a cleanup sees
-  useEffect(() => () => going.current?.abort(), []);
+  const runs = useAbortableRun();
 
   const timed = async <T>(
     sql: string,
@@ -364,16 +351,6 @@ export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent
     return await settledFrom(next, signal);
   };
 
-  const settle = async (running: SqlRun, controller: AbortController) => {
-    const current = await settledFrom(running, controller.signal);
-
-    if (going.current === controller) {
-      going.current = null;
-    }
-
-    return current;
-  };
-
   const start = async (target: Omit<SqlRunTarget, "source">) => {
     const running = nextRun(run, { kind: "start", target: { ...target, source } });
 
@@ -381,14 +358,16 @@ export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent
       return null;
     }
 
-    const controller = new AbortController();
-    going.current = controller;
-    setRun(running);
+    return await runs.start(async (signal) => {
+      setRun(running);
 
-    return await settle(running, controller);
+      return await settledFrom(running, signal);
+    });
   };
 
-  const stop = () => going.current?.abort();
+  const stop = () => {
+    runs.stop();
+  };
 
   return { run, start, stop };
 };

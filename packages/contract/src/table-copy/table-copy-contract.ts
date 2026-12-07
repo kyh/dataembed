@@ -36,7 +36,7 @@ export const tableCopyContract = {
     .meta(
       openapi({
         description:
-          "A table copy as it stands: running with the rows copied so far per table, succeeded, failed with why (nothing of it stays), or interrupted.",
+          "A table copy as it stands: running with rows copied so far per table, succeeded, failed (nothing stays) or interrupted (check the target), with why.",
         summary: "Follow a table copy",
       }),
       access(AGENT_READ),

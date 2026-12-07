@@ -1,6 +1,8 @@
 "use client";
 
 import { settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
+import type { NotReady } from "@repo/plugin-sdk/read-state";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,6 +29,7 @@ import {
   MonitorIcon,
   MoonIcon,
   PlusIcon,
+  RotateCwIcon,
   SettingsIcon,
   SunIcon,
   SunMoonIcon,
@@ -75,30 +78,58 @@ const MenuNote = ({ children }: { children: ReactNode }) => (
   </div>
 );
 
+const WorkspacesFallback = ({ read }: { read: NotReady }) => {
+  switch (read.kind) {
+    case "loading": {
+      return (
+        <MenuNote>
+          <Spinner className="size-4" />
+          Loading workspaces…
+        </MenuNote>
+      );
+    }
+
+    case "unavailable": {
+      return <MenuNote>{read.failure.message}</MenuNote>;
+    }
+
+    case "failed": {
+      return (
+        <>
+          <MenuNote>{read.failure.message}</MenuNote>
+          <DropdownMenuItem
+            closeOnClick={false}
+            onClick={() => {
+              read.retry();
+            }}
+          >
+            <RotateCwIcon />
+            Try again
+          </DropdownMenuItem>
+        </>
+      );
+    }
+
+    default: {
+      return read satisfies never;
+    }
+  }
+};
+
 const WorkspaceItems = ({ onNavigate }: { onNavigate?: () => void }) => {
   const current = useWorkspaceSlug();
 
-  const list = useQuery({
-    ...orpc.workspaces.list.queryOptions({ input: {} }),
-    refetchOnMount: "always",
-  });
+  const read = readStateOf(
+    useQuery({ ...orpc.workspaces.list.queryOptions({ input: {} }), refetchOnMount: "always" }),
+  );
 
-  if (list.isPending) {
-    return (
-      <MenuNote>
-        <Spinner className="size-4" />
-        Loading workspaces…
-      </MenuNote>
-    );
-  }
-
-  if (list.data === undefined) {
-    return <MenuNote>Couldn&apos;t load your workspaces.</MenuNote>;
+  if (read.kind !== "ready") {
+    return <WorkspacesFallback read={read} />;
   }
 
   return (
     <>
-      {list.data.workspaces.map((workspace) => {
+      {read.data.workspaces.map((workspace) => {
         const isCurrent = workspace.slug === current;
 
         return (

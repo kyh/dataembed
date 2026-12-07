@@ -369,16 +369,25 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("a thread that spent its budget takes no more messages", async () => {
+  test("a thread that spent its budget takes no more messages, and says so", async () => {
     const row = await startedRow();
-    await db
-      .update(agentSessions)
-      .set({ costCents: THREAD_BUDGET_CENTS })
-      .where(eq(agentSessions.id, row.id));
-    await assert.rejects(
-      sendThreadMessage(runtime, fixture.workspace, { message: "More?", threadId: row.id }),
-      hasCode("CONFLICT", THREAD_OUT_OF_BUDGET),
-    );
+    const fresh = await getThread(fixture.workspace, row.id);
+    assert.equal(fresh.spent, false);
+
+    const spentWith = async (values: Partial<typeof agentSessions.$inferInsert>) => {
+      await db.update(agentSessions).set(values).where(eq(agentSessions.id, row.id));
+      await assert.rejects(
+        sendThreadMessage(runtime, fixture.workspace, { message: "More?", threadId: row.id }),
+        hasCode("CONFLICT", THREAD_OUT_OF_BUDGET),
+      );
+      const spent = await getThread(fixture.workspace, row.id);
+      assert.equal(spent.spent, true);
+      const listed = await listThreads(fixture.workspace);
+      assert.equal(listed.find((thread) => thread.id === row.id)?.spent, true);
+    };
+
+    await spentWith({ copyCostCents: { copy: 1 }, costCents: THREAD_BUDGET_CENTS - 1 });
+    await spentWith({ copyCostCents: {}, costCents: THREAD_BUDGET_CENTS });
     assert.equal(fake.session(row.eveSessionId).sent.length, 1);
   });
 

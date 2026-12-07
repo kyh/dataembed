@@ -16,7 +16,7 @@ import type {
   RowAddResult,
   RowsDeleteOutcome,
 } from "@repo/datagrid/lib/data-grid-types";
-import { useReferenceLabels } from "@repo/plugin-sdk/app";
+import { useFieldValueContext } from "@repo/plugin-sdk/app";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 import { ActionBarItem } from "@repo/ui/components/action-bar";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
@@ -65,7 +65,6 @@ export const TableView = ({
   Header,
   notice,
   object,
-  objects,
   onConfigChange,
   onSelectionChange,
   query,
@@ -80,7 +79,7 @@ export const TableView = ({
   const list = useRecordList(listQuery, object);
   const [peek, setPeek] = useState<CellPosition | null>(null);
   const exact = useExactCount(listQuery, list.status);
-  const references = useReferenceLabels(list.referenceLabels);
+  const fieldContext = useFieldValueContext(list.referenceLabels);
 
   const {
     cancel: handleCancelExport,
@@ -88,10 +87,7 @@ export const TableView = ({
     start: startExport,
   } = useExportRecords(listQuery, object.labelPlural);
 
-  const gridContext = useMemo<RecordsGridContextValue>(
-    () => ({ fieldContext: { ...references, object, objects } }),
-    [object, objects, references],
-  );
+  const gridContext = useMemo<RecordsGridContextValue>(() => ({ fieldContext }), [fieldContext]);
 
   const createRecord = list.create;
   const canAdd = object.writeAccess.create.allowed && object.writeAccess.update.allowed;

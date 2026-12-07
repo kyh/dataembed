@@ -16,7 +16,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 interface FormDialogProps {
   /** While true it refuses to close (`busyClose`): its close button goes and Cancel is off. */
-  busy?: boolean;
+  busy: boolean;
   /** The form's fields, between its title and its buttons. */
   children: ReactNode;
   className?: string;
@@ -37,7 +37,7 @@ interface FormDialogProps {
 }
 
 /** A dialog that is one form: its title, its fields, Cancel and a submit. */
-export const FormDialog = ({ busy = false, onClose, onOpenChange, ...props }: FormDialogProps) => {
+export const FormDialog = ({ busy, onClose, onOpenChange, ...props }: FormDialogProps) => {
   const close = busyClose({
     busy,
     onClose: () => {

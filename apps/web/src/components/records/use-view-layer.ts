@@ -23,7 +23,9 @@ const viewTypeOf: ViewTypeOf = (type) => appRegistry.viewType(type)?.spec;
 /**
  * Saves to the viewer's own layer after a pause, on leaving, and on `flush`. A refused save shows
  * as `saveStatus` failed until Retry (`flush`), the next change or `discard`; leaving sends what
- * waits and drops a refusal, best effort. Mount per view and type (`key`). `config` is sanitized
+ * waits and drops a refusal, best effort. A write to the stored view awaits `flush` (or
+ * `requireSaved`, which rejects on a refused draft) in its mutation's `onMutate`, so its pending
+ * state covers the save. Mount per view and type (`key`). `config` is sanitized
  * against `fields` on every render, so a field deleted or changed anywhere drops out of it.
  */
 export const useViewLayer = (view: View, fields: readonly Field[]) => {
@@ -86,5 +88,13 @@ export const useViewLayer = (view: View, fields: readonly Field[]) => {
     [store],
   );
 
-  return { config, discard: store.discard, flush: store.flush, saveStatus, setOptions, update };
+  return {
+    config,
+    discard: store.discard,
+    flush: store.flush,
+    requireSaved: store.requireSaved,
+    saveStatus,
+    setOptions,
+    update,
+  };
 };

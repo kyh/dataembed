@@ -475,9 +475,7 @@ export const testDataSource = async (workspace: WorkspaceContext, ref: string) =
   const handle = await openSource(row);
   const result = await handle.reader.test(row.schemas);
 
-  if (result.ok || result.kind !== "bridge_offline") {
-    await saveHealth(row, { kind: "checked", result });
-  }
+  await saveHealth(row, { kind: "checked", result });
 
   return result;
 };

@@ -1,10 +1,11 @@
 "use client";
 
 import { consumeAsyncIterator } from "@orpc/client";
+import { failureOf } from "@repo/contract/failure";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer } from "react";
 
 import { followFinishedCalls } from "./copilot-writes.ts";
 import { sendLifecycle, threadReducer, threadStartedWith } from "./thread-state.ts";
@@ -13,7 +14,7 @@ import type { Outgoing, SentMessage } from "./thread-state.ts";
 export const useThread = (threadId: string, first: SentMessage | null) => {
   const { applyAgentCalls, orpc, slug } = useHost();
   const [state, dispatch] = useReducer(threadReducer, first, threadStartedWith);
-  const reopen = useRef<(() => void) | null>(null);
+  const [attempt, reconnect] = useReducer((count: number) => count + 1, 0);
 
   const sending = useMutation(
     orpc.threads.sendMessage.mutationOptions<string>({
@@ -33,72 +34,63 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
     }),
   );
 
-  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the thread's event stream (`threads.events`): open while this thread shows, aborted when it goes or another takes its place
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the thread's event stream (`threads.events`): open while this thread shows, aborted when it goes, another takes its place or it reconnects
   useEffect(() => {
-    let connection = new AbortController();
+    const connection = new AbortController();
 
-    const open = () => {
-      connection.abort();
-      const current = new AbortController();
-      connection = current;
+    const live =
+      <A extends unknown[]>(handle: (...args: A) => void) =>
+      (...args: A) => {
+        if (!connection.signal.aborted) {
+          handle(...args);
+        }
+      };
 
-      const live =
-        <A extends unknown[]>(handle: (...args: A) => void) =>
-        (...args: A) => {
-          if (!current.signal.aborted) {
-            handle(...args);
-          }
-        };
+    dispatch({ kind: "reopen" });
+    const finished = followFinishedCalls(threadId);
 
-      const lost = live(() => {
-        dispatch({ kind: "streamError", retrying: false });
-      });
-
-      dispatch({ kind: "reopen" });
-      const finished = followFinishedCalls(threadId);
-
-      const events = orpc.threads.events.call(
-        { threadId, workspace: slug },
-        {
-          context: {
-            onRetry: live(() => {
-              dispatch({ kind: "streamError", retrying: true });
-            }),
-            retry: Number.POSITIVE_INFINITY,
-          },
-          signal: current.signal,
+    const events = orpc.threads.events.call(
+      { threadId, workspace: slug },
+      {
+        context: {
+          onRetry: live(() => {
+            dispatch({ kind: "streamDropped" });
+          }),
+          retry: Number.POSITIVE_INFINITY,
         },
-      );
+        signal: connection.signal,
+      },
+    );
 
-      consumeAsyncIterator(events, {
-        onError: lost,
-        onEvent: live((event) => {
-          dispatch(event);
+    consumeAsyncIterator(events, {
+      onError: live((cause: unknown) => {
+        dispatch({ failure: failureOf(cause), kind: "streamEnded" });
+      }),
+      onEvent: live((event) => {
+        dispatch(event);
 
-          if (event.kind === "caughtUp") {
-            finished.caughtUp();
+        if (event.kind === "caughtUp") {
+          finished.caughtUp();
 
-            return;
-          }
+          return;
+        }
 
-          const call = finished.next(event);
+        const call = finished.next(event);
 
-          if (call !== null) {
-            void applyAgentCalls([call]);
-          }
-        }),
-        onSuccess: lost,
-      });
-    };
-
-    open();
-    reopen.current = open;
+        if (call !== null) {
+          void applyAgentCalls([call]);
+        }
+      }),
+      onSuccess: live(() => {
+        reconnect();
+      }),
+    });
 
     return () => {
-      reopen.current = null;
       connection.abort();
     };
-  }, [applyAgentCalls, orpc, slug, threadId]);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a new attempt (Try again, or a stream the server closed) opens the stream again
+  }, [applyAgentCalls, attempt, orpc, slug, threadId]);
 
   const deliver = (text: string, context: JsonObject) => {
     sending.mutate({ context, message: text, threadId, workspace: slug });
@@ -109,7 +101,9 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
       dispatch({ key: failed.key, kind: "discard" });
       deliver(failed.text, failed.context);
     },
-    retry: () => reopen.current?.(),
+    retry: () => {
+      reconnect();
+    },
     send: (text: string, context: JsonObject) => {
       dispatch({ kind: "giveUpFailed" });
       deliver(text, context);

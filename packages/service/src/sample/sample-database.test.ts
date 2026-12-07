@@ -20,7 +20,6 @@ import {
   updateDataSource,
 } from "../data-source/data-sources.ts";
 import { env } from "../env.ts";
-import { deleteWorkspace } from "../member/members.ts";
 import { getObject, listObjects } from "../object/objects.ts";
 import { listRecords } from "../record/records.ts";
 import { sampleSuiteSkip } from "../testing/db-suite.ts";
@@ -28,6 +27,7 @@ import { hasCode } from "../testing/errors.ts";
 import { until } from "../testing/timing.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import { deleteWorkspace } from "../workspace/workspaces.ts";
 import { buildSample, dropSample, sampleName, sampleServerOf } from "./sample-database.ts";
 import { buildSampleStatements, dropSampleStatements } from "./sample-sql.ts";
 

@@ -3,21 +3,26 @@ import type { Bridge, CreateBridgeInput } from "@repo/contract/bridge/bridge-sch
 import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
 import type { RefusalData } from "@repo/contract/error-data";
 import { nameKey } from "@repo/contract/workspace/display-name";
-import { and, eq, inArray, sql } from "@repo/db";
+import { and, eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { bridgeFrames, bridges, dataSources, objects } from "@repo/db/drizzle-schema";
+import {
+  BRIDGE_PAIRING_INDEX,
+  bridges,
+  dataSources,
+  NAME_INDEXES,
+  objects,
+} from "@repo/db/drizzle-schema";
 import { members, users } from "@repo/db/drizzle-schema-auth";
 
-import { conflict, forbidden, nameTaken, notFound, uniqueViolationOf } from "../errors.ts";
+import { conflict, forbidden, nameTaken, notFound } from "../errors.ts";
+import { refusingOnIndexes } from "../names.ts";
 import { membershipIdOf } from "../workspace/membership.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
-import { mintPairing } from "./bridge-credential.ts";
+import { mintPairing, retireBridge } from "./bridge-credential.ts";
 import type { BridgeRoute } from "./bridge-session.ts";
 import type { BridgeRow } from "./bridge-status.ts";
 import { bridgeRefusalOf, bridgeStatusOf } from "./bridge-status.ts";
-
-const NAME_INDEX = "bridge_org_name_key_idx";
-const PAIRING_INDEX = "bridge_pairing_code_hash_idx";
+import { dropFrames } from "./relay.ts";
 
 const pairedAlready = () =>
   conflict(
@@ -140,28 +145,24 @@ export const createBridge = async (workspace: WorkspaceContext, input: CreateBri
   }
 
   const pairing = mintPairing(input.key);
-  let inserted: BridgeRow | undefined;
 
-  try {
-    [inserted] = await db
-      .insert(bridges)
-      .values({
-        ...pairing.columns,
-        name: input.name,
-        nameKey: nameKey(input.name),
-        workspaceId: workspace.workspaceId,
-        createdByMemberId,
-      })
-      .returning();
-  } catch (error) {
-    const violated = uniqueViolationOf(error)?.constraint_name;
-
-    if (violated === NAME_INDEX) {
-      throw bridgeNameTaken(input.name);
-    }
-
-    throw violated === PAIRING_INDEX ? pairedAlready() : error;
-  }
+  const [inserted] = await refusingOnIndexes(
+    {
+      [BRIDGE_PAIRING_INDEX]: pairedAlready,
+      [NAME_INDEXES.bridge]: () => bridgeNameTaken(input.name),
+    },
+    async () =>
+      await db
+        .insert(bridges)
+        .values({
+          ...pairing.columns,
+          name: input.name,
+          nameKey: nameKey(input.name),
+          workspaceId: workspace.workspaceId,
+          createdByMemberId,
+        })
+        .returning(),
+  );
 
   if (!inserted) {
     throw new Error("Inserting the bridge returned no row.");
@@ -172,11 +173,6 @@ export const createBridge = async (workspace: WorkspaceContext, input: CreateBri
     pairing: { code: pairing.code, expiresAt: pairing.columns.pairingExpiresAt.toISOString() },
   };
 };
-
-const dropFrames = (row: BridgeRow) =>
-  db
-    .delete(bridgeFrames)
-    .where(and(eq(bridgeFrames.workspaceId, row.workspaceId), eq(bridgeFrames.bridgeId, row.id)));
 
 const servedElsewhere = async ({ row }: ReadBridge) => {
   const using = await sourcesUsing(row.workspaceId, [row.id]);
@@ -214,14 +210,14 @@ export const pairBridge = async (
 
   const pairing = mintPairing(input.key);
 
-  try {
-    await db
-      .update(bridges)
-      .set({ ...pairing.columns, onlineUntil: null, createdByMemberId })
-      .where(and(eq(bridges.workspaceId, row.workspaceId), eq(bridges.id, row.id)));
-  } catch (error) {
-    throw uniqueViolationOf(error)?.constraint_name === PAIRING_INDEX ? pairedAlready() : error;
-  }
+  await refusingOnIndexes(
+    { [BRIDGE_PAIRING_INDEX]: pairedAlready },
+    async () =>
+      await db
+        .update(bridges)
+        .set({ ...pairing.columns, createdByMemberId })
+        .where(and(eq(bridges.workspaceId, row.workspaceId), eq(bridges.id, row.id))),
+  );
 
   await dropFrames(row);
 
@@ -234,28 +230,10 @@ export const pairBridge = async (
 /** A bridge no data source uses goes; one in use stays, revoked, so its sources keep their link. */
 export const revokeBridge = async (workspace: WorkspaceContext, ref: string) => {
   const { row } = await requireBridgeRef(workspace.workspaceId, ref);
-  const ofRow = and(eq(bridges.workspaceId, row.workspaceId), eq(bridges.id, row.id));
-  const using = await sourcesUsing(row.workspaceId, [row.id]);
 
-  if ((using.get(row.id) ?? []).length === 0) {
-    await db.delete(bridges).where(ofRow);
-
-    return { bridge: null };
-  }
-
-  await db
-    .update(bridges)
-    .set({
-      onlineUntil: null,
-      pairingCodeHash: null,
-      pairingExpiresAt: null,
-      revokedAt: sql`coalesce(${bridges.revokedAt}, now())`,
-      tokenHash: null,
-    })
-    .where(ofRow);
-  await dropFrames(row);
-
-  return { bridge: await dtoOf(workspace.workspaceId, row.id) };
+  return (await retireBridge(row, "admin")) === "revoked"
+    ? { bridge: await dtoOf(workspace.workspaceId, row.id) }
+    : { bridge: null };
 };
 
 /** Every bridge the workspace's sources use, as a source shows it. */

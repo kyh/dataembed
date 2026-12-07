@@ -4,7 +4,12 @@ import {
   DESKTOP_EVENTS,
   desktopChannelOf,
 } from "@repo/contract/bridge/desktop-shell";
-import type { DesktopCommand, DesktopEvent } from "@repo/contract/bridge/desktop-shell";
+import type {
+  DesktopCommand,
+  DesktopCommandKey,
+  DesktopEvent,
+  DesktopEventKey,
+} from "@repo/contract/bridge/desktop-shell";
 import { contextBridge, ipcRenderer } from "electron";
 import type { IpcRendererEvent } from "electron";
 
@@ -53,5 +58,6 @@ if (appOrigin !== undefined && globalThis.location.origin === appOrigin) {
     takeConnection: async () => await ask(DESKTOP_COMMANDS.takeConnection),
     unpairBridge: async () => await ask(DESKTOP_COMMANDS.unpairBridge),
     updateState: async () => await ask(DESKTOP_COMMANDS.updateState),
-  });
+  } satisfies Record<DesktopCommandKey, (argument: never) => ReturnType<typeof ask>> &
+    Record<DesktopEventKey, ReturnType<typeof listen>>);
 }

@@ -16,7 +16,7 @@ import { retireAgentSessions } from "../agent/retire.ts";
 import type { AgentRuntime, AgentSessionRow } from "../agent/runtime.ts";
 import { callerOf, requireRuntime } from "../agent/runtime.ts";
 import { sessionPluginOff } from "../agent/session-principal.ts";
-import { endUnrecorded, markRotated } from "../agent/session-state.ts";
+import { endUnrecorded, isSpent, markRotated } from "../agent/session-state.ts";
 import { conflict, notFound, preconditionFailed } from "../errors.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { threadEntityId } from "./thread-events.ts";
@@ -32,6 +32,7 @@ const outlived = (row: AgentSessionRow) =>
 const toThread = (row: AgentSessionRow) => ({
   createdAt: row.createdAt.toISOString(),
   id: row.id,
+  spent: isSpent(row),
   title: row.title,
   updatedAt: row.updatedAt.toISOString(),
 });
@@ -160,7 +161,7 @@ export const sendThreadMessage = async (
     throw preconditionFailed(pluginOff);
   }
 
-  if (row.costCents >= row.budgetCents) {
+  if (isSpent(row)) {
     throw conflict(THREAD_OUT_OF_BUDGET);
   }
 

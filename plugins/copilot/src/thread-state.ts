@@ -1,3 +1,4 @@
+import type { Failure } from "@repo/contract/failure";
 import type {
   ThreadEvent,
   ThreadStopReason,
@@ -40,8 +41,12 @@ type Turn =
   | { kind: "stopping" }
   | { kind: "idle"; stopReason: ThreadStopReason };
 
-/** `opening` until the history is replayed; `lost` once the browser stopped trying. */
-type Stream = "opening" | "live" | "reconnecting" | "lost";
+/** `opening` until the history is replayed; `ended` once the server refused it. */
+type Stream =
+  | { kind: "opening" }
+  | { kind: "live" }
+  | { kind: "reconnecting" }
+  | { failure: Failure; kind: "ended" };
 
 /**
  * A message the person sent that the stream hasn't shown yet. `key` is the panel's own name for
@@ -76,7 +81,7 @@ export const EMPTY_THREAD: ThreadState = {
   held: [],
   items: [],
   outbox: [],
-  stream: "opening",
+  stream: { kind: "opening" },
   turn: { kind: "unknown" },
 };
 
@@ -132,7 +137,8 @@ export const threadStartedWith: (first: SentMessage | null) => ThreadState = (
 export type ThreadAction =
   | ThreadEvent
   | { kind: "caughtUp" }
-  | { kind: "streamError"; retrying: boolean }
+  | { kind: "streamDropped" }
+  | { failure: Failure; kind: "streamEnded" }
   | { kind: "reopen" }
   | { context: JsonObject; key: string; kind: "send"; text: string }
   | { key: string; kind: "sent"; messageId: string }
@@ -144,7 +150,7 @@ export type ThreadAction =
 
 export type ThreadPhase =
   | { kind: "opening" }
-  | { kind: "lost" }
+  | { failure: Failure; kind: "ended" }
   | { kind: "working"; showing: "reconnecting" | "reply" | "thinking" }
   | { kind: "stopping"; showing: "reconnecting" | "reply" | "thinking" }
   | { kind: "ready" }
@@ -444,17 +450,21 @@ export const threadReducer: (state: ThreadState, action: ThreadAction) => Thread
 ) => {
   switch (action.kind) {
     case "caughtUp": {
-      return { ...state, stream: "live" };
+      return { ...state, stream: { kind: "live" } };
     }
 
-    case "streamError": {
-      const retrying = state.stream === "opening" ? "opening" : "reconnecting";
+    case "streamDropped": {
+      return afterDrop(state, {
+        kind: state.stream.kind === "opening" ? "opening" : "reconnecting",
+      });
+    }
 
-      return afterDrop(state, action.retrying ? retrying : "lost");
+    case "streamEnded": {
+      return afterDrop(state, { failure: action.failure, kind: "ended" });
     }
 
     case "reopen": {
-      return afterDrop(state, "opening");
+      return afterDrop(state, { kind: "opening" });
     }
 
     case "send": {
@@ -526,15 +536,29 @@ const showingWhileWorking = ({ items, stream }: ThreadState) => {
     return "reply";
   }
 
-  return stream === "reconnecting" ? "reconnecting" : "thinking";
+  return stream.kind === "reconnecting" ? "reconnecting" : "thinking";
 };
 
-/** A lost or opening stream wins, then the turn. */
-export const threadPhase: (state: ThreadState) => ThreadPhase = (state: ThreadState) => {
+/**
+ * An ended or opening stream wins, then the turn. A thread that spent its budget takes no message,
+ * however its last turn settled.
+ */
+export const threadPhase: (state: ThreadState, spent: boolean) => ThreadPhase = (
+  state: ThreadState,
+  spent: boolean,
+) => {
   const { error, stream, turn } = state;
 
-  if (stream === "lost" || stream === "opening") {
-    return { kind: stream };
+  if (stream.kind === "ended") {
+    return { failure: stream.failure, kind: "ended" };
+  }
+
+  if (stream.kind === "opening") {
+    return { kind: "opening" };
+  }
+
+  if (spent && (turn.kind === "unknown" || turn.kind === "idle")) {
+    return { kind: "outOfBudget" };
   }
 
   switch (turn.kind) {

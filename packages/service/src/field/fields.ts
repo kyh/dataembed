@@ -8,7 +8,7 @@ import type {
   UpdateFieldInput,
 } from "@repo/contract/object/object-schema";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
-import { and, asc, eq, inArray, sql } from "@repo/db";
+import { and, asc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 import { fields as fieldTable, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
@@ -29,7 +29,8 @@ import {
 import { toCrmObject } from "../object/object-dto.ts";
 import { bindColumn } from "../postgres/type-map.ts";
 import { definitionOf } from "../record/records.ts";
-import { planReorder, positionCase } from "../reorder.ts";
+import type { Move } from "../reorder.ts";
+import { planReorder, undoOrder, writeOrder } from "../reorder.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import type { FieldRow } from "./field-dto.ts";
 import { toField } from "./field-dto.ts";
@@ -233,40 +234,43 @@ export const deleteField = async (workspace: WorkspaceContext, input: FieldRefIn
   return { deleted: true };
 };
 
+const lockObjectFields = (executor: DbExecutor, workspaceId: string, objectId: string) =>
+  executor
+    .select()
+    .from(fieldTable)
+    .where(and(eq(fieldTable.workspaceId, workspaceId), eq(fieldTable.objectId, objectId)))
+    .orderBy(asc(fieldTable.position), asc(fieldTable.createdAt))
+    .for("update");
+
 export const reorderFields = async (workspace: WorkspaceContext, input: ReorderFieldsInput) => {
   const object = await requireObjectRow(db, workspace.workspaceId, input.object);
 
   const activityIds = await db.transaction(async (tx) => {
-    const locked = await tx
-      .select()
-      .from(fieldTable)
-      .where(
-        and(eq(fieldTable.workspaceId, workspace.workspaceId), eq(fieldTable.objectId, object.id)),
-      )
-      .orderBy(asc(fieldTable.position), asc(fieldTable.createdAt))
-      .for("update");
+    const locked = await lockObjectFields(tx, workspace.workspaceId, object.id);
 
-    const { ids, moved, ordered } = planReorder(locked, input.fields, {
+    const moves = planReorder(locked, input.fields, {
       find: (ref) => findRef(locked, ref),
       label: (row) => row.label,
       noun: `field of ${object.labelPlural}`,
       unknown: (ref) => noSuchField(object.labelPlural, locked, ref),
     });
 
-    await tx
-      .update(fieldTable)
-      .set({ position: positionCase(fieldTable.id, ordered) })
-      .where(and(eq(fieldTable.workspaceId, workspace.workspaceId), inArray(fieldTable.id, ids)));
-
-    return await logFieldChanges(
-      tx,
-      workspace,
-      moved.map(({ position, row }) => ({
-        changes: { after: { position }, before: { position: row.position } },
-        row,
-      })),
-    );
+    return await writeOrder(tx, workspace, { list: "fields", objectId: object.id }, moves);
   });
 
   return { activityIds, ok: true };
 };
+
+export const undoFieldOrder = async (
+  tx: DbExecutor,
+  workspace: WorkspaceContext,
+  entryId: string,
+  objectId: string,
+  moves: readonly Move[],
+) =>
+  await undoOrder(tx, workspace, await lockObjectFields(tx, workspace.workspaceId, objectId), {
+    entryId,
+    list: "fields",
+    moves,
+    objectId,
+  });

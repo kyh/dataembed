@@ -7,22 +7,9 @@ import { diffLines } from "diff";
 import { CheckIcon, SparklesIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 
-/** An edit the model proposed: what it replaces, from `from` to `to` in the tab's text. */
-export interface SqlProposal {
-  after: string;
-  before: string;
-  from: number;
-  title: string;
-  to: number;
-}
+import type { SqlAiEdit, SqlEditTarget } from "./sql-ai-edit.ts";
 
-/** What the next request edits: the selection, or the whole tab. */
-export interface SqlEditTarget {
-  from: number;
-  text: string;
-  to: number;
-  whole: boolean;
-}
+const TITLES = { edit: "Edit with AI", fix: "Fix with AI" } as const;
 
 const placeholderOf = ({ text, whole }: SqlEditTarget) => {
   if (!whole) {
@@ -102,17 +89,22 @@ export const AiPrompt = ({
   );
 };
 
-/** The proposal line by line: what goes struck through, what comes in, what stays. */
+/**
+ * The proposal line by line: what goes struck through, what comes in, what stays. Accept turns
+ * off once the text it would replace has changed.
+ */
 export const SqlDiff = ({
+  applies,
   onAccept,
   onReject,
   proposal,
 }: {
+  applies: boolean;
   onAccept: () => void;
   onReject: () => void;
-  proposal: SqlProposal;
+  proposal: Extract<SqlAiEdit, { kind: "proposed" }>;
 }) => {
-  const changes = diffLines(proposal.before, proposal.after);
+  const changes = diffLines(proposal.target.text, proposal.after);
 
   return (
     <section
@@ -121,9 +113,14 @@ export const SqlDiff = ({
     >
       <div className="flex flex-wrap items-center gap-2">
         <SparklesIcon className="size-4 text-primary" aria-hidden />
-        <span className="text-sm font-medium">{proposal.title}</span>
+        <span className="text-sm font-medium">{TITLES[proposal.via]}</span>
+        {applies ? null : (
+          <span className="text-xs text-muted-foreground">
+            The SQL changed since this was asked. Ask again.
+          </span>
+        )}
         <div className="ms-auto flex gap-2">
-          <Button size="sm" onClick={onAccept}>
+          <Button size="sm" disabled={!applies} onClick={onAccept}>
             <CheckIcon />
             Accept
           </Button>

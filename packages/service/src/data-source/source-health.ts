@@ -11,6 +11,7 @@ import { dataSources } from "@repo/db/drizzle-schema";
 
 import { bridgeRefusalOf } from "../bridge/bridge-status.ts";
 import { toClientError } from "../errors.ts";
+import { connectionKindOf } from "../postgres/errors.ts";
 import type { DataSourceRow } from "./data-source-dto.ts";
 import { canOpenSecrets } from "./secrets.ts";
 
@@ -115,8 +116,12 @@ const connected = (now: Date) => ({
 const columnsOf = (event: HealthEvent, now: Date) => {
   switch (event.kind) {
     case "checked": {
-      return event.result.ok
-        ? connected(now)
+      if (event.result.ok) {
+        return connected(now);
+      }
+
+      return event.result.kind === "bridge_offline"
+        ? null
         : {
             checkedAt: now,
             connectionError: event.result.message,
@@ -129,7 +134,9 @@ const columnsOf = (event: HealthEvent, now: Date) => {
     }
 
     case "syncFailed": {
-      return { syncError: failureMessage(event.cause), syncFailedAt: event.startedAt };
+      return connectionKindOf(event.cause) === "bridge_offline"
+        ? {}
+        : { syncError: failureMessage(event.cause), syncFailedAt: event.startedAt };
     }
 
     default: {
@@ -166,7 +173,9 @@ const syncColumnsOf = (event: Exclude<HealthEvent, { kind: "checked" }>) =>
  * Dropped (false) once its connection was replaced: evidence about the old one says nothing of the
  * new. A sync's outcome is dropped too once a sync claimed after it has committed: that one read
  * the tables later, so its tables and its outcome stand. A claim ends with its own sync alone, so
- * one that fails leaves an earlier sync still reading to commit unannounced.
+ * one that fails leaves an earlier sync still reading to commit unannounced. A bridge's absence is
+ * never recorded (a check's is dropped, a sync's only releases its claim): `sourceHealthOf` reads
+ * it live.
  */
 export const saveHealth = async (
   source: Pick<DataSourceRow, "id" | "workspaceId" | "connectionVersion">,
@@ -174,6 +183,10 @@ export const saveHealth = async (
   executor: DbExecutor = db,
 ) => {
   const columns = columnsOf(event, new Date());
+
+  if (columns === null) {
+    return false;
+  }
 
   const written = await executor
     .update(dataSources)

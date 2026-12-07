@@ -3,6 +3,7 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RecordSearchResult } from "@repo/contract/record/record-schema";
 import type { SettingsSectionLink } from "@repo/contract/workspace/workspace-paths";
 import {
+  copyTablesHref,
   objectHref,
   pageHref,
   recordHref,
@@ -191,7 +192,7 @@ export const buildCommandGroups = ({
     icon: "database",
     id: "copy-tables",
     label: "Copy tables to another data source",
-    run: { href: `${settingsHref(slug, "data-sources")}?copy`, kind: "navigate" },
+    run: { href: copyTablesHref(slug), kind: "navigate" },
   };
 
   const copying =

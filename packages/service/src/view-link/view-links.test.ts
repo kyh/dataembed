@@ -8,6 +8,7 @@ import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { valueText } from "@repo/contract/value/value-text";
 import { publishViewLinkInput } from "@repo/contract/view-link/view-link-schema";
 import type { PublishViewLinkInput } from "@repo/contract/view-link/view-link-schema";
+import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { viewLinks } from "@repo/db/drizzle-schema";
@@ -26,7 +27,7 @@ import { fieldOf } from "../testing/records.ts";
 import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
 import { fromTestClient } from "../testing/test-client.ts";
 import { addMember, closeTestPools, setMemberRole } from "../testing/workspace.fixture.ts";
-import { createView, saveViewForEveryone, updateView } from "../view/views.ts";
+import { createView, deleteView, saveViewForEveryone, updateView } from "../view/views.ts";
 import {
   listViewLinks,
   publishViewLink,
@@ -254,6 +255,113 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
     const statuses = new Map(links.map((shown) => [shown.id, shown.status]));
     assert.equal(statuses.get(link.id), "expired");
     assert.equal(statuses.get(byAdmin.link.id), "dead");
+  });
+
+  test("undo reopens a revoked link only if it would open; an expired one stays as it is, a dead one can be closed for good", async () => {
+    const statusOf = async (id: string) => {
+      const { links } = await listViewLinks(workspace(), { object: "deals" });
+
+      return links.find((shown) => shown.id === id)?.status;
+    };
+
+    const reopenedCount = async () => {
+      const { entries } = await listActivity(workspace(), {
+        kinds: ["view_published"],
+        limit: 100,
+        object: "deals",
+      });
+
+      return entries.length;
+    };
+
+    const expiring = await publish({ expiresInDays: 1, name: "Expiring" });
+    const revoked = await revokeViewLink(workspace(), { viewLinkId: expiring.link.id });
+    await db
+      .update(viewLinks)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(viewLinks.id, expiring.link.id));
+    const reopenedBefore = await reopenedCount();
+
+    await assert.rejects(
+      undoActivity(workspace(), { activityIds: revoked.activityIds }),
+      hasCode("CONFLICT", /expired/u),
+    );
+
+    assert.equal(await statusOf(expiring.link.id), "revoked");
+    assert.equal(await reopenedCount(), reopenedBefore, "nothing logged");
+
+    const expired = await publish({ expiresInDays: 1, name: "Expired" });
+    await db
+      .update(viewLinks)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(viewLinks.id, expired.link.id));
+    const unchanged = await revokeViewLink(workspace(), { viewLinkId: expired.link.id });
+    assert.deepEqual(unchanged.activityIds, []);
+    assert.equal(unchanged.link.status, "expired");
+
+    const adminId = await addMember(fixture.owner.workspaceId, "admin", "Bo");
+    const admin = sessionClientFor(adminId);
+    const ref = { object: "deals", view: "Big", workspace: fixture.owner.slug };
+    const reopenable = await admin.viewLinks.publish({ ...ref, name: "Bo's link" });
+    const closable = await admin.viewLinks.publish({ ...ref, name: "Bo's other link" });
+    const revokedByBo = await revokeViewLink(workspace(), { viewLinkId: reopenable.link.id });
+    await setMemberRole(fixture.owner.workspaceId, adminId, "member");
+
+    await assert.rejects(
+      undoActivity(workspace(), { activityIds: revokedByBo.activityIds }),
+      hasCode("CONFLICT", /no longer an admin/u),
+    );
+
+    const closed = await revokeViewLink(workspace(), { viewLinkId: closable.link.id });
+    assert.equal(closed.link.status, "revoked");
+
+    await setMemberRole(fixture.owner.workspaceId, adminId, "admin");
+    await undoActivity(workspace(), { activityIds: revokedByBo.activityIds });
+    assert.equal(await kindAt(tokenOf(reopenable.link.url)), "open");
+    assert.deepEqual(await visit(tokenOf(closable.link.url)), { kind: "gone" });
+    assert.equal(await statusOf(closable.link.id), "revoked");
+  });
+
+  test("a view with an open link can't be deleted; once revoked or expired it can, and undo restores the view", async () => {
+    const { view } = await createView(workspace(), {
+      config: emptyViewConfig(),
+      name: "Shared",
+      object: "deals",
+      type: "table",
+    });
+
+    const ref = { object: "deals", view: view.id };
+    const open = await publish({ name: "Shared deals", view: view.id });
+    const expiring = await publish({ expiresInDays: 1, name: "Old deals", view: view.id });
+
+    await assert.rejects(
+      deleteView(workspace(), ref),
+      hasCode("PRECONDITION_FAILED", /2 open public links.*revoke them first/u),
+    );
+
+    await db
+      .update(viewLinks)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(viewLinks.id, expiring.link.id));
+
+    await assert.rejects(
+      deleteView(workspace(), ref),
+      hasCode("PRECONDITION_FAILED", /1 open public link \(“Shared deals”\): revoke it first/u),
+    );
+
+    assert.equal(await kindAt(tokenOf(open.link.url)), "open");
+
+    const revoked = await revokeViewLink(workspace(), { viewLinkId: open.link.id });
+    const deleted = await deleteView(workspace(), ref);
+    await undoActivity(workspace(), { activityIds: deleted.activityIds });
+    const restored = await getObject(workspace(), "deals");
+    assert.ok(restored.views.some((shown) => shown.id === view.id));
+
+    await assert.rejects(
+      undoActivity(workspace(), { activityIds: revoked.activityIds }),
+      hasCode("CONFLICT", /gone/u),
+      "a closed link goes with its view",
+    );
   });
 
   test("a member can't publish or list; an agent's publish waits for an admin", async () => {

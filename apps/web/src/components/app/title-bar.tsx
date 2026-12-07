@@ -30,6 +30,7 @@ const END_BUTTON =
 const StripButton = ({
   children,
   className,
+  disabled,
   hint,
   label,
   onClick,
@@ -37,6 +38,7 @@ const StripButton = ({
 }: {
   children: ReactNode;
   className: string;
+  disabled?: boolean;
   hint?: string;
   label: string;
   onClick: () => void;
@@ -49,6 +51,7 @@ const StripButton = ({
           type="button"
           aria-label={label}
           aria-pressed={pressed}
+          disabled={disabled}
           onClick={onClick}
           className={className}
         />
@@ -158,7 +161,8 @@ const StripTabs = () => {
  */
 export const TitleBar = () => {
   const router = useRouter();
-  const { collapsed, toggle } = useSidebar();
+  const { display, toggle } = useSidebar();
+  const shown = display !== "hidden";
   const hint = useHotkeyLabel(SHORTCUTS.sidebar.defaultHotkey);
   useHotkey(SHORTCUTS.sidebar, toggle);
 
@@ -166,9 +170,10 @@ export const TitleBar = () => {
     <div className="hidden h-10 shrink-0 items-center gap-0.5 px-2 md:flex">
       <div className="mr-1.5 flex shrink-0 items-center gap-px">
         <StripButton
-          label={collapsed ? "Show sidebar" : "Hide sidebar"}
+          label={shown ? "Hide sidebar" : "Show sidebar"}
           hint={hint}
-          pressed={!collapsed}
+          pressed={shown}
+          disabled={display === "editor"}
           className={cn(NAV_BUTTON, "mr-1")}
           onClick={toggle}
         >

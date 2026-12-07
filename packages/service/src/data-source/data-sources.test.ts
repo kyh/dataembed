@@ -1,12 +1,13 @@
 import "../testing/test-env.ts";
 
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
-import { eq } from "@repo/db";
+import { eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
 
@@ -15,7 +16,7 @@ import { listRecords } from "../record/records.ts";
 import type { ConnectedFixture } from "../testing/connected-source.ts";
 import { createConnectedFixture, heldViewSql, holdReads } from "../testing/connected-source.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
-import { hasCode } from "../testing/errors.ts";
+import { checkNameOf, hasCode, violatesCheck } from "../testing/errors.ts";
 import { startPgProxy, targetOf } from "../testing/pg-proxy.ts";
 import { routerClientFor } from "../testing/router-client.ts";
 import { backendOf, waiterOn } from "../testing/row-locks.ts";
@@ -153,5 +154,25 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
 
     const { dataSource: saved } = await saving;
     assert.equal(saved.name, "Renamed meanwhile");
+  });
+
+  test("the store refuses a password on a source a bridge reaches, and a bridge for the sample", async () => {
+    const ofFixture = eq(dataSources.id, fixture.dataSourceId);
+
+    await assert.rejects(
+      db
+        .update(dataSources)
+        .set({ bridgeId: randomUUID(), secrets: sql`'sealed'` })
+        .where(ofFixture),
+      violatesCheck(checkNameOf(dataSources, "local_secrets")),
+    );
+
+    await assert.rejects(
+      db
+        .update(dataSources)
+        .set({ bridgeId: randomUUID(), sampleBuiltAt: new Date(), secrets: null })
+        .where(ofFixture),
+      violatesCheck(checkNameOf(dataSources, "sample_direct")),
+    );
   });
 });

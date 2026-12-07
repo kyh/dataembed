@@ -1,8 +1,7 @@
 "use client";
 
-import { useIsHydrated } from "@base-ui/utils/hydration";
-import { jsonFromText } from "@repo/contract/value/value-text";
-import { useState } from "react";
+import { useStored } from "@repo/ui/hooks/use-stored";
+import { storedJson, storedValue } from "@repo/ui/lib/stored";
 import { z } from "zod";
 
 const MAX_SQL_LOG = 500;
@@ -20,31 +19,15 @@ const logEntrySchema = z.object({
 /** One call the console sent: through which procedure, to which source, how long it took and how it ended. */
 export type SqlLogEntry = z.infer<typeof logEntrySchema>;
 
-const logKey = (workspace: string) => `dataembed:sql-log:${workspace}`;
+const NO_LOG: readonly SqlLogEntry[] = [];
 
-const readSession = (key: string) => {
-  try {
-    return window.sessionStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-
-const writeSession = (key: string, value: string) => {
-  try {
-    window.sessionStorage.setItem(key, value);
-  } catch {
-    return false;
-  }
-
-  return true;
-};
-
-const readLog = (key: string) =>
-  z
-    .array(logEntrySchema)
-    .catch([])
-    .parse(jsonFromText(readSession(key) ?? ""));
+const sqlLogOf = storedValue({
+  area: "session",
+  keyOf: (workspace: string) => `dataembed:sql-log:${workspace}`,
+  onServer: NO_LOG,
+  scope: "window",
+  ...storedJson(z.array(logEntrySchema).readonly(), NO_LOG),
+});
 
 const withLogged = (log: readonly SqlLogEntry[], entry: SqlLogEntry) => [
   entry,
@@ -53,23 +36,18 @@ const withLogged = (log: readonly SqlLogEntry[], entry: SqlLogEntry) => [
 
 /**
  * Every call this browser tab's console sent this session (it survives a reload, not a closed
- * tab): empty until hydrated, as on the server.
+ * tab): empty while the server renders and the page hydrates.
  */
 export const useSqlLog = (workspace: string) => {
-  const key = logKey(workspace);
-  const hydrated = useIsHydrated();
-  const [kept, setKept] = useState<readonly SqlLogEntry[] | null>(null);
+  const log = sqlLogOf(workspace);
 
-  const record = (entry: SqlLogEntry) => {
-    const next = withLogged(readLog(key), entry);
-    setKept(next);
-    writeSession(key, JSON.stringify(next));
+  return {
+    clear: () => {
+      log.update(() => NO_LOG);
+    },
+    log: useStored(log),
+    record: (entry: SqlLogEntry) => {
+      log.update((kept) => withLogged(kept, entry));
+    },
   };
-
-  const clear = () => {
-    setKept([]);
-    writeSession(key, "[]");
-  };
-
-  return { clear, log: kept ?? (hydrated ? readLog(key) : []), record };
 };

@@ -1,5 +1,6 @@
 "use client";
 
+import { isRetryable } from "@repo/contract/failure";
 import type { Thread } from "@repo/contract/thread/thread-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { LoadingState } from "@repo/ui/components/ai/loading-state";
@@ -113,9 +114,12 @@ const PhaseFooter = ({ onNew, onRetry, phase }: PhaseFooterProps) => {
       return <Notice>{phase.message}</Notice>;
     }
 
-    case "lost": {
+    case "ended": {
       return (
-        <CopilotError message="Couldn't follow this thread." onRetry={onRetry}>
+        <CopilotError
+          message={phase.failure.message}
+          onRetry={isRetryable(phase.failure) ? onRetry : undefined}
+        >
           <NewThreadButton onNew={onNew} />
         </CopilotError>
       );
@@ -154,8 +158,13 @@ const composerStatus = (phase: ThreadPhase, sending: boolean, stop: () => void) 
       } satisfies ComposerStatus;
     }
 
-    case "lost": {
-      return { kind: "off", reason: "This thread lost its connection." } satisfies ComposerStatus;
+    case "ended": {
+      return {
+        kind: "off",
+        reason: isRetryable(phase.failure)
+          ? "This thread lost its connection."
+          : "This thread isn't available.",
+      } satisfies ComposerStatus;
     }
 
     case "outOfBudget": {
@@ -214,7 +223,7 @@ interface ThreadConversationProps {
 const Conversation = ({ composerRef, first, onNew, onSend, thread }: ThreadConversationProps) => {
   const { resend, retry, send, sending, state, stop } = useThread(thread.id, first);
   const { scrollToEnd } = useMessageScroller();
-  const phase = threadPhase(state);
+  const phase = threadPhase(state, thread.spent);
   const status = composerStatus(phase, sending, stop);
   const blocks = toBlocks(state.items);
 

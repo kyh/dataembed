@@ -571,14 +571,37 @@ interface ImportDialogProps {
   open: boolean;
 }
 
-export const ImportDialog = ({ fields, object, onOpenChange, open }: ImportDialogProps) => {
+interface ImportBodyProps {
+  fields: readonly Field[];
+  importRun: ReturnType<typeof useImportRun>;
+  object: CrmObject;
+  onDone: () => void;
+}
+
+const ImportBody = ({ fields, importRun, object, onDone }: ImportBodyProps) => {
   const [file, setFile] = useState<CsvFile | null>(null);
+
+  return file ? (
+    <ImportFlow fields={fields} file={file} importRun={importRun} object={object} onDone={onDone} />
+  ) : (
+    <>
+      <DialogHeader>
+        <DialogTitle>Import {object.labelPlural.toLowerCase()}</DialogTitle>
+        <DialogDescription>
+          A CSV file with a header row: each column fills a field you pick next.
+        </DialogDescription>
+      </DialogHeader>
+      <CsvFileInput onPicked={setFile} />
+    </>
+  );
+};
+
+export const ImportDialog = ({ fields, object, onOpenChange, open }: ImportDialogProps) => {
   const importRun = useImportRun();
   const importing = importRun.run.phase === "importing";
 
   const finish = () => {
     importRun.stop();
-    setFile(null);
     onOpenChange(false);
   };
 
@@ -587,25 +610,9 @@ export const ImportDialog = ({ fields, object, onOpenChange, open }: ImportDialo
   return (
     <Dialog open={open} {...close.root}>
       <DialogContent className="sm:max-w-2xl" {...close.content}>
-        {file ? (
-          <ImportFlow
-            fields={fields}
-            file={file}
-            importRun={importRun}
-            object={object}
-            onDone={finish}
-          />
-        ) : (
-          <>
-            <DialogHeader>
-              <DialogTitle>Import {object.labelPlural.toLowerCase()}</DialogTitle>
-              <DialogDescription>
-                A CSV file with a header row: each column fills a field you pick next.
-              </DialogDescription>
-            </DialogHeader>
-            <CsvFileInput onPicked={setFile} />
-          </>
-        )}
+        {open ? (
+          <ImportBody fields={fields} importRun={importRun} object={object} onDone={finish} />
+        ) : null}
       </DialogContent>
     </Dialog>
   );

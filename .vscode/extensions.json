@@ -1,3 +1,8 @@
 {
-  "recommendations": ["yoavbls.pretty-ts-errors", "bradlc.vscode-tailwindcss"]
+  "recommendations": [
+    "yoavbls.pretty-ts-errors",
+    "bradlc.vscode-tailwindcss",
+    "oxc.oxc-vscode",
+    "TypeScriptTeam.native-preview"
+  ]
 }

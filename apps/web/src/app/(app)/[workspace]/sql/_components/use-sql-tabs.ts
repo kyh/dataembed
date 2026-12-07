@@ -1,9 +1,7 @@
 "use client";
 
-import { useIsHydrated } from "@base-ui/utils/hydration";
-import { jsonFromText } from "@repo/contract/value/value-text";
-import { readStored, writeStored } from "@repo/ui/lib/stored";
-import { useState } from "react";
+import { useStored } from "@repo/ui/hooks/use-stored";
+import { storedJson, storedValue } from "@repo/ui/lib/stored";
 import { z } from "zod";
 
 export const MAX_SQL_TABS = 20;
@@ -185,30 +183,27 @@ export const nextTabs = (state: SqlTabs, action: SqlTabsAction) => {
   }
 };
 
-const tabsKey = (workspace: string) => `dataembed:sql-tabs:${workspace}`;
-
-const readTabs = (key: string) =>
-  tabsSchema.catch(FIRST_TABS).parse(jsonFromText(readStored(key) ?? ""));
+const sqlTabsOf = storedValue({
+  keyOf: (workspace: string) => `dataembed:sql-tabs:${workspace}`,
+  onServer: FIRST_TABS,
+  scope: "window",
+  ...storedJson(tabsSchema, FIRST_TABS),
+});
 
 /**
- * The console's tabs, each tab's SQL, source and toggle with them, kept in this browser per
- * workspace like the draft was. Not a lazy initial state: what renders hangs on the text, and
- * React doesn't fix an attribute it hydrated wrong. So it's the first blank tab until hydrated, as
- * on the server, then read from storage until the person changes them.
+ * The console's tabs per workspace, each tab's SQL, source and toggle with them, kept in this
+ * browser like the draft was: the first blank tab while the server renders and the page hydrates,
+ * as what renders hangs on the text, then this window's. Each window keeps its own from load, as
+ * following another would switch or rewrite this one's. Each action applies to the tabs as every
+ * action before it left them, however many one handler sends.
  */
 export const useSqlTabs = (workspace: string) => {
-  const key = tabsKey(workspace);
-  const hydrated = useIsHydrated();
-  const [changed, setChanged] = useState<SqlTabs | null>(null);
-  const state = changed ?? (hydrated ? readTabs(key) : FIRST_TABS);
+  const tabs = sqlTabsOf(workspace);
 
-  const dispatch = (action: SqlTabsAction) => {
-    const next = nextTabs(changed ?? readTabs(key), action);
-    setChanged(next);
-    writeStored(key, JSON.stringify(next));
-
-    return next;
+  return {
+    dispatch: (action: SqlTabsAction) => {
+      tabs.update((state) => nextTabs(state, action));
+    },
+    state: useStored(tabs),
   };
-
-  return { dispatch, state };
 };

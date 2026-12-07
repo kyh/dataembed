@@ -1,7 +1,7 @@
 ---
 title: API
 description: The JSON API behind the app — operations, API keys, errors, undo and approvals.
-modified: 2026-11-27
+modified: 2026-12-05
 ---
 
 The app, the copilot and the MCP server all run on one typed API, open to scripts with an API key. [`/openapi.json`](/openapi.json) (OpenAPI 3.1) has every operation's input **and response schema**.
@@ -77,12 +77,12 @@ Numbers as numbers (a string past the safe-integer range), dates `YYYY-MM-DD`, t
 
 A write that can be undone returns the `activityIds` it logged; `activity.undo` takes up to 500 of them and writes the values from before back, all or none. A record value changed since fails it with `CONFLICT`; a view, layout, workspace plugin, field or object change puts back only what wasn't changed since, and fails with `CONFLICT` only when all of it was. `activity.list` says what each entry changed and whether you may undo it.
 
-- **Undoable:** record updates (an import's included), view, layout and workspace plugin changes, object and field settings (not a key), a view's delete.
+- **Undoable:** record updates (an import's included), view, layout and workspace plugin changes, object and field settings (not a key), a reorder of fields, views or objects (all of it, only while nothing it moved has moved since), a view's delete.
 - **Final:** record creates and deletes, the records an import added, creating a view, schema changes, deleting a plugin.
 
 ## Approvals
 
-An `irreversible` operation called with a key isn't run. It answers `PENDING_APPROVAL` (HTTP 403) with `data.approval`: its `id`, `summary` and `expiresAt` (24 hours). An owner or admin allows it in the app; then it runs as the key. Allowed always, the key's later calls to that operation run at once, until the allowance is revoked, each recorded as an approval with status `allowed`. `approvals.get` says whether it ran and what it answered; don't call it again meanwhile.
+An `irreversible` operation called with a key isn't run. It answers `PENDING_APPROVAL` (HTTP 403) with `data.approval`: its `id`, `summary` and `expiresAt` (24 hours). An owner or admin allows it in the app; then it runs as the key. Allowed always, the key's later calls to that operation run at once, until the allowance is revoked, each recorded as an approval with status `allowed`. `approvals.get` says whether it ran and what it answered. The same call from the same key while it waits answers the same approval, never a second one.
 
 ## Errors
 
@@ -111,7 +111,7 @@ Errors are JSON, the HTTP status matching `code`:
 | `PENDING_APPROVAL`    | Held for an owner or admin (above)                                                                                             |
 | `SQL_ERROR`           | `sql.query`: Postgres's message, its code and where                                                                            |
 
-A refusal a client acts on carries `data.reason`: `name-taken` (read the names again), `list-changed` (a reorder didn't name the list as it is), `not-a-member` (the caller left or was removed), `table-changed` (read the objects again; `fieldId` names the field), `schema-ran` (the change stands and a sync has started: don't make it again) or `may-have-saved` (`BAD_GATEWAY`: the connection broke while committing, so read what it wrote before writing again). A record write refused over one field carries `data.fieldId`.
+A refusal a client acts on carries `data.reason`: `name-taken` (read the names again), `list-changed` (a reorder didn't name the list as it is), `not-a-member` (the caller left or was removed), `table-changed` (read the objects again; `fieldId` names the field), `schema-ran` (the change stands and a sync has started: don't make it again), `may-have-saved` (`BAD_GATEWAY`: the connection broke while committing, so read what it wrote before writing again), `needs-password` (`PRECONDITION_FAILED`: a local source's computer has no password for it; `data.dataSource` names the source, `null` if it isn't saved yet: give one with `dataSources.setPassword`, then read again), `bridge-offline` (`PRECONDITION_FAILED`: the source's bridge isn't connected) or `bridge-online` (`CONFLICT` from `bridges.pair`: another computer serves that bridge now; `replaceOnline: true` pairs it anyway and stops that one). A record write refused over one field carries `data.fieldId`.
 
 Deleting a workspace answers `SERVICE_UNAVAILABLE` while any of its copilot threads or jobs can't be stopped yet, including one started during the delete: "N of the workspace's copilot threads and jobs couldn't be stopped yet, so the workspace wasn't deleted. Try again in a few minutes."
 

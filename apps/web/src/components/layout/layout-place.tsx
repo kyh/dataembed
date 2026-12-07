@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/ta
 import { useSearchParams } from "next/navigation";
 import { lazy, useState } from "react";
 
+import { replaceSearchParam } from "#/lib/search-param.ts";
 import { ContributionBoundary, UnknownContribution } from "#/plugin-host/contribution-boundary.tsx";
 import { appRegistry } from "#/plugin-host/registry.ts";
 
@@ -87,6 +88,9 @@ export const SectionPanel = ({
 
 const placeIn = (places: readonly ResolvedPlace[], place: PlaceId) =>
   places.find((candidate) => candidate.place === place);
+
+export const shownSections = (layout: Pick<Layout, "places">, place: PlaceId) =>
+  placeIn(layout.places, place)?.sections.filter((section) => section.shown) ?? [];
 
 export const shownSectionIds = ({ places }: Pick<Layout, "places">) =>
   places.flatMap((place) =>
@@ -170,15 +174,13 @@ const EditLayoutPlace = <S extends AdditivePlaceId>({
 };
 
 const selectTab = (id: string) => {
-  const params = new URLSearchParams(window.location.search);
-  params.set("tab", id);
-  window.history.replaceState(null, "", `?${params.toString()}`);
+  replaceSearchParam("tab", id);
 };
 
 const LayoutPlaceTabs = <S extends AdditivePlaceId>({ context, place }: LayoutPlaceProps<S>) => {
   const { layout } = useLayoutEditorContext();
   const tab = useSearchParams().get("tab");
-  const shown = placeIn(layout.places, place)?.sections.filter((section) => section.shown) ?? [];
+  const shown = shownSections(layout, place);
   const [first] = shown;
 
   if (!first) {

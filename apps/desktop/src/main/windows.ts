@@ -5,13 +5,18 @@ import { DESKTOP_APP_ORIGIN_ARG } from "@repo/contract/bridge/desktop-shell";
 import { app, BrowserWindow, shell } from "electron";
 import type { WebContents } from "electron";
 
-import { keeps, mayDownload, opensExternally, route } from "./navigation.ts";
+import {
+  keeps,
+  mayDownload,
+  opensExternally,
+  retriesLoad,
+  retryDelayOf,
+  route,
+} from "./navigation.ts";
 import type { Places } from "./window-place.ts";
 import { MAIN_LABEL, nextLabel, placesSchema } from "./window-place.ts";
 
 const CASCADE = 28;
-const CONNECTION_REFUSED = -102;
-const DEV_RETRY_MS = 500;
 const FIRST_PATH = "/workspaces";
 const SIZE = { height: 800, minHeight: 600, minWidth: 800, width: 1200 } as const;
 
@@ -49,7 +54,6 @@ const placeOf = (kept: Places[string] | undefined, at: { x: number; y: number } 
 interface WindowsOptions {
   allowed: readonly string[];
   appUrl: string;
-  development: boolean;
   title: string;
 }
 
@@ -70,9 +74,10 @@ const openExternally = async (url: string) => {
  * opens `window-2`, `window-3`… on the page the front window shows, each coming back where the last
  * window of its label was. Every web contents is pinned: our origin and GitHub's sign-in load in it,
  * a new-window request goes to the browser or Mail, no page gets a webview or a device permission,
- * and a download is the web app's own or nothing.
+ * and a download is the web app's own or nothing. A page that couldn't reach the server loads again
+ * every couple of seconds until it does, or until the window goes somewhere else.
  */
-export const createWindows = ({ allowed, appUrl, development, title }: WindowsOptions) => {
+export const createWindows = ({ allowed, appUrl, title }: WindowsOptions) => {
   const appOrigin = new URL(appUrl).origin;
   const placesFile = path.join(app.getPath("userData"), "windows.json");
   const labels = new Map<BrowserWindow, string>();
@@ -182,17 +187,27 @@ export const createWindows = ({ allowed, appUrl, development, title }: WindowsOp
       labels.delete(window);
     });
 
-    if (development) {
-      window.webContents.on("did-fail-load", (_event, code, _description, failed, isMainFrame) => {
-        if (isMainFrame && code === CONNECTION_REFUSED) {
-          setTimeout(() => {
-            if (!window.isDestroyed()) {
-              void load(window, failed);
-            }
-          }, DEV_RETRY_MS);
-        }
-      });
-    }
+    let retry: NodeJS.Timeout | undefined;
+    let failures = 0;
+
+    window.webContents.on("did-start-navigation", ({ isMainFrame }) => {
+      if (isMainFrame) {
+        clearTimeout(retry);
+      }
+    });
+    window.webContents.on("did-finish-load", () => {
+      failures = 0;
+    });
+    window.webContents.on("did-fail-load", (_event, code, _description, failed, isMainFrame) => {
+      if (isMainFrame && retriesLoad(code) && keeps(failed, allowed)) {
+        retry = setTimeout(() => {
+          if (!window.isDestroyed()) {
+            void load(window, failed);
+          }
+        }, retryDelayOf(failures));
+        failures += 1;
+      }
+    });
 
     void load(window, url);
 

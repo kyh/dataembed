@@ -439,6 +439,43 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     await owner().plugins.delete({ ...workspace(), pluginId: "ws-two" });
   });
 
+  test("deleting one only its deleter had is final for a save for everyone it undid", async () => {
+    await owner().plugins.create({ ...workspace(), manifest: manifestOf("Redo", "ws-redo") });
+    const saved = await owner().plugins.saveForEveryone({ ...workspace(), pluginId: "ws-redo" });
+
+    const undone = await owner().activity.undo({
+      ...workspace(),
+      activityIds: saved.activityIds,
+    });
+
+    await owner().plugins.delete({ ...workspace(), pluginId: "ws-redo" });
+
+    await assert.rejects(
+      owner().activity.undo({ ...workspace(), activityIds: undone.activityIds }),
+      hasCode("CONFLICT", /deleted since/u),
+    );
+    const { entries } = await owner().activity.list({ ...workspace(), kinds: ["layer_updated"] });
+    const redo = new Set(undone.activityIds);
+    assert.deepEqual(
+      entries.filter((entry) => redo.has(entry.id)).map((entry) => entry.undo),
+      undone.activityIds.map(() => ({
+        code: "plugin_deleted",
+        reason: "Its plugin was deleted since, and a delete is final.",
+        state: "refused",
+      })),
+    );
+
+    const left = await db
+      .select({ id: layers.id })
+      .from(layers)
+      .where(and(eq(layers.workspaceId, fixture.workspaceId), eq(layers.pluginId, "ws-redo")));
+
+    assert.deepEqual(left, []);
+
+    const listed = await workspaceIdsFor(member());
+    assert.ok(!listed.includes("ws-redo"));
+  });
+
   test("a delete is logged by everyone's name; one only its deleter had, for them alone", async () => {
     await owner().plugins.create({
       ...workspace(),
@@ -493,6 +530,28 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     await member().activity.undo({ ...workspace(), activityIds: edited.activityIds });
     assert.equal(await titleFor(member(), "ws-twin"), "Mia's");
     await member().plugins.reset({ ...workspace(), pluginId: "ws-twin" });
+  });
+
+  test("deleting one only its deleter had keeps another admin's undo of a save for everyone", async () => {
+    const admin = sessionClientFor(await addMember(fixture.workspaceId, "admin", "Ada"));
+    await admin.plugins.create({ ...workspace(), manifest: manifestOf("Ada's", "ws-kin") });
+    const saved = await admin.plugins.saveForEveryone({ ...workspace(), pluginId: "ws-kin" });
+
+    const undone = await admin.activity.undo({
+      ...workspace(),
+      activityIds: saved.activityIds,
+    });
+
+    const created = await owner().plugins.create({
+      ...workspace(),
+      manifest: manifestOf("Owner's", "ws-kin"),
+    });
+
+    assert.equal(created.plugin.version, "mine");
+    await owner().plugins.delete({ ...workspace(), pluginId: "ws-kin" });
+    await admin.activity.undo({ ...workspace(), activityIds: undone.activityIds });
+    assert.equal(await titleFor(owner(), "ws-kin"), "Ada's");
+    await owner().plugins.delete({ ...workspace(), pluginId: "ws-kin" });
   });
 
   test("a delete takes every member's version with it", async () => {

@@ -502,6 +502,22 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     assert.deepEqual([row.status, row.endReason], ["ended", "cancelled"]);
   });
 
+  test("a job cancelled after its hook read the row still ends cancelled", async () => {
+    const job = await started();
+    const eveSessionId = await eveSessionOf(job.id);
+    const stale = await rowOf(job.id);
+    await db
+      .update(agentSessions)
+      .set({ cancelRequestedAt: new Date() })
+      .where(eq(agentSessions.id, job.id));
+    await applyEveTransition(runtime, stale, eveSessionId, {
+      endReason: "endTurn",
+      kind: "turnSettled",
+    });
+    const row = await rowOf(job.id);
+    assert.deepEqual([row.status, row.endReason], ["ended", "cancelled"]);
+  });
+
   test("another workspace's job is not found", async () => {
     const job = await started();
     const other = await createTestWorkspace("Ollie");

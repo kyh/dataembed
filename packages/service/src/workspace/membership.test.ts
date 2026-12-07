@@ -9,7 +9,6 @@ import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { members } from "@repo/db/drizzle-schema-auth";
 
-import { deleteWorkspace } from "../member/members.ts";
 import { listRecords } from "../record/records.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { checkNameOf, violatesCheck } from "../testing/errors.ts";
@@ -26,6 +25,7 @@ import {
 } from "../testing/workspace.fixture.ts";
 import { NOT_A_MEMBER_MESSAGE } from "./resolve-workspace.ts";
 import type { WorkspaceContext } from "./workspace-context.ts";
+import { deleteWorkspace } from "./workspaces.ts";
 
 const companiesOf = async (workspace: WorkspaceContext) => {
   const page = await listRecords(workspace, { limit: 200, object: "companies" });

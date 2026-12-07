@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { setImmediate as settled } from "node:timers/promises";
 
+import type { Failure } from "@repo/contract/failure";
 import type { ThreadEvent, ThreadStopReason } from "@repo/contract/thread/thread-event-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
@@ -87,8 +88,9 @@ const failure = (message: string, retrying: boolean) =>
   }) satisfies ThreadEvent;
 
 const caughtUp: ThreadAction = { kind: "caughtUp" };
-const dropped: ThreadAction = { kind: "streamError", retrying: true };
-const lost: ThreadAction = { kind: "streamError", retrying: false };
+const dropped: ThreadAction = { kind: "streamDropped" };
+const gone = { kind: "missing", message: "No such thread." } satisfies Failure;
+const ended: ThreadAction = { failure: gone, kind: "streamEnded" };
 
 const said = (id: string, text: string) =>
   ({
@@ -117,7 +119,8 @@ const sent = (key: string, messageId: string) =>
 const sendFailed = (key: string) =>
   ({ key, kind: "sendFailed", message: "Offline" }) satisfies ThreadAction;
 
-const phaseOf = (actions: readonly ThreadAction[]) => threadPhase(fold(actions));
+const phaseOf = (actions: readonly ThreadAction[], spent = false) =>
+  threadPhase(fold(actions), spent);
 
 const isStreaming = (state: ThreadState) =>
   state.items.some((item) => item.kind === "message" && item.streaming);
@@ -184,9 +187,9 @@ describe("a thread as the panel shows it", () => {
     assert.deepEqual(phaseOf([dropped, running]), { kind: "opening" });
   });
 
-  test("a stream lost mid-reply shows lost, with nothing left streaming", () => {
-    const state = fold([caughtUp, running, said("m0", "Hi"), start, delta("Hel"), lost]);
-    assert.deepEqual(threadPhase(state), { kind: "lost" });
+  test("a stream the server refused mid-reply says why, with nothing left streaming", () => {
+    const state = fold([caughtUp, running, said("m0", "Hi"), start, delta("Hel"), ended]);
+    assert.deepEqual(threadPhase(state, false), { failure: gone, kind: "ended" });
     assert.equal(isStreaming(state), false);
     assert.deepEqual(state.items.at(-1), {
       id: "m1",
@@ -195,6 +198,10 @@ describe("a thread as the panel shows it", () => {
       streaming: false,
       text: "",
     });
+  });
+
+  test("a refused stream opens again on a new attempt", () => {
+    assert.deepEqual(phaseOf([caughtUp, ended, { kind: "reopen" }]), { kind: "opening" });
   });
 
   test("a reply cut by a dropped stream shows none of it until its message comes", () => {
@@ -209,7 +216,7 @@ describe("a thread as the panel shows it", () => {
       delta("open deals."),
     ]);
 
-    assert.deepEqual(threadPhase(resumed), { kind: "working", showing: "thinking" });
+    assert.deepEqual(threadPhase(resumed, false), { kind: "working", showing: "thinking" });
     assert.deepEqual(resumed.items, [
       { id: "m1", kind: "message", role: "agent", streaming: false, text: "" },
     ]);
@@ -238,13 +245,23 @@ describe("a thread as the panel shows it", () => {
     const begunUnseen = {
       "before the thread opened": [running, caughtUp],
       "between a drop and its reconnect": [caughtUp, running, dropped, caughtUp],
-      "while the stream was lost": [caughtUp, running, lost, { kind: "reopen" }, caughtUp],
+      "after the server refused the stream": [
+        caughtUp,
+        running,
+        ended,
+        { kind: "reopen" },
+        caughtUp,
+      ],
     } satisfies Record<string, ThreadAction[]>;
 
     for (const [when, actions] of Object.entries(begunUnseen)) {
       const midReply = fold([...actions, delta("the middle of it")]);
       assert.deepEqual(midReply.items, [], when);
-      assert.deepEqual(threadPhase(midReply), { kind: "working", showing: "thinking" }, when);
+      assert.deepEqual(
+        threadPhase(midReply, false),
+        { kind: "working", showing: "thinking" },
+        when,
+      );
       assert.deepEqual(
         threadReducer(midReply, message).items,
         [{ id: "m1", kind: "message", role: "agent", streaming: false, text: "All of it." }],
@@ -267,6 +284,16 @@ describe("a thread as the panel shows it", () => {
     assert.deepEqual(phaseOf([caughtUp, running]), { kind: "working", showing: "thinking" });
   });
 
+  test("a thread that spent its budget takes no message once its turn settles", () => {
+    assert.deepEqual(phaseOf([caughtUp, running, idle("endTurn")], true), { kind: "outOfBudget" });
+    assert.deepEqual(phaseOf([caughtUp], true), { kind: "outOfBudget" });
+    assert.deepEqual(phaseOf([caughtUp, running, idle("retriesExhausted")], true), {
+      kind: "outOfBudget",
+    });
+    assert.deepEqual(phaseOf([caughtUp, running], true), { kind: "working", showing: "thinking" });
+    assert.deepEqual(phaseOf([idle("endTurn")], true), { kind: "opening" });
+  });
+
   test("a stopped turn says why; a failure shows until it works again", () => {
     assert.deepEqual(phaseOf([caughtUp, running, idle("budgetReached")]), {
       kind: "outOfBudget",
@@ -282,7 +309,7 @@ describe("a thread as the panel shows it", () => {
 
     assert.deepEqual(phaseOf(gaveUp), { kind: "failed", message: "Gave up" });
     const again = fold([...gaveUp, { ...running, id: "s2" }]);
-    assert.deepEqual(threadPhase(again), { kind: "working", showing: "thinking" });
+    assert.deepEqual(threadPhase(again, false), { kind: "working", showing: "thinking" });
     assert.equal(again.error, null);
     assert.deepEqual(phaseOf([caughtUp, running, idle("other")]), {
       kind: "failed",
@@ -351,7 +378,7 @@ describe("a thread as the panel shows it", () => {
       ours.items.map((item) => item.id),
       ["p1", "m1"],
     );
-    assert.deepEqual(threadPhase(ours), { kind: "working", showing: "reply" });
+    assert.deepEqual(threadPhase(ours, false), { kind: "working", showing: "reply" });
 
     const anothers = threadReducer(early, sent("a", "p2"));
     assert.deepEqual(
@@ -377,7 +404,7 @@ describe("a thread as the panel shows it", () => {
     const waiting = [caughtUp, send("a"), said("p1", "Hi"), running, start, delta("Hel"), dropped];
     const cut = fold([...waiting, caughtUp, sent("a", "p1")]);
     assert.equal(isStreaming(cut), false);
-    assert.deepEqual(threadPhase(cut), { kind: "working", showing: "thinking" });
+    assert.deepEqual(threadPhase(cut, false), { kind: "working", showing: "thinking" });
 
     const again = fold([...waiting, caughtUp, start, delta("Hel"), delta("lo"), sent("a", "p1")]);
     assert.deepEqual(again.items.at(-1), {
@@ -497,7 +524,7 @@ describe("a thread as the panel shows it", () => {
 
   test("a thread just started shows its first message until its history brings it", () => {
     const opened = threadStartedWith({ context: PAGE, messageId: "1:dlv_1", text: "Hi" });
-    assert.deepEqual(threadPhase(opened), { kind: "opening" });
+    assert.deepEqual(threadPhase(opened, false), { kind: "opening" });
     assert.deepEqual(opened.outbox, [
       { context: PAGE, key: "1:dlv_1", kind: "accepted", messageId: "1:dlv_1", text: "Hi" },
     ]);

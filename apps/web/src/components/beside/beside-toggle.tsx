@@ -5,31 +5,25 @@ import { Button } from "@repo/ui/components/button";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
-import { useQuery } from "@tanstack/react-query";
 import { PanelRightIcon } from "lucide-react";
 
-import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { besideOccupantOf, SHELL } from "#/components/app/shell-layout.ts";
+import { useLayout } from "#/components/layout/layout-editor.tsx";
 import { SHORTCUTS } from "#/lib/shortcuts.ts";
-import { orpc } from "#/orpc/client.ts";
 
 import type { BesideState } from "./beside-provider.tsx";
 import { useBeside } from "./beside-provider.tsx";
-import { besideOccupantOf } from "./beside.tsx";
 
 const BesideToggleButton = ({
   beside: { isDesktop, open: docked, openMobile, toggle },
 }: {
   beside: BesideState;
 }) => {
-  const workspace = useWorkspaceSlug();
   const open = isDesktop ? docked : openMobile;
   const hydrated = useIsHydrated();
   const hint = useHotkeyLabel(SHORTCUTS.beside.defaultHotkey);
-
-  const layout = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }))
-    .data?.layout;
-
-  const occupant = hydrated && layout ? besideOccupantOf(layout) : undefined;
+  const layout = useLayout(SHELL);
+  const occupant = hydrated ? besideOccupantOf(layout) : undefined;
 
   if (occupant === null) {
     return null;

@@ -26,8 +26,7 @@ import {
   sideReader,
 } from "../postgres/table-copy.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
-
-const INTERRUPTED_AFTER_MS = 20 * 60 * 1000;
+import { COPY_HEARTBEAT_MS, copyStateOf } from "./table-copy-state.ts";
 
 const PROGRESS_EVERY_MS = 1000;
 
@@ -42,21 +41,14 @@ interface CopyPlan {
 
 const tableName = (table: { schema: string; table: string }) => `${table.schema}.${table.table}`;
 
-const copyStateOf = (row: CopyRow, now: number) =>
-  row.state === "running" &&
-  now - (row.progressAt ?? row.createdAt).getTime() > INTERRUPTED_AFTER_MS
-    ? "interrupted"
-    : row.state;
-
 const toTableCopy = (row: CopyRow, names: ReadonlyMap<string, string>) =>
   ({
-    error: row.error,
+    ...copyStateOf(row, new Date()),
     finishedAt: row.finishedAt?.toISOString() ?? null,
     from: { id: row.fromDataSourceId, name: names.get(row.fromDataSourceId) ?? "" },
     id: row.id,
     mode: row.mode,
     startedAt: row.createdAt.toISOString(),
-    state: copyStateOf(row, Date.now()),
     tables: row.tables.map((table) => ({
       from: tableName(table.from),
       rows: table.rows,
@@ -161,6 +153,14 @@ const accessRefusal = (to: DataSourceRow) =>
     ? null
     : `${to.name} doesn't allow schema changes, and a copy makes tables: an admin sets its access to "${ACCESS_MODE_LABELS.schema_write}" in Settings → Data sources.`;
 
+const plannedTables = (plan: CopyPlan) =>
+  plan.objects.map<CopiedTable>((object) => ({
+    from: { schema: object.sourceSchema, table: object.sourceTable },
+    rows: null,
+    skippedForeignKeys: [],
+    to: { schema: plan.targetSchema, table: object.sourceTable },
+  }));
+
 const tablesOf = (plan: CopyPlan) =>
   plan.objects.map((object) => ({ schema: object.sourceSchema, table: object.sourceTable }));
 
@@ -229,6 +229,9 @@ export const planTableCopy = async (workspace: WorkspaceContext, input: CreateTa
   };
 };
 
+const whileRunning = (copyId: string) =>
+  and(eq(tableCopies.id, copyId), eq(tableCopies.state, "running"));
+
 const progressWriter = (copyId: string, tables: CopiedTable[]) => {
   let written = 0;
 
@@ -239,7 +242,7 @@ const progressWriter = (copyId: string, tables: CopiedTable[]) => {
       await db
         .update(tableCopies)
         .set({ progressAt: new Date(), tables: tables.map((table) => ({ ...table })) })
-        .where(eq(tableCopies.id, copyId));
+        .where(whileRunning(copyId));
     } catch (error) {
       console.warn("[copy] progress wasn't saved", error);
     }
@@ -261,11 +264,33 @@ const progressWriter = (copyId: string, tables: CopiedTable[]) => {
   };
 };
 
-const finishCopy = async (copyId: string, tables: CopiedTable[], error: string | null) => {
+const endCopy = async (copyId: string, tables: CopiedTable[], error: string | null) => {
   await db
     .update(tableCopies)
     .set({ error, finishedAt: new Date(), state: error === null ? "succeeded" : "failed", tables })
-    .where(and(eq(tableCopies.id, copyId), eq(tableCopies.state, "running")));
+    .where(whileRunning(copyId));
+};
+
+const beat = async (copyId: string) => {
+  try {
+    await db.update(tableCopies).set({ progressAt: new Date() }).where(whileRunning(copyId));
+  } catch (error) {
+    console.warn("[copy] its heartbeat wasn't saved", error);
+  }
+};
+
+const withHeartbeat = async (copyId: string, run: () => Promise<void>) => {
+  const heartbeat = setInterval(() => {
+    void beat(copyId);
+  }, COPY_HEARTBEAT_MS);
+
+  heartbeat.unref();
+
+  try {
+    await run();
+  } finally {
+    clearInterval(heartbeat);
+  }
 };
 
 type DirectHandle = Extract<SourceHandle, { kind: "direct" }>;
@@ -383,7 +408,7 @@ const handToBridge = async (
       progressAt: new Date(),
       tables,
     })
-    .where(eq(tableCopies.id, copy.id));
+    .where(whileRunning(copy.id));
 
   await runner.runCopy({
     after: planned.after,
@@ -396,40 +421,85 @@ const handToBridge = async (
   } satisfies CopyJob);
 };
 
+const succeedCopy = async (
+  copy: { id: string; tables: CopiedTable[] },
+  to: DataSourceRow,
+  logCopied: () => Promise<void>,
+) => {
+  await syncCopied(to);
+  await logCopied();
+  await endCopy(copy.id, copy.tables, null);
+};
+
+const startCopy = async (
+  workspace: WorkspaceContext,
+  input: CreateTableCopyInput,
+  plan: CopyPlan,
+  copy: { id: string; tables: CopiedTable[] },
+) => {
+  try {
+    const [from, to] = await Promise.all([openSource(plan.from), openSource(plan.to)]);
+
+    if (from.kind === "bridged" || to.kind === "bridged") {
+      await handToBridge(workspace, input, plan, { from, to }, copy);
+
+      return { kind: "handed_off" } as const;
+    }
+
+    return {
+      kind: "committed",
+      statements: await copyRows(input, plan, { from, to }, copy),
+    } as const;
+  } catch (error) {
+    console.error("[copy] a table copy failed", error);
+
+    return {
+      kind: "failed",
+      message: error instanceof Error ? error.message : "The copy failed.",
+    } as const;
+  }
+};
+
 const runTableCopy = async (
   workspace: WorkspaceContext,
   input: CreateTableCopyInput,
   plan: CopyPlan,
   copyId: string,
 ) => {
-  const tables = plan.objects.map(
-    (object) =>
-      ({
-        from: { schema: object.sourceSchema, table: object.sourceTable },
-        rows: null,
-        skippedForeignKeys: [],
-        to: { schema: plan.targetSchema, table: object.sourceTable },
-      }) satisfies CopiedTable,
-  );
+  const copy = { id: copyId, tables: plannedTables(plan) };
 
-  try {
-    const [from, to] = await Promise.all([openSource(plan.from), openSource(plan.to)]);
+  await withHeartbeat(copyId, async () => {
+    const started = await startCopy(workspace, input, plan, copy);
 
-    if (from.kind === "bridged" || to.kind === "bridged") {
-      await handToBridge(workspace, input, plan, { from, to }, { id: copyId, tables });
+    switch (started.kind) {
+      case "handed_off": {
+        return;
+      }
 
-      return;
+      case "failed": {
+        await endCopy(copy.id, copy.tables, `Nothing was copied: ${started.message}`);
+
+        return;
+      }
+
+      case "committed": {
+        await succeedCopy(copy, plan.to, async () => {
+          await logBestEffort(
+            workspace,
+            [copiedEntry(plan, copy.tables.length, started.statements)],
+            "a table copy",
+          );
+        });
+
+        return;
+      }
+
+      default: {
+        const exhaustive: never = started;
+        throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
+      }
     }
-
-    const statements = await copyRows(input, plan, { from, to }, { id: copyId, tables });
-    await syncCopied(plan.to);
-    await logBestEffort(workspace, [copiedEntry(plan, tables.length, statements)], "a table copy");
-    await finishCopy(copyId, tables, null);
-  } catch (error) {
-    console.error("[copy] a table copy failed", error);
-    const message = error instanceof Error ? error.message : "The copy failed.";
-    await finishCopy(copyId, tables, `Nothing was copied: ${message}`);
-  }
+  });
 };
 
 export const startTableCopy = async (workspace: WorkspaceContext, input: CreateTableCopyInput) => {
@@ -450,12 +520,7 @@ export const startTableCopy = async (workspace: WorkspaceContext, input: CreateT
       mode: input.mode,
       workspaceId: workspace.workspaceId,
       startedByUserId: workspace.userId,
-      tables: plan.objects.map((object) => ({
-        from: { schema: object.sourceSchema, table: object.sourceTable },
-        rows: null,
-        skippedForeignKeys: [],
-        to: { schema: plan.targetSchema, table: object.sourceTable },
-      })),
+      tables: plannedTables(plan),
       toDataSourceId: plan.to.id,
     })
     .returning();
@@ -497,32 +562,31 @@ const finishBridged = async (
   const tables = withRows(copy.tables, report.rows);
 
   if (report.error !== null) {
-    await finishCopy(copy.id, tables, `Nothing was copied: ${report.error}`);
+    await endCopy(copy.id, tables, `Nothing was copied: ${report.error}`);
 
     return;
   }
 
-  await syncCopied(sides.to);
   const [target] = copy.tables;
 
-  await logStampedBestEffort(
-    {
-      actor: copy.onBridge.actor,
-      agentSessionId: copy.onBridge.agentSessionId,
-      workspaceId: copy.workspaceId,
-      userId: copy.startedByUserId,
-    },
-    [
-      copiedEntry(
-        { ...sides, targetSchema: target?.to.schema ?? "" },
-        tables.length,
-        copy.onBridge.statements,
-      ),
-    ],
-    "a table copy",
-  );
-
-  await finishCopy(copy.id, tables, null);
+  await succeedCopy({ id: copy.id, tables }, sides.to, async () => {
+    await logStampedBestEffort(
+      {
+        actor: copy.onBridge.actor,
+        agentSessionId: copy.onBridge.agentSessionId,
+        workspaceId: copy.workspaceId,
+        userId: copy.startedByUserId,
+      },
+      [
+        copiedEntry(
+          { ...sides, targetSchema: target?.to.schema ?? "" },
+          tables.length,
+          copy.onBridge.statements,
+        ),
+      ],
+      "a table copy",
+    );
+  });
 };
 
 /**
@@ -574,7 +638,7 @@ export const reportBridgedCopy = async (bridgeRow: BridgeRow, report: CopyReport
       await db
         .update(tableCopies)
         .set({ progressAt: new Date(), tables: withRows(copy.tables, report.rows) })
-        .where(eq(tableCopies.id, copy.id));
+        .where(whileRunning(copy.id));
 
       return { kind: "done" } as const;
     }

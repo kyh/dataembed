@@ -3,9 +3,9 @@
 import { runInOrder } from "@repo/contract/run-in-order";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { DropdownMenuCheckboxItem } from "@repo/ui/components/dropdown-menu";
-import { readStored, writeStored } from "@repo/ui/lib/stored";
+import { useStored } from "@repo/ui/hooks/use-stored";
+import { ON_UNLESS_OFF, storedValue } from "@repo/ui/lib/stored";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createAtom, useSelector } from "@tanstack/react-store";
 import { BellIcon } from "lucide-react";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
@@ -17,9 +17,12 @@ import { approvalNotice, endedRuns, freshSince, runNotice } from "./desktop-noti
 
 const LOOK_MS = 30_000;
 
-const OFF_KEY = "dataembed:desktop-notifications";
-
-const notificationsOn = createAtom(readStored(OFF_KEY) !== "off");
+const notificationsOn = storedValue({
+  keyOf: () => "dataembed:desktop-notifications",
+  onServer: false,
+  scope: "browser",
+  ...ON_UNLESS_OFF,
+})();
 
 const lookKey = (workspace: string, what: "approvals" | "runs") =>
   ["desktop-notifications", workspace, what] as const;
@@ -42,7 +45,7 @@ const tell = async (notices: readonly DesktopNotice[]) => {
 export const DesktopNotifications = () => {
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
-  const on = useSelector(notificationsOn) && desktopBridge() !== null;
+  const on = useStored(notificationsOn) && desktopBridge() !== null;
   const decides = useMayCall(["approvals", "approve"]);
 
   const look = {
@@ -86,9 +89,9 @@ export const DesktopNotifications = () => {
   return null;
 };
 
-/** The user menu's switch, kept in this app alone. Nothing in a browser tab. */
+/** The user menu's switch, kept in this app alone and shared by its windows. Nothing in a browser tab. */
 export const DesktopNotificationsToggle = () => {
-  const on = useSelector(notificationsOn);
+  const on = useStored(notificationsOn);
 
   if (desktopBridge() === null) {
     return null;
@@ -98,8 +101,7 @@ export const DesktopNotificationsToggle = () => {
     <DropdownMenuCheckboxItem
       checked={on}
       onCheckedChange={(checked) => {
-        notificationsOn.set(checked);
-        writeStored(OFF_KEY, checked ? null : "off");
+        notificationsOn.update(() => checked);
       }}
     >
       <BellIcon />

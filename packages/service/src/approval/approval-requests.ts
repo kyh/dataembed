@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 import { ORPCError } from "@orpc/server";
 import type { Access } from "@repo/contract/access";
@@ -17,11 +17,11 @@ import { APPROVAL_TTL_MS, PENDING_APPROVAL } from "@repo/contract/approval/appro
 import { procedureNameOf } from "@repo/contract/procedure-path";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
-import { canonicalJson } from "@repo/contract/value/value-text";
-import { and, eq } from "@repo/db";
+import type { SQL } from "@repo/db";
+import { and, desc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { approvals } from "@repo/db/drizzle-schema";
-import type { Sealed } from "@repo/db/sealed";
 
 import { allowanceFor } from "../allowance/allowances.ts";
 import { sealSecret } from "../crypto/secret-box.ts";
@@ -30,6 +30,14 @@ import { isCredential } from "../orpc-context.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { AGENT_ACTOR_NAMES, credentialWorkspace } from "../workspace/workspace-context.ts";
 import { affectedRecordsOf, outcomeOf } from "./approval-describers.ts";
+import type { Ran } from "./approval-state.ts";
+import {
+  approvalAffectedRecordsAad,
+  approvalInputAad,
+  approvalResultAad,
+  hashApprovalInput,
+  STATUS_FILTERS,
+} from "./approval-state.ts";
 
 let toolsByAccess: ReadonlyMap<Access, AgentToolInfo> | null = null;
 
@@ -42,21 +50,6 @@ export const toolDeclaring = (access: Access) => {
 
   return toolsByAccess.get(access);
 };
-
-// WARNING: these labels are sealed into stored ciphertext, not table names: changing one leaves every sealed row unreadable.
-/** Where an approval's sealed input is bound, so it opens nowhere else. */
-export const approvalInputAad = (workspaceId: string, id: string) =>
-  `${workspaceId}:pending_approval:${id}:input`;
-
-export const approvalResultAad = (workspaceId: string, id: string) =>
-  `${workspaceId}:pending_approval:${id}:result`;
-
-export const approvalAffectedRecordsAad = (workspaceId: string, id: string) =>
-  `${workspaceId}:pending_approval:${id}:targets`;
-
-/** Keys are sorted first, so equal inputs hash alike however they were built. */
-export const hashApprovalInput = (input: JsonObject) =>
-  createHash("sha256").update(canonicalJson(input)).digest("hex");
 
 const ownFields = (fields: JsonObject) =>
   Object.fromEntries(Object.entries(fields).filter(([key]) => key !== "workspace"));
@@ -73,6 +66,7 @@ interface Requester {
     | "requesterScope"
     | "userId"
   >;
+  same: SQL | undefined;
 }
 
 const requesterOf = async (principal: CredentialPrincipal) => {
@@ -83,6 +77,7 @@ const requesterOf = async (principal: CredentialPrincipal) => {
       return {
         agent: { apiKeyId: id, kind: "api_key" },
         columns: { apiKeyId: id, requesterKind: "api_key", requesterLabel: name },
+        same: eq(approvals.apiKeyId, id),
       } satisfies Requester;
     }
 
@@ -100,11 +95,13 @@ const requesterOf = async (principal: CredentialPrincipal) => {
       return {
         agent: { agentSessionId, kind: "agent_session" },
         columns: { agentSessionId, requesterKind: "agent_session", requesterLabel: label, userId },
+        same: eq(approvals.agentSessionId, agentSessionId),
       } satisfies Requester;
     }
 
     case "connected_app": {
       const { connectedAppId, name } = principal.grant;
+      const { scope } = credentialWorkspace(principal);
 
       return {
         agent: { connectedAppId, kind: "connected_app" },
@@ -112,8 +109,12 @@ const requesterOf = async (principal: CredentialPrincipal) => {
           connectedAppId,
           requesterKind: "connected_app",
           requesterLabel: name,
-          requesterScope: credentialWorkspace(principal).scope,
+          requesterScope: scope,
         },
+        same: and(
+          eq(approvals.connectedAppId, connectedAppId),
+          eq(approvals.requesterScope, scope),
+        ),
       } satisfies Requester;
     }
 
@@ -137,11 +138,6 @@ interface Call {
   input: unknown;
   workspace: WorkspaceContext;
 }
-
-/** What a run came to, as its approval records it. */
-export type Ran =
-  | { outcome: string | null; sealed: Sealed; state: "succeeded" }
-  | { error: string; state: "failed" };
 
 interface RunningApproval {
   id: string;
@@ -268,6 +264,35 @@ export const holdForApproval = async <T extends { output: unknown }>(
   const allowance = await allowanceFor(workspaceId, requester.agent, procedure);
   const id = randomUUID();
   const now = new Date();
+
+  const pendingAsk = async (executor: DbExecutor) => {
+    const [asking] = await executor
+      .select({ expiresAt: approvals.expiresAt, id: approvals.id, summary: approvals.summary })
+      .from(approvals)
+      .where(
+        and(
+          eq(approvals.workspaceId, workspaceId),
+          eq(approvals.procedure, procedure),
+          eq(approvals.inputHash, inputHash),
+          requester.same,
+          STATUS_FILTERS.pending(now),
+        ),
+      )
+      .orderBy(desc(approvals.createdAt))
+      .limit(1);
+
+    return asking;
+  };
+
+  const askedAlready = allowance ? undefined : await pendingAsk(db);
+
+  if (askedAlready) {
+    throw pendingApprovalError({
+      ...askedAlready,
+      expiresAt: askedAlready.expiresAt.toISOString(),
+    });
+  }
+
   const summary = callTitle(tool, maskWriteOnly(tool, own));
   const affected = await affectedRecordsOf(workspace, procedure, own);
 
@@ -297,7 +322,22 @@ export const holdForApproval = async <T extends { output: unknown }>(
     return await runAllowed({ id, procedure, workspaceId }, run);
   }
 
-  const expiresAt = new Date(now.getTime() + APPROVAL_TTL_MS);
-  await db.insert(approvals).values({ ...asked, expiresAt });
-  throw pendingApprovalError({ expiresAt: expiresAt.toISOString(), id, summary });
+  const waiting = await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${`${workspaceId}:${procedure}:${inputHash}`}))`,
+    );
+
+    const asking = await pendingAsk(tx);
+
+    if (asking) {
+      return asking;
+    }
+
+    const expiresAt = new Date(now.getTime() + APPROVAL_TTL_MS);
+    await tx.insert(approvals).values({ ...asked, expiresAt });
+
+    return { expiresAt, id, summary };
+  });
+
+  throw pendingApprovalError({ ...waiting, expiresAt: waiting.expiresAt.toISOString() });
 };

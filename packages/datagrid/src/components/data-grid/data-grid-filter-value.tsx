@@ -2,7 +2,6 @@
 
 import type { FilterCondition, RelativeDateUnit } from "@repo/contract/filter/filter-schema";
 import {
-  formatRelativeDate,
   isListOperator,
   isValuelessOperator,
   parseRelativeDate,
@@ -38,6 +37,7 @@ import {
   parseLocalDate,
 } from "../../lib/data-grid-values.ts";
 import type { FilterField } from "../../lib/filter-utils.ts";
+import { relativeDateAmountText, relativeDateValueOf } from "../../lib/filter-utils.ts";
 import { SelectOptionBadge } from "./select-option-badge.tsx";
 
 const BOOLEAN_ITEMS = [
@@ -78,7 +78,7 @@ const TypedValue = ({ condition, field, inputId, onValueInput }: FilterValueProp
           type={type}
           aria-label={`${field.label} from`}
           placeholder="From"
-          defaultValue={min}
+          value={min}
           className="h-8 min-w-20"
           onChange={(event) => {
             onValueInput([event.target.value, max]);
@@ -89,7 +89,7 @@ const TypedValue = ({ condition, field, inputId, onValueInput }: FilterValueProp
           type={type}
           aria-label={`${field.label} to`}
           placeholder="To"
-          defaultValue={max}
+          value={max}
           className="h-8 min-w-20"
           onChange={(event) => {
             onValueInput([min, event.target.value]);
@@ -106,7 +106,7 @@ const TypedValue = ({ condition, field, inputId, onValueInput }: FilterValueProp
       inputMode={type === "number" ? "decimal" : undefined}
       aria-label={`${field.label} filter value`}
       placeholder="Enter a value..."
-      defaultValue={getValueList(condition.value)[0] ?? ""}
+      value={getValueList(condition.value)[0] ?? ""}
       className="h-8"
       onChange={(event) => {
         onValueInput(event.target.value);
@@ -210,12 +210,6 @@ const OptionsValue = ({ condition, field, inputId, onValueChange }: FilterValueP
   );
 };
 
-const relativeValue = (amount: string, unit: RelativeDateUnit) => {
-  const value = amount.trim() === "" ? Number.NaN : Math.trunc(Number(amount));
-
-  return Number.isFinite(value) ? formatRelativeDate(value, unit) : "";
-};
-
 const RelativeDateValue = ({
   condition,
   field,
@@ -223,9 +217,11 @@ const RelativeDateValue = ({
   onValueChange,
   onValueInput,
 }: FilterValueProps) => {
-  const parsed = parseRelativeDate(getValueList(condition.value)[0] ?? "");
-  const [unit, setUnit] = React.useState<RelativeDateUnit>(parsed?.unit ?? "days");
-  const [amount, setAmount] = React.useState(parsed ? String(parsed.amount) : "");
+  const value = getValueList(condition.value)[0] ?? "";
+  const [draft, setDraft] = React.useState("");
+  const [unitDraft, setUnitDraft] = React.useState<RelativeDateUnit>("days");
+  const unit = parseRelativeDate(value)?.unit ?? unitDraft;
+  const amount = relativeDateAmountText(value, draft, unit);
 
   return (
     <div className="flex w-full items-center gap-2">
@@ -238,8 +234,9 @@ const RelativeDateValue = ({
         value={amount}
         className="h-8 min-w-16"
         onChange={(event) => {
-          setAmount(event.target.value);
-          onValueInput(relativeValue(event.target.value, unit));
+          setDraft(event.target.value);
+          setUnitDraft(unit);
+          onValueInput(relativeDateValueOf(event.target.value, unit));
         }}
       />
       <ItemSelect
@@ -250,8 +247,8 @@ const RelativeDateValue = ({
         items={RELATIVE_UNIT_ITEMS}
         value={unit}
         onValueChange={(next) => {
-          setUnit(next);
-          onValueChange(relativeValue(amount, next));
+          setUnitDraft(next);
+          onValueChange(relativeDateValueOf(amount, next));
         }}
       />
     </div>

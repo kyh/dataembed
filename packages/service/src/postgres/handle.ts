@@ -45,7 +45,10 @@ export type SourceHandle = SourceOperations &
     | {
         begin: BridgedBegin;
         kind: "bridged";
-        /** Hands a table copy to the bridge's computer, which runs it on its own and reports back. */
+        /**
+         * Hands a table copy to the bridge's computer, which runs it on its own and reports back.
+         * Throws only when the bridge surely won't run it: a job that went out unanswered may run.
+         */
         runCopy: (job: CopyJob) => Promise<void>;
         route: BridgeRoute;
       }

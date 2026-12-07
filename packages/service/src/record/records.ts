@@ -794,7 +794,7 @@ export const loggedWrite = async <T>(
     const opened = await openObject(workspace, object);
     write.object = objectLogName(opened.object);
 
-    return await work(opened);
+    return await withRecordErrors(opened, async () => await work(opened));
   } catch (error) {
     const failure = writeFailureOf(write, error);
     logWriteFailure(write, failure);

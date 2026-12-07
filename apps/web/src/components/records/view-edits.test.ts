@@ -463,6 +463,43 @@ describe("a save that fails", () => {
   });
 });
 
+describe("requireSaved", () => {
+  test("resolves once a waiting change is stored", async () => {
+    const server = slowServer();
+    const edits = editsOn(server);
+    edits.change(() => tall);
+    const required = edits.requireSaved();
+    await settle();
+    server.answer(0);
+    await required;
+    assert.equal(server.stored().rowHeight, "tall");
+    assert.equal(edits.state.get().status.kind, "saved");
+  });
+
+  test("rejects when that save is refused, and the draft stays failed", async () => {
+    const server = slowServer();
+    const edits = editsOn(server);
+    edits.change(() => tall);
+    const required = edits.requireSaved();
+    await settle();
+    server.refuse(0);
+    await assert.rejects(required, /isn't saved/u);
+    assert.equal(edits.state.get().status.kind, "failed");
+  });
+
+  test("retries a refused draft first, and resolves if the retry lands", async () => {
+    const server = slowServer();
+    const edits = editsOn(server);
+    await refusedSave(server, edits, tall);
+    const required = edits.requireSaved();
+    await settle();
+    server.answer(1);
+    await required;
+    assert.deepEqual(server.heights(), ["tall", "tall"]);
+    assert.equal(edits.state.get().status.kind, "saved");
+  });
+});
+
 describe("the save status", () => {
   test("is pending from a change until its save settles, then saved", async () => {
     const server = slowServer();

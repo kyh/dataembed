@@ -21,6 +21,7 @@ import {
   withEveryone,
   withMine,
 } from "@repo/contract/layer/layers";
+import { listSome, pluralize } from "@repo/contract/text";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import {
@@ -92,7 +93,9 @@ import type { ObjectRow } from "../object/object-dto.ts";
 import type { PluginAvailability } from "../plugin/availability.ts";
 import { loadPluginAvailability } from "../plugin/availability.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
-import { planReorder, positionCase } from "../reorder.ts";
+import type { Move } from "../reorder.ts";
+import { planReorder, undoOrder, writeOrder } from "../reorder.ts";
+import { openViewLinkNamesOf } from "../view-link/open-view-links.ts";
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
 import type { ViewRow } from "./view-dto.ts";
 import { toView } from "./view-dto.ts";
@@ -797,6 +800,18 @@ export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput)
       );
     }
 
+    await tx.select({ id: views.id }).from(views).where(eq(views.id, row.id)).for("update");
+    const openLinks = await openViewLinkNamesOf(tx, workspace.workspaceId, row.id);
+
+    if (openLinks.length > 0) {
+      throw preconditionFailed(
+        `“${row.name}” has ${pluralize(openLinks.length, "open public link")} (${listSome(
+          openLinks.map((name) => `“${name}”`),
+          3,
+        )}): revoke ${openLinks.length === 1 ? "it" : "them"} first.`,
+      );
+    }
+
     const layers = await viewLayersOf(tx, workspace.workspaceId, row.id);
     await tx.delete(views).where(eq(views.id, row.id));
 
@@ -821,36 +836,32 @@ export const reorderViews = async (workspace: WorkspaceContext, input: ReorderVi
   const activityIds = await db.transaction(async (tx) => {
     const rows = await lockObjectViews(tx, workspace.workspaceId, object.id);
 
-    const { ids, moved, ordered } = planReorder(rows, input.views, {
+    const moves = planReorder(rows, input.views, {
       find: (ref) => findViewRow(object, rows, ref),
       label: (row) => row.name,
       noun: `view of ${object.labelPlural}`,
       unknown: (ref) => noSuchView(object, rows, ref).message,
     });
 
-    await tx
-      .update(views)
-      .set({ position: positionCase(views.id, ordered) })
-      .where(and(eq(views.workspaceId, workspace.workspaceId), inArray(views.id, ids)));
-
-    return await insertActivity(
-      tx,
-      workspace,
-      moved.map(({ position, row }) => ({
-        body: {
-          after: { position },
-          before: { position: row.position },
-          kind: "view_updated",
-          viewId: row.id,
-        },
-        objectId: object.id,
-        recordId: null,
-      })),
-    );
+    return await writeOrder(tx, workspace, { list: "views", objectId: object.id }, moves);
   });
 
   return { activityIds, ok: true };
 };
+
+export const undoViewOrder = async (
+  tx: DbExecutor,
+  workspace: WorkspaceContext,
+  entryId: string,
+  objectId: string,
+  moves: readonly Move[],
+) =>
+  await undoOrder(tx, workspace, await lockObjectViews(tx, workspace.workspaceId, objectId), {
+    entryId,
+    list: "views",
+    moves,
+    objectId,
+  });
 
 const VIEW_SNAPSHOT_KEYS = ["name", "position"] as const satisfies readonly (keyof ViewSnapshot)[];
 

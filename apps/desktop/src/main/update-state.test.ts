@@ -3,9 +3,10 @@ import { test } from "node:test";
 
 import { holdsUpdate, percentOf } from "./update-state.ts";
 
-test("a download in flight or done is held from a new check", () => {
+test("a download in flight or done, or an install in flight, is held from a new check", () => {
   assert.ok(holdsUpdate({ downloadPercent: 10, status: "downloading" }));
   assert.ok(holdsUpdate({ status: "downloaded", version: "1.2.0" }));
+  assert.ok(holdsUpdate({ status: "installing", version: "1.2.0" }));
   assert.ok(!holdsUpdate({ status: "available", version: "1.2.0" }));
   assert.ok(!holdsUpdate({ status: "idle" }));
   assert.ok(!holdsUpdate({ message: "offline", status: "error" }));

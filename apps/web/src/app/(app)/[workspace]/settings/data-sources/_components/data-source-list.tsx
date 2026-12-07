@@ -10,7 +10,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import { ChevronRightIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { pastedConnection } from "#/components/app/desktop-connection-link.tsx";
@@ -20,12 +20,10 @@ import { orpc } from "#/orpc/client.ts";
 import { appRegistry } from "#/plugin-host/registry.ts";
 
 import { BridgeList } from "./bridge-list.tsx";
-import { ConnectChoice, UseSampleButton } from "./connect-choice.tsx";
+import { ConnectChoice, useOpenConnectedSource, UseSampleButton } from "./connect-choice.tsx";
 import { ConnectSourceDialog } from "./connect-source-dialog.tsx";
 import { CopyTablesButton } from "./copy-tables-dialog.tsx";
 import { AccessPill, SourcePill, StatusPill } from "./data-source-badges.tsx";
-
-const COPY_PARAM = "copy";
 
 const SourceSummary = ({ source }: { source: DataSource }) => {
   const summary =
@@ -38,26 +36,17 @@ const SourceSummary = ({ source }: { source: DataSource }) => {
   );
 };
 
-const PastedConnectionDialog = () => {
-  const pasted = useSelector(pastedConnection);
-
-  return (
-    <ConnectSourceDialog
-      open={pasted !== null}
-      pasted={pasted ?? undefined}
-      onOpenChange={(open) => {
-        if (!open) {
-          pastedConnection.set(null);
-        }
-      }}
-    />
-  );
-};
-
-/** `origin`: the app's, for the command that pairs a bridge. */
+/**
+ * `origin`: the app's, for the command that pairs a bridge. One connect dialog, opened by a click
+ * or filled by a connection string (a `postgres://` link's, This Mac's Add); a workspace's first
+ * source opens its first object, any other its page here.
+ */
 export const DataSourceList = ({ origin }: { origin: string }) => {
   const workspace = useWorkspaceSlug();
+  const router = useRouter();
   const [connecting, setConnecting] = useState(false);
+  const pasted = useSelector(pastedConnection);
+  const openConnected = useOpenConnectedSource();
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const mayConnect = useMayCall(["dataSources", "connect"]);
   const mayUseSample = useMayCall(["dataSources", "connectSample"]);
@@ -65,7 +54,6 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
   const form = appRegistry.dataSourceType;
   const empty = sources.data.dataSources.length === 0;
   const connectsMore = mayConnect && form && !empty;
-  const copyAsked = useSearchParams().has(COPY_PARAM);
 
   const offersSample =
     !empty &&
@@ -80,7 +68,7 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
       actions={
         offersSample || connectsMore === true || !empty ? (
           <>
-            {empty ? null : <CopyTablesButton from={null} openAtFirst={copyAsked} />}
+            {empty ? null : <CopyTablesButton from={null} />}
             {offersSample ? <UseSampleButton size="sm" /> : null}
             {connectsMore === true ? (
               <Button
@@ -97,7 +85,13 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
         ) : null
       }
     >
-      {empty ? <ConnectChoice /> : null}
+      {empty ? (
+        <ConnectChoice
+          onConnect={() => {
+            setConnecting(true);
+          }}
+        />
+      ) : null}
       {empty ? null : (
         <ul className="divide-y rounded-card border bg-fill-hover">
           {sources.data.dataSources.map((source) => (
@@ -130,10 +124,26 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
           ))}
         </ul>
       )}
-      {connectsMore === true ? (
-        <ConnectSourceDialog open={connecting} onOpenChange={setConnecting} />
+      {mayConnect && form ? (
+        <ConnectSourceDialog
+          open={connecting || pasted !== null}
+          pasted={pasted ?? undefined}
+          onOpenChange={(open) => {
+            setConnecting(open);
+
+            if (!open) {
+              pastedConnection.set(null);
+            }
+          }}
+          onConnected={(connected) => {
+            if (sources.data.dataSources.every((source) => source.id === connected.id)) {
+              void openConnected(connected);
+            } else {
+              router.push(dataSourceSettingsHref(workspace, connected.id));
+            }
+          }}
+        />
       ) : null}
-      {mayConnect && form ? <PastedConnectionDialog /> : null}
       {maySeeBridges ? <BridgeList origin={origin} /> : null}
     </SettingsPage>
   );

@@ -1,9 +1,7 @@
 "use client";
 
-import { useIsHydrated } from "@base-ui/utils/hydration";
-import { jsonFromText } from "@repo/contract/value/value-text";
-import { readStored, writeStored } from "@repo/ui/lib/stored";
-import { useState } from "react";
+import { useStored } from "@repo/ui/hooks/use-stored";
+import { storedJson, storedValue } from "@repo/ui/lib/stored";
 import { z } from "zod";
 
 export const MAX_SQL_HISTORY = 50;
@@ -16,13 +14,7 @@ const historyEntrySchema = z.object({
 
 export type SqlHistoryEntry = z.infer<typeof historyEntrySchema>;
 
-const historyKey = (workspace: string) => `dataembed:sql-history:${workspace}`;
-
-const readHistory = (key: string) =>
-  z
-    .array(historyEntrySchema)
-    .catch([])
-    .parse(jsonFromText(readStored(key) ?? ""));
+const NO_HISTORY: readonly SqlHistoryEntry[] = [];
 
 /** The newest first; running a statement again moves it to the top. */
 export const withRan = (history: readonly SqlHistoryEntry[], entry: SqlHistoryEntry) => [
@@ -32,24 +24,24 @@ export const withRan = (history: readonly SqlHistoryEntry[], entry: SqlHistoryEn
     .slice(0, MAX_SQL_HISTORY - 1),
 ];
 
+const sqlHistoryOf = storedValue({
+  keyOf: (workspace: string) => `dataembed:sql-history:${workspace}`,
+  onServer: NO_HISTORY,
+  scope: "browser",
+  ...storedJson(z.array(historyEntrySchema).readonly(), NO_HISTORY),
+});
+
 /**
- * The statements this console ran, kept in this browser per workspace like the draft: empty until
- * hydrated, as on the server, then read from storage.
+ * The statements this console ran, kept in this browser per workspace like the draft, one list
+ * for every window: empty while the server renders and the page hydrates, then read from storage.
  */
 export const useSqlHistory = (workspace: string) => {
-  const key = historyKey(workspace);
-  const hydrated = useIsHydrated();
-  const [kept, setKept] = useState<readonly SqlHistoryEntry[] | null>(null);
-
-  const keep = (next: readonly SqlHistoryEntry[]) => {
-    setKept(next);
-    writeStored(key, JSON.stringify(next));
-  };
+  const history = sqlHistoryOf(workspace);
 
   return {
-    history: kept ?? (hydrated ? readHistory(key) : []),
+    history: useStored(history),
     record: (entry: SqlHistoryEntry) => {
-      keep(withRan(readHistory(key), entry));
+      history.update((kept) => withRan(kept, entry));
     },
   };
 };

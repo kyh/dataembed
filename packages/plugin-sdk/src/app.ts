@@ -37,7 +37,7 @@ import type {
   OptionsSchemaOf,
   PluginManifest,
 } from "./manifest.ts";
-import type { NotReady } from "./read-state.ts";
+import type { MoreRows, NotReady } from "./read-state.ts";
 
 export interface ActionFormProps {
   action: PluginActionSummary;
@@ -205,6 +205,12 @@ export interface ReadFallbackProps {
   read: NotReady;
 }
 
+export interface LoadMoreProps {
+  className?: string;
+  /** The list's `nextPageOf`. */
+  more: MoreRows;
+}
+
 export interface HostComponents {
   /** An activity entry's Undo button, "Undone by …", or nothing when it can't be undone. */
   ActivityUndo: ComponentType<ActivityUndoProps>;
@@ -213,6 +219,8 @@ export interface HostComponents {
   FieldValue: ComponentType<FieldValueProps>;
   /** Closes the mobile sidebar sheet when it navigates from inside it. */
   Link: ComponentType<LinkProps>;
+  /** A paged list's Load more: spins while a page or a refresh loads, says why a page failed. */
+  LoadMore: ComponentType<LoadMoreProps>;
   /** The sidebar's link: shows its active state and closes the mobile sheet. */
   NavLink: ComponentType<NavLinkProps>;
   /**
@@ -304,15 +312,18 @@ export const useObjects = () => {
 };
 
 /**
- * A FieldValueContext's labels: those a read brought (`loaded`), plus those remembered since for
- * the records no read has named yet (a record just picked). A read's label wins: the record may
- * have been renamed since. Whoever builds the context calls it, so a field's picker writes where
- * its chip reads.
+ * What field values on one surface read: the workspace's objects, and the labels a read brought
+ * (`loaded`) plus those remembered since for the records no read has named yet (a record just
+ * picked). A read's label wins: the record may have been renamed since. One per surface, so a
+ * field's picker writes where its chip reads. Suspends like useObjects.
  */
-export const useReferenceLabels: (
+export const useFieldValueContext: (loaded: ReferenceLabels) => FieldValueContext = (
   loaded: ReferenceLabels,
-) => Pick<FieldValueContext, "labelOf" | "remember"> = (loaded: ReferenceLabels) => {
+) => {
+  const listed = useObjects();
   const [remembered, setRemembered] = useState<ReferenceLabels>({});
+
+  const objects = useMemo(() => new Map(listed.map((object) => [object.id, object])), [listed]);
 
   const remember = useCallback((targetObjectId: string, recordId: string, label: string) => {
     setRemembered((before) => ({
@@ -329,9 +340,10 @@ export const useReferenceLabels: (
 
     return {
       labelOf: (targetObjectId, recordId) => referenceLabelOf(labels, targetObjectId, recordId),
+      objects,
       remember,
     };
-  }, [loaded, remember, remembered]) satisfies Pick<FieldValueContext, "labelOf" | "remember">;
+  }, [loaded, objects, remember, remembered]) satisfies FieldValueContext;
 };
 
 /** Suspends like useWorkspaceRole. */
@@ -392,6 +404,10 @@ export const FieldValue = (props: FieldValueProps) =>
   createElement(useHost().components.FieldValue, props);
 
 export const Link = (props: LinkProps) => createElement(useHost().components.Link, props);
+
+export const LoadMore = (props: LoadMoreProps) =>
+  createElement(useHost().components.LoadMore, props);
+
 export const NavLink = (props: NavLinkProps) => createElement(useHost().components.NavLink, props);
 
 export const ReadFallback = (props: ReadFallbackProps) =>

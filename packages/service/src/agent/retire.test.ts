@@ -9,7 +9,7 @@ import { users, workspaces } from "@repo/db/drizzle-schema-auth";
 
 import { getAuth } from "../auth/auth.ts";
 import { startJob } from "../job/jobs.ts";
-import { deleteWorkspace, leaveWorkspace, removeMember } from "../member/members.ts";
+import { leaveWorkspace, removeMember } from "../member/members.ts";
 import { agentSessionRow, fakeEveRuntime } from "../testing/agent-sessions.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode } from "../testing/errors.ts";
@@ -17,6 +17,7 @@ import type { FakeAgentPlatform } from "../testing/fake-agent-platform.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
 import { sessionWorkspace } from "../workspace/workspace-context.ts";
+import { deleteWorkspace } from "../workspace/workspaces.ts";
 import { runAgentCron } from "./cron.ts";
 import { AgentPlatformError } from "./platform.ts";
 import type { AgentRuntime } from "./runtime.ts";

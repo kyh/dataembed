@@ -383,7 +383,12 @@ const alreadyThere = (plan: Plan) =>
     `${plan.table.schema}.${plan.table.table} has a column or table of that name already, so nothing ran: sync ${plan.source.name} to see it.`,
   );
 
-const logSchemaChange = async (workspace: WorkspaceContext, plan: Plan, objectId: string | null) =>
+/** Logs a schema tool's change once it ran, whether or not setting it up worked. Never rejects. */
+export const logSchemaChange = async (
+  workspace: WorkspaceContext,
+  plan: { statements: readonly SqlQuery[]; summary: string },
+  objectId: string | null,
+) =>
   await logBestEffort(
     workspace,
     [
@@ -496,14 +501,6 @@ const notSetUp = (plan: Plan, cause: unknown) => {
   return schemaRan(`${plan.summary}, but ${unset}. Don't make this change again.`, cause);
 };
 
-const syncAfterFailedSetUp = async (plan: Plan) => {
-  try {
-    await syncAfterResponse(plan.source);
-  } catch (error) {
-    console.error(`[schema] the sync after "${plan.summary}" couldn't be claimed`, error);
-  }
-};
-
 export const applySchemaChange = async (workspace: WorkspaceContext, input: ChangeSchemaInput) => {
   const plan = await planChange(workspace, input);
 
@@ -521,7 +518,7 @@ export const applySchemaChange = async (workspace: WorkspaceContext, input: Chan
   try {
     return await setUp(workspace, plan);
   } catch (error) {
-    await syncAfterFailedSetUp(plan);
+    await syncAfterResponse(plan.source);
     throw notSetUp(plan, error);
   }
 };

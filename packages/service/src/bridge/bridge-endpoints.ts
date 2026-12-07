@@ -1,4 +1,3 @@
-import { ORPCError } from "@orpc/server";
 import {
   decodeFrames,
   encodeFrames,
@@ -18,14 +17,14 @@ import { connectionOfStored } from "@repo/contract/data-source/postgres-connecti
 import { pollWhile } from "@repo/contract/poll-while";
 import { and, eq, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { bridgeFrames, bridges, dataSources } from "@repo/db/drizzle-schema";
+import { bridges, dataSources } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
-import { clientAddressOf } from "../auth/auth.ts";
-import { RATE_LIMITS, takeBridgeRateLimit, takeClientRateLimit } from "../rate-limit.ts";
+import { rateLimitAddressOf } from "../auth/auth.ts";
+import { countRateLimit, RATE_LIMITS } from "../rate-limit.ts";
 import { reportBridgedCopy } from "../table-copy/table-copies.ts";
 import type { AuthenticatedBridge } from "./bridge-credential.ts";
-import { authenticateBridge, claimPairing } from "./bridge-credential.ts";
+import { authenticateBridge, claimPairing, retireBridge } from "./bridge-credential.ts";
 import { listenFor } from "./relay-listener.ts";
 import type { RelayBridge } from "./relay.ts";
 import { bridgeChannel, pruneFrames, sendFrames, takeFrames } from "./relay.ts";
@@ -42,20 +41,6 @@ const refused = (status: number, message: string) =>
 
 const relayOf = ({ row }: AuthenticatedBridge) =>
   ({ id: row.id, workspaceId: row.workspaceId }) satisfies RelayBridge;
-
-const limited = async (take: () => Promise<void>) => {
-  try {
-    await take();
-
-    return null;
-  } catch (error) {
-    if (error instanceof ORPCError && error.code === "TOO_MANY_REQUESTS") {
-      return refused(429, error.message);
-    }
-
-    throw error;
-  }
-};
 
 const speaksProtocol = (headers: Headers) =>
   Number(headers.get(BRIDGE_PROTOCOL_HEADER) ?? "1") === BRIDGE_PROTOCOL;
@@ -88,11 +73,11 @@ const admit = async (request: Request) => {
     return outdated();
   }
 
-  return (
-    (await limited(async () => {
-      await takeBridgeRateLimit(authenticated.row.id);
-    })) ?? authenticated
-  );
+  if (!(await countRateLimit(RATE_LIMITS.bridge, { bridge: authenticated.row.id }))) {
+    return refused(429, RATE_LIMITS.bridge.message);
+  }
+
+  return authenticated;
 };
 
 const claimBody = z.object({ code: z.string().max(64) });
@@ -103,7 +88,7 @@ const claimBody = z.object({ code: z.string().max(64) });
  * one-use code the Mac app was handed. A code is a guess at most, so its tries are few.
  */
 export const serveClaim = async (request: Request) => {
-  const address = clientAddressOf(request.headers) ?? "unknown";
+  const address = rateLimitAddressOf(request.headers);
   const body = claimBody.safeParse(await request.json().catch(() => null));
   const typed = body.success ? body.data.code : "";
 
@@ -111,12 +96,8 @@ export const serveClaim = async (request: Request) => {
     ? RATE_LIMITS.bridgeClaimWait
     : RATE_LIMITS.bridgeClaim;
 
-  const tooMany = await limited(async () => {
-    await takeClientRateLimit(limit, address);
-  });
-
-  if (tooMany !== null) {
-    return tooMany;
+  if (!(await countRateLimit(limit, { address }))) {
+    return refused(429, limit.message);
   }
 
   if (!speaksProtocol(request.headers)) {
@@ -324,26 +305,7 @@ export const serveUnpair = async (request: Request) => {
     return admitted;
   }
 
-  const { row } = admitted;
-  const ofRow = and(eq(bridges.workspaceId, row.workspaceId), eq(bridges.id, row.id));
-
-  const [used] = await db
-    .select({ id: dataSources.id })
-    .from(dataSources)
-    .where(and(eq(dataSources.workspaceId, row.workspaceId), eq(dataSources.bridgeId, row.id)))
-    .limit(1);
-
-  if (used === undefined) {
-    await db.delete(bridges).where(ofRow);
-  } else {
-    await db
-      .update(bridges)
-      .set({ onlineUntil: null, revokedAt: sql`now()`, tokenHash: null })
-      .where(ofRow);
-    await db
-      .delete(bridgeFrames)
-      .where(and(eq(bridgeFrames.workspaceId, row.workspaceId), eq(bridgeFrames.bridgeId, row.id)));
-  }
+  await retireBridge(admitted.row, "computer");
 
   return new Response(null, { status: 204 });
 };

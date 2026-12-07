@@ -11,7 +11,7 @@ const tableCopyModeSchema = z.enum(TABLE_COPY_MODES);
 
 export type TableCopyMode = z.infer<typeof tableCopyModeSchema>;
 
-/** As stored: `interrupted` is read from a run that outlived any function, never stored. */
+/** As stored: `interrupted` is read from a running copy whose runner went silent, never stored. */
 export const STORED_TABLE_COPY_STATES = ["running", "succeeded", "failed"] as const;
 
 const tableCopyStateSchema = z.enum([...STORED_TABLE_COPY_STATES, "interrupted"]);

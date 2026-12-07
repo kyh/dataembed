@@ -1,23 +1,16 @@
 "use client";
 
-import type { Layout, LayoutTarget } from "@repo/contract/layout/layout-schema";
+import type { Layout } from "@repo/contract/layout/layout-schema";
 import { byDefaultPlace } from "@repo/contract/layout/resolve-layout";
 import { Field, FieldLabel } from "@repo/ui/components/field";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Switch } from "@repo/ui/components/switch";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
-import type { ReactNode } from "react";
 
 import { LayoutJustMeChip } from "#/components/layout/just-me-chip.tsx";
-import {
-  LayoutEditorProvider,
-  LayoutEditorToolbar,
-  useLayoutEditor,
-  useLayoutEditorContext,
-} from "#/components/layout/layout-editor.tsx";
+import { LayoutEditorToolbar, useLayoutEditorContext } from "#/components/layout/layout-editor.tsx";
 import { LayoutPlace } from "#/components/layout/layout-place.tsx";
-import { panelOptionsParser } from "#/components/layout/panel-options.ts";
 import { orpc } from "#/orpc/client.ts";
 
 import { useWorkspaceSlug } from "./workspace-slug.ts";
@@ -37,10 +30,6 @@ export const SidebarSectionsSkeleton = () => (
     <Skeleton className="h-5 w-28" />
   </div>
 );
-
-const SHELL: LayoutTarget = { surface: "shell" };
-
-const parseOptions = panelOptionsParser([]);
 
 const SIDEBAR_COLUMN =
   "hidden w-60 shrink-0 flex-col overflow-hidden text-sidebar-foreground md:mb-2 md:flex";
@@ -104,14 +93,7 @@ export const SidebarEditor = () => (
   </div>
 );
 
-/** The `tabs` frame's shell editor: one for the bar's Customize button and the column it edits in. */
-export const ShellEditor = ({ children }: { children: ReactNode }) => {
-  const editor = useLayoutEditor(SHELL, parseOptions);
-
-  return <LayoutEditorProvider editor={editor}>{children}</LayoutEditorProvider>;
-};
-
-/** Under `ShellEditor`, while editing: the rail, the sidebars and beside, left of the page. */
+/** In the `tabs` frame, while the shell's editor edits: the rail, the sidebars and beside, left of the page. */
 export const ShellEditorColumn = () => {
   const { mode } = useLayoutEditorContext();
 

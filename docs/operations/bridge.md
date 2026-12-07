@@ -48,7 +48,8 @@ The relay's LISTEN needs a direct connection: behind a transaction pooler, set
 ## 2. Pair a computer
 
 On a Mac with the app: **Settings → Data sources → This Mac → Use this Mac**. That's the pairing,
-an owner's or admin's click with no code.
+an owner's or admin's click with no code. **Stop using this Mac** there unpairs it, as
+`pnpm bridge unpair` does, and forgets the passwords the app kept.
 
 Anywhere else: Node 26 and a checkout of this repository, then `pnpm install`. Or, without a
 checkout, build the one-file bundle here (`pnpm -F @repo/bridge bundle`) and copy

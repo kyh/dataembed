@@ -42,7 +42,8 @@ import {
   setMemberRole,
 } from "../testing/workspace.fixture.ts";
 import { sessionWorkspace } from "../workspace/workspace-context.ts";
-import { hashApprovalInput, toolDeclaring } from "./approval-requests.ts";
+import { toolDeclaring } from "./approval-requests.ts";
+import { hashApprovalInput } from "./approval-state.ts";
 
 describe("the approvals gate's lookups", () => {
   test("each irreversible agent tool is found by the access its router procedure declares, and can be replayed", () => {
@@ -215,6 +216,49 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       routerClientFor(key).workspaces.setName({ name: "a".repeat(61), workspace: fixture.slug }),
       { code: "BAD_REQUEST" },
     );
+  });
+
+  test("a repeat of a call still waiting answers its approval; once decided or expired, it asks again", async () => {
+    const key = await ownersKey("Repeat script");
+    const other = await ownersKey("Other repeat script");
+
+    const askAs = async (principal: RequestPrincipal, name: string) => {
+      const held = await heldAs(
+        routerClientFor(principal).workspaces.setName({ name, workspace: fixture.slug }),
+      );
+
+      return held.id;
+    };
+
+    const ask = async (name = "Repeated name") => await askAs(key.principal, name);
+
+    const [first, raced] = await Promise.all([ask(), ask()]);
+    assert.equal(raced, first, "two at once wait as one");
+    assert.equal(await ask(), first, "a repeat answers the approval waiting");
+
+    const asked = await db.query.approvals.findMany({ where: { apiKeyId: key.id } });
+    assert.deepEqual(
+      asked.map((row) => row.id),
+      [first],
+    );
+
+    assert.notEqual(await ask("Another name"), first, "another input asks apart");
+    assert.notEqual(
+      await askAs(other.principal, "Repeated name"),
+      first,
+      "another requester asks apart",
+    );
+
+    await as(adminId).approvals.reject({ approvalId: first, workspace: fixture.slug });
+    const afterReject = await ask();
+    assert.notEqual(afterReject, first, "a rejected call asks again");
+
+    await db
+      .update(approvals)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(approvals.id, afterReject));
+
+    assert.notEqual(await ask(), afterReject, "an expired call asks again");
   });
 
   test("an approval shows people a call's secrets masked, and stores none in the clear", async () => {

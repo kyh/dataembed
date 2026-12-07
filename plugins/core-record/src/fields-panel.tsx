@@ -1,11 +1,9 @@
 "use client";
 
 import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
-import { FieldInput, Link, useHost, useObjects, useReferenceLabels } from "@repo/plugin-sdk/app";
-import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
+import { FieldInput, Link, useFieldValueContext, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import { Icon } from "@repo/ui/components/icon";
-import { useMemo } from "react";
 
 import { fieldsToShow } from "./fields.ts";
 import type { FieldsOptions } from "./manifest.ts";
@@ -16,17 +14,7 @@ export const FieldsPanel = ({
 }: PanelProps<"record.side" | "record.tabs", FieldsOptions>) => {
   const { fields, object, record, recordId, referenceLabels, save } = context;
   const host = useHost();
-  const objects = useObjects();
-  const references = useReferenceLabels(referenceLabels);
-
-  const fieldContext = useMemo<FieldValueContext>(
-    () => ({
-      ...references,
-      object,
-      objects: new Map(objects.map((candidate) => [candidate.id, candidate])),
-    }),
-    [object, objects, references],
-  );
+  const fieldContext = useFieldValueContext(referenceLabels);
 
   return (
     <div className="flex flex-col gap-4">

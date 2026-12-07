@@ -1,7 +1,7 @@
 ---
 title: Data sources
 description: Connect your Postgres or use the sample. What Dataembed does to your database, and what it stores.
-modified: 2026-11-30
+modified: 2026-12-04
 ---
 
 A data source is a **Postgres** database a workspace works on: your own, or the **sample**. Yours is **in the cloud**, where Dataembed connects to it, or **on a computer**: a local source, whose statements run on that computer. Every table of it is an object, its rows records and its columns fields. Connecting, changing and disconnecting are for owners and admins, in **Settings → Data sources**.
@@ -58,12 +58,12 @@ A database at a URL only one computer reaches is a **local source**: `localhost`
 
 **Pair the computer** once. Owners and admins pair them.
 
-- **On a Mac**, the Mac app is the bridge: **Settings → Data sources → This Mac → Use this Mac**. Your click pairs it, with no code. It then lists the Postgres it finds (ports 5432–5439, `~/.pgpass`, `pg_service.conf`), each with **Add**.
+- **On a Mac**, the Mac app is the bridge: **Settings → Data sources → This Mac → Use this Mac**. Your click pairs it, with no code. It then lists the Postgres it finds (ports 5432–5439, `~/.pgpass`, `pg_service.conf`), each with **Add**. **Stop using this Mac** there ends it: the Mac stops serving and forgets its pairing and the passwords kept on it.
 - **On any other computer or a server**, from a checkout of Dataembed (Node 26), run `pnpm bridge`. It shows a code and opens **Settings → Data sources** here: check that the page shows the same code, then **Pair**. Leave it running: it serves the workspace's databases on that computer. `pnpm bridge discover` lists what Postgres's own conventions find there.
 
 **Connect a database it reaches**: **Connect PostgreSQL** and paste its URL as that computer reaches it (a `postgres://` URL, a `.env` line or a `psql` command). A local address picks **On a computer** by itself and says why; with more than one computer, pick the one that reaches it. **Where is the database?** stays there to choose otherwise, and a cloud host goes in the cloud as before. The **password** is optional: a password you type goes to that computer and is kept there.
 
-- **Its password, when it wants one.** If the database asks for a password the computer doesn't have, its pages say so with **Enter the password**, in any browser. It's sent to that computer and kept there: sealed in the Mac app with a key your Keychain holds, or in a file only you can read with `pnpm bridge` (a line of `~/.pgpass` works too).
+- **Its password, when it wants one.** If the database asks for a password the computer doesn't have, or refuses the one it has, its pages say so with **Enter the password**, in any browser. It's sent to that computer and kept there: sealed in the Mac app with a key your Keychain holds, or in a file only you can read with `pnpm bridge` (a line of `~/.pgpass` works too).
 - **Dataembed never holds its password.** It's on the computer, which signs in: a password you enter passes through Dataembed once, on its way there. Dataembed sends the statement and its values; the computer runs it on its own connection and sends the rows back, which wait in Dataembed's database only until they're taken, a fraction of a second, and are deleted as they're read. A read-only source stays read-only there too.
 - **Away**, every read and write of its sources says so at once ("Warehouse is on Kim's MacBook, which is offline"), agents get the same sentence, and an automation on it waits, its changes queued, until the computer is back. **Settings → Data sources** shows which computer serves each local source, and whether it's online.
 - **Fast enough for a grid**: a page of records is one round trip to the computer, so about the round trip between it and Dataembed plus a little.
@@ -89,7 +89,7 @@ With **Rows and schema**, owners and admins change tables from the app ([how](./
 - It makes each table with its columns and types, primary key, unique and check constraints, indexes and the enums it uses, then streams every row (`COPY … TO STDOUT` into `COPY … FROM STDIN`), then adds the foreign keys among the copied tables. A foreign key to a table left out isn't made, and the copy names it. Identity and serial columns carry on past the copied ids. A column of a type other than Postgres's own or an enum (a domain, an extension's type) refuses the copy.
 - **Copy into empty** refuses when the target schema has a table of the same name; **Copy and replace** drops those tables (`CASCADE`) first.
 - The dialog lists what it will copy and what it will replace before you confirm. Nothing undoes a copy, so an agent's waits for an [approval](./agents.mdx#approvals).
-- It runs in the background, one transaction on the target: the dialog follows its rows table by table, and you can close it. If it fails, or is cut off, nothing of it stays. Rows are read from one snapshot of the source, so a copy is consistent even while the source changes. When it finishes, the target is synced and its new tables are objects.
+- It runs in the background, one transaction on the target: the dialog follows its rows table by table, and you can close it. If it fails, nothing of it stays. If it's cut off, it reads **Interrupted** and says what's known: check the target before starting it again. Rows are read from one snapshot of the source, so a copy is consistent even while the source changes. When it finishes, the target is synced and its new tables are objects.
 
 ## Health
 

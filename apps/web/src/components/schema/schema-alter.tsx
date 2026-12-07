@@ -5,37 +5,14 @@ import { useMayCall } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { FieldError } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
-import { useDebouncedValue } from "@tanstack/react-pacer";
-import { keepPreviousData, skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
-import { orpc } from "#/orpc/client.ts";
-
 import type { SchemaAlter } from "./schema-change-state.ts";
-import { failedOutcomeOf, previewStateOf } from "./schema-change-state.ts";
-import { SchemaPreviewPanel } from "./schema-change.tsx";
+import { SchemaPreviewPanel, useAlterPreview, useSchemaAlter } from "./schema-change.tsx";
 
 export type AlterOps = SchemaAlter["ops"];
-
-const useAlterPreview = (object: string, ops: AlterOps | null) => {
-  const workspace = useWorkspaceSlug();
-  const change = ops === null ? null : { object, ops };
-  const text = change === null ? null : JSON.stringify(change);
-  const [settledText] = useDebouncedValue(text, { wait: 300 });
-  const settled = change !== null && settledText === text ? change : null;
-
-  const answer = useQuery({
-    ...orpc.schema.previewAlter.queryOptions({
-      input: settled === null ? skipToken : { ...settled, workspace },
-    }),
-    placeholderData: keepPreviousData,
-  });
-
-  return previewStateOf(change, settled, answer);
-};
 
 /** Who may alter a table, and whether its source and kind take it now. */
 export const useMayAlter = (object: Pick<CrmObject, "takesColumns">) =>
@@ -69,38 +46,48 @@ export const SchemaAlterDialog = ({
   ops,
   title,
 }: SchemaAlterDialogProps) => {
-  const workspace = useWorkspaceSlug();
-  const preview = useAlterPreview(object.slug, ops);
-  const alter = useMutation(orpc.schema.alter.mutationOptions({ meta: { errorToast: false } }));
+  const preview = useAlterPreview(ops === null ? null : { object: object.slug, ops });
+  const alter = useSchemaAlter();
 
-  const run = () => {
+  const run = async () => {
     if (preview.kind !== "ready") {
       return;
     }
 
-    alter.mutate(
-      { ...preview.change, workspace },
-      {
-        onError: (error) => {
-          if (failedOutcomeOf(error).kind === "ran") {
-            toast.warning(error.message);
-            onOpenChange(false);
-          }
-        },
-        onSuccess: () => {
-          toast.success(`${title}: done`);
-          onOpenChange(false);
-          onDone?.();
-        },
-      },
-    );
+    const outcome = await alter.apply(preview);
+
+    switch (outcome.kind) {
+      case "applied": {
+        break;
+      }
+
+      case "ran": {
+        toast.warning(outcome.message);
+        onOpenChange(false);
+
+        return;
+      }
+
+      case "refused": {
+        return;
+      }
+
+      default: {
+        const exhaustive: never = outcome;
+        throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
+      }
+    }
+
+    toast.success(`${title}: done`);
+    onOpenChange(false);
+    onDone?.();
   };
 
   return (
     <FormDialog
       open
       onOpenChange={onOpenChange}
-      busy={alter.isPending}
+      busy={alter.applying}
       onClose={() => {
         alter.reset();
       }}
@@ -113,7 +100,7 @@ export const SchemaAlterDialog = ({
           type="submit"
           variant={destructive ? "destructive" : "default"}
           disabled={preview.kind !== "ready"}
-          loading={alter.isPending}
+          loading={alter.applying}
         >
           {confirm}
         </Button>
@@ -126,7 +113,7 @@ export const SchemaAlterDialog = ({
           Nothing undoes a schema change: Undo doesn&apos;t reach it. It runs in one transaction,
           all of it or none.
         </p>
-        {alter.error ? <FieldError>{alter.error.message}</FieldError> : null}
+        <FieldError>{alter.refusalOf(preview)}</FieldError>
       </div>
     </FormDialog>
   );

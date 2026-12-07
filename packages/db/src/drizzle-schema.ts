@@ -58,6 +58,7 @@ import type { Sealed } from "./sealed.ts";
 
 /** The unique indexes on a name: a write that breaks one is answered as the name being taken. */
 export const NAME_INDEXES = {
+  bridge: "bridges_workspace_id_name_key_index",
   dataSource: "data_sources_name_index",
   field: "fields_name_index",
   object: "objects_name_index",
@@ -65,6 +66,9 @@ export const NAME_INDEXES = {
 
 /** One sample per workspace: an insert that breaks it lost a race to another build. */
 export const SAMPLE_INDEX = "data_sources_sample_index";
+
+/** One pending pairing per key: a write that breaks it reuses a key whose pairing is confirmed already. */
+export const BRIDGE_PAIRING_INDEX = "bridges_pairing_code_hash_index";
 
 const workspaceId = () =>
   uuid()
@@ -119,9 +123,9 @@ export const bridges = snakeCase.table.withRLS(
   },
   (table) => [
     uniqueIndex().on(table.workspaceId, table.id),
-    uniqueIndex().on(table.workspaceId, table.nameKey),
+    uniqueIndex(NAME_INDEXES.bridge).on(table.workspaceId, table.nameKey),
     uniqueIndex().on(table.tokenHash),
-    uniqueIndex().on(table.pairingCodeHash),
+    uniqueIndex(BRIDGE_PAIRING_INDEX).on(table.pairingCodeHash),
     check(
       "bridges_phase_check",
       sql`(${table.pairingCodeHash} is not null and ${table.pairingExpiresAt} is not null and ${table.tokenHash} is null and ${table.revokedAt} is null) or (${table.pairingCodeHash} is null and ${table.pairingExpiresAt} is null and ${table.tokenHash} is not null and ${table.pairedAt} is not null and ${table.revokedAt} is null) or (${table.pairingCodeHash} is null and ${table.pairingExpiresAt} is null and ${table.tokenHash} is null and ${table.revokedAt} is not null)`,
@@ -202,6 +206,14 @@ export const dataSources = snakeCase.table.withRLS(
     check(
       "data_sources_sync_error_check",
       sql`(${table.syncError} is null) = (${table.syncFailedAt} is null)`,
+    ),
+    check(
+      "data_sources_local_secrets_check",
+      sql`${table.bridgeId} is null or ${table.secrets} is null`,
+    ),
+    check(
+      "data_sources_sample_direct_check",
+      sql`${table.sampleBuiltAt} is null or ${table.bridgeId} is null`,
     ),
     index().on(table.workspaceId, table.bridgeId),
     foreignKey({
@@ -311,7 +323,7 @@ export const agentSessions = snakeCase.table.withRLS(
   "agent_sessions",
   {
     ...baseColumns,
-    /** What a run's start claimed from its automation's queue: put back if the start never lands. */
+    /** What a run's start claimed from its automation's queue, held only while it is starting: put back if the start never lands. */
     automationClaim: jsonb().$type<AutomationClaim>(),
     /** The automation this run is one of: its next run waits until this one settles. */
     automationId: uuid().references(automationColumn, { onDelete: "set null" }),
@@ -386,6 +398,10 @@ export const agentSessions = snakeCase.table.withRLS(
       sql`(${table.kind} = 'thread' or ${table.status} <> 'idle') and (${table.kind} <> 'thread' or ${table.cancelRequestedAt} is null)`,
     ),
     check("agent_sessions_scope_check", sql`(${table.kind} = 'thread') = (${table.scope} is null)`),
+    check(
+      "agent_sessions_claim_check",
+      sql`${table.automationClaim} is null or ${table.status} = 'starting'`,
+    ),
   ],
 );
 
