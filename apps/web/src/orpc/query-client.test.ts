@@ -510,35 +510,3 @@ describe("a table gone from its database", () => {
     assert.equal(objects.fetches(), 1);
   });
 });
-
-const ranButNotSetUp = async () =>
-  await Promise.reject(
-    new ORPCError("PRECONDITION_FAILED", {
-      data: { reason: "schema-ran" },
-      message: "Added notes to public.deals, but its fields weren't set up.",
-    }),
-  );
-
-describe("a schema change that ran without its fields set up", () => {
-  test("reads the objects again", async () => {
-    const queryClient = createQueryClient();
-
-    const objects = await showRead(
-      queryClient,
-      orpc.objects.list.queryKey({ input: { workspace } }),
-    );
-
-    await assert.rejects(
-      run(
-        queryClient,
-        orpc.records.update.mutationOptions({
-          meta: { errorToast: false },
-          mutationFn: ranButNotSetUp,
-        }),
-        cellEdit,
-      ),
-    );
-    await settle();
-    assert.equal(objects.fetches(), 1);
-  });
-});

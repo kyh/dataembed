@@ -240,7 +240,7 @@ describe("a stored connection", () => {
   }
 
   test("new access needs the password to test and to save", () => {
-    const { save, test: tested } = planned({ accessMode: "schema_write" });
+    const { save, test: tested } = planned({ accessMode: "read_only" });
     assert.deepEqual(tested, needs(TEST_NEEDS));
     assert.deepEqual(save, needs(SAVE_NEEDS));
   });

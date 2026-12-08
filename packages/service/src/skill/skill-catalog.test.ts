@@ -10,7 +10,6 @@ test("a credential gets the skills its scope can carry out", () => {
   assert.deepEqual(namesFor({ agentSession: null, scope: "read" }), ["pipeline-review"]);
   assert.deepEqual(namesFor({ agentSession: null, scope: "admin" }), [
     "importing-records",
-    "changing-schema",
     "building-plugins",
     "pipeline-review",
     "dedupe-records",

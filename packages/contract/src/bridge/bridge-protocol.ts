@@ -43,11 +43,6 @@ const bridgedLoginSchema = loginKeySchema.extend({
  */
 export type BridgedLogin = z.infer<typeof bridgedLoginSchema>;
 
-/** A source's whole login, for a copy's other side when it isn't the bridge's own. */
-export const remoteLoginSchema = bridgedLoginSchema.extend({ password: z.string() });
-
-export type RemoteLogin = z.infer<typeof remoteLoginSchema>;
-
 const statementSchema = z.object({
   cellChars: z.number().int().positive().optional(),
   describe: z.boolean().optional(),
@@ -66,31 +61,6 @@ const statementSchema = z.object({
  * `stopAtCap`, it stops reading there instead, as a cursor does, its command and count unknown.
  */
 export type BridgeStatement = z.infer<typeof statementSchema>;
-
-const copySideSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("bridge"), login: bridgedLoginSchema }),
-  z.object({ kind: z.literal("remote") }),
-]);
-
-export type CopySide = z.infer<typeof copySideSchema>;
-
-const copyJobSchema = z.object({
-  after: z.array(z.string()),
-  before: z.array(z.string()),
-  copy: z.string(),
-  source: copySideSchema,
-  statementTimeoutMs: z.number().int().positive(),
-  tables: z.array(z.object({ into: z.string(), out: z.string() })),
-  target: copySideSchema,
-});
-
-/**
- * A table copy the bridge's computer runs: `before` (enums, a replace's drops, the tables), each
- * table's rows (`out`, a COPY … TO STDOUT on the source, into `into`, a COPY … FROM STDIN), then
- * `after` (constraints, indexes, sequences), on the target in one transaction, all or nothing. The
- * source reads in one REPEATABLE READ READ ONLY transaction.
- */
-export type CopyJob = z.infer<typeof copyJobSchema>;
 
 /**
  * `begin` opens the tunnel's transaction; `readOnlySource` makes its connection refuse writes
@@ -111,7 +81,6 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("run"),
   }),
   z.object({ type: z.literal("cancel") }),
-  z.object({ job: copyJobSchema, type: z.literal("copy") }),
   z.object({ login: loginKeySchema, password: z.string().min(1), type: z.literal("password") }),
 ]);
 
@@ -146,24 +115,6 @@ export const bridgeMessageSchema = z.discriminatedUnion("type", [
 ]);
 
 export type BridgeMessage = z.infer<typeof bridgeMessageSchema>;
-
-/** What a bridge running a copy posts to `/api/bridge/copy`. */
-export const copyReportSchema = z.discriminatedUnion("kind", [
-  z.object({ copy: z.string(), kind: z.literal("login") }),
-  z.object({
-    copy: z.string(),
-    kind: z.literal("progress"),
-    rows: z.array(z.number().int().nonnegative().nullable()),
-  }),
-  z.object({
-    copy: z.string(),
-    error: z.string().max(4000).nullable(),
-    kind: z.literal("finished"),
-    rows: z.array(z.number().int().nonnegative().nullable()),
-  }),
-]);
-
-export type CopyReport = z.infer<typeof copyReportSchema>;
 
 /**
  * The bridge's own close codes, beside the socket codes it passes through. `NEEDS_SECRETS`: the

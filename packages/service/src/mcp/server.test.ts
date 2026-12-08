@@ -482,16 +482,16 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.deepEqual(
         listed.skills.map((skill) => skill.frontmatter.name),
         ["importing-records", "building-plugins", "pipeline-review", "dedupe-records"],
-        "the copilot's own and the admin's stay out",
+        "the copilot's own stays out",
       );
       assert.match(listed.skills[0]?.resources[0]?.digest ?? "", /^sha256:[0-9a-f]{64}$/u);
 
       await assert.rejects(
         writer.request(
-          { method: "skills/get", params: { uri: "skill://changing-schema/SKILL.md" } },
+          { method: "skills/get", params: { uri: "skill://enrich-records/SKILL.md" } },
           z.looseObject({}),
         ),
-        { message: /No skill at skill:\/\/changing-schema/u },
+        { message: /No skill at skill:\/\/enrich-records/u },
       );
 
       const viaCall = await reader.callTool({

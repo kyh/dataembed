@@ -5,6 +5,7 @@ import { after, before, describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/server";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { sqlExecuteErrorData, sqlExecuteResultSchema } from "@repo/contract/sql/sql-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -155,27 +156,29 @@ describe("sql.execute", { skip: dbSuiteSkip }, () => {
     assert.equal(await countWhere("amount = -1"), 0);
   });
 
-  test("schema changes need an admin, and a source that allows them", async () => {
-    const create = `CREATE TABLE ${fixture.S}.notes (id int)`;
-    const forMember = await refusalOf(run(sessionClientFor(memberId), create));
-    assert.equal(forMember.code, "FORBIDDEN");
-    assert.match(forMember.message, /owners and admins/u);
+  test("DDL never runs, for anyone, and a script holding it runs none of its statements", async () => {
+    const statements = [
+      `CREATE TABLE ${fixture.S}.notes (id int)`,
+      `ALTER TABLE ${fixture.S}.deals ADD COLUMN note text`,
+      `DROP TABLE ${fixture.S}.deals`,
+      `TRUNCATE ${fixture.S}.deals`,
+      `SELECT * INTO ${fixture.S}.deals_copy FROM ${fixture.S}.deals`,
+      `GRANT SELECT ON ${fixture.S}.deals TO PUBLIC`,
+    ];
 
-    const onReadWrite = await refusalOf(run(owner(), create));
-    assert.equal(onReadWrite.code, "FORBIDDEN");
-    assert.match(onReadWrite.message, /doesn't allow schema changes/u);
+    await runInOrder(statements, async (statement) => {
+      const refused = await refusalOf(run(owner(), statement));
+      assert.equal(refused.code, "BAD_REQUEST", statement);
+      assert.match(refused.message, /never changes a schema/u, statement);
+    });
 
-    await setAccess("schema_write");
+    const mixed = await refusalOf(
+      run(owner(), `DELETE FROM ${fixture.S}.deals WHERE id = 3; DROP TABLE ${fixture.S}.deals`),
+    );
 
-    try {
-      const ran = await run(owner(), `${create}; DROP TABLE ${fixture.S}.notes`);
-      assert.deepEqual(
-        ran.statements.map(({ command }) => command),
-        ["CREATE TABLE", "DROP TABLE"],
-      );
-    } finally {
-      await setAccess("read_write");
-    }
+    assert.equal(mixed.code, "BAD_REQUEST");
+    assert.equal(await countWhere("id = 3"), 1);
+    assert.equal(await countWhere("true"), 21);
   });
 
   test("a read-only source refuses every write; transaction control is refused", async () => {

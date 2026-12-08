@@ -2,13 +2,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import type { Frame } from "@repo/contract/bridge/bridge-frames";
 import { MAX_BODY_BYTES } from "@repo/contract/bridge/bridge-frames";
-import type { CopyJob, CopyReport, RemoteLogin } from "@repo/contract/bridge/bridge-protocol";
 import { pollWhile } from "@repo/contract/poll-while";
 import { runInOrder } from "@repo/contract/run-in-order";
 
-import { BridgeRefusedError, poll, post, report, stop } from "./client.ts";
+import { BridgeRefusedError, poll, post, stop } from "./client.ts";
 import type { Pairing } from "./config.ts";
-import { startCopy } from "./copy-job.ts";
 import type { PasswordVault } from "./passwords.ts";
 import { fileVault } from "./passwords.ts";
 import { createSessions } from "./sessions.ts";
@@ -33,8 +31,6 @@ export interface Transport {
     reached: () => void,
   ) => Promise<void>;
   post: (frames: readonly Frame[]) => Promise<void>;
-  /** `signal` ends a report a stop made pointless (a login); a copy's last report has none. */
-  report: (sent: CopyReport, signal?: AbortSignal) => Promise<RemoteLogin | null>;
   stop: () => Promise<void>;
 }
 
@@ -46,7 +42,6 @@ const httpsTransport = (pairing: Pairing) =>
     post: async (frames) => {
       await post(pairing, frames);
     },
-    report: async (sent, signal) => await report(pairing, sent, signal),
     stop: async () => {
       await stop(pairing);
     },
@@ -70,7 +65,6 @@ const inBodies = (frames: readonly Frame[]) => {
 };
 
 export interface RelayOptions {
-  allowPrivateRemote?: boolean;
   /** Told each time the server answers a poll, and each time it can't be reached. */
   onStatus?: (status: RelayStatus) => void;
   passwords?: PasswordVault;
@@ -79,8 +73,8 @@ export interface RelayOptions {
 
 /**
  * Runs every transaction the server sends through `pairing`, each on a connection to the source's
- * host and port as this computer reaches them, keeps the passwords it hands over, and runs every
- * copy, until `signal` aborts.
+ * host and port as this computer reaches them, and keeps the passwords it hands over, until
+ * `signal` aborts.
  */
 export const runRelay = async (
   pairing: Pairing,
@@ -91,52 +85,7 @@ export const runRelay = async (
   const transport = options.transport ?? httpsTransport(pairing);
   const passwords = options.passwords ?? fileVault();
 
-  const copies = new Set<{ controller: AbortController; running: Promise<void> }>();
-
-  const copy = async (job: CopyJob) => {
-    const controller = new AbortController();
-
-    const started = startCopy(
-      {
-        allowPrivateRemote: options.allowPrivateRemote ?? false,
-        log,
-        passwords,
-        report: transport.report,
-      },
-      job,
-      AbortSignal.any([signal, controller.signal]),
-    );
-
-    const owned = { controller, running: started.running };
-    copies.add(owned);
-    void started.running.finally(() => {
-      copies.delete(owned);
-    });
-
-    return await started.accepted;
-  };
-
-  const stopCopies = async () => {
-    if (copies.size === 0) {
-      return;
-    }
-
-    const running = [...copies];
-
-    for (const owned of running) {
-      owned.controller.abort();
-    }
-
-    await Promise.all(
-      running.map(async (owned) => {
-        await owned.running;
-      }),
-    );
-    await stopCopies();
-  };
-
   const sessions = createSessions({
-    copy,
     log,
     passwords,
     post: async (frames) => {
@@ -220,7 +169,6 @@ export const runRelay = async (
     }
   } finally {
     clearInterval(sweep);
-    await stopCopies();
     await sessions.stop();
     await transport.stop().catch(() => null);
   }

@@ -36,28 +36,6 @@ const importingRecords: Skill = {
   scope: "write",
 };
 
-const changingSchema: Skill = {
-  body: lines(
-    "# Changing a table's schema",
-    "",
-    "A schema change runs DDL on the customer's own database. Nothing undoes it, so it always waits for an owner's or admin's approval when an agent asks for it.",
-    "",
-    "1. Read the object with objects_get and its table with objects_structure: columns, indexes, constraints, foreign keys.",
-    "2. Choose the tool: schema_change adds columns or creates a table; schema_alter drops, renames or retypes columns, changes defaults and nullability, and adds or drops indexes and constraints; table_copies_create copies tables to another data source.",
-    "3. Preview with the same input: schema_preview for schema_change, schema_preview_alter for schema_alter, table_copies_plan for a copy. Each shows the SQL it would run, or why it would be refused now (the data source doesn't allow schema changes).",
-    "4. Show the person that SQL and say what it does to rows already there: a retype that can fail on existing values, a NOT NULL column with no default, a drop that loses data.",
-    "5. Call the change once. It answers that it is waiting for approval and names the approval: tell the person, and don't call it again or reach the same end another way.",
-    "6. approvals_get says whether it ran. Once it has, the data source is read again: new columns are fields of their type, a new table an object with its default view.",
-    "",
-    "A failure saying its SQL ran means the change stands: don't repeat it. data_sources_sync reads the source again if a field is missing.",
-  ),
-  copilotOnly: false,
-  description:
-    "Add, change or drop columns, tables, indexes or constraints in a connected database: inspect, preview the SQL, then ask for approval. Use when someone asks to change a table's structure or copy tables.",
-  name: "changing-schema",
-  scope: "admin",
-};
-
 const buildingPlugins: Skill = {
   body: lines(
     "# Building a workspace plugin",
@@ -140,7 +118,6 @@ const enrichRecords: Skill = {
 
 export const SKILLS: readonly Skill[] = [
   importingRecords,
-  changingSchema,
   buildingPlugins,
   pipelineReview,
   dedupeRecords,

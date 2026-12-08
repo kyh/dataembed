@@ -1,9 +1,7 @@
-import type { CopyJob } from "@repo/contract/bridge/bridge-protocol";
 import type { SqlResult, SqlStatementResult } from "@repo/contract/sql/sql-schema";
 
 import type { BridgeRoute } from "../bridge/bridge-session.ts";
 import type { BridgedBegin } from "../bridge/bridged-transaction.ts";
-import type { DataSourceSql } from "./pool-cache.ts";
 import type { SourceReader } from "./source.ts";
 import type {
   ScriptStatement,
@@ -11,12 +9,10 @@ import type {
   SqlRunOptions,
   SqlScriptOptions,
 } from "./sql-console.ts";
-import type { SqlQuery } from "./sql.ts";
 import type { Transaction } from "./transaction.ts";
 import type { PostgresWriter } from "./writer.ts";
 
 interface SourceOperations {
-  applySchema: (statements: readonly SqlQuery[]) => Promise<void>;
   /** A READ ONLY transaction of the caller's own statements. */
   read: <T>(work: (tx: Transaction) => Promise<T>) => Promise<T>;
   reader: SourceReader;
@@ -37,19 +33,10 @@ interface SourceOperations {
  */
 export type SourceHandle = SourceOperations &
   (
-    | {
-        kind: "direct";
-        /** A connection of its own for one long piece of work (a table copy), closed after it. */
-        session: <T>(work: (sql: DataSourceSql) => Promise<T>) => Promise<T>;
-      }
+    | { kind: "direct" }
     | {
         begin: BridgedBegin;
         kind: "bridged";
-        /**
-         * Hands a table copy to the bridge's computer, which runs it on its own and reports back.
-         * Throws only when the bridge surely won't run it: a job that went out unanswered may run.
-         */
-        runCopy: (job: CopyJob) => Promise<void>;
         route: BridgeRoute;
       }
   );

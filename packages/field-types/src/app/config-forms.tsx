@@ -77,12 +77,7 @@ export const SelectOptionsConfig = ({ disabled, onChange, value }: FieldConfigFo
 );
 
 /** The object a reference links to: its column's foreign key says which, so it is only shown. */
-export const ReferenceTargetConfig = ({
-  field,
-  disabled,
-  onChange,
-  value,
-}: FieldConfigFormProps) => {
+export const ReferenceTargetConfig = ({ value }: FieldConfigFormProps) => {
   const id = useId();
   const { orpc, slug } = useHost();
 
@@ -90,28 +85,22 @@ export const ReferenceTargetConfig = ({
     useQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } })),
   );
 
-  const targets = objects.kind === "ready" ? objects.data.objects : [];
   const targetId = value.reference?.targetObject ?? null;
 
-  const current = targets.find(
-    (candidate) => candidate.id === targetId || candidate.slug === targetId,
-  );
+  const current =
+    objects.kind === "ready"
+      ? objects.data.objects.find(
+          (candidate) => candidate.id === targetId || candidate.slug === targetId,
+        )
+      : undefined;
 
   return (
     <Field>
       <FieldLabel htmlFor={id}>Links to</FieldLabel>
       {objects.kind === "ready" ? (
-        <Select
-          value={current?.id ?? null}
-          onValueChange={(next) => {
-            if (next !== null) {
-              onChange({ ...value, reference: { targetObject: next } });
-            }
-          }}
-          disabled={disabled || field !== null}
-        >
+        <Select value={current?.id ?? null} disabled>
           <SelectTrigger id={id} className="w-full">
-            <SelectValue placeholder="Choose an object">
+            <SelectValue placeholder="No object">
               {current ? (
                 <span className="flex items-center gap-2">
                   <Icon name={current.icon} className="size-4" />
@@ -121,21 +110,19 @@ export const ReferenceTargetConfig = ({
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
-            {targets.map((target) => (
-              <SelectItem key={target.id} value={target.id}>
-                <Icon name={target.icon} className="size-4" />
-                {target.labelPlural}
+            {current ? (
+              <SelectItem value={current.id}>
+                <Icon name={current.icon} className="size-4" />
+                {current.labelPlural}
               </SelectItem>
-            ))}
+            ) : null}
           </SelectContent>
         </Select>
       ) : (
         <ReadFallback read={objects} loading={<Skeleton className="h-9 w-full" />} />
       )}
       <FieldDescription>
-        {field
-          ? "A reference follows its column's foreign key: change that in the database."
-          : "Each record links to one record of that object. Linked records list it on their page."}
+        A reference follows its column&apos;s foreign key: change that in the database.
       </FieldDescription>
     </Field>
   );

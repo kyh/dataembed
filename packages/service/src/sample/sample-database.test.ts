@@ -137,7 +137,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       assert.equal(dataSource.health.state, "ok", JSON.stringify(dataSource.health));
       assert.deepEqual(
         [dataSource.name, dataSource.accessMode, dataSource.schemas],
-        ["Sales sample", "schema_write", [sampleName(owner.workspaceId)]],
+        ["Sales sample", "read_write", [sampleName(owner.workspaceId)]],
       );
       assert.ok(dataSource.sample);
       await assertPresets(owner.workspace);

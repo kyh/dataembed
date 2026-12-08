@@ -151,7 +151,6 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   const [searched] = useDebouncedValue(text, { wait: 200 });
   const mayRunActions = useMayCallOnceKnown(["actions", "run"]);
   const mayQuery = useMayCallOnceKnown(["sql", "query"]);
-  const mayCopyTables = useMayCallOnceKnown(["tableCopies", "create"]);
 
   const objects = readStateOf(
     useQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } })),
@@ -205,7 +204,6 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
 
   const groups = buildCommandGroups({
     actions: actions.data?.actions ?? [],
-    mayCopyTables,
     mayQuery,
     mayRunActions,
     objects: listed,

@@ -66,7 +66,7 @@ the workspace, never from input. A column naming a row by its role says the tabl
 `pnpm -F db push:check` fails when a second push would change anything.
 
 - `data_sources`: `connection` (never a secret), sealed `secrets`, `connection_version`,
-  `access_mode` (`read_only`, `read_write`, `schema_write`), `schemas[]`, health evidence (the
+  `access_mode` (`read_only`, `read_write`; neither reaches the schema), `schemas[]`, health evidence (the
   last check, sync, claim and failure, written only by `data-source/source-health.ts`), and
   `sample_built_at`, set only on the workspace's sample.
 - `objects`, `fields`: a table and its columns, with the key (`key_columns`), the writes the
@@ -75,10 +75,6 @@ the workspace, never from input. A column naming a row by its role says the tabl
   at `/share/<token>`: its options and a password's hash, never a row (the page reads the source on
   every visit, as its publisher with the read scope) or the token (an HMAC of its id under a key
   derived from the auth secret, so rotating that secret closes every link).
-- `table_copies`: one copy of tables between data sources, its plan and rows copied so far (never
-  a row), `running` until it succeeds or fails, every write to it only while it runs. A running
-  copy whose runner went silent reads as `interrupted` (`table-copy/table-copy-state.ts`): 2
-  minutes past this server's heartbeat, 20 past its bridge's.
 - `automations` (a trigger, a prompt, the person and scope it runs as, its queue, the MCP servers
   it may use), `mcp_servers` (a workspace's MCP server, its headers sealed) and `ai_spend` (by
   feature, each increase of an agent session's model spend as it is recorded, and each one-shot
@@ -90,7 +86,7 @@ the workspace, never from input. A column naming a row by its role says the tabl
   transit, deleted as read; not UNLOGGED, which drizzle-kit can't declare);
   `data_sources.bridge_id` names a local source's computer, its `connection` the host, port,
   database and user there, and such a source's `secrets` stay null: its password is kept on that
-  computer. `table_copies.on_bridge` holds what a copy a bridge runs needs once it reports back.
+  computer.
 - `activity`; `agent_sessions`, `thread_events` (a thread's history), `approvals` and
   `allowances`; `plugin_installations` (on or off, and settings); `api_key_issuances` (a key's
   scope, creator and issuer); `waitlist`.
@@ -195,11 +191,8 @@ a `writer`, `sql` and `applySchema`:
 - **The rest.** `sql-console.ts` is the console: one statement `READ ONLY`, always rolled back
   (the source's role is the real limit), or a script all or nothing, as batches of the bridge
   protocol's statements on a `ConsoleTransaction`: a side connection of ours (`side-console.ts`,
-  which alone stops a read at its character budget) or a bridge's computer; `ddl.ts` compiles schema changes from closed
-  op and type lists; `table-copy.ts` reads tables' definitions from the catalogs and copies them
-  and their rows between sources (a snapshot on one, a transaction on the other, rows streamed
-  with `COPY`, through a cloud source's `session`, a connection of its own, or handed to the
-  bridge when a side is local); `introspect.ts` reads the
+  which alone stops a read at its character budget) or a bridge's computer, refusing any command
+  Postgres reports past rows before the commit; `introspect.ts` reads the
   catalogs; `errors.ts` and `driver-error.ts` keep every message safe. The driver is postgres.js
   as patched in `patches/postgres@3.4.9.patch` (`driver-patch.test.ts` holds each fix).
 
@@ -251,20 +244,15 @@ only through `countLabel` (`@repo/contract/record/record-schema`).
 Beside it: `record/record-import.ts` (`records.import`: at most 500 rows, all or none, with a dry
 run; a matched row is skipped, updated or failed), `record/record-aggregate.ts`
 (`records.aggregate`: grouped count, sum, avg, min, max in one read-only statement), `sql/sql.ts`
-(`sql.query` and `sql.explain`, read scope; `sql.execute`, a script in one transaction, write or
-admin by what it runs), `schema/schema-ops.ts` (`schema.preview`, `schema.change`: columns or a
-table on a `schema_write` source, then a sync), `schema/schema-alter.ts` (`schema.previewAlter`,
-`schema.alter`: drop, rename and retype columns and tables, indexes, constraints, enums, triggers
-and RLS, each op resolved against the table's live structure, then a sync that keeps a renamed
-column's field and a renamed table's object), `table-copy/table-copies.ts`
-(`tableCopies.plan`, `.create`, `.get`: a copy runs after the response, its progress in
-`table_copies`), and `workspace/describe.ts` (`workspaces.describe`, where an agent starts).
+(`sql.query` and `sql.explain`, read scope; `sql.execute`, a script of row writes in one
+transaction, write scope, DDL refused), and `workspace/describe.ts` (`workspaces.describe`,
+where an agent starts). Nothing here changes a data source's schema.
 
 ## Activity and undo
 
 An entry is a kind and its payload (`@repo/contract/activity/activity-schema.ts`): record
 created, updated, deleted, `note_added`; `layer_updated`; view created, updated, deleted;
-`schema_changed`; `records_imported`; `plugin_deleted`; `field_updated`, `object_updated`
+`schema_changed` (history only: nothing writes it now); `records_imported`; `plugin_deleted`; `field_updated`, `object_updated`
 (each setting that changed, before and after, `layer/config-changes.ts`); `order_updated` (one
 reorder of an object's fields or views or the workspace's objects, as moves, `reorder.ts`). Config writes log in
 their own transaction, record writes after commit. A Just-me change is shown only to its person.
@@ -277,7 +265,7 @@ entry's `before` back, guarded by its `after`: a record value changed since is a
 change puts back only what still holds its `after`, a CONFLICT when nothing does
 (`layer/config-changes.ts`, `undoLayerChange`). It covers record updates (an import's too), layer
 changes (a workspace plugin's while it isn't deleted), field and object settings, a reorder (all
-its moves or none), and a view's update or delete. Creates, deletes of records and plugins, schema changes and notes are final. Each
+its moves or none), and a view's update or delete. Creates, deletes of records and plugins, SQL runs and notes are final. Each
 entry is undone once (`reverts_activity_id`, unique). People undo their own record, field and object
 changes and their reorders of fields and objects, owners and admins any shared one. Pages offer it with `useUndo()`'s toast
 (`apps/web/src/components/activity/use-undo.ts`). A daily cron
@@ -491,7 +479,7 @@ put into the read that shows it, that read in `meta.updated`); a failure is a to
 record page and the record sheet show every pending `records.update` over their read, derived from
 TanStack Query's mutation state (`components/records/optimistic-writes.ts`), so a refused save
 disappears with its mutation and a settled one gives way to its read. A refusal saying a table
-changed, or that a schema change ran, reads objects again; while `objects.list` says a table sync is
+changed reads objects again; while `objects.list` says a table sync is
 under way it is read every two seconds, and everything else of the objects once it lands.
 
 **The database client.** The grid is `@repo/datagrid` (`components/records`); a reference links to
@@ -500,7 +488,7 @@ another page closing it (`app/(app)/[workspace]/@modal`);
 export runs in the browser, capped at 50,000 rows (`lib/export-rows.ts`); CSV import maps columns
 in the browser and sends batches, each checked then imported as checked
 (`components/records/import/import-run.ts`); charts read `records.aggregate`
-(`components/charts`); schema changes preview their SQL (`components/schema`). Forms use the kit
+(`components/charts`). Forms use the kit
 in `packages/ui/src/lib/form.ts`.
 
 ## The Mac app
@@ -596,7 +584,7 @@ A sample server is a Postgres the deployment runs (`SAMPLE_DATABASE_URL`, local 
 there is none). `dataSources.connectSample` (admin) builds the workspace's schema and login role
 there, both `sample_<hash>`, from sales-sample's Sales SQL (20 companies, 40 people, 30 deals), with
 a password derived from the workspace id so racing builds agree (`sample/sample-database.ts`,
-`sample/sample-sql.ts`). It is then an ordinary `schema_write` source with `sample_built_at` set,
+`sample/sample-sql.ts`). It is then an ordinary `read_write` source with `sample_built_at` set,
 one per workspace, kept after the workspace connects its own; nothing rebuilds it.
 
 ## Tests and checks

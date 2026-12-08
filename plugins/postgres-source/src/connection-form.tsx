@@ -99,11 +99,6 @@ const ACCESS_MODES: { description: string; label: string; value: AccessMode }[] 
     label: ACCESS_MODE_LABELS.read_write,
     value: "read_write",
   },
-  {
-    description: "Also lets dataembed change the schema: add tables and columns.",
-    label: ACCESS_MODE_LABELS.schema_write,
-    value: "schema_write",
-  },
 ];
 
 const ChoiceGroup = <T extends string>({
@@ -412,9 +407,8 @@ const ConnectionFields = withForm({
               {canWriteRows(field.state.value) ? (
                 <Warning>
                   Anyone in this workspace — and agents with write access — can change and delete
-                  rows
-                  {field.state.value === "schema_write" ? ", and add tables and columns," : null} in
-                  this database. Use a role that can only touch the schemas you connect.
+                  rows in this database. dataembed never changes its schema. Use a role that can
+                  only touch the schemas you connect.
                 </Warning>
               ) : null}
             </>

@@ -21,7 +21,7 @@ export interface Operations {
   options: OperationOptions;
   /** A READ ONLY transaction whatever the source's mode: a read that returned survives a lost COMMIT. */
   read: <T>(work: (tx: Transaction) => Promise<T>, statementTimeoutMs?: number) => Promise<T>;
-  /** In the source's own mode: for the writer and DDL. */
+  /** In the source's own mode: for the writer. */
   run: <T>(
     work: (tx: Transaction) => Promise<T>,
     transactionOptions?: TransactionOptions,

@@ -20,7 +20,7 @@ import { CORE_FIELD_GRIDS } from "./grid.ts";
 import { inlineEditor } from "./inline-input.tsx";
 import { CheckboxEditor, MultiSelectEditor, SelectEditor } from "./option-editors.tsx";
 import { ReferenceCell, ReferenceEditor } from "./reference.tsx";
-import { validateOptionsConfig, validatePartsConfig, validateReferenceConfig } from "./validate.ts";
+import { validateOptionsConfig, validatePartsConfig } from "./validate.ts";
 
 export const CORE_FIELD_BINDINGS = {
   checkbox: {
@@ -76,7 +76,6 @@ export const CORE_FIELD_BINDINGS = {
     ConfigForm: ReferenceTargetConfig,
     Editor: ReferenceEditor,
     grid: CORE_FIELD_GRIDS.record_reference,
-    validateConfig: validateReferenceConfig,
   },
   select: {
     ConfigForm: SelectOptionsConfig,

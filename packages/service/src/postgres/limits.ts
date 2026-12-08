@@ -9,7 +9,7 @@ export const MAX_STATEMENT_TIMEOUT_MS = 10 * 60_000;
 /** A source's record reads and writes. */
 export const STATEMENT_TIMEOUT_MS = 15_000;
 
-/** A schema change, which may wait for a table's lock. */
+/** A statement building the sample, which may wait for a lock: the one DDL we run. */
 export const DDL_STATEMENT_TIMEOUT_MS = 30_000;
 
 /** The most a query in the SQL console may run. */

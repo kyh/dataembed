@@ -1,11 +1,6 @@
 import type { Frame } from "@repo/contract/bridge/bridge-frames";
 import { encodeFrames, FRAME_CONTENT_TYPE, frameReader } from "@repo/contract/bridge/bridge-frames";
-import type { CopyReport } from "@repo/contract/bridge/bridge-protocol";
-import {
-  BRIDGE_PROTOCOL,
-  BRIDGE_PROTOCOL_HEADER,
-  remoteLoginSchema,
-} from "@repo/contract/bridge/bridge-protocol";
+import { BRIDGE_PROTOCOL, BRIDGE_PROTOCOL_HEADER } from "@repo/contract/bridge/bridge-protocol";
 import {
   BRIDGE_POLL_HOLD_MS,
   bridgeClaimSchema,
@@ -147,18 +142,4 @@ export const stop = async (pairing: Pairing) => {
 
 export const unpair = async (pairing: Pairing) => {
   await call(pairing, "unpair", { method: "POST", signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
-};
-
-/** A copy's report; a login report answers the copy's other side, held for that copy alone. */
-export const report = async (pairing: Pairing, sent: CopyReport, signal?: AbortSignal) => {
-  const timeout = AbortSignal.timeout(CALL_TIMEOUT_MS);
-
-  const response = await call(pairing, "copy", {
-    body: JSON.stringify(sent),
-    headers: { "content-type": "application/json" },
-    method: "POST",
-    signal: signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
-  });
-
-  return sent.kind === "login" ? remoteLoginSchema.parse(await response.json()) : null;
 };

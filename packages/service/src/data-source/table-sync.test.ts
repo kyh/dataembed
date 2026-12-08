@@ -7,14 +7,15 @@ import { after, before, describe, test } from "node:test";
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { runInOrder } from "@repo/contract/run-in-order";
 import { jsonValueSchema } from "@repo/contract/value/value-schema";
+import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import { fields } from "@repo/db/drizzle-schema";
 import postgres from "postgres";
 import { z } from "zod";
 
 import { updateField } from "../field/fields.ts";
 import { getObject, listObjects, setObjectKey } from "../object/objects.ts";
 import { getRecord, listRecords, updateRecords } from "../record/records.ts";
-import { applySchemaChange } from "../schema/schema-ops.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode } from "../testing/errors.ts";
 import { createRecord, fieldOf, recordTimeline } from "../testing/records.ts";
@@ -539,22 +540,17 @@ ALTER TABLE ${S}.audit_log ADD COLUMN id serial PRIMARY KEY;`,
   });
 
   test("a field whose type a person chose keeps it when its column gains a foreign key and loses it", async () => {
-    await updateConnection(fixture.workspace, {
-      accessMode: "schema_write",
-      bridge: null,
-      connection: connection.connection,
-      dataSource: dataSourceId,
-    });
-    await applySchemaChange(fixture.workspace, {
-      columns: [{ config: {}, name: "brochure", type: "url" }],
-      target: { kind: "object", object: "accounts" },
-    });
+    await customer.unsafe(`ALTER TABLE ${S}.accounts ADD COLUMN brochure text`);
+    await syncDataSourceRef(fixture.workspace, dataSourceId);
 
     const brochureOf = async () => {
       const synced = await getObject(fixture.workspace, "accounts");
 
       return fieldOf(synced, "brochure");
     };
+
+    const plain = await brochureOf();
+    await db.update(fields).set({ type: "url" }).where(eq(fields.id, plain.id));
 
     const added = await brochureOf();
     assert.equal(added.type, "url");

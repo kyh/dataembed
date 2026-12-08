@@ -22,7 +22,6 @@ import { appRegistry } from "#/plugin-host/registry.ts";
 import { BridgeList } from "./bridge-list.tsx";
 import { ConnectChoice, useOpenConnectedSource, UseSampleButton } from "./connect-choice.tsx";
 import { ConnectSourceDialog } from "./connect-source-dialog.tsx";
-import { CopyTablesButton } from "./copy-tables-dialog.tsx";
 import { AccessPill, SourcePill, StatusPill } from "./data-source-badges.tsx";
 
 const SourceSummary = ({ source }: { source: DataSource }) => {
@@ -66,9 +65,8 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
       title="Data sources"
       description="Where your records live: connect your own database to work on its tables in place — rows are read live, never copied."
       actions={
-        offersSample || connectsMore === true || !empty ? (
+        offersSample || connectsMore === true ? (
           <>
-            {empty ? null : <CopyTablesButton from={null} />}
             {offersSample ? <UseSampleButton size="sm" /> : null}
             {connectsMore === true ? (
               <Button

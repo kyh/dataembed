@@ -8,11 +8,9 @@ import { valueText } from "@repo/contract/value/value-text";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { getDataGridSelectColumn } from "@repo/datagrid/components/data-grid/data-grid-select-column";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
-import { Button } from "@repo/ui/components/button";
 import { iconComponent } from "@repo/ui/components/icon";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Maximize2Icon, PlusIcon } from "lucide-react";
+import { Maximize2Icon } from "lucide-react";
 import NextLink from "next/link";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
@@ -23,7 +21,6 @@ import { GridFieldCell } from "./grid-field-cell.tsx";
 type RecordColumn = ColumnDef<DataGridFeatures, CrmRecord>;
 
 const OPEN_COLUMN_ID = "open";
-const ADD_FIELD_COLUMN_ID = "add-field";
 
 const UNKNOWN_TYPE_WIDTH = 180;
 
@@ -54,33 +51,6 @@ const openColumn = (object: CrmObject) =>
     id: OPEN_COLUMN_ID,
     minSize: 32,
     size: 32,
-  }) satisfies RecordColumn;
-
-const addFieldColumn = (onAddField: () => void) =>
-  ({
-    cell: () => null,
-    enableCellSelection: false,
-    enableHiding: false,
-    enableOrdering: false,
-    enableResizing: false,
-    enableSorting: false,
-    header: () => (
-      <div className="flex h-full items-center justify-center">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button variant="ghost" size="icon-xs" aria-label="Add field" onClick={onAddField} />
-            }
-          >
-            <PlusIcon />
-          </TooltipTrigger>
-          <TooltipContent>Add field</TooltipContent>
-        </Tooltip>
-      </div>
-    ),
-    id: ADD_FIELD_COLUMN_ID,
-    minSize: 44,
-    size: 44,
   }) satisfies RecordColumn;
 
 const fieldColumn = (field: Field) => {
@@ -134,13 +104,10 @@ const fieldColumn = (field: Field) => {
 interface RecordColumnsOptions {
   fields: readonly Field[];
   object: CrmObject;
-  /** Null when the viewer may not add columns (`schema.change`). */
-  onAddField: (() => void) | null;
 }
 
-export const buildRecordColumns = ({ fields, object, onAddField }: RecordColumnsOptions) => [
+export const buildRecordColumns = ({ fields, object }: RecordColumnsOptions) => [
   getDataGridSelectColumn<CrmRecord>(),
   openColumn(object),
   ...fields.map((field) => fieldColumn(field)),
-  ...(onAddField ? [addFieldColumn(onAddField)] : []),
 ];

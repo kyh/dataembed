@@ -22,9 +22,7 @@ import { objectRouter } from "./object/object-router.ts";
 import { pluginRouter } from "./plugin/plugin-router.ts";
 import { recordRouter } from "./record/record-router.ts";
 import { savedQueryRouter } from "./saved-query/saved-query-router.ts";
-import { schemaRouter } from "./schema/schema-router.ts";
 import { sqlRouter } from "./sql/sql-router.ts";
-import { tableCopyRouter } from "./table-copy/table-copy-router.ts";
 import { threadRouter } from "./thread/thread-router.ts";
 import { viewLinkRouter } from "./view-link/view-link-router.ts";
 import { viewRouter } from "./view/view-router.ts";
@@ -52,9 +50,7 @@ export const featureRouters = {
   plugins: pluginRouter,
   records: recordRouter,
   savedQueries: savedQueryRouter,
-  schema: schemaRouter,
   sql: sqlRouter,
-  tableCopies: tableCopyRouter,
   threads: threadRouter,
   viewLinks: viewLinkRouter,
   views: viewRouter,

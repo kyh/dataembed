@@ -14,7 +14,7 @@ const writesToConfirm = (statements: readonly SqlStatement[]) =>
   statements.flatMap((statement) => {
     const kind = statementKind(statement.sql);
 
-    return kind.confirm ? [{ kind, statement }] : [];
+    return kind.confirm && kind.class === "write" ? [{ kind, statement }] : [];
   });
 
 const estimatedRows = ({ nodes }: SqlExplainResult) => {

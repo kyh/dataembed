@@ -3,8 +3,13 @@
 Each is a choice a change could quietly undo, then why it stands. Changing one is a decision for
 the owner: say so before you do.
 
-- **Postgres only.** Reads, writes, introspection, DDL, the SQL console and the sample speak one
+- **Postgres only.** Reads, writes, introspection, the SQL console and the sample speak one
   dialect; a second engine would double each.
+- **Query and write, never DDL.** dataembed reads and writes rows in a data source; it never
+  creates, alters or drops anything there. The schema is the team's, changed with their own tools
+  (migrations, `psql`), and a sync picks it up. So no access mode reaches the schema, no procedure
+  compiles DDL, adding a field means adding a column elsewhere, and `sql.execute` refuses any
+  statement past rows (below). The one exception is the sample, which we build ourselves.
 - **Product words everywhere, field and workspace included.** Prose, code, the database and tool
   names say the [glossary](./glossary.md)'s word (`fields`, `Field`, `fields_update`; `workspaces`,
   `workspace_id`), spelled by [naming.md](./naming.md): a second word for one thing is a
@@ -74,7 +79,7 @@ the owner: say so before you do.
 - **Activity is best effort, after COMMIT.** Our database can't join the source's transaction, and
   a write the source committed must never report failure; config writes log in their own.
 - **Undo writes `before` back, guarded by `after`**, and never undoes record creates or deletes,
-  an import's inserts or schema changes: their inverse would destroy or invent data. A seed's
+  an import's inserts or SQL runs: their inverse would destroy or invent data. A seed's
   records are the one exception: made-up test data, so its undo deletes them, refused whole once
   any was changed since in dataembed (someone's work is then in it).
 - **Activity covers data and the config members shape** (views, layouts, workspace plugins, field
@@ -195,39 +200,25 @@ the owner: say so before you do.
   followed by a higher version.
 - **Invite-only.** Unset `OPERATOR_EMAILS` fails closed on Vercel and open locally, and an
   operator acts only once verified, so a deployment never opens by accident.
-- **Data-source access is `read_only` < `read_write` (default) < `schema_write`**: schema changes
-  need their own grant, so raising it is `updateConnection`, irreversible (meta can't key on input).
-- **Schema changes compile from closed ops, and every one is irreversible.** `schema.change` adds
-  columns and tables; `schema.alter` drops, renames and retypes them and changes indexes,
-  constraints, enums, triggers and RLS. Every name is checked against the table as it stands and
-  quoted by us; the few raw expressions (a check, a default, a partial index's `WHERE`) must stay one
-  expression (no `;` or comment, parentheses balanced), since DDL goes over the simple protocol,
-  where a `;` starts a second statement. One call is one transaction; nothing undoes it, so an
-  agent's waits for an approval, and a drop leaves its field or object missing, not deleted.
-- **Copying tables streams rows between sources, never through our database**: `COPY … TO
-  STDOUT` into `COPY … FROM STDIN` on connections of their own, one snapshot on the source and
-  one transaction on the target, which must be `schema_write`, with the statements the server
-  plans (not pg_dump, whose DDL can't be renamed into another schema and isn't on Vercel). A copy
-  with a local side runs on that computer, with no function time limit: the server hands over the
-  plan, a cloud side's login goes to that bridge alone on request, and the bridge reports rows and
-  how it ended to `/api/bridge/copy`, where the activity is logged once the target committed. Two
-  local sides on two computers are refused. Only Postgres's own types and enums travel; a foreign
-  key to a table left out is skipped and named.
+- **Data-source access is `read_only` < `read_write` (default)**: raising it is
+  `updateConnection`, irreversible (meta can't key on input). Neither reaches the schema.
 - **Data sources need verified TLS in production** (`disable` is for development): credentials and
   rows cross the internet. A local source may turn it off: the bridge's computer connects to its
   database on a network it reaches (a VPN or tunnel encrypts its own hop; a local listener often
   speaks no TLS), and what crosses the internet is the bridge's HTTPS and our database's TLS.
   With `verify-full`, the bridge checks the certificate itself, against the source's CA.
-- **Customer SQL reads by default and writes on purpose.** `sql.query` runs one statement in a
-  `READ ONLY` transaction that always rolls back, with no check of ours first (what Postgres
+- **Customer SQL reads by default and writes rows on purpose.** `sql.query` runs one statement in
+  a `READ ONLY` transaction that always rolls back, with no check of ours first (what Postgres
   refuses is its error), so any member with read scope may run it. `sql.execute` runs a script in
   one transaction, all or nothing: irreversible (an agent's or key's run waits for an admin), one
   activity entry with no undo. Its reach is classified from lang-sql's tokens
-  (`sql/statement-kind.ts`): rows need write and a source that allows writes, anything else admin
-  and `schema_write`, and each command tag Postgres reports is checked against what the caller may
-  run before the commit. Each runs on a connection of its own, so no transaction spans requests (a
-  BEGIN in one, its COMMIT in the next): a serverless instance holds no connection between them.
-  The source's role is still the real limit: a function a SELECT calls runs with its rights.
+  (`sql/statement-kind.ts`): rows need write and a source that allows writes; anything past rows
+  (DDL, `GRANT`, `SELECT … INTO`, `DO`, `CALL`…) is refused for everyone before it starts, and
+  each command tag Postgres reports is checked before the commit, so a statement classified too
+  narrowly still can't change the schema. Each runs on a connection of its own, so no transaction
+  spans requests (a BEGIN in one, its COMMIT in the next): a serverless instance holds no
+  connection between them. The source's role is still the real limit: a function a SELECT calls
+  runs with its rights, so a role for dataembed needs no `CREATE`.
 - **A filter may hold a person's own SQL, in reads only.** A condition is a field's, compiled from
   our metadata with every value bound, or a Postgres boolean expression (`{ sql }`). Lists,
   counts, aggregates, views and exports take one; no write does (`sql-condition.test.ts` walks
@@ -244,8 +235,9 @@ the owner: say so before you do.
   a publisher no longer an admin, an expiry or a revoke closes it, and our database keeps none of
   its rows. It shows values and field labels only, never a record's id, the workspace or the
   filter that chose them.
-- **The sample is a schema and a role per workspace** on a server of its own, at `schema_write` (a
-  safe place to try DDL), kept after a workspace connects its own, never rebuilt; local for now.
+- **The sample is a schema and a role per workspace** on a server of its own, at `read_write`,
+  built by us with the server's admin login, kept after a workspace connects its own, never
+  rebuilt; local for now.
 - **Small by choice**: a hand-rolled UI spec renderer (no `@json-render`), charts as a core-views
   view type (no new package), client-side export capped at 50,000 rows.
 - **Lint is ultracite's presets plus landmines, every rule an error**, so an agent's shortcut

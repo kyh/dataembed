@@ -320,7 +320,7 @@ export const connectSample = async (workspace: WorkspaceContext) => {
       name,
       async () =>
         await insertSource(workspaceId, {
-          accessMode: "schema_write",
+          accessMode: "read_write",
           bridgeId: null,
           connection: { ...built.connection, password: built.password },
           name,
@@ -473,7 +473,7 @@ export const testDataSource = async (workspace: WorkspaceContext, ref: string) =
   }
 
   const handle = await openSource(row);
-  const result = await handle.reader.test(row.schemas);
+  const result = await handle.reader.test();
 
   await saveHealth(row, { kind: "checked", result });
 
@@ -498,7 +498,7 @@ export const setSourcePassword = async (
   }
 
   await keepPasswordOnBridge(handle.route, handle.begin.login, input.password);
-  const result = await handle.reader.test(row.schemas);
+  const result = await handle.reader.test();
   await saveHealth(row, { kind: "checked", result });
   const after = await requireDataSourceRef(db, workspace.workspaceId, row.id);
 

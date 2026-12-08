@@ -18,7 +18,7 @@ import {
   updateDataSourceInput,
 } from "./data-source-schema.ts";
 
-export const SOURCE_READS = [
+const SOURCE_READS = [
   "dataSources",
   ...SCHEMA_READS,
   "actions.list",
@@ -30,7 +30,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Connects a Postgres database: connection is tested first, then saved, the password encrypted and never returned. sslMode verify-full (the default) checks the certificate chain and host name, against ca (a PEM CA certificate) when given; disable is for development, or a local source (bridge: a database only one computer reaches, by the host and port it reaches it at; its statements run there, and a password given is kept on that computer, never here). Every table of its schemas becomes an object. accessMode is read_write by default (read_only: no row changes; schema_write: schema changes too). A password typed in a conversation passes through it: offer Settings → Data sources too.",
+          "Connects a Postgres database: connection is tested first, then saved, the password encrypted and never returned. sslMode verify-full (the default) checks the certificate chain and host name, against ca (a PEM CA certificate) when given; disable is for development, or a local source (bridge: a database only one computer reaches, by the host and port it reaches it at; its statements run there, and a password given is kept on that computer, never here). Every table of its schemas becomes an object. accessMode is read_write by default (read_only: no row changes); dataembed never changes the schema. A password typed in a conversation passes through it: offer Settings → Data sources too.",
         summary: "Connect a data source",
       }),
       access({
@@ -49,7 +49,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Gives the workspace the sample database: its own Sales schema (companies, people, deals, with a Pipeline board) on dataembed's sample server, rows and schema changeable. It stays after the workspace connects its own database, until disconnected. Calling it again returns the same one. It fails with no sample server here (data_sources_list says). If its first sync failed (no objects), data_sources_sync sets it up.",
+          "Gives the workspace the sample database: its own Sales schema (companies, people, deals, with a Pipeline board) on dataembed's sample server, its rows writable. It stays after the workspace connects its own database, until disconnected. Calling it again returns the same one. It fails with no sample server here (data_sources_list says). If its first sync failed (no objects), data_sources_sync sets it up.",
         summary: "Use the sample database",
       }),
       access({
@@ -185,7 +185,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Tests connection details before saving them; nothing is stored here (a local source's password given is kept on its computer). It answers the server and any warnings (an overprivileged user, writes asked of a replica, schema_write asked of a user that can't create in the schemas); failures say why (auth, tls, unreachable, timeout, …). data_sources_test tests a saved one.",
+          "Tests connection details before saving them; nothing is stored here (a local source's password given is kept on its computer). It answers the server and any warnings (an overprivileged user, writes asked of a replica); failures say why (auth, tls, unreachable, timeout, …). data_sources_test tests a saved one.",
         summary: "Test connection details",
       }),
       access({
@@ -220,7 +220,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Points a connected data source at another host, database or user, or changes its TLS or access mode (read_only: no row changes; read_write: rows; schema_write: rows and schema), and renames it or changes its schemas in the same save if given. The password is always required, even for the access mode alone; the connection is tested before anything is saved. The sample database can't be changed.",
+          "Points a connected data source at another host, database or user, or changes its TLS or access mode (read_only: no row changes; read_write: rows), and renames it or changes its schemas in the same save if given. The password is always required, even for the access mode alone; the connection is tested before anything is saved. The sample database can't be changed.",
         summary: "Update a data source's connection",
       }),
       access({

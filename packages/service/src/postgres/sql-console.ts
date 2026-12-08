@@ -1,6 +1,5 @@
 import type { BridgeStatement, StatementResult } from "@repo/contract/bridge/bridge-protocol";
 import { MAX_SQL_ROWS } from "@repo/contract/sql/sql-schema";
-import type { StatementClass } from "@repo/contract/sql/statement-kind";
 import { commandClass, widestClass } from "@repo/contract/sql/statement-kind";
 import pTimeout from "p-timeout";
 import postgres from "postgres";
@@ -285,14 +284,11 @@ export interface ScriptStatement {
   sql: string;
 }
 
-export interface SqlScriptOptions extends SqlRunOptions {
-  /** The widest class the caller may run: a command Postgres reports past it rolls the lot back. */
-  reach: StatementClass;
-}
+export type SqlScriptOptions = SqlRunOptions;
 
 const beyondReach = (command: string) =>
   new SqlError(
-    `Postgres ran ${command === "" ? "a command" : command}, which this call may not run, so nothing ran.`,
+    `Postgres ran ${command === "" ? "a command" : command}, which changes more than rows, so nothing ran: dataembed never changes a schema.`,
     INSUFFICIENT_PRIVILEGE,
   );
 
@@ -304,13 +300,13 @@ const statementFailure = (index: number | null) => (cause: unknown) => {
     : failure;
 };
 
-const checkedReach = (results: readonly StatementResult[], reach: StatementClass) => {
+const checkedReach = (results: readonly StatementResult[]) => {
   for (const [index, result] of results.entries()) {
     if (result.parameters > 0) {
       throw statementFailure(index)(parametersRefused());
     }
 
-    if (widestClass([commandClass(result.command), reach]) !== reach) {
+    if (widestClass([commandClass(result.command), "write"]) !== "write") {
       throw statementFailure(index)(beyondReach(result.command));
     }
   }
@@ -319,13 +315,13 @@ const checkedReach = (results: readonly StatementResult[], reach: StatementClass
 /**
  * Runs the statements in order in one READ WRITE transaction and commits only when every one
  * ran: the first refusal rolls the lot back, naming its statement. Each command Postgres reports
- * is checked against `reach` before the commit, so a statement classified too narrowly can't
- * change more than its caller may.
+ * is checked before the commit: one past rows (DDL, or anything else a role may do) rolls the lot
+ * back, so a statement classified too narrowly can't change the schema.
  */
 export const runSqlScript = async (
   open: ConsoleOpener,
   script: readonly ScriptStatement[],
-  { reach, ...options }: SqlScriptOptions,
+  options: SqlScriptOptions,
 ) =>
   await inConsoleTransaction(open, false, options, async (transaction, opening) => {
     const rowCap = clampedCap(options.rowCap);
@@ -342,7 +338,7 @@ export const runSqlScript = async (
       throw statementFailure(at)(serverOf(error));
     }
 
-    checkedReach(results, reach);
+    checkedReach(results);
     const columns = await columnsOf(transaction, results);
 
     if (stopped(options.signal)) {

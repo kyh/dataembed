@@ -52,7 +52,7 @@ const samplePassword = (workspaceId: string) =>
 const adminOf = (server: SampleServer) =>
   ({
     ...server.connection,
-    accessMode: "schema_write",
+    accessMode: "read_write",
     cacheKey: "sample-admin",
     maxConnections: 2,
     password: () => server.admin.password,

@@ -53,7 +53,7 @@ Clients type against `ContractClient` and the schema files' DTOs; only server co
 RSC, the MCP route) imports `@repo/service`. No procedure is named `apply`, `bind`, `call`, `then`,
 `toJSON`, `toString` or `valueOf` (the oRPC client's proxy owns them). Customer SQL runs only
 through `sql.query` and `sql.execute` (`sql-console.ts`, counted per person:
-`RATE_LIMITS.sqlQuery`), DDL only through `schema.change` and `sql.execute`.
+`RATE_LIMITS.sqlQuery`). Nothing runs DDL on a data source: `sql.execute` refuses it.
 
 ## Mutation path
 

@@ -121,12 +121,6 @@ const settingsPageHref = (workspace: string, section: SettingsSectionId, id: str
 export const dataSourceSettingsHref = (workspace: string, dataSourceId: string) =>
   settingsPageHref(workspace, "data-sources", dataSourceId);
 
-/** Present while the copy-tables dialog is open: its one store. */
-export const COPY_TABLES_PARAM = "copy";
-
-export const copyTablesHref = (workspace: string) =>
-  `${settingsHref(workspace, "data-sources")}?${COPY_TABLES_PARAM}` satisfies `/${string}`;
-
 export const objectSettingsHref = (workspace: string, objectSlug: string) =>
   settingsPageHref(workspace, "objects", objectSlug);
 

@@ -18,7 +18,6 @@ export const makeObject = (overrides: Partial<CrmObject> = {}) =>
     slug: "companies",
     sourceSchema: "ws_test",
     sourceTable: "companies",
-    takesColumns: true,
     writeAccess: {
       create: { allowed: true },
       delete: { allowed: true },

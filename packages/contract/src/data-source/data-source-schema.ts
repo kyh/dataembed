@@ -10,8 +10,11 @@ import {
   postgresCredentials,
 } from "./postgres-connection.ts";
 
-/** Each level includes the ones before it. */
-export const ACCESS_MODES = ["read_only", "read_write", "schema_write"] as const;
+/**
+ * Each level includes the ones before it. None reaches the schema: dataembed queries and writes
+ * rows, and never runs DDL on a data source.
+ */
+export const ACCESS_MODES = ["read_only", "read_write"] as const;
 export const accessModeSchema = z.enum(ACCESS_MODES);
 
 export type AccessMode = z.infer<typeof accessModeSchema>;
@@ -21,12 +24,9 @@ export const DEFAULT_ACCESS_MODE = "read_write" satisfies AccessMode;
 export const ACCESS_MODE_LABELS: Record<AccessMode, string> = {
   read_only: "Read-only",
   read_write: "Read and write",
-  schema_write: "Rows and schema",
 };
 
 export const canWriteRows = (mode: AccessMode) => mode !== "read_only";
-
-export const canChangeSchema = (mode: AccessMode) => mode === "schema_write";
 
 /** Raw driver errors never reach the client. */
 export const CONNECTION_ERROR_KINDS = [
@@ -85,7 +85,7 @@ export const testConnectionInput = z.object({
   accessMode: accessModeSchema
     .default(DEFAULT_ACCESS_MODE)
     .describe(
-      "The access it would have: read_write (the default) also checks what record writes need, schema_write also whether the user may change the schema",
+      "The access it would have: read_write (the default) also checks what record writes need",
     ),
   bridge: bridgeChoice.default(null),
   connection: connectionInput,
@@ -128,7 +128,7 @@ export const updateConnectionInput = updateDataSourceInput.extend({
   accessMode: accessModeSchema
     .optional()
     .describe(
-      "read_write lets dataembed create, edit and delete rows in this database; schema_write also lets it change the schema",
+      "read_write lets dataembed create, edit and delete rows in this database; read_only lets it only read",
     ),
   bridge: bridgeChoice.default(null),
   connection: connectionInput.describe(
@@ -179,7 +179,7 @@ export const dataSourceSyncSchema = z.object({
 export type DataSourceSync = z.infer<typeof dataSourceSyncSchema>;
 
 const connectionWarningSchema = z.object({
-  code: z.enum(["no_schema_privilege", "overprivileged", "read_only_server"]),
+  code: z.enum(["overprivileged", "read_only_server"]),
   message: z.string(),
 });
 

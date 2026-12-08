@@ -2,14 +2,10 @@ import { runRelay } from "@repo/bridge/relay";
 import type { Frame } from "@repo/contract/bridge/bridge-frames";
 import { encodeFrames, frameReader } from "@repo/contract/bridge/bridge-frames";
 import type { LoginKey } from "@repo/contract/bridge/bridge-protocol";
-import {
-  BRIDGE_PROTOCOL,
-  BRIDGE_PROTOCOL_HEADER,
-  remoteLoginSchema,
-} from "@repo/contract/bridge/bridge-protocol";
+import { BRIDGE_PROTOCOL, BRIDGE_PROTOCOL_HEADER } from "@repo/contract/bridge/bridge-protocol";
 
 import { fromTestClient } from "../testing/test-client.ts";
-import { serveCopy, serveFrames, servePoll, serveStop } from "./bridge-endpoints.ts";
+import { serveFrames, servePoll, serveStop } from "./bridge-endpoints.ts";
 
 const APP = "http://bridge.test";
 
@@ -77,7 +73,6 @@ export const startPump = async (token: string, vault: ReturnType<typeof memoryVa
     },
     stopping.signal,
     {
-      allowPrivateRemote: true,
       passwords: vault,
       transport: {
         poll: async (signal, receive, reached) => {
@@ -113,17 +108,6 @@ export const startPump = async (token: string, vault: ReturnType<typeof memoryVa
           if (!response.ok) {
             throw await refusedBy(response);
           }
-        },
-        report: async (sent) => {
-          const response = await serveCopy(
-            bridgeRequest(token, "copy", { body: JSON.stringify(sent), method: "POST" }),
-          );
-
-          if (!response.ok) {
-            throw await refusedBy(response);
-          }
-
-          return sent.kind === "login" ? remoteLoginSchema.parse(await response.json()) : null;
         },
         stop: async () => {
           await serveStop(bridgeRequest(token, "stop", { method: "POST" }));

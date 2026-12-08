@@ -4,7 +4,6 @@ import type {
   BridgedLogin,
   BridgeMessage,
   BridgeStatement,
-  CopyJob,
   ServerMessage,
   StatementResult,
 } from "@repo/contract/bridge/bridge-protocol";
@@ -25,11 +24,7 @@ const IDLE_TUNNEL_MS = 10 * 60_000;
 const IDLE_CONNECTION_MS = 60_000;
 const CURSOR_BATCH = 100;
 
-/** What a copy job is handed: it runs on its own and reports to the server as it goes. */
-type CopyRunner = (job: CopyJob) => Promise<"accepted" | Error>;
-
 export interface SessionsOptions {
-  copy: CopyRunner;
   log: (line: string) => void;
   passwords: PasswordVault;
   /** Posts frames to the server, in order. */
@@ -402,22 +397,6 @@ export const createSessions = (options: SessionsOptions) => {
     }
   };
 
-  const copy = async (tunnel: Tunnel, job: CopyJob) => {
-    const outcome = await options.copy(job);
-
-    if (outcome === "accepted") {
-      reply(tunnel, { type: "accepted" });
-      log(`started copy ${short(job.copy)}: ${job.tables.length} tables`);
-    } else {
-      reply(tunnel, {
-        error: { code: "XX000", message: outcome.message },
-        results: [],
-        type: "failed",
-      });
-      log(`refused copy ${short(job.copy)}: ${outcome.message}`);
-    }
-  };
-
   const keep = async (tunnel: Tunnel, message: Extract<ServerMessage, { type: "password" }>) => {
     const { login } = message;
 
@@ -445,11 +424,6 @@ export const createSessions = (options: SessionsOptions) => {
 
       case "run": {
         await run(tunnel, message);
-        break;
-      }
-
-      case "copy": {
-        await copy(tunnel, message.job);
         break;
       }
 

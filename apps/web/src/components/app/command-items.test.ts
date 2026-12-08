@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { PluginActionSummary } from "@repo/contract/action/action-schema";
-import { copyTablesHref, SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
+import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
 
 import { buildCommandGroups } from "./command-items.ts";
 import type { CommandMenuGroup, CommandSources } from "./command-items.ts";
@@ -39,7 +39,6 @@ const webSearch: PluginActionSummary = {
 const sources = (overrides: Partial<CommandSources> = {}) =>
   ({
     actions: [webSearch],
-    mayCopyTables: false,
     mayQuery: true,
     mayRunActions: true,
     objects: [companies, deals],
@@ -79,17 +78,6 @@ test("the groups come in order: Records, Go to, Actions, Help", () => {
   ]);
   assert.deepEqual(labels(blank, "Actions"), ["Web search"]);
   assert.deepEqual(labels(blank, "Help"), ["Keyboard shortcuts"]);
-});
-
-test("copying tables is offered to those who may, and opens the data sources with its dialog", () => {
-  const offered = buildCommandGroups(sources({ mayCopyTables: true, query: "migrate" }));
-  const [copy] = offered.find((group) => group.heading === "Actions")?.items ?? [];
-  assert.deepEqual(copy?.run, { href: copyTablesHref(SLUG), kind: "navigate" });
-  assert.deepEqual(labels(buildCommandGroups(sources({ mayCopyTables: true })), "Actions"), [
-    "Copy tables to another data source",
-    "Web search",
-  ]);
-  assert.deepEqual(labels(buildCommandGroups(sources()), "Actions"), ["Web search"]);
 });
 
 test("records show only for a non-blank query, an object's at a time", () => {

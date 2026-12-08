@@ -116,16 +116,16 @@ const CODE_BY_DATA_SOURCE_ERROR: Record<DataSourceErrorCode, ClientErrorCode> = 
   validation: "BAD_REQUEST",
 };
 
-/**
- * The first Postgres error with one of `codes` in `cause`'s chain (raw, or wrapped as the `cause` of
- * another: drizzle's query error, a `DataSourceError`), or null.
- */
-export const postgresErrorOf = (cause: unknown, codes: ReadonlySet<string>) =>
+const postgresErrorOf = (cause: unknown, codes: ReadonlySet<string>) =>
   causesOf(cause).find(
     (error): error is postgres.PostgresError =>
       error instanceof postgres.PostgresError && codes.has(error.code),
   ) ?? null;
 
+/**
+ * The first unique violation in `cause`'s chain (raw, or wrapped as the `cause` of another:
+ * drizzle's query error, a `DataSourceError`), or null.
+ */
 export const uniqueViolationOf = (cause: unknown) => postgresErrorOf(cause, UNIQUE_VIOLATION);
 
 export const isUniqueViolation = (cause: unknown) => uniqueViolationOf(cause) !== null;
@@ -143,18 +143,6 @@ export const tableChanged = (message: string, cause?: unknown, field?: RefusedFi
   new ORPCError("PRECONDITION_FAILED", {
     cause,
     data: { fieldId: field?.id, reason: "table-changed" } satisfies RefusalData,
-    message,
-  });
-
-/**
- * A schema change's SQL committed, then setting it up failed. It stands and a
- * sync has started, so a client reads the objects again and never repeats it. The cause is logged,
- * never worded: it may itself say nothing changed.
- */
-export const schemaRan = (message: string, cause: unknown) =>
-  new ORPCError("PRECONDITION_FAILED", {
-    cause,
-    data: { reason: "schema-ran" } satisfies RefusalData,
     message,
   });
 

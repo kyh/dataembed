@@ -382,7 +382,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("a script past its reach, by Postgres's own command tag, rolls back before the commit", async () => {
+  test("a script that changes the schema, by Postgres's own command tag, rolls back before the commit", async () => {
     const source = createSourceHandle(connection());
 
     await assert.rejects(
@@ -391,7 +391,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
           { from: 0, sql: `UPDATE ${S}.t SET name = 'gone' WHERE id = 1` },
           { from: 50, sql: `CREATE TABLE ${S}.sneaked (id int)` },
         ],
-        { ...OPTIONS, reach: "write" },
+        OPTIONS,
       ),
       (error: Error) =>
         error instanceof SqlError && error.code === "42501" && error.statement === 1,
@@ -415,7 +415,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
           { from: 0, sql: `UPDATE ${S}.t SET name = 'stopped' WHERE id = 2` },
           { from: 50, sql: "SELECT pg_sleep(20)" },
         ],
-        { ...OPTIONS, reach: "write", signal: AbortSignal.timeout(300), timeoutMs: 30_000 },
+        { ...OPTIONS, signal: AbortSignal.timeout(300), timeoutMs: 30_000 },
       ),
       (error: Error) => error instanceof SqlError && error.code === "57014",
     );
@@ -433,7 +433,6 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
     await assert.rejects(
       source.sqlScript([{ from: 0, sql: `DELETE FROM ${S}.t WHERE id = $1` }], {
         ...OPTIONS,
-        reach: "write",
       }),
       (error: Error) =>
         error instanceof SqlError && error.code === "42P02" && error.statement === 0,

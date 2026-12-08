@@ -136,8 +136,7 @@ export const fieldConfigSchema = z.object({
 
 export type FieldConfig = z.infer<typeof fieldConfigSchema>;
 
-/** A reference names only its target object; the server derives its columns. */
-export const fieldConfigInputSchema = z.object({
+const fieldConfigInputSchema = z.object({
   ...fieldConfigParts,
   reference: z
     .object({ targetObject: objectRefSchema.describe("The object the reference points at") })
@@ -145,6 +144,7 @@ export const fieldConfigInputSchema = z.object({
     .describe("A record_reference field's target"),
 });
 
+/** A reference names only its target object; the server derives its columns. */
 export type FieldConfigInput = z.infer<typeof fieldConfigInputSchema>;
 
 /**

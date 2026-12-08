@@ -13,7 +13,6 @@ import {
   uniqueComputerName,
 } from "@repo/contract/bridge/bridge-schema";
 import { passwordAskOf, refusalReasonOf } from "@repo/contract/error-data";
-import type { TableCopy } from "@repo/contract/table-copy/table-copy-schema";
 import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { bridgeFrames, bridges, dataSources } from "@repo/db/drizzle-schema";
@@ -23,7 +22,6 @@ import postgres from "postgres";
 import { queueRecordChanges } from "../automation/automation-runs.ts";
 import { createAutomation, getAutomation } from "../automation/automations.ts";
 import { getObject } from "../object/objects.ts";
-import { getTableCopy, reportBridgedCopy } from "../table-copy/table-copies.ts";
 import { fakeEveRuntime } from "../testing/agent-sessions.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { asKey } from "../testing/people.ts";
@@ -704,110 +702,6 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("a copy to or from a local source runs on its computer, a cloud side's login sent only to it", async () => {
-    const cloudSchema = `crm_cloud_${randomBytes(4).toString("hex")}`;
-    const copiedSchema = `crm_back_${randomBytes(4).toString("hex")}`;
-    await customer.unsafe(`CREATE SCHEMA "${cloudSchema}"; CREATE SCHEMA "${copiedSchema}"`);
-
-    const { bridge: made, token } = await pairBridge("Copy laptop");
-
-    const pump = await startPump(token, knowing());
-
-    try {
-      const local = await owner().dataSources.connect({
-        bridge: made.id,
-        connection: bridgedConnection,
-        name: "Local for copies",
-        schemas: [schema, copiedSchema],
-        workspace: fixture.slug,
-      });
-
-      const cloud = await owner().dataSources.connect({
-        bridge: null,
-        connection: { ...login, ca: null, password, sslMode: "disable" },
-        name: "Cloud for copies",
-        schemas: [cloudSchema],
-        workspace: fixture.slug,
-      });
-
-      await db
-        .update(dataSources)
-        .set({ accessMode: "schema_write" })
-        .where(and(eq(dataSources.workspaceId, fixture.workspaceId)));
-
-      const toCloud = await owner().tableCopies.create({
-        dataSource: local.dataSource.id,
-        mode: "into_empty",
-        select: { kind: "schema", schema },
-        target: cloud.dataSource.id,
-        targetSchema: cloudSchema,
-        workspace: fixture.slug,
-      });
-
-      const up = await settled(fixture, toCloud.copy);
-      assert.equal(up.state, "succeeded", up.error ?? "");
-      assert.deepEqual(
-        up.tables.map((table) => table.rows),
-        [60],
-      );
-
-      const [{ n: copied } = { n: 0 }] = await customer.unsafe(
-        `SELECT count(*)::int AS n FROM "${cloudSchema}".deals`,
-      );
-
-      assert.equal(copied, 60);
-      assert.ok(pump.lines.some((line) => line.includes("started copy")));
-
-      const bridgeRow = await db.query.bridges.findFirst({ where: { id: made.id } });
-      assert.ok(bridgeRow);
-
-      const late = await Promise.all([
-        reportBridgedCopy(bridgeRow, { copy: up.id, kind: "progress", rows: [1] }),
-        reportBridgedCopy(bridgeRow, { copy: up.id, error: "late", kind: "finished", rows: [1] }),
-      ]);
-
-      assert.deepEqual(
-        late.map((answer) => (answer.kind === "refused" ? answer.status : answer.kind)),
-        [409, 409],
-      );
-
-      const { copy: ended } = await getTableCopy(fixture.workspace, up.id);
-      assert.deepEqual(
-        [ended.state, ended.error, ended.tables.map((table) => table.rows)],
-        ["succeeded", null, [60]],
-        "an ended copy's late reports change nothing",
-      );
-
-      const back = await owner().tableCopies.create({
-        dataSource: cloud.dataSource.id,
-        mode: "into_empty",
-        select: { kind: "schema", schema: cloudSchema },
-        target: local.dataSource.id,
-        targetSchema: copiedSchema,
-        workspace: fixture.slug,
-      });
-
-      const down = await settled(fixture, back.copy);
-      assert.equal(down.state, "succeeded", down.error ?? "");
-
-      const [{ n: returned } = { n: 0 }] = await customer.unsafe(
-        `SELECT count(*)::int AS n FROM "${copiedSchema}".deals`,
-      );
-
-      assert.equal(returned, 60);
-
-      const logged = await owner().activity.list({ workspace: fixture.slug });
-      assert.ok(
-        JSON.stringify(logged).includes("Copied 1 table from Cloud for copies to Local for copies"),
-      );
-    } finally {
-      await pump.stop();
-      await customer.unsafe(
-        `DROP SCHEMA IF EXISTS "${cloudSchema}" CASCADE; DROP SCHEMA IF EXISTS "${copiedSchema}" CASCADE`,
-      );
-    }
-  });
-
   test("two Macs of one name are two bridges: neither's sources move, and one online is replaced only on confirmation", async () => {
     const { bridge: first, token: firstToken } = await pairBridge("MacBook Pro");
     const pump = await startPump(firstToken, knowing());
@@ -1014,24 +908,6 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     await db.update(bridges).set({ onlineUntil: null }).where(eq(bridges.id, made.id));
   });
 });
-
-const settled = async (fixture: TestWorkspace, copy: TableCopy) => {
-  let latest = copy;
-
-  await until(
-    async () => {
-      const read = await getTableCopy(fixture.workspace, copy.id);
-      latest = read.copy;
-
-      return latest.state !== "running";
-    },
-    "the copy settles",
-    30_000,
-    50,
-  );
-
-  return latest;
-};
 
 const serveFramesOf = async (token: string, body: Uint8Array) => {
   const { serveFrames } = await import("./bridge-endpoints.ts");

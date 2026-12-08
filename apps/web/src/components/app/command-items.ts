@@ -3,7 +3,6 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RecordSearchResult } from "@repo/contract/record/record-schema";
 import type { SettingsSectionLink } from "@repo/contract/workspace/workspace-paths";
 import {
-  copyTablesHref,
   objectHref,
   pageHref,
   recordHref,
@@ -51,7 +50,6 @@ interface ObjectRecords {
 
 export interface CommandSources {
   actions: readonly PluginActionSummary[];
-  mayCopyTables: boolean;
   mayQuery: boolean;
   mayRunActions: boolean;
   objects: readonly CommandObject[];
@@ -78,7 +76,6 @@ const matches = (query: string, texts: readonly string[]) => {
 /** Records aren't filtered here: the server already searched them. */
 export const buildCommandGroups = ({
   actions,
-  mayCopyTables,
   mayQuery,
   mayRunActions,
   objects,
@@ -187,19 +184,6 @@ export const buildCommandGroups = ({
       })
     : [];
 
-  const copyTables: CommandMenuItem = {
-    hint: "Data sources",
-    icon: "database",
-    id: "copy-tables",
-    label: "Copy tables to another data source",
-    run: { href: copyTablesHref(slug), kind: "navigate" },
-  };
-
-  const copying =
-    mayCopyTables && shown(copyTables, ["duplicate", "migrate", "move", "schema"])
-      ? [copyTables]
-      : [];
-
   const shortcuts: CommandMenuItem = {
     hint: shortcutsHint,
     icon: "list",
@@ -211,7 +195,7 @@ export const buildCommandGroups = ({
   const groups: CommandMenuGroup[] = [
     { heading: "Records", items: records },
     { heading: "Go to", items: goTo },
-    { heading: "Actions", items: [...copying, ...runnable] },
+    { heading: "Actions", items: runnable },
     { heading: "Help", items: shown(shortcuts, ["hotkeys", "keys"]) ? [shortcuts] : [] },
   ];
 

@@ -49,12 +49,7 @@ const DELETE_VERBS = new Set(["delete", "disconnect"]);
 
 const UNDONE_DELETES = new Set(["views.delete", "savedQueries.delete"]);
 
-const SCHEMA_CHANGES = new Set([
-  "schema.change",
-  "schema.alter",
-  "tableCopies.create",
-  "objects.setKey",
-]);
+const KEY_CHANGES = new Set(["objects.setKey"]);
 
 const FOR_ONESELF = [
   "activity.undo",
@@ -75,22 +70,9 @@ const APPROVALS = new Set(["approvals.approve"]);
 
 const STARTS_SPENDING = new Set(["automations.create", "automations.update", "automations.resume"]);
 
-const WRITE_ACCESS_CHANGES = [
-  "objects.setKey",
-  "dataSources.sync",
-  "dataSources.updateConnection",
-  "schema.change",
-  "schema.alter",
-];
+const WRITE_ACCESS_CHANGES = ["objects.setKey", "dataSources.sync", "dataSources.updateConnection"];
 
-const SCHEMA_WRITES = [
-  "objects.update",
-  "objects.setKey",
-  "fields.update",
-  "schema.change",
-  "schema.alter",
-  "dataSources.sync",
-];
+const SCHEMA_WRITES = ["objects.update", "objects.setKey", "fields.update", "dataSources.sync"];
 
 const refetches = (targets: readonly string[], read: string) => {
   const [namespace] = read.split(".");
@@ -105,7 +87,7 @@ const irreversibleByRule = ({ access, path, takesSecret }: Declared) => {
     access.kind === "write" &&
     (IRREVERSIBLE_NAMESPACES.has(namespace) ||
       (DELETE_VERBS.has(name) && !UNDONE_DELETES.has(path)) ||
-      SCHEMA_CHANGES.has(path) ||
+      KEY_CHANGES.has(path) ||
       CUSTOMER_SQL_WRITES.has(path) ||
       ACCESS_GRANTS.has(path) ||
       APPROVALS.has(path) ||
@@ -203,12 +185,12 @@ describe("access", () => {
     ]);
   });
 
-  test("irreversible marks deletes, schema changes, SQL that writes, credentials, team, workspace, letting in and what starts AI spending on its own", () => {
+  test("irreversible marks deletes, an object's key, SQL that writes, credentials, team, workspace, letting in and what starts AI spending on its own", () => {
     const paths = new Set(declared.map(({ path }) => path));
 
     for (const path of [
       ...UNDONE_DELETES,
-      ...SCHEMA_CHANGES,
+      ...KEY_CHANGES,
       ...CUSTOMER_SQL_WRITES,
       ...ACCESS_GRANTS,
       ...APPROVALS,
