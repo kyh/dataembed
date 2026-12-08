@@ -163,6 +163,8 @@ describe("sql.execute", { skip: dbSuiteSkip }, () => {
       `DROP TABLE ${fixture.S}.deals`,
       `TRUNCATE ${fixture.S}.deals`,
       `SELECT * INTO ${fixture.S}.deals_copy FROM ${fixture.S}.deals`,
+      `WITH d AS (SELECT * FROM ${fixture.S}.deals) SELECT * INTO ${fixture.S}.deals_copy FROM d`,
+      `(SELECT * INTO ${fixture.S}.deals_copy FROM ${fixture.S}.deals)`,
       `GRANT SELECT ON ${fixture.S}.deals TO PUBLIC`,
     ];
 
