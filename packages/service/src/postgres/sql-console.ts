@@ -292,15 +292,17 @@ const beyondReach = (command: string) =>
     INSUFFICIENT_PRIVILEGE,
   );
 
-const CATALOG_CHANGED_SQL = `SELECT 1 WHERE EXISTS (
-  SELECT 1 FROM pg_catalog.pg_class WHERE pg_catalog.age(xmin) = 0
-  UNION ALL SELECT 1 FROM pg_catalog.pg_attribute WHERE pg_catalog.age(xmin) = 0
-  UNION ALL SELECT 1 FROM pg_catalog.pg_namespace WHERE pg_catalog.age(xmin) = 0
-  UNION ALL SELECT 1 FROM pg_catalog.pg_proc WHERE pg_catalog.age(xmin) = 0
-  UNION ALL SELECT 1 FROM pg_catalog.pg_type WHERE pg_catalog.age(xmin) = 0
-  UNION ALL SELECT 1 FROM pg_catalog.pg_constraint WHERE pg_catalog.age(xmin) = 0
-  UNION ALL SELECT 1 FROM pg_catalog.pg_trigger WHERE pg_catalog.age(xmin) = 0
-)`;
+const CATALOG_CHANGED_SQL = `WITH top AS (SELECT txid_current_if_assigned() % 4294967296 AS xid)
+SELECT c.relname
+FROM top, pg_catalog.pg_class c
+WHERE top.xid IS NOT NULL
+  AND c.relnamespace = 'pg_catalog'::regnamespace
+  AND c.relkind = 'r'
+  AND pg_catalog.has_table_privilege(c.oid, 'SELECT')
+  AND pg_catalog.query_to_xml(pg_catalog.format(
+    'SELECT 1 AS hit FROM pg_catalog.%I WHERE xmin::text::bigint > 2 AND (xmin::text::bigint - %s + 4294967296) %% 4294967296 < 2147483648 LIMIT 1',
+    c.relname, top.xid), false, true, '')::text <> ''
+LIMIT 1`;
 
 const catalogChanged = () =>
   new SqlError(

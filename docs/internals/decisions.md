@@ -10,6 +10,10 @@ the owner: say so before you do.
   (migrations, `psql`), and a sync picks it up. So no access mode reaches the schema, no procedure
   compiles DDL, adding a field means adding a column elsewhere, and `sql.execute` refuses any
   statement past rows (below). The one exception is the sample, which we build ourselves.
+  Before a run commits, it is also rolled back if it wrote any catalog row the role can read,
+  which catches DDL that reports `SELECT` (SELECT INTO, a function that runs DDL). A function
+  that drops something leaves no row to see, so the hard boundary is the connection's role: one
+  without DDL rights, as the overprivileged warning asks.
 - **Product words everywhere, field and workspace included.** Prose, code, the database and tool
   names say the [glossary](./glossary.md)'s word (`fields`, `Field`, `fields_update`; `workspaces`,
   `workspace_id`), spelled by [naming.md](./naming.md): a second word for one thing is a
