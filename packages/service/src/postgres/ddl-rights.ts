@@ -9,10 +9,13 @@ const SHOWN = 3;
 
 const DDL_RIGHTS_QUERY: SqlQuery = {
   params: [],
-  text: `WITH me AS (
-  SELECT rolsuper, rolcreaterole, rolcreatedb FROM pg_catalog.pg_roles WHERE rolname = current_user
-), mine AS (
-  SELECT oid FROM pg_catalog.pg_roles WHERE pg_catalog.pg_has_role(oid, 'MEMBER')
+  text: `WITH mine AS (
+  SELECT oid, rolsuper, rolcreaterole, rolcreatedb FROM pg_catalog.pg_roles
+  WHERE pg_catalog.pg_has_role(oid, 'MEMBER')
+), me AS (
+  SELECT bool_or(rolsuper) AS rolsuper, bool_or(rolcreaterole) AS rolcreaterole,
+    bool_or(rolcreatedb) AS rolcreatedb
+  FROM mine
 ), spaces AS (
   SELECT oid, nspname, nspowner FROM pg_catalog.pg_namespace
   WHERE nspname !~ '^pg_' AND nspname <> 'information_schema'
@@ -26,9 +29,9 @@ SELECT pg_catalog.json_build_object(
   'createsRoles', coalesce((SELECT rolcreaterole FROM me), false),
   'createsDatabases', coalesce((SELECT rolcreatedb FROM me), false),
   'ownsDatabase', (SELECT pg_catalog.pg_has_role(datdba, 'MEMBER') FROM pg_catalog.pg_database WHERE datname = pg_catalog.current_database()),
-  'createsSchemas', pg_catalog.has_database_privilege(pg_catalog.current_database(), 'CREATE'),
+  'createsSchemas', EXISTS (SELECT FROM mine WHERE pg_catalog.has_database_privilege(mine.oid, pg_catalog.current_database(), 'CREATE')),
   'ownedSchemas', ARRAY(SELECT pg_catalog.quote_ident(nspname) FROM spaces WHERE nspowner IN (SELECT oid FROM mine) ORDER BY 1),
-  'creatableSchemas', ARRAY(SELECT pg_catalog.quote_ident(nspname) FROM spaces WHERE pg_catalog.has_schema_privilege(oid, 'CREATE') ORDER BY 1),
+  'creatableSchemas', ARRAY(SELECT pg_catalog.quote_ident(nspname) FROM spaces s WHERE EXISTS (SELECT FROM mine WHERE pg_catalog.has_schema_privilege(mine.oid, s.oid, 'CREATE')) ORDER BY 1),
   'ownedTables', ARRAY(SELECT name FROM tables ORDER BY 1 LIMIT ${String(SHOWN)}),
   'ownedTableCount', (SELECT count(*) FROM tables),
   'ownedOtherCount',

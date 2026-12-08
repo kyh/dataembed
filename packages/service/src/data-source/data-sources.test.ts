@@ -33,6 +33,7 @@ import {
   updateConnection,
   updateDataSource,
 } from "./data-sources.ts";
+import { isSyncDue } from "./source-health.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);
@@ -120,6 +121,13 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
 
       await customer.unsafe(`GRANT CREATE ON SCHEMA ${S} TO ${role}`);
       await assert.rejects(syncDataSourceRef(owner.workspace, dataSource.id));
+      const failedRow = await db.query.dataSources.findFirst({ where: { id: dataSource.id } });
+      assert.ok(failedRow);
+      assert.equal(
+        isSyncDue(failedRow, "listed"),
+        false,
+        "a listing doesn't sync it again at once",
+      );
       const { dataSource: refused } = await getDataSource(owner.workspace, dataSource.id);
       assert.deepEqual(
         refused.health.state === "connection_failed" ? refused.health.kind : refused.health,

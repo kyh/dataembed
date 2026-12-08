@@ -434,6 +434,31 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       }
     });
 
+    test("a role is refused for what a role it may SET ROLE to could do, inherited or not", async () => {
+      const suffix = randomBytes(4).toString("hex");
+      const role = `de_member_${suffix}`;
+      const granted = `de_granted_${suffix}`;
+      await admin.unsafe(
+        `CREATE ROLE ${granted} NOLOGIN CREATEDB;
+         GRANT USAGE, CREATE ON SCHEMA ${S} TO ${granted};
+         CREATE ROLE ${role} LOGIN NOINHERIT PASSWORD 'member-pass';
+         GRANT ${granted} TO ${role};`,
+      );
+      const member = sourceFor({ password: () => "member-pass", username: role });
+
+      try {
+        const result = await member.reader.test();
+        assert.ok(!result.ok, JSON.stringify(result));
+        assert.match(result.message, new RegExp(`can create tables in ${schema}`, "u"));
+        assert.match(result.message, /can create databases/u);
+      } finally {
+        await member.close();
+        await admin.unsafe(
+          `REVOKE ALL ON SCHEMA ${S} FROM ${granted}; DROP ROLE ${role}; DROP ROLE ${granted};`,
+        );
+      }
+    });
+
     test("the admin that builds the fixtures could change the schema, so it is refused", async () => {
       const { password, ...endpoint } = sourceEndpoint();
       const asAdmin = sourceFor({ ...endpoint, password: () => password });
