@@ -461,7 +461,7 @@ export const disconnectDataSource = async (workspace: WorkspaceContext, ref: str
   return { deleted: true };
 };
 
-/** A pass after a role was refused for its DDL rights syncs it now: that refusal failed its sync. */
+/** A pass syncs a source whose last sync failed, as one refused for its role's DDL rights did. */
 export const testDataSource = async (workspace: WorkspaceContext, ref: string) => {
   const row = await requireDataSourceRef(db, workspace.workspaceId, ref);
 
@@ -478,7 +478,7 @@ export const testDataSource = async (workspace: WorkspaceContext, ref: string) =
 
   await saveHealth(row, { kind: "checked", result });
 
-  if (result.ok && row.connectionErrorKind === "ddl_rights") {
+  if (result.ok && row.syncError !== null) {
     await browse(row);
   }
 
