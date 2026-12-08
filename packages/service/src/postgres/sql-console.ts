@@ -1,6 +1,5 @@
 import type { BridgeStatement, StatementResult } from "@repo/contract/bridge/bridge-protocol";
 import { MAX_SQL_ROWS } from "@repo/contract/sql/sql-schema";
-import type { StatementClass } from "@repo/contract/sql/statement-kind";
 import { commandClass, widestClass } from "@repo/contract/sql/statement-kind";
 import pTimeout from "p-timeout";
 import postgres from "postgres";
@@ -285,14 +284,31 @@ export interface ScriptStatement {
   sql: string;
 }
 
-export interface SqlScriptOptions extends SqlRunOptions {
-  /** The widest class the caller may run: a command Postgres reports past it rolls the lot back. */
-  reach: StatementClass;
-}
+export type SqlScriptOptions = SqlRunOptions;
 
 const beyondReach = (command: string) =>
   new SqlError(
-    `Postgres ran ${command === "" ? "a command" : command}, which this call may not run, so nothing ran.`,
+    `Postgres ran ${command === "" ? "a command" : command}, which changes more than rows, so nothing ran: dataembed never changes a schema.`,
+    INSUFFICIENT_PRIVILEGE,
+  );
+
+const CATALOG_CHANGED_SQL = `WITH top AS (
+  SELECT txid_current_if_assigned() AS full_xid, txid_current_if_assigned() % 4294967296 AS xid
+)
+SELECT c.relname
+FROM top, pg_catalog.pg_class c
+WHERE top.xid IS NOT NULL
+  AND c.relnamespace = 'pg_catalog'::regnamespace
+  AND c.relkind = 'r'
+  AND pg_catalog.has_table_privilege(c.oid, 'SELECT')
+  AND pg_catalog.query_to_xml(pg_catalog.format(
+    'SELECT 1 AS hit FROM pg_catalog.%I WHERE CASE WHEN xmin::text::bigint > 2 AND (xmin::text::bigint - %3$s + 4294967296) %% 4294967296 < 2147483648 THEN pg_catalog.txid_status(%2$s + (xmin::text::bigint - %3$s + 4294967296) %% 4294967296) = ''in progress'' ELSE false END LIMIT 1',
+    c.relname, top.full_xid, top.xid), false, true, '')::text <> ''
+LIMIT 1`;
+
+const catalogChanged = () =>
+  new SqlError(
+    "A statement changed the database's schema, so nothing ran: dataembed never changes a schema.",
     INSUFFICIENT_PRIVILEGE,
   );
 
@@ -304,13 +320,13 @@ const statementFailure = (index: number | null) => (cause: unknown) => {
     : failure;
 };
 
-const checkedReach = (results: readonly StatementResult[], reach: StatementClass) => {
+const checkedReach = (results: readonly StatementResult[]) => {
   for (const [index, result] of results.entries()) {
     if (result.parameters > 0) {
       throw statementFailure(index)(parametersRefused());
     }
 
-    if (widestClass([commandClass(result.command), reach]) !== reach) {
+    if (widestClass([commandClass(result.command), "write"]) !== "write") {
       throw statementFailure(index)(beyondReach(result.command));
     }
   }
@@ -319,13 +335,14 @@ const checkedReach = (results: readonly StatementResult[], reach: StatementClass
 /**
  * Runs the statements in order in one READ WRITE transaction and commits only when every one
  * ran: the first refusal rolls the lot back, naming its statement. Each command Postgres reports
- * is checked against `reach` before the commit, so a statement classified too narrowly can't
- * change more than its caller may.
+ * is checked before the commit, and so is the catalog: a command past rows (DDL, or anything else
+ * a role may do) or a catalog row the run wrote rolls the lot back, so a statement classified too
+ * narrowly can't change the schema.
  */
 export const runSqlScript = async (
   open: ConsoleOpener,
   script: readonly ScriptStatement[],
-  { reach, ...options }: SqlScriptOptions,
+  options: SqlScriptOptions,
 ) =>
   await inConsoleTransaction(open, false, options, async (transaction, opening) => {
     const rowCap = clampedCap(options.rowCap);
@@ -342,7 +359,13 @@ export const runSqlScript = async (
       throw statementFailure(at)(serverOf(error));
     }
 
-    checkedReach(results, reach);
+    checkedReach(results);
+    const [catalog] = await transaction.run([consoleStatement(CATALOG_CHANGED_SQL, 1)]);
+
+    if ((catalog?.rows.length ?? 0) > 0) {
+      throw statementFailure(null)(catalogChanged());
+    }
+
     const columns = await columnsOf(transaction, results);
 
     if (stopped(options.signal)) {

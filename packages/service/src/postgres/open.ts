@@ -13,13 +13,12 @@ import type { BridgeRoute } from "../bridge/bridge-session.ts";
 import { createBridgedSource, keepPasswordOnBridge } from "../bridge/bridged-source.ts";
 import { env } from "../env.ts";
 import type { HostTrust } from "./connect.ts";
-import { runSchemaStatements } from "./ddl.ts";
 import { connectionKindOf, validationError } from "./errors.ts";
 import type { SourceHandle } from "./handle.ts";
 import { STATEMENT_TIMEOUT_MS } from "./limits.ts";
 import { operationsOf } from "./operation.ts";
 import type { SourceConnection } from "./pool-cache.ts";
-import { evictSourcePool, getSourcePool, withSideConnection, withSqlTurn } from "./pool-cache.ts";
+import { evictSourcePool, getSourcePool, withSqlTurn } from "./pool-cache.ts";
 import { createPostgresReader } from "./reader.ts";
 import { sideConsole } from "./side-console.ts";
 import { explainSql, runReadOnlySql, runSqlScript } from "./sql-console.ts";
@@ -54,13 +53,9 @@ export const createSourceHandle = (connection: SourceConnection) => {
   );
 
   return {
-    applySchema: async (statements) => {
-      await runSchemaStatements(operations, statements);
-    },
     kind: "direct",
     read: async (work) => await operations.read(work),
     reader: createPostgresReader(operations),
-    session: async (work) => await withSideConnection(connection, work),
     sql: async (text, sqlOptions) =>
       await withSqlTurn(
         connection,
@@ -140,7 +135,7 @@ const testBridgedDetails = async (
     }
   }
 
-  return await source.reader.test(input.schemas);
+  return await source.reader.test();
 };
 
 /**
@@ -174,7 +169,7 @@ export const testConnectionDetails = async (
   );
 
   try {
-    return await source.reader.test(input.schemas);
+    return await source.reader.test();
   } finally {
     await evictSourcePool(cacheKey);
   }

@@ -170,9 +170,7 @@ const relayAll = async () => {
       log(`serving ${pairing.workspace.name}'s local sources for ${pairing.url}`);
 
       try {
-        await runRelay(pairing, log, stopping.signal, {
-          allowPrivateRemote: process.env.DATAEMBED_BRIDGE_ALLOW_PRIVATE_HOSTS === "true",
-        });
+        await runRelay(pairing, log, stopping.signal);
       } catch (error) {
         log(error instanceof Error ? error.message : String(error));
       }

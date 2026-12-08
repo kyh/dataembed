@@ -8,7 +8,6 @@ import {
 import {
   BRIDGE_PROTOCOL,
   BRIDGE_PROTOCOL_HEADER,
-  copyReportSchema,
   OUTDATED_BRIDGE_MESSAGE,
 } from "@repo/contract/bridge/bridge-protocol";
 import type { BridgeClaim, BridgeStanding } from "@repo/contract/bridge/bridge-schema";
@@ -22,7 +21,6 @@ import { z } from "zod";
 
 import { rateLimitAddressOf } from "../auth/auth.ts";
 import { countRateLimit, RATE_LIMITS } from "../rate-limit.ts";
-import { reportBridgedCopy } from "../table-copy/table-copies.ts";
 import type { AuthenticatedBridge } from "./bridge-credential.ts";
 import { authenticateBridge, claimPairing, retireBridge } from "./bridge-credential.ts";
 import { listenFor } from "./relay-listener.ts";
@@ -308,43 +306,4 @@ export const serveUnpair = async (request: Request) => {
   await retireBridge(admitted.row, "computer");
 
   return new Response(null, { status: 204 });
-};
-
-/**
- * A copy the bridge runs, reporting back (`reportBridgedCopy`): a cloud side's login, only to the
- * bridge running it, its rows, and how it ended.
- */
-export const serveCopy = async (request: Request) => {
-  const admitted = await admit(request);
-
-  if (admitted instanceof Response) {
-    return admitted;
-  }
-
-  const report = copyReportSchema.safeParse(await request.json().catch(() => null));
-
-  if (!report.success) {
-    return refused(400, "That isn't a copy's report.");
-  }
-
-  const answer = await reportBridgedCopy(admitted.row, report.data);
-
-  switch (answer.kind) {
-    case "refused": {
-      return refused(answer.status, answer.message);
-    }
-
-    case "login": {
-      return Response.json(answer.login, { headers: NO_STORE });
-    }
-
-    case "done": {
-      return new Response(null, { status: 204 });
-    }
-
-    default: {
-      const exhaustive: never = answer;
-      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
-    }
-  }
 };

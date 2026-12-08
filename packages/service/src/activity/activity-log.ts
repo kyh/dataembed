@@ -35,15 +35,14 @@ export type NewObjectActivity =
 
 export type ActivityRow = typeof activity.$inferSelect;
 
-/** Who an entry is by: what a write's context says of it, kept for one that lands later. */
-export interface ActivityStamp {
+interface ActivityStamp {
   actor: Actor;
   agentSessionId: string | null;
   userId: string | null;
   workspaceId: string;
 }
 
-export const stampOf = (workspace: ActingContext) =>
+const stampOf = (workspace: ActingContext) =>
   ({
     actor: workspace.actor,
     agentSessionId: workspace.agentSession?.id ?? null,
@@ -135,22 +134,6 @@ export const logBestEffort: (
     console.warn(`[activity] couldn't log ${entries.length} entries of ${what}`, causeOf(error));
 
     return [];
-  }
-};
-
-/** `logBestEffort` for a change that lands after its call returned: a bridge's table copy. */
-export const logStampedBestEffort = async (
-  stamp: ActivityStamp,
-  entries: readonly NewActivity[],
-  what: string,
-) => {
-  try {
-    await pTimeout(db.insert(activity).values(entries.map((entry) => rowOf(stamp, entry))), {
-      message: "Logging the activity took too long.",
-      milliseconds: BEST_EFFORT_DEADLINE_MS,
-    });
-  } catch (error) {
-    console.warn(`[activity] couldn't log ${entries.length} entries of ${what}`, causeOf(error));
   }
 };
 

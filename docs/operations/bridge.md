@@ -18,7 +18,7 @@ keep.
 
 The bridge adds to the schema, and the preview's code reads it, so the schema goes first. It adds
 the `bridges` and `bridge_frames` tables, `data_sources.bridge_id` with its index and foreign key,
-`table_copies` (with `progress_at` and `on_bridge`), the `bridge_frame_direction` and
+the `bridge_frame_direction` and
 `bridge_frame_kind` enums, and the values `bridge_offline` and `needs_password` on
 `connection_error_kind`. The same push carries the rest of the branch: `automations`,
 `mcp_servers`, `ai_spend` and `view_links`, `agent_sessions.automation_id` and
@@ -79,9 +79,7 @@ pnpm bridge unpair      # gives a pairing up; the server revokes it
 The credential and the kept passwords are a 0600 file:
 `~/Library/Application Support/dataembed/bridge.json` on macOS, `%APPDATA%\dataembed\bridge.json`
 on Windows, `$XDG_CONFIG_HOME/dataembed/bridge.json` (`~/.config`) on Linux;
-`DATAEMBED_BRIDGE_CONFIG` names another. A copy's cloud side must be a public address;
-`DATAEMBED_BRIDGE_ALLOW_PRIVATE_HOSTS=true` lets a development machine copy from one on its own
-network.
+`DATAEMBED_BRIDGE_CONFIG` names another.
 
 ## 3. Connect a database it reaches
 
@@ -98,9 +96,9 @@ is `postgres://app@localhost:6543/crm`; a Tailscale machine is `postgres://app@d
 
 ## 4. What to check
 
-- The grid, a record, the SQL console, a table copy, the copilot and an agent over MCP all read
-  and write through it; the bridge prints each tunnel it opens and closes, with the database and
-  host it reached, and each copy.
+- The grid, a record, the SQL console, the copilot and an agent over MCP all read and write
+  through it; the bridge prints each tunnel it opens and closes, with the database and host it
+  reached.
 - Two sources at two URLs on one computer both work, through one bridge.
 - A database that wants a password the computer lacks: its reads say so, with **Enter the
   password** (agents get `PRECONDITION_FAILED` and `data_sources_set_password`). Once given, it

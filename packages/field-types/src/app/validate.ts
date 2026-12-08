@@ -13,9 +13,5 @@ export const validatePartsConfig: ValidateConfig = (config) => {
 };
 
 /** A select's options, as the server's normalizer checks them. */
-export const validateOptionsConfig: ValidateConfig = (config, context) =>
-  distinctValues(config.options ?? []) ? validatePartsConfig(config, context) : DISTINCT_OPTIONS;
-
-/** A new reference names the object it links to; an existing one keeps its target. */
-export const validateReferenceConfig: ValidateConfig = (config, { creating }) =>
-  creating && config.reference === undefined ? "Choose the object this field links to." : null;
+export const validateOptionsConfig: ValidateConfig = (config) =>
+  distinctValues(config.options ?? []) ? validatePartsConfig(config) : DISTINCT_OPTIONS;

@@ -2,7 +2,6 @@ import type { LoginKey } from "@repo/contract/bridge/bridge-protocol";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type { PostgresConnection } from "@repo/contract/data-source/postgres-connection";
 
-import { runSchemaStatements } from "../postgres/ddl.ts";
 import { queryError } from "../postgres/errors.ts";
 import type { SourceHandle } from "../postgres/handle.ts";
 import { STATEMENT_TIMEOUT_MS } from "../postgres/limits.ts";
@@ -11,7 +10,7 @@ import { createPostgresReader } from "../postgres/reader.ts";
 import { explainSql, runReadOnlySql, runSqlScript } from "../postgres/sql-console.ts";
 import { createPostgresWriter } from "../postgres/writer.ts";
 import type { BridgeRoute } from "./bridge-session.ts";
-import { openBridgeSession, serverErrorOf } from "./bridge-session.ts";
+import { openBridgeSession } from "./bridge-session.ts";
 import type { BridgedBegin } from "./bridged-transaction.ts";
 import { bridgedConsole, bridgedDriver } from "./bridged-transaction.ts";
 
@@ -76,45 +75,11 @@ export const createBridgedSource = (
   );
 
   return {
-    applySchema: async (statements) => {
-      await runSchemaStatements(operations, statements);
-    },
     begin,
     kind: "bridged",
     read: async (work) => await operations.read(work),
     reader: createPostgresReader(operations),
     route,
-    runCopy: async (job) => {
-      const session = await openBridgeSession(route);
-
-      const answer = async () => {
-        try {
-          return await session.request([{ job, type: "copy" }]);
-        } catch (error) {
-          console.warn("[copy] the bridge didn't answer a copy it may run", error);
-
-          return null;
-        }
-      };
-
-      try {
-        const reply = await answer();
-
-        if (reply === null) {
-          return;
-        }
-
-        if (reply.type === "failed") {
-          throw serverErrorOf(reply.error);
-        }
-
-        if (reply.type !== "accepted") {
-          throw queryError("The bridge answered what this server didn't ask.");
-        }
-      } finally {
-        await session.close();
-      }
-    },
     sql: async (text, options) => await runReadOnlySql(sqlConsole, text, options),
     sqlPlan: async (text, options) => await explainSql(sqlConsole, text, options),
     sqlScript: async (script, options) => await runSqlScript(sqlConsole, script, options),

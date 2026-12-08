@@ -282,7 +282,7 @@ which ships to the browser.
   next-themes; the SQL editor is CodeMirror.
 - **One record service.** Routers, plugins, agent tools and MCP read and write records only
   through `packages/service/src/record/records.ts`. Customer SQL runs only through `sql.query` (reads)
-  and `sql.execute` (writes), DDL only through `schema.change` and `sql.execute`.
+  and `sql.execute` (row writes). Nothing runs DDL on a data source: `sql.execute` refuses it.
 - **Mutations go through oRPC or the better-auth client**, never Next Server Actions, and never
   call `invalidateQueries`: a write declares what it changes on the contract. A better-auth call
   is a mutation with `fetchOptions: { throw: true }`; one whose success leaves the page reads

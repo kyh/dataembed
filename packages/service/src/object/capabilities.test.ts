@@ -17,14 +17,7 @@ import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode, tableChanged } from "../testing/errors.ts";
 import { closeTestPools } from "../testing/workspace.fixture.ts";
 import { describeField } from "../workspace/describe.ts";
-import {
-  assertCan,
-  capabilitiesOf,
-  columnsRefusalOf,
-  takesColumnsOf,
-  valueWriteRefusal,
-  writeAccessOf,
-} from "./capabilities.ts";
+import { assertCan, capabilitiesOf, valueWriteRefusal, writeAccessOf } from "./capabilities.ts";
 import { getObject } from "./objects.ts";
 
 const row = (patch: Partial<FieldRow> = {}) =>
@@ -217,7 +210,7 @@ describe("writeAccessOf", () => {
       ),
     );
 
-    const modes: AccessMode[] = ["read_only", "read_write", "schema_write"];
+    const modes: AccessMode[] = ["read_only", "read_write"];
 
     for (const object of combinations) {
       for (const mode of modes) {
@@ -225,31 +218,7 @@ describe("writeAccessOf", () => {
       }
     }
 
-    assert.equal(combinations.length * modes.length, 480);
-  });
-});
-
-describe("columnsRefusalOf", () => {
-  test("only a table still in a source that allows schema changes takes columns", () => {
-    const cases: [Partial<ObjectFacts>, AccessMode, ReturnType<typeof columnsRefusalOf>][] = [
-      [{}, "schema_write", null],
-      [{ relationKind: "partitioned_table" }, "schema_write", null],
-      [{}, "read_write", "schema_access"],
-      [{ relationKind: "view" }, "schema_write", "not_a_table"],
-      [{ missing: true }, "schema_write", "table_missing"],
-    ];
-
-    for (const [patch, accessMode, refusal] of cases) {
-      assert.equal(columnsRefusalOf(facts(patch), { accessMode }), refusal);
-      assert.equal(takesColumnsOf(facts(patch), { accessMode }), refusal === null);
-    }
-  });
-
-  test("a table that is gone says so first, then a relation that is no table", () => {
-    const goneView = facts({ missing: true, relationKind: "view" });
-    assert.equal(columnsRefusalOf(goneView, { accessMode: "read_only" }), "table_missing");
-    const view = facts({ relationKind: "view" });
-    assert.equal(columnsRefusalOf(view, { accessMode: "read_only" }), "not_a_table");
+    assert.equal(combinations.length * modes.length, 320);
   });
 });
 
@@ -374,7 +343,6 @@ describe("what agents are told", () => {
     slug: "things",
     sourceSchema: "public",
     sourceTable: "things",
-    takesColumns: false,
     writeAccess: writable.writeAccess,
   };
 

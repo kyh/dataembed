@@ -1,24 +1,20 @@
 "use client";
 
-import { canChangeSchema } from "@repo/contract/data-source/data-source-schema";
 import { formatCount } from "@repo/contract/text";
 import {
   objectSettingsHref,
   schemaHref,
   settingsHref,
 } from "@repo/contract/workspace/workspace-paths";
-import { useMayCall } from "@repo/plugin-sdk/app";
-import { Button, buttonVariants } from "@repo/ui/components/button";
+import { buttonVariants } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
-import { ChevronRightIcon, DatabaseIcon, PlusIcon, WorkflowIcon } from "lucide-react";
+import { ChevronRightIcon, DatabaseIcon, WorkflowIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 
 import { ObjectFlags } from "#/app/(app)/[workspace]/settings/_components/object-flags.tsx";
 import { useUndo } from "#/components/activity/use-undo.ts";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
-import { CreateTableDialog } from "#/components/schema/create-table-dialog.tsx";
 import { inOrder } from "#/components/settings/in-order.ts";
 import { ReorderArrows } from "#/components/settings/reorder.tsx";
 import { SettingsPage } from "#/components/settings/settings-page.tsx";
@@ -30,13 +26,6 @@ export const ObjectList = () => {
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const sourceNames = new Map(sources.data.dataSources.map((source) => [source.id, source.name]));
-
-  const schemaSources = sources.data.dataSources.filter((source) =>
-    canChangeSchema(source.accessMode),
-  );
-
-  const mayCreateTable = useMayCall(["schema", "change"]);
-  const [creatingTable, setCreatingTable] = useState(false);
 
   const offerUndo = useUndo();
   const reorder = useMutation(orpc.objects.reorder.mutationOptions());
@@ -52,28 +41,15 @@ export const ObjectList = () => {
       title="Objects"
       description="Every table of your connected databases, in the order the sidebar and home show them. A sync of a data source adds the tables made since."
       actions={
-        <>
-          {list.length > 0 ? (
-            <Link
-              href={schemaHref(workspace)}
-              className={buttonVariants({ size: "sm", variant: "outline" })}
-            >
-              <WorkflowIcon />
-              Schema diagram
-            </Link>
-          ) : null}
-          {mayCreateTable && schemaSources.length > 0 ? (
-            <Button
-              size="sm"
-              onClick={() => {
-                setCreatingTable(true);
-              }}
-            >
-              <PlusIcon />
-              New table
-            </Button>
-          ) : null}
-        </>
+        list.length > 0 ? (
+          <Link
+            href={schemaHref(workspace)}
+            className={buttonVariants({ size: "sm", variant: "outline" })}
+          >
+            <WorkflowIcon />
+            Schema diagram
+          </Link>
+        ) : null
       }
     >
       {list.length > 0 ? (
@@ -158,11 +134,6 @@ export const ObjectList = () => {
           </p>
         </EmptyNote>
       )}
-      <CreateTableDialog
-        open={creatingTable}
-        onOpenChange={setCreatingTable}
-        sources={schemaSources}
-      />
     </SettingsPage>
   );
 };

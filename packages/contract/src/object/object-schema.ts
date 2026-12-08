@@ -74,11 +74,6 @@ export const crmObjectSchema = z.object({
   slug: z.string(),
   sourceSchema: z.string(),
   sourceTable: z.string(),
-  /**
-   * Whether `schema.change` may add columns to it: a table (not a view) still in its database, in
-   * a source that allows schema changes.
-   */
-  takesColumns: z.boolean(),
   writeAccess: z.object({
     create: writeAccessSchema,
     delete: writeAccessSchema,
@@ -174,7 +169,7 @@ export const slugSchema = z
 
 export const objectRefInput = z.object({ object: objectRefSchema });
 
-/** The longest name a field or object takes, from a form, a schema change or an import alike. */
+/** The longest name a field or object takes, from a form or an import alike. */
 export const MAX_LABEL_LENGTH = 80;
 
 export const updateObjectInput = z.object({

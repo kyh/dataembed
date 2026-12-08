@@ -1,10 +1,10 @@
 ---
 title: Query
 description: Ask your data questions and change it — SQL that reads or writes, counts and sums per group, charts, and exports.
-modified: 2026-12-07
+modified: 2026-12-08
 ---
 
-Four ways to get numbers and rows out, each open to every member, with the `read` scope for agents. The SQL console also changes rows and, for owners and admins, the schema.
+Four ways to get numbers and rows out, each open to every member, with the `read` scope for agents. The SQL console also changes rows; it never changes the schema.
 
 ## SQL console
 
@@ -12,9 +12,9 @@ Four ways to get numbers and rows out, each open to every member, with the `read
 
 - **Run** (**⌘↵** / **Ctrl+↵**) runs what you selected, or else the statement the caret is in. **Run all** (**⇧⌘↵** / **Ctrl+Shift+↵**) runs every statement in order, stopping at the first error, with a tab for each result.
 - **Statements that read** (`SELECT`, `WITH`, `VALUES`, `TABLE`, `EXPLAIN`, `SHOW`) run in a `READ ONLY` transaction that always rolls back.
-- **Statements that write** run as soon as you say so. `UPDATE`, `DELETE`, `MERGE`, `DROP`, `ALTER`, `TRUNCATE` and anything else that changes or removes what's there first ask in a dialog that names each kind and, for an `UPDATE`, `DELETE` or `MERGE`, the rows Postgres estimates it changes. `INSERT` and `CREATE` run without asking (`INSERT … ON CONFLICT DO UPDATE` and `CREATE OR REPLACE` ask). Nothing undoes a write: each run is one entry in the activity log, with its SQL, the rows each statement changed and the data source.
-- Changing rows needs a data source that allows writes; anything else (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `DO`, `CALL`…) needs an owner or admin and a source whose access is **Rows and schema**. On a read-only source the console only reads. A schema change syncs the source's objects after it runs.
-- **In one transaction** makes **Run all** send the whole script at once: all of it runs, or none of it if a statement fails, and the error names that statement. Off, each statement commits on its own. `BEGIN`, `COMMIT` and `ROLLBACK` don't run here: dataembed runs on serverless functions, which keep no database connection between your clicks, so a transaction can't stay open from one run to the next. Statements Postgres won't run inside a transaction (`VACUUM`, `CREATE INDEX CONCURRENTLY`) don't run here either.
+- **Statements that write rows** run as soon as you say so. `UPDATE`, `DELETE` and `MERGE` first ask in a dialog that names each kind and the rows Postgres estimates it changes. `INSERT` runs without asking (`INSERT … ON CONFLICT DO UPDATE` asks). Nothing undoes a write: each run is one entry in the activity log, with its SQL, the rows each statement changed and the data source.
+- Changing rows needs a data source that allows writes. Anything past rows (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `GRANT`, `SELECT … INTO`, `DO`, `CALL`…) is refused for everyone, before it runs: change the schema with your own tools, then sync the source. A script that holds one runs none of its statements, and the server checks what Postgres says each statement ran before it commits. On a read-only source the console only reads.
+- **In one transaction** makes **Run all** send the whole script at once: all of it runs, or none of it if a statement fails, and the error names that statement. Off, each statement commits on its own. `BEGIN`, `COMMIT` and `ROLLBACK` don't run here: dataembed runs on serverless functions, which keep no database connection between your clicks, so a transaction can't stay open from one run to the next.
 - **Explain** shows the plan of the statement under the caret as a tree: each step's cost and estimated rows, a bar for its share, and the details Postgres gives (filters, index conditions, sort keys). **Explain analyze** runs it to add each step's rows and time, and marks an estimate ten times off; a write runs in a transaction that rolls back. Close the plan (**×**) to see the last results again; a run, or another Explain, replaces a plan still on its way.
 - **Tabs**: each tab has its own SQL, data source, toggle and results. **+** or **⌥N** / **Alt+N** opens one (**⌘T** is the browser's), **⌥W** / **Alt+W** closes it (with **Undo**), a double-click renames it, and its handle drags it. Tabs stay in this browser, per workspace; results don't outlive a reload.
 - **Stop** ends a running query: the database cancels it, so it doesn't run on until the 30 s are up. Leaving the page stops it too.

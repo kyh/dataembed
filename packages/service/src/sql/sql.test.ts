@@ -5,6 +5,7 @@ import { after, before, describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/server";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { sqlExecuteErrorData, sqlExecuteResultSchema } from "@repo/contract/sql/sql-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -155,27 +156,70 @@ describe("sql.execute", { skip: dbSuiteSkip }, () => {
     assert.equal(await countWhere("amount = -1"), 0);
   });
 
-  test("schema changes need an admin, and a source that allows them", async () => {
-    const create = `CREATE TABLE ${fixture.S}.notes (id int)`;
-    const forMember = await refusalOf(run(sessionClientFor(memberId), create));
-    assert.equal(forMember.code, "FORBIDDEN");
-    assert.match(forMember.message, /owners and admins/u);
+  test("DDL never runs, for anyone, and a script holding it runs none of its statements", async () => {
+    const statements = [
+      `CREATE TABLE ${fixture.S}.notes (id int)`,
+      `ALTER TABLE ${fixture.S}.deals ADD COLUMN note text`,
+      `DROP TABLE ${fixture.S}.deals`,
+      `TRUNCATE ${fixture.S}.deals`,
+      `SELECT * INTO ${fixture.S}.deals_copy FROM ${fixture.S}.deals`,
+      `WITH d AS (SELECT * FROM ${fixture.S}.deals) SELECT * INTO ${fixture.S}.deals_copy FROM d`,
+      `(SELECT * INTO ${fixture.S}.deals_copy FROM ${fixture.S}.deals)`,
+      `GRANT SELECT ON ${fixture.S}.deals TO PUBLIC`,
+    ];
 
-    const onReadWrite = await refusalOf(run(owner(), create));
-    assert.equal(onReadWrite.code, "FORBIDDEN");
-    assert.match(onReadWrite.message, /doesn't allow schema changes/u);
+    await runInOrder(statements, async (statement) => {
+      const refused = await refusalOf(run(owner(), statement));
+      assert.equal(refused.code, "BAD_REQUEST", statement);
+      assert.match(refused.message, /never changes a schema/u, statement);
+    });
 
-    await setAccess("schema_write");
+    const mixed = await refusalOf(
+      run(owner(), `DELETE FROM ${fixture.S}.deals WHERE id = 3; DROP TABLE ${fixture.S}.deals`),
+    );
 
-    try {
-      const ran = await run(owner(), `${create}; DROP TABLE ${fixture.S}.notes`);
-      assert.deepEqual(
-        ran.statements.map(({ command }) => command),
-        ["CREATE TABLE", "DROP TABLE"],
-      );
-    } finally {
-      await setAccess("read_write");
-    }
+    assert.equal(mixed.code, "BAD_REQUEST");
+    assert.equal(await countWhere("id = 3"), 1);
+    assert.equal(await countWhere("true"), 21);
+  });
+
+  test("a statement that reads as rows but changes the catalog rolls the run back", async () => {
+    const { S } = fixture;
+    await fixture.customer.unsafe(
+      `CREATE FUNCTION ${S}.make_table() RETURNS void LANGUAGE plpgsql
+         AS $$ BEGIN EXECUTE 'CREATE TABLE ${S}.made (id int)'; END $$;
+       CREATE FUNCTION ${S}.make_in_block() RETURNS void LANGUAGE plpgsql
+         AS $$ BEGIN
+           BEGIN EXECUTE 'CREATE TABLE ${S}.made (id int)'; EXCEPTION WHEN others THEN NULL; END;
+         END $$;
+       CREATE FUNCTION ${S}.comment_on() RETURNS void LANGUAGE plpgsql
+         AS $$ BEGIN EXECUTE 'COMMENT ON TABLE ${S}.deals IS ''changed'''; END $$`,
+    );
+
+    const statements = [
+      `DELETE FROM ${S}.deals WHERE id = 4; SELECT ${S}.make_table()`,
+      `DELETE FROM ${S}.deals WHERE id = 4; SELECT ${S}.make_in_block()`,
+      `DELETE FROM ${S}.deals WHERE id = 4; SELECT ${S}.comment_on()`,
+      `WITH d AS (SELECT * FROM ${S}.deals) ((SELECT * INTO ${S}.made FROM d))`,
+    ];
+
+    await runInOrder(statements, async (statement) => {
+      const refused = await refusalOf(run(owner(), statement));
+      assert.match(refused.message, /never changes a schema/u, statement);
+    });
+
+    const [made] = await fixture.customer.unsafe(
+      `SELECT count(*)::int AS n FROM pg_class WHERE relname = 'made'`,
+    );
+
+    assert.equal(countSchema.parse(made).n, 0);
+
+    const [comment] = await fixture.customer.unsafe(
+      `SELECT count(*)::int AS n FROM pg_description WHERE description = 'changed'`,
+    );
+
+    assert.equal(countSchema.parse(comment).n, 0);
+    assert.equal(await countWhere("id = 4"), 1);
   });
 
   test("a read-only source refuses every write; transaction control is refused", async () => {

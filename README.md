@@ -23,7 +23,8 @@ built except a hosted sample server: the sample database runs locally for now.
   database. Dataembed stores only config (views, layouts, plugins, settings) and an activity log,
   never a copy of your rows.
 - **Postgres only.** Connect any database reachable over the internet, with verified TLS.
-  Data sources are read-write by default; schema changes need their own grant.
+  Data sources are read-write by default, read-only on request. Dataembed queries and writes
+  rows; it never runs DDL: the schema is yours to change with your own tools, and a sync picks it up.
 - **A sample database** for anyone who hasn't connected one: each workspace gets its own schema
   and role on the sample server, seeded with a sales sample.
 - **Every table is browsable on connect.** Anyone hides the tables they don't need, instead of
@@ -31,10 +32,8 @@ built except a hosted sample server: the sample database runs locally for now.
 - **Edit like a database client:** inline cell edits, a record sheet that opens a linked record
   over the page and stacks as you follow references, CSV/JSON export, CSV import with mapping and a
   dry run.
-- **Query it:** a read-only SQL console, typed aggregates (count, sum, group by), and charts and
-  metrics built on them.
-- **Change the schema** with typed operations (add a column, create a table): an SQL preview
-  first; one an agent or API key asks for waits for an owner's or admin's approval.
+- **Query it:** a SQL console that reads, and writes rows on purpose (never the schema), typed
+  aggregates (count, sum, group by), and charts and metrics built on them.
 - **An activity log** of writes made through dataembed (who, what, before and after), for data and
   the config people shape (views, layouts, plugins, fields and objects). It powers the activity feed
   and one-click undo. It's best effort, not exactly-once.
@@ -50,7 +49,7 @@ built except a hosted sample server: the sample database runs locally for now.
   (Claude Code, Cursor, claude.ai) use over `/mcp`, built from the API contract and run in
   process as its person, in its workspace.
 - **Undo first, approve what can't be undone.** Reversible writes (record edits, view, layout and
-  plugin changes) run at once and show Undo. Irreversible ones (deletes, schema changes,
+  plugin changes) run at once and show Undo. Irreversible ones (deletes, SQL that writes,
   credentials, members, the workspace) wait as pending approvals in dataembed, the same for every
   agent.
 - **Scopes:** read, write and admin, for API keys and connected apps alike.

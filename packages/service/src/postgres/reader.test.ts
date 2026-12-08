@@ -24,12 +24,8 @@ const target: Operations["target"] = {
 const replica = (accessMode: AccessMode) => {
   const tx: Transaction = {
     execute: async () => await Promise.resolve(0),
-    query: async ({ text }) =>
-      await Promise.resolve(
-        text.includes("has_schema_privilege")
-          ? [{ can_create: "true" }]
-          : [{ in_recovery: "true", overprivileged: "false", version: "160015" }],
-      ),
+    query: async () =>
+      await Promise.resolve([{ in_recovery: "true", overprivileged: "false", version: "160015" }]),
   };
 
   return {
@@ -54,7 +50,7 @@ const failing = (cause: unknown) =>
   }) satisfies Operations;
 
 const warningsOnReplica = async (accessMode: AccessMode) => {
-  const result = await createPostgresReader(replica(accessMode)).test(["public"]);
+  const result = await createPostgresReader(replica(accessMode)).test();
   assert.ok(result.ok, JSON.stringify(result));
   assert.equal(result.server, "PostgreSQL 16.15");
 
@@ -65,7 +61,6 @@ describe("test()", () => {
   test("a replica connects under every access mode, and the ones that write are warned", async () => {
     assert.deepEqual(await warningsOnReplica("read_only"), []);
     assert.deepEqual(await warningsOnReplica("read_write"), ["read_only_server"]);
-    assert.deepEqual(await warningsOnReplica("schema_write"), ["read_only_server"]);
   });
 
   test("a failure is named by what failed: a connection's own kind, a missing privilege, a timeout", async () => {

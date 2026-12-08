@@ -5,7 +5,6 @@ import type {
 import { FIELD_TYPES, SERVER_BINDINGS } from "@repo/bundled-plugins/field-types";
 import type { FieldConfig, FilterVariant } from "@repo/contract/field/field-schema";
 import { CORE_FIELD_TYPES, fieldConfigSchema } from "@repo/contract/field/field-schema";
-import type { DdlColumnType } from "@repo/contract/schema/ddl-column-type";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { valueRefusalText } from "@repo/contract/value/value-text";
 import type { z } from "zod";
@@ -20,9 +19,6 @@ export interface RegisteredFieldType {
   config: z.ZodType<FieldConfig>;
   filterVariant: FilterVariant;
   label: string;
-  ddlColumn: DdlColumnType;
-  /** Offered when a person adds a field (json is import-only). */
-  offered: boolean;
   sortable: boolean;
   type: string;
   value: (config: FieldConfig) => z.ZodType<JsonValue>;
@@ -40,10 +36,8 @@ const FIELD_TYPE_OF = new Map<string, RegisteredFieldType>(
       {
         blankIsValue: binding.blankIsValue === true,
         config: binding.config ?? noConfig,
-        ddlColumn: declaration.storage.column,
         filterVariant: declaration.filterVariant,
         label: declaration.label,
-        offered: declaration.offered ?? true,
         sortable: declaration.sortable ?? true,
         type,
         value: binding.value,

@@ -67,7 +67,7 @@ export const invalidateReads = async (
 const refreshObjectsOn = (queryClient: QueryClient, error: Error) => {
   const reason = refusalReasonOf(error);
 
-  if (reason === "table-changed" || reason === "schema-ran") {
+  if (reason === "table-changed") {
     void invalidateReads(queryClient, ["objects"]);
   }
 };

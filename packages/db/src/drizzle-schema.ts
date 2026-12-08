@@ -23,10 +23,6 @@ import {
 import type { FieldConfig } from "@repo/contract/field/field-schema";
 import type { LayerEntries } from "@repo/contract/layer/layer-schema";
 import { LAYER_TARGET_KINDS } from "@repo/contract/layer/layer-schema";
-import {
-  STORED_TABLE_COPY_STATES,
-  TABLE_COPY_MODES,
-} from "@repo/contract/table-copy/table-copy-schema";
 import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
 import type { Actor, JsonObject } from "@repo/contract/value/value-schema";
 import { sql } from "drizzle-orm";
@@ -87,8 +83,6 @@ export const approvalStatus = pgEnum("approval_status", STORED_APPROVAL_STATUSES
 export const credentialKind = pgEnum("credential_kind", CREDENTIAL_KINDS);
 export const scope = pgEnum("scope", SCOPES);
 
-export const tableCopyMode = pgEnum("table_copy_mode", TABLE_COPY_MODES);
-export const tableCopyState = pgEnum("table_copy_state", STORED_TABLE_COPY_STATES);
 export const aiFeature = pgEnum("ai_feature", AI_FEATURES);
 export const bridgeFrameKind = pgEnum("bridge_frame_kind", FRAME_KINDS);
 const BRIDGE_FRAME_DIRECTIONS = ["to_bridge", "to_server"] as const;
@@ -468,58 +462,6 @@ export const aiSpend = snakeCase.table.withRLS(
     check(
       "ai_spend_session_check",
       sql`(${table.agentSessionId} is null) = (${oneOf(table.feature, ONE_SHOT_AI_FEATURES)})`,
-    ),
-  ],
-);
-
-/** A table as a copy plans it, then the rows copied so far. */
-export interface CopiedTable {
-  from: { schema: string; table: string };
-  rows: number | null;
-  skippedForeignKeys: string[];
-  to: { schema: string; table: string };
-}
-
-/** What a copy a bridge runs needs once it reports back: who started it, and what it ran. */
-export interface BridgedCopy {
-  actor: Actor;
-  agentSessionId: string | null;
-  statements: string[];
-}
-
-/** One copy of tables between data sources: its plan and progress, never a row. */
-export const tableCopies = snakeCase.table.withRLS(
-  "table_copies",
-  {
-    ...baseColumns,
-    error: text(),
-    finishedAt: timestamp({ withTimezone: true }),
-    fromDataSourceId: uuid().notNull(),
-    mode: tableCopyMode().notNull(),
-    /** Set while a bridge's computer runs it (a side of it is bridged), else null. */
-    onBridge: jsonb().$type<BridgedCopy>(),
-    /** Its last progress: a running copy silent for long is interrupted. */
-    progressAt: timestamp({ withTimezone: true }),
-    startedByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
-    state: tableCopyState().default("running").notNull(),
-    tables: jsonb().$type<CopiedTable[]>().notNull(),
-    toDataSourceId: uuid().notNull(),
-    workspaceId: workspaceId(),
-  },
-  (table) => [
-    uniqueIndex().on(table.workspaceId, table.id),
-    index().on(table.startedByUserId),
-    foreignKey({
-      columns: [table.workspaceId, table.fromDataSourceId],
-      foreignColumns: [dataSources.workspaceId, dataSources.id],
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.workspaceId, table.toDataSourceId],
-      foreignColumns: [dataSources.workspaceId, dataSources.id],
-    }).onDelete("cascade"),
-    check(
-      "table_copies_outcome_check",
-      sql`(${table.state} = 'running') = (${table.finishedAt} is null) and (${table.state} = 'failed') = (${table.error} is not null)`,
     ),
   ],
 );

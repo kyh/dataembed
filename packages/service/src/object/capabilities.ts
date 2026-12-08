@@ -1,6 +1,6 @@
 import type { Scope } from "@repo/contract/access";
 import { scopeReaches } from "@repo/contract/access";
-import { canChangeSchema, canWriteRows } from "@repo/contract/data-source/data-source-schema";
+import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type {
   CrmObject,
@@ -138,37 +138,6 @@ export const writeAccessOf = (object: ObjectFacts, source: Pick<DataSourceRow, "
 
   return { create: answer("create"), delete: answer("delete"), update: answer("update") };
 };
-
-const isTable = (object: Pick<ObjectRow, "relationKind">) =>
-  object.relationKind === "table" || object.relationKind === "partitioned_table";
-
-type ColumnsRefusal = "not_a_table" | "schema_access" | "table_missing";
-
-/**
- * Why `schema.change` can't add columns to the object's table, or null when it can. Decided here
- * alone: an object's `takesColumns` is this answer, and the change is refused by it.
- */
-export const columnsRefusalOf = (
-  object: Pick<ObjectRow, "missing" | "relationKind">,
-  source: Pick<DataSourceRow, "accessMode">,
-) => {
-  if (object.missing) {
-    return "table_missing" satisfies ColumnsRefusal | null;
-  }
-
-  if (!isTable(object)) {
-    return "not_a_table" satisfies ColumnsRefusal | null;
-  }
-
-  return (
-    canChangeSchema(source.accessMode) ? null : "schema_access"
-  ) satisfies ColumnsRefusal | null;
-};
-
-export const takesColumnsOf = (
-  object: Pick<ObjectRow, "missing" | "relationKind">,
-  source: Pick<DataSourceRow, "accessMode">,
-) => columnsRefusalOf(object, source) === null;
 
 export const assertCan = (
   object: Pick<CrmObject, "labelPlural" | "writeAccess">,

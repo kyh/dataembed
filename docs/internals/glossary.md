@@ -44,11 +44,6 @@ A computer paired to a workspace that runs the statements of the data sources on
 (local sources), and keeps their passwords: the Mac app or `pnpm bridge`.
 _Avoid_: agent, tunnel (for the whole), connector
 
-**Table copy**:
-One copy of tables, or a schema, from one data source into another, all in one transaction on the
-target, followed while it runs.
-_Avoid_: migration, sync, import
-
 **Saved query**:
 SQL a person keeps by name in the SQL console, for themselves or, from an admin, for everyone.
 _Avoid_: snippet, report

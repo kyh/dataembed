@@ -220,7 +220,7 @@ describe("objects.structure and objects.diagram", { skip: dbSuiteSkip }, () => {
     } finally {
       await db
         .update(dataSources)
-        .set({ accessMode: "schema_write" })
+        .set({ accessMode: "read_write" })
         .where(eq(dataSources.id, source?.id ?? ""));
     }
 

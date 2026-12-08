@@ -114,12 +114,22 @@ const withKind = (tokens: readonly Token[]) => {
     token.kind === "parens" && DML_VERBS.has(token.words[0] ?? "") ? [token.words[0] ?? ""] : [],
   );
 
-  const main = tokens.find(
+  const mainAt = tokens.findIndex(
     (token, index) =>
       token.kind === "word" && MAIN_VERBS.has(token.word) && wordAt(tokens, index - 1) !== "for",
   );
 
-  const verb = main?.kind === "word" ? main.word : "select";
+  const verb = wordAt(tokens, mainAt) ?? "select";
+
+  const parenthesizedInto = tokens.some(
+    (token) =>
+      token.kind === "parens" && token.words[0] === "select" && token.words.includes("into"),
+  );
+
+  if (parenthesizedInto || (verb === "select" && topLevelInto(tokens.slice(Math.max(mainAt, 0))))) {
+    return kindOf("schema", "SELECT INTO", false);
+  }
+
   const changes = DML_VERBS.has(verb) ? verb : modifying[0];
 
   return changes === undefined
@@ -162,6 +172,10 @@ const plainKind = (tokens: readonly Token[]) => {
 
   if (first?.kind === "parens") {
     const opening = first.words[0] ?? "";
+
+    if ((opening === "select" || opening === "with") && first.words.includes("into")) {
+      return kindOf("schema", "SELECT INTO", false);
+    }
 
     return MAIN_VERBS.has(opening) || opening === "with"
       ? kindOf("read", opening.toUpperCase(), false)

@@ -1,10 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { roleCeiling, scopeReaches } from "@repo/contract/access";
-import {
-  ACCESS_MODE_LABELS,
-  canChangeSchema,
-  canWriteRows,
-} from "@repo/contract/data-source/data-source-schema";
+import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import { errorLocation } from "@repo/contract/sql/error-location";
 import type {
   SqlExecuteInput,
@@ -13,14 +8,13 @@ import type {
 } from "@repo/contract/sql/sql-schema";
 import { statementsOf } from "@repo/contract/sql/sql-statements";
 import type { StatementClass } from "@repo/contract/sql/statement-kind";
-import { commandClass, statementKind, widestClass } from "@repo/contract/sql/statement-kind";
+import { statementKind, widestClass } from "@repo/contract/sql/statement-kind";
 import { formatCount } from "@repo/contract/text";
 import { db } from "@repo/db/drizzle-client";
 
 import { logBestEffort } from "../activity/activity-log.ts";
 import type { DataSourceRow } from "../data-source/data-source-dto.ts";
 import { openSource } from "../data-source/source-handle.ts";
-import { syncAfterResponse } from "../data-source/table-sync.ts";
 import { badRequest, forbidden } from "../errors.ts";
 import { requireDataSourceRef } from "../object/metadata.ts";
 import { SQL_STATEMENT_TIMEOUT_MS } from "../postgres/limits.ts";
@@ -95,17 +89,8 @@ export const runSqlQuery = async (
 const TRANSACTION_REFUSAL =
   "BEGIN, COMMIT and ROLLBACK don't run here: a run is its own transaction, and Run all can run a whole script in one.";
 
-const schemaRefusal = (workspace: WorkspaceContext, row: DataSourceRow) => {
-  if (!hasScope(workspace, "admin")) {
-    return scopeReaches(roleCeiling(workspace.role), "admin")
-      ? scopeRefusal(workspace, "admin")
-      : "Only workspace owners and admins can run SQL that changes the schema (CREATE, ALTER, DROP, TRUNCATE…) or anything but rows.";
-  }
-
-  return canChangeSchema(row.accessMode)
-    ? null
-    : `${row.name} doesn't allow schema changes: an admin sets its access to "${ACCESS_MODE_LABELS.schema_write}" in Settings → Data sources.`;
-};
+const SCHEMA_REFUSAL =
+  "dataembed queries and writes rows and never changes a schema: CREATE, ALTER, DROP, TRUNCATE, GRANT and anything else but SELECT, INSERT, UPDATE, DELETE and MERGE don't run here. Run them with your own database tools.";
 
 const reachRefusal = (workspace: WorkspaceContext, row: DataSourceRow, reach: StatementClass) => {
   switch (reach) {
@@ -117,17 +102,16 @@ const reachRefusal = (workspace: WorkspaceContext, row: DataSourceRow, reach: St
       return TRANSACTION_REFUSAL;
     }
 
-    case "write":
     case "schema": {
+      return SCHEMA_REFUSAL;
+    }
+
+    case "write": {
       if (!canWriteRows(row.accessMode)) {
         return `${row.name} is read-only: an admin allows writes in Settings → Data sources.`;
       }
 
-      if (!hasScope(workspace, "write")) {
-        return scopeRefusal(workspace, "write");
-      }
-
-      return reach === "schema" ? schemaRefusal(workspace, row) : null;
+      return hasScope(workspace, "write") ? null : scopeRefusal(workspace, "write");
     }
 
     default: {
@@ -140,7 +124,7 @@ const reachRefusal = (workspace: WorkspaceContext, row: DataSourceRow, reach: St
 const requireReach = (workspace: WorkspaceContext, row: DataSourceRow, reach: StatementClass) => {
   const refusal = reachRefusal(workspace, row, reach);
 
-  if (refusal === TRANSACTION_REFUSAL) {
+  if (refusal === TRANSACTION_REFUSAL || refusal === SCHEMA_REFUSAL) {
     throw badRequest(refusal);
   }
 
@@ -148,9 +132,6 @@ const requireReach = (workspace: WorkspaceContext, row: DataSourceRow, reach: St
     throw forbidden(refusal);
   }
 };
-
-const grantedReach = (workspace: WorkspaceContext, row: DataSourceRow) =>
-  (schemaRefusal(workspace, row) === null ? "schema" : "write") satisfies StatementClass;
 
 const scriptOf = (sql: string) => {
   const script = statementsOf(sql);
@@ -170,7 +151,8 @@ const scriptOf = (sql: string) => {
 
 /**
  * Runs the script in one transaction, all or nothing, then logs one entry for it: its SQL, what
- * each statement ran and the rows it changed. A run that changed the schema syncs the source.
+ * each statement ran and the rows it changed. Nothing past rows runs: DDL is refused before it
+ * starts, and a command Postgres reports past rows rolls the run back.
  */
 export const runSqlExecute = async (
   workspace: WorkspaceContext,
@@ -186,17 +168,12 @@ export const runSqlExecute = async (
     const handle = await openSource(row);
 
     statements = await handle.sqlScript(script, {
-      reach: grantedReach(workspace, row),
       rowCap: input.limit,
       signal,
       timeoutMs: SQL_STATEMENT_TIMEOUT_MS,
     });
   } catch (error) {
     throw error instanceof SqlError ? scriptError(error, input.sql, script) : error;
-  }
-
-  if (statements.some(({ command }) => commandClass(command) === "schema")) {
-    await syncAfterResponse(row);
   }
 
   const activityIds = await logBestEffort(

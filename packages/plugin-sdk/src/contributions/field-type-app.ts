@@ -36,7 +36,7 @@ export interface FieldEditorProps extends Omit<FieldCellProps, "editing"> {
 }
 
 export interface FieldConfigFormProps {
-  field: Field | null;
+  field: Field;
   fields: readonly Field[];
   disabled: boolean;
   object: CrmObject;
@@ -68,5 +68,5 @@ export interface FieldTypeAppBinding {
   /** Too long for one line: left out of compact rows, clamped on cards. */
   multiline?: true;
   /** First problem with a draft config, or null. Default: none. */
-  validateConfig?: (config: FieldConfigInput, context: { creating: boolean }) => string | null;
+  validateConfig?: (config: FieldConfigInput) => string | null;
 }

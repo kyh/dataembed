@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  copyTablesHref,
   dataSourceSettingsHref,
   invitationLink,
   isWorkspaceSlug,
@@ -66,7 +65,6 @@ describe("workspace paths", () => {
       "/acme-k3x9q0/settings/data-sources/a%2Fb%20c",
       "an id is one segment, whatever it holds",
     );
-    assert.equal(copyTablesHref("acme-k3x9q0"), "/acme-k3x9q0/settings/data-sources?copy");
   });
 
   test("a record's page escapes its id", () => {

@@ -32,7 +32,6 @@ import { appRegistry } from "#/plugin-host/registry.ts";
 
 import { BridgeState } from "./bridge-state.tsx";
 import { ConnectSourceDialog } from "./connect-source-dialog.tsx";
-import { CopyTablesButton } from "./copy-tables-dialog.tsx";
 import { AccessPill, healthProblem, SourcePill, StatusPill } from "./data-source-badges.tsx";
 
 const Detail = ({ label, children }: { children: ReactNode; label: string }) => (
@@ -373,21 +372,18 @@ const SourceDetail = ({
       }
       description={
         sample
-          ? "dataembed's sample database: companies, people and deals of this workspace's own, to change as you like. It stays until you disconnect it."
+          ? "dataembed's sample database: companies, people and deals of this workspace's own, to edit as you like. It stays until you disconnect it."
           : "A Postgres database: each of its tables is an object, its rows read live, never copied."
       }
       actions={
-        <>
-          <CopyTablesButton from={dataSource} />
-          {offered.edit || offered.sync || offered.disconnect ? (
-            <SourceActions
-              actions={actions}
-              offered={offered}
-              onDisconnected={onDisconnected}
-              source={dataSource}
-            />
-          ) : null}
-        </>
+        offered.edit || offered.sync || offered.disconnect ? (
+          <SourceActions
+            actions={actions}
+            offered={offered}
+            onDisconnected={onDisconnected}
+            source={dataSource}
+          />
+        ) : null
       }
     >
       <SourceHealthBanner actions={actions} offered={offered} source={dataSource} />

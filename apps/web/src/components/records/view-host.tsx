@@ -25,7 +25,7 @@ import type { ReactNode } from "react";
 
 import { useSetPageContext } from "#/components/app/page-context.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
-import { AddFieldSheet, FieldEditorSheet } from "#/components/fields/field-editor-sheet.tsx";
+import { FieldEditorSheet } from "#/components/fields/field-editor-sheet.tsx";
 import { useActionRunner } from "#/plugin-host/action-runner.tsx";
 import { ContributionBoundary } from "#/plugin-host/contribution-boundary.tsx";
 import { pluginsNeedingSetup } from "#/plugin-host/plugins-needing-setup.ts";
@@ -214,21 +214,9 @@ export const ViewHost = ({
     setEditingFieldId(field.id);
   }, []);
 
-  const [addingField, setAddingField] = useState(false);
   const [importing, setImporting] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const maySeed = useMayCall(["records", "seed"]) && object.writeAccess.create.allowed;
-  const mayAddField = useMayCall(["schema", "change"]) && object.takesColumns;
-
-  const onAddField = useMemo(
-    () =>
-      mayAddField
-        ? () => {
-            setAddingField(true);
-          }
-        : null,
-    [mayAddField],
-  );
 
   const clearSearch = useCallback(() => {
     setSearchText("");
@@ -264,10 +252,7 @@ export const ViewHost = ({
     [config, object, onEditField, onOptionsChange, options, query, detail.fields, update, view],
   );
 
-  const columns = useMemo(
-    () => buildRecordColumns({ fields: visible, object, onAddField }),
-    [object, onAddField, visible],
-  );
+  const columns = useMemo(() => buildRecordColumns({ fields: visible, object }), [object, visible]);
 
   const runColumnAction = useCallback(
     (action: PluginActionSummary, field: Field) => {
@@ -417,12 +402,6 @@ export const ViewHost = ({
         onClose={() => {
           setEditingFieldId(null);
         }}
-        fields={detail.fields}
-        object={object}
-      />
-      <AddFieldSheet
-        open={addingField}
-        onOpenChange={setAddingField}
         fields={detail.fields}
         object={object}
       />

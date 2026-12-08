@@ -2,7 +2,6 @@ import { openapi } from "@orpc/openapi";
 
 import { access, AGENT_READ } from "../access.ts";
 import { workspaceBase } from "../base.ts";
-import { SCHEMA_READS } from "../object/object-contract.ts";
 import {
   sqlAssistInput,
   sqlAssistResultSchema,
@@ -44,13 +43,13 @@ export const sqlContract = {
     .meta(
       openapi({
         description:
-          "Runs SQL that changes a data source, in one transaction, all or nothing, for at most 30 s. Changing rows needs write; anything else (CREATE, ALTER, DROP, TRUNCATE…) admin and a source that allows schema changes. Nothing undoes it: show the person the SQL first. Answers each statement's command, rows affected and rows returned; a refusal names the statement, SQLSTATE, line and column.",
+          "Runs SQL that changes a data source, in one transaction, all or nothing, for at most 30 s. Only rows change (INSERT, UPDATE, DELETE, MERGE), with write and a source that allows writes; DDL (CREATE, ALTER, DROP, TRUNCATE…) and anything else past rows is refused. Nothing undoes it: show the person the SQL first. Answers each statement's command, rows affected and rows returned; a refusal names the statement, SQLSTATE, line and column.",
         summary: "Run SQL that writes",
       }),
       access({
         callers: "agents",
         destructive: true,
-        invalidates: ["activity", "dataSources", ...SCHEMA_READS, "actions.list", "workspaces.get"],
+        invalidates: ["activity", "objects", "records"],
         irreversible: true,
         kind: "write",
         scope: "write",

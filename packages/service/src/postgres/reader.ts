@@ -33,7 +33,6 @@ import type {
 } from "./source.ts";
 import { withSqlConditions } from "./sql-conditions.ts";
 import type { SqlQuery } from "./sql.ts";
-import { arrayLiteral } from "./sql.ts";
 import { readTableStructure } from "./structure.ts";
 
 const TEST_FAILURE_KINDS: Record<
@@ -116,19 +115,6 @@ const OVERPRIVILEGED: ConnectionWarning = {
     "This user is a superuser or bypasses row-level security. Create a dedicated role with access to just the tables you want in dataembed.",
 };
 
-const schemaPrivilegeQuery = (schemas: readonly string[]) =>
-  ({
-    params: [arrayLiteral(schemas)],
-    text: `SELECT coalesce(bool_and(has_schema_privilege(nspname, 'CREATE')), false)::text AS "can_create"
-FROM pg_catalog.pg_namespace WHERE nspname = ANY($1::text::text[])`,
-  }) satisfies SqlQuery;
-
-const NO_SCHEMA_PRIVILEGE: ConnectionWarning = {
-  code: "no_schema_privilege",
-  message:
-    "Schema changes are allowed, but this user can't create in these schemas: grant it CREATE on them, or choose read & write.",
-};
-
 const REPLICA: ConnectionWarning = {
   code: "read_only_server",
   message:
@@ -194,19 +180,13 @@ export const createPostgresReader = (operations: Operations) => {
     return { duplicates: Number(row?.duplicates ?? 0), nulls: Number(row?.nulls ?? 0) };
   };
 
-  const test: SourceReader["test"] = async (schemas) => {
+  const test: SourceReader["test"] = async () => {
     try {
-      const checksSchema = options.accessMode === "schema_write" && schemas !== undefined;
-
-      const [facts, privilege] = await read(async (tx) => [
-        await firstRow(tx, TEST_QUERY),
-        checksSchema ? await firstRow(tx, schemaPrivilegeQuery(schemas)) : undefined,
-      ]);
+      const facts = await read(async (tx) => await firstRow(tx, TEST_QUERY));
 
       const warnings = [
         ...(facts?.overprivileged === "true" ? [OVERPRIVILEGED] : []),
         ...(facts?.in_recovery === "true" && canWriteRows(options.accessMode) ? [REPLICA] : []),
-        ...(privilege?.can_create === "false" ? [NO_SCHEMA_PRIVILEGE] : []),
       ];
 
       const version = versionOf(facts?.version ?? "");

@@ -6,7 +6,7 @@ import type { objects } from "@repo/db/drizzle-schema";
 import type { DataSourceRow } from "../data-source/data-source-dto.ts";
 import type { FieldRow } from "../field/field-dto.ts";
 import { toField } from "../field/field-dto.ts";
-import { forCaller, takesColumnsOf, writeAccessOf } from "./capabilities.ts";
+import { forCaller, writeAccessOf } from "./capabilities.ts";
 
 export type ObjectRow = typeof objects.$inferSelect;
 
@@ -27,7 +27,6 @@ export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessM
     slug: row.slug,
     sourceSchema: row.sourceSchema,
     sourceTable: row.sourceTable,
-    takesColumns: takesColumnsOf(row, source),
     writeAccess: writeAccessOf(row, source),
   };
 

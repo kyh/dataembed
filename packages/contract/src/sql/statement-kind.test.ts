@@ -80,6 +80,17 @@ describe("statement kinds", () => {
     assert.deepEqual(kind("alter table t add column b int"), ["schema", "ALTER", true]);
     assert.deepEqual(kind("truncate t"), ["schema", "TRUNCATE", true]);
     assert.deepEqual(kind("select a into b from t"), ["schema", "SELECT INTO", false]);
+    assert.deepEqual(kind("(select a into b from t)"), ["schema", "SELECT INTO", false]);
+    assert.deepEqual(kind("with x as (select 1 a) (select a into b from x)"), [
+      "schema",
+      "SELECT INTO",
+      false,
+    ]);
+    assert.deepEqual(kind("with x as (select 1 a) select a into b from x"), [
+      "schema",
+      "SELECT INTO",
+      false,
+    ]);
     assert.deepEqual(kind("do $$ begin delete from t; end $$"), ["schema", "DO", true]);
     assert.deepEqual(kind("vacuum t"), ["schema", "VACUUM", true]);
   });

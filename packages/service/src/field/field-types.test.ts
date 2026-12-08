@@ -41,29 +41,7 @@ const message = (type: string, value: JsonValue, config: FieldConfig = {}) => {
 };
 
 describe("core field types", () => {
-  test("register every core type with its filter variant and DDL column type", () => {
-    const ddlColumns = Object.fromEntries(
-      CORE_FIELD_TYPES.map((type) => [type, fieldType(type).ddlColumn]),
-    );
-
-    assert.deepEqual(ddlColumns, {
-      checkbox: "boolean",
-      currency: "numeric",
-      date: "date",
-      email: "text",
-      json: "jsonb",
-      long_text: "text",
-      multi_select: "text[]",
-      number: "numeric",
-      phone: "text",
-      rating: "smallint",
-      record_reference: "uuid",
-      select: "text",
-      text: "text",
-      timestamp: "timestamptz",
-      url: "text",
-    });
-
+  test("register every core type with its filter variant", () => {
     const filterVariants = Object.fromEntries(
       CORE_FIELD_TYPES.map((type) => [type, fieldType(type).filterVariant]),
     );
@@ -95,14 +73,10 @@ describe("core field types", () => {
     assert.equal(registeredFieldType("ai-fill/missing"), null);
   });
 
-  test("json and references don't sort; json is import-only", () => {
+  test("json and references don't sort", () => {
     assert.deepEqual(
       CORE_FIELD_TYPES.filter((type) => !fieldType(type).sortable),
       ["record_reference", "json"],
-    );
-    assert.deepEqual(
-      CORE_FIELD_TYPES.filter((type) => !fieldType(type).offered),
-      ["json"],
     );
   });
 

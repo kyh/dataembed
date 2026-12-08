@@ -168,7 +168,7 @@ export type SourceConstraint =
 
 export interface SourceTableStructure extends Omit<TableStructure, "constraints" | "enums"> {
   constraints: SourceConstraint[];
-  /** `typeSchema` and `typeName` name the enum for DDL; reads show only `type`. */
+  /** `typeSchema` and `typeName` name the enum as its schema does; reads show only `type`. */
   enums: (TableStructure["enums"][number] & { typeName: string; typeSchema: string })[];
 }
 
@@ -197,6 +197,6 @@ export interface SourceReader {
   ) => Promise<MatchedValue[]>;
   /** Null when the table is gone, or its schema is out of the role's reach. */
   structure: (schema: string, table: string) => Promise<SourceTableStructure | null>;
-  /** A failure is a result, never thrown. A schema_write source also checks it may create in `schemas`. */
-  test: (schemas?: readonly string[]) => Promise<TestConnectionResult>;
+  /** A failure is a result, never thrown. */
+  test: () => Promise<TestConnectionResult>;
 }

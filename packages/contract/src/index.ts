@@ -24,9 +24,7 @@ import { objectContract } from "./object/object-contract.ts";
 import { pluginContract } from "./plugin/plugin-contract.ts";
 import { recordContract } from "./record/record-contract.ts";
 import { savedQueryContract } from "./saved-query/saved-query-contract.ts";
-import { schemaContract } from "./schema/schema-contract.ts";
 import { sqlContract } from "./sql/sql-contract.ts";
-import { tableCopyContract } from "./table-copy/table-copy-contract.ts";
 import { threadContract } from "./thread/thread-contract.ts";
 import { viewLinkContract } from "./view-link/view-link-contract.ts";
 import { viewContract } from "./view/view-contract.ts";
@@ -54,9 +52,7 @@ export const contract = {
   plugins: pluginContract,
   records: recordContract,
   savedQueries: savedQueryContract,
-  schema: schemaContract,
   sql: sqlContract,
-  tableCopies: tableCopyContract,
   threads: threadContract,
   viewLinks: viewLinkContract,
   views: viewContract,

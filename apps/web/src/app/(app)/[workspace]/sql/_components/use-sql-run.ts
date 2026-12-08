@@ -218,6 +218,9 @@ const executeMutationOptions = abortableMutationOptions(orpc.sql.execute);
 const TRANSACTION_CONTROL =
   "BEGIN, COMMIT and ROLLBACK don't run here: each run is its own transaction. Turn on “In one transaction” to run a script all or nothing.";
 
+const SCHEMA_CHANGE =
+  "dataembed queries and writes rows and never changes a schema: run CREATE, ALTER, DROP, TRUNCATE and the like with your own database tools.";
+
 /** What the console sent, as its query log keeps it. */
 export interface SqlSent {
   durationMs: number;
@@ -291,6 +294,10 @@ export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent
 
     if (reach === "transaction") {
       return { error: new Error(TRANSACTION_CONTROL), kind: "refused" } satisfies SqlRunEvent;
+    }
+
+    if (reach === "schema") {
+      return { error: new Error(SCHEMA_CHANGE), kind: "refused" } satisfies SqlRunEvent;
     }
 
     if (reach === "read") {

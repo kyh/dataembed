@@ -9,7 +9,6 @@ const refusalReasonSchema = z.enum([
   "name-taken",
   "list-changed",
   "not-a-member",
-  "schema-ran",
   "may-have-saved",
   "bridge-offline",
   "bridge-online",

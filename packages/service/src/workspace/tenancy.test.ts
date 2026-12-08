@@ -107,7 +107,7 @@ const BY_ID_CALLS: {
     call: async (client, workspace, theirs) =>
       await client.dataSources.updateConnection({
         ...sourceConnection(theirs.schema),
-        accessMode: "schema_write",
+        accessMode: "read_only",
         dataSource: theirs.dataSource,
         workspace,
       }),
