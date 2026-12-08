@@ -24,6 +24,7 @@ const FOOTER_SECTIONS: FooterSection[] = [
     links: [
       { href: "/#features", label: "Features" },
       { href: "/#how-it-works", label: "How it works" },
+      { href: "/#faq", label: "FAQ" },
       { href: "/docs/agents", label: "Agents & MCP" },
       { href: "/docs/plugins", label: "Plugins" },
       { href: "/docs/api", label: "API" },
@@ -32,7 +33,7 @@ const FOOTER_SECTIONS: FooterSection[] = [
   {
     heading: "Community",
     links: [
-      { href: siteConfig.authorGithub, label: "GitHub" },
+      { href: siteConfig.repository, label: "GitHub" },
       { href: siteConfig.x, label: "X" },
     ],
   },
@@ -63,10 +64,8 @@ export const Footer = () => (
               </span>
             </Link>
             <p className="mt-24 max-w-sm text-2xl tracking-tight text-balance">
-              <span className="text-foreground">The CRM you can rebuild.</span>{" "}
-              <span className="text-muted-foreground">
-                Your Postgres, your agent, your views, your plugins.
-              </span>
+              <span className="text-foreground">Ask your Postgres anything.</span>{" "}
+              <span className="text-muted-foreground">Get a live dashboard you can act on.</span>
             </p>
           </div>
           {FOOTER_SECTIONS.map((section, index) => (

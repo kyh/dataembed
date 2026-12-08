@@ -4,45 +4,22 @@ import type { ReactNode } from "react";
 import { ShaderPanel } from "#/components/site/shader-panel.tsx";
 import { Text, TwoTone } from "#/components/site/text.tsx";
 
+import changeThis from "../_assets/change-this.webp";
+import editUndo from "../_assets/edit-undo.webp";
+import { AppShot } from "./app-shot.tsx";
 import { Grid } from "./grid.tsx";
-import { MockCard, MockChip } from "./mock-card.tsx";
+import { MockCard } from "./mock-card.tsx";
 import { Wrapper } from "./wrapper.tsx";
 
-const ACTIVITY = [
-  { action: "Edited Globex", status: "Undo", who: "You" },
-  { action: "Updated 3 deals", status: "Undo", who: "Copilot" },
-  { action: "Delete 2 people", status: "Pending", who: "Claude Code" },
-];
-
-const ActivityStill = () => (
-  <MockCard>
-    <span className="text-foreground text-sm font-medium">Activity</span>
-    <ul className="mt-5 flex flex-col gap-1">
-      {ACTIVITY.map((entry) => (
-        <li
-          key={entry.action}
-          className="bg-muted flex items-center justify-between gap-3 rounded-lg p-3"
-        >
-          <span className="flex flex-col">
-            <span className="text-foreground text-sm">{entry.action}</span>
-            <span className="text-muted-foreground text-xs">{entry.who}</span>
-          </span>
-          <MockChip className="bg-background">{entry.status}</MockChip>
-        </li>
-      ))}
-    </ul>
-  </MockCard>
-);
-
 const VIEW_SETTINGS = [
-  { label: "Group by", value: "Stage" },
-  { label: "Sort", value: "Close date" },
-  { label: "Hidden fields", value: "2" },
+  { label: "Owner", value: "Alex Chen" },
+  { label: "Period", value: "Last 90 days" },
+  { label: "Compare", value: "On" },
 ];
 
 const LayerStill = () => (
   <MockCard>
-    <span className="text-muted-foreground text-sm">Deals · Pipeline</span>
+    <span className="text-muted-foreground text-sm">Pipeline review</span>
     <span className="bg-muted mt-5 grid grid-cols-2 rounded-lg p-1 text-center text-xs">
       <span className="text-muted-foreground py-1.5">Everyone</span>
       <span className="bg-card text-foreground rounded-md py-1.5">Just me</span>
@@ -61,62 +38,52 @@ const LayerStill = () => (
   </MockCard>
 );
 
-const PLUGINS = [
-  { name: "Board views", on: true },
-  { name: "AI fields", on: true },
-  { name: "Web search", on: true },
-  { name: "Deal scorecard", on: false },
-];
-
-const PluginStill = () => (
-  <MockCard>
-    <span className="text-muted-foreground text-sm">Plugins</span>
-    <ul className="mt-5 flex flex-col gap-3 text-sm">
-      {PLUGINS.map((plugin) => (
-        <li key={plugin.name} className="flex items-center justify-between gap-4">
-          <span className="text-foreground">{plugin.name}</span>
-          <span
-            className={cn(
-              "flex h-5 w-8 rounded-full p-0.5",
-              plugin.on ? "bg-foreground justify-end" : "bg-border justify-start",
-            )}
-          >
-            <span className="bg-background size-4 rounded-full" />
-          </span>
-        </li>
-      ))}
-    </ul>
-  </MockCard>
-);
+const SHOT_SIZES = "(min-width: 64rem) 40vw, (min-width: 48rem) 60vw, 120vw";
 
 interface Card {
   title: string;
   description: string;
   still: ReactNode;
+  stillClassName?: string;
 }
 
 const CARDS: Card[] = [
   {
     description:
-      "Record edits and view, layout and plugin changes run at once and show Undo, whoever makes them. When an agent asks for what can't be undone, like a delete or a schema change, it waits for a person's approval.",
-    still: <ActivityStill />,
-    title: "Undo first",
+      "Spot a deal in the wrong stage? Change it in the table or on its record, or ask the copilot to. Every edit, yours or an agent's, shows Undo. A delete an agent asks for waits for a person's approval.",
+    still: (
+      <AppShot
+        src={editUndo}
+        alt="A deal's stage changed in the deals table, with a Deal updated toast and its Undo button"
+        sizes={SHOT_SIZES}
+        className="relative h-auto w-full"
+      />
+    ),
+    title: "Fix what you find, with Undo",
   },
   {
     description:
-      "Every view and page layout has an Everyone layer and a Just-me layer. Your tweaks save to Just me and Save for everyone promotes them. Ask the agent for a change and it lands in Just me, live.",
+      "Right-click any number, chart or table and choose Change this. The copilot rebuilds that part and leaves the rest of the page alone, so a dashboard gets better one ask at a time.",
+    still: (
+      <AppShot
+        src={changeThis}
+        alt="Right-clicking a row of numbers opens Change this row of numbers, Change this page and Where's this from"
+        sizes={SHOT_SIZES}
+        className="relative h-auto w-[150%] max-w-none rounded-r-none"
+      />
+    ),
+    stillClassName: "justify-start pr-0",
+    title: "Change one part",
+  },
+  {
+    description:
+      "Every page and view has an Everyone layer and a Just-me layer. Your tweaks, and the copilot's changes when you ask, save to Just me until you save them for everyone. Invite teammates to view or edit.",
     still: <LayerStill />,
-    title: "Everyone, or just me",
-  },
-  {
-    description:
-      "The core ships as plugins on the same API. Plugins built inside Dataembed are a UI spec rendered with the app's own components, with a sandboxed frame as the escape hatch, and no server code.",
-    still: <PluginStill />,
-    title: "Plugins all the way down",
+    title: "Share it, or keep it to yourself",
   },
 ];
 
-/** Changing the CRM itself: undo, layers and plugins, a card each. */
+/** What a read-only dashboard can't do: fix the record, change one part, share by layer. */
 export const Changes = () => (
   <section>
     <Wrapper className="py-24">
@@ -126,17 +93,17 @@ export const Changes = () => (
           variant="displaySM"
           className="col-span-12 font-medium tracking-tight text-balance lg:col-span-6"
         >
-          <TwoTone lead="Change it by asking." rest="Undo it, or keep it to yourself." />
+          <TwoTone lead="Act on what you see." rest="Read-only dashboards stop at the chart." />
         </Text>
         <Text className="text-muted-foreground col-span-12 text-pretty lg:col-span-4 lg:col-start-9">
-          Ask the agent or click it yourself: changes land at once, for you or for everyone, in one
-          activity log under whoever made them.
+          Dataembed reads and writes rows in your Postgres, never its schema. Every change lands in
+          one activity log under whoever made it: you, a teammate, the copilot or your own agent.
         </Text>
       </Grid>
       <Grid tag="ul" className="mt-12 gap-y-12">
         {CARDS.map((card, index) => (
           <li key={card.title} className="col-span-12 md:col-span-6 lg:col-span-4">
-            <ShaderPanel seed={index + 8} className="h-96">
+            <ShaderPanel seed={index + 8} className={cn("h-96", card.stillClassName)}>
               {card.still}
             </ShaderPanel>
             <Text tag="h3" className="text-foreground mt-6">

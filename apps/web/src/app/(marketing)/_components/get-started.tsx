@@ -28,7 +28,8 @@ const WaitlistClosing = ({ firstData }: { firstData: string }) => (
     </Text>
     <div>
       <Text className="text-muted-foreground max-w-sm text-pretty">
-        Leave your email and we&apos;ll write once you&apos;re in; then {firstData}.
+        Leave your email and we&apos;ll write once you&apos;re in; then {firstData} and ask for a
+        dashboard.
       </Text>
       <div className="mt-8 flex max-w-md flex-col items-start gap-2">
         <WaitlistCta className="w-full" />
@@ -41,11 +42,11 @@ const WaitlistClosing = ({ firstData }: { firstData: string }) => (
 const SignUpClosing = ({ firstData }: { firstData: string }) => (
   <>
     <Text tag="h2" variant="displaySM" className="font-medium tracking-tight text-balance">
-      <TwoTone lead="Start with a workspace." rest="Keep your data where it is." />
+      <TwoTone lead="Ask your first question." rest="Your data stays where it is." />
     </Text>
     <div>
       <Text className="text-muted-foreground max-w-sm text-pretty">
-        Create a workspace, then {firstData}. Turn on plugins and hand your agent a key when
+        Create a workspace, then {firstData} and ask for a dashboard. Hand your own agent a key when
         you&apos;re ready.
       </Text>
       <div className="mt-8 flex flex-wrap items-center gap-2">

@@ -1,132 +1,56 @@
 import { cn } from "cn";
-import { CheckIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { StaticImageData } from "next/image";
 
 import { ShaderPanel } from "#/components/site/shader-panel.tsx";
 import { Text, TwoTone } from "#/components/site/text.tsx";
 
+import ask from "../_assets/ask.webp";
+import filtered from "../_assets/filtered.webp";
+import source from "../_assets/source.webp";
+import { AppShot } from "./app-shot.tsx";
 import { Grid } from "./grid.tsx";
-import { MockCard, MockChip } from "./mock-card.tsx";
 import { Wrapper } from "./wrapper.tsx";
-
-const TABLES = [
-  { name: "companies", schema: "public.companies" },
-  { name: "people", schema: "public.people" },
-  { name: "deals", schema: "public.deals" },
-];
-
-const ConnectStill = () => (
-  <MockCard>
-    <span className="flex items-center justify-between">
-      <span className="text-foreground text-sm font-medium">Your Postgres</span>
-      <MockChip>Verified TLS</MockChip>
-    </span>
-    <ul className="mt-5 flex flex-col gap-1">
-      {TABLES.map((table, index) => (
-        <li
-          key={table.name}
-          className={cn(
-            "flex items-center justify-between gap-3 rounded-lg p-3",
-            index === 0 && "bg-muted",
-          )}
-        >
-          <span className="flex flex-col">
-            <span className="text-foreground text-sm">{table.name}</span>
-            <span className="text-muted-foreground text-xs">{table.schema}</span>
-          </span>
-          <span className="text-muted-foreground text-xs">Read-write</span>
-        </li>
-      ))}
-    </ul>
-  </MockCard>
-);
-
-const SchemaStill = () => (
-  <MockCard>
-    <span className="text-foreground text-sm font-medium">Add a column to deals</span>
-    <ul className="mt-5 flex flex-col gap-2 text-xs">
-      <li className="flex items-center justify-between gap-4">
-        <span className="text-muted-foreground">Column</span>
-        <span className="text-foreground">next_step</span>
-      </li>
-      <li className="flex items-center justify-between gap-4">
-        <span className="text-muted-foreground">Type</span>
-        <span className="text-foreground">text</span>
-      </li>
-    </ul>
-    <code className="bg-muted text-foreground mt-5 rounded-lg p-3 font-mono text-xs leading-relaxed">
-      ALTER TABLE deals ADD COLUMN next_step text;
-    </code>
-    <span className="bg-foreground text-background mt-2 flex h-8 items-center justify-center rounded-md text-xs">
-      Run
-    </span>
-  </MockCard>
-);
-
-const FILL = [
-  { company: "Acme Corp", done: true, value: "Strong fit" },
-  { company: "Initech", done: true, value: "Weak fit" },
-  { company: "Hooli", done: true, value: "Strong fit" },
-  { company: "Umbrella", done: false, value: "Searching" },
-];
-
-const FillStill = () => (
-  <MockCard>
-    <span className="text-muted-foreground text-sm">Fill ICP fit on companies</span>
-    <span className="text-foreground mt-1 text-2xl tracking-tight tabular-nums">
-      {FILL.filter((row) => row.done).length} of {FILL.length}
-    </span>
-    <ul className="mt-6 flex flex-col gap-3">
-      {FILL.map((row) => (
-        <li key={row.company} className="flex items-center gap-3 text-sm">
-          <span
-            className={cn(
-              "flex size-5 shrink-0 items-center justify-center rounded-full",
-              row.done ? "bg-foreground text-background" : "outline-border outline",
-            )}
-          >
-            {row.done ? <CheckIcon className="size-3" /> : null}
-          </span>
-          <span className="text-foreground">{row.company}</span>
-          <span className="text-muted-foreground ml-auto">{row.value}</span>
-        </li>
-      ))}
-    </ul>
-  </MockCard>
-);
 
 interface Row {
   title: string;
   subtitle: string;
   description: string;
-  still: ReactNode;
+  shot: StaticImageData;
+  alt: string;
+  shotClassName: string;
 }
 
 const ROWS: Row[] = [
   {
+    alt: "The copilot beside the Pipeline review dashboard, asked to add average deal size beside win rate",
     description:
-      "Connect a Postgres over verified TLS and every table opens as an object, read-write by default. Values stay real columns: edit cells inline, open linked records in a record sheet over the page, import CSV after a dry run, export CSV or JSON.",
-    still: <ConnectStill />,
-    subtitle: "Read-write by default",
-    title: "Every table, on connect",
+      "Describe the dashboard you want and the copilot builds it from your tables: numbers with their change from before, charts, funnels, maps and tables. Right-click any part and ask for a change, and only that part is rebuilt.",
+    shot: ask,
+    shotClassName: "w-[150%] rounded-r-none",
+    subtitle: "The copilot builds it from your tables",
+    title: "Ask in plain words",
   },
   {
+    alt: "The same dashboard filtered to one owner, each number showing its change from the 90 days before",
     description:
-      "A read-only SQL console, typed aggregates (count, sum, group by) and charts built on them. Schema changes are typed operations, like adding a column or creating a table, that show their SQL before they run.",
-    still: <SchemaStill />,
-    subtitle: "SQL shown before it runs",
-    title: "Query it, chart it, change it",
+      "Pick a period, an owner or a stage and every part follows. Turn on Compare and each number shows its change from the period before. Each part reads your tables when you open it, so there is nothing to refresh or sync.",
+    shot: filtered,
+    shotClassName: "w-[120%] rounded-r-none",
+    subtitle: "Every filter moves every part",
+    title: "Interactive by default",
   },
   {
+    alt: "Where's this from: the SQL behind four numbers, the values it ran with and the row it returned",
     description:
-      "The beside copilot, AI fill over a column, records found on the web and plugin building all run on one agent, on the model your workspace picks, with web search, web fetch and a sandbox for code.",
-    still: <FillStill />,
-    subtitle: "On the model you pick",
-    title: "One agent for every AI job",
+      "Right-click any part and choose Where's this from? to see the SQL it ran, the values it ran with and the rows it got back. Nothing is a black box, and the numbers your team argues about have a source.",
+    shot: source,
+    shotClassName: "w-[80%]",
+    subtitle: "The SQL and rows behind any number",
+    title: "Check where it comes from",
   },
 ];
 
-/** The three layers, a row each: what it does beside a still of it. */
+/** Ask, filter, check: a row each, beside a screenshot of it. */
 export const Features = () => (
   <section id="features">
     <Wrapper className="py-24">
@@ -137,8 +61,8 @@ export const Features = () => (
           className="col-span-12 font-medium tracking-tight text-balance lg:col-span-6"
         >
           <TwoTone
-            lead="A database client, an agent and a view layer."
-            rest="Whatever a person can do, an agent can too."
+            lead="Your data, one question away."
+            rest="Ask for a dashboard, filter it, check every number."
           />
         </Text>
       </Grid>
@@ -156,8 +80,16 @@ export const Features = () => (
               </Text>
               <Text className="text-muted-foreground max-w-sm text-pretty">{row.description}</Text>
             </div>
-            <ShaderPanel seed={index + 4} className="col-span-12 h-96 rounded-lg lg:col-span-7">
-              {row.still}
+            <ShaderPanel
+              seed={index + 4}
+              className="col-span-12 h-96 items-start justify-start rounded-lg pr-0 pb-0 lg:col-span-7 lg:h-112"
+            >
+              <AppShot
+                src={row.shot}
+                alt={row.alt}
+                sizes="(min-width: 64rem) 60vw, 120vw"
+                className={cn("relative h-auto max-w-none rounded-b-none", row.shotClassName)}
+              />
             </ShaderPanel>
           </Grid>
         ))}

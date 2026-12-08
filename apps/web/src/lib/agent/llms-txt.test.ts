@@ -24,7 +24,7 @@ describe("renderLlmsTxt", () => {
   test("follows the llmstxt.org shape: H1, then a blockquote summary", () => {
     assert.equal(lines[0], "# Dataembed");
     assert.equal(lines[1], "");
-    assert.match(lines[2] ?? "", /^> Dataembed is an AI-native CRM/u);
+    assert.match(lines[2] ?? "", /^> Dataembed is an open-source app for live dashboards/u);
   });
 
   test("puts the when-to-use guidance before the first H2 link list", () => {
@@ -75,10 +75,6 @@ describe("renderLlmsTxt", () => {
   test("offers Markdown only for the pages that answer with it", () => {
     assert.doesNotMatch(body, /any page URL/u);
     assert.match(body, /app pages are HTML only/u);
-  });
-
-  test("makes no source-availability claims, since the repository is private", () => {
-    assert.doesNotMatch(body, /github\.com\/kyh\/dataembed|open[ -]source|self-host|\bMIT\b/iu);
   });
 
   test("ends with exactly one newline", () => {

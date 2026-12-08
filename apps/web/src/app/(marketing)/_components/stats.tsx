@@ -1,4 +1,4 @@
-import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
+import { UI_SPEC_EXAMPLES } from "@repo/contract/plugin/ui-spec-examples";
 
 import { Text, TwoTone } from "#/components/site/text.tsx";
 
@@ -8,15 +8,15 @@ import { Wrapper } from "./wrapper.tsx";
 
 const STATS = [
   {
-    label: "Tools any member's agent can call, in the app or over MCP",
+    label: "Components a dashboard is built from: numbers, charts, funnels, maps, tables, filters",
+    value: Object.keys(UI_SPEC_EXAMPLES).length,
+  },
+  {
+    label: "Tools your own agent can call over MCP, the same ones the copilot uses",
     value: MEMBER_TOOLS.length,
   },
   {
-    label: "Plugins the product is built from, on the same API yours get",
-    value: BUNDLED_MANIFESTS.length,
-  },
-  {
-    label: "Rows copied out of your Postgres: values live only in its columns",
+    label: "Rows copied out of your Postgres: every number is read from its tables",
     value: 0,
   },
 ];
@@ -30,7 +30,7 @@ export const Stats = () => (
           variant="textLG"
           className="col-span-12 tracking-tight text-balance lg:col-span-3"
         >
-          <TwoTone lead="A CRM on your database," rest="not a copy of it." />
+          <TwoTone lead="Live on your database," rest="not on a copy of it." />
         </Text>
         <ul className="col-span-12 grid grid-cols-1 gap-6 sm:grid-cols-3 lg:col-span-9">
           {STATS.map((stat) => (

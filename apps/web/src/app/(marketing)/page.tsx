@@ -4,6 +4,8 @@ import { pageMetadata } from "#/lib/page-metadata.ts";
 
 import { AgentsSection } from "./_components/agents-section.tsx";
 import { Changes } from "./_components/changes.tsx";
+import { Compare } from "./_components/compare.tsx";
+import { Faq } from "./_components/faq.tsx";
 import { Features } from "./_components/features.tsx";
 import { GetStarted } from "./_components/get-started.tsx";
 import { Hero } from "./_components/hero.tsx";
@@ -12,9 +14,9 @@ import { Stats } from "./_components/stats.tsx";
 
 export const metadata = pageMetadata({
   description:
-    "A CRM that is a view on your Postgres: every table browsable and editable in place, an agent that can do anything you can (or yours over MCP), and views and plugins you change by asking.",
+    "Open source. Connect your Postgres, ask a question in plain words and get a live dashboard with filters, the change from before and the SQL behind every number. Then edit the records behind it, with Undo.",
   path: "/",
-  title: "The CRM you can rebuild",
+  title: "Ask your Postgres anything",
 });
 
 const Page = () => (
@@ -26,6 +28,8 @@ const Page = () => (
     <Changes />
     <HowItWorks />
     <AgentsSection />
+    <Compare />
+    <Faq />
     <GetStarted />
   </>
 );

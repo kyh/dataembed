@@ -50,10 +50,10 @@ export const AgentsSection = () => (
           <TwoTone lead="Bring your own agent." rest="It gets the same tools as ours." />
         </Text>
         <Text className="text-muted-foreground col-span-12 text-pretty lg:col-span-4 lg:col-start-9">
-          Everything you can do in the app is a tool, built from the API contract. Sign your agent
-          in, or give it a read, write or admin key. What can&apos;t be undone waits for a
-          person&apos;s approval, whichever agent asks, and every change lands in the activity log
-          under the agent&apos;s name.
+          Everything you can do in the app is a tool, built from the API contract: query, read and
+          write records, build dashboards. Sign your agent in, or give it a read, write or admin
+          key. What can&apos;t be undone waits for a person&apos;s approval, whichever agent asks,
+          and every change lands in the activity log under the agent&apos;s name.
         </Text>
       </Grid>
       <Grid className="mt-12 gap-y-6">

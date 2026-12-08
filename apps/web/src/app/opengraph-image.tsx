@@ -10,8 +10,8 @@ export const contentType = "image/png";
 const Image = () =>
   new ImageResponse(
     <OgCard
-      subtitle="Your Postgres. Your fields. Your agent. Your plugins."
-      title="The CRM you can rebuild."
+      subtitle="Live dashboards you can act on. Open source."
+      title="Ask your Postgres anything."
     />,
     size,
   );
