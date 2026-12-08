@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
+import { connectionFailureOf } from "@repo/contract/data-source/data-source-schema";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { eq, sql } from "@repo/db";
@@ -23,7 +24,15 @@ import { backendOf, waiterOn } from "../testing/row-locks.ts";
 import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database.ts";
 import { timed, until } from "../testing/timing.ts";
 import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture.ts";
-import { disconnectDataSource, updateConnection, updateDataSource } from "./data-sources.ts";
+import {
+  connectDataSource,
+  disconnectDataSource,
+  getDataSource,
+  syncDataSourceRef,
+  testDataSource,
+  updateConnection,
+  updateDataSource,
+} from "./data-sources.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);
@@ -78,6 +87,56 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
     );
   });
 
+  test("a role that could change the schema can't connect, and a sync or a test that finds it so fails the connection until it can't", async () => {
+    const role = `de_grows_${randomUUID().slice(0, 8)}`;
+    const { S, customer, owner, schema } = fixture;
+    await customer.unsafe(
+      `CREATE ROLE ${role} LOGIN PASSWORD 'grows-pass';
+       GRANT ${role} TO CURRENT_USER;
+       GRANT USAGE, CREATE ON SCHEMA ${S} TO ${role};
+       GRANT SELECT ON ALL TABLES IN SCHEMA ${S} TO ${role};`,
+    );
+
+    const { connection, ...rest } = await sourceConnection(schema);
+
+    const input = {
+      ...rest,
+      connection: { ...connection, password: "grows-pass", username: role },
+      name: `Grows ${role}`,
+    };
+
+    try {
+      await assert.rejects(connectDataSource(owner.workspace, input), (error: Error) => {
+        const failure = connectionFailureOf(error);
+
+        return (
+          failure?.kind === "ddl_rights" &&
+          failure.message.includes(`can create tables in ${schema}`)
+        );
+      });
+      await customer.unsafe(`REVOKE CREATE ON SCHEMA ${S} FROM ${role}`);
+      const { dataSource } = await connectDataSource(owner.workspace, input);
+      assert.equal(dataSource.health.state, "ok", JSON.stringify(dataSource.health));
+
+      await customer.unsafe(`GRANT CREATE ON SCHEMA ${S} TO ${role}`);
+      await assert.rejects(syncDataSourceRef(owner.workspace, dataSource.id));
+      const { dataSource: refused } = await getDataSource(owner.workspace, dataSource.id);
+      assert.deepEqual(
+        refused.health.state === "connection_failed" ? refused.health.kind : refused.health,
+        "ddl_rights",
+      );
+
+      await customer.unsafe(`REVOKE CREATE ON SCHEMA ${S} FROM ${role}`);
+      const tested = await testDataSource(owner.workspace, dataSource.id);
+      assert.equal(tested.ok, true, JSON.stringify(tested));
+      const { dataSource: fixed } = await getDataSource(owner.workspace, dataSource.id);
+      assert.equal(fixed.health.state, "ok", JSON.stringify(fixed.health));
+      await disconnectDataSource(owner.workspace, dataSource.id);
+    } finally {
+      await customer.unsafe(`DROP OWNED BY ${role}; DROP ROLE ${role}`);
+    }
+  });
+
   test("disconnecting answers while a read of the source is held, which then runs to its end", async () => {
     const other = await createConnectedFixture(HELD);
 
@@ -103,7 +162,7 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
   test("saving over a connection saved since it was read is refused", async () => {
     const other = await createConnectedFixture(FIXTURE);
     const proxy = await startPgProxy(targetOf(sourceDatabaseUrl()));
-    const direct = sourceConnection(other.schema).connection;
+    const { connection: direct } = await sourceConnection(other.schema);
 
     const change = async (connection: typeof direct) =>
       await updateConnection(other.owner.workspace, {

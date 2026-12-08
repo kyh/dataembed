@@ -167,12 +167,12 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     const fixtureName = `Fixture ${fixture.schema}`;
     const taken = fixtureName.toUpperCase();
     await assert.rejects(
-      connectDataSource(workspace, { ...sourceConnection(fixture.schema), name: taken }),
+      connectDataSource(workspace, { ...(await sourceConnection(fixture.schema)), name: taken }),
       conflictSaying(`A data source named "${taken}" already exists`),
     );
 
     const { dataSource: second } = await connectDataSource(workspace, {
-      ...sourceConnection(fixture.schema),
+      ...(await sourceConnection(fixture.schema)),
       name: "Warehouse",
     });
 

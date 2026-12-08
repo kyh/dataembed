@@ -39,9 +39,21 @@ export interface SampleBuild {
   sql: string;
 }
 
+const ownerOf = (name: string) => `${name}_owner`;
+
+const roleStatement = (name: string, options: string) => `DO $$ BEGIN
+  IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = ${quoteLiteral(name)}) THEN
+    ALTER ROLE ${quoteIdent(name)} WITH ${options};
+  ELSE
+    CREATE ROLE ${quoteIdent(name)} WITH ${options};
+  END IF;
+END $$`;
+
 /**
- * The role owns the schema and runs the sample's SQL in it, so its tables are its own. The admin is
- * granted the role, which Postgres 16 requires of a non-superuser to create a schema for it.
+ * A role that can't log in owns the schema and runs the sample's SQL in it; the role dataembed
+ * logs in as only reads and writes its rows, so it passes the check every connection must
+ * (`assertNoDdlRights`). The admin is granted both, which Postgres 16 requires of a non-superuser
+ * to create a schema for one and to drop what they own.
  */
 export const buildSampleStatements = (build: SampleBuild) => {
   const name = checkedName(build.name);
@@ -51,34 +63,40 @@ export const buildSampleStatements = (build: SampleBuild) => {
   }
 
   const role = quoteIdent(name);
-  const options = `LOGIN NOINHERIT CONNECTION LIMIT ${String(SAMPLE_CONNECTION_LIMIT)} PASSWORD ${quoteLiteral(build.password)}`;
+  const owner = quoteIdent(ownerOf(name));
+  const login = `LOGIN NOINHERIT CONNECTION LIMIT ${String(SAMPLE_CONNECTION_LIMIT)} PASSWORD ${quoteLiteral(build.password)}`;
 
   return [
     ...lockStatements(name),
     "REVOKE ALL ON SCHEMA public FROM PUBLIC",
     `REVOKE CREATE, TEMPORARY ON DATABASE ${quoteIdent(build.database)} FROM PUBLIC`,
-    `DO $$ BEGIN
-  IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = ${quoteLiteral(name)}) THEN
-    ALTER ROLE ${role} WITH ${options};
-  ELSE
-    CREATE ROLE ${role} WITH ${options};
-  END IF;
-END $$`,
-    `GRANT ${role} TO CURRENT_USER`,
+    roleStatement(ownerOf(name), "NOLOGIN"),
+    roleStatement(name, login),
+    `GRANT ${owner}, ${role} TO CURRENT_USER`,
     `ALTER ROLE ${role} SET search_path = ${role}`,
     `ALTER ROLE ${role} SET statement_timeout = '15s'`,
     `ALTER ROLE ${role} SET idle_in_transaction_session_timeout = '60s'`,
     `GRANT CONNECT ON DATABASE ${quoteIdent(build.database)} TO ${role}`,
     `DROP SCHEMA IF EXISTS ${role} CASCADE`,
-    `CREATE SCHEMA ${role} AUTHORIZATION ${role}`,
+    `CREATE SCHEMA ${role} AUTHORIZATION ${owner}`,
     `COMMENT ON SCHEMA ${role} IS ${quoteLiteral(`${SAMPLE_COMMENT_PREFIX} ${String(build.builtAt.getTime())}`)}`,
-    `SET LOCAL ROLE ${role}`,
+    `SET LOCAL ROLE ${owner}`,
     `SET LOCAL search_path = ${role}`,
     build.sql,
     analyzeStatement(name),
+    `GRANT USAGE ON SCHEMA ${role} TO ${role}`,
+    `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${role} TO ${role}`,
+    `GRANT USAGE ON ALL SEQUENCES IN SCHEMA ${role} TO ${role}`,
     "RESET ROLE",
   ];
 };
+
+const dropRole = (
+  name: string,
+) => `IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = ${quoteLiteral(name)}) THEN
+      DROP OWNED BY ${quoteIdent(name)};
+      DROP ROLE ${quoteIdent(name)};
+    END IF;`;
 
 /** Unless built after `builtBy`: a late drop must not take a sample built since. */
 export const dropSampleStatements = (sampleName: string, builtBy: Date) => {
@@ -91,10 +109,8 @@ export const dropSampleStatements = (sampleName: string, builtBy: Date) => {
     `DO $$ BEGIN
   IF COALESCE((SELECT ${builtAt} FROM pg_catalog.pg_namespace WHERE nspname = ${quoteLiteral(name)}), 0) <= ${String(builtBy.getTime())} THEN
     DROP SCHEMA IF EXISTS ${role} CASCADE;
-    IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = ${quoteLiteral(name)}) THEN
-      DROP OWNED BY ${role};
-      DROP ROLE ${role};
-    END IF;
+    ${dropRole(name)}
+    ${dropRole(ownerOf(name))}
   END IF;
 END $$`,
   ];

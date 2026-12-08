@@ -21,11 +21,26 @@ const target: Operations["target"] = {
   driver: async () => await Promise.reject(new Error("These operations have no driver.")),
 };
 
+const NO_RIGHTS = JSON.stringify({
+  createsDatabases: false,
+  createsRoles: false,
+  createsSchemas: false,
+  creatableSchemas: [],
+  ownedOtherCount: 0,
+  ownedSchemas: [],
+  ownedTableCount: 0,
+  ownedTables: [],
+  ownsDatabase: false,
+  superuser: false,
+});
+
 const replica = (accessMode: AccessMode) => {
   const tx: Transaction = {
     execute: async () => await Promise.resolve(0),
     query: async () =>
-      await Promise.resolve([{ in_recovery: "true", overprivileged: "false", version: "160015" }]),
+      await Promise.resolve([
+        { bypasses_rls: "false", in_recovery: "true", rights: NO_RIGHTS, version: "160015" },
+      ]),
   };
 
   return {

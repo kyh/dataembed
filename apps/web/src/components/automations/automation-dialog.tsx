@@ -19,6 +19,7 @@ import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
+import { CodeSnippet } from "@repo/ui/components/code-snippet";
 import {
   DialogClose,
   DialogDescription,
@@ -35,7 +36,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { TriangleAlertIcon } from "lucide-react";
 import type { z } from "zod";
 
-import { CodeSnippet } from "#/components/app/code-snippet.tsx";
 import { ReadFallback } from "#/components/app/read-fallback.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { contractRule } from "#/components/forms/contract-rule.ts";

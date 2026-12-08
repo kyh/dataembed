@@ -30,26 +30,30 @@ A data source is a **Postgres** database a workspace works on: your own, or the 
 1. **Settings → Data sources → Connect PostgreSQL** (or **Connect** on the empty workspace's first page).
 2. **Where is the database?** **In the cloud**, or **On a computer** (see [On a computer](#on-a-computer)). Then **Name**, **Host**, **Port**, **Database**, **User**, **Password**, and the **Schemas** to read (comma-separated, default `public`, at most 20). Or paste a **connection string** first and it fills them: a `postgres://` or `postgresql://` URL (a percent-encoded password is decoded), a `.env` line such as `DATABASE_URL=postgres://…`, or a `psql` command (`psql -h host -p 5432 -U user dbname`, `psql "postgres://…"`, with `PGPASSWORD=…` before it if you like). Its `sslmode` sets **Encryption**: `disable` is **Off**, any other **Verify**. The box empties once it's read, so the password doesn't stay on screen.
 3. **Encryption**: **Verify (recommended)** checks the server's certificate and host name, against **CA certificate (optional)** when you paste one; **Off** is for development, or [on a computer](#on-a-computer), and refused in production otherwise.
-4. Pick the **access**, then **Test connection**: it warns about a superuser or a role that bypasses row-level security, and about a replica when the access writes. When it fails, **Ask the copilot** closes the form and opens the copilot with the error, the host, port, database and `sslmode` in its message box, for you to send. Never the user or the password.
+4. Pick the **access**, then **Test connection**. It refuses a user that could change the schema, saying what it could do (a superuser, the owner of the database, a schema or a table, a role that may create tables or schemas), and shows the SQL for [a role for Dataembed](#a-role-for-dataembed) to copy. It warns about a role that bypasses row-level security, and about a replica when the access writes. When it fails, **Ask the copilot** closes the form and opens the copilot with the error, the host, port, database and `sslmode` in its message box, for you to send. Never the user or the password.
 5. **Connect**. Every table, view, materialized view, foreign table and partitioned table the role can see becomes an object: columns become fields, foreign keys references, enums and `CHECK (column IN (…))` lists selects.
 
 Changing the host, port, database, user or encryption needs the password again, so a saved password never goes to a server you didn't type it for.
 
 ### A role for Dataembed
 
-Give Dataembed a role of its own with only what it needs:
+Dataembed connects only as a role that can't change the schema: not a superuser, owning nothing in the database (not the database itself, a schema, a table, a function, a type or a sequence), with no `CREATE` on the database or any schema, and without `CREATEROLE` or `CREATEDB`. The user your provider gave you (`postgres`, `neondb_owner`, an RDS master user) is none of these, so make one. As the database's owner:
 
 ```sql
 CREATE ROLE dataembed LOGIN PASSWORD 'a-long-random-password';
 GRANT CONNECT ON DATABASE app TO dataembed;
 GRANT USAGE ON SCHEMA public TO dataembed;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO dataembed;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO dataembed;
--- Read and write:
-GRANT INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO dataembed;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO dataembed;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO dataembed;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO dataembed;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE ON SEQUENCES TO dataembed;
+-- Before Postgres 15, every role may create tables in public:
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 ```
 
-Dataembed never needs `CREATE` or ownership of your tables.
+For **Read-only**, grant `SELECT` alone and skip the sequences. A failed test shows this SQL with your database, schemas and access filled in.
+
+A test and every sync check the role again: one that has since gained a right to change the schema shows **Can't connect** until it loses it and **Test again** passes.
 
 Dataembed reads the role's privileges, so an object offers only the edits the role can make. Row-level security applies as to any client.
 
@@ -62,7 +66,7 @@ A database at a URL only one computer reaches is a **local source**: `localhost`
 - **On a Mac**, the Mac app is the bridge: **Settings → Data sources → This Mac → Use this Mac**. Your click pairs it, with no code. It then lists the Postgres it finds (ports 5432–5439, `~/.pgpass`, `pg_service.conf`), each with **Add**. **Stop using this Mac** there ends it: the Mac stops serving and forgets its pairing and the passwords kept on it.
 - **On any other computer or a server**, from a checkout of Dataembed (Node 26), run `pnpm bridge`. It shows a code and opens **Settings → Data sources** here: check that the page shows the same code, then **Pair**. Leave it running: it serves the workspace's databases on that computer. `pnpm bridge discover` lists what Postgres's own conventions find there.
 
-**Connect a database it reaches**: **Connect PostgreSQL** and paste its URL as that computer reaches it (a `postgres://` URL, a `.env` line or a `psql` command). A local address picks **On a computer** by itself and says why; with more than one computer, pick the one that reaches it. **Where is the database?** stays there to choose otherwise, and a cloud host goes in the cloud as before. The **password** is optional: a password you type goes to that computer and is kept there.
+**Connect a database it reaches**: **Connect PostgreSQL** and paste its URL as that computer reaches it (a `postgres://` URL, a `.env` line or a `psql` command), with [a role for Dataembed](#a-role-for-dataembed) as its user: a local Postgres's own user is usually a superuser, which is refused. A local address picks **On a computer** by itself and says why; with more than one computer, pick the one that reaches it. **Where is the database?** stays there to choose otherwise, and a cloud host goes in the cloud as before. The **password** is optional: a password you type goes to that computer and is kept there.
 
 - **Its password, when it wants one.** If the database asks for a password the computer doesn't have, or refuses the one it has, its pages say so with **Enter the password**, in any browser. It's sent to that computer and kept there: sealed in the Mac app with a key your Keychain holds, or in a file only you can read with `pnpm bridge` (a line of `~/.pgpass` works too).
 - **Dataembed never holds its password.** It's on the computer, which signs in: a password you enter passes through Dataembed once, on its way there. Dataembed sends the statement and its values; the computer runs it on its own connection and sends the rows back, which wait in Dataembed's database only until they're taken, a fraction of a second, and are deleted as they're read. A read-only source stays read-only there too.
@@ -82,7 +86,7 @@ Dataembed doesn't change your schema, but notices when you do. It re-reads a sou
 
 ## Health
 
-A source shows its state, each failure with its fix: **Connected**, **Syncing**, **Sync failed** (**Sync**), **Can't connect** (**Test again** or **Edit**), **Bridge offline** (start its bridge, then **Test again**) or **Password unreadable**, when the server's encryption key changed (**Edit** and enter it again; disconnect the sample and use it again). Agents read it from `data_sources_list` as `health.state`: `ok`, `syncing`, `sync_failed`, `connection_failed` (with a `kind`, such as `auth` or `tls`), `bridge_offline` or `credentials_unreadable`.
+A source shows its state, each failure with its fix: **Connected**, **Syncing**, **Sync failed** (**Sync**), **Can't connect** (**Test again** or **Edit**; also when the role could change the schema), **Bridge offline** (start its bridge, then **Test again**) or **Password unreadable**, when the server's encryption key changed (**Edit** and enter it again; disconnect the sample and use it again). Agents read it from `data_sources_list` as `health.state`: `ok`, `syncing`, `sync_failed`, `connection_failed` (with a `kind`, such as `auth`, `tls` or `ddl_rights`), `bridge_offline` or `credentials_unreadable`.
 
 ## The sample database
 

@@ -27,7 +27,7 @@ import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { asKey } from "../testing/people.ts";
 import { targetOf } from "../testing/pg-proxy.ts";
 import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
-import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database.ts";
+import { grantSource, sourceDatabaseUrl, sourceLogin } from "../testing/source-database.ts";
 import { newClientIp } from "../testing/test-client.ts";
 import { until } from "../testing/timing.ts";
 import type { TlsServer } from "../testing/tls-server.ts";
@@ -99,7 +99,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   let customer: postgres.Sql;
   const schema = `crm_bridge_${randomBytes(4).toString("hex")}`;
   const S = `"${schema}"`;
-  const { password, ...login } = sourceEndpoint();
+  const { password, ...login } = sourceLogin();
 
   const customerLogin = {
     database: login.database,
@@ -130,6 +130,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => {} });
     await customer.unsafe(`CREATE SCHEMA ${S}`);
     await customer.unsafe(DEALS(S));
+    await grantSource([schema]);
   });
 
   after(async () => {
@@ -530,6 +531,9 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
     await other.unsafe(`CREATE SCHEMA ${S}; ${DEALS(S)}`);
     await other.unsafe(`UPDATE ${S}.deals SET title = 'Other ' || id`);
+    await other.unsafe(
+      `GRANT USAGE ON SCHEMA ${S} TO ${login.username}; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${S} TO ${login.username}`,
+    );
     await other.end({ timeout: 1 });
 
     const { bridge: made, token } = await pairBridge("Two databases laptop");

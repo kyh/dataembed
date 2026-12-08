@@ -5,12 +5,12 @@ import type { PendingInvitation } from "@repo/contract/invitation/invitation-sch
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
+import { CopyButton } from "@repo/ui/components/code-snippet";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { MailIcon } from "lucide-react";
 import { toast } from "sonner";
 
-import { CopyButton } from "#/components/app/code-snippet.tsx";
 import { LocalDate } from "#/components/app/local-date.tsx";
 import { ReadFallback } from "#/components/app/read-fallback.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";

@@ -1,7 +1,7 @@
+import { CodeSnippet } from "@repo/ui/components/code-snippet";
 import { ArrowUpRightIcon } from "lucide-react";
 import Link from "next/link";
 
-import { CodeSnippet } from "#/components/app/code-snippet.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import {
   apiBaseUrl,

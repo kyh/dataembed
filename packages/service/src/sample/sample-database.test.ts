@@ -66,15 +66,22 @@ describe("a sample's statements", () => {
     assert.throws(() => dropSampleStatements("public", new Date()), /not a sample name/u);
   });
 
-  test("wait for the sample's lock, then run its SQL as its role on its schema, and analyze it", () => {
+  test("wait for the sample's lock, run its SQL as its owner on its schema, analyze it, then grant its rows", () => {
     const statements = buildSampleStatements({ ...build, sql: "SELECT 1" });
     assert.match(statements[1] ?? "", /pg_advisory_xact_lock/u);
-    assert.deepEqual(statements.slice(-5, -2), [
-      `SET LOCAL ROLE "${name}"`,
+    assert.ok(statements.includes(`CREATE SCHEMA "${name}" AUTHORIZATION "${name}_owner"`));
+    assert.deepEqual(statements.slice(-8, -5), [
+      `SET LOCAL ROLE "${name}_owner"`,
       `SET LOCAL search_path = "${name}"`,
       "SELECT 1",
     ]);
-    const [analyze, reset] = statements.slice(-2);
+    assert.deepEqual(statements.slice(-4, -1), [
+      `GRANT USAGE ON SCHEMA "${name}" TO "${name}"`,
+      `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "${name}" TO "${name}"`,
+      `GRANT USAGE ON ALL SEQUENCES IN SCHEMA "${name}" TO "${name}"`,
+    ]);
+    const analyze = statements.at(-5);
+    const reset = statements.at(-1);
     assert.match(analyze ?? "", /EXECUTE format\('ANALYZE %I\.%I'/u);
     assert.ok(
       analyze?.includes(`WHERE schemaname = E'${name}'`) === true,
@@ -86,7 +93,7 @@ describe("a sample's statements", () => {
 
 const dropped = async (admin: postgres.Sql, name: string) => {
   const [left] = await admin`SELECT to_regnamespace(${name})::text AS schema,
-    (SELECT count(*)::int FROM pg_roles WHERE rolname = ${name}) AS roles`;
+    (SELECT count(*)::int FROM pg_roles WHERE rolname IN (${name}, ${`${name}_owner`})) AS roles`;
 
   return left?.schema === null && left.roles === 0;
 };

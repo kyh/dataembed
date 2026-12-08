@@ -1,7 +1,6 @@
 "use client";
 
 import { Button } from "@repo/ui/components/button";
-import { noop } from "@tanstack/react-query";
 import { cn } from "cn";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -23,13 +22,11 @@ export const CopyButton = ({
   const [copied, setCopied] = useState(false);
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the timer that turns the check back into the copy icon, dropped if the button goes first
   useEffect(() => {
-    if (!copied) {
-      return noop;
-    }
-
-    const timer = setTimeout(() => {
-      setCopied(false);
-    }, COPIED_MS);
+    const timer = copied
+      ? setTimeout(() => {
+          setCopied(false);
+        }, COPIED_MS)
+      : undefined;
 
     return () => {
       clearTimeout(timer);

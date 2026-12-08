@@ -4,6 +4,7 @@ import type { Scope } from "@repo/contract/access";
 import { DEFAULT_KEY_SCOPE, SCOPE_INFOS } from "@repo/contract/access";
 import { createApiKeyInput } from "@repo/contract/api-key/api-key-schema";
 import { Button } from "@repo/ui/components/button";
+import { CodeSnippet } from "@repo/ui/components/code-snippet";
 import {
   DialogClose,
   DialogDescription,
@@ -17,7 +18,6 @@ import { useAppForm } from "@repo/ui/lib/form";
 import { useMutation } from "@tanstack/react-query";
 import { TriangleAlertIcon } from "lucide-react";
 
-import { CodeSnippet } from "#/components/app/code-snippet.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { contractRule } from "#/components/forms/contract-rule.ts";
 import { ScopePicker } from "#/components/scopes/scope-picker.tsx";

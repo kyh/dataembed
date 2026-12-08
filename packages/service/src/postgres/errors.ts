@@ -77,6 +77,8 @@ export const CONNECTION_ERROR_MESSAGES: Record<ConnectionErrorKind, string> = {
   needs_password:
     "Its computer has no password for this database: enter it, and it's kept on that computer alone.",
   database_not_found: "The database does not exist on this server.",
+  ddl_rights:
+    "This user can change the schema. Connect as a role with only SELECT, INSERT, UPDATE and DELETE on your tables.",
   permission:
     "This user isn't allowed to connect to this database: grant it CONNECT on the database.",
   timeout: "The connection timed out.",

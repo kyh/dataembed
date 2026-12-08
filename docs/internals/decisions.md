@@ -12,8 +12,13 @@ the owner: say so before you do.
   statement past rows (below). The one exception is the sample, which we build ourselves.
   Before a run commits, it is also rolled back if it wrote any catalog row the role can read,
   which catches DDL that reports `SELECT` (SELECT INTO, a function that runs DDL). A function
-  that drops something leaves no row to see, so the hard boundary is the connection's role: one
-  without DDL rights, as the overprivileged warning asks.
+  that drops something leaves no row to see, so the hard boundary is the connection's role, and
+  dataembed connects only as one without DDL rights (`postgres/ddl-rights.ts`): not a superuser,
+  owning nothing (database, schema, table, function, type, sequence), with no `CREATE` on the
+  database or a schema, no CREATEROLE or CREATEDB. Connecting and changing a connection refuse
+  any other (`ddl_rights`, with the SQL for one that passes); a test or a sync that finds a role
+  has gained one fails the connection until a test passes. Local sources too: one rule. The
+  sample logs in as a role that owns nothing; another, which can't log in, owns its schema.
 - **Product words everywhere, field and workspace included.** Prose, code, the database and tool
   names say the [glossary](./glossary.md)'s word (`fields`, `Field`, `fields_update`; `workspaces`,
   `workspace_id`), spelled by [naming.md](./naming.md): a second word for one thing is a
@@ -222,7 +227,7 @@ the owner: say so before you do.
   narrowly still can't change the schema. Each runs on a connection of its own, so no transaction
   spans requests (a BEGIN in one, its COMMIT in the next): a serverless instance holds no
   connection between them. The source's role is still the real limit: a function a SELECT calls
-  runs with its rights, so a role for dataembed needs no `CREATE`.
+  runs with its rights, which is why a role with DDL rights can't connect (above).
 - **A filter may hold a person's own SQL, in reads only.** A condition is a field's, compiled from
   our metadata with every value bound, or a Postgres boolean expression (`{ sql }`). Lists,
   counts, aggregates, views and exports take one; no write does (`sql-condition.test.ts` walks
@@ -239,7 +244,8 @@ the owner: say so before you do.
   a publisher no longer an admin, an expiry or a revoke closes it, and our database keeps none of
   its rows. It shows values and field labels only, never a record's id, the workspace or the
   filter that chose them.
-- **The sample is a schema and a role per workspace** on a server of its own, at `read_write`,
+- **The sample is a schema and two roles per workspace** (one owns, one logs in) on a server of
+  its own, at `read_write`,
   built by us with the server's admin login, kept after a workspace connects its own, never
   rebuilt; local for now.
 - **Small by choice**: a hand-rolled UI spec renderer (no `@json-render`), charts as a core-views

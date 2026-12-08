@@ -18,6 +18,7 @@ import {
   nextCursorOf,
   readRow,
 } from "./compile.ts";
+import { assertNoDdlRights } from "./ddl-rights.ts";
 import { causesOf, toDataSourceError } from "./driver-error.ts";
 import { CONNECTION_ERROR_MESSAGES } from "./errors.ts";
 import type { ConnectionCode, DataSourceErrorCode } from "./errors.ts";
@@ -106,13 +107,13 @@ const TEST_QUERY: SqlQuery = {
   params: [],
   text: `SELECT current_setting('server_version_num') AS "version",
   pg_is_in_recovery()::text AS "in_recovery",
-  coalesce((SELECT (rolsuper OR rolbypassrls)::text FROM pg_catalog.pg_roles WHERE rolname = current_user), 'false') AS "overprivileged"`,
+  coalesce((SELECT rolbypassrls::text FROM pg_catalog.pg_roles WHERE rolname = current_user), 'false') AS "bypasses_rls"`,
 };
 
-const OVERPRIVILEGED: ConnectionWarning = {
-  code: "overprivileged",
+const BYPASSES_RLS: ConnectionWarning = {
+  code: "bypasses_rls",
   message:
-    "This user is a superuser or bypasses row-level security. Create a dedicated role with access to just the tables you want in dataembed.",
+    "This user bypasses row-level security, so your policies don't limit what Dataembed sees. Use a role without BYPASSRLS to have them apply.",
 };
 
 const REPLICA: ConnectionWarning = {
@@ -182,10 +183,14 @@ export const createPostgresReader = (operations: Operations) => {
 
   const test: SourceReader["test"] = async () => {
     try {
-      const facts = await read(async (tx) => await firstRow(tx, TEST_QUERY));
+      const facts = await read(async (tx) => {
+        await assertNoDdlRights(tx);
+
+        return await firstRow(tx, TEST_QUERY);
+      });
 
       const warnings = [
-        ...(facts?.overprivileged === "true" ? [OVERPRIVILEGED] : []),
+        ...(facts?.bypasses_rls === "true" ? [BYPASSES_RLS] : []),
         ...(facts?.in_recovery === "true" && canWriteRows(options.accessMode) ? [REPLICA] : []),
       ];
 
@@ -217,7 +222,12 @@ export const createPostgresReader = (operations: Operations) => {
 
       return rows.map((row) => readRow(compiled.plan, row));
     },
-    introspect: async (schemas) => await read(async (tx) => await introspectSchemas(tx, schemas)),
+    introspect: async (schemas) =>
+      await read(async (tx) => {
+        await assertNoDdlRights(tx);
+
+        return await introspectSchemas(tx, schemas);
+      }),
     list: async (query: ListQuery) => {
       const compiled = compileList(query);
 

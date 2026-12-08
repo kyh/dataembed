@@ -98,7 +98,7 @@ export const createConnectedFixture = async (
     }
 
     const { dataSource } = await connectDataSource(created.workspace, {
-      ...sourceConnection(schema, via),
+      ...(await sourceConnection(schema, via)),
       name: `Fixture ${schema}`,
     });
 

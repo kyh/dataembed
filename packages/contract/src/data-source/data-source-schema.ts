@@ -40,6 +40,7 @@ export const CONNECTION_ERROR_KINDS = [
   "unknown",
   "bridge_offline",
   "needs_password",
+  "ddl_rights",
 ] as const;
 
 const connectionErrorKindSchema = z.enum(CONNECTION_ERROR_KINDS);
@@ -179,7 +180,7 @@ export const dataSourceSyncSchema = z.object({
 export type DataSourceSync = z.infer<typeof dataSourceSyncSchema>;
 
 const connectionWarningSchema = z.object({
-  code: z.enum(["overprivileged", "read_only_server"]),
+  code: z.enum(["bypasses_rls", "read_only_server"]),
   message: z.string(),
 });
 

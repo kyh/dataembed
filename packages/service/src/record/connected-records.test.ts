@@ -26,7 +26,7 @@ import { createConnectedFixture } from "../testing/connected-source.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode, tableChanged } from "../testing/errors.ts";
 import { fieldOf } from "../testing/records.ts";
-import { jsonRows, sourceEndpoint } from "../testing/source-database.ts";
+import { jsonRows, sourceLogin } from "../testing/source-database.ts";
 import { closeTestPools } from "../testing/workspace.fixture.ts";
 import { createView } from "../view/views.ts";
 import { aggregateRecords } from "./record-aggregate.ts";
@@ -618,7 +618,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         dataEncryptionKey: undefined,
       });
 
-      const { password } = sourceEndpoint();
+      const { password } = sourceLogin();
       await db
         .update(dataSources)
         .set({

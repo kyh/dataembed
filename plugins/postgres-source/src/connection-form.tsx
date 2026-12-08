@@ -39,6 +39,7 @@ import {
   draftOfPasted,
   draftOfSource,
   EMPTY_CONNECTION,
+  roleSqlOf,
   routedFill,
   routeOfHost,
   savePlan,
@@ -584,15 +585,16 @@ export const ConnectionForm = ({ onClose, onSaved, pasted, source }: DataSourceF
 
   return (
     <form
-      className="flex min-h-0 flex-col gap-5"
+      className="flex min-h-0 min-w-0 flex-col gap-5"
       onSubmit={(event) => {
         event.preventDefault();
         void form.handleSubmit();
       }}
     >
       <DialogDescription>
-        Records stay in your database; dataembed reads them live and never copies rows. Use a
-        dedicated role with access to only the tables you want here.
+        Records stay in your database; dataembed reads them live and never copies rows. Connect as a
+        role that reads and writes rows but can&apos;t change the schema: not a superuser, and
+        owning nothing.
       </DialogDescription>
       <div className="-mx-6 min-h-0 overflow-y-auto px-6">
         <ConnectionFields
@@ -606,7 +608,11 @@ export const ConnectionForm = ({ onClose, onSaved, pasted, source }: DataSourceF
         />
       </div>
       {outcome.kind === "tested" ? (
-        <TestResultPanel result={outcome.result} onAsk={askAbout} />
+        <TestResultPanel
+          result={outcome.result}
+          roleSql={roleSqlOf(form.state.values)}
+          onAsk={askAbout}
+        />
       ) : null}
       {outcome.kind === "problem" ? <FieldError>{outcome.message}</FieldError> : null}
       <DialogFooter>

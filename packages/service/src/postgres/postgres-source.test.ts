@@ -13,7 +13,14 @@ import postgres from "postgres";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode } from "../testing/errors.ts";
 import { startPgProxy, targetOf } from "../testing/pg-proxy.ts";
-import { jsonRows, sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database.ts";
+import {
+  closeSourceAdmin,
+  grantSource,
+  jsonRows,
+  sourceDatabaseUrl,
+  sourceEndpoint,
+  sourceLogin,
+} from "../testing/source-database.ts";
 import { until } from "../testing/timing.ts";
 import { causesOf } from "./driver-error.ts";
 import { DataSourceError } from "./errors.ts";
@@ -50,7 +57,7 @@ const S = `"${schema}"`;
 const NOW = new Date();
 
 const connection = (overrides: Partial<SourceConnection> = {}) => {
-  const { password, ...endpoint } = sourceEndpoint();
+  const { password, ...endpoint } = sourceLogin();
 
   return {
     ...endpoint,
@@ -345,6 +352,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
     await admin.unsafe(`CREATE SCHEMA ${S}`);
     await admin.unsafe(FIXTURE);
     hasCitext = await addCitextColumn();
+    await grantSource([schema]);
     ({ tables } = await source.reader.introspect([schema]));
   });
 
@@ -352,6 +360,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
     await admin.unsafe(`DROP SCHEMA IF EXISTS ${S} CASCADE`);
     await admin.end();
     await closeSourcePools();
+    await closeSourceAdmin();
   });
 
   describe("test()", () => {
@@ -384,6 +393,56 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         await admin.unsafe(
           `DROP TABLE ${S}.defaults; REVOKE ALL ON SCHEMA ${S} FROM ${role}; DROP ROLE ${role};`,
         );
+      }
+    });
+
+    test("a role that could change the schema is refused, saying what it could do, by test and by a sync's read", async () => {
+      const role = `de_ddl_${randomBytes(4).toString("hex")}`;
+      await admin.unsafe(
+        `CREATE ROLE ${role} LOGIN PASSWORD 'ddl-pass';
+         GRANT ${role} TO CURRENT_USER;
+         GRANT USAGE, CREATE ON SCHEMA ${S} TO ${role};
+         CREATE TABLE ${S}.owned (id int PRIMARY KEY);
+         ALTER TABLE ${S}.owned OWNER TO ${role};`,
+      );
+      const owning = sourceFor({ password: () => "ddl-pass", username: role });
+
+      try {
+        const result = await owning.reader.test();
+        assert.equal(result.ok, false, JSON.stringify(result));
+        assert.ok(!result.ok);
+        assert.equal(result.kind, "ddl_rights");
+        assert.match(
+          result.message,
+          new RegExp(
+            `^This user can change the schema: it owns table ${schema}\\.owned and can create tables in ${schema}\\. `,
+            "u",
+          ),
+        );
+        await assert.rejects(
+          owning.reader.introspect([schema]),
+          (error: Error) =>
+            error instanceof DataSourceError &&
+            "connectionKind" in error.failure &&
+            error.failure.connectionKind === "ddl_rights",
+        );
+      } finally {
+        await owning.close();
+        await admin.unsafe(
+          `DROP TABLE ${S}.owned; REVOKE ALL ON SCHEMA ${S} FROM ${role}; DROP ROLE ${role};`,
+        );
+      }
+    });
+
+    test("the admin that builds the fixtures could change the schema, so it is refused", async () => {
+      const { password, ...endpoint } = sourceEndpoint();
+      const asAdmin = sourceFor({ ...endpoint, password: () => password });
+
+      try {
+        const result = await asAdmin.reader.test();
+        assert.equal(result.ok ? null : result.kind, "ddl_rights", JSON.stringify(result));
+      } finally {
+        await asAdmin.close();
       }
     });
 

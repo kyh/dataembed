@@ -134,8 +134,18 @@ const columnsOf = (event: HealthEvent, now: Date) => {
     }
 
     case "syncFailed": {
-      return connectionKindOf(event.cause) === "bridge_offline"
-        ? {}
+      const kind = connectionKindOf(event.cause);
+
+      if (kind === "bridge_offline") {
+        return {};
+      }
+
+      return kind === "ddl_rights"
+        ? {
+            checkedAt: now,
+            connectionError: failureMessage(event.cause),
+            connectionErrorKind: kind,
+          }
         : { syncError: failureMessage(event.cause), syncFailedAt: event.startedAt };
     }
 
@@ -170,7 +180,8 @@ const syncColumnsOf = (event: Exclude<HealthEvent, { kind: "checked" }>) =>
     : { syncClaimedAt: released(event.startedAt) };
 
 /**
- * Dropped (false) once its connection was replaced: evidence about the old one says nothing of the
+ * A sync refused for a role that could change the schema fails the connection, not the sync: its
+ * fix is another role, which a test confirms. Dropped (false) once its connection was replaced: evidence about the old one says nothing of the
  * new. A sync's outcome is dropped too once a sync claimed after it has committed: that one read
  * the tables later, so its tables and its outcome stand. A claim ends with its own sync alone, so
  * one that fails leaves an earlier sync still reading to commit unannounced. A bridge's absence is

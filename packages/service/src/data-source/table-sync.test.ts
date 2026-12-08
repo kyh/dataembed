@@ -84,10 +84,11 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
   let contacts: ObjectDetail;
   let accounts: ObjectDetail;
 
-  const connection = sourceConnection(schema);
+  let connection: Awaited<ReturnType<typeof sourceConnection>>;
 
   before(async () => {
     await customer.unsafe(FIXTURE);
+    connection = await sourceConnection(schema);
     fixture = await createTestWorkspace();
     await connectSalesSample(fixture.workspaceId);
   });

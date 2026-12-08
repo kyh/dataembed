@@ -112,7 +112,7 @@ export const connectSalesSample = async (workspaceId: string) => {
   });
 
   const { dataSource } = await connectDataSource(await ownerSession(workspaceId), {
-    ...sourceConnection(schema),
+    ...(await sourceConnection(schema)),
     name: "Sales",
   });
 

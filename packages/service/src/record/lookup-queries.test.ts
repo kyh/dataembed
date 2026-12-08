@@ -64,14 +64,15 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
     await admin.unsafe(`CREATE DATABASE "${database}"`);
     const url = new URL(sourceDatabaseUrl());
     url.pathname = `/${database}`;
+    const connected = await sourceConnection("public");
     const seed = postgres(url.toString(), { max: 1, onnotice: () => {} });
     await seed.unsafe(
       `CREATE TABLE public.people (id int PRIMARY KEY, name text NOT NULL);
-       INSERT INTO public.people SELECT g, 'Person ' || g FROM generate_series(1, 20) AS g;`,
+       INSERT INTO public.people SELECT g, 'Person ' || g FROM generate_series(1, 20) AS g;
+       GRANT SELECT, INSERT, UPDATE, DELETE ON public.people TO ${connected.connection.username};`,
     );
     await seed.end();
     owner = await createTestWorkspace();
-    const connected = sourceConnection("public");
     await connectDataSource(owner.workspace, {
       ...connected,
       connection: { ...connected.connection, database },

@@ -23,7 +23,11 @@ pnpm verify           # typecheck · lint · format · knip · test
   (`POSTGRES_URL`) names another database than the test one. Suites don't truncate: each makes a
   workspace and schemas of its own and removes them, so a run leaves the database as it found it
   and the dev database is never written. `TEST_DATASOURCE_URL` optionally points the data-source
-  suites at a separate "customer" database. Never module-mock; never skip a test to get past a
+  suites at a separate "customer" database. Fixtures build it as its admin, but dataembed logs in
+  as `dataembed_test_source` (`sourceLogin`, `grantSource`), since a role with DDL rights can't
+  connect. Its default privileges cover what the admin creates in that database only: a suite that
+  makes another database grants the role its tables there. Never grant it `CREATE` anywhere:
+  suites share it, and every other one's sync would fail. Never module-mock; never skip a test to get past a
   failure.
 - **Counting.** `pnpm test` stops at the first failing package: use
   `pnpm exec turbo run test --continue`.

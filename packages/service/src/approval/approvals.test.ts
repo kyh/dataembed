@@ -463,7 +463,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
 
     const held = await heldAs(
       routerClientFor({ key: found.key, kind: "api_key" }).dataSources.connect({
-        ...sourceConnection("demoted_admin_probe"),
+        ...(await sourceConnection("demoted_admin_probe")),
         name: "Demoted admin's source",
         workspace: fixture.slug,
       }),

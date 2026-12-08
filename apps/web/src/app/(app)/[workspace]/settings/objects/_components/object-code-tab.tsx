@@ -2,11 +2,11 @@
 
 import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { CodeSnippet } from "@repo/ui/components/code-snippet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { CodeSnippet } from "#/components/app/code-snippet.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 

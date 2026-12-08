@@ -11,6 +11,7 @@ import { nameKey } from "@repo/contract/workspace/display-name";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
+import { CodeSnippet } from "@repo/ui/components/code-snippet";
 import {
   Dialog,
   DialogClose,
@@ -29,7 +30,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
 
-import { CodeSnippet } from "#/components/app/code-snippet.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { contractRule } from "#/components/forms/contract-rule.ts";
 import { EmptyNote } from "#/components/settings/settings-table.tsx";

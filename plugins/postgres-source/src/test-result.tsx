@@ -1,6 +1,7 @@
 import type { TestConnectionResult } from "@repo/contract/data-source/data-source-schema";
 import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
+import { CodeSnippet } from "@repo/ui/components/code-snippet";
 import { CircleCheckIcon, CircleXIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -24,12 +25,15 @@ const AskCopilot = ({ onAsk }: { onAsk: () => void }) =>
 export const TestResultPanel = ({
   onAsk,
   result,
+  roleSql,
 }: {
   /** Offered on a failure, to whoever may start a copilot thread. */
   onAsk: (failure: Extract<TestConnectionResult, { ok: false }>) => void;
   result: TestConnectionResult;
+  /** Shown when the role could change the schema: the SQL that makes one that can't. */
+  roleSql: string;
 }) => (
-  <output aria-live="polite" className="flex flex-col gap-2">
+  <output aria-live="polite" className="flex min-w-0 flex-col gap-2">
     {result.ok ? (
       <>
         <div className="flex gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm">
@@ -57,5 +61,17 @@ export const TestResultPanel = ({
         />
       </div>
     )}
+    {!result.ok && result.kind === "ddl_rights" ? (
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <p className="text-xs text-muted-foreground">
+          Run this as the database&apos;s owner, then connect as <code>dataembed</code>:
+        </p>
+        <CodeSnippet
+          code={roleSql}
+          label="Copy the SQL for a dataembed role"
+          className="max-h-48 overflow-y-auto"
+        />
+      </div>
+    ) : null}
   </output>
 );

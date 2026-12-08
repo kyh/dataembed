@@ -186,13 +186,13 @@ describe("sql.execute", { skip: dbSuiteSkip }, () => {
   test("a statement that reads as rows but changes the catalog rolls the run back", async () => {
     const { S } = fixture;
     await fixture.customer.unsafe(
-      `CREATE FUNCTION ${S}.make_table() RETURNS void LANGUAGE plpgsql
+      `CREATE FUNCTION ${S}.make_table() RETURNS void LANGUAGE plpgsql SECURITY DEFINER
          AS $$ BEGIN EXECUTE 'CREATE TABLE ${S}.made (id int)'; END $$;
-       CREATE FUNCTION ${S}.make_in_block() RETURNS void LANGUAGE plpgsql
+       CREATE FUNCTION ${S}.make_in_block() RETURNS void LANGUAGE plpgsql SECURITY DEFINER
          AS $$ BEGIN
            BEGIN EXECUTE 'CREATE TABLE ${S}.made (id int)'; EXCEPTION WHEN others THEN NULL; END;
          END $$;
-       CREATE FUNCTION ${S}.comment_on() RETURNS void LANGUAGE plpgsql
+       CREATE FUNCTION ${S}.comment_on() RETURNS void LANGUAGE plpgsql SECURITY DEFINER
          AS $$ BEGIN EXECUTE 'COMMENT ON TABLE ${S}.deals IS ''changed'''; END $$`,
     );
 
@@ -200,13 +200,18 @@ describe("sql.execute", { skip: dbSuiteSkip }, () => {
       `DELETE FROM ${S}.deals WHERE id = 4; SELECT ${S}.make_table()`,
       `DELETE FROM ${S}.deals WHERE id = 4; SELECT ${S}.make_in_block()`,
       `DELETE FROM ${S}.deals WHERE id = 4; SELECT ${S}.comment_on()`,
-      `WITH d AS (SELECT * FROM ${S}.deals) ((SELECT * INTO ${S}.made FROM d))`,
     ];
 
     await runInOrder(statements, async (statement) => {
       const refused = await refusalOf(run(owner(), statement));
       assert.match(refused.message, /never changes a schema/u, statement);
     });
+
+    const intoTable = await refusalOf(
+      run(owner(), `WITH d AS (SELECT * FROM ${S}.deals) ((SELECT * INTO ${S}.made FROM d))`),
+    );
+
+    assert.match(intoTable.message, /permission denied for schema/u, "the role is the boundary");
 
     const [made] = await fixture.customer.unsafe(
       `SELECT count(*)::int AS n FROM pg_class WHERE relname = 'made'`,

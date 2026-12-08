@@ -7,6 +7,7 @@ import type {
 import { createInvitationInput } from "@repo/contract/invitation/invitation-schema";
 import { roleInSentence } from "@repo/contract/member/member-schema";
 import { Button } from "@repo/ui/components/button";
+import { CodeSnippet } from "@repo/ui/components/code-snippet";
 import {
   DialogClose,
   DialogDescription,
@@ -21,7 +22,6 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 
-import { CodeSnippet } from "#/components/app/code-snippet.tsx";
 import { LocalDate } from "#/components/app/local-date.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import {

@@ -11,6 +11,7 @@ import {
   DEFAULT_ACCESS_MODE,
   testConnectionInput,
 } from "@repo/contract/data-source/data-source-schema";
+import { dataembedRoleSql } from "@repo/contract/data-source/dataembed-role";
 import { isComputerHost } from "@repo/contract/data-source/host-kind";
 import type {
   PostgresConnection,
@@ -25,6 +26,12 @@ import type { ConnectionFill } from "./connection-string.ts";
  * bridge runs its statements there and signs in with the password kept on it.
  */
 export type ConnectionRoute = "bridge" | "direct";
+
+const schemasOf = (typed: string) =>
+  typed
+    .split(",")
+    .map((schema) => schema.trim())
+    .filter((schema) => schema !== "");
 
 export interface ConnectionDraft {
   accessMode: AccessMode;
@@ -131,11 +138,16 @@ const inputOf = (draft: ConnectionDraft) => ({
     username: draft.username,
   },
   name: draft.name,
-  schemas: draft.schemas
-    .split(",")
-    .map((schema) => schema.trim())
-    .filter((schema) => schema !== ""),
+  schemas: schemasOf(draft.schemas),
 });
+
+/** The SQL that makes a role the draft's connection would pass with. */
+export const roleSqlOf = (draft: Pick<ConnectionDraft, "accessMode" | "database" | "schemas">) =>
+  dataembedRoleSql({
+    accessMode: draft.accessMode,
+    database: draft.database,
+    schemas: schemasOf(draft.schemas),
+  });
 
 const fieldOf = (path: readonly PropertyKey[]) => {
   const key = path[0] === "connection" ? path[1] : path[0];

@@ -54,7 +54,7 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
     const doomed = await createTestWorkspace("Doomed");
 
     try {
-      const connected = sourceConnection(schema);
+      const connected = await sourceConnection(schema);
       await connectDataSource(doomed.workspace, {
         ...connected,
         accessMode: "read_only",
@@ -78,7 +78,7 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
     const doomed = await createTestWorkspace("Doomed");
 
     try {
-      const connected = sourceConnection(schema);
+      const connected = await sourceConnection(schema);
       await connectDataSource(doomed.workspace, {
         ...connected,
         accessMode: "read_only",

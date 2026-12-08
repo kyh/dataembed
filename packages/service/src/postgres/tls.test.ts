@@ -8,7 +8,12 @@ import { runInOrder } from "@repo/contract/run-in-order";
 
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { targetOf } from "../testing/pg-proxy.ts";
-import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database.ts";
+import {
+  closeSourceAdmin,
+  grantSource,
+  sourceDatabaseUrl,
+  sourceLogin,
+} from "../testing/source-database.ts";
 import type { TlsServer } from "../testing/tls-server.ts";
 import { OTHER_CA, startTlsServer, TEST_CA } from "../testing/tls-server.ts";
 import { testConnectionDetails } from "./open.ts";
@@ -18,14 +23,16 @@ describe("TLS to a connected database", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     server = await startTlsServer(targetOf(sourceDatabaseUrl()));
+    await grantSource([]);
   });
 
   after(async () => {
     await server.close();
+    await closeSourceAdmin();
   });
 
   const connectionTo = (settings: Partial<ConnectionInput>) => {
-    const endpoint = sourceEndpoint();
+    const endpoint = sourceLogin();
 
     return {
       ...endpoint,
