@@ -152,6 +152,16 @@ const scheduleNextRun = (runtime: AgentRuntime | null, row: AgentSessionRow) => 
   }, `start the next run of automation ${automationId}`);
 };
 
+const announceJobEnded = (runtime: AgentRuntime | null, row: AgentSessionRow) => {
+  if (runtime === null || row.kind === "thread") {
+    return;
+  }
+
+  runtime.background(async () => {
+    await runtime.platform.jobEnded(callerOf(row));
+  }, `announce that job ${row.id} ended`);
+};
+
 const finish = async (
   runtime: AgentRuntime | null,
   row: AgentSessionRow,
@@ -168,6 +178,7 @@ const finish = async (
   if (finished.written) {
     scheduleRelease(runtime, finished.row);
     scheduleNextRun(runtime, finished.row);
+    announceJobEnded(runtime, finished.row);
   }
 
   return finished.row;

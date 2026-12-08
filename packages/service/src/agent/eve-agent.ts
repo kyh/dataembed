@@ -16,6 +16,7 @@ import { recordedThreadEvent } from "../thread/thread-events.ts";
 import { slugOf } from "../workspace/resolve-workspace.ts";
 import { credentialWorkspace } from "../workspace/workspace-context.ts";
 import { eveCallerOf } from "./eve-admission.ts";
+import { JOB_ENDED_EVENT } from "./job-events.ts";
 import type { AgentRuntime, AgentSessionRow } from "./runtime.ts";
 import { deploymentAgentRuntime } from "./runtime.ts";
 import { agentSessionPrincipal } from "./session-principal.ts";
@@ -53,6 +54,7 @@ const sessionIntro = (
     case "thread": {
       return [
         `This session is a copilot conversation beside dataembed's pages, with ${forWhom}. You act for them, with what their role allows.`,
+        `A job you start runs on without you. Rather than wait on it, subscribe to its end with eve__subscribe (source "jobs", event "${JOB_ENDED_EVENT}", input { "jobId": its id }, ttlMs 86400000), tell them it runs and end your turn: you get a turn when it ends, to say what it did. Wait on it only when the subscription is refused.`,
       ];
     }
 
