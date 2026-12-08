@@ -5,18 +5,18 @@ description: "What Dataembed is, what it gives you, and who makes it."
 schemaType: AboutPage
 ---
 
-Dataembed is a CRM you can rebuild. A CRM is a view on a database, and Dataembed is that view: your Postgres, an AI that can do anything you can, and views, layouts and plugins you rearrange by asking.
+Dataembed is a live dashboard on your own Postgres that you can act on. Ask a question in plain words, get a dashboard that reads your tables as you look at it, check the SQL behind any number, then fix the records behind it in the same place.
 
-It exists because most CRMs make you choose between owning your data and having good tools on top of it. Here every customer record stays a row in your database, and the grid, the SQL console, Dataembed's own agent and any agent you bring all work on it through one API that checks permissions and logs who changed what.
+It exists because dashboard tools stop at the chart. They ask for read-only credentials, so the moment a number looks wrong you are off to another tool to change it. Here every row stays in your database, and the dashboards, the tables, Dataembed's own agent and any agent you bring all work on it through one API that checks permissions and logs who changed what. The code is open source under the MIT license.
 
 ## What you get
 
-- **Your database** — connect a Postgres and every table is browsable, editable and queryable in place, read-write by default, with schema changes behind their own grant; rows are never copied
-- **A database client** — inline edits, a record sheet that opens linked records over the page, CSV import with a dry run, CSV and JSON export, a read-only SQL console, aggregates and charts, and typed schema changes that show their SQL first
-- **One agent** — the side-panel copilot, AI fill over a column, web-search imports and plugin building run on one agent, on the model each workspace picks; your own agent gets the same tools over MCP by signing in or with a read, write or admin key
-- **Undo first** — record edits and view, layout and plugin changes run at once and can be undone from the activity log; what can't be undone, such as a delete or a schema change, waits for a person's approval when an agent asks for it
-- **Your views, or everyone's** — every view and page layout has an Everyone layer and a Just-me layer; ask the agent for a change and it applies live to yours
-- **Plugins** — the core ships as plugins on the same API; plugins built inside the app are a UI spec, with a sandboxed frame as the escape hatch
+- **Dashboards by asking** — describe what you want and the copilot builds it from your tables: numbers with their change from before, charts, funnels, maps and tables, with period and value filters that move every part; right-click a part to change only that part
+- **Where every number comes from** — right-click any part for the SQL it ran, the values it ran with and the rows it got back; a SQL console for anything else
+- **Your database, in place** — connect a Postgres and every table opens at once, read-write by default or read-only if you pick; rows are never copied, and Dataembed never changes your schema
+- **Act on it** — edit records inline or on their own page, import CSV after a dry run, export CSV or JSON; every edit shows Undo, and a delete an agent asks for waits for a person's approval
+- **One agent** — the copilot, AI fill over a column, web-search imports and dashboard building run on one agent, on the model each workspace picks; your own agent gets the same tools over MCP by signing in or with a read, write or admin key
+- **Yours, or everyone's** — every page and view has an Everyone layer and a Just-me layer, so trying something out doesn't change it for the team
 
 ## Who makes it
 

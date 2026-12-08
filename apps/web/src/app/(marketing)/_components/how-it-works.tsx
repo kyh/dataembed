@@ -25,20 +25,20 @@ const STEPS = [
     title: "Connect",
   },
   {
-    detail: "Views, layouts and plugins, for you or for everyone. Ask the agent to change them.",
-    title: "Shape",
+    detail: "Describe a dashboard and the copilot builds it from your tables, or write the SQL.",
+    title: "Ask",
   },
   {
-    detail: "AI fill and imports from the web run as jobs you can watch and cancel.",
-    title: "Enrich",
+    detail: "Filter it, compare with the period before, and right-click a number for its SQL.",
+    title: "Check",
   },
   {
-    detail: "Work in the grid or the SQL console, ask the copilot, or point your agent at /mcp.",
-    title: "Operate",
+    detail: "Edit the records behind it with Undo, share it, or point your own agent at /mcp.",
+    title: "Act",
   },
 ];
 
-const SURFACES = ["Grid", "Copilot", "MCP", "/api/v1"];
+const SURFACES = ["Dashboards", "Copilot", "MCP", "/api/v1"];
 
 const Down = () => <ArrowDownIcon className="text-muted-foreground mx-auto my-2 size-4" />;
 
@@ -79,22 +79,22 @@ export const HowItWorks = () => (
       <Grid className="gap-y-12">
         <div className="col-span-12 lg:col-span-3">
           <Text tag="h2" variant="displaySM" className="font-medium tracking-tight text-balance">
-            <TwoTone lead="How it works." rest="Connect, shape, enrich, operate." />
+            <TwoTone lead="How it works." rest="Connect, ask, check, act." />
           </Text>
           <Text variant="textSM" className="text-muted-foreground mt-6 text-pretty">
             Connect your Postgres and every table is browsable at once
             <AtRequestTime>
               {() => (sampleAvailable() ? ", or try it on a sample sales database" : "")}
             </AtRequestTime>
-            . Dataembed keeps your views, layouts, plugins and an activity log, never a copy of your
-            rows.
+            . Dataembed keeps your dashboards, views and an activity log, never a copy of your rows,
+            and never changes your schema.
           </Text>
         </div>
         <div className="col-span-12 lg:col-span-9">
           <figure>
             <figcaption className="sr-only">
-              The grid, the copilot, MCP clients and the REST API all call one record service, which
-              reads and writes your Postgres and runs plugins.
+              Dashboards, the copilot, MCP clients and the REST API all call one record service,
+              which reads and writes your Postgres and runs plugins.
             </figcaption>
             <ShaderPanel seed={7} className="h-112">
               <ArchitectureStill />

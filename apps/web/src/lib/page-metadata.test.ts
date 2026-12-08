@@ -17,7 +17,7 @@ describe("pageMetadata", () => {
     assert.equal(metadata.openGraph?.locale, "en_US");
     assert.deepEqual(metadata.openGraph?.images, [
       {
-        alt: "Dataembed — The CRM you can rebuild",
+        alt: "Dataembed — Ask your Postgres anything",
         height: 630,
         url: "/opengraph-image",
         width: 1200,

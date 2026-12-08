@@ -133,7 +133,7 @@ export const renderHomeMarkdown = ({ docs, pages }: PageIndex, origin: string) =
 
 /** The HTML `not-found` page renders this list too, so both representations recover alike. */
 export const notFoundRecoveryLinks = [
-  { href: "/", label: "Home", text: "what the CRM is and how to start" },
+  { href: "/", label: "Home", text: "what Dataembed is and how to start" },
   { href: "/docs", label: "Docs", text: "data sources, objects, plugins, agents and the API" },
   { href: "/llms.txt", label: "/llms.txt", text: "site overview for agents" },
   { href: "/sitemap.xml", label: "/sitemap.xml", text: "every indexable URL" },

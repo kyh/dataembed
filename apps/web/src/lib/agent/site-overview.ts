@@ -7,36 +7,36 @@ import type { ProseListItem } from "./markdown.ts";
 
 /** `/llms.txt`, the Markdown home page and the JSON-LD graph all read this, so none drift. */
 
-export const siteSummary = `${siteConfig.name} is an AI-native CRM that is a view on your Postgres: every table is browsable, editable and queryable in place, one agent can do anything a person can (the beside copilot, AI fill, web-search imports, building plugins), and views, layouts and plugins are config that people, or the agent when asked, change for themselves or for everyone. External agents get the same tools over MCP.`;
+export const siteSummary = `${siteConfig.name} is an open-source app for live dashboards on your own Postgres that you can act on: ask a question in plain words and the copilot builds a dashboard from your tables (filters, the change from the period before, and the SQL behind every number), then edit the records behind it in place, with Undo. One agent can do anything a person can, and external agents get the same tools over MCP.`;
 
 export const siteIntroParagraphs: string[] = [
-  `Connect a PostgreSQL database over verified TLS and every table is an object at once: rows are read and written in place, never copied, read-write by default, and schema changes (adding a column, creating a table) need their own grant. ${siteConfig.name}'s own database keeps only config (views, layouts, plugins, settings) and an activity log of the writes made through it, whose before and after values, kept for 90 days, power one-click undo.`,
-  `One agent does every AI job, on the model each workspace picks: the copilot, AI fill over a column, importing records found on the web, and building plugins and views. It reaches ${siteConfig.name} only through the tools external agents use over MCP, so it can do what its person can and no more. Writes that can be undone run at once; a delete, a schema change, a credential or a team change that an agent or app asks for waits for a person's approval. The activity log names who made each write: a person, the agent, a plugin, an API key or a connected app.`,
-  "The core ships as plugins on the same API, and plugins built inside the app are a UI spec rendered with the app's own components, with a sandboxed frame as the escape hatch. Every view and page layout has an Everyone layer and a Just-me layer: a person's tweaks, and the agent's changes when asked, save to Just me until an owner or admin saves them for everyone.",
+  `Connect a PostgreSQL database over verified TLS and every table is an object at once: rows are read and written in place, never copied, read-write by default or read-only if you pick. ${siteConfig.name} queries tables and writes rows; it never changes the schema. Its own database keeps only config (dashboards, views, layouts, plugins, settings) and an activity log of the writes made through it, whose before and after values, kept for 90 days, power one-click undo.`,
+  `Dashboards are pages built from a UI spec of ${siteConfig.name}'s own components (numbers with their change from before, charts, funnels, maps, tables, period and value filters), each part bound to a SQL query or a record read that runs as the viewer when the page opens. Right-click a part for Where's this from? (its SQL, the values it ran with and its first rows) or Change this (the copilot rebuilds only that part).`,
+  `One agent does every AI job, on the model each workspace picks: the copilot, building dashboards and pages, AI fill over a column and importing records found on the web. It reaches ${siteConfig.name} only through the tools external agents use over MCP, so it can do what its person can and no more. Writes that can be undone run at once; a delete, a credential or a team change that an agent or app asks for waits for a person's approval. Every page and view has an Everyone layer and a Just-me layer, and the activity log names who made each write: a person, the agent, a plugin, an API key or a connected app.`,
 ];
 
 /** The jobs it's not right for too, so an agent can rule it out fast. */
 export const whenToUse = (origin: string) =>
   [
     {
-      label: "Running customer data an agent can work on",
-      text: "people, companies, deals or any other table in your database, with filters, saved views, charts, record pages and an activity log you can undo from",
+      label: "Asking questions of your own database",
+      text: "dashboards built by asking, with filters, the change from the period before and the SQL behind every number, read live from your tables",
     },
     {
-      label: "Keeping the data in your own database",
-      text: "connect a Postgres you run and work on its tables in place, without syncing or exporting them",
+      label: "Acting on what a dashboard shows",
+      text: "edit the rows behind a number in place, with undo and an activity log, without syncing, exporting or switching tools",
     },
     {
       label: "Filling and finding records with AI",
       text: "AI fill computes a column's values from a prompt, with web search, and keeps the sources it used; web-search imports create records from what they find",
     },
     {
-      label: "Letting your own agent operate the CRM",
+      label: "Letting your own agent query and write your data",
       text: `point an MCP client at ${origin}/mcp and sign in (or give it a workspace API key from ${AI_SETTINGS_LOCATION}), or call the JSON API at ${origin}/api/v1 described by ${origin}/openapi.json with a key`,
     },
     {
       label: "Not a fit",
-      text: "high-volume event analytics, a data warehouse, marketing email automation, or databases other than Postgres; sign-up is invite-only and there are no anonymous workspaces, so every call needs an account or an API key",
+      text: "high-volume event analytics, a data warehouse, schema migrations, marketing email automation, or databases other than Postgres; sign-up is invite-only and there are no anonymous workspaces, so every call needs an account or an API key",
     },
   ] satisfies ProseListItem[];
 
@@ -49,7 +49,7 @@ export const agentEndpoints = [
   {
     href: "/openapi.json",
     label: "/openapi.json",
-    text: "OpenAPI 3 spec for the JSON API: objects, fields, records, views, layouts, data sources, SQL, schema changes, plugins, activity, jobs, approvals, API keys and the team",
+    text: "OpenAPI 3 spec for the JSON API: objects, fields, records, views, layouts, data sources, SQL, plugins, activity, jobs, approvals, API keys and the team",
   },
   {
     href: "/api/v1",

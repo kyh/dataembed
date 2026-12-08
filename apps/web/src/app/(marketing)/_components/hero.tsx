@@ -1,15 +1,16 @@
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { SIGN_UP_GATE } from "@repo/service/auth/sign-up-gate";
-import { CheckIcon } from "lucide-react";
 import Link from "next/link";
 
 import { PaintShader } from "#/components/site/paint-shader.tsx";
 import { siteButtonVariants } from "#/components/site/site-button.ts";
 import { Text, TwoTone } from "#/components/site/text.tsx";
 import { AtRequestTime } from "#/lib/at-request-time.tsx";
+import { siteConfig } from "#/lib/site-config.ts";
 
+import dashboard from "../_assets/dashboard.webp";
+import { AppShot } from "./app-shot.tsx";
 import { Grid } from "./grid.tsx";
-import { MockCard, MockChip } from "./mock-card.tsx";
 import { ScrollWindow } from "./scroll-window.tsx";
 import { SessionCta } from "./session-cta.tsx";
 import { WaitlistCta } from "./waitlist-cta.tsx";
@@ -27,9 +28,9 @@ const HeroCta = () =>
           Create your account
         </Link>
         {" · "}
-        <Link href="/docs" className={INLINE_LINK}>
-          Read the docs
-        </Link>
+        <a href={siteConfig.repository} className={INLINE_LINK}>
+          Read the source
+        </a>
       </Text>
     </div>
   ) : (
@@ -38,40 +39,13 @@ const HeroCta = () =>
         signedIn={{ href: APP_ENTRY_PATH, label: "Open your workspace" }}
         signedOut={{ href: "/auth/register", label: "Get started" }}
       />
-      <Link href="/docs" className={siteButtonVariants({ variant: "muted" })}>
-        Read the docs
-      </Link>
+      <a href={siteConfig.repository} className={siteButtonVariants({ variant: "muted" })}>
+        View on GitHub
+      </a>
     </div>
   );
 
 const CTA_SHELL = <div className="mt-8 min-h-22" />;
-
-const RecordStill = () => (
-  <div className="flex w-72 flex-col gap-2">
-    <MockCard className="h-56 justify-between">
-      <p className="text-lg tracking-tight">
-        <span className="text-foreground block">Globex</span>
-        <span className="text-muted-foreground block">Companies · no website</span>
-      </p>
-      <div className="bg-muted flex items-center justify-between rounded-lg p-3">
-        <span className="flex flex-col">
-          <span className="text-foreground text-sm">Lead</span>
-          <span className="text-muted-foreground text-xs">Stage, set by the copilot</span>
-        </span>
-        <MockChip className="bg-background">Undo</MockChip>
-      </div>
-    </MockCard>
-    <MockCard className="flex-row items-center gap-3">
-      <span className="bg-foreground text-background flex size-8 shrink-0 items-center justify-center rounded-full">
-        <CheckIcon className="size-4" />
-      </span>
-      <span className="flex flex-col">
-        <span className="text-foreground text-sm">Updated a record in companies</span>
-        <span className="text-muted-foreground text-xs">Globex · stage: lead</span>
-      </span>
-    </MockCard>
-  </div>
-);
 
 export const Hero = () => (
   <section>
@@ -80,23 +54,30 @@ export const Hero = () => (
         <div className="col-span-12 flex flex-col justify-between gap-y-24 lg:col-span-5 lg:py-12">
           <Text tag="h1" variant="displayMD" className="font-medium tracking-tight text-balance">
             <TwoTone
-              lead="The CRM you can rebuild."
-              rest="Your Postgres, agent, views and plugins."
+              lead="Ask your Postgres anything."
+              rest="Get a live dashboard you can act on."
             />
           </Text>
           <div>
             <Text className="text-muted-foreground max-w-md text-pretty">
-              A CRM is a view on a database. Every table in your Postgres is browsable and editable
-              in place, an agent can do anything you can (or bring your own over MCP), and views,
-              layouts and plugins change when you ask, for you or for everyone.
+              Open source. Connect your Postgres, ask a question in plain words, and get a dashboard
+              that reads your tables live, with filters, the change from before and the SQL behind
+              every number. Then fix what you find in the same place: edit a record and Undo is one
+              click away.
             </Text>
             <AtRequestTime fallback={CTA_SHELL}>{HeroCta}</AtRequestTime>
           </div>
         </div>
         <ScrollWindow className="bg-muted relative col-span-12 h-96 overflow-hidden rounded-xl lg:col-span-7 lg:h-full">
           <PaintShader seed={1} className="absolute inset-0 size-full" />
-          <div className="relative flex size-full items-center justify-center p-6">
-            <RecordStill />
+          <div className="relative size-full overflow-hidden pt-12 pl-8 lg:pt-16 lg:pl-12">
+            <AppShot
+              src={dashboard}
+              alt="A Pipeline review dashboard: period and owner filters, four numbers with their change from the period before, a monthly chart and a funnel of how far deals get"
+              sizes="(min-width: 64rem) 75vw, 150vw"
+              preload
+              className="h-auto w-[150%] max-w-none rounded-r-none rounded-b-none lg:w-[145%]"
+            />
           </div>
         </ScrollWindow>
       </Grid>

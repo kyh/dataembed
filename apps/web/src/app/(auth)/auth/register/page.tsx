@@ -26,7 +26,7 @@ const NOTICE_SHELL = <InviteOnlyNotice className="invisible" />;
 const Page = ({ searchParams }: PageProps<"/auth/register">) => (
   <div className="flex flex-col gap-8">
     <div className="flex flex-col gap-6">
-      <AuthHeading lead="Create an account." rest="A CRM on your own Postgres." />
+      <AuthHeading lead="Create an account." rest="Live dashboards on your own Postgres." />
       <AtRequestTime fallback={NOTICE_SHELL}>
         {() => (SIGN_UP_GATE.kind === "invite-only" ? <InviteOnlyNotice /> : null)}
       </AtRequestTime>

@@ -12,6 +12,7 @@ const HEADER_LINKS = [
   { href: "/#features", title: "Features" },
   { href: "/#how-it-works", title: "How it works" },
   { href: "/#agents", title: "Agents" },
+  { href: "/#faq", title: "FAQ" },
   { href: "/docs", title: "Docs" },
 ];
 

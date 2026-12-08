@@ -1,8 +1,9 @@
 export const siteConfig = {
   authorGithub: "https://github.com/kyh",
-  description: "The CRM you can rebuild",
+  description: "Live dashboards on your Postgres that you can act on",
   email: "kai@kyh.io",
   name: "Dataembed",
+  repository: "https://github.com/kyh/dataembed",
   twitter: "@kaiyuhsu",
   url:
     process.env.NODE_ENV === "development"
