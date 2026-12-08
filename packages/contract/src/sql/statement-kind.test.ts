@@ -81,6 +81,11 @@ describe("statement kinds", () => {
     assert.deepEqual(kind("truncate t"), ["schema", "TRUNCATE", true]);
     assert.deepEqual(kind("select a into b from t"), ["schema", "SELECT INTO", false]);
     assert.deepEqual(kind("(select a into b from t)"), ["schema", "SELECT INTO", false]);
+    assert.deepEqual(kind("with x as (select 1 a) (select a into b from x)"), [
+      "schema",
+      "SELECT INTO",
+      false,
+    ]);
     assert.deepEqual(kind("with x as (select 1 a) select a into b from x"), [
       "schema",
       "SELECT INTO",

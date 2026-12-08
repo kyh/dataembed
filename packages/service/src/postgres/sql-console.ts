@@ -292,6 +292,22 @@ const beyondReach = (command: string) =>
     INSUFFICIENT_PRIVILEGE,
   );
 
+const CATALOG_CHANGED_SQL = `SELECT 1 WHERE EXISTS (
+  SELECT 1 FROM pg_catalog.pg_class WHERE pg_catalog.age(xmin) = 0
+  UNION ALL SELECT 1 FROM pg_catalog.pg_attribute WHERE pg_catalog.age(xmin) = 0
+  UNION ALL SELECT 1 FROM pg_catalog.pg_namespace WHERE pg_catalog.age(xmin) = 0
+  UNION ALL SELECT 1 FROM pg_catalog.pg_proc WHERE pg_catalog.age(xmin) = 0
+  UNION ALL SELECT 1 FROM pg_catalog.pg_type WHERE pg_catalog.age(xmin) = 0
+  UNION ALL SELECT 1 FROM pg_catalog.pg_constraint WHERE pg_catalog.age(xmin) = 0
+  UNION ALL SELECT 1 FROM pg_catalog.pg_trigger WHERE pg_catalog.age(xmin) = 0
+)`;
+
+const catalogChanged = () =>
+  new SqlError(
+    "A statement changed the database's schema, so nothing ran: dataembed never changes a schema.",
+    INSUFFICIENT_PRIVILEGE,
+  );
+
 const statementFailure = (index: number | null) => (cause: unknown) => {
   const failure = toSqlFailure(cause);
 
@@ -315,8 +331,9 @@ const checkedReach = (results: readonly StatementResult[]) => {
 /**
  * Runs the statements in order in one READ WRITE transaction and commits only when every one
  * ran: the first refusal rolls the lot back, naming its statement. Each command Postgres reports
- * is checked before the commit: one past rows (DDL, or anything else a role may do) rolls the lot
- * back, so a statement classified too narrowly can't change the schema.
+ * is checked before the commit, and so is the catalog: a command past rows (DDL, or anything else
+ * a role may do) or a catalog row the run wrote rolls the lot back, so a statement classified too
+ * narrowly can't change the schema.
  */
 export const runSqlScript = async (
   open: ConsoleOpener,
@@ -339,6 +356,12 @@ export const runSqlScript = async (
     }
 
     checkedReach(results);
+    const [catalog] = await transaction.run([consoleStatement(CATALOG_CHANGED_SQL, 1)]);
+
+    if ((catalog?.rows.length ?? 0) > 0) {
+      throw statementFailure(null)(catalogChanged());
+    }
+
     const columns = await columnsOf(transaction, results);
 
     if (stopped(options.signal)) {

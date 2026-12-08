@@ -121,7 +121,12 @@ const withKind = (tokens: readonly Token[]) => {
 
   const verb = wordAt(tokens, mainAt) ?? "select";
 
-  if (verb === "select" && topLevelInto(tokens.slice(Math.max(mainAt, 0)))) {
+  const parenthesizedInto = tokens.some(
+    (token) =>
+      token.kind === "parens" && token.words[0] === "select" && token.words.includes("into"),
+  );
+
+  if (parenthesizedInto || (verb === "select" && topLevelInto(tokens.slice(Math.max(mainAt, 0))))) {
     return kindOf("schema", "SELECT INTO", false);
   }
 

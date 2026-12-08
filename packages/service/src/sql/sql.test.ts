@@ -183,6 +183,31 @@ describe("sql.execute", { skip: dbSuiteSkip }, () => {
     assert.equal(await countWhere("true"), 21);
   });
 
+  test("a statement that reads as rows but changes the catalog rolls the run back", async () => {
+    const { S } = fixture;
+    await fixture.customer.unsafe(
+      `CREATE FUNCTION ${S}.make_table() RETURNS void LANGUAGE plpgsql
+         AS $$ BEGIN EXECUTE 'CREATE TABLE ${S}.made (id int)'; END $$`,
+    );
+
+    const statements = [
+      `DELETE FROM ${S}.deals WHERE id = 4; SELECT ${S}.make_table()`,
+      `WITH d AS (SELECT * FROM ${S}.deals) ((SELECT * INTO ${S}.made FROM d))`,
+    ];
+
+    await runInOrder(statements, async (statement) => {
+      const refused = await refusalOf(run(owner(), statement));
+      assert.match(refused.message, /never changes a schema/u, statement);
+    });
+
+    const [made] = await fixture.customer.unsafe(
+      `SELECT count(*)::int AS n FROM pg_class WHERE relname = 'made'`,
+    );
+
+    assert.equal(countSchema.parse(made).n, 0);
+    assert.equal(await countWhere("id = 4"), 1);
+  });
+
   test("a read-only source refuses every write; transaction control is refused", async () => {
     await setAccess("read_only");
 
