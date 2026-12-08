@@ -2,7 +2,6 @@
 
 import type { DataSource, SourceHealth } from "@repo/contract/data-source/data-source-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { pluralize } from "@repo/contract/text";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
@@ -26,6 +25,7 @@ import { TimeAgo } from "#/components/app/time-ago.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
 import { SettingsBackLink, SettingsPage } from "#/components/settings/settings-page.tsx";
+import { syncSummary } from "#/lib/sync-summary.ts";
 import { orpc } from "#/orpc/client.ts";
 import { ContributionBoundary, UnknownContribution } from "#/plugin-host/contribution-boundary.tsx";
 import { appRegistry } from "#/plugin-host/registry.ts";
@@ -132,12 +132,8 @@ const useSourceActions = (source: DataSource) => {
 
   const sync = useMutation(
     orpc.dataSources.sync.mutationOptions({
-      onSuccess: ({ added, missing, tables }) => {
-        toast.success(
-          added === 0 && missing === 0 && tables === 0
-            ? "Already up to date"
-            : `${pluralize(tables, "new table")}, ${pluralize(added, "new column")}, ${pluralize(missing, "missing column")}`,
-        );
+      onSuccess: (found) => {
+        toast.success(syncSummary(found));
       },
     }),
   );

@@ -14,7 +14,7 @@ import { CALL_TOOL, SEARCH_TOOL } from "./tool-search.ts";
 
 const GUIDE_INTRO = [
   "# Dataembed's tools",
-  "dataembed is a CRM over Postgres: each table of a connected database is an object, its rows records. A workspace without one can take the sample database (data_sources_connect_sample): companies, people and deals in a schema of its own, its rows safe to change.",
+  "dataembed is an app over Postgres: each table of a connected database is an object, its rows records. A workspace without one can take the sample database (data_sources_connect_sample): companies, people and deals in a schema of its own, its rows safe to change.",
   "Start with workspaces_describe: the objects with their fields (slug, type, select options, the object a reference points at), views, data sources, the plugin actions you can run and each field's filter operators. Name objects and fields by its slugs.",
 ].join("\n");
 

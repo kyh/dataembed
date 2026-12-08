@@ -10,15 +10,20 @@ import type {
   TableTrigger,
 } from "@repo/contract/object/structure-schema";
 import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { RefreshCwIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 
 import { ReadFallback } from "#/components/app/read-fallback.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { Flag } from "#/components/settings/flag.tsx";
+import { syncSummary } from "#/lib/sync-summary.ts";
 import { orpc } from "#/orpc/client.ts";
 
 const CONSTRAINT_LABELS = {
@@ -291,6 +296,47 @@ const StructureSkeleton = () => (
   </div>
 );
 
+const ChangeElsewhere = ({ object }: { object: CrmObject }) => {
+  const workspace = useWorkspaceSlug();
+  const maySync = useMayCall(["dataSources", "sync"]);
+
+  const sync = useMutation(
+    orpc.dataSources.sync.mutationOptions({
+      onSuccess: (found) => {
+        toast.success(syncSummary(found));
+      },
+    }),
+  );
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border bg-fill-hover p-3 text-sm">
+      <p className="min-w-0 flex-1 text-pretty text-subtle-foreground">
+        Read-only here. Change columns, indexes and constraints in your own tools (a migration,{" "}
+        <code className="font-mono text-xs">psql</code>), then sync to pick them up.{" "}
+        <Link
+          href="/docs/objects-and-fields#change-the-schema"
+          className="font-medium text-foreground underline-offset-2 hover:underline"
+        >
+          How it works
+        </Link>
+      </p>
+      {maySync ? (
+        <Button
+          variant="outline"
+          size="sm"
+          loading={sync.isPending}
+          onClick={() => {
+            sync.mutate({ dataSource: object.dataSourceId, workspace });
+          }}
+        >
+          <RefreshCwIcon />
+          Sync
+        </Button>
+      ) : null}
+    </div>
+  );
+};
+
 /** The table as its database defines it, read live: never for a table already known gone. */
 export const ObjectStructure = ({ object }: { object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
@@ -314,6 +360,7 @@ export const ObjectStructure = ({ object }: { object: CrmObject }) => {
           How the database defines {object.sourceSchema}.{object.sourceTable}, read from it now.
         </p>
       </div>
+      <ChangeElsewhere object={object} />
       {object.missing ? (
         <p className="rounded-card border bg-fill-hover p-4 text-sm text-subtle-foreground">
           The table is gone from its database, so there is no structure to read until a sync finds

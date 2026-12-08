@@ -310,7 +310,7 @@ const ConnectionFields = withForm({
         </form.Subscribe>
         <PasteConnection disabled={disabled} onFill={fill} opened={opened} />
         <form.AppField name="name">
-          {(field) => <field.TextField label="Name" placeholder="Production CRM" {...textProps} />}
+          {(field) => <field.TextField label="Name" placeholder="Production" {...textProps} />}
         </form.AppField>
         <div className="grid grid-cols-[1fr_6rem] gap-3">
           <form.AppField

@@ -12,7 +12,8 @@ const STATS = [
     value: Object.keys(UI_SPEC_EXAMPLES).length,
   },
   {
-    label: "Tools your own agent can call over MCP, the same ones the copilot uses",
+    label:
+      "Tools any member's agent can call over MCP, the same set the copilot has. Owners and admins get more",
     value: MEMBER_TOOLS.length,
   },
   {

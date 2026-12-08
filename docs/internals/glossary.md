@@ -1,6 +1,6 @@
 # Glossary
 
-An AI-native CRM that is a client for a team's own Postgres database: it shows and edits their
+An AI-native app that is a client for a team's own Postgres database: it shows and edits their
 tables as they are, and keeps only its own configuration and an activity log.
 
 Each word here is the name in UI, docs, code, the database and tools alike;

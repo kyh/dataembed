@@ -388,7 +388,10 @@ describe("the agent surface", () => {
         const rulesEnd = guide.indexOf("\n", guide.indexOf("Just me or everyone:"));
         const referenceStart = guide.indexOf("Records: records_search");
 
-        assert.ok(guide.startsWith("# Dataembed's tools\ndataembed is a CRM"), "what it is, first");
+        assert.ok(
+          guide.startsWith("# Dataembed's tools\ndataembed is an app over Postgres"),
+          "what it is, first",
+        );
         const search = guide.indexOf(SEARCH_TOOL);
         const approvals = guide.indexOf("Approvals:");
 

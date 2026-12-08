@@ -30,7 +30,7 @@ export const AiSettings = ({ origin }: { origin: string }) => {
   return (
     <SettingsPage
       title="AI & agents"
-      description="Choose the model AI runs on, bring your own agent and let it work on the CRM over MCP."
+      description="Choose the model AI runs on, bring your own agent and let it work on your data over MCP."
     >
       <SettingsCard
         id={AI_PANEL_IDS.approvals}
@@ -74,7 +74,7 @@ export const AiSettings = ({ origin }: { origin: string }) => {
       </SettingsCard>
       <SettingsCard
         title="Bring your own agent"
-        description="Claude, ChatGPT, Claude Code, Cursor or your own scripts can work on the CRM over MCP: connect an app by signing in, or give a script a workspace API key. Each acts with the scope it was given and shows up by name in record activity."
+        description="Claude, ChatGPT, Claude Code, Cursor or your own scripts can work on your data over MCP: connect an app by signing in, or give a script a workspace API key. Each acts with the scope it was given and shows up by name in record activity."
       >
         <Suspense fallback={<Skeleton className="h-24" />}>
           <ConnectedAppList />

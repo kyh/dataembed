@@ -1,6 +1,7 @@
 # dataembed
 
-dataembed is an AI-native CRM on a team's own Postgres. It is built in three layers: a database
+dataembed is an AI-native app on a team's own Postgres: ask it anything, get live dashboards and
+tables, act on them. It is built in three layers: a database
 client (every table browsable and editable, live), one agent that can do anything a person can
 (the copilot, or an outside agent over MCP), and a view layer people reshape (views, page layouts
 and plugins, for themselves or for everyone). One Next.js app on one typed backend (oRPC,
@@ -85,7 +86,7 @@ calling work done, walk this list and say which entries applied.
   narrow screens.
 - **What agents are told.** Tool descriptions, the instructions, `workspaces.describe`. They are
   budgeted in tokens (`agent-surface.test.ts`). `server.json` is `/mcp`'s MCP Registry entry
-  (`com.dataembed/crm`, DNS-verified). Republish with `mcp-publisher publish` only when that
+  (`com.dataembed/dataembed`, DNS-verified). Republish with `mcp-publisher publish` only when that
   metadata changes, bumping `version` first (the registry refuses a republished one). A 401 means
   logging in again with the DNS key, kept outside the repo at
   `~/.config/dataembed/mcp-registry-ed25519.pem` on the maintainer's machine:
