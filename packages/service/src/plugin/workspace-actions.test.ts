@@ -99,6 +99,11 @@ describe("workspace plugin actions", { skip: dbSuiteSkip }, () => {
     const { actions } = await owner().actions.list(workspace());
     const added = actions.find(({ id }) => id === "add-company");
     assert.deepEqual(added?.input.required, ["name"]);
+    assert.equal(
+      added?.calls,
+      "records.create",
+      "so the runner reads again what that call changes",
+    );
 
     await owner().plugins.saveForEveryone({ ...workspace(), pluginId: "ws-desk" });
     assert.deepEqual(await idsOf(member(), "companies"), ["rename"]);

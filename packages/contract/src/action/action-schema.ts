@@ -46,6 +46,8 @@ export const listActionsInput = z.object({
 });
 
 export const pluginActionSummarySchema = z.object({
+  /** A workspace plugin action's one procedure: what it `invalidates` is read again once it runs. */
+  calls: z.string().optional(),
   description: z.string(),
   icon: iconNameSchema,
   id: z.string(),

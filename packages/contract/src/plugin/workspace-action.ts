@@ -156,11 +156,15 @@ export const workspaceActionDiagnostics = (
   accessAt: PanelAccessAt,
 ) => {
   const verdict = panelCallVerdict(action.call.procedure, accessAt, "an action");
+  const inputAt = `${at}.call.input`;
 
   return [
     ...(verdict.allowed ? [] : [{ message: verdict.reason, path: `${at}.call.procedure` }]),
-    ...refsIn(action.call.input ?? {}, `${at}.call.input`).flatMap((found) => {
-      const problem = refProblem(found, action);
+    ...refsIn(action.call.input ?? {}, inputAt).flatMap((found) => {
+      const problem =
+        found.at === inputAt
+          ? 'The input is an object of the call\'s fields, with references inside: { "recordId": { "$target": "recordId" } }'
+          : refProblem(found, action);
 
       return problem === null ? [] : [{ message: problem, path: found.at }];
     }),

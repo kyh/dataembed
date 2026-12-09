@@ -28,6 +28,7 @@ const offeredAt = (action: WorkspaceAction, on: ActionSite) =>
       (action.objects === undefined || action.objects.includes(on.object.slug));
 
 const toWorkspaceActionSummary = (pluginId: string, action: WorkspaceAction) => ({
+  calls: action.call.procedure,
   description: action.description,
   icon: action.icon,
   id: action.id,

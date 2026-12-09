@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { accessAt } from "../index.ts";
+import type { JsonObject } from "../value/value-schema.ts";
 import {
   workspaceActionCallInput,
   workspaceActionDiagnostics,
@@ -84,6 +85,28 @@ describe("a workspace action", () => {
       "actions.run reaches outside the workspace, so an action may not call it",
       "an action never runs another",
     );
+
+    const wholeInputs: JsonObject[] = [
+      { $target: "recordIds" },
+      { $eachRecord: { recordId: { $target: "recordId" } } },
+      { $input: "name" },
+    ];
+
+    for (const input of wholeInputs) {
+      assert.deepEqual(
+        workspaceActionDiagnostics(
+          {
+            call: { input, procedure: "records.update" },
+            params: { name: { title: "Name", type: "string" } },
+            target: "records",
+          },
+          "a",
+          accessAt,
+        ).map(({ path }) => path),
+        ["a.call.input"],
+        `a reference can't be the whole input: ${JSON.stringify(input)}`,
+      );
+    }
   });
 
   test("asks for its params, each required unless optional", () => {
