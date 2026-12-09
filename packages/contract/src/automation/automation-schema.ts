@@ -4,6 +4,7 @@ import { scopeSchema } from "../access.ts";
 import { fieldRefSchema } from "../field/field-ref.ts";
 import { jobSchema } from "../job/job-schema.ts";
 import { objectRefSchema } from "../object/object-ref.ts";
+import { profileRefSchema } from "../plugin/type-id.ts";
 
 export const RECORD_CHANGES = ["created", "updated", "deleted"] as const;
 
@@ -126,8 +127,13 @@ const mcpServersInput = z
   .default([])
   .describe("MCP servers (mcp_servers_list) its runs may use");
 
+const profileInput = profileRefSchema.describe(
+  "The agent profile its runs use, <pluginId>/<id>, as plugins_list gives it",
+);
+
 export const automationSchema = z.object({
   canEdit: z.boolean(),
+  profile: z.string().nullable(),
   mcpServers: z.array(z.object({ id: z.string(), name: z.string() })),
   createdAt: z.string(),
   id: z.string(),
@@ -152,6 +158,7 @@ export const automationRefInput = z.object({
 export const createAutomationInput = z.object({
   mcpServers: mcpServersInput,
   name: nameSchema,
+  profile: profileInput.optional(),
   prompt: promptSchema,
   trigger: triggerInput.describe(TRIGGER_HELP),
 });
@@ -159,6 +166,7 @@ export const createAutomationInput = z.object({
 export const updateAutomationInput = automationRefInput.extend({
   mcpServers: mcpServersInput.optional(),
   name: nameSchema.optional(),
+  profile: profileInput.nullable().optional().describe("null: no profile"),
   prompt: promptSchema.optional(),
   trigger: triggerInput.optional().describe(TRIGGER_HELP),
 });

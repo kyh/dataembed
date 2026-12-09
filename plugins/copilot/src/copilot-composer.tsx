@@ -12,7 +12,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpIcon, AtSignIcon, SquareIcon } from "lucide-react";
 import { useState } from "react";
-import type { KeyboardEvent, Ref } from "react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 
 import { describeTurnContext, toTurnContext } from "./turn-context.ts";
 
@@ -56,6 +56,8 @@ const ContextChip = ({ context }: { context: PageContext }) => {
 };
 
 interface CopilotComposerProps {
+  /** Beside the page chip: what else the next message goes with, such as a new thread's profile. */
+  addon?: ReactNode;
   /** What the box starts with: a message the copilot was asked, for the person to send. */
   draft?: string;
   inputRef: Ref<HTMLTextAreaElement>;
@@ -64,7 +66,13 @@ interface CopilotComposerProps {
   status: ComposerStatus;
 }
 
-export const CopilotComposer = ({ draft = "", inputRef, onSend, status }: CopilotComposerProps) => {
+export const CopilotComposer = ({
+  addon,
+  draft = "",
+  inputRef,
+  onSend,
+  status,
+}: CopilotComposerProps) => {
   const context = usePageContext();
   const [value, setValue] = useState(draft);
   const off = status.kind === "off";
@@ -107,6 +115,7 @@ export const CopilotComposer = ({ draft = "", inputRef, onSend, status }: Copilo
           className="max-h-48 min-h-11 px-3 disabled:cursor-not-allowed"
         />
         <InputGroupAddon align="block-end" className="pr-2">
+          {addon}
           <ContextChip context={context} />
           {status.kind === "running" ? (
             <InputGroupButton

@@ -28,6 +28,7 @@ const templateOf = (id: string, partial: Partial<TemplateSummary> = {}) =>
     id,
     layouts: { home: EMPTY_LAYOUT_DOC, shell: EMPTY_LAYOUT_DOC },
     pluginId: id.split("/")[0] ?? id,
+    profile: null,
     theme: null,
     title: id,
     ...partial,

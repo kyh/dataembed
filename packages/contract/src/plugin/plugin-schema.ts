@@ -110,3 +110,19 @@ export type PluginDetail = z.infer<typeof pluginDetailSchema>;
 
 export const isBundled = (plugin: PluginSummary): plugin is BundledPluginSummary =>
   plugin.origin === "bundled";
+
+/** Each profile the workspace's plugins add, by the `<pluginId>/<id>` a thread, an automation or `/mcp?profile=` takes. */
+export const pickableProfiles = (plugins: readonly PluginSummary[]) =>
+  plugins.flatMap((plugin) =>
+    plugin.origin === "workspace"
+      ? plugin.profiles.map((profile) => ({
+          description: profile.description ?? null,
+          id: `${plugin.id}/${profile.id}`,
+          plugin: plugin.name,
+          pluginId: plugin.id,
+          title: profile.title,
+        }))
+      : [],
+  );
+
+export type PickableProfile = ReturnType<typeof pickableProfiles>[number];

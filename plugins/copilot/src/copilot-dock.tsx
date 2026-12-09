@@ -1,5 +1,6 @@
 "use client";
 
+import { pickableProfiles } from "@repo/contract/plugin/plugin-schema";
 import type { Thread } from "@repo/contract/thread/thread-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
@@ -23,6 +24,7 @@ import type { ComposerStatus } from "./copilot-composer.tsx";
 import { CopilotError } from "./copilot-error.tsx";
 import { CopilotWelcome } from "./copilot-welcome.tsx";
 import { PersonMessage } from "./person-message.tsx";
+import { ProfilePicker } from "./profile-picker.tsx";
 import { ThreadConversation } from "./thread-conversation.tsx";
 import { ThreadList } from "./thread-list.tsx";
 import type { SentMessage } from "./thread-state.ts";
@@ -84,6 +86,19 @@ const NewThread = ({
   unavailable: string | null;
 }) => {
   const { orpc, slug } = useHost();
+  const [picked, setPicked] = useState<{ profile: string | null } | null>(null);
+  const plugins = useQuery(orpc.plugins.list.queryOptions({ input: { workspace: slug } }));
+
+  const shell = useQuery(
+    orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace: slug } }),
+  );
+
+  const profiles = pickableProfiles(plugins.data?.plugins ?? []);
+  const templateProfile = shell.data?.layout.template?.profile ?? null;
+
+  const templateHolds = !plugins.isSuccess || profiles.some(({ id }) => id === templateProfile);
+  const startingProfile = templateHolds ? templateProfile : null;
+  const profile = picked === null ? startingProfile : picked.profile;
 
   const starting = useMutation(
     orpc.threads.start.mutationOptions({
@@ -99,7 +114,7 @@ const NewThread = ({
   );
 
   const start = (message: string, context: JsonObject) => {
-    starting.mutate({ context, message, workspace: slug });
+    starting.mutate({ context, message, profile: profile ?? undefined, workspace: slug });
   };
 
   const sent = starting.isPending || starting.isError ? starting.variables : null;
@@ -126,6 +141,17 @@ const NewThread = ({
       </div>
       <div className="shrink-0 p-3 pt-0">
         <CopilotComposer
+          addon={
+            profiles.length === 0 ? null : (
+              <ProfilePicker
+                picked={profile}
+                profiles={profiles}
+                onPick={(next) => {
+                  setPicked({ profile: next });
+                }}
+              />
+            )
+          }
           draft={draft}
           inputRef={composerRef}
           onSend={start}

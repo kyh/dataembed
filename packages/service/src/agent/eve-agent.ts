@@ -10,6 +10,7 @@ import { agentToolsFor, findAgentTool } from "../agent-tools/registry.ts";
 import { APP_URL } from "../auth/app-url.ts";
 import { serverHeaders, sessionServers } from "../mcp-server/mcp-servers.ts";
 import { agentInstructions } from "../mcp/instructions.ts";
+import { findWorkspaceProfile } from "../plugin/workspace-plugins.ts";
 import { countRateLimit, RATE_LIMITS } from "../rate-limit.ts";
 import { workspaceSkillsFor } from "../skill/skill-catalog.ts";
 import { archiveThreadEvents, threadTranscript } from "../thread/thread-archive.ts";
@@ -103,7 +104,7 @@ export const sessionContext = async (auth: EveAuth, now = new Date()) => {
   const [person, slug, instructions] = await Promise.all([
     db.query.users.findFirst({ columns: { name: true }, where: { id: userId } }),
     slugOf(workspaceId),
-    agentInstructions(credentialWorkspace(acting.principal)),
+    agentInstructions(credentialWorkspace(acting.principal), { profile: row.profile }),
   ]);
 
   const forWhom = `${person?.name ?? "a member"} (${role} of the workspace "${slug}")`;
@@ -138,7 +139,7 @@ export const sessionReachesOut = async (auth: EveAuth) => {
   return row !== null && row.kind !== "automation";
 };
 
-const connectionsAllowed = async (row: AgentSessionRow) => {
+const automationServerIds = async (row: AgentSessionRow) => {
   if (row.kind !== "automation") {
     return null;
   }
@@ -155,6 +156,25 @@ const connectionsAllowed = async (row: AgentSessionRow) => {
   return found?.mcpServerIds ?? [];
 };
 
+const profileServerNames = async (row: AgentSessionRow) => {
+  if (row.profile === null) {
+    return null;
+  }
+
+  const found = await findWorkspaceProfile(
+    { userId: row.userId, workspaceId: row.workspaceId },
+    row.profile,
+  );
+
+  return found?.profile.mcpServers ?? null;
+};
+
+const allowedBy = (
+  server: { id: string; name: string },
+  ids: readonly string[] | null,
+  names: readonly string[] | null,
+) => (ids === null || ids.includes(server.id)) && (names === null || names.includes(server.name));
+
 /** The workspace MCP servers the session may use now, without their headers: eve keeps this in a memo. */
 export const sessionConnections = async (auth: EveAuth) => {
   const row = await sessionRow(auth);
@@ -163,16 +183,19 @@ export const sessionConnections = async (auth: EveAuth) => {
     return [];
   }
 
-  const servers = await sessionServers(row.workspaceId, await connectionsAllowed(row));
+  const [ids, names] = await Promise.all([automationServerIds(row), profileServerNames(row)]);
+  const servers = await sessionServers(row.workspaceId, ids);
 
-  return servers.map((server) => ({
-    allowedTools: server.allowedTools,
-    description: server.description,
-    id: server.id,
-    instanceKey: `${server.id}:${server.secretVersion}`,
-    name: server.name,
-    url: server.url,
-  }));
+  return servers
+    .filter((server) => allowedBy(server, ids, names))
+    .map((server) => ({
+      allowedTools: server.allowedTools,
+      description: server.description,
+      id: server.id,
+      instanceKey: `${server.id}:${server.secretVersion}`,
+      name: server.name,
+      url: server.url,
+    }));
 };
 
 /** Read for each connection attempt, never kept: a removed, turned-off or no longer allowed server throws. */
@@ -188,10 +211,14 @@ export const connectionHeaders = async (auth: EveAuth, serverId: string) => {
     throw new Error("This MCP server isn't available to this session.");
   }
 
-  const allowed = await connectionsAllowed(row);
+  const [ids, names] = await Promise.all([automationServerIds(row), profileServerNames(row)]);
 
-  if (allowed !== null && !allowed.includes(serverId)) {
+  if (!allowedBy(server, ids, null)) {
     throw new Error("This automation may not use this MCP server.");
+  }
+
+  if (!allowedBy(server, null, names)) {
+    throw new Error("This session's profile doesn't use this MCP server.");
   }
 
   return await serverHeaders(server);

@@ -16,6 +16,8 @@ import {
   RECORD_CHANGES,
 } from "@repo/contract/automation/automation-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
+import type { PluginSummary } from "@repo/contract/plugin/plugin-schema";
+import { pickableProfiles } from "@repo/contract/plugin/plugin-schema";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
@@ -55,8 +57,11 @@ interface AutomationDraft {
   name: string;
   object: string | null;
   on: RecordChangeKind[];
+  profile: string;
   prompt: string;
 }
+
+const NO_PROFILE = "none";
 
 const NO_AUTOMATION: AutomationDraft = {
   mcpServers: [],
@@ -66,6 +71,7 @@ const NO_AUTOMATION: AutomationDraft = {
   name: "",
   object: null,
   on: ["created"],
+  profile: NO_PROFILE,
   prompt: "",
 };
 
@@ -80,6 +86,7 @@ const draftOf = (automation: Automation) => {
     name: automation.name,
     object: trigger.kind === "records" ? (trigger.object?.slug ?? null) : null,
     on: trigger.kind === "records" ? trigger.on : NO_AUTOMATION.on,
+    profile: automation.profile ?? NO_PROFILE,
     prompt: automation.prompt,
   } satisfies AutomationDraft;
 };
@@ -283,6 +290,25 @@ const fieldsOf = (value: AutomationDraft, workspace: string) => ({
   workspace,
 });
 
+const profileOf = (value: AutomationDraft) => (value.profile === NO_PROFILE ? null : value.profile);
+
+const updatedObjectOf = (draft: AutomationDraft) =>
+  draft.kind === "records" && draft.on.includes("updated") ? draft.object : null;
+
+const profileOptionsOf = (
+  listed: { plugins: readonly PluginSummary[] } | undefined,
+  picked: string,
+) => {
+  const options = pickableProfiles(listed?.plugins ?? []).map((profile) => ({
+    label: `${profile.title} · ${profile.plugin}`,
+    value: profile.id,
+  }));
+
+  return options.length === 0 && picked === NO_PROFILE
+    ? null
+    : [{ label: "No profile", value: NO_PROFILE }, ...options];
+};
+
 const triggerFields = ({ every, fields, kind, object, on }: AutomationDraft) =>
   JSON.stringify({ every, fields, kind, object, on });
 
@@ -350,6 +376,7 @@ export const AutomationDialog = ({
   const workspace = useWorkspaceSlug();
   const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
   const servers = useQuery(orpc.mcpServers.list.queryOptions({ input: { workspace } }));
+  const plugins = useQuery(orpc.plugins.list.queryOptions({ input: { workspace } }));
 
   const create = useMutation(
     orpc.automations.create.mutationOptions({ meta: { errorToast: false } }),
@@ -370,7 +397,11 @@ export const AutomationDialog = ({
       const trigger = triggerOf(value);
 
       if (editing !== undefined && sameTrigger(initial, value)) {
-        update.mutate({ ...fieldsOf(value, workspace), automationId: editing.id });
+        update.mutate({
+          ...fieldsOf(value, workspace),
+          automationId: editing.id,
+          profile: profileOf(value),
+        });
 
         return;
       }
@@ -380,20 +411,28 @@ export const AutomationDialog = ({
       }
 
       if (editing === undefined) {
-        create.mutate({ ...fieldsOf(value, workspace), trigger });
+        create.mutate({
+          ...fieldsOf(value, workspace),
+          profile: profileOf(value) ?? undefined,
+          trigger,
+        });
 
         return;
       }
 
-      update.mutate({ ...fieldsOf(value, workspace), automationId: editing.id, trigger });
+      update.mutate({
+        ...fieldsOf(value, workspace),
+        automationId: editing.id,
+        profile: profileOf(value),
+        trigger,
+      });
     },
   });
 
   const draft = useSelector(form.store, (state) => state.values);
   const busy = save.isPending;
 
-  const updatedObject =
-    draft.kind === "records" && draft.on.includes("updated") ? draft.object : null;
+  const updatedObject = updatedObjectOf(draft);
 
   const objectOptions = (objects.data?.objects ?? [])
     .filter((listed) => !listed.missing)
@@ -404,6 +443,7 @@ export const AutomationDialog = ({
     value: server.id,
   }));
 
+  const profileOptions = profileOptionsOf(plugins.data, draft.profile);
   const created = save.status === "success" ? save.data : null;
 
   return (
@@ -521,6 +561,18 @@ export const AutomationDialog = ({
               call sends reaches the next run as data.
             </p>
           ) : null}
+          {profileOptions === null ? null : (
+            <form.AppField name="profile">
+              {(field) => (
+                <field.SelectField
+                  label="Profile"
+                  description="What its runs are told about how to work. It never changes their tools."
+                  options={profileOptions}
+                  disabled={busy}
+                />
+              )}
+            </form.AppField>
+          )}
           {serverOptions.length > 0 ? (
             <form.Field name="mcpServers">
               {(field) => (

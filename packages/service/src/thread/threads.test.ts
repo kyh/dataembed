@@ -15,6 +15,7 @@ import { sessionContext } from "../agent/eve-agent.ts";
 import type { AgentRuntime } from "../agent/runtime.ts";
 import { authenticateApiKey } from "../api-key/api-key-auth.ts";
 import { setPluginEnabled } from "../plugin/plugins.ts";
+import { createWorkspacePlugin, resetWorkspacePlugin } from "../plugin/workspace-plugins.ts";
 import { agentSessionRow, fakeEveRuntime } from "../testing/agent-sessions.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { checkNameOf, hasCode, violatesCheck } from "../testing/errors.ts";
@@ -139,6 +140,46 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     );
   });
 
+  test("a thread started with a profile keeps it and is told it each turn; one naming no profile doesn't start", async () => {
+    await createWorkspacePlugin(fixture.workspace, {
+      manifest: {
+        description: "How the desk works.",
+        icon: "list-checks",
+        id: "ws-thread-profiles",
+        name: "Desk",
+        profiles: [{ id: "closer", instructions: "Push for the close.", title: "Closer" }],
+      },
+    });
+
+    const { thread } = await startThread(runtime, fixture.workspace, {
+      message: "What should I close this week?",
+      profile: "ws-thread-profiles/closer",
+    });
+
+    assert.equal(thread.profile, "ws-thread-profiles/closer");
+    const row = await agentSessionRow(thread.id);
+    const eveSessionId = row?.eveSessionId ?? null;
+    assert.ok(eveSessionId !== null);
+    const context = await sessionContext(eveAuthOf(fake.session(eveSessionId).caller));
+    assert.match(context, /^# Profile: Closer \(Desk\)\n\n[^]*\n\nPush for the close\.$/mu);
+
+    assert.equal(
+      await codeOf(
+        startThread(runtime, fixture.workspace, {
+          message: "Hi",
+          profile: "ws-thread-profiles/gone",
+        }),
+      ),
+      "BAD_REQUEST",
+    );
+
+    await resetWorkspacePlugin(fixture.workspace, { pluginId: "ws-thread-profiles" });
+    assert.doesNotMatch(
+      await sessionContext(eveAuthOf(fake.session(eveSessionId).caller)),
+      /# Profile:/u,
+      "a removed profile tells it nothing",
+    );
+  });
   test("a start eve refuses leaves no thread", async () => {
     const listed = await listThreads(fixture.workspace);
     fake.failNext("unavailable");

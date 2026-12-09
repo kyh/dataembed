@@ -17,7 +17,7 @@ Every agent works on a workspace the same way: through Dataembed's **MCP server*
 - A thread has a budget ($5) of model spend; web search and the sandbox don't count toward it. Past it, the thread stops; start a new one.
 - It needs AI set up on the deployment: until then it says so, and the plugin shows **Needs configuration**.
 
-[Instructions](./plugins.mdx#instructions) in **Settings → AI & agents** give it, and every connected agent, standing notes about the workspace.
+[Instructions](./plugins.mdx#instructions) in **Settings → AI & agents** give it, and every connected agent, standing notes about the workspace. A [profile](./plugins.mdx#profiles), picked under the message box when a thread starts, adds more for that thread.
 
 ### Jobs
 
@@ -97,7 +97,7 @@ claude mcp add --transport http dataembed https://<your-dataembed>/mcp \
 }
 ```
 
-The same key calls the [JSON API](./api.mdx). A good first prompt: _"Describe my dataembed workspace."_ On connecting, the server tells the agent what it can't do and where a person does it, which tools its scope or its person's role holds back, and the workspace's instructions.
+The same key calls the [JSON API](./api.mdx). A good first prompt: _"Describe my dataembed workspace."_ On connecting, the server tells the agent what it can't do and where a person does it, which tools its scope or its person's role holds back, and the workspace's instructions. Add `?profile=<pluginId>/<id>` to the URL to give it a [profile](./plugins.mdx#profiles) too.
 
 **Settings → AI & agents** lists each key with its state (`status` in `api_keys_list`): `active`, `dead` once its creator leaves, `expired` (removed once any key is next made or used) or `revoked`. A key made by a key, an app or an agent (the copilot, AI fill, web search) names who issued it. Revoking stops an active key at once, with every key issued through it; any other is left as it is.
 

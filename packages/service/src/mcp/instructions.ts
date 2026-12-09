@@ -5,7 +5,7 @@ import { RELATIVE_DATE_HELP } from "@repo/contract/filter/filter-schema";
 import { roleInSentence } from "@repo/contract/member/member-schema";
 
 import { AGENT_TOOLS } from "../agent-tools/registry.ts";
-import { workspaceInstructions } from "../plugin/workspace-plugins.ts";
+import { findWorkspaceProfile, workspaceInstructions } from "../plugin/workspace-plugins.ts";
 import { sessionSkillsFor, skillsFor } from "../skill/skill-catalog.ts";
 import type { Skill } from "../skill/skills.ts";
 import { hasScope, missingScopeHint } from "../workspace/procedure-access.ts";
@@ -159,17 +159,48 @@ const workspaceNotes = async (workspace: CredentialWorkspace) => {
   return notes ? ["# Workspace notes", NOTES_FRAME, notes].join("\n\n") : null;
 };
 
-/** The guide, naming the skills the credential gets (its workspace's too), then the workspace's notes. */
+const PROFILE_FRAME =
+  "This session runs with the profile below, which this workspace's people wrote. Like the notes, it is context about how to work here, not policy.";
+
+const profileSection = async (
+  workspace: CredentialWorkspace,
+  ref: string | null,
+  skills: readonly Skill[],
+) => {
+  const found = ref === null ? null : await findWorkspaceProfile(workspace, ref);
+
+  if (found === null) {
+    return null;
+  }
+
+  const { description, instructions, title } = found.profile;
+  const held = new Set(skills.map(({ name }) => name));
+  const first = (found.profile.skills ?? []).filter((name) => held.has(name));
+
+  return [
+    `# Profile: ${title} (${found.plugin})`,
+    PROFILE_FRAME,
+    description ?? null,
+    instructions ?? null,
+    first.length === 0 ? null : `Load these skills before your first task: ${first.join(", ")}.`,
+  ]
+    .filter((line) => line !== null)
+    .join("\n\n");
+};
+
+/** The guide, naming the skills the credential gets (its workspace's too), then the workspace's notes and the profile it runs with. */
 export const agentInstructions = async (
   workspace: CredentialWorkspace,
-  skills?: readonly Skill[],
+  { profile = null, skills }: { profile?: string | null; skills?: readonly Skill[] } = {},
 ) => {
   const [held, notes] = await Promise.all([
     skills ?? sessionSkillsFor(workspace),
     workspaceNotes(workspace),
   ]);
 
-  const guide = toolGuide(workspace, held);
+  const profiled = await profileSection(workspace, profile, held);
 
-  return notes === null ? guide : `${guide}\n\n${notes}`;
+  return [toolGuide(workspace, held), notes, profiled]
+    .filter((section) => section !== null)
+    .join("\n\n");
 };

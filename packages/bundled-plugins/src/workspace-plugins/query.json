@@ -3,11 +3,20 @@
   "icon": "palette",
   "id": "ws-query",
   "name": "Query",
+  "profiles": [
+    {
+      "description": "Numbers first: exact counts, tables and the query behind them.",
+      "id": "analyst",
+      "instructions": "Answer with the numbers first: an exact count or sum, then a short table when there is more than one row. Say which filter or query gave it, so the person can open the same view. Link each record you name.",
+      "title": "Analyst"
+    }
+  ],
   "templates": [
     {
       "description": "A rail with a sidebar per button, a tab for each open page, dense tables, and the standard home page.",
       "frame": "sidebar",
       "id": "template",
+      "profile": "ws-query/analyst",
       "theme": "ws-query/theme",
       "title": "Query"
     }
