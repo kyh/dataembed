@@ -40,6 +40,13 @@ import { WorkspacePluginVersionBadge, workspacePluginVersionLabel } from "./plug
 import { panelLabel } from "./plugin-contributions.ts";
 import { useSaveWorkspacePluginForEveryone } from "./plugin-mutations.ts";
 
+const ACTION_TARGETS = {
+  field: "On a field",
+  object: "On an object",
+  records: "On records",
+  workspace: "Workspace",
+} as const satisfies Record<WorkspacePluginDetail["actions"][number]["target"], string>;
+
 const frameCallsOf = (plugin: WorkspacePluginDetail) => [
   ...new Set(plugin.panels.flatMap(({ body }) => (body.kind === "frame" ? body.calls : []))),
 ];
@@ -315,7 +322,7 @@ export const WorkspacePluginPage = ({
       <Diagnostics plugin={plugin} />
       <SettingsCard
         title="What it adds"
-        description="Sections on its pages, placed with Customize on each page, templates and themes, picked in Appearance, and instructions and skills for agents."
+        description="Sections on its pages, placed with Customize on each page, templates and themes, picked in Appearance, actions run from the command menu, records and fields, and instructions and skills for agents."
       >
         <ul className="flex flex-col divide-y">
           {plugin.instructions === null ? null : (
@@ -330,6 +337,25 @@ export const WorkspacePluginPage = ({
               </p>
             </ContributionRow>
           )}
+          {plugin.actions.map((action) => (
+            <ContributionRow
+              key={action.id}
+              icon={action.icon}
+              title={action.title}
+              badges={
+                <>
+                  <Badge variant="secondary">Action</Badge>
+                  <Badge variant="outline">{ACTION_TARGETS[action.target]}</Badge>
+                </>
+              }
+              description={action.description}
+            >
+              <p className="font-mono text-xs text-muted-foreground">
+                Calls {action.call.procedure}
+                {action.objects === undefined ? null : ` · on ${action.objects.join(", ")}`}
+              </p>
+            </ContributionRow>
+          ))}
           {plugin.skills.map((skill) => (
             <ContributionRow
               key={skill.id}

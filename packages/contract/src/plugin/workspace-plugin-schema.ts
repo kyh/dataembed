@@ -19,6 +19,8 @@ import { localIdSchema, workspacePluginIdSchema } from "./type-id.ts";
 import type { PageIndex, PageParams, SpecHome, UiSpec } from "./ui-spec.ts";
 import { pageParamsSchema, uiSpecSchema, validateUiSpec } from "./ui-spec.ts";
 import { storedWhenSchema } from "./when.ts";
+import type { WorkspaceAction } from "./workspace-action.ts";
+import { workspaceActionDiagnostics, workspaceActionSchema } from "./workspace-action.ts";
 
 export const MAX_WORKSPACE_PLUGIN_PANELS = 10;
 const MAX_WORKSPACE_PLUGIN_PAGES = 10;
@@ -26,6 +28,7 @@ const MAX_WORKSPACE_PLUGIN_THEMES = 5;
 export const MAX_WORKSPACE_PLUGIN_INSTRUCTIONS = 2000;
 const MAX_WORKSPACE_PLUGIN_TEMPLATES = 5;
 const MAX_WORKSPACE_PLUGIN_SKILLS = 10;
+const MAX_WORKSPACE_PLUGIN_ACTIONS = 10;
 export const MAX_WORKSPACE_SKILL_DESCRIPTION = 280;
 export const MAX_WORKSPACE_SKILL_BODY = 8000;
 const WORKSPACE_PLUGIN_MAX_BYTES = 512 * 1024;
@@ -134,6 +137,13 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
         "Its templates: a frame, a theme, and the shell and home page as it lays them out, with any panels. A layout's template op picks one (surface shell)",
       ),
     instructions: instructionsSchema.optional(),
+    actions: z
+      .array(workspaceActionSchema)
+      .max(MAX_WORKSPACE_PLUGIN_ACTIONS)
+      .default([])
+      .describe(
+        "Its actions: one call each, with a form for its params, that people run from the command menu, an object's records or a field, and agents with actions_run",
+      ),
     skills: z
       .array(workspaceSkillSchema)
       .max(MAX_WORKSPACE_PLUGIN_SKILLS)
@@ -149,11 +159,13 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       manifest.themes.length === 0 &&
       manifest.templates.length === 0 &&
       manifest.instructions === undefined &&
-      manifest.skills.length === 0
+      manifest.skills.length === 0 &&
+      manifest.actions.length === 0
     ) {
       context.addIssue({
         code: "custom",
-        message: "A plugin adds at least one panel, page, theme, template, skill or instructions",
+        message:
+          "A plugin adds at least one panel, page, theme, template, action, skill or instructions",
         path: ["panels"],
       });
     }
@@ -163,6 +175,7 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       ...manifest.pages.map(({ id }, index) => ({ id, index, kind: "pages" })),
       ...manifest.themes.map(({ id }, index) => ({ id, index, kind: "themes" })),
       ...manifest.templates.map(({ id }, index) => ({ id, index, kind: "templates" })),
+      ...manifest.actions.map(({ id }, index) => ({ id, index, kind: "actions" })),
       ...manifest.skills.map(({ id }, index) => ({ id, index, kind: "skills" })),
     ];
 
@@ -170,7 +183,7 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       if (ids.findIndex((entry) => entry.id === id) !== at) {
         context.addIssue({
           code: "custom",
-          message: `Ids are unique across panels, pages, themes, templates and skills: ${id} is used twice`,
+          message: `Ids are unique across panels, pages, themes, templates, actions and skills: ${id} is used twice`,
           path: [kind, index, "id"],
         });
       }
@@ -328,6 +341,7 @@ export const workspacePluginSummarySchema = z.object({
   origin: z.literal("workspace"),
   pages: z.array(pageSummarySchema),
   panels: z.array(panelSummarySchema),
+  actions: z.array(workspaceActionSchema),
   instructions: z.string().nullable(),
   skills: z.array(workspaceSkillSchema.omit({ body: true })),
   templates: z.array(templateContributionSchema),
@@ -447,12 +461,19 @@ export const pageIndexOf = (pages: readonly CheckedPage[]) =>
 
 /** Each spec parses again: one stored by an older version may not. */
 export const workspacePluginDiagnostics = (
-  manifest: { pages: readonly CheckedPage[]; panels: readonly CheckedPanel[] },
+  manifest: {
+    actions?: readonly Pick<WorkspaceAction, "call" | "params" | "target">[];
+    pages: readonly CheckedPage[];
+    panels: readonly CheckedPanel[];
+  },
   accessAt: PanelAccessAt,
 ) => {
   const pages = pageIndexOf(manifest.pages);
 
   return [
+    ...(manifest.actions ?? []).flatMap((action, index) =>
+      workspaceActionDiagnostics(action, `actions[${index}]`, accessAt),
+    ),
     ...manifest.panels.flatMap(({ body, place }, index) =>
       bodyDiagnostics(body, place, pages, `panels[${index}].body`, accessAt),
     ),
@@ -507,6 +528,7 @@ export const freeCopyIdOf = (pluginId: string, taken: ReadonlySet<string>) => {
 export const workspacePluginCopyOf = (
   plugin: Pick<
     WorkspacePluginDetail,
+    | "actions"
     | "description"
     | "icon"
     | "id"
@@ -521,6 +543,7 @@ export const workspacePluginCopyOf = (
   copy: { id: string; name: string },
 ) => {
   const own = JSON.stringify({
+    actions: plugin.actions,
     pages: plugin.pages,
     panels: plugin.panels,
     skills: plugin.skills,

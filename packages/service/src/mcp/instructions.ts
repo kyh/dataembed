@@ -30,7 +30,7 @@ const GUIDE_REFERENCE = [
   `Dates are calendar days. ${RELATIVE_DATE_HELP}`,
   "Scopes are read, write and admin, each including the one before; every tool's description ends with the scope it needs.",
   "Activity and undo: writes are logged under this credential's name, or an agent session's kind (Copilot, AI fill, Web search), and return the activityIds that activity_undo takes to put a change back: record edits, view, layout, plugin, field and object changes, a view's delete. Record and view creates (but a records_seed run, which undo deletes), record and plugin deletes, the records an import added and SQL runs are final. activity_list says what each entry changed and its undo.state: undoable; undone, by whom (undoing that entry redoes it); or refused, with a code (final, cleared, no_change, plugin_deleted, forbidden: ask an owner or admin). An entry over 90 days old names the fields it changed (cleared), not their values. A change marked setAgain set a value the field already held. A write that fails saying it may have been saved: read the records before writing again.",
-  "Plugins and jobs: actions_run runs a bundled plugin's action; one that starts a job answers with it: our agent works on it unattended, within its own budget. jobs_get with waitSeconds follows it, jobs_list shows what runs, jobs_cancel stops one.",
+  "Plugins and jobs: actions_run runs a plugin's action (a workspace plugin's makes one call as you); one that starts a job answers with it: our agent works on it unattended, within its own budget. jobs_get with waitSeconds follows it, jobs_list shows what runs, jobs_cancel stops one.",
   "Records come with an absolute url: link them for the user.",
 ].join("\n");
 

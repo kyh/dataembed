@@ -457,6 +457,11 @@ tools) to agent sessions. Workspace plugins add their own `skills`, resolved by 
 (`workspaceSkills`): a name stays with its first owner (the code's skills, then plugins by age), and
 a write that takes a code skill's name is refused. `sessionSkillsFor` is what MCP serves and the
 guide names; the copilot gets them from a dynamic eve skill (`apps/web/agent/skills/workspace.ts`).
+Workspace plugin `actions` are one templated call each (`plugin/workspace-action.ts` in the
+contract): `actions.list` lists them beside bundled ones, and `actions.run` routes a `ws-` plugin id
+to `runWorkspaceAction`, which calls the procedure through the app router as the caller, so access,
+activity and undo are the procedure's own. Which procedures an action may call is a panel's rule
+(`panelCallVerdict`), so an action never calls `actions.run` (open world) and never escalates.
 `agent-tools/agent-surface.test.ts` holds the tool list and both texts to token budgets. When a
 tool call ends, the copilot (`plugins/copilot/src/copilot-writes.ts`) passes it to
 `useHost().applyAgentCalls` (`apps/web/src/orpc/agent-calls.ts`), which invalidates what its

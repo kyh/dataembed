@@ -22,6 +22,7 @@ import { applySettingsUpdate, effectiveSettings } from "./plugin-settings.ts";
 import { toActionSummary, toPluginSummary } from "./plugin-summary.ts";
 import type { LoadedPlugin, PluginRegistry, RegistryOptions } from "./registry.ts";
 import { registryOf } from "./registry.ts";
+import { listWorkspaceActionsByTarget } from "./workspace-actions.ts";
 
 const ACTION_TIMEOUT_MS = 40_000;
 
@@ -78,19 +79,23 @@ const offeredActions = (plugin: LoadedPlugin, on: ActionPlace | null) =>
 /** Installations are read once per call, however many targets. */
 export const listPluginActionsByTarget = async (
   workspace: WorkspaceContext,
-  targets: readonly (ActionPlace | null)[],
+  targets: readonly ({ object: ActionPlace["object"] & { slug: string } } | null)[],
   options: RegistryOptions = {},
 ) => {
-  const installationOf = await loadInstallations(workspace.workspaceId);
+  const [installationOf, workspaceActions] = await Promise.all([
+    loadInstallations(workspace.workspaceId),
+    listWorkspaceActionsByTarget(workspace, targets),
+  ]);
 
   const runnable = [...registryOf(options).plugins.values()].filter(
     ({ manifest }) =>
       pluginStatusOf(manifest, installationOf(manifest.id).enabled).state === "enabled",
   );
 
-  return targets.map((on) =>
-    runnable.flatMap((plugin) => offeredActions(plugin, on).map(toActionSummary)),
-  );
+  return targets.map((on, index) => [
+    ...runnable.flatMap((plugin) => offeredActions(plugin, on).map(toActionSummary)),
+    ...(workspaceActions[index] ?? []),
+  ]);
 };
 
 export const listPluginActions = async (
