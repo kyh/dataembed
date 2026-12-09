@@ -1,11 +1,14 @@
 import { createHash } from "node:crypto";
 
+import { workspaceSkills } from "../plugin/workspace-plugins.ts";
 import { hasScope } from "../workspace/procedure-access.ts";
 import type { CredentialWorkspace } from "../workspace/workspace-context.ts";
 import type { Skill } from "./skills.ts";
 import { skillMarkdownOf, SKILLS } from "./skills.ts";
 
 type SkillReader = Pick<CredentialWorkspace, "agentSession" | "scope">;
+
+type SessionSkillReader = SkillReader & Pick<CredentialWorkspace, "userId" | "workspaceId">;
 
 /** The skills whose steps this credential can take: within its scope, and the copilot's own only to a copilot thread. */
 export const skillsFor = (reader: SkillReader) =>
@@ -14,6 +17,23 @@ export const skillsFor = (reader: SkillReader) =>
       hasScope(reader, skill.scope) &&
       (!skill.copilotOnly || reader.agentSession?.kind === "thread"),
   );
+
+/** The skills workspace plugins add for this credential's person, within its scope. */
+export const workspaceSkillsFor = async (reader: SessionSkillReader) => {
+  const skills = await workspaceSkills(reader);
+
+  return skills.flatMap(({ body, description, id, scope }) =>
+    hasScope(reader, scope)
+      ? [{ body, copilotOnly: false, description, name: id, scope } satisfies Skill]
+      : [],
+  );
+};
+
+/** The app's skills this credential gets, then its workspace's. */
+export const sessionSkillsFor = async (reader: SessionSkillReader) => [
+  ...skillsFor(reader),
+  ...(await workspaceSkillsFor(reader)),
+];
 
 export const skillUriOf = (skill: Skill) => `skill://${skill.name}/SKILL.md`;
 

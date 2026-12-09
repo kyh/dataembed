@@ -17,10 +17,11 @@ import { ConnectedAppList } from "./connected-app-list.tsx";
 import { McpServerList } from "./mcp-server-list.tsx";
 import { UsageThisMonth } from "./usage-this-month.tsx";
 import { WorkspaceInstructions } from "./workspace-instructions.tsx";
+import { WorkspaceSkills } from "./workspace-skills.tsx";
 
 /**
  * Settings → AI & agents: first the changes agents asked for that wait for approval (where the
- * sidebar's badge leads), then the model the workspace's agents run on, their standing instructions, this month's AI spend, its
+ * sidebar's badge leads), then the model the workspace's agents run on, their standing instructions and skills, this month's AI spend, its
  * automations and the MCP servers agents may use, and keys and setup for bring-your-own agents. `origin` is what the MCP server calls itself (`APP_URL`, as in
  * `MCP_RESOURCE`), not the address bar's host: an MCP URL on another alias of the app is a resource
  * the OAuth check refuses.
@@ -53,6 +54,12 @@ export const AiSettings = ({ origin }: { origin: string }) => {
         description="Standing notes every copilot thread, AI job, automation run and connected agent gets: conventions, what your objects mean, how to answer. Yours until an owner or admin saves them for everyone; other workspace plugins can add their own."
       >
         <WorkspaceInstructions />
+      </SettingsCard>
+      <SettingsCard
+        title="Skills"
+        description="Step-by-step procedures your team repeats, one task each. Agents see each skill's name and when to use it, and load its steps only when a task needs them. Yours until an owner or admin saves them for everyone."
+      >
+        <WorkspaceSkills />
       </SettingsCard>
       <SettingsCard
         title="Usage this month"

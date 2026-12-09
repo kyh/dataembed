@@ -13,6 +13,7 @@ import type {
   WorkspacePluginReset,
   WorkspacePluginSummary,
   WorkspacePluginVersion,
+  WorkspaceSkill,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import {
   checkWorkspacePluginManifest,
@@ -22,6 +23,7 @@ import {
   WORKSPACE_PLUGIN_LAYER_PATH,
   workspacePluginDiagnostics,
   workspacePluginManifestSchema,
+  workspaceSkillSchema,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import { truncate } from "@repo/contract/text";
 import type { ThemeContribution } from "@repo/contract/theme/theme-schema";
@@ -43,6 +45,7 @@ import {
   undoLayerChange,
   writeLayers,
 } from "../layer/layers.ts";
+import { SKILLS } from "../skill/skills.ts";
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
 import { inputJsonSchema } from "./json-schema.ts";
 
@@ -56,6 +59,7 @@ interface StoredManifest {
   name: string;
   pages: StoredPage[];
   panels: StoredPanel[];
+  skills: WorkspaceSkill[];
   templates: TemplateContribution[];
   themes: ThemeContribution[];
 }
@@ -67,6 +71,7 @@ const storedIdentitySchema = z.object({
   name: z.string(),
   pages: z.array(jsonValueSchema).default([]),
   panels: z.array(jsonValueSchema),
+  skills: z.array(jsonValueSchema).default([]),
   templates: z.array(jsonValueSchema).default([]),
   themes: z.array(jsonValueSchema).default([]),
 });
@@ -95,12 +100,13 @@ const storedManifestOf = (pluginId: string, value: JsonValue) => {
     return null;
   }
 
-  const { pages, panels, templates, themes } = identity.data;
+  const { pages, panels, skills, templates, themes } = identity.data;
 
   return {
     ...identity.data,
     pages: eachParsed(storedPageSchema, pages, (index) => `${pluginId} pages[${index}]`),
     panels: eachParsed(storedPanelSchema, panels, (index) => `${pluginId} panels[${index}]`),
+    skills: eachParsed(workspaceSkillSchema, skills, (index) => `${pluginId} skills[${index}]`),
     templates: eachParsed(
       templateContributionSchema,
       templates,
@@ -260,6 +266,11 @@ const toWorkspacePluginSummary = ({ id, manifest, updatedAt, version }: Resolved
       ...declaration,
       body: body.kind === "spec" ? { kind: "spec" } : { calls: body.calls, kind: "frame" },
     })),
+    skills: manifest.skills.map((skill) => ({
+      description: skill.description,
+      id: skill.id,
+      scope: skill.scope,
+    })),
     templates: manifest.templates,
     themes: manifest.themes,
     updatedAt: updatedAt.toISOString(),
@@ -281,6 +292,54 @@ export const workspaceInstructions = async (
   return truncate(sections.join("\n\n"), MAX_SESSION_INSTRUCTIONS_CHARS);
 };
 
+const CODE_SKILL_NAMES: ReadonlySet<string> = new Set(SKILLS.map(({ name }) => name));
+
+const skillOwners = (plugins: readonly ResolvedWorkspacePlugin[]) => {
+  const owners = new Map<string, string>();
+
+  for (const { id, manifest } of plugins) {
+    for (const skill of manifest.skills) {
+      if (!CODE_SKILL_NAMES.has(skill.id) && !owners.has(skill.id)) {
+        owners.set(skill.id, id);
+      }
+    }
+  }
+
+  return owners;
+};
+
+/** The skills workspace plugins add, as the reader's layers resolve them; a name taken already stays its first owner's. */
+export const workspaceSkills = async (reader: Pick<WorkspaceContext, "workspaceId" | "userId">) => {
+  const plugins = await resolveWorkspacePlugins(reader);
+  const owners = skillOwners(plugins);
+
+  return plugins.flatMap(({ id, manifest }) =>
+    manifest.skills.filter((skill) => owners.get(skill.id) === id),
+  );
+};
+
+const skillDiagnostics = (
+  plugin: ResolvedWorkspacePlugin,
+  plugins: readonly ResolvedWorkspacePlugin[],
+) => {
+  const owners = skillOwners(plugins);
+
+  return plugin.manifest.skills.flatMap((skill, index) => {
+    const owner = owners.get(skill.id);
+
+    if (owner === plugin.id) {
+      return [];
+    }
+
+    const message =
+      owner === undefined
+        ? `The app has a skill named ${skill.id}, so agents get that one: rename this one`
+        : `${plugins.find(({ id }) => id === owner)?.manifest.name ?? owner} has a skill named ${skill.id} already, so agents get that one: rename this one`;
+
+    return [{ message, path: `skills[${index}].id` }];
+  });
+};
+
 export const listWorkspacePlugins = async (workspace: WorkspaceContext) => {
   const plugins = await resolveWorkspacePlugins(workspace);
 
@@ -288,13 +347,20 @@ export const listWorkspacePlugins = async (workspace: WorkspaceContext) => {
 };
 
 export const getWorkspacePlugin = async (workspace: WorkspaceContext, pluginId: string) => {
-  const resolved = await requireResolved(workspace, pluginId);
+  const [resolved, plugins] = await Promise.all([
+    requireResolved(workspace, pluginId),
+    resolveWorkspacePlugins(workspace),
+  ]);
 
   return {
     ...toWorkspacePluginSummary(resolved),
-    diagnostics: workspacePluginDiagnostics(resolved.manifest, accessAt),
+    diagnostics: [
+      ...workspacePluginDiagnostics(resolved.manifest, accessAt),
+      ...skillDiagnostics(resolved, plugins),
+    ],
     pages: resolved.manifest.pages,
     panels: resolved.manifest.panels,
+    skills: resolved.manifest.skills,
   };
 };
 
@@ -339,6 +405,21 @@ const workableManifest = (manifest: JsonObject) => {
   if (!checked.ok) {
     const name = z.string().trim().min(1).safeParse(manifest.name).data ?? "The plugin";
     throw unworkable(name, checked.diagnostics);
+  }
+
+  const taken = checked.manifest.skills.flatMap(({ id }, index) =>
+    CODE_SKILL_NAMES.has(id)
+      ? [
+          {
+            message: `The app has a skill named ${id}: pick another id`,
+            path: `skills[${index}].id`,
+          },
+        ]
+      : [],
+  );
+
+  if (taken.length > 0) {
+    throw unworkable(checked.manifest.name, taken);
   }
 
   return { id: checked.manifest.id, value: jsonObjectSchema.parse(checked.manifest) };

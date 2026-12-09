@@ -453,7 +453,10 @@ source feeds both agents: the copilot declares each as a deferred eve skill
 (`io.modelcontextprotocol/skills`: `skills/list`, `skills/get`, a `skill://` resource each) and
 through the unlisted `skills_get` for clients without it (`mcp/skills.ts`). `skillsFor` keeps a
 skill to credentials whose scope reaches its steps, and a copilot-only one (it needs eve's web
-tools) to agent sessions.
+tools) to agent sessions. Workspace plugins add their own `skills`, resolved by the reader's layers
+(`workspaceSkills`): a name stays with its first owner (the code's skills, then plugins by age), and
+a write that takes a code skill's name is refused. `sessionSkillsFor` is what MCP serves and the
+guide names; the copilot gets them from a dynamic eve skill (`apps/web/agent/skills/workspace.ts`).
 `agent-tools/agent-surface.test.ts` holds the tool list and both texts to token budgets. When a
 tool call ends, the copilot (`plugins/copilot/src/copilot-writes.ts`) passes it to
 `useHost().applyAgentCalls` (`apps/web/src/orpc/agent-calls.ts`), which invalidates what its

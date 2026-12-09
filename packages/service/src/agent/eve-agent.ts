@@ -11,6 +11,7 @@ import { APP_URL } from "../auth/app-url.ts";
 import { serverHeaders, sessionServers } from "../mcp-server/mcp-servers.ts";
 import { agentInstructions } from "../mcp/instructions.ts";
 import { countRateLimit, RATE_LIMITS } from "../rate-limit.ts";
+import { workspaceSkillsFor } from "../skill/skill-catalog.ts";
 import { archiveThreadEvents, threadTranscript } from "../thread/thread-archive.ts";
 import { recordedThreadEvent } from "../thread/thread-events.ts";
 import { slugOf } from "../workspace/resolve-workspace.ts";
@@ -203,6 +204,19 @@ export const agentToolNamesFor = async (auth: EveAuth) => {
   return acting.ok && row !== null
     ? agentToolsFor(credentialWorkspace(acting.principal)).map((tool) => tool.name)
     : [];
+};
+
+/** The skills the session's workspace plugins add, as its person sees them now: none once it can't act. */
+export const sessionWorkspaceSkills = async (auth: EveAuth) => {
+  const [row, acting] = await Promise.all([sessionRow(auth), actingPrincipal(auth)]);
+
+  if (!acting.ok || row === null) {
+    return [];
+  }
+
+  const skills = await workspaceSkillsFor(credentialWorkspace(acting.principal));
+
+  return skills.map(({ body, description, name }) => ({ body, description, name }));
 };
 
 export const agentToolsNamed = (names: readonly string[]) =>
