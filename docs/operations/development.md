@@ -112,7 +112,7 @@ tools, a rename held as an approval, the owner's approve, the rename stored.
 
 `pnpm dev:desktop` starts the web app and opens the window on it, at `http://localhost:$PORT`
 (3000 when unset), signed in apart from any browser. It waits for that port. Updates are off under
-it. Publishing a release is the owner's ([desktop-release.md](./desktop-release.md)).
+it. A release happens only when the owner asks ([desktop-release.md](./desktop-release.md)).
 
 ## Commands
 
@@ -132,7 +132,7 @@ pnpm test             # node:test; database suites run on TEST_POSTGRES_URL (.en
 pnpm format           # oxfmt --check (format:fix writes)
 pnpm knip             # exports, files and dependencies nothing uses
 pnpm agent:smoke      # one real agent thread (owner only: real tokens, never CI or an agent)
-pnpm desktop:release  # build, sign, notarize a Mac release (owner only; agents run --check alone)
+pnpm release          # sign, notarize and publish a Mac release to GitHub (only when the owner asks; --check any time)
 
 # DB (local: db:start writes POSTGRES_URL, TEST_POSTGRES_URL and SAMPLE_DATABASE_URL into .env.database)
 pnpm db:start         # local Supabase as a native process (no Docker); db:stop keeps the data

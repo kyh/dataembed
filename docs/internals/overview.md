@@ -572,7 +572,7 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   (`DataSourceFormProps.pasted`).
 - **Bundles.** macOS ships as the owner's signed and notarized universal DMG, and a zip installed
   copies update from. `electron-builder.yml` also packs Windows (NSIS, per-user); the app targets
-  no Linux. Native builds run only on the owner's machine (`pnpm desktop:release`), never in CI.
+  no Linux. Native builds run only on the owner's machine (`pnpm release`), never in CI.
 - **Updates** (`updater.ts`, electron-updater). Off in a dev launch and in any build without
   `app-update.yml`, which electron-builder writes from `publish`. The shell checks once as it
   launches; a page reads what it found (`update_state`) as it loads, so a reload never asks the
@@ -581,10 +581,10 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   window may hold no page of ours (GitHub's sign-in, or blank offline); an update it finds shows in
   the page. The download and the restart each wait for a click, and the updater installs only a
   newer version whose zip matches the feed's SHA-512 and whose app carries the same Developer ID
-  signature as the one running. The feed, `/desktop/latest-mac.yml`, is built from
-  `apps/web/src/lib/desktop-release.json` (parsed in `desktop-release.ts`, `null` before the first
-  release): a 204 without a release, else electron-updater's update info naming the one universal
-  zip. `/download/mac` redirects to the DMG, or is a 404. The owner publishes a release
+  signature as the one running. The feed is `latest-mac.yml` on kyh/dataembed's latest GitHub
+  release (`publish` is electron-builder's GitHub provider), naming the one universal zip.
+  `/download/mac` redirects to that release's DMG, asking GitHub's API at most every few minutes,
+  or to the releases page when it names none. A release is `pnpm release`
   ([desktop-release.md](../operations/desktop-release.md)).
 
 ## The sample
