@@ -13,7 +13,6 @@ import type { BundledId, InAppPluginId } from "./manifests.ts";
 export const BUNDLED_APPS = {
   "ai-fill": aiFillApp,
   copilot: copilotApp,
-  "copilot-instructions": null,
   "core-home": coreHomeApp,
   "core-nav": coreNavApp,
   "core-record": coreRecordApp,

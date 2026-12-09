@@ -7,7 +7,7 @@ import { liveMine } from "../layer/layers.ts";
 import { templateContributionSchema } from "../layout/layout-schema.ts";
 import { utf8Length } from "../text.ts";
 import { themeContributionSchema } from "../theme/theme-schema.ts";
-import type { JsonValue } from "../value/value-schema.ts";
+import type { JsonObject, JsonValue } from "../value/value-schema.ts";
 import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema.ts";
 import type { PanelAccessAt } from "./frame-bridge.ts";
 import { frameBodySchema, panelCallVerdict } from "./frame-bridge.ts";
@@ -22,10 +22,20 @@ import { storedWhenSchema } from "./when.ts";
 export const MAX_WORKSPACE_PLUGIN_PANELS = 10;
 const MAX_WORKSPACE_PLUGIN_PAGES = 10;
 const MAX_WORKSPACE_PLUGIN_THEMES = 5;
+export const MAX_WORKSPACE_PLUGIN_INSTRUCTIONS = 2000;
 const MAX_WORKSPACE_PLUGIN_TEMPLATES = 5;
 const WORKSPACE_PLUGIN_MAX_BYTES = 512 * 1024;
 
 export const isWorkspacePluginId = (id: string | null) => id?.startsWith("ws-") === true;
+
+const instructionsSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(MAX_WORKSPACE_PLUGIN_INSTRUCTIONS)
+  .describe(
+    "Notes every agent session of whoever sees this plugin gets, as markdown: conventions, what objects mean, how to answer",
+  );
 
 const specBodySchema = z.strictObject({
   kind: z.literal("spec"),
@@ -92,17 +102,19 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       .describe(
         "Its templates: a frame, a theme, and the shell and home page as it lays them out, with any panels. A layout's template op picks one (surface shell)",
       ),
+    instructions: instructionsSchema.optional(),
   })
   .superRefine((manifest, context) => {
     if (
       manifest.panels.length === 0 &&
       manifest.pages.length === 0 &&
       manifest.themes.length === 0 &&
-      manifest.templates.length === 0
+      manifest.templates.length === 0 &&
+      manifest.instructions === undefined
     ) {
       context.addIssue({
         code: "custom",
-        message: "A plugin adds at least one panel, page, theme or template",
+        message: "A plugin adds at least one panel, page, theme, template or instructions",
         path: ["panels"],
       });
     }
@@ -276,6 +288,7 @@ export const workspacePluginSummarySchema = z.object({
   origin: z.literal("workspace"),
   pages: z.array(pageSummarySchema),
   panels: z.array(panelSummarySchema),
+  instructions: z.string().nullable(),
   templates: z.array(templateContributionSchema),
   themes: z.array(themeContributionSchema),
   updatedAt: z.string(),
@@ -452,7 +465,15 @@ export const freeCopyIdOf = (pluginId: string, taken: ReadonlySet<string>) => {
 export const workspacePluginCopyOf = (
   plugin: Pick<
     WorkspacePluginDetail,
-    "description" | "icon" | "id" | "name" | "pages" | "panels" | "templates" | "themes"
+    | "description"
+    | "icon"
+    | "id"
+    | "instructions"
+    | "name"
+    | "pages"
+    | "panels"
+    | "templates"
+    | "themes"
   >,
   copy: { id: string; name: string },
 ) => {
@@ -463,11 +484,17 @@ export const workspacePluginCopyOf = (
     themes: plugin.themes,
   }).replaceAll(`"${plugin.id}/`, `"${copy.id}/`);
 
-  return {
+  const manifest: JsonObject = {
     ...jsonObjectSchema.parse(JSON.parse(own)),
     description: plugin.description,
     icon: plugin.icon,
     id: copy.id,
     name: copy.name,
   };
+
+  if (plugin.instructions !== null) {
+    manifest.instructions = plugin.instructions;
+  }
+
+  return manifest;
 };
