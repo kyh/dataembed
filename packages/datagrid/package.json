@@ -22,7 +22,7 @@
     "@tanstack/react-pacer": "catalog:",
     "@tanstack/react-store": "catalog:",
     "@tanstack/react-table": "catalog:",
-    "@tanstack/react-virtual": "^3.14.26",
+    "@tanstack/react-virtual": "^3.14.32",
     "cn": "catalog:",
     "lucide-react": "catalog:",
     "papaparse": "catalog:",

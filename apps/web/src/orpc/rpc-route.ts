@@ -2,7 +2,7 @@ import { onError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 import { appRouter, createORPCContext } from "@repo/service";
 import { bearerToken } from "@repo/service/api-key/api-key-auth";
-import { ERROR_STATUS_MAP, orpcErrorResponse } from "@repo/service/error-status";
+import { ERROR_STATUSES, orpcErrorResponse } from "@repo/service/error-status";
 import type { NextRequest } from "next/server";
 
 import {
@@ -25,7 +25,7 @@ const WEB_APP_ONLY =
 export const rpcRoute = ({ streamMs }: { streamMs: number }) => {
   const handler = new RPCHandler(appRouter, {
     clientInterceptors: [onError(reportUnexpectedError)],
-    errorStatusMap: ERROR_STATUS_MAP,
+    errorStatuses: ERROR_STATUSES,
     plugins: handlerPlugins(streamMs),
   });
 

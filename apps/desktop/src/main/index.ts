@@ -12,8 +12,8 @@ import type {
   DesktopMenuAction,
   DesktopUpdateState,
 } from "@repo/contract/bridge/desktop-shell-schema";
-import { app, BrowserWindow, dialog, ipcMain, safeStorage } from "electron";
-import type { IpcMainInvokeEvent } from "electron";
+import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
+import { app, dialog, ipcMain, safeStorage } from "electron";
 import { z } from "zod";
 
 import { createBridge } from "./bridge.ts";
@@ -128,14 +128,13 @@ const linksIn = (argv: readonly string[]) =>
 
 const askingWindow = (event: IpcMainInvokeEvent) => {
   const frame = event.senderFrame;
-  const window = BrowserWindow.fromWebContents(event.sender);
+  const window = windows.open().find((candidate) => candidate.webContents === event.sender);
 
   if (
     frame === null ||
     frame.parent !== null ||
     frame.origin !== appOrigin ||
-    window === null ||
-    !windows.open().includes(window)
+    window === undefined
   ) {
     return null;
   }

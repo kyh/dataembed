@@ -88,12 +88,10 @@ const assertReadableCa = (ca: string | null) => {
   const blocks = ca.match(PEM_BLOCK) ?? [];
 
   try {
-    if (blocks.length === 0) {
-      throw new Error("No certificate.");
-    }
+    const certificates = blocks.map((block) => new X509Certificate(block));
 
-    for (const block of blocks) {
-      void new X509Certificate(block);
+    if (certificates.length === 0) {
+      throw new Error("No certificate.");
     }
   } catch (error) {
     throw validationError(

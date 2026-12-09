@@ -1,7 +1,7 @@
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { onError } from "@orpc/server";
 import { appRouter, createORPCContext } from "@repo/service";
-import { ERROR_STATUS_MAP, orpcErrorResponse } from "@repo/service/error-status";
+import { ERROR_STATUSES, orpcErrorResponse } from "@repo/service/error-status";
 import { countRateLimit, RATE_LIMITS } from "@repo/service/rate-limit";
 import type { NextRequest } from "next/server";
 
@@ -15,7 +15,7 @@ import { OPENAPI_PREFIX } from "#/orpc/openapi-spec.ts";
 
 const handler = new OpenAPIHandler(appRouter, {
   clientInterceptors: [onError(reportUnexpectedError)],
-  errorStatusMap: ERROR_STATUS_MAP,
+  errorStatuses: ERROR_STATUSES,
   plugins: handlerPlugins(80_000),
 });
 

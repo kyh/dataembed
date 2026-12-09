@@ -60,6 +60,7 @@
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
+    "@orpc/contract": "catalog:",
     "@repo/bridge": "workspace:^",
     "@types/node": "catalog:",
     "dotenv-cli": "catalog:",

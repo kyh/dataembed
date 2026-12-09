@@ -148,9 +148,9 @@ export const server = definePluginServer(manifest, {
       execute: async ({ input }) => {
         const text: string = input.text;
         // @ts-expect-error -- its input has no count
-        void input.count;
+        const { count }: { count: number } = input;
 
-        return await Promise.resolve({ data: text, kind: "result" });
+        return await Promise.resolve({ data: `${text}${count}`, kind: "result" });
       },
       icon: "list",
       input: z.object({ text: z.string() }),
@@ -267,7 +267,9 @@ export const useMisspeltMeta = () =>
 export const useRawCall = () => {
   const { update } = useHost().orpc.records;
   // @ts-expect-error -- a procedure's utils carry no `call`: a write is `mutationOptions()`
-  void update.call;
+  const { call }: { call: unknown } = update;
+
+  return call;
 };
 
 /** A stream has no query to bypass, so its `call` stays. */

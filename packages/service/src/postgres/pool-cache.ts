@@ -1,3 +1,5 @@
+import { debuglog } from "node:util";
+
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import { LRUCache } from "lru-cache";
@@ -7,6 +9,8 @@ import type { HostTrust, ResolvedHost } from "./connect.ts";
 import { resolveHost, tlsOptionsFor } from "./connect.ts";
 import { assertBetween, connectionKindOf, timeoutError, validationError } from "./errors.ts";
 import { DEADLINE_GRACE_MS } from "./limits.ts";
+
+const logNotice = debuglog("dataembed-postgres");
 
 export interface SourceConnection {
   accessMode: AccessMode;
@@ -72,7 +76,7 @@ const createSourceSql = (
     max: side ? 1 : poolSizeOf(connection),
     max_lifetime: MAX_LIFETIME_S,
     onnotice: (notice) => {
-      void notice;
+      logNotice("%o", notice);
     },
     // WARNING: `pass` stays a function, so an empty password never falls back to PGPASSWORD.
     pass: connection.password,

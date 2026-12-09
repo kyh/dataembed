@@ -211,8 +211,8 @@ export const collectPluginInstructions = async (
   workspace: WorkspaceContext,
   options: RegistryOptions = {},
 ) => {
-  const plugins = [...registryOf(options).plugins.values()].flatMap(
-    ({ instructions, ...plugin }) => (instructions ? [{ ...plugin, instructions }] : []),
+  const plugins = [...registryOf(options).plugins.values()].flatMap(({ instructions, ...plugin }) =>
+    instructions ? [{ ...plugin, instructions }] : [],
   );
 
   const installationOf = await loadInstallations(workspace.workspaceId);

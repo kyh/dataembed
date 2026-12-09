@@ -1,4 +1,4 @@
-import { COMMON_ERROR_STATUS_MAP, DEFAULT_ERROR_STATUS, ORPCError } from "@orpc/server";
+import { COMMON_ERROR_STATUSES, DEFAULT_ERROR_STATUS, ORPCError } from "@orpc/server";
 import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 
 /**
@@ -6,8 +6,8 @@ import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
  * routes that refuse outside a handler and the write log (5xx: our side). A leaf: it imports nothing
  * of the service.
  */
-export const ERROR_STATUS_MAP = {
-  ...COMMON_ERROR_STATUS_MAP,
+export const ERROR_STATUSES = {
+  ...COMMON_ERROR_STATUSES,
   [PENDING_APPROVAL]: 403,
 } as const satisfies Readonly<Record<string, number>>;
 
@@ -15,7 +15,7 @@ export const ERROR_STATUS_MAP = {
 export const isORPCError = (cause: unknown): cause is ORPCError<string, unknown> =>
   cause instanceof ORPCError;
 
-const STATUS_BY_CODE = new Map<string, number>(Object.entries(ERROR_STATUS_MAP));
+const STATUS_BY_CODE = new Map<string, number>(Object.entries(ERROR_STATUSES));
 
 /** As a handler picks it: a code outside the map is oRPC's default; anything else, our fault. */
 export const errorStatusOf = (cause: unknown) =>
@@ -25,5 +25,5 @@ export const errorStatusOf = (cause: unknown) =>
  * A route's own refusal, in oRPC's error body so callers parse one shape whether a route or a
  * procedure refused: only a code the map has, so a misspelt one doesn't compile.
  */
-export const orpcErrorResponse = (code: keyof typeof ERROR_STATUS_MAP, message: string) =>
-  Response.json({ code, defined: false, message }, { status: ERROR_STATUS_MAP[code] });
+export const orpcErrorResponse = (code: keyof typeof ERROR_STATUSES, message: string) =>
+  Response.json({ code, defined: false, message }, { status: ERROR_STATUSES[code] });
