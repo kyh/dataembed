@@ -21,7 +21,6 @@
     "@repo/field-types": "workspace:^",
     "@repo/plugin-ai-fill": "workspace:^",
     "@repo/plugin-copilot": "workspace:^",
-    "@repo/plugin-copilot-instructions": "workspace:^",
     "@repo/plugin-core-home": "workspace:^",
     "@repo/plugin-core-nav": "workspace:^",
     "@repo/plugin-core-record": "workspace:^",

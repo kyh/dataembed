@@ -314,9 +314,21 @@ export const WorkspacePluginPage = ({
       <Diagnostics plugin={plugin} />
       <SettingsCard
         title="What it adds"
-        description="Sections on its pages, placed with Customize on each page, and templates and themes, picked in Appearance."
+        description="Sections on its pages, placed with Customize on each page, templates and themes, picked in Appearance, and instructions for agents."
       >
         <ul className="flex flex-col divide-y">
+          {plugin.instructions === null ? null : (
+            <ContributionRow
+              icon="message-square-text"
+              title="Instructions"
+              badges={<Badge variant="secondary">Agents</Badge>}
+              description="Every copilot thread, job and connected agent of whoever sees this plugin gets them."
+            >
+              <p className="text-xs whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+                {plugin.instructions}
+              </p>
+            </ContributionRow>
+          )}
           {plugin.panels.map((panel) => (
             <PanelRow key={panel.id} panel={panel} />
           ))}

@@ -1,5 +1,4 @@
 import { manifest as aiFill } from "@repo/plugin-ai-fill/manifest";
-import { manifest as copilotInstructions } from "@repo/plugin-copilot-instructions/manifest";
 import { manifest as copilot } from "@repo/plugin-copilot/manifest";
 import { manifest as coreHome } from "@repo/plugin-core-home/manifest";
 import { manifest as coreNav } from "@repo/plugin-core-nav/manifest";
@@ -22,7 +21,6 @@ export const BUNDLED_MANIFESTS = [
   copilot,
   aiFill,
   webSearch,
-  copilotInstructions,
 ] as const;
 
 type BundledManifest = (typeof BUNDLED_MANIFESTS)[number];

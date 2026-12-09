@@ -14,7 +14,11 @@ import type { Fact } from "eve/events";
 
 import { findAgentTool } from "../agent-tools/registry.ts";
 import { agentInstructions, toolGuide } from "../mcp/instructions.ts";
-import { setPluginEnabled, updatePluginSettings } from "../plugin/plugins.ts";
+import {
+  createWorkspacePlugin,
+  resetWorkspacePlugin,
+  updateWorkspacePlugin,
+} from "../plugin/workspace-plugins.ts";
 import { RATE_LIMITS, rateLimitKey } from "../rate-limit.ts";
 import { agentSessionRow, createAgentSession } from "../testing/agent-sessions.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
@@ -71,6 +75,14 @@ const agentSaid = (session: number, line: number, index: number) => ({
 
 const retire = (id: string) =>
   db.update(agentSessions).set({ deletedAt: new Date() }).where(eq(agentSessions.id, id));
+
+const notesManifest = (instructions: string) => ({
+  description: "What agents should know here.",
+  icon: "message-square-text",
+  id: "ws-session-notes",
+  instructions,
+  name: "Notes",
+});
 
 describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
@@ -204,20 +216,17 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
   test("a session reads the workspace's notes as they are now, so an edit reaches it", async () => {
     const thread = await createAgentSession(fixture.workspaceId, fixture.userId);
 
-    const noteThat = async (instructions: string) =>
-      await updatePluginSettings(fixture.workspace, {
-        pluginId: "copilot-instructions",
-        settings: { instructions },
-      });
-
-    await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "copilot-instructions" });
-    await noteThat("Deals are in EUR.");
+    await createWorkspacePlugin(fixture.workspace, {
+      manifest: notesManifest("Deals are in EUR."),
+    });
     assert.match(await sessionContext(authOf(thread)), /# Workspace notes.*Deals are in EUR\./su);
-    await noteThat("Deals are in USD.");
+    await updateWorkspacePlugin(fixture.workspace, {
+      manifest: notesManifest("Deals are in USD."),
+    });
     const edited = await sessionContext(authOf(thread));
-    assert.match(edited, /Deals are in USD\./u);
+    assert.match(edited, /## Notes\n\nDeals are in USD\./u);
     assert.doesNotMatch(edited, /EUR/u);
-    await noteThat("");
+    await resetWorkspacePlugin(fixture.workspace, { pluginId: "ws-session-notes" });
     assert.doesNotMatch(await sessionContext(authOf(thread)), /Workspace notes/u);
   });
 

@@ -1,5 +1,4 @@
 import aiFillServer from "@repo/plugin-ai-fill/server";
-import copilotInstructionsServer from "@repo/plugin-copilot-instructions/server";
 import salesSampleServer from "@repo/plugin-sales-sample/server";
 import type { PluginServerDefinition } from "@repo/plugin-sdk/server";
 import webSearchServer from "@repo/plugin-web-search/server";
@@ -9,7 +8,6 @@ import type { BundledId } from "./manifests.ts";
 export const BUNDLED_SERVERS = {
   "ai-fill": aiFillServer,
   copilot: null,
-  "copilot-instructions": copilotInstructionsServer,
   "core-home": null,
   "core-nav": null,
   "core-record": null,

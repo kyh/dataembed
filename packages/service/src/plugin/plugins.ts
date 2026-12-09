@@ -2,12 +2,11 @@ import type { ActionPlace } from "@repo/contract/action/action-offer";
 import { actionOfferProblem } from "@repo/contract/action/action-offer";
 import type { ActionResult, RunActionInput } from "@repo/contract/action/action-schema";
 import type { UpdatePluginSettingsInput } from "@repo/contract/plugin/plugin-schema";
-import { truncate } from "@repo/contract/text";
 import { db } from "@repo/db/drizzle-client";
 import type { AgentApi } from "@repo/plugin-sdk/server";
 import pTimeout from "p-timeout";
 
-import { badRequest, forbidden, notFound, preconditionFailed } from "../errors.ts";
+import { badRequest, notFound, preconditionFailed } from "../errors.ts";
 import { loadObjectSchema } from "../object/metadata.ts";
 import { toCrmObject } from "../object/object-dto.ts";
 import { hasScope } from "../workspace/procedure-access.ts";
@@ -18,7 +17,7 @@ import { pluginRefusal, pluginStatusOf } from "./availability.ts";
 import type { InstallationState } from "./installation-store.ts";
 import { loadInstallation, loadInstallations, updateInstallation } from "./installation-store.ts";
 import { createPluginApis } from "./plugin-apis.ts";
-import { pluginFailureMessage, toPluginClientError } from "./plugin-errors.ts";
+import { toPluginClientError } from "./plugin-errors.ts";
 import { applySettingsUpdate, effectiveSettings } from "./plugin-settings.ts";
 import { toActionSummary, toPluginSummary } from "./plugin-summary.ts";
 import type { LoadedPlugin, PluginRegistry, RegistryOptions } from "./registry.ts";
@@ -29,9 +28,6 @@ const ACTION_TIMEOUT_MS = 40_000;
 const ACTION_TIMEOUT_MESSAGE =
   "It took longer than 40 seconds and was stopped. It may have partly run: check what it changed before running it again.";
 
-const INSTRUCTIONS_TIMEOUT_MS = 5000;
-const MAX_INSTRUCTION_CHARS = 4000;
-
 const requirePlugin = (registry: PluginRegistry, pluginId: string) => {
   const plugin = registry.plugins.get(pluginId);
 
@@ -40,10 +36,6 @@ const requirePlugin = (registry: PluginRegistry, pluginId: string) => {
   }
 
   return plugin;
-};
-
-const NO_JOBS: AgentApi = {
-  startJob: async () => await Promise.reject(forbidden("Only an action can start a job.")),
 };
 
 const requestContext = (
@@ -204,48 +196,4 @@ export const updatePluginSettings = async (
   }));
 
   return toPluginSummary({ installation, plugin, registry });
-};
-
-/** A failing contribution is skipped. */
-export const collectPluginInstructions = async (
-  workspace: WorkspaceContext,
-  options: RegistryOptions = {},
-) => {
-  const plugins = [...registryOf(options).plugins.values()].flatMap(
-    ({ instructions, ...plugin }) => (instructions ? [{ ...plugin, instructions }] : []),
-  );
-
-  const installationOf = await loadInstallations(workspace.workspaceId);
-
-  const sections = await Promise.all(
-    plugins.map(async (plugin) => {
-      const installation = installationOf(plugin.manifest.id);
-
-      if (pluginStatusOf(plugin.manifest, installation.enabled).state === "disabled") {
-        return null;
-      }
-
-      try {
-        const ctx = requestContext(workspace, plugin, installation, NO_JOBS);
-
-        const written = await pTimeout(plugin.instructions({ ctx }), {
-          milliseconds: INSTRUCTIONS_TIMEOUT_MS,
-        });
-
-        const text = written?.trim();
-
-        return text !== undefined && text !== ""
-          ? `## ${plugin.manifest.name}\n\n${truncate(text, MAX_INSTRUCTION_CHARS)}`
-          : null;
-      } catch (error) {
-        console.error(
-          `[plugins] ${plugin.manifest.id} instructions failed: ${pluginFailureMessage(error)}`,
-        );
-
-        return null;
-      }
-    }),
-  );
-
-  return sections.filter(Boolean).join("\n\n");
 };

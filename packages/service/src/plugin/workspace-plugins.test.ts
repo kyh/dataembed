@@ -15,6 +15,7 @@ import { hasCode } from "../testing/errors.ts";
 import { sessionClientFor } from "../testing/router-client.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import { workspaceInstructions } from "./workspace-plugins.ts";
 
 type Manifest = z.input<typeof workspacePluginManifestSchema>;
 
@@ -34,6 +35,15 @@ const manifestOf = (title: string, id = "ws-pipeline") =>
         title,
       },
     ],
+  }) satisfies Manifest;
+
+const notes = (instructions: string, id = "ws-notes") =>
+  ({
+    description: "What agents should know here.",
+    icon: "message-square-text",
+    id,
+    instructions,
+    name: "Notes",
   }) satisfies Manifest;
 
 const summaryOf = (title: string) => ({
@@ -565,5 +575,42 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
       owner().plugins.delete({ ...workspace(), pluginId: "ws-pipeline" }),
       hasCode("NOT_FOUND"),
     );
+  });
+
+  test("instructions reach each person's sessions as their layers resolve them, cut to 4,000 characters in all", async () => {
+    const reader = (userId: string) => ({ userId, workspaceId: fixture.workspaceId });
+
+    const created = await owner().plugins.create({ ...workspace(), manifest: notes("In EUR.") });
+    assert.equal(created.plugin.instructions, "In EUR.");
+    assert.equal(await workspaceInstructions(reader(memberId)), "", "only its maker's, so far");
+    await owner().plugins.saveForEveryone({ ...workspace(), pluginId: "ws-notes" });
+    assert.equal(await workspaceInstructions(reader(memberId)), "## Notes\n\nIn EUR.");
+
+    await member().plugins.update({ ...workspace(), manifest: notes("In EUR. Be brief.") });
+    assert.equal(await workspaceInstructions(reader(memberId)), "## Notes\n\nIn EUR. Be brief.");
+    assert.equal(await workspaceInstructions(reader(fixture.userId)), "## Notes\n\nIn EUR.");
+
+    await member().plugins.create({ ...workspace(), manifest: notes("y".repeat(2000), "ws-long") });
+    await member().plugins.create({
+      ...workspace(),
+      manifest: notes("z".repeat(2000), "ws-longer"),
+    });
+    const capped = await workspaceInstructions(reader(memberId));
+    assert.equal(capped.length, 4000);
+    assert.ok(capped.startsWith("## Notes\n\nIn EUR. Be brief.\n\n## Notes\n\nyy"));
+    assert.ok(capped.endsWith("z…"));
+
+    await assert.rejects(
+      owner().plugins.create({ ...workspace(), manifest: notes("x".repeat(2001), "ws-over") }),
+      hasCode("BAD_REQUEST"),
+    );
+
+    await Promise.all(
+      ["ws-long", "ws-longer"].map(
+        async (pluginId) => await member().plugins.reset({ ...workspace(), pluginId }),
+      ),
+    );
+
+    await owner().plugins.delete({ ...workspace(), pluginId: "ws-notes" });
   });
 });
