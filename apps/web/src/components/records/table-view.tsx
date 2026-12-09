@@ -216,20 +216,33 @@ export const TableView = ({
     onSelectionChange(selectedRowIds);
   }, [onSelectionChange, selectedRowIds]);
   const requestedSelection = useSearchParams().get(SCREEN_SELECT_PARAM);
-  const selectedForRequest = useRef<string | null>(null);
-  // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: ticks the records the copilot's screen_show named in the URL (`?select=`) in the grid's own store, once the records it lists have loaded; a new request ticks again
+  const awaitedSelection = useRef<{ request: string; waiting: Set<string> } | null>(null);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: ticks the records the copilot's screen_show named in the URL (`?select=`) in the grid's own store as each page that lists them loads, adding to what is ticked so a record the person unticked stays unticked; a new request starts again
   useEffect(() => {
-    if (
-      requestedSelection === null ||
-      selectedForRequest.current === requestedSelection ||
-      list.rows.length === 0
-    ) {
+    if (requestedSelection === null) {
       return;
     }
 
-    selectedForRequest.current = requestedSelection;
-    grid.table.select({ rowIds: screenSelectionOf(requestedSelection), type: "rows" });
-  }, [grid.table, list.rows, requestedSelection]);
+    if (awaitedSelection.current?.request !== requestedSelection) {
+      awaitedSelection.current = {
+        request: requestedSelection,
+        waiting: new Set(screenSelectionOf(requestedSelection)),
+      };
+    }
+
+    const { waiting } = awaitedSelection.current;
+    const arrived = list.rows.flatMap(({ id }) => (waiting.has(id) ? [id] : []));
+
+    if (arrived.length === 0) {
+      return;
+    }
+
+    for (const id of arrived) {
+      waiting.delete(id);
+    }
+
+    grid.table.select({ rowIds: [...selectedRowIds, ...arrived], type: "rows" });
+  }, [grid.table, list.rows, requestedSelection, selectedRowIds]);
   const listKey = JSON.stringify([query.filter, query.search, query.sorts]);
   const selectedForListKey = useRef(listKey);
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- resets the grid's own store, where records are checked, when the filter, search or sorts change, since they list other records; a `key` would remount the grid, its scroll and focus with it

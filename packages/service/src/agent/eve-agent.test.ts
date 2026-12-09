@@ -280,6 +280,19 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     });
 
     assert.equal(filtered.kind, "ran");
+
+    const twice = await runScreenShow(authOf(thread), {
+      filter: {
+        conditions: [
+          { field: "stage", operator: "eq", value: "won" },
+          { field: "stage", operator: "eq", value: "lost" },
+        ],
+        join: "or",
+      },
+      object: "deals",
+    });
+
+    assert.equal(twice.kind, "ran", "a filter may name a field twice");
     const missing = await runScreenShow(authOf(thread), { object: "nothing_here" });
     assert.equal(missing.kind, "failed");
 

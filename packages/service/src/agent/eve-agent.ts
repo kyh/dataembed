@@ -270,13 +270,13 @@ const screenObjectProblem = async (workspaceId: string, show: ScreenShow) => {
     if (show.kind === "filter") {
       const fields = await loadFieldRows(db, workspaceId, object.id);
 
-      resolveFields(
-        object.labelPlural,
-        fields,
-        show.filter.conditions.flatMap((condition) =>
-          isSqlCondition(condition) ? [] : [condition.field],
+      resolveFields(object.labelPlural, fields, [
+        ...new Set(
+          show.filter.conditions.flatMap((condition) =>
+            isSqlCondition(condition) ? [] : [condition.field],
+          ),
         ),
-      );
+      ]);
     }
 
     return null;

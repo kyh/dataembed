@@ -264,21 +264,25 @@ export const ViewHost = ({
     [object.id, runAction],
   );
 
+  const shownFilter = screen.filter;
+  const clearShownFilter = screen.clear;
+
   const onFilterAdd = useCallback(
     (condition: FilterCondition) => {
-      update((previous) =>
-        previous.filter.conditions.length >= MAX_FILTER_CONDITIONS
+      if ((shownFilter?.conditions.length ?? 0) >= MAX_FILTER_CONDITIONS) {
+        return;
+      }
+
+      update((previous) => {
+        const base = shownFilter ?? previous.filter;
+
+        return base.conditions.length >= MAX_FILTER_CONDITIONS
           ? previous
-          : {
-              ...previous,
-              filter: {
-                ...previous.filter,
-                conditions: [...previous.filter.conditions, condition],
-              },
-            },
-      );
+          : { ...previous, filter: { ...base, conditions: [...base.conditions, condition] } };
+      });
+      clearShownFilter();
     },
-    [update],
+    [clearShownFilter, shownFilter, update],
   );
 
   const renderColumnMenuItems = useColumnMenu({
