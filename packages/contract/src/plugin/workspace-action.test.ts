@@ -102,11 +102,28 @@ describe("a workspace action", () => {
           },
           "a",
           accessAt,
-        ).map(({ path }) => path),
-        ["a.call.input"],
+        )[0]?.path,
+        "a.call.input",
         `a reference can't be the whole input: ${JSON.stringify(input)}`,
       );
     }
+
+    assert.deepEqual(
+      workspaceActionDiagnostics(
+        {
+          call: { input: { $input: "missing" }, procedure: "records.update" },
+          params: {},
+          target: "records",
+        },
+        "a",
+        accessAt,
+      ).map(({ message }) => message),
+      [
+        'The input is an object of the call\'s fields, with references inside: { "name": { "$input": "name" } }',
+        "$input names a param of this action: it has none",
+      ],
+      "and what's wrong with the reference itself",
+    );
   });
 
   test("asks for its params, each required unless optional", () => {

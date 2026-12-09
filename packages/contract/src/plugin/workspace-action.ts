@@ -149,6 +149,9 @@ const refProblem = (
     : `A ${action.target} action's $target here is one of: ${allowed.join(", ") || "none, it runs on no target"}`;
 };
 
+const WHOLE_INPUT_REF =
+  'The input is an object of the call\'s fields, with references inside: { "name": { "$input": "name" } }';
+
 /** What of a workspace action can't work: its call, and each reference in its input. */
 export const workspaceActionDiagnostics = (
   action: Pick<WorkspaceAction, "call" | "params" | "target">,
@@ -160,14 +163,11 @@ export const workspaceActionDiagnostics = (
 
   return [
     ...(verdict.allowed ? [] : [{ message: verdict.reason, path: `${at}.call.procedure` }]),
-    ...refsIn(action.call.input ?? {}, inputAt).flatMap((found) => {
-      const problem =
-        found.at === inputAt
-          ? 'The input is an object of the call\'s fields, with references inside: { "recordId": { "$target": "recordId" } }'
-          : refProblem(found, action);
-
-      return problem === null ? [] : [{ message: problem, path: found.at }];
-    }),
+    ...refsIn(action.call.input ?? {}, inputAt).flatMap((found) =>
+      [found.at === inputAt ? WHOLE_INPUT_REF : null, refProblem(found, action)].flatMap(
+        (problem) => (problem === null ? [] : [{ message: problem, path: found.at }]),
+      ),
+    ),
   ];
 };
 
