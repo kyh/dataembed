@@ -138,7 +138,7 @@ const createMcpServer = ({ instructions, origin, principal, skills, tools }: Ser
     {
       icons: MCP_SERVER_ICONS,
       name: MCP_SERVER_NAME,
-      title: "dataembed CRM",
+      title: "dataembed",
       version: MCP_SERVER_VERSION,
       websiteUrl: MCP_SERVER_WEBSITE,
     },

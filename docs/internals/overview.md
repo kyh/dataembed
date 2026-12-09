@@ -27,7 +27,7 @@ apps/web/                  Next.js 16 (cacheComponents): the app, docs, marketin
                            agent, served at `/eve/v1`
 apps/desktop/              the Mac app: an Electron shell around the deployed web app
 packages/contract/         the oRPC contract: zod inputs and outputs, access meta, the agent
-                           catalog, CRM schemas, layers, layouts, places, UI specs
+                           catalog, object and record schemas, layers, layouts, places, UI specs
 packages/service/          implements it, one folder per contract domain with its router beside
                            its service code; postgres/ the source-database layer, agent/,
                            agent-tools/, mcp/, auth/
@@ -446,8 +446,8 @@ sessions. The copilot's session context ends with the same text;
 `apps/web/agent/instructions.md` holds only what is the copilot's own. A call runs through the app
 router as the credential (`agent-tools/call.ts`), as on `/api/v1`, and ends ran, held or failed; a
 presenter per namespace (`agent-tools/presenters`) shapes the result for a model.
-Skills (`skill/skills.ts`) are the step-by-step procedures one task needs (importing, a schema
-change, building a plugin, a CRM playbook), kept out of the guide, which only names them. One
+Skills (`skill/skills.ts`) are the step-by-step procedures one task needs (importing, deduping,
+enriching, building a plugin, a pipeline review), kept out of the guide, which only names them. One
 source feeds both agents: the copilot declares each as a deferred eve skill
 (`apps/web/agent/skills`), and MCP serves them under the skills extension
 (`io.modelcontextprotocol/skills`: `skills/list`, `skills/get`, a `skill://` resource each) and

@@ -190,8 +190,8 @@ export const McpServerList = () => {
       ) : null}
       {servers.length === 0 ? (
         <EmptyNote icon={ServerIcon}>
-          No MCP servers yet. Add one to give agents tools beyond the CRM, such as GitHub or your
-          docs.
+          No MCP servers yet. Add one to give agents tools beyond dataembed&apos;s own, such as
+          GitHub or your docs.
         </EmptyNote>
       ) : (
         <SettingsTable columns={SERVER_COLUMNS}>

@@ -1,8 +1,8 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "com.dataembed/crm",
-  "title": "dataembed CRM",
-  "description": "A CRM over your own Postgres: search, read, edit and chart its records, views and schema.",
+  "name": "com.dataembed/dataembed",
+  "title": "dataembed",
+  "description": "Ask your own Postgres anything: query, chart and edit its rows, build live dashboards.",
   "version": "1.0.0",
   "websiteUrl": "https://www.dataembed.com",
   "icons": [

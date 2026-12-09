@@ -2,7 +2,7 @@
 
 A spreadsheet-style, virtualized data grid for record views: a vendored port of
 [tablecn](https://github.com/sadmann7/tablecn)'s Base UI data grid, rebuilt on TanStack Table v9
-custom features and wired to the `@repo/contract` CRM types (`JsonValue` cell values,
+custom features and wired to the `@repo/contract` record types (`JsonValue` cell values,
 `FilterGroup` / `SortItem`, `ViewColumn`, `RowHeight`, select option colors).
 
 It is built for server-driven data: rows are keyed by a stable id, sorting and filtering happen on

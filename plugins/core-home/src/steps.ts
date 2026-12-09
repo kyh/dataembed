@@ -43,7 +43,7 @@ export const setupSteps: (slug: string, facts: SetupFacts) => Step[] = (
   },
   {
     action: "Connect an agent",
-    description: "Let Claude Code, Cursor or your own agent work on the CRM.",
+    description: "Let Claude Code, Cursor or your own agent work on your data.",
     href: settingsHref(slug, "ai"),
     icon: "bot",
     title: "Connect your agent (MCP)",
@@ -75,7 +75,7 @@ export const memberSteps: (
   {
     action: "Connect an agent",
     description:
-      "Claude Code, Cursor or your own agent can work on the CRM over MCP: add its URL and sign in.",
+      "Claude Code, Cursor or your own agent can work on your data over MCP: add its URL and sign in.",
     href: settingsHref(slug, "ai"),
     icon: "bot",
     title: "Use your own agent",
