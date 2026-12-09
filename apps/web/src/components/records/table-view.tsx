@@ -245,10 +245,11 @@ export const TableView = ({
   }, [grid.table, list.rows, requestedSelection, selectedRowIds]);
   const listKey = JSON.stringify([query.filter, query.search, query.sorts]);
   const selectedForListKey = useRef(listKey);
-  // oxlint-disable-next-line dataembed/no-unexplained-effect -- resets the grid's own store, where records are checked, when the filter, search or sorts change, since they list other records; a `key` would remount the grid, its scroll and focus with it
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- resets the grid's own store, where records are checked, when the filter, search or sorts change, since they list other records (ending a `?select=` request too, so its later pages tick nothing); a `key` would remount the grid, its scroll and focus with it
   useEffect(() => {
     if (selectedForListKey.current !== listKey) {
       selectedForListKey.current = listKey;
+      awaitedSelection.current?.waiting.clear();
       grid.table.select({ type: "clear" });
     }
   }, [grid.table, listKey]);
