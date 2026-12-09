@@ -444,6 +444,7 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
         automationClaim: { changes: queueOf(row), overflow: row.queueOverflow },
         kind: "automation",
         objectId: object?.id ?? null,
+        profile: row.profile,
         workspaceId: row.workspaceId,
         scope: row.scope,
         progressTotal: null,

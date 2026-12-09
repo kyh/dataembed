@@ -11,6 +11,7 @@ import { users } from "@repo/db/drizzle-schema-auth";
 import { connectionHeaders, sessionConnections } from "../agent/eve-agent.ts";
 import { createAutomation } from "../automation/automations.ts";
 import { sealSecret } from "../crypto/secret-box.ts";
+import { createWorkspacePlugin, resetWorkspacePlugin } from "../plugin/workspace-plugins.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode } from "../testing/errors.ts";
 import { eveAuthOf } from "../testing/fake-agent-platform.ts";
@@ -30,13 +31,18 @@ describe("workspace MCP servers", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let memberId = "";
 
-  const sessionOf = async (kind: "automation" | "thread", automationId: string | null = null) => {
+  const sessionOf = async (
+    kind: "automation" | "thread",
+    automationId: string | null = null,
+    profile: string | null = null,
+  ) => {
     const [row] = await db
       .insert(agentSessions)
       .values({
         automationId,
         budgetCents: 100,
         kind,
+        profile,
         scope: kind === "thread" ? null : "write",
         title: "A session",
         workspaceId: fixture.workspaceId,
@@ -144,6 +150,69 @@ describe("workspace MCP servers", { skip: dbSuiteSkip }, () => {
     await updateMcpServer(fixture.workspace, { enabled: false, mcpServer: "slack" });
     assert.deepEqual(await namesFor(thread), ["notes"]);
     assert.deepEqual(await namesFor(await sessionOf("automation", named.id)), []);
+  });
+
+  test("a profile narrows a session to the servers it names, and an automation's own list narrows it further", async () => {
+    await updateMcpServer(fixture.workspace, { enabled: true, mcpServer: "slack" });
+
+    await createWorkspacePlugin(fixture.workspace, {
+      manifest: {
+        description: "Profiles for the team.",
+        icon: "list-checks",
+        id: "ws-servers-profiles",
+        name: "Desk",
+        profiles: [
+          { id: "notes-only", mcpServers: ["notes"], title: "Notes only" },
+          { id: "anything", title: "Anything" },
+        ],
+      },
+    });
+
+    const narrowed = await sessionOf("thread", null, "ws-servers-profiles/notes-only");
+    assert.deepEqual(await namesFor(narrowed), ["notes"]);
+    assert.deepEqual(
+      await namesFor(await sessionOf("thread", null, "ws-servers-profiles/anything")),
+      ["notes", "slack"],
+    );
+    assert.deepEqual(
+      await namesFor(await sessionOf("thread", null, "ws-servers-profiles/gone")),
+      ["notes", "slack"],
+      "a profile that is gone narrows nothing",
+    );
+
+    const servers = await listMcpServers(fixture.workspace);
+    const slack = servers.find((one) => one.name === "slack");
+    assert.ok(slack);
+    await assert.rejects(connectionHeaders(narrowed, slack.id), /profile doesn't use/u);
+
+    const { automation } = await createAutomation(fixture.workspace, {
+      mcpServers: ["slack"],
+      name: "Profiled",
+      profile: "ws-servers-profiles/notes-only",
+      prompt: "Post notes.",
+      trigger: { every: "day", kind: "schedule" },
+    });
+
+    assert.equal(automation.profile, "ws-servers-profiles/notes-only");
+    assert.deepEqual(
+      await namesFor(await sessionOf("automation", automation.id, automation.profile)),
+      [],
+      "slack is its automation's, notes its profile's: neither both",
+    );
+
+    await assert.rejects(
+      createAutomation(fixture.workspace, {
+        mcpServers: [],
+        name: "Lost",
+        profile: "ws-servers-profiles/gone",
+        prompt: "Tidy up.",
+        trigger: { every: "day", kind: "schedule" },
+      }),
+      /No profile is named ws-servers-profiles\/gone/u,
+    );
+
+    await resetWorkspacePlugin(fixture.workspace, { pluginId: "ws-servers-profiles" });
+    await updateMcpServer(fixture.workspace, { enabled: false, mcpServer: "slack" });
   });
 
   test("every header change moves a session's connection on, even two saved at once", async () => {

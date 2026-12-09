@@ -18,6 +18,7 @@ import { callerOf, requireRuntime } from "../agent/runtime.ts";
 import { sessionPluginOff } from "../agent/session-principal.ts";
 import { endUnrecorded, isSpent, markRotated } from "../agent/session-state.ts";
 import { conflict, notFound, preconditionFailed } from "../errors.ts";
+import { requireWorkspaceProfile } from "../plugin/workspace-plugins.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { threadEntityId } from "./thread-events.ts";
 
@@ -32,6 +33,7 @@ const outlived = (row: AgentSessionRow) =>
 const toThread = (row: AgentSessionRow) => ({
   createdAt: row.createdAt.toISOString(),
   id: row.id,
+  profile: row.profile,
   spent: isSpent(row),
   title: row.title,
   updatedAt: row.updatedAt.toISOString(),
@@ -83,12 +85,17 @@ export const startThread = async (
 ) => {
   const live = requireRuntime(runtime);
 
+  if (input.profile !== undefined) {
+    await requireWorkspaceProfile(workspace, input.profile);
+  }
+
   const started = await launchSession(live, workspace, {
     message: input.message,
     pageContext: input.context,
     values: {
       budgetCents: THREAD_BUDGET_CENTS,
       kind: "thread",
+      profile: input.profile ?? null,
       title: displayName(input.message, MAX_TITLE_CHARS),
     },
   });

@@ -103,9 +103,20 @@ A name belongs to the first that takes it: dataembed's own skills, then plugins 
 
 **Settings → AI & agents → Skills** adds, edits and removes the workspace's own (the `ws-skills` plugin) and names the other plugins that add some.
 
+### Profiles
+
+A workspace plugin can carry up to 5 agent **profiles**: a title, a description, and optionally instructions, skills to load first and the MCP servers its copilot sessions use. A profile tells an agent more about how to work; it never changes which tools the agent has. Pick one:
+
+- for a **copilot thread**, from the menu under the message box. New threads start with the template's profile.
+- for an **automation**, in its dialog. Its MCP servers narrow further to the automation's own list.
+- for a **connected agent**, on its MCP URL: `https://…/mcp?profile=ws-sales/sdr`.
+- for a **template**, with its `profile` field, as Query (Analyst) and Today (Briefing) do.
+
+Its full id is `<pluginId>/<id>`. **Settings → AI & agents → Profiles** lists the profiles you can pick, each with its MCP URL.
+
 ### Templates and themes
 
-A workspace plugin can also add up to 5 **themes** (colors per mode, fonts, radius, spacing, text size) and up to 5 **templates**: a `frame` (`sidebar` or `tabs`), a `theme` by its full id (`"my-plugin/dusk"`) and `layouts` for `shell` and `home`, each `items` (hide, show, options) and `order` per place, as a layout's changes are written. People pick them in [Appearance](./customize.mdx#templates-and-themes); agents with the `template` and `theme` ops of `layouts_update` on the shell.
+A workspace plugin can also add up to 5 **themes** (colors per mode, fonts, radius, spacing, text size) and up to 5 **templates**: a `frame` (`sidebar` or `tabs`), a `theme` by its full id (`"my-plugin/dusk"`), a `profile` new copilot threads start with and `layouts` for `shell` and `home`, each `items` (hide, show, options) and `order` per place, as a layout's changes are written. People pick them in [Appearance](./customize.mdx#templates-and-themes); agents with the `template` and `theme` ops of `layouts_update` on the shell.
 
 **Query** and **Today** are built this way: built-in workspace plugins, listed first under **Made in this workspace** with a **Built in** badge. Nothing can change or delete them; **Duplicate** copies one under a new id, yours to change.
 

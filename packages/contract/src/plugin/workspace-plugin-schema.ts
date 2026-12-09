@@ -29,6 +29,7 @@ export const MAX_WORKSPACE_PLUGIN_INSTRUCTIONS = 2000;
 const MAX_WORKSPACE_PLUGIN_TEMPLATES = 5;
 const MAX_WORKSPACE_PLUGIN_SKILLS = 10;
 const MAX_WORKSPACE_PLUGIN_ACTIONS = 10;
+const MAX_WORKSPACE_PLUGIN_PROFILES = 5;
 export const MAX_WORKSPACE_SKILL_DESCRIPTION = 280;
 export const MAX_WORKSPACE_SKILL_BODY = 8000;
 const WORKSPACE_PLUGIN_MAX_BYTES = 512 * 1024;
@@ -70,6 +71,29 @@ export const workspaceSkillSchema = z.strictObject({
 });
 
 export type WorkspaceSkill = z.infer<typeof workspaceSkillSchema>;
+
+export const workspaceProfileSchema = z.strictObject({
+  description: z.string().trim().min(1).max(280).optional(),
+  id: localIdSchema.describe("Local id; the profile's full id is <pluginId>/<id>"),
+  instructions: instructionsSchema
+    .optional()
+    .describe("Notes a session with this profile gets beside the workspace's, as markdown"),
+  mcpServers: z
+    .array(z.string().min(1).max(63))
+    .max(10)
+    .optional()
+    .describe(
+      "The workspace MCP servers, by name, its copilot sessions use; all of them without one. An automation's own list narrows it further",
+    ),
+  skills: z
+    .array(z.string().min(1).max(64))
+    .max(10)
+    .optional()
+    .describe("Skills, by name, a session with this profile is told to load first"),
+  title: z.string().trim().min(1).max(60),
+});
+
+export type WorkspaceProfile = z.infer<typeof workspaceProfileSchema>;
 
 const specBodySchema = z.strictObject({
   kind: z.literal("spec"),
@@ -144,6 +168,13 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       .describe(
         "Its actions: one call each, with a form for its params, that people run from the command menu, an object's records or a field, and agents with actions_run",
       ),
+    profiles: z
+      .array(workspaceProfileSchema)
+      .max(MAX_WORKSPACE_PLUGIN_PROFILES)
+      .default([])
+      .describe(
+        "Its agent profiles: what a copilot thread, an automation, an MCP connection (/mcp?profile=) or a template picks to tell its agent more. A profile never changes which tools an agent has",
+      ),
     skills: z
       .array(workspaceSkillSchema)
       .max(MAX_WORKSPACE_PLUGIN_SKILLS)
@@ -160,12 +191,13 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       manifest.templates.length === 0 &&
       manifest.instructions === undefined &&
       manifest.skills.length === 0 &&
-      manifest.actions.length === 0
+      manifest.actions.length === 0 &&
+      manifest.profiles.length === 0
     ) {
       context.addIssue({
         code: "custom",
         message:
-          "A plugin adds at least one panel, page, theme, template, action, skill or instructions",
+          "A plugin adds at least one panel, page, theme, template, action, skill, profile or instructions",
         path: ["panels"],
       });
     }
@@ -177,13 +209,14 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       ...manifest.templates.map(({ id }, index) => ({ id, index, kind: "templates" })),
       ...manifest.actions.map(({ id }, index) => ({ id, index, kind: "actions" })),
       ...manifest.skills.map(({ id }, index) => ({ id, index, kind: "skills" })),
+      ...manifest.profiles.map(({ id }, index) => ({ id, index, kind: "profiles" })),
     ];
 
     for (const [at, { id, index, kind }] of ids.entries()) {
       if (ids.findIndex((entry) => entry.id === id) !== at) {
         context.addIssue({
           code: "custom",
-          message: `Ids are unique across panels, pages, themes, templates, actions and skills: ${id} is used twice`,
+          message: `Ids are unique across panels, pages, themes, templates, actions, skills and profiles: ${id} is used twice`,
           path: [kind, index, "id"],
         });
       }
@@ -343,6 +376,7 @@ export const workspacePluginSummarySchema = z.object({
   panels: z.array(panelSummarySchema),
   actions: z.array(workspaceActionSchema),
   instructions: z.string().nullable(),
+  profiles: z.array(workspaceProfileSchema),
   skills: z.array(workspaceSkillSchema.omit({ body: true })),
   templates: z.array(templateContributionSchema),
   themes: z.array(themeContributionSchema),
@@ -536,6 +570,7 @@ export const workspacePluginCopyOf = (
     | "name"
     | "pages"
     | "panels"
+    | "profiles"
     | "skills"
     | "templates"
     | "themes"
@@ -546,6 +581,7 @@ export const workspacePluginCopyOf = (
     actions: plugin.actions,
     pages: plugin.pages,
     panels: plugin.panels,
+    profiles: plugin.profiles,
     skills: plugin.skills,
     templates: plugin.templates,
     themes: plugin.themes,

@@ -37,6 +37,14 @@
       "title": "Ask"
     }
   ],
+  "profiles": [
+    {
+      "description": "Short and plain: what needs the person today, then what changed.",
+      "id": "briefing",
+      "instructions": "Lead with what needs the person today: overdue or stalled records they own, then what changed since yesterday. Keep it to a few plain sentences or a short list, and link each record you name. Offer the next step instead of listing every option.",
+      "title": "Briefing"
+    }
+  ],
   "templates": [
     {
       "description": "Tabs across the top, a centered page, roomier controls, and a home page that starts with a question.",
@@ -51,6 +59,7 @@
           "order": { "home": ["ws-today/ask", "core-home/activity", "core-home/objects"] }
         }
       },
+      "profile": "ws-today/briefing",
       "theme": "ws-today/theme",
       "title": "Today"
     }

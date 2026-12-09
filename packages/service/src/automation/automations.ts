@@ -19,6 +19,7 @@ import { APP_URL } from "../auth/app-url.ts";
 import { badRequest, conflict, forbidden, notFound } from "../errors.ts";
 import { presentJobRows } from "../job/jobs.ts";
 import { loadFieldRows, requireObjectRow, resolveFields } from "../object/metadata.ts";
+import { requireWorkspaceProfile } from "../plugin/workspace-plugins.ts";
 import { membersAmong } from "../workspace/membership.ts";
 import { adminRefusal } from "../workspace/procedure-access.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
@@ -258,6 +259,7 @@ const present = async (workspace: WorkspaceContext, rows: readonly AutomationRow
     lastRun: lastRuns.get(row.id) ?? null,
     name: row.name,
     owner: row.userId === null ? null : (lookups.owners.get(row.userId) ?? null),
+    profile: row.profile,
     prompt: row.prompt,
     queued: queuedCount(row),
     scope: row.scope,
@@ -340,6 +342,7 @@ export const createAutomation = async (workspace: WorkspaceContext, input: Creat
   const [trigger, mcpServerIds] = await Promise.all([
     storedTriggerOf(workspace, input.trigger),
     mcpServerIdsOf(workspace, input.mcpServers),
+    input.profile === undefined ? null : requireWorkspaceProfile(workspace, input.profile),
   ]);
 
   const hookSecret = trigger.kind === "webhook" ? newHookSecret() : null;
@@ -351,6 +354,7 @@ export const createAutomation = async (workspace: WorkspaceContext, input: Creat
       hookSecretHash: hookSecret === null ? null : hookSecretHash(hookSecret),
       name: displayName(input.name, input.name.length),
       workspaceId: workspace.workspaceId,
+      profile: input.profile ?? null,
       prompt: input.prompt,
       scope: lowerScope(workspace.scope, "write"),
       trigger,
@@ -372,6 +376,9 @@ export const updateAutomation = async (workspace: WorkspaceContext, input: Updat
   const [trigger, mcpServerIds] = await Promise.all([
     input.trigger === undefined ? null : storedTriggerOf(workspace, input.trigger),
     input.mcpServers === undefined ? null : mcpServerIdsOf(workspace, input.mcpServers),
+    input.profile === undefined || input.profile === null
+      ? null
+      : requireWorkspaceProfile(workspace, input.profile),
   ]);
 
   const hookSecret =
@@ -401,6 +408,10 @@ export const updateAutomation = async (workspace: WorkspaceContext, input: Updat
 
   if (input.prompt !== undefined) {
     values.prompt = input.prompt;
+  }
+
+  if (input.profile !== undefined) {
+    values.profile = input.profile;
   }
 
   if (Object.keys(values).length === 0) {

@@ -45,6 +45,7 @@ const nounsOf = (plugin: PluginSummary) =>
         ...plugin.panels.map(() => "section"),
         ...plugin.actions.map(() => "action"),
         ...plugin.skills.map(() => "skill"),
+        ...plugin.profiles.map(() => "agent profile"),
         ...plugin.templates.map(() => "template"),
         ...plugin.themes.map(() => "theme"),
       ]

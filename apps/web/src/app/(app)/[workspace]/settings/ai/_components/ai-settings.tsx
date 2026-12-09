@@ -17,6 +17,7 @@ import { ConnectedAppList } from "./connected-app-list.tsx";
 import { McpServerList } from "./mcp-server-list.tsx";
 import { UsageThisMonth } from "./usage-this-month.tsx";
 import { WorkspaceInstructions } from "./workspace-instructions.tsx";
+import { WorkspaceProfiles } from "./workspace-profiles.tsx";
 import { WorkspaceSkills } from "./workspace-skills.tsx";
 
 /**
@@ -60,6 +61,12 @@ export const AiSettings = ({ origin }: { origin: string }) => {
         description="Step-by-step procedures your team repeats, one task each. Agents see each skill's name and when to use it, and load its steps only when a task needs them. Yours until an owner or admin saves them for everyone."
       >
         <WorkspaceSkills />
+      </SettingsCard>
+      <SettingsCard
+        title="Profiles"
+        description="A profile tells an agent more about how to work: instructions, and skills to load first. Pick one for a copilot thread or an automation, or add it to a connected agent’s MCP URL. It never changes which tools an agent has."
+      >
+        <WorkspaceProfiles origin={origin} />
       </SettingsCard>
       <SettingsCard
         title="Usage this month"

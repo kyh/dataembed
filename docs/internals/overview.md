@@ -462,6 +462,11 @@ contract): `actions.list` lists them beside bundled ones, and `actions.run` rout
 to `runWorkspaceAction`, which calls the procedure through the app router as the caller, so access,
 activity and undo are the procedure's own. Which procedures an action may call is a panel's rule
 (`panelCallVerdict`), so an action never calls `actions.run` (open world) and never escalates.
+Workspace plugin `profiles` are picked by ref (`<pluginId>/<id>`) and stored on the thread's
+`agent_sessions.profile` or the automation's `profile` (copied to each run), or read from MCP's
+`?profile=`. `agentInstructions` adds the profile's section after the workspace notes, each turn,
+so a removed one says nothing; `sessionConnections` narrows MCP servers by its names. A profile
+never changes the tool list.
 `agent-tools/agent-surface.test.ts` holds the tool list and both texts to token budgets. When a
 tool call ends, the copilot (`plugins/copilot/src/copilot-writes.ts`) passes it to
 `useHost().applyAgentCalls` (`apps/web/src/orpc/agent-calls.ts`), which invalidates what its
