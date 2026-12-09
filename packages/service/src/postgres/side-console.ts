@@ -56,7 +56,7 @@ const unrun = (parameters: number) =>
  * budget are never read. Its `BEGIN` goes with the first statement.
  */
 export const sideConsole = (sql: DataSourceSql) => {
-  const open: ConsoleOpener = (readOnly) => {
+  const open: ConsoleOpener = () => {
     let running: Cancellable | null = null;
     let cancelled = false;
     let begun = false;
@@ -158,7 +158,7 @@ export const sideConsole = (sql: DataSourceSql) => {
       if (!begun) {
         begun = true;
         // WARNING: not `sql.begin` (commits work that returns) nor `sql.reserve` (never resolves without `fetch_types`).
-        await track(sql.unsafe(readOnly ? "BEGIN READ ONLY" : "BEGIN READ WRITE"));
+        await track(sql.unsafe("BEGIN READ ONLY"));
       }
 
       const results: StatementResult[] = [];
@@ -207,9 +207,6 @@ export const sideConsole = (sql: DataSourceSql) => {
         if (begun) {
           await sql.unsafe("ROLLBACK").catch(() => null);
         }
-      },
-      commit: async () => {
-        await track(sql.unsafe("COMMIT"));
       },
       run,
     };

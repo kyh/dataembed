@@ -5,7 +5,7 @@ import { iconNameSchema } from "../icon.ts";
 import { jobSchema } from "../job/job-schema.ts";
 import { objectRefSchema } from "../object/object-ref.ts";
 import { recordWriteSchema } from "../object/object-schema.ts";
-import { pluginIdSchema } from "../plugin/type-id.ts";
+import { pluginIdSchema, workspacePluginIdSchema } from "../plugin/type-id.ts";
 import { recordIdSchema } from "../record/record-ref.ts";
 import { MAX_RECORDS_PER_WRITE } from "../record/record-schema.ts";
 import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema.ts";
@@ -29,11 +29,11 @@ const actionTargetSchema = z
 export type ActionTarget = z.infer<typeof actionTargetSchema>;
 
 export const runActionInput = z.object({
-  actionId: z.string().min(1).max(80).describe("The action's id, as plugins_list gives it"),
+  actionId: z.string().min(1).max(80).describe("The action's id, as actions_list gives it"),
   input: jsonObjectSchema.default({}).describe("The action's input, matching its JSON Schema"),
-  pluginId: pluginIdSchema.describe(
-    "The id of the plugin offering the action, as plugins_list gives it",
-  ),
+  pluginId: z
+    .union([pluginIdSchema, workspacePluginIdSchema])
+    .describe("The id of the plugin offering the action, as actions_list gives it"),
   target: actionTargetSchema.default({}),
 });
 
@@ -46,6 +46,8 @@ export const listActionsInput = z.object({
 });
 
 export const pluginActionSummarySchema = z.object({
+  /** A workspace plugin action's one procedure: what it `invalidates` is read again once it runs. */
+  calls: z.string().optional(),
   description: z.string(),
   icon: iconNameSchema,
   id: z.string(),

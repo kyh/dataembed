@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { scopeSchema } from "../access.ts";
 import { activityIdsSchema } from "../activity/activity-schema.ts";
 import { iconNameSchema, storedIconSchema } from "../icon.ts";
 import type { LayerEntries, Layers } from "../layer/layer-schema.ts";
@@ -7,7 +8,7 @@ import { liveMine } from "../layer/layers.ts";
 import { templateContributionSchema } from "../layout/layout-schema.ts";
 import { utf8Length } from "../text.ts";
 import { themeContributionSchema } from "../theme/theme-schema.ts";
-import type { JsonValue } from "../value/value-schema.ts";
+import type { JsonObject, JsonValue } from "../value/value-schema.ts";
 import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema.ts";
 import type { PanelAccessAt } from "./frame-bridge.ts";
 import { frameBodySchema, panelCallVerdict } from "./frame-bridge.ts";
@@ -18,14 +19,81 @@ import { localIdSchema, workspacePluginIdSchema } from "./type-id.ts";
 import type { PageIndex, PageParams, SpecHome, UiSpec } from "./ui-spec.ts";
 import { pageParamsSchema, uiSpecSchema, validateUiSpec } from "./ui-spec.ts";
 import { storedWhenSchema } from "./when.ts";
+import type { WorkspaceAction } from "./workspace-action.ts";
+import { workspaceActionDiagnostics, workspaceActionSchema } from "./workspace-action.ts";
 
 export const MAX_WORKSPACE_PLUGIN_PANELS = 10;
 const MAX_WORKSPACE_PLUGIN_PAGES = 10;
 const MAX_WORKSPACE_PLUGIN_THEMES = 5;
+export const MAX_WORKSPACE_PLUGIN_INSTRUCTIONS = 2000;
 const MAX_WORKSPACE_PLUGIN_TEMPLATES = 5;
+const MAX_WORKSPACE_PLUGIN_SKILLS = 10;
+const MAX_WORKSPACE_PLUGIN_ACTIONS = 10;
+const MAX_WORKSPACE_PLUGIN_PROFILES = 5;
+export const MAX_WORKSPACE_SKILL_DESCRIPTION = 280;
+export const MAX_WORKSPACE_SKILL_BODY = 8000;
 const WORKSPACE_PLUGIN_MAX_BYTES = 512 * 1024;
 
 export const isWorkspacePluginId = (id: string | null) => id?.startsWith("ws-") === true;
+
+const instructionsSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(MAX_WORKSPACE_PLUGIN_INSTRUCTIONS)
+  .describe(
+    "Notes every agent session of whoever sees this plugin gets, as markdown: conventions, what objects mean, how to answer",
+  );
+
+export const workspaceSkillSchema = z.strictObject({
+  body: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_WORKSPACE_SKILL_BODY)
+    .describe(
+      "Its steps, as markdown: which tools to call in what order, what to check, what to report",
+    ),
+  description: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_WORKSPACE_SKILL_DESCRIPTION)
+    .regex(/^[^\n\r]*$/u, "one line, no line breaks")
+    .describe("What task it does and when to use it, in one line, as an agent reads it to decide"),
+  id: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]{0,47}$/u, "kebab-case, starting with a letter, at most 48 characters")
+    .describe("kebab-case: its name to agents, unique among the workspace's skills"),
+  scope: scopeSchema
+    .default("write")
+    .describe("The least scope whose tools its steps call; a credential below it doesn't get it"),
+});
+
+export type WorkspaceSkill = z.infer<typeof workspaceSkillSchema>;
+
+export const workspaceProfileSchema = z.strictObject({
+  description: z.string().trim().min(1).max(280).optional(),
+  id: localIdSchema.describe("Local id; the profile's full id is <pluginId>/<id>"),
+  instructions: instructionsSchema
+    .optional()
+    .describe("Notes a session with this profile gets beside the workspace's, as markdown"),
+  mcpServers: z
+    .array(z.string().min(1).max(63))
+    .max(10)
+    .optional()
+    .describe(
+      "The workspace MCP servers, by name, its copilot sessions use; all of them without one. An automation's own list narrows it further",
+    ),
+  skills: z
+    .array(z.string().min(1).max(64))
+    .max(10)
+    .optional()
+    .describe("Skills, by name, a session with this profile is told to load first"),
+  title: z.string().trim().min(1).max(60),
+});
+
+export type WorkspaceProfile = z.infer<typeof workspaceProfileSchema>;
 
 const specBodySchema = z.strictObject({
   kind: z.literal("spec"),
@@ -92,17 +160,44 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       .describe(
         "Its templates: a frame, a theme, and the shell and home page as it lays them out, with any panels. A layout's template op picks one (surface shell)",
       ),
+    instructions: instructionsSchema.optional(),
+    actions: z
+      .array(workspaceActionSchema)
+      .max(MAX_WORKSPACE_PLUGIN_ACTIONS)
+      .default([])
+      .describe(
+        "Its actions: one call each, with a form for its params, that people run from the command menu, an object's records or a field, and agents with actions_run",
+      ),
+    profiles: z
+      .array(workspaceProfileSchema)
+      .max(MAX_WORKSPACE_PLUGIN_PROFILES)
+      .default([])
+      .describe(
+        "Its agent profiles: what a copilot thread, an automation, an MCP connection (/mcp?profile=) or a template picks to tell its agent more. A profile never changes which tools an agent has",
+      ),
+    skills: z
+      .array(workspaceSkillSchema)
+      .max(MAX_WORKSPACE_PLUGIN_SKILLS)
+      .default([])
+      .describe(
+        "Its skills: step-by-step procedures for one task each, which every agent session of whoever sees this plugin can load",
+      ),
   })
   .superRefine((manifest, context) => {
     if (
       manifest.panels.length === 0 &&
       manifest.pages.length === 0 &&
       manifest.themes.length === 0 &&
-      manifest.templates.length === 0
+      manifest.templates.length === 0 &&
+      manifest.instructions === undefined &&
+      manifest.skills.length === 0 &&
+      manifest.actions.length === 0 &&
+      manifest.profiles.length === 0
     ) {
       context.addIssue({
         code: "custom",
-        message: "A plugin adds at least one panel, page, theme or template",
+        message:
+          "A plugin adds at least one panel, page, theme, template, action, skill, profile or instructions",
         path: ["panels"],
       });
     }
@@ -112,13 +207,16 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       ...manifest.pages.map(({ id }, index) => ({ id, index, kind: "pages" })),
       ...manifest.themes.map(({ id }, index) => ({ id, index, kind: "themes" })),
       ...manifest.templates.map(({ id }, index) => ({ id, index, kind: "templates" })),
+      ...manifest.actions.map(({ id }, index) => ({ id, index, kind: "actions" })),
+      ...manifest.skills.map(({ id }, index) => ({ id, index, kind: "skills" })),
+      ...manifest.profiles.map(({ id }, index) => ({ id, index, kind: "profiles" })),
     ];
 
     for (const [at, { id, index, kind }] of ids.entries()) {
       if (ids.findIndex((entry) => entry.id === id) !== at) {
         context.addIssue({
           code: "custom",
-          message: `Ids are unique across panels, pages, themes and templates: ${id} is used twice`,
+          message: `Ids are unique across panels, pages, themes, templates, actions, skills and profiles: ${id} is used twice`,
           path: [kind, index, "id"],
         });
       }
@@ -276,6 +374,10 @@ export const workspacePluginSummarySchema = z.object({
   origin: z.literal("workspace"),
   pages: z.array(pageSummarySchema),
   panels: z.array(panelSummarySchema),
+  actions: z.array(workspaceActionSchema),
+  instructions: z.string().nullable(),
+  profiles: z.array(workspaceProfileSchema),
+  skills: z.array(workspaceSkillSchema.omit({ body: true })),
   templates: z.array(templateContributionSchema),
   themes: z.array(themeContributionSchema),
   updatedAt: z.string(),
@@ -306,6 +408,7 @@ export const workspacePluginDetailSchema = workspacePluginSummarySchema.extend({
   diagnostics: z.array(diagnosticSchema),
   pages: z.array(storedPageSchema),
   panels: z.array(storedPanelSchema),
+  skills: z.array(workspaceSkillSchema),
 });
 
 export type WorkspacePluginDetail = z.infer<typeof workspacePluginDetailSchema>;
@@ -392,12 +495,19 @@ export const pageIndexOf = (pages: readonly CheckedPage[]) =>
 
 /** Each spec parses again: one stored by an older version may not. */
 export const workspacePluginDiagnostics = (
-  manifest: { pages: readonly CheckedPage[]; panels: readonly CheckedPanel[] },
+  manifest: {
+    actions?: readonly Pick<WorkspaceAction, "call" | "params" | "target">[];
+    pages: readonly CheckedPage[];
+    panels: readonly CheckedPanel[];
+  },
   accessAt: PanelAccessAt,
 ) => {
   const pages = pageIndexOf(manifest.pages);
 
   return [
+    ...(manifest.actions ?? []).flatMap((action, index) =>
+      workspaceActionDiagnostics(action, `actions[${index}]`, accessAt),
+    ),
     ...manifest.panels.flatMap(({ body, place }, index) =>
       bodyDiagnostics(body, place, pages, `panels[${index}].body`, accessAt),
     ),
@@ -452,22 +562,42 @@ export const freeCopyIdOf = (pluginId: string, taken: ReadonlySet<string>) => {
 export const workspacePluginCopyOf = (
   plugin: Pick<
     WorkspacePluginDetail,
-    "description" | "icon" | "id" | "name" | "pages" | "panels" | "templates" | "themes"
+    | "actions"
+    | "description"
+    | "icon"
+    | "id"
+    | "instructions"
+    | "name"
+    | "pages"
+    | "panels"
+    | "profiles"
+    | "skills"
+    | "templates"
+    | "themes"
   >,
   copy: { id: string; name: string },
 ) => {
   const own = JSON.stringify({
+    actions: plugin.actions,
     pages: plugin.pages,
     panels: plugin.panels,
+    profiles: plugin.profiles,
+    skills: plugin.skills,
     templates: plugin.templates,
     themes: plugin.themes,
   }).replaceAll(`"${plugin.id}/`, `"${copy.id}/`);
 
-  return {
+  const manifest: JsonObject = {
     ...jsonObjectSchema.parse(JSON.parse(own)),
     description: plugin.description,
     icon: plugin.icon,
     id: copy.id,
     name: copy.name,
   };
+
+  if (plugin.instructions !== null) {
+    manifest.instructions = plugin.instructions;
+  }
+
+  return manifest;
 };

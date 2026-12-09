@@ -49,11 +49,13 @@ const buildingPlugins: Skill = {
     "5. A manifest that can't work is refused with each problem and where it is (panels[0].body.spec.data.deals.procedure): fix those and call again.",
     "6. To change it, plugins_get, then plugins_update with the whole manifest again.",
     "",
+    "Standing notes for agents (conventions, what objects mean, how to answer) go in its instructions: markdown every agent session of whoever sees the plugin gets. A procedure the team repeats goes in its skills: an id, when to use it and the steps, loaded only when a task needs it. A way of working one thread, automation or connected agent picks goes in its profiles: a title, and instructions and skills to load first; a profile never changes the tools.",
+    "",
     "It is the person's own (Just me) until plugins_save_for_everyone, which only an owner or admin calls, and only when asked to. plugins_get lists what of a stored plugin no longer works, after the tables under it change.",
   ),
   copilotOnly: false,
   description:
-    "Build or change a workspace plugin: a section on the home page, the sidebar or a record page that shows records, charts or totals. Use when someone asks for a dashboard, a panel, a widget or a custom view on a page.",
+    "Build or change a workspace plugin: a section on the home page, the sidebar or a record page that shows records, charts or totals. Use when someone asks for a dashboard, a panel, a widget, a custom view on a page, standing instructions or a skill for agents.",
   name: "building-plugins",
   scope: "write",
 };

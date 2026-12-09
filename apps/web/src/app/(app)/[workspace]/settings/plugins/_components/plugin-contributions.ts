@@ -43,6 +43,9 @@ const nounsOf = (plugin: PluginSummary) =>
   (plugin.origin === "workspace"
     ? [
         ...plugin.panels.map(() => "section"),
+        ...plugin.actions.map(() => "action"),
+        ...plugin.skills.map(() => "skill"),
+        ...plugin.profiles.map(() => "agent profile"),
         ...plugin.templates.map(() => "template"),
         ...plugin.themes.map(() => "theme"),
       ]
@@ -59,11 +62,14 @@ export const addsLine = (plugin: PluginSummary) => {
     counts.set(noun, (counts.get(noun) ?? 0) + 1);
   }
 
-  if (counts.size === 0) {
-    return null;
-  }
+  const parts = [
+    ...[...counts].map(([noun, count]) => pluralize(count, noun)),
+    ...(plugin.origin === "workspace" && plugin.instructions !== null
+      ? ["instructions for agents"]
+      : []),
+  ];
 
-  return `Adds ${[...counts].map(([noun, count]) => pluralize(count, noun)).join(", ")}`;
+  return parts.length === 0 ? null : `Adds ${parts.join(", ")}`;
 };
 
 /** One without settings has an empty object schema. */

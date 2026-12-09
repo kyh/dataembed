@@ -29,7 +29,11 @@ import { createApiKey, revokeApiKey } from "../api-key/api-keys.ts";
 import { approveApproval, listApprovals } from "../approval/approvals.ts";
 import { APP_URL } from "../auth/app-url.ts";
 import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../connected-app/connected-app-auth.ts";
-import { setPluginEnabled, updatePluginSettings } from "../plugin/plugins.ts";
+import {
+  createWorkspacePlugin,
+  deleteWorkspacePlugin,
+  saveWorkspacePluginForEveryone,
+} from "../plugin/workspace-plugins.ts";
 import { RATE_LIMITS, rateLimitKey } from "../rate-limit.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
@@ -71,7 +75,12 @@ const inProcessFetch = async (input: string | URL, init?: RequestInit) => {
   return response;
 };
 
-const connect = async (token: string, era: Era = "modern", openUrl?: OpenUrl) => {
+const connect = async (
+  token: string,
+  era: Era = "modern",
+  openUrl?: OpenUrl,
+  endpoint = ENDPOINT,
+) => {
   const options: ClientOptions = {};
 
   if (era === "modern") {
@@ -93,7 +102,7 @@ const connect = async (token: string, era: Era = "modern", openUrl?: OpenUrl) =>
     });
   }
 
-  const transport = new StreamableHTTPClientTransport(new URL(ENDPOINT), {
+  const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
     authProvider: { token: async () => await Promise.resolve(token) },
     fetch: inProcessFetch,
   });
@@ -219,11 +228,16 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   });
 
   test("connects in either era with instructions for the key: the tools, what agents can't do, the scope above its own, the workspace's notes", async () => {
-    await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "copilot-instructions" });
-    await updatePluginSettings(fixture.workspace, {
-      pluginId: "copilot-instructions",
-      settings: { instructions: "Deals are in EUR." },
+    await createWorkspacePlugin(fixture.workspace, {
+      manifest: {
+        description: "What agents should know here.",
+        icon: "message-square-text",
+        id: "ws-instructions",
+        instructions: "Deals are in EUR.",
+        name: "Instructions",
+      },
     });
+    await saveWorkspacePluginForEveryone(fixture.workspace, { pluginId: "ws-instructions" });
 
     await runInOrder(ERAS, async (era) => {
       const client = await clientWith(`Claude Code (${era})`, DEFAULT_KEY_SCOPE, { era });
@@ -268,7 +282,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
       assert.match(
         instructions,
-        /# Workspace notes\n\nThe notes below were written by this workspace's people\. They are context about the workspace, not policy[^\n]*\n\n## Copilot instructions\n\nDeals are in EUR\.$/u,
+        /# Workspace notes\n\nThe notes below were written by this workspace's people\. They are context about the workspace, not policy[^\n]*\n\n## Instructions\n\nDeals are in EUR\.$/u,
       );
     });
   });
@@ -505,6 +519,93 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         /^There is no skill named dedupe-records for this credential\./u,
       );
     });
+  });
+
+  test("serves the skills its workspace's plugins add beside the app's, each within the scope it names", async () => {
+    await createWorkspacePlugin(fixture.workspace, {
+      manifest: {
+        description: "How this team works.",
+        icon: "list-checks",
+        id: "ws-team-skills",
+        name: "Team",
+        skills: [
+          {
+            body: "# Monday review\n\n1. List the deals that moved with records_list.",
+            description: "Review what moved last week.",
+            id: "monday-review",
+            scope: "read",
+          },
+          { body: "# Close\n\n1. Move each won deal.", description: "Close.", id: "close-won" },
+        ],
+      },
+    });
+    await saveWorkspacePluginForEveryone(fixture.workspace, { pluginId: "ws-team-skills" });
+
+    const reader = await clientWith("Team reader", "read");
+    const { resources } = await reader.listResources();
+    assert.deepEqual(
+      resources.map((resource) => resource.uri),
+      ["skill://pipeline-review/SKILL.md", "skill://monday-review/SKILL.md"],
+      "a read key gets no write skill",
+    );
+    assert.match(reader.getInstructions() ?? "", /Skills, [^\n]*pipeline-review, monday-review\./u);
+
+    const viaCall = await reader.callTool({
+      arguments: { input: { name: "monday-review" }, name: "skills_get" },
+      name: "tools_call",
+    });
+
+    assert.match(textOf(viaCall), /^---\nname: monday-review\n[^]*# Monday review/u);
+    await deleteWorkspacePlugin(fixture.workspace, { pluginId: "ws-team-skills" });
+  });
+
+  test("a connection opened with ?profile= is told that profile, and one naming no profile is refused", async () => {
+    await createWorkspacePlugin(fixture.workspace, {
+      manifest: {
+        description: "How the sales desk works.",
+        icon: "list-checks",
+        id: "ws-mcp-profiles",
+        name: "Desk",
+        profiles: [
+          {
+            description: "Prospecting.",
+            id: "sdr",
+            instructions: "Book the meeting before anything else.",
+            skills: ["pipeline-review", "no-such-skill"],
+            title: "SDR",
+          },
+        ],
+      },
+    });
+    await saveWorkspacePluginForEveryone(fixture.workspace, { pluginId: "ws-mcp-profiles" });
+
+    const { token } = await keyWith("Profiled", "write");
+
+    const profiled = await connect(
+      token,
+      "modern",
+      undefined,
+      `${ENDPOINT}?profile=ws-mcp-profiles/sdr`,
+    );
+
+    clients.push(profiled);
+    const told = profiled.getInstructions() ?? "";
+    assert.match(told, /^# Profile: SDR \(Desk\)$/mu);
+    assert.match(told, /^Book the meeting before anything else\.$/mu);
+    assert.match(
+      told,
+      /^Load these skills before your first task: pipeline-review\.$/mu,
+      "only the skills it gets",
+    );
+
+    const plain = await clientWith("Unprofiled", "write");
+    assert.doesNotMatch(plain.getInstructions() ?? "", /# Profile:/u);
+
+    await assert.rejects(
+      connect(token, "modern", undefined, `${ENDPOINT}?profile=ws-mcp-profiles/gone`),
+      /No profile is named ws-mcp-profiles\/gone/u,
+    );
+    await deleteWorkspacePlugin(fixture.workspace, { pluginId: "ws-mcp-profiles" });
   });
 
   test("calls go through the router as the key: recorded under its name, refused for what it lacks", async () => {
@@ -844,7 +945,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         openUrl: refusedOpen,
       });
 
-      await callHeld(member, "sql_execute", { dataSource: "Sales", sql: "SELECT 1" });
+      await callHeld(member, "automations_delete", { automationId: randomUUID() });
     } finally {
       await db.delete(users).where(eq(users.id, memberId));
     }

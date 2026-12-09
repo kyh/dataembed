@@ -10,11 +10,14 @@ import { activity, layers } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
 import { listedPayload } from "../activity/activity.ts";
+import { toolGuide } from "../mcp/instructions.ts";
+import { sessionSkillsFor } from "../skill/skill-catalog.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode } from "../testing/errors.ts";
 import { sessionClientFor } from "../testing/router-client.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
+import { workspaceInstructions } from "./workspace-plugins.ts";
 
 type Manifest = z.input<typeof workspacePluginManifestSchema>;
 
@@ -34,6 +37,32 @@ const manifestOf = (title: string, id = "ws-pipeline") =>
         title,
       },
     ],
+  }) satisfies Manifest;
+
+const notes = (instructions: string, id = "ws-notes") =>
+  ({
+    description: "What agents should know here.",
+    icon: "message-square-text",
+    id,
+    instructions,
+    name: "Notes",
+  }) satisfies Manifest;
+
+const skilled = (
+  skills: readonly { description?: string; id: string; scope?: "admin" | "read" | "write" }[],
+  id = "ws-playbook",
+  name = "Playbook",
+) =>
+  ({
+    description: "How this team works.",
+    icon: "list-checks",
+    id,
+    name,
+    skills: skills.map((skill) => ({
+      body: `# ${skill.id}\n\n1. Read the deals with records_list.`,
+      description: `Do ${skill.id}.`,
+      ...skill,
+    })),
   }) satisfies Manifest;
 
 const summaryOf = (title: string) => ({
@@ -565,5 +594,127 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
       owner().plugins.delete({ ...workspace(), pluginId: "ws-pipeline" }),
       hasCode("NOT_FOUND"),
     );
+  });
+
+  test("instructions reach each person's sessions as their layers resolve them, cut to 4,000 characters in all", async () => {
+    const reader = (userId: string) => ({ userId, workspaceId: fixture.workspaceId });
+
+    const created = await owner().plugins.create({ ...workspace(), manifest: notes("In EUR.") });
+    assert.equal(created.plugin.instructions, "In EUR.");
+    assert.equal(await workspaceInstructions(reader(memberId)), "", "only its maker's, so far");
+    await owner().plugins.saveForEveryone({ ...workspace(), pluginId: "ws-notes" });
+    assert.equal(await workspaceInstructions(reader(memberId)), "## Notes\n\nIn EUR.");
+
+    await member().plugins.update({ ...workspace(), manifest: notes("In EUR. Be brief.") });
+    assert.equal(await workspaceInstructions(reader(memberId)), "## Notes\n\nIn EUR. Be brief.");
+    assert.equal(await workspaceInstructions(reader(fixture.userId)), "## Notes\n\nIn EUR.");
+
+    await member().plugins.create({ ...workspace(), manifest: notes("y".repeat(2000), "ws-long") });
+    await member().plugins.create({
+      ...workspace(),
+      manifest: notes("z".repeat(2000), "ws-longer"),
+    });
+    const capped = await workspaceInstructions(reader(memberId));
+    assert.equal(capped.length, 4000);
+    assert.ok(capped.startsWith("## Notes\n\nIn EUR. Be brief.\n\n## Notes\n\nyy"));
+    assert.ok(capped.endsWith("z…"));
+
+    await assert.rejects(
+      owner().plugins.create({ ...workspace(), manifest: notes("x".repeat(2001), "ws-over") }),
+      hasCode("BAD_REQUEST"),
+    );
+
+    await Promise.all(
+      ["ws-long", "ws-longer"].map(
+        async (pluginId) => await member().plugins.reset({ ...workspace(), pluginId }),
+      ),
+    );
+
+    await owner().plugins.delete({ ...workspace(), pluginId: "ws-notes" });
+  });
+
+  test("skills reach each person's sessions as their layers resolve them, within the credential's scope, the first owner of a name keeping it", async () => {
+    const reader = (userId: string, scope: "admin" | "read" | "write" = "write") => ({
+      agentSession: null,
+      scope,
+      userId,
+      workspaceId: fixture.workspaceId,
+    });
+
+    const namesFor = async (userId: string, scope?: "admin" | "read" | "write") => {
+      const skills = await sessionSkillsFor(reader(userId, scope));
+
+      return skills.map(({ name }) => name);
+    };
+
+    const created = await owner().plugins.create({
+      ...workspace(),
+      manifest: skilled([{ id: "weekly-review", scope: "read" }, { id: "close-quarter" }]),
+    });
+
+    assert.deepEqual(created.plugin.skills, [
+      { description: "Do weekly-review.", id: "weekly-review", scope: "read" },
+      { description: "Do close-quarter.", id: "close-quarter", scope: "write" },
+    ]);
+
+    const ownersNames = await namesFor(fixture.userId);
+    const membersNames = await namesFor(memberId);
+    assert.ok(ownersNames.includes("close-quarter"));
+    assert.ok(!membersNames.includes("weekly-review"), "only its maker's, so far");
+
+    await owner().plugins.saveForEveryone({ ...workspace(), pluginId: "ws-playbook" });
+    const readNames = await namesFor(memberId, "read");
+    assert.deepEqual(
+      readNames.filter((name) => !name.startsWith("pipeline")),
+      ["weekly-review"],
+      "a read key gets no write skill",
+    );
+
+    const membersSkills = await sessionSkillsFor(reader(memberId));
+
+    const guide = toolGuide(
+      { ...reader(memberId), actor: { id: "k", kind: "api_key", name: "Key" }, role: "member" },
+      membersSkills,
+    );
+
+    assert.match(guide, /Skills, [^\n]*weekly-review, close-quarter\./u);
+
+    const detail = await owner().plugins.get({ ...workspace(), pluginId: "ws-playbook" });
+    assert.equal(
+      detail.plugin.origin === "workspace" ? detail.plugin.skills[0]?.body : null,
+      "# weekly-review\n\n1. Read the deals with records_list.",
+    );
+
+    await assert.rejects(
+      member().plugins.create({
+        ...workspace(),
+        manifest: skilled([{ id: "pipeline-review" }], "ws-mine"),
+      }),
+      { message: /skills\[0\]\.id: The app has a skill named pipeline-review: pick another id/u },
+    );
+
+    await member().plugins.create({
+      ...workspace(),
+      manifest: skilled([{ id: "weekly-review" }, { id: "standup" }], "ws-mine", "Mine"),
+    });
+    const skills = await sessionSkillsFor(reader(memberId));
+    assert.deepEqual(
+      skills.filter(({ name }) => name === "weekly-review").map(({ scope }) => scope),
+      ["read"],
+      "the first plugin keeps the name",
+    );
+    assert.ok(skills.some(({ name }) => name === "standup"));
+
+    const { plugin } = await member().plugins.get({ ...workspace(), pluginId: "ws-mine" });
+    assert.deepEqual(plugin.origin === "workspace" ? plugin.diagnostics : null, [
+      {
+        message:
+          "Playbook has a skill named weekly-review already, so agents get that one: rename this one",
+        path: "skills[0].id",
+      },
+    ]);
+
+    await member().plugins.reset({ ...workspace(), pluginId: "ws-mine" });
+    await owner().plugins.delete({ ...workspace(), pluginId: "ws-playbook" });
   });
 });

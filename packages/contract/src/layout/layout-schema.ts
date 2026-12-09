@@ -5,7 +5,12 @@ import { audienceSchema, layerSourceSchema } from "../layer/layer-schema.ts";
 import { objectRefSchema } from "../object/object-ref.ts";
 import type { LayoutSurface, PlaceId } from "../plugin/places.ts";
 import { layoutSurfaceSchema, placeIdSchema } from "../plugin/places.ts";
-import { localIdSchema, pluginTierSchema, qualifiedIdSchema } from "../plugin/type-id.ts";
+import {
+  localIdSchema,
+  pluginTierSchema,
+  profileRefSchema,
+  qualifiedIdSchema,
+} from "../plugin/type-id.ts";
 import { contributionStateSchema } from "../plugin/when.ts";
 import { utf8Length } from "../text.ts";
 import { themeSummarySchema } from "../theme/theme-schema.ts";
@@ -108,6 +113,9 @@ export const templateContributionSchema = z
       })
       .optional()
       .describe("The home page and the shell as the template lays them out"),
+    profile: profileRefSchema
+      .optional()
+      .describe("The agent profile a new copilot thread starts with, <pluginId>/<id>"),
     theme: themeIdSchema
       .optional()
       .describe("The theme it wears, <pluginId>/<id>, its own plugin's or another's"),
@@ -125,6 +133,7 @@ const templateSummarySchema = z.object({
   id: z.string().describe("<pluginId>/<id>, what a layout's template op takes"),
   layouts: z.object({ home: layoutDocSchema, shell: layoutDocSchema }),
   pluginId: z.string(),
+  profile: z.string().nullable(),
   theme: z.string().nullable(),
   title: z.string(),
 });

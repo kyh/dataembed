@@ -131,9 +131,8 @@ calling work done, walk this list and say which entries applied.
 - **Never call a real model.** Tests use the fake platform; `next dev` with
   `AGENT_MOCK_MODEL=true` runs eve's mock. `pnpm agent:smoke` is the owner's.
 - **Never** `pnpm db:push-remote --unguarded` (nothing undoes its drops), never run
-  `pnpm desktop:release` beyond `--check` or commit a change to
-  `apps/web/src/lib/desktop-release.json` (its push updates every installed Mac app: releases are
-  the owner's, built and signed on the owner's machine, never in CI), and never skip or weaken a
+  `pnpm release` beyond `--check` unless the owner asks for that release (it updates every
+  installed Mac app: releases are built and signed on the owner's machine, never in CI), and never skip or weaken a
   test to get to green.
 
 [docs/internals/testing.md](docs/internals/testing.md) has the suites in full and the rules for
@@ -282,8 +281,8 @@ which ships to the browser.
   registry, oRPC, better-auth (its crypto too), zod, papaparse and `Intl` already do. The theme is
   next-themes; the SQL editor is CodeMirror.
 - **One record service.** Routers, plugins, agent tools and MCP read and write records only
-  through `packages/service/src/record/records.ts`. Customer SQL runs only through `sql.query` (reads)
-  and `sql.execute` (row writes). Nothing runs DDL on a data source: `sql.execute` refuses it.
+  through `packages/service/src/record/records.ts`. Customer SQL runs only through `sql.query` and
+  `sql.explain`, in a `READ ONLY` transaction. Nothing runs DDL on a data source.
 - **Mutations go through oRPC or the better-auth client**, never Next Server Actions, and never
   call `invalidateQueries`: a write declares what it changes on the contract. A better-auth call
   is a mutation with `fetchOptions: { throw: true }`; one whose success leaves the page reads

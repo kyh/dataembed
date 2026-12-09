@@ -1,30 +1,17 @@
 import { ORPCError } from "@orpc/server";
-import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import { errorLocation } from "@repo/contract/sql/error-location";
-import type {
-  SqlExecuteInput,
-  SqlExplainInput,
-  SqlQueryInput,
-} from "@repo/contract/sql/sql-schema";
+import type { SqlExplainInput, SqlQueryInput } from "@repo/contract/sql/sql-schema";
 import { statementsOf } from "@repo/contract/sql/sql-statements";
-import type { StatementClass } from "@repo/contract/sql/statement-kind";
-import { statementKind, widestClass } from "@repo/contract/sql/statement-kind";
-import { formatCount } from "@repo/contract/text";
+import { statementKind } from "@repo/contract/sql/statement-kind";
 import { db } from "@repo/db/drizzle-client";
 
-import { logBestEffort } from "../activity/activity-log.ts";
-import type { DataSourceRow } from "../data-source/data-source-dto.ts";
 import { openSource } from "../data-source/source-handle.ts";
-import { badRequest, forbidden } from "../errors.ts";
+import { badRequest } from "../errors.ts";
 import { requireDataSourceRef } from "../object/metadata.ts";
 import { SQL_STATEMENT_TIMEOUT_MS } from "../postgres/limits.ts";
 import { SqlError } from "../postgres/sql-console.ts";
-import { hasScope, scopeRefusal } from "../workspace/procedure-access.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { planOf } from "./plan.ts";
-
-/** A script runs at most this many statements: a run is one transaction, held open while it lasts. */
-export const MAX_SCRIPT_STATEMENTS = 100;
 
 const whereOf = (sql: string, position: number) => {
   const location = errorLocation(sql, position);
@@ -43,27 +30,6 @@ const sqlError = (error: SqlError, sql: string) =>
     data: { code: error.code, position: error.position },
     message: `${error.message} ${stateOf(error, sql, error.position)}`,
   });
-
-const failedAt = (statement: number | null, count: number) => {
-  if (statement === null) {
-    return "The commit failed, so nothing ran";
-  }
-
-  return count === 1
-    ? "Nothing ran"
-    : `Statement ${formatCount(statement + 1)} of ${formatCount(count)} failed, so nothing ran`;
-};
-
-const scriptError = (error: SqlError, sql: string, script: readonly { from: number }[]) => {
-  const from = error.statement === null ? null : (script[error.statement]?.from ?? null);
-  const position = from === null || error.position === null ? null : from + error.position;
-
-  return new ORPCError("SQL_ERROR", {
-    cause: error,
-    data: { code: error.code, position, statement: error.statement },
-    message: `${failedAt(error.statement, script.length)}: ${error.message} ${stateOf(error, sql, position)}`,
-  });
-};
 
 export const runSqlQuery = async (
   workspace: WorkspaceContext,
@@ -86,119 +52,12 @@ export const runSqlQuery = async (
   }
 };
 
-const TRANSACTION_REFUSAL =
-  "BEGIN, COMMIT and ROLLBACK don't run here: a run is its own transaction, and Run all can run a whole script in one.";
-
-const SCHEMA_REFUSAL =
-  "dataembed queries and writes rows and never changes a schema: CREATE, ALTER, DROP, TRUNCATE, GRANT and anything else but SELECT, INSERT, UPDATE, DELETE and MERGE don't run here. Run them with your own database tools.";
-
-const reachRefusal = (workspace: WorkspaceContext, row: DataSourceRow, reach: StatementClass) => {
-  switch (reach) {
-    case "read": {
-      return null;
-    }
-
-    case "transaction": {
-      return TRANSACTION_REFUSAL;
-    }
-
-    case "schema": {
-      return SCHEMA_REFUSAL;
-    }
-
-    case "write": {
-      if (!canWriteRows(row.accessMode)) {
-        return `${row.name} is read-only: an admin allows writes in Settings → Data sources.`;
-      }
-
-      return hasScope(workspace, "write") ? null : scopeRefusal(workspace, "write");
-    }
-
-    default: {
-      const exhaustive: never = reach;
-      throw new Error(`Unhandled: ${JSON.stringify(exhaustive)}`);
-    }
-  }
-};
-
-const requireReach = (workspace: WorkspaceContext, row: DataSourceRow, reach: StatementClass) => {
-  const refusal = reachRefusal(workspace, row, reach);
-
-  if (refusal === TRANSACTION_REFUSAL || refusal === SCHEMA_REFUSAL) {
-    throw badRequest(refusal);
-  }
-
-  if (refusal !== null) {
-    throw forbidden(refusal);
-  }
-};
-
-const scriptOf = (sql: string) => {
-  const script = statementsOf(sql);
-
-  if (script.length === 0) {
-    throw badRequest("There's no statement to run: the SQL is only comments or blank.");
-  }
-
-  if (script.length > MAX_SCRIPT_STATEMENTS) {
-    throw badRequest(
-      `A run holds at most ${formatCount(MAX_SCRIPT_STATEMENTS)} statements; this has ${formatCount(script.length)}.`,
-    );
-  }
-
-  return script;
-};
+const READ_ONLY_REFUSAL =
+  "SQL here only reads: change rows in a table or with a record action, and the schema with your own database tools.";
 
 /**
- * Runs the script in one transaction, all or nothing, then logs one entry for it: its SQL, what
- * each statement ran and the rows it changed. Nothing past rows runs: DDL is refused before it
- * starts, and a command Postgres reports past rows rolls the run back.
- */
-export const runSqlExecute = async (
-  workspace: WorkspaceContext,
-  input: SqlExecuteInput,
-  signal?: AbortSignal,
-) => {
-  const row = await requireDataSourceRef(db, workspace.workspaceId, input.dataSource);
-  const script = scriptOf(input.sql);
-  requireReach(workspace, row, widestClass(script.map(({ sql }) => statementKind(sql).class)));
-  let statements;
-
-  try {
-    const handle = await openSource(row);
-
-    statements = await handle.sqlScript(script, {
-      rowCap: input.limit,
-      signal,
-      timeoutMs: SQL_STATEMENT_TIMEOUT_MS,
-    });
-  } catch (error) {
-    throw error instanceof SqlError ? scriptError(error, input.sql, script) : error;
-  }
-
-  const activityIds = await logBestEffort(
-    workspace,
-    [
-      {
-        body: {
-          dataSource: { id: row.id, name: row.name },
-          kind: "sql_executed",
-          sql: input.sql,
-          statements: statements.map(({ command, rowCount }) => ({ command, rowCount })),
-        },
-        objectId: null,
-        recordId: null,
-      },
-    ],
-    `the SQL run on ${row.name}`,
-  );
-
-  return { activityIds, statements };
-};
-
-/**
- * The plan of one statement. Plain EXPLAIN never runs it; ANALYZE does, so a statement that writes
- * needs what running it would (in a transaction that always rolls back).
+ * The plan of one statement, in a READ ONLY transaction. Plain EXPLAIN never runs it; ANALYZE does,
+ * so it times only a statement that reads.
  */
 export const runSqlExplain = async (
   workspace: WorkspaceContext,
@@ -206,7 +65,11 @@ export const runSqlExplain = async (
   signal?: AbortSignal,
 ) => {
   const row = await requireDataSourceRef(db, workspace.workspaceId, input.dataSource);
-  const script = scriptOf(input.sql);
+  const script = statementsOf(input.sql);
+
+  if (script.length === 0) {
+    throw badRequest("There's no statement to explain: the SQL is only comments or blank.");
+  }
 
   if (script.length > 1) {
     throw badRequest("Explain one statement at a time.");
@@ -219,10 +82,8 @@ export const runSqlExplain = async (
     throw badRequest("Write the statement without EXPLAIN: the plan is EXPLAIN's.");
   }
 
-  const writes = kind.class !== "read";
-
-  if (input.analyze || kind.class === "transaction") {
-    requireReach(workspace, row, kind.class);
+  if (kind.class === "transaction" || (input.analyze && kind.class !== "read")) {
+    throw badRequest(READ_ONLY_REFUSAL);
   }
 
   try {
@@ -232,7 +93,6 @@ export const runSqlExplain = async (
       analyze: input.analyze,
       signal,
       timeoutMs: SQL_STATEMENT_TIMEOUT_MS,
-      writes,
     });
 
     return planOf(json, input.analyze);

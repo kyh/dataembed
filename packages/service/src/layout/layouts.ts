@@ -214,6 +214,7 @@ const templatesOf = (plugins: readonly ResolvedWorkspacePlugin[]) =>
             shell: templateLayoutOf(contribution.layouts?.shell),
           },
           pluginId: plugin.id,
+          profile: contribution.profile ?? null,
           theme: contribution.theme ?? null,
           title: contribution.title,
         }) satisfies TemplateSummary,

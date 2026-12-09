@@ -48,49 +48,11 @@ export const sqlErrorData = z.object({
   position: z.number().int().positive().nullable(),
 });
 
-export const sqlExecuteInput = dataSourceRefInput.extend({
-  limit: sqlQueryInput.shape.limit.describe("Rows to return at most from each statement"),
-  sql: z
-    .string()
-    .min(1)
-    .max(100_000)
-    .describe("Statements separated by semicolons, run in order; no BEGIN, COMMIT or ROLLBACK"),
-});
-
-export type SqlExecuteInput = z.infer<typeof sqlExecuteInput>;
-
-const sqlStatementResultSchema = sqlResultSchema.extend({
-  command: z.string().describe("Postgres's command tag without its count: UPDATE, CREATE TABLE"),
-  rowCount: z
-    .number()
-    .int()
-    .nonnegative()
-    .nullable()
-    .describe("The rows it inserted, changed, deleted or returned; null when Postgres counts none"),
-});
-
-export type SqlStatementResult = z.infer<typeof sqlStatementResultSchema>;
-
-export const sqlExecuteResultSchema = z.object({
-  activityIds: z.array(z.string()),
-  statements: z.array(sqlStatementResultSchema),
-});
-
-export type SqlExecuteResult = z.infer<typeof sqlExecuteResultSchema>;
-
-/**
- * `statement` counts the script's statements from 0, null when the commit failed; `position`
- * counts characters of the whole script from 1.
- */
-export const sqlExecuteErrorData = sqlErrorData.extend({
-  statement: z.number().int().nonnegative().nullable(),
-});
-
 export const sqlExplainInput = dataSourceRefInput.extend({
   analyze: z
     .boolean()
     .default(false)
-    .describe("Run it to time each step (EXPLAIN ANALYZE); a write rolls back"),
+    .describe("Run it to time each step (EXPLAIN ANALYZE); only a statement that reads"),
   sql: z.string().min(1).max(100_000).describe("One statement, without EXPLAIN"),
 });
 

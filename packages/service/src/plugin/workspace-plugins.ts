@@ -6,6 +6,8 @@ import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-s
 import { promote, withMine } from "@repo/contract/layer/layers";
 import type { TemplateContribution } from "@repo/contract/layout/layout-schema";
 import { templateContributionSchema } from "@repo/contract/layout/layout-schema";
+import type { WorkspaceAction } from "@repo/contract/plugin/workspace-action";
+import { workspaceActionSchema } from "@repo/contract/plugin/workspace-action";
 import type {
   StoredPage,
   StoredPanel,
@@ -13,6 +15,8 @@ import type {
   WorkspacePluginReset,
   WorkspacePluginSummary,
   WorkspacePluginVersion,
+  WorkspaceProfile,
+  WorkspaceSkill,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import {
   checkWorkspacePluginManifest,
@@ -22,7 +26,10 @@ import {
   WORKSPACE_PLUGIN_LAYER_PATH,
   workspacePluginDiagnostics,
   workspacePluginManifestSchema,
+  workspaceProfileSchema,
+  workspaceSkillSchema,
 } from "@repo/contract/plugin/workspace-plugin-schema";
+import { truncate } from "@repo/contract/text";
 import type { ThemeContribution } from "@repo/contract/theme/theme-schema";
 import { themeContributionSchema } from "@repo/contract/theme/theme-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
@@ -42,6 +49,7 @@ import {
   undoLayerChange,
   writeLayers,
 } from "../layer/layers.ts";
+import { SKILLS } from "../skill/skills.ts";
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
 import { inputJsonSchema } from "./json-schema.ts";
 
@@ -49,21 +57,29 @@ const targetOf = (pluginId: string) => ({ kind: "plugin", pluginId }) satisfies 
 
 /** Each panel parsed alone, so one out of date drops alone. */
 interface StoredManifest {
+  actions: WorkspaceAction[];
   description: string;
   icon: WorkspacePluginSummary["icon"];
+  instructions: string | null;
   name: string;
   pages: StoredPage[];
   panels: StoredPanel[];
+  profiles: WorkspaceProfile[];
+  skills: WorkspaceSkill[];
   templates: TemplateContribution[];
   themes: ThemeContribution[];
 }
 
 const storedIdentitySchema = z.object({
+  actions: z.array(jsonValueSchema).default([]),
   description: z.string(),
   icon: storedIconSchema,
+  instructions: z.string().nullable().catch(null),
   name: z.string(),
   pages: z.array(jsonValueSchema).default([]),
   panels: z.array(jsonValueSchema),
+  profiles: z.array(jsonValueSchema).default([]),
+  skills: z.array(jsonValueSchema).default([]),
   templates: z.array(jsonValueSchema).default([]),
   themes: z.array(jsonValueSchema).default([]),
 });
@@ -92,12 +108,19 @@ const storedManifestOf = (pluginId: string, value: JsonValue) => {
     return null;
   }
 
-  const { pages, panels, templates, themes } = identity.data;
+  const { actions, pages, panels, profiles, skills, templates, themes } = identity.data;
 
   return {
     ...identity.data,
+    actions: eachParsed(workspaceActionSchema, actions, (index) => `${pluginId} actions[${index}]`),
     pages: eachParsed(storedPageSchema, pages, (index) => `${pluginId} pages[${index}]`),
     panels: eachParsed(storedPanelSchema, panels, (index) => `${pluginId} panels[${index}]`),
+    profiles: eachParsed(
+      workspaceProfileSchema,
+      profiles,
+      (index) => `${pluginId} profiles[${index}]`,
+    ),
+    skills: eachParsed(workspaceSkillSchema, skills, (index) => `${pluginId} skills[${index}]`),
     templates: eachParsed(
       templateContributionSchema,
       templates,
@@ -228,6 +251,60 @@ const resolveOne = async (
 
 const missing = (pluginId: string) => notFound(`No plugin ${pluginId} in this workspace.`);
 
+/** One of a workspace plugin's actions, as the reader's layers resolve the plugin. */
+export const findWorkspaceAction = async (
+  reader: Pick<WorkspaceContext, "workspaceId" | "userId">,
+  pluginId: string,
+  actionId: string,
+) => {
+  const plugin = await resolveOne(reader, pluginId);
+
+  if (plugin === null) {
+    throw missing(pluginId);
+  }
+
+  const action = plugin.manifest.actions.find(({ id }) => id === actionId);
+
+  if (action === undefined) {
+    throw notFound(`${plugin.manifest.name} has no action "${actionId}".`);
+  }
+
+  return action;
+};
+
+/** The profile a `<pluginId>/<id>` names, as the reader's layers resolve it, with its plugin's name; null when none does. */
+export const findWorkspaceProfile = async (
+  reader: Pick<WorkspaceContext, "workspaceId" | "userId">,
+  ref: string,
+) => {
+  const [pluginId, profileId] = ref.split("/");
+
+  if (pluginId === undefined || profileId === undefined) {
+    return null;
+  }
+
+  const plugin = await resolveOne(reader, pluginId);
+  const profile = plugin?.manifest.profiles.find(({ id }) => id === profileId);
+
+  return plugin === null || profile === undefined
+    ? null
+    : { id: ref, plugin: plugin.manifest.name, profile };
+};
+
+/** The same, refusing a ref no profile answers to. */
+export const requireWorkspaceProfile = async (
+  reader: Pick<WorkspaceContext, "workspaceId" | "userId">,
+  ref: string,
+) => {
+  const found = await findWorkspaceProfile(reader, ref);
+
+  if (found === null) {
+    throw badRequest(`No profile is named ${ref}: plugins_list gives each plugin's profiles.`);
+  }
+
+  return found;
+};
+
 const requireResolved = async (
   reader: Pick<WorkspaceContext, "workspaceId" | "userId">,
   pluginId: string,
@@ -243,9 +320,11 @@ const requireResolved = async (
 
 const toWorkspacePluginSummary = ({ id, manifest, updatedAt, version }: ResolvedWorkspacePlugin) =>
   ({
+    actions: manifest.actions,
     description: manifest.description,
     icon: manifest.icon,
     id,
+    instructions: manifest.instructions,
     name: manifest.name,
     origin: "workspace",
     pages: manifest.pages.map(({ body, ...declaration }) => ({
@@ -256,11 +335,80 @@ const toWorkspacePluginSummary = ({ id, manifest, updatedAt, version }: Resolved
       ...declaration,
       body: body.kind === "spec" ? { kind: "spec" } : { calls: body.calls, kind: "frame" },
     })),
+    profiles: manifest.profiles,
+    skills: manifest.skills.map((skill) => ({
+      description: skill.description,
+      id: skill.id,
+      scope: skill.scope,
+    })),
     templates: manifest.templates,
     themes: manifest.themes,
     updatedAt: updatedAt.toISOString(),
     version,
   }) satisfies WorkspacePluginSummary;
+
+const MAX_SESSION_INSTRUCTIONS_CHARS = 4000;
+
+/** Each plugin's instructions under its name, as the reader's layers resolve them; "" with none. */
+export const workspaceInstructions = async (
+  reader: Pick<WorkspaceContext, "workspaceId" | "userId">,
+) => {
+  const plugins = await resolveWorkspacePlugins(reader);
+
+  const sections = plugins.flatMap(({ manifest }) =>
+    manifest.instructions === null ? [] : [`## ${manifest.name}\n\n${manifest.instructions}`],
+  );
+
+  return truncate(sections.join("\n\n"), MAX_SESSION_INSTRUCTIONS_CHARS);
+};
+
+const CODE_SKILL_NAMES: ReadonlySet<string> = new Set(SKILLS.map(({ name }) => name));
+
+const skillOwners = (plugins: readonly ResolvedWorkspacePlugin[]) => {
+  const owners = new Map<string, string>();
+
+  for (const { id, manifest } of plugins) {
+    for (const skill of manifest.skills) {
+      if (!CODE_SKILL_NAMES.has(skill.id) && !owners.has(skill.id)) {
+        owners.set(skill.id, id);
+      }
+    }
+  }
+
+  return owners;
+};
+
+/** The skills workspace plugins add, as the reader's layers resolve them; a name taken already stays its first owner's. */
+export const workspaceSkills = async (reader: Pick<WorkspaceContext, "workspaceId" | "userId">) => {
+  const plugins = await resolveWorkspacePlugins(reader);
+  const owners = skillOwners(plugins);
+
+  return plugins.flatMap(({ id, manifest }) =>
+    manifest.skills.filter((skill) => owners.get(skill.id) === id),
+  );
+};
+
+const skillDiagnostics = (
+  plugin: ResolvedWorkspacePlugin,
+  plugins: readonly ResolvedWorkspacePlugin[],
+) => {
+  const owners = skillOwners(plugins);
+
+  return plugin.manifest.skills.flatMap((skill, index) => {
+    const owner = owners.get(skill.id);
+
+    if (owner === plugin.id) {
+      return [];
+    }
+
+    const message =
+      owner === undefined
+        ? `The app has a skill named ${skill.id}, so agents get that one: rename this one`
+        : `${plugins.find(({ id }) => id === owner)?.manifest.name ?? owner} has a skill named ${skill.id} already, so agents get that one: rename this one`;
+
+    return [{ message, path: `skills[${index}].id` }];
+  });
+};
 
 export const listWorkspacePlugins = async (workspace: WorkspaceContext) => {
   const plugins = await resolveWorkspacePlugins(workspace);
@@ -269,13 +417,20 @@ export const listWorkspacePlugins = async (workspace: WorkspaceContext) => {
 };
 
 export const getWorkspacePlugin = async (workspace: WorkspaceContext, pluginId: string) => {
-  const resolved = await requireResolved(workspace, pluginId);
+  const [resolved, plugins] = await Promise.all([
+    requireResolved(workspace, pluginId),
+    resolveWorkspacePlugins(workspace),
+  ]);
 
   return {
     ...toWorkspacePluginSummary(resolved),
-    diagnostics: workspacePluginDiagnostics(resolved.manifest, accessAt),
+    diagnostics: [
+      ...workspacePluginDiagnostics(resolved.manifest, accessAt),
+      ...skillDiagnostics(resolved, plugins),
+    ],
     pages: resolved.manifest.pages,
     panels: resolved.manifest.panels,
+    skills: resolved.manifest.skills,
   };
 };
 
@@ -320,6 +475,21 @@ const workableManifest = (manifest: JsonObject) => {
   if (!checked.ok) {
     const name = z.string().trim().min(1).safeParse(manifest.name).data ?? "The plugin";
     throw unworkable(name, checked.diagnostics);
+  }
+
+  const taken = checked.manifest.skills.flatMap(({ id }, index) =>
+    CODE_SKILL_NAMES.has(id)
+      ? [
+          {
+            message: `The app has a skill named ${id}: pick another id`,
+            path: `skills[${index}].id`,
+          },
+        ]
+      : [],
+  );
+
+  if (taken.length > 0) {
+    throw unworkable(checked.manifest.name, taken);
   }
 
   return { id: checked.manifest.id, value: jsonObjectSchema.parse(checked.manifest) };

@@ -16,10 +16,13 @@ import { ConnectAgent } from "./connect-agent.tsx";
 import { ConnectedAppList } from "./connected-app-list.tsx";
 import { McpServerList } from "./mcp-server-list.tsx";
 import { UsageThisMonth } from "./usage-this-month.tsx";
+import { WorkspaceInstructions } from "./workspace-instructions.tsx";
+import { WorkspaceProfiles } from "./workspace-profiles.tsx";
+import { WorkspaceSkills } from "./workspace-skills.tsx";
 
 /**
  * Settings → AI & agents: first the changes agents asked for that wait for approval (where the
- * sidebar's badge leads), then the model the workspace's agents run on, this month's AI spend, its
+ * sidebar's badge leads), then the model the workspace's agents run on, their standing instructions and skills, this month's AI spend, its
  * automations and the MCP servers agents may use, and keys and setup for bring-your-own agents. `origin` is what the MCP server calls itself (`APP_URL`, as in
  * `MCP_RESOURCE`), not the address bar's host: an MCP URL on another alias of the app is a resource
  * the OAuth check refuses.
@@ -46,6 +49,24 @@ export const AiSettings = ({ origin }: { origin: string }) => {
         description="The copilot, every AI job, and the SQL console's edits and fixes and Ask AI filters run on this model, through the Vercel AI Gateway. Budgets stay in dollars, so a pricier model reaches its budget sooner."
       >
         <AgentModelChoice />
+      </SettingsCard>
+      <SettingsCard
+        title="Instructions"
+        description="Standing notes every copilot thread, AI job, automation run and connected agent gets: conventions, what your objects mean, how to answer. Yours until an owner or admin saves them for everyone; other workspace plugins can add their own."
+      >
+        <WorkspaceInstructions />
+      </SettingsCard>
+      <SettingsCard
+        title="Skills"
+        description="Step-by-step procedures your team repeats, one task each. Agents see each skill's name and when to use it, and load its steps only when a task needs them. Yours until an owner or admin saves them for everyone."
+      >
+        <WorkspaceSkills />
+      </SettingsCard>
+      <SettingsCard
+        title="Profiles"
+        description="A profile tells an agent more about how to work: instructions, and skills to load first. Pick one for a copilot thread or an automation, or add it to a connected agent’s MCP URL. It never changes which tools an agent has."
+      >
+        <WorkspaceProfiles origin={origin} />
       </SettingsCard>
       <SettingsCard
         title="Usage this month"

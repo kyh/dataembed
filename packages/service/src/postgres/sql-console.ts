@@ -1,12 +1,10 @@
 import type { BridgeStatement, StatementResult } from "@repo/contract/bridge/bridge-protocol";
 import { MAX_SQL_ROWS } from "@repo/contract/sql/sql-schema";
-import { commandClass, widestClass } from "@repo/contract/sql/statement-kind";
 import pTimeout from "p-timeout";
 import postgres from "postgres";
 
-import { connectionFailureOf } from "./connect.ts";
 import { isConnectionState, toDataSourceError } from "./driver-error.ts";
-import { connectionKindOf, lostCommitError, timeoutError } from "./errors.ts";
+import { timeoutError } from "./errors.ts";
 import {
   DEADLINE_GRACE_MS,
   localSetting,
@@ -29,30 +27,21 @@ const READ_ONLY_SQL = "25006";
 const QUERY_CANCELED = "57014";
 const SYNTAX_ERROR = "42601";
 const UNDEFINED_PARAMETER = "42P02";
-const INSUFFICIENT_PRIVILEGE = "42501";
 const PARSE_ROUTINE = "exec_parse_message";
 
 /**
  * Its message is the server's own (the caller wrote the query); `position` counts characters from
- * 1 of its statement; `statement` is that statement's index in a script, when it failed in one.
+ * 1 of its statement.
  */
 export class SqlError extends Error {
   readonly code: string;
   readonly position: number | null;
-  readonly statement: number | null;
 
-  constructor(
-    message: string,
-    code: string,
-    position: number | null = null,
-    cause?: Error,
-    statement: number | null = null,
-  ) {
+  constructor(message: string, code: string, position: number | null = null, cause?: Error) {
     super(message, cause ? { cause } : undefined);
     this.name = "SqlError";
     this.code = code;
     this.position = position;
-    this.statement = statement;
   }
 }
 
@@ -176,12 +165,11 @@ export interface ConsoleTransaction {
   abandon: () => void;
   cancel: () => void;
   close: () => Promise<void> | void;
-  commit: () => Promise<void>;
   run: (statements: readonly ConsoleStatement[]) => Promise<StatementResult[]>;
 }
 
-/** Opens a console transaction, read-only or not; nothing is sent before its first `run`. */
-export type ConsoleOpener = (readOnly: boolean) => ConsoleTransaction;
+/** Opens a READ ONLY console transaction; nothing is sent before its first `run`. */
+export type ConsoleOpener = () => ConsoleTransaction;
 
 const clampedTimeout = (timeoutMs: number) =>
   Math.min(Math.max(MIN_STATEMENT_TIMEOUT_MS, Math.trunc(timeoutMs)), SQL_STATEMENT_TIMEOUT_MS);
@@ -193,7 +181,6 @@ const serverOf = (cause: unknown) =>
 
 const inConsoleTransaction = async <T>(
   open: ConsoleOpener,
-  readOnly: boolean,
   { signal, timeoutMs }: Pick<SqlRunOptions, "signal" | "timeoutMs">,
   work: (transaction: ConsoleTransaction, opening: ConsoleStatement) => Promise<T>,
   failure: (cause: unknown) => Error = (cause) => toSqlFailure(serverOf(cause)),
@@ -203,7 +190,7 @@ const inConsoleTransaction = async <T>(
   }
 
   const timeout = clampedTimeout(timeoutMs);
-  const transaction = open(readOnly);
+  const transaction = open();
   const { cancel } = transaction;
   signal?.addEventListener("abort", cancel, { once: true });
 
@@ -252,7 +239,7 @@ const consoleStatement = (text: string, rowCap: number, params: readonly (string
   }) satisfies ConsoleStatement;
 
 export const runReadOnlySql = async (open: ConsoleOpener, text: string, options: SqlRunOptions) =>
-  await inConsoleTransaction(open, true, options, async (transaction, opening) => {
+  await inConsoleTransaction(open, options, async (transaction, opening) => {
     const cap = clampedCap(options.rowCap);
     const params = options.params ?? [];
 
@@ -278,124 +265,8 @@ export const runReadOnlySql = async (open: ConsoleOpener, text: string, options:
     return { columns: columns(result), durationMs: result.durationMs, ...collected(result, cap) };
   });
 
-/** A script's statement as the server split it, and where it starts in the script. */
-export interface ScriptStatement {
-  from: number;
-  sql: string;
-}
-
-export type SqlScriptOptions = SqlRunOptions;
-
-const beyondReach = (command: string) =>
-  new SqlError(
-    `Postgres ran ${command === "" ? "a command" : command}, which changes more than rows, so nothing ran: dataembed never changes a schema.`,
-    INSUFFICIENT_PRIVILEGE,
-  );
-
-const CATALOG_CHANGED_SQL = `WITH top AS (
-  SELECT txid_current_if_assigned() AS full_xid, txid_current_if_assigned() % 4294967296 AS xid
-)
-SELECT c.relname
-FROM top, pg_catalog.pg_class c
-WHERE top.xid IS NOT NULL
-  AND c.relnamespace = 'pg_catalog'::regnamespace
-  AND c.relkind = 'r'
-  AND pg_catalog.has_table_privilege(c.oid, 'SELECT')
-  AND pg_catalog.query_to_xml(pg_catalog.format(
-    'SELECT 1 AS hit FROM pg_catalog.%I WHERE CASE WHEN xmin::text::bigint > 2 AND (xmin::text::bigint - %3$s + 4294967296) %% 4294967296 < 2147483648 THEN pg_catalog.txid_status(%2$s + (xmin::text::bigint - %3$s + 4294967296) %% 4294967296) = ''in progress'' ELSE false END LIMIT 1',
-    c.relname, top.full_xid, top.xid), false, true, '')::text <> ''
-LIMIT 1`;
-
-const catalogChanged = () =>
-  new SqlError(
-    "A statement changed the database's schema, so nothing ran: dataembed never changes a schema.",
-    INSUFFICIENT_PRIVILEGE,
-  );
-
-const statementFailure = (index: number | null) => (cause: unknown) => {
-  const failure = toSqlFailure(cause);
-
-  return failure instanceof SqlError && failure.statement === null
-    ? new SqlError(failure.message, failure.code, failure.position, failure, index)
-    : failure;
-};
-
-const checkedReach = (results: readonly StatementResult[]) => {
-  for (const [index, result] of results.entries()) {
-    if (result.parameters > 0) {
-      throw statementFailure(index)(parametersRefused());
-    }
-
-    if (widestClass([commandClass(result.command), "write"]) !== "write") {
-      throw statementFailure(index)(beyondReach(result.command));
-    }
-  }
-};
-
-/**
- * Runs the statements in order in one READ WRITE transaction and commits only when every one
- * ran: the first refusal rolls the lot back, naming its statement. Each command Postgres reports
- * is checked before the commit, and so is the catalog: a command past rows (DDL, or anything else
- * a role may do) or a catalog row the run wrote rolls the lot back, so a statement classified too
- * narrowly can't change the schema.
- */
-export const runSqlScript = async (
-  open: ConsoleOpener,
-  script: readonly ScriptStatement[],
-  options: SqlScriptOptions,
-) =>
-  await inConsoleTransaction(open, false, options, async (transaction, opening) => {
-    const rowCap = clampedCap(options.rowCap);
-    const charCap = Math.floor(MAX_SQL_RESULT_CHARS / Math.max(1, script.length));
-    let results: StatementResult[];
-
-    try {
-      [, ...results] = await transaction.run([
-        opening,
-        ...script.map((statement) => consoleStatement(statement.sql, rowCap + 1)),
-      ]);
-    } catch (error) {
-      const at = error instanceof StatementRefusalError && error.at > 0 ? error.at - 1 : null;
-      throw statementFailure(at)(serverOf(error));
-    }
-
-    checkedReach(results);
-    const [catalog] = await transaction.run([consoleStatement(CATALOG_CHANGED_SQL, 1)]);
-
-    if ((catalog?.rows.length ?? 0) > 0) {
-      throw statementFailure(null)(catalogChanged());
-    }
-
-    const columns = await columnsOf(transaction, results);
-
-    if (stopped(options.signal)) {
-      throw stoppedError();
-    }
-
-    try {
-      await transaction.commit();
-    } catch (error) {
-      const lost =
-        connectionKindOf(error) ?? (error instanceof Error ? connectionFailureOf(error) : null);
-
-      throw lost === null
-        ? statementFailure(null)(error)
-        : lostCommitError(lost, error instanceof Error ? error : undefined);
-    }
-
-    return results.map((result) => ({
-      columns: columns(result),
-      command: result.command,
-      durationMs: result.durationMs,
-      rowCount: result.count,
-      ...collected(result, rowCap, charCap),
-    }));
-  });
-
 export interface SqlExplainOptions extends Pick<SqlRunOptions, "signal" | "timeoutMs"> {
   analyze: boolean;
-  /** A statement that writes is analyzed in a READ WRITE transaction, which rolls back. */
-  writes: boolean;
 }
 
 const shiftedBack = (cause: Error, by: number) =>
@@ -403,17 +274,16 @@ const shiftedBack = (cause: Error, by: number) =>
     ? new SqlError(cause.message, cause.code, Math.max(1, cause.position - by), cause)
     : cause;
 
-/** Postgres's JSON plan as it wrote it; the transaction always rolls back. */
+/** Postgres's JSON plan as it wrote it, in a READ ONLY transaction that always rolls back. */
 export const explainSql = async (
   open: ConsoleOpener,
   text: string,
-  { analyze, writes, ...options }: SqlExplainOptions,
+  { analyze, ...options }: SqlExplainOptions,
 ) => {
   const prefix = `EXPLAIN (FORMAT JSON${analyze ? ", ANALYZE" : ""}) `;
 
   return await inConsoleTransaction(
     open,
-    !(analyze && writes),
     options,
     async (transaction, opening) => {
       const [, result] = await transaction.run([

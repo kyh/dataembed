@@ -15,6 +15,7 @@ import type { AgentRuntime } from "../agent/runtime.ts";
 import { applyEveTransition, markStarted } from "../agent/session-state.ts";
 import { removeMember } from "../member/members.ts";
 import { getObject } from "../object/objects.ts";
+import { createWorkspacePlugin, resetWorkspacePlugin } from "../plugin/workspace-plugins.ts";
 import { fakeEveRuntime } from "../testing/agent-sessions.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { checkNameOf, hasCode, violatesCheck } from "../testing/errors.ts";
@@ -51,6 +52,14 @@ const updated = (fieldId: string, recordId: string) => ({
     kind: "record_updated" as const,
   },
   recordId,
+});
+
+const soloProfiles = (id: string) => ({
+  description: "Profiles for one person.",
+  icon: "list-checks",
+  id,
+  name: "Mine",
+  profiles: [{ id: "solo", title: "Solo" }],
 });
 
 const runsOf = (automationId: string) =>
@@ -357,6 +366,80 @@ describe("automations", { skip: dbSuiteSkip }, () => {
         runs[0].eveSessionId !== "",
     );
     assert.match(fake.session(runs[0].eveSessionId).sent[0]?.text ?? "", /scheduled run, due/u);
+  });
+
+  test("its runs take its profile, and an update can drop it", async () => {
+    await createWorkspacePlugin(fixture.workspace, {
+      manifest: {
+        description: "How the desk works.",
+        icon: "list-checks",
+        id: "ws-automation-profiles",
+        name: "Desk",
+        profiles: [{ id: "tidy", instructions: "Change as little as you can.", title: "Tidy" }],
+      },
+    });
+
+    const { automation: made } = await createAutomation(fixture.workspace, {
+      mcpServers: [],
+      name: "Profiled",
+      profile: "ws-automation-profiles/tidy",
+      prompt: "Check stale deals.",
+      trigger: { every: "hour", kind: "schedule" },
+    });
+
+    await sweepAutomations(runtime, new Date(), fixture.workspaceId);
+    const [run] = await runsOf(made.id);
+    assert.equal(run?.profile, "ws-automation-profiles/tidy");
+
+    const { automation: dropped } = await updateAutomation(fixture.workspace, {
+      automationId: made.id,
+      profile: null,
+    });
+
+    assert.equal(dropped.profile, null);
+    await resetWorkspacePlugin(fixture.workspace, { pluginId: "ws-automation-profiles" });
+  });
+
+  test("an admin editing someone's automation is held to the profiles its maker sees", async () => {
+    const asMember = memberWorkspace();
+
+    await createWorkspacePlugin(asMember, { manifest: soloProfiles("ws-maker-profiles") });
+    await createWorkspacePlugin(fixture.workspace, {
+      manifest: soloProfiles("ws-editor-profiles"),
+    });
+
+    const { automation: made } = await createAutomation(asMember, {
+      mcpServers: [],
+      name: "Mo's",
+      profile: "ws-maker-profiles/solo",
+      prompt: "Check stale deals.",
+      trigger: { every: "hour", kind: "schedule" },
+    });
+
+    const { automation: renamed } = await updateAutomation(fixture.workspace, {
+      automationId: made.id,
+      name: "Mo's, renamed",
+      profile: "ws-maker-profiles/solo",
+    });
+
+    assert.equal(
+      renamed.profile,
+      "ws-maker-profiles/solo",
+      "unchanged, though the admin can't see it",
+    );
+
+    await assert.rejects(
+      updateAutomation(fixture.workspace, {
+        automationId: made.id,
+        profile: "ws-editor-profiles/solo",
+      }),
+      hasCode("BAD_REQUEST"),
+      "its runs, as Mo, couldn't load it",
+    );
+
+    await deleteAutomation(fixture.workspace, made.id);
+    await resetWorkspacePlugin(asMember, { pluginId: "ws-maker-profiles" });
+    await resetWorkspacePlugin(fixture.workspace, { pluginId: "ws-editor-profiles" });
   });
 
   test("a run that fails to start puts its changes back for the next drain, and the caller isn't told it failed", async () => {

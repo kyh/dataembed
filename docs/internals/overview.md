@@ -244,8 +244,7 @@ only through `countLabel` (`@repo/contract/record/record-schema`).
 Beside it: `record/record-import.ts` (`records.import`: at most 500 rows, all or none, with a dry
 run; a matched row is skipped, updated or failed), `record/record-aggregate.ts`
 (`records.aggregate`: grouped count, sum, avg, min, max in one read-only statement), `sql/sql.ts`
-(`sql.query` and `sql.explain`, read scope; `sql.execute`, a script of row writes in one
-transaction, write scope, DDL refused), and `workspace/describe.ts` (`workspaces.describe`,
+(`sql.query` and `sql.explain`, read scope, `READ ONLY`), and `workspace/describe.ts` (`workspaces.describe`,
 where an agent starts). Nothing here changes a data source's schema.
 
 ## Activity and undo
@@ -308,9 +307,9 @@ and each answers what it changed, for undo.
 
 ## Plugins
 
-**Bundled.** Eleven, compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
+**Bundled.** Ten, compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
 core-views, core-record, core-home, core-nav, postgres-source, sales-sample, kanban, copilot,
-ai-fill, web-search, copilot-instructions. core-views is only a manifest; its table and chart bind
+ai-fill, web-search. core-views is only a manifest; its table and chart bind
 in `apps/web/src/plugin-host/core-views.tsx`. Field types aren't a plugin: a closed set keyed by
 `CORE_FIELD_TYPES`, held in `packages/field-types` (a library no plugin may import, with no
 manifest) and read by the host directly (`@repo/bundled-plugins/field-types`,
@@ -322,7 +321,7 @@ core-views, a server entry, an app entry or both, each added beside the others i
   it off), settings, `requiresAi`, and `contributes`: view types, panels, data source types,
   samples.
 - `server.ts` (`definePluginServer`): data typed against the manifest: a binding for each
-  declared sample (a missing or extra one doesn't compile), actions keyed by id, and instructions.
+  declared sample (a missing or extra one doesn't compile), and actions keyed by id.
   One rule, `actionOfferProblem` (`@repo/contract/action/action-offer`), says where an action
   is offered and runs. Code gets a `PluginContext`: `records.list`, the service held to its
   procedure's access (`plugin/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
@@ -441,7 +440,9 @@ In `packages/service/src`:
 catalog) and `tools_search` and `tools_call` (`mcp/tool-search.ts`), which find and call the rest;
 the copilot defers the same ones to eve's `eve__search` and `eve__tool`. Instructions are generated
 for it (`mcp/instructions.ts`): the guide
-to the tools, then the workspace's notes. The copilot's session context ends with the same text;
+to the tools, then the workspace's notes: each workspace plugin's `instructions` as the reader's
+layers resolve it (`workspaceInstructions`), so a person's Just-me version reaches only their own
+sessions. The copilot's session context ends with the same text;
 `apps/web/agent/instructions.md` holds only what is the copilot's own. A call runs through the app
 router as the credential (`agent-tools/call.ts`), as on `/api/v1`, and ends ran, held or failed; a
 presenter per namespace (`agent-tools/presenters`) shapes the result for a model.
@@ -452,7 +453,25 @@ source feeds both agents: the copilot declares each as a deferred eve skill
 (`io.modelcontextprotocol/skills`: `skills/list`, `skills/get`, a `skill://` resource each) and
 through the unlisted `skills_get` for clients without it (`mcp/skills.ts`). `skillsFor` keeps a
 skill to credentials whose scope reaches its steps, and a copilot-only one (it needs eve's web
-tools) to agent sessions.
+tools) to agent sessions. Workspace plugins add their own `skills`, resolved by the reader's layers
+(`workspaceSkills`): a name stays with its first owner (the code's skills, then plugins by age), and
+a write that takes a code skill's name is refused. `sessionSkillsFor` is what MCP serves and the
+guide names; the copilot gets them from a dynamic eve skill (`apps/web/agent/skills/workspace.ts`).
+Workspace plugin `actions` are one templated call each (`plugin/workspace-action.ts` in the
+contract): `actions.list` lists them beside bundled ones, and `actions.run` routes a `ws-` plugin id
+to `runWorkspaceAction`, which calls the procedure through the app router as the caller, so access,
+activity and undo are the procedure's own. Which procedures an action may call is a panel's rule
+(`panelCallVerdict`), so an action never calls `actions.run` (open world) and never escalates.
+Workspace plugin `profiles` are picked by ref (`<pluginId>/<id>`) and stored on the thread's
+`agent_sessions.profile` or the automation's `profile` (copied to each run), or read from MCP's
+`?profile=`. `agentInstructions` adds the profile's section after the workspace notes, each turn,
+so a removed one says nothing; `sessionConnections` narrows MCP servers by its names. A profile
+never changes the tool list.
+`screen_show` (`apps/web/agent/tools/screen_show.ts`, schema in `contract/agent/screen-show.ts`) is
+listed only in copilot threads and writes nothing: `runScreenShow` checks the object and filter
+fields and answers at once; the panel (`plugins/copilot/src/copilot-writes.ts`) acts on the call's
+live `done` result and navigates, with `?select=` or `?filter=` that the table view and `ViewHost`
+read (a shown filter stays unsaved until **Keep it**).
 `agent-tools/agent-surface.test.ts` holds the tool list and both texts to token budgets. When a
 tool call ends, the copilot (`plugins/copilot/src/copilot-writes.ts`) passes it to
 `useHost().applyAgentCalls` (`apps/web/src/orpc/agent-calls.ts`), which invalidates what its
@@ -568,7 +587,7 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   (`DataSourceFormProps.pasted`).
 - **Bundles.** macOS ships as the owner's signed and notarized universal DMG, and a zip installed
   copies update from. `electron-builder.yml` also packs Windows (NSIS, per-user); the app targets
-  no Linux. Native builds run only on the owner's machine (`pnpm desktop:release`), never in CI.
+  no Linux. Native builds run only on the owner's machine (`pnpm release`), never in CI.
 - **Updates** (`updater.ts`, electron-updater). Off in a dev launch and in any build without
   `app-update.yml`, which electron-builder writes from `publish`. The shell checks once as it
   launches; a page reads what it found (`update_state`) as it loads, so a reload never asks the
@@ -577,10 +596,10 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   window may hold no page of ours (GitHub's sign-in, or blank offline); an update it finds shows in
   the page. The download and the restart each wait for a click, and the updater installs only a
   newer version whose zip matches the feed's SHA-512 and whose app carries the same Developer ID
-  signature as the one running. The feed, `/desktop/latest-mac.yml`, is built from
-  `apps/web/src/lib/desktop-release.json` (parsed in `desktop-release.ts`, `null` before the first
-  release): a 204 without a release, else electron-updater's update info naming the one universal
-  zip. `/download/mac` redirects to the DMG, or is a 404. The owner publishes a release
+  signature as the one running. The feed is `latest-mac.yml` on kyh/dataembed's latest GitHub
+  release (`publish` is electron-builder's GitHub provider), naming the one universal zip.
+  `/download/mac` redirects to that release's DMG, asking GitHub's API at most every few minutes,
+  or to the releases page when it names none. A release is `pnpm release`
   ([desktop-release.md](../operations/desktop-release.md)).
 
 ## The sample

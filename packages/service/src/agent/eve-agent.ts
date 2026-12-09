@@ -1,3 +1,6 @@
+import type { ScreenShow, ScreenShowInput } from "@repo/contract/agent/screen-show";
+import { screenShowOf, screenShowSummary } from "@repo/contract/agent/screen-show";
+import { isSqlCondition } from "@repo/contract/filter/sql-condition";
 import { db } from "@repo/db/drizzle-client";
 import type { Fact, Progress } from "eve/events";
 import type { ToolModelOutput } from "eve/tools";
@@ -10,7 +13,10 @@ import { agentToolsFor, findAgentTool } from "../agent-tools/registry.ts";
 import { APP_URL } from "../auth/app-url.ts";
 import { serverHeaders, sessionServers } from "../mcp-server/mcp-servers.ts";
 import { agentInstructions } from "../mcp/instructions.ts";
+import { loadFieldRows, requireObjectRow, resolveFields } from "../object/metadata.ts";
+import { findWorkspaceProfile } from "../plugin/workspace-plugins.ts";
 import { countRateLimit, RATE_LIMITS } from "../rate-limit.ts";
+import { workspaceSkillsFor } from "../skill/skill-catalog.ts";
 import { archiveThreadEvents, threadTranscript } from "../thread/thread-archive.ts";
 import { recordedThreadEvent } from "../thread/thread-events.ts";
 import { slugOf } from "../workspace/resolve-workspace.ts";
@@ -102,7 +108,7 @@ export const sessionContext = async (auth: EveAuth, now = new Date()) => {
   const [person, slug, instructions] = await Promise.all([
     db.query.users.findFirst({ columns: { name: true }, where: { id: userId } }),
     slugOf(workspaceId),
-    agentInstructions(credentialWorkspace(acting.principal)),
+    agentInstructions(credentialWorkspace(acting.principal), { profile: row.profile }),
   ]);
 
   const forWhom = `${person?.name ?? "a member"} (${role} of the workspace "${slug}")`;
@@ -137,7 +143,7 @@ export const sessionReachesOut = async (auth: EveAuth) => {
   return row !== null && row.kind !== "automation";
 };
 
-const connectionsAllowed = async (row: AgentSessionRow) => {
+const automationServerIds = async (row: AgentSessionRow) => {
   if (row.kind !== "automation") {
     return null;
   }
@@ -154,6 +160,25 @@ const connectionsAllowed = async (row: AgentSessionRow) => {
   return found?.mcpServerIds ?? [];
 };
 
+const profileServerNames = async (row: AgentSessionRow) => {
+  if (row.profile === null) {
+    return null;
+  }
+
+  const found = await findWorkspaceProfile(
+    { userId: row.userId, workspaceId: row.workspaceId },
+    row.profile,
+  );
+
+  return found?.profile.mcpServers ?? null;
+};
+
+const allowedBy = (
+  server: { id: string; name: string },
+  ids: readonly string[] | null,
+  names: readonly string[] | null,
+) => (ids === null || ids.includes(server.id)) && (names === null || names.includes(server.name));
+
 /** The workspace MCP servers the session may use now, without their headers: eve keeps this in a memo. */
 export const sessionConnections = async (auth: EveAuth) => {
   const row = await sessionRow(auth);
@@ -162,16 +187,19 @@ export const sessionConnections = async (auth: EveAuth) => {
     return [];
   }
 
-  const servers = await sessionServers(row.workspaceId, await connectionsAllowed(row));
+  const [ids, names] = await Promise.all([automationServerIds(row), profileServerNames(row)]);
+  const servers = await sessionServers(row.workspaceId, ids);
 
-  return servers.map((server) => ({
-    allowedTools: server.allowedTools,
-    description: server.description,
-    id: server.id,
-    instanceKey: `${server.id}:${server.secretVersion}`,
-    name: server.name,
-    url: server.url,
-  }));
+  return servers
+    .filter((server) => allowedBy(server, ids, names))
+    .map((server) => ({
+      allowedTools: server.allowedTools,
+      description: server.description,
+      id: server.id,
+      instanceKey: `${server.id}:${server.secretVersion}`,
+      name: server.name,
+      url: server.url,
+    }));
 };
 
 /** Read for each connection attempt, never kept: a removed, turned-off or no longer allowed server throws. */
@@ -187,10 +215,14 @@ export const connectionHeaders = async (auth: EveAuth, serverId: string) => {
     throw new Error("This MCP server isn't available to this session.");
   }
 
-  const allowed = await connectionsAllowed(row);
+  const [ids, names] = await Promise.all([automationServerIds(row), profileServerNames(row)]);
 
-  if (allowed !== null && !allowed.includes(serverId)) {
+  if (!allowedBy(server, ids, null)) {
     throw new Error("This automation may not use this MCP server.");
+  }
+
+  if (!allowedBy(server, null, names)) {
+    throw new Error("This session's profile doesn't use this MCP server.");
   }
 
   return await serverHeaders(server);
@@ -203,6 +235,82 @@ export const agentToolNamesFor = async (auth: EveAuth) => {
   return acting.ok && row !== null
     ? agentToolsFor(credentialWorkspace(acting.principal)).map((tool) => tool.name)
     : [];
+};
+
+/** The skills the session's workspace plugins add, as its person sees them now: none once it can't act. */
+export const sessionWorkspaceSkills = async (auth: EveAuth) => {
+  const [row, acting] = await Promise.all([sessionRow(auth), actingPrincipal(auth)]);
+
+  if (!acting.ok || row === null) {
+    return [];
+  }
+
+  const skills = await workspaceSkillsFor(credentialWorkspace(acting.principal));
+
+  return skills.map(({ body, description, name }) => ({ body, description, name }));
+};
+
+/** Only a copilot thread has a screen to show something on: screen_show is listed for it alone. */
+export const sessionHasScreen = async (auth: EveAuth) => {
+  const row = await sessionRow(auth);
+
+  return row !== null && row.kind === "thread";
+};
+
+const screenFailed = (text: string) => ({ kind: "failed", text }) satisfies AgentCallOutcome;
+
+const screenObjectProblem = async (workspaceId: string, show: ScreenShow) => {
+  if (show.kind === "page") {
+    return null;
+  }
+
+  try {
+    const object = await requireObjectRow(db, workspaceId, show.object);
+
+    if (show.kind === "filter") {
+      const fields = await loadFieldRows(db, workspaceId, object.id);
+
+      resolveFields(object.labelPlural, fields, [
+        ...new Set(
+          show.filter.conditions.flatMap((condition) =>
+            isSqlCondition(condition) ? [] : [condition.field],
+          ),
+        ),
+      ]);
+    }
+
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : "That can't be shown.";
+  }
+};
+
+/**
+ * Checks what screen_show names and answers what it asked the person's tab to show. It writes
+ * nothing: the copilot panel reads the call from the thread's events and navigates its own tab.
+ */
+export const runScreenShow = async (auth: EveAuth, input: ScreenShowInput) => {
+  const [row, acting] = await Promise.all([sessionRow(auth), actingPrincipal(auth)]);
+
+  if (!acting.ok) {
+    return screenFailed(acting.message);
+  }
+
+  if (row === null || row.kind !== "thread") {
+    return screenFailed("Only a copilot thread has a screen to show something on.");
+  }
+
+  const read = screenShowOf(input);
+
+  if (!read.ok) {
+    return screenFailed(read.message);
+  }
+
+  const objectProblem = await screenObjectProblem(acting.principal.workspaceId, read.show);
+
+  return objectProblem === null
+    ? ({ kind: "ran", text: screenShowSummary(read.show) } satisfies AgentCallOutcome)
+    : screenFailed(objectProblem);
 };
 
 export const agentToolsNamed = (names: readonly string[]) =>

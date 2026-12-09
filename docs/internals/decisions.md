@@ -8,12 +8,10 @@ the owner: say so before you do.
 - **Query and write, never DDL.** dataembed reads and writes rows in a data source; it never
   creates, alters or drops anything there. The schema is the team's, changed with their own tools
   (migrations, `psql`), and a sync picks it up. So no access mode reaches the schema, no procedure
-  compiles DDL, adding a field means adding a column elsewhere, and `sql.execute` refuses any
-  statement past rows (below). The one exception is the sample, which we build ourselves.
-  Before a run commits, it is also rolled back if it wrote any catalog row the role can read,
-  which catches DDL that reports `SELECT` (SELECT INTO, a function that runs DDL). A function
-  that drops something leaves no row to see, so the hard boundary is the connection's role: one
-  without DDL rights, as the overprivileged warning asks.
+  compiles DDL, adding a field means adding a column elsewhere, and SQL a person or agent writes
+  only reads (below). The one exception is the sample, which we build ourselves. We check no
+  role on connect (the owner's call): what stays open is an extension that opens its own
+  connection (`dblink`), which a role without DDL rights closes.
 - **Product words everywhere, field and workspace included.** Prose, code, the database and tool
   names say the [glossary](./glossary.md)'s word (`fields`, `Field`, `fields_update`; `workspaces`,
   `workspace_id`), spelled by [naming.md](./naming.md): a second word for one thing is a
@@ -173,10 +171,9 @@ the owner: say so before you do.
   change that only adds values (`alter_enum`) passes; one that drops a value (`recreate_enum`),
   like every kind not listed, is refused.
 - **Hosted on Vercel only** (`apps/web` is the project root, crons in `vercel.json`): one
-  deployment target to keep working. The Mac app's releases too: its DMGs and update archives sit
-  on a public Vercel Blob store at `desktop/<version>/<file>`, never overwritten (the feed carries
-  each zip's SHA-512, which new bytes would fail), and `apps/web` serves the feed and the download
-  link.
+  deployment target to keep working. The Mac app's releases are the exception: they are GitHub
+  releases of the public kyh/dataembed (electron-updater's GitHub provider), so no store or feed
+  of ours sits between a build and its updates.
 - **The Mac app's shell is Electron, as kyh/init's is** (owner decision): one engine, Chromium, on
   every Mac, and one shell layout across the repos. Its bridge is `@repo/bridge`'s relay, so the
   CLI and the app run the same code against a database.
@@ -194,14 +191,13 @@ the owner: say so before you do.
   installed, while the web app it loads is always the latest, so the web side renaming or dropping
   one breaks every older copy.
 - **The URLs a shipped Mac app calls never change**: the origin `https://www.dataembed.com`, the
-  page it opens on `/workspaces`, the feed `/desktop/latest-mac.yml` and the download
-  `/download/mac`.
-  A build calls them for as long as it is installed, and a copy that loses its feed never updates
-  again.
-- **Publishing a Mac release is the owner's alone** (`pnpm desktop:release --publish`, then the
-  push of `apps/web/src/lib/desktop-release.json`). That push offers the version to every installed
-  copy, and the updater installs only a newer one, so a bad release can't be taken back, only
-  followed by a higher version.
+  page it opens on `/workspaces`, the download `/download/mac`, and its feed, the latest GitHub
+  release of kyh/dataembed, which must stay public and keep its name. A build calls them for as
+  long as it is installed, and a copy that loses its feed never updates again.
+- **A Mac release happens only when the owner asks** (`pnpm release`). Publishing it offers the
+  version to every installed copy, and the updater installs only a newer one, so a bad release
+  can't be taken back, only followed by a higher version. It is built, signed and notarized on the
+  owner's machine, never in CI.
 - **Invite-only.** Unset `OPERATOR_EMAILS` fails closed on Vercel and open locally, and an
   operator acts only once verified, so a deployment never opens by accident.
 - **Data-source access is `read_only` < `read_write` (default)**: raising it is
@@ -211,18 +207,14 @@ the owner: say so before you do.
   database on a network it reaches (a VPN or tunnel encrypts its own hop; a local listener often
   speaks no TLS), and what crosses the internet is the bridge's HTTPS and our database's TLS.
   With `verify-full`, the bridge checks the certificate itself, against the source's CA.
-- **Customer SQL reads by default and writes rows on purpose.** `sql.query` runs one statement in
-  a `READ ONLY` transaction that always rolls back, with no check of ours first (what Postgres
-  refuses is its error), so any member with read scope may run it. `sql.execute` runs a script in
-  one transaction, all or nothing: irreversible (an agent's or key's run waits for an admin), one
-  activity entry with no undo. Its reach is classified from lang-sql's tokens
-  (`sql/statement-kind.ts`): rows need write and a source that allows writes; anything past rows
-  (DDL, `GRANT`, `SELECT … INTO`, `DO`, `CALL`…) is refused for everyone before it starts, and
-  each command tag Postgres reports is checked before the commit, so a statement classified too
-  narrowly still can't change the schema. Each runs on a connection of its own, so no transaction
-  spans requests (a BEGIN in one, its COMMIT in the next): a serverless instance holds no
-  connection between them. The source's role is still the real limit: a function a SELECT calls
-  runs with its rights, so a role for dataembed needs no `CREATE`.
+- **Customer SQL only reads.** `sql.query` and `sql.explain` run one statement in a `READ ONLY`
+  transaction that always rolls back, with no check of ours first (what Postgres refuses is its
+  error), so any member with read scope may run them. `READ ONLY` is the boundary, not our
+  parser: Postgres refuses a write or DDL inside a function a SELECT calls too. Rows change only
+  through the record service (compiled SQL, activity, undo), never through SQL someone wrote, so
+  there is no raw-SQL write to hold, log or undo. `EXPLAIN ANALYZE` times only a statement that
+  reads. Each runs on a connection of its own, so no transaction spans requests: a serverless
+  instance holds no connection between them.
 - **A filter may hold a person's own SQL, in reads only.** A condition is a field's, compiled from
   our metadata with every value bound, or a Postgres boolean expression (`{ sql }`). Lists,
   counts, aggregates, views and exports take one; no write does (`sql-condition.test.ts` walks

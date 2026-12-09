@@ -73,7 +73,6 @@ export interface RegisteredAction {
 
 export interface LoadedPlugin {
   actions: ReadonlyMap<string, RegisteredAction>;
-  instructions: ((args: { ctx: PluginContext }) => Promise<string | null>) | null;
   manifest: PluginManifest;
   rank: number;
 }
@@ -234,7 +233,6 @@ const loadPlugin = (
 
   return {
     actions: new Map(actions),
-    instructions: definition?.instructions ?? null,
     manifest,
     rank,
   } satisfies LoadedPlugin;

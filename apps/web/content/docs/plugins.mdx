@@ -1,10 +1,10 @@
 ---
 title: Plugins
 description: The plugins Dataembed ships, and building your own by asking — pages and panels as a UI spec or a sandboxed frame.
-modified: 2026-12-07
+modified: 2026-12-09
 ---
 
-The [field types](./objects-and-fields.mdx#field-types) are built in; every other feature ships as a plugin: view types, the sections of each page, actions, agent instructions, data source types. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
+The [field types](./objects-and-fields.mdx#field-types) are built in; every other feature ships as a plugin: view types, the sections of each page, actions, agent instructions and skills, data source types. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
 
 ## What ships
 
@@ -21,13 +21,12 @@ The [field types](./objects-and-fields.mdx#field-types) are built in; every othe
 
 The other bundled plugins are on by default; owners and admins can turn each off:
 
-| Plugin               | Adds                                                                                                                  |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Board views          | The board view: cards in columns by a select field                                                                    |
-| Copilot              | The [copilot](./agents.mdx#the-copilot) beside the page                                                               |
-| AI fields            | **Fill with AI**: write a prompt once and the agent fills a field for every record, on the web if needed              |
-| Web search           | **Find records**: the agent searches the web and adds what it finds to an object (**Max results**, 1–100, default 25) |
-| Copilot instructions | **Workspace instructions** (up to 4,000 characters) every agent reads: "Deals are in USD."                            |
+| Plugin      | Adds                                                                                                                  |
+| ----------- | --------------------------------------------------------------------------------------------------------------------- |
+| Board views | The board view: cards in columns by a select field                                                                    |
+| Copilot     | The [copilot](./agents.mdx#the-copilot) beside the page                                                               |
+| AI fields   | **Fill with AI**: write a prompt once and the agent fills a field for every record, on the web if needed              |
+| Web search  | **Find records**: the agent searches the web and adds what it finds to an object (**Max results**, 1–100, default 25) |
 
 Copilot, AI fields and Web search need AI on the deployment; without it they show **Needs configuration**.
 
@@ -60,9 +59,64 @@ A workspace plugin is up to 10 **panels**, each a section in one place: `home`, 
 
 <Places />
 
+### Actions
+
+A workspace plugin can carry up to 10 **actions**: one call each, with a form for what it asks. People run them from the command menu (a workspace action), an object's selected records or a field's menu; agents run them with `actions_run`, and `workspaces_describe` lists them. An action makes its call as whoever runs it, so their role and scope hold, the change is logged under their name and Undo puts it back. It may call any tool an agent has that a panel may call: nothing that can't be undone, nothing only owners and admins do, nothing outside the workspace.
+
+```json
+{
+  "id": "mark-won",
+  "title": "Mark as won",
+  "description": "Move the selected deals to Won.",
+  "icon": "square-check",
+  "target": "records",
+  "objects": ["deals"],
+  "params": { "note": { "title": "Note", "type": "string", "optional": true } },
+  "call": {
+    "procedure": "records.update",
+    "input": {
+      "object": { "$target": "object" },
+      "records": {
+        "$eachRecord": {
+          "recordId": { "$target": "recordId" },
+          "values": { "stage": "Won", "close_note": { "$input": "note" } }
+        }
+      }
+    }
+  }
+}
+```
+
+In the call's input, `{ "$input": "<param>" }` stands for what the runner filled in (left out, its key goes), `{ "$target": "object" | "recordIds" | "field" }` for what it runs on, and a records action's `{ "$eachRecord": … }` for a list with one entry per record. A plugin whose action can't work says so on its page.
+
+### Instructions
+
+A workspace plugin can carry **instructions** (up to 2,000 characters of markdown): standing notes every copilot thread, AI job, automation run and connected agent of whoever sees the plugin gets, such as _"Deals are in USD. Call companies by their legal name."_ A session gets every plugin's instructions under its name, up to 4,000 characters in all. They are layered like the rest of the plugin: your own version reaches only your agents until an owner or admin saves it for everyone.
+
+**Settings → AI & agents → Instructions** edits the workspace's own (the `ws-instructions` plugin) and names the other plugins that add some.
+
+### Skills
+
+A workspace plugin can carry up to 10 **skills**: procedures your team repeats, one task each, such as a Monday pipeline review or closing a quarter. Each has a name (kebab-case, like `weekly-review`), when to use it, its steps in markdown (up to 8,000 characters) and the scope its steps need. Agents see each skill's name and when to use it, and load its steps only when a task needs them: the copilot as one of its skills, an MCP client as a skill or with `skills_get`. A key whose scope is below a skill's doesn't get it.
+
+A name belongs to the first that takes it: dataembed's own skills, then plugins in the order they were made. A plugin whose skill loses its name says so on its page. Skills are layered like the rest of the plugin.
+
+**Settings → AI & agents → Skills** adds, edits and removes the workspace's own (the `ws-skills` plugin) and names the other plugins that add some.
+
+### Profiles
+
+A workspace plugin can carry up to 5 agent **profiles**: a title, a description, and optionally instructions, skills to load first and the MCP servers its copilot sessions use. A profile tells an agent more about how to work; it never changes which tools the agent has. Pick one:
+
+- for a **copilot thread**, from the menu under the message box. New threads start with the template's profile.
+- for an **automation**, in its dialog. Its MCP servers narrow further to the automation's own list.
+- for a **connected agent**, on its MCP URL: `https://…/mcp?profile=ws-sales/sdr`.
+- for a **template**, with its `profile` field, as Query (Analyst) and Today (Briefing) do.
+
+Its full id is `<pluginId>/<id>`. **Settings → AI & agents → Profiles** lists the profiles you can pick, each with its MCP URL.
+
 ### Templates and themes
 
-A workspace plugin can also add up to 5 **themes** (colors per mode, fonts, radius, spacing, text size) and up to 5 **templates**: a `frame` (`sidebar` or `tabs`), a `theme` by its full id (`"my-plugin/dusk"`) and `layouts` for `shell` and `home`, each `items` (hide, show, options) and `order` per place, as a layout's changes are written. People pick them in [Appearance](./customize.mdx#templates-and-themes); agents with the `template` and `theme` ops of `layouts_update` on the shell.
+A workspace plugin can also add up to 5 **themes** (colors per mode, fonts, radius, spacing, text size) and up to 5 **templates**: a `frame` (`sidebar` or `tabs`), a `theme` by its full id (`"my-plugin/dusk"`), a `profile` new copilot threads start with and `layouts` for `shell` and `home`, each `items` (hide, show, options) and `order` per place, as a layout's changes are written. People pick them in [Appearance](./customize.mdx#templates-and-themes); agents with the `template` and `theme` ops of `layouts_update` on the shell.
 
 **Query** and **Today** are built this way: built-in workspace plugins, listed first under **Made in this workspace** with a **Built in** badge. Nothing can change or delete them; **Duplicate** copies one under a new id, yours to change.
 
