@@ -98,7 +98,7 @@ Hosted only, on Vercel: one project whose root directory is `apps/web`. Set:
 - `POSTGRES_URL` (and `POSTGRES_URL_NON_POOLING` behind a pooler) and `BETTER_AUTH_SECRET`.
 - `DATA_ENCRYPTION_KEY` (32 random bytes, base64) from the first deploy, so stored credentials
   survive an auth-secret rotation.
-- `RESEND_API_KEY` and `EMAIL_FROM` (an address on a domain verified with Resend), so sign-in codes
+- `RESEND_API_KEY` and `EMAIL_FROM` (an address on `notifications.dataembed.com`, verified with Resend), so sign-in codes
   and invitations reach people. Sign-in by email is a 6-digit code, never a password, and the code
   proves the address. Without a key production sends no email: a code is refused, so people sign in
   with GitHub only, and invitations and let-ins answer with their links.
