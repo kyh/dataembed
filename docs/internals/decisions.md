@@ -8,12 +8,10 @@ the owner: say so before you do.
 - **Query and write, never DDL.** dataembed reads and writes rows in a data source; it never
   creates, alters or drops anything there. The schema is the team's, changed with their own tools
   (migrations, `psql`), and a sync picks it up. So no access mode reaches the schema, no procedure
-  compiles DDL, adding a field means adding a column elsewhere, and `sql.execute` refuses any
-  statement past rows (below). The one exception is the sample, which we build ourselves.
-  Before a run commits, it is also rolled back if it wrote any catalog row the role can read,
-  which catches DDL that reports `SELECT` (SELECT INTO, a function that runs DDL). A function
-  that drops something leaves no row to see, so the hard boundary is the connection's role: one
-  without DDL rights, as the overprivileged warning asks.
+  compiles DDL, adding a field means adding a column elsewhere, and SQL a person or agent writes
+  only reads (below). The one exception is the sample, which we build ourselves. We check no
+  role on connect (the owner's call): what stays open is an extension that opens its own
+  connection (`dblink`), which a role without DDL rights closes.
 - **Product words everywhere, field and workspace included.** Prose, code, the database and tool
   names say the [glossary](./glossary.md)'s word (`fields`, `Field`, `fields_update`; `workspaces`,
   `workspace_id`), spelled by [naming.md](./naming.md): a second word for one thing is a
@@ -211,18 +209,14 @@ the owner: say so before you do.
   database on a network it reaches (a VPN or tunnel encrypts its own hop; a local listener often
   speaks no TLS), and what crosses the internet is the bridge's HTTPS and our database's TLS.
   With `verify-full`, the bridge checks the certificate itself, against the source's CA.
-- **Customer SQL reads by default and writes rows on purpose.** `sql.query` runs one statement in
-  a `READ ONLY` transaction that always rolls back, with no check of ours first (what Postgres
-  refuses is its error), so any member with read scope may run it. `sql.execute` runs a script in
-  one transaction, all or nothing: irreversible (an agent's or key's run waits for an admin), one
-  activity entry with no undo. Its reach is classified from lang-sql's tokens
-  (`sql/statement-kind.ts`): rows need write and a source that allows writes; anything past rows
-  (DDL, `GRANT`, `SELECT … INTO`, `DO`, `CALL`…) is refused for everyone before it starts, and
-  each command tag Postgres reports is checked before the commit, so a statement classified too
-  narrowly still can't change the schema. Each runs on a connection of its own, so no transaction
-  spans requests (a BEGIN in one, its COMMIT in the next): a serverless instance holds no
-  connection between them. The source's role is still the real limit: a function a SELECT calls
-  runs with its rights, so a role for dataembed needs no `CREATE`.
+- **Customer SQL only reads.** `sql.query` and `sql.explain` run one statement in a `READ ONLY`
+  transaction that always rolls back, with no check of ours first (what Postgres refuses is its
+  error), so any member with read scope may run them. `READ ONLY` is the boundary, not our
+  parser: Postgres refuses a write or DDL inside a function a SELECT calls too. Rows change only
+  through the record service (compiled SQL, activity, undo), never through SQL someone wrote, so
+  there is no raw-SQL write to hold, log or undo. `EXPLAIN ANALYZE` times only a statement that
+  reads. Each runs on a connection of its own, so no transaction spans requests: a serverless
+  instance holds no connection between them.
 - **A filter may hold a person's own SQL, in reads only.** A condition is a field's, compiled from
   our metadata with every value bound, or a Postgres boolean expression (`{ sql }`). Lists,
   counts, aggregates, views and exports take one; no write does (`sql-condition.test.ts` walks

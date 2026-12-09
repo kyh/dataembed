@@ -1,7 +1,7 @@
 ---
 title: Agents
 description: The copilot and the model it runs on, automations that run on their own, approvals for what can't be undone, MCP servers your agents use, and connecting your own agent over MCP.
-modified: 2026-12-08
+modified: 2026-12-09
 ---
 
 Every agent works on a workspace the same way: through Dataembed's **MCP server**, with the tools its scope and its person's role allow, logged under its name, undoable where the change is. That includes the copilot.
@@ -48,11 +48,11 @@ Make one in **Settings → AI & agents → Automations**, or ask the copilot or 
 
 ## Approvals
 
-A change that can't be undone (deleting records, fields, plugins, a data source or the workspace, SQL that writes rows, an object's key, a connection, API keys and connected apps, the team, the workspace's name, an automation that starts spending) doesn't run when an agent calls it, whichever agent and whatever its scope. It's held:
+A change that can't be undone (deleting records, fields, plugins, a data source or the workspace, an object's key, a connection, API keys and connected apps, the team, the workspace's name, an automation that starts spending) doesn't run when an agent calls it, whichever agent and whatever its scope. It's held:
 
 - the call fails with `PENDING_APPROVAL` (HTTP 403) and an approval id, summary and expiry; the same agent making the same call while it waits gets that same approval, never a second one;
 - any **owner or admin** answers it in one click, **Allow once**, **Always allow** or **Deny**: in **Settings → AI & agents → Approvals**, the page's first section (the sidebar and the AI & agents tab count those waiting, and Settings in the sidebar opens it while any wait), or on the copilot's card;
-- its card names what it would hit (a record delete names the records, SQL that writes shows its SQL); one whose agent can no longer act (a revoked key, an ended thread or job) can't be allowed;
+- its card names what it would hit (a record delete names the records); one whose agent can no longer act (a revoked key, an ended thread or job) can't be allowed;
 - once allowed, it runs **as the agent that asked**; only that agent reads what it answered (`approvals_get`), and everyone sees what it came to ("Deleted 2 records.");
 - unanswered, it expires after 24 hours;
 - when you are an owner or admin and your MCP client can open links (one on the 2026-07-28 protocol that supports URL elicitation), it opens **Approvals** for you instead, and once you've answered, the agent gets what the call came to without calling again.
@@ -127,7 +127,7 @@ Only the everyday tools are listed to an agent up front (the table below has the
 - Tools name objects and fields by **slug**, and return each record with its label and a link. Start with `workspaces_describe`.
 - `records_list` pages with filters (`total.kind` says whether its count is `exact`, an `estimate` or `at_least`); `records_aggregate` counts and sums per group; `sql_query` runs one read-only statement ([Query](./query.mdx)).
 - `records_import` takes up to 500 rows a call; run it with `dryRun: true` first.
-- No tool changes the schema: `sql_execute` writes rows only, and refuses DDL.
+- SQL only reads: records change through the records tools, and no tool changes the schema.
 - `views_update` and `layouts_update` change things for the person only; `views_save_for_everyone` and `layouts_save_for_everyone` for everyone.
 - `plugins_manifest_schema`, then `plugins_create` / `plugins_update`, build [workspace plugins](./plugins.mdx#build-a-plugin-by-asking); `actions_run` runs a bundled plugin's action, which may start a job.
 - Every write that can be undone returns the `activityIds` that `activity_undo` takes.

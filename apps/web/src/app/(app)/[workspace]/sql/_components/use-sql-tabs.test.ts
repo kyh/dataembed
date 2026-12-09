@@ -31,18 +31,18 @@ describe("the console's tabs", () => {
     assert.equal(freshTabName(state.tabs.filter((tab) => tab.id !== "b")), "Query 2");
   });
 
-  test("each tab keeps its own SQL, source and toggle", () => {
+  test("each tab keeps its own SQL and source", () => {
     const state = fold([
       TYPED,
       { id: "b", kind: "open", tab: { dataSource: "ops", sql: "select 2" } },
-      { change: { transaction: true }, id: "b", kind: "change" },
+      { change: { dataSource: "sales" }, id: "b", kind: "change" },
     ]);
 
     assert.deepEqual(
-      state.tabs.map(({ dataSource, sql, transaction }) => ({ dataSource, sql, transaction })),
+      state.tabs.map(({ dataSource, sql }) => ({ dataSource, sql })),
       [
-        { dataSource: null, sql: "select 1", transaction: false },
-        { dataSource: "ops", sql: "select 2", transaction: true },
+        { dataSource: null, sql: "select 1" },
+        { dataSource: "sales", sql: "select 2" },
       ],
     );
   });

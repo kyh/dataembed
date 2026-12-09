@@ -23,7 +23,6 @@ const OUTCOMES: Record<SqlLogEntry["outcome"], string> = {
 };
 
 const VIA: Record<SqlLogEntry["via"], string> = {
-  execute: "Write",
   explain: "Explain",
   query: "Read",
 };

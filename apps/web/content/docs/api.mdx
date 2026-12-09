@@ -1,7 +1,7 @@
 ---
 title: API
 description: The JSON API behind the app — operations, API keys, errors, undo and approvals.
-modified: 2026-12-08
+modified: 2026-12-09
 ---
 
 The app, the copilot and the MCP server all run on one typed API, open to scripts with an API key. [`/openapi.json`](/openapi.json) (OpenAPI 3.1) has every operation's input **and response schema**.
@@ -78,7 +78,7 @@ Numbers as numbers (a string past the safe-integer range), dates `YYYY-MM-DD`, t
 A write that can be undone returns the `activityIds` it logged; `activity.undo` takes up to 500 of them and writes the values from before back, all or none. A record value changed since fails it with `CONFLICT`; a view, layout, workspace plugin, field or object change puts back only what wasn't changed since, and fails with `CONFLICT` only when all of it was. `activity.list` says what each entry changed and whether you may undo it.
 
 - **Undoable:** record updates (an import's included), view, layout and workspace plugin changes, object and field settings (not a key), a reorder of fields, views or objects (all of it, only while nothing it moved has moved since), a view's delete.
-- **Final:** record creates and deletes, the records an import added, creating a view, SQL that writes, deleting a plugin.
+- **Final:** record creates and deletes, the records an import added, creating a view, deleting a plugin.
 
 ## Approvals
 

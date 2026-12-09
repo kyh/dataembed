@@ -244,8 +244,7 @@ only through `countLabel` (`@repo/contract/record/record-schema`).
 Beside it: `record/record-import.ts` (`records.import`: at most 500 rows, all or none, with a dry
 run; a matched row is skipped, updated or failed), `record/record-aggregate.ts`
 (`records.aggregate`: grouped count, sum, avg, min, max in one read-only statement), `sql/sql.ts`
-(`sql.query` and `sql.explain`, read scope; `sql.execute`, a script of row writes in one
-transaction, write scope, DDL refused), and `workspace/describe.ts` (`workspaces.describe`,
+(`sql.query` and `sql.explain`, read scope, `READ ONLY`), and `workspace/describe.ts` (`workspaces.describe`,
 where an agent starts). Nothing here changes a data source's schema.
 
 ## Activity and undo

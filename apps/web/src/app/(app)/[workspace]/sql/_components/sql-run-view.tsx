@@ -60,24 +60,11 @@ type SettledRun = Extract<SqlRun, { phase: "done" | "failed" | "stopped" }>;
 export const settledOf = (run: SqlRun) =>
   run.phase === "done" || run.phase === "failed" || run.phase === "stopped" ? run : null;
 
-const changedText = ({ result, written }: SqlAnswer) => {
-  if (written === null) {
-    return pluralize(result.rows.length, "row");
-  }
-
-  const changed = written.rowCount === null ? "" : ` · ${pluralize(written.rowCount, "row")}`;
-
-  const returned =
-    result.columns.length > 0 ? ` · ${pluralize(result.rows.length, "row")} returned` : "";
-
-  return `${written.command}${changed}${returned}`;
-};
-
 const AnswerSummary = ({ answer, run }: { answer: SqlAnswer; run: SettledRun }) => (
   <p className="text-xs text-muted-foreground">
-    {changedText(answer)} in {formatCount(answer.result.durationMs)} ms · {run.target.source.name}
+    {pluralize(answer.result.rows.length, "row")} in {formatCount(answer.result.durationMs)} ms ·{" "}
+    {run.target.source.name}
     {statementCount(run.answers.length)}
-    {run.target.mode === "transaction" ? " · one transaction" : ""}
     {answer.result.truncated ? " · cut to fit: more rows matched, or long values were cut" : ""}
   </p>
 );
@@ -105,11 +92,8 @@ export const RunStatus = ({
       return (
         <output className="block text-xs text-muted-foreground">
           Running on {run.target.source.name}
-          {total > 1 && run.target.mode === "each"
+          {total > 1
             ? `, statement ${formatCount(run.answers.length + 1)} of ${formatCount(total)}`
-            : ""}
-          {run.target.mode === "transaction"
-            ? `, ${pluralize(total, "statement")} in one transaction`
             : ""}
           …
         </output>
