@@ -129,7 +129,7 @@ Only the everyday tools are listed to an agent up front (the table below has the
 - `records_import` takes up to 500 rows a call; run it with `dryRun: true` first.
 - SQL only reads: records change through the records tools, and no tool changes the schema.
 - `views_update` and `layouts_update` change things for the person only; `views_save_for_everyone` and `layouts_save_for_everyone` for everyone.
-- `plugins_manifest_schema`, then `plugins_create` / `plugins_update`, build [workspace plugins](./plugins.mdx#build-a-plugin-by-asking); `actions_run` runs a bundled plugin's action, which may start a job.
+- `plugins_manifest_schema`, then `plugins_create` / `plugins_update`, build [workspace plugins](./plugins.mdx#build-a-plugin-by-asking); `actions_run` runs a plugin's action: a bundled one may start a job, a [workspace plugin's](./plugins.mdx#actions) makes its one call as the agent.
 - Every write that can be undone returns the `activityIds` that `activity_undo` takes.
 
 ### Skills

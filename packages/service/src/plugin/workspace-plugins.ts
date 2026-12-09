@@ -6,6 +6,8 @@ import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-s
 import { promote, withMine } from "@repo/contract/layer/layers";
 import type { TemplateContribution } from "@repo/contract/layout/layout-schema";
 import { templateContributionSchema } from "@repo/contract/layout/layout-schema";
+import type { WorkspaceAction } from "@repo/contract/plugin/workspace-action";
+import { workspaceActionSchema } from "@repo/contract/plugin/workspace-action";
 import type {
   StoredPage,
   StoredPanel,
@@ -53,6 +55,7 @@ const targetOf = (pluginId: string) => ({ kind: "plugin", pluginId }) satisfies 
 
 /** Each panel parsed alone, so one out of date drops alone. */
 interface StoredManifest {
+  actions: WorkspaceAction[];
   description: string;
   icon: WorkspacePluginSummary["icon"];
   instructions: string | null;
@@ -65,6 +68,7 @@ interface StoredManifest {
 }
 
 const storedIdentitySchema = z.object({
+  actions: z.array(jsonValueSchema).default([]),
   description: z.string(),
   icon: storedIconSchema,
   instructions: z.string().nullable().catch(null),
@@ -100,10 +104,11 @@ const storedManifestOf = (pluginId: string, value: JsonValue) => {
     return null;
   }
 
-  const { pages, panels, skills, templates, themes } = identity.data;
+  const { actions, pages, panels, skills, templates, themes } = identity.data;
 
   return {
     ...identity.data,
+    actions: eachParsed(workspaceActionSchema, actions, (index) => `${pluginId} actions[${index}]`),
     pages: eachParsed(storedPageSchema, pages, (index) => `${pluginId} pages[${index}]`),
     panels: eachParsed(storedPanelSchema, panels, (index) => `${pluginId} panels[${index}]`),
     skills: eachParsed(workspaceSkillSchema, skills, (index) => `${pluginId} skills[${index}]`),
@@ -237,6 +242,27 @@ const resolveOne = async (
 
 const missing = (pluginId: string) => notFound(`No plugin ${pluginId} in this workspace.`);
 
+/** One of a workspace plugin's actions, as the reader's layers resolve the plugin. */
+export const findWorkspaceAction = async (
+  reader: Pick<WorkspaceContext, "workspaceId" | "userId">,
+  pluginId: string,
+  actionId: string,
+) => {
+  const plugin = await resolveOne(reader, pluginId);
+
+  if (plugin === null) {
+    throw missing(pluginId);
+  }
+
+  const action = plugin.manifest.actions.find(({ id }) => id === actionId);
+
+  if (action === undefined) {
+    throw notFound(`${plugin.manifest.name} has no action "${actionId}".`);
+  }
+
+  return action;
+};
+
 const requireResolved = async (
   reader: Pick<WorkspaceContext, "workspaceId" | "userId">,
   pluginId: string,
@@ -252,6 +278,7 @@ const requireResolved = async (
 
 const toWorkspacePluginSummary = ({ id, manifest, updatedAt, version }: ResolvedWorkspacePlugin) =>
   ({
+    actions: manifest.actions,
     description: manifest.description,
     icon: manifest.icon,
     id,
