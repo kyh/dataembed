@@ -1,7 +1,13 @@
 "use client";
 
-import type { WorkspacePluginSummary } from "@repo/contract/plugin/workspace-plugin-schema";
-import { MAX_WORKSPACE_PLUGIN_INSTRUCTIONS } from "@repo/contract/plugin/workspace-plugin-schema";
+import type {
+  WorkspacePluginDetail,
+  WorkspacePluginSummary,
+} from "@repo/contract/plugin/workspace-plugin-schema";
+import {
+  MAX_WORKSPACE_PLUGIN_INSTRUCTIONS,
+  workspacePluginCopyOf,
+} from "@repo/contract/plugin/workspace-plugin-schema";
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
@@ -20,13 +26,16 @@ import { orpc } from "#/orpc/client.ts";
 
 const INSTRUCTIONS_PLUGIN_ID = "ws-instructions";
 
-const manifestOf = (instructions: string) => ({
-  description: "Standing notes for the copilot and connected agents.",
-  icon: "message-square-text",
-  id: INSTRUCTIONS_PLUGIN_ID,
-  instructions,
-  name: "Instructions",
-});
+const manifestOf = (plugin: WorkspacePluginDetail | null, instructions: string) =>
+  plugin === null
+    ? {
+        description: "Standing notes for the copilot and connected agents.",
+        icon: "message-square-text",
+        id: INSTRUCTIONS_PLUGIN_ID,
+        instructions,
+        name: "Instructions",
+      }
+    : { ...workspacePluginCopyOf(plugin, plugin), instructions };
 
 const VERSION_NOTES = {
   built_in: null,
@@ -35,7 +44,7 @@ const VERSION_NOTES = {
   mine_over_everyone: "Your agents get your version; everyone else's get everyone's.",
 } as const satisfies Record<WorkspacePluginSummary["version"], string | null>;
 
-const InstructionsEditor = ({ plugin }: { plugin: WorkspacePluginSummary | null }) => {
+const InstructionsEditor = ({ plugin }: { plugin: WorkspacePluginDetail | null }) => {
   const workspace = useWorkspaceSlug();
   const offerUndo = useUndo();
   const mayWrite = useMayCall(["plugins", "create"]);
@@ -75,6 +84,18 @@ const InstructionsEditor = ({ plugin }: { plugin: WorkspacePluginSummary | null 
   const text = draft.trim();
   const pending = create.isPending || update.isPending || share.isPending || reset.isPending;
   const ref = { pluginId: INSTRUCTIONS_PLUGIN_ID, workspace };
+
+  const save = (then?: () => void) => {
+    const input = { manifest: manifestOf(plugin, text), workspace };
+    const options = { onSuccess: then };
+
+    if (plugin === null) {
+      create.mutate(input, options);
+    } else {
+      update.mutate(input, options);
+    }
+  };
+
   const version = plugin?.version ?? null;
   const mine = version === "mine" || version === "mine_over_everyone";
 
@@ -97,13 +118,7 @@ const InstructionsEditor = ({ plugin }: { plugin: WorkspacePluginSummary | null 
             size="sm"
             disabled={text === "" || text === stored || pending}
             onClick={() => {
-              const input = { manifest: manifestOf(text), workspace };
-
-              if (plugin === null) {
-                create.mutate(input);
-              } else {
-                update.mutate(input);
-              }
+              save();
             }}
           >
             Save
@@ -123,6 +138,14 @@ const InstructionsEditor = ({ plugin }: { plugin: WorkspacePluginSummary | null 
             onSaveForEveryone={
               mayShare
                 ? () => {
+                    if (text !== "" && text !== stored) {
+                      save(() => {
+                        share.mutate(ref);
+                      });
+
+                      return;
+                    }
+
                     share.mutate(ref);
                   }
                 : undefined
@@ -135,6 +158,26 @@ const InstructionsEditor = ({ plugin }: { plugin: WorkspacePluginSummary | null 
       )}
     </div>
   );
+};
+
+const InstructionsOf = ({ plugin }: { plugin: WorkspacePluginSummary }) => {
+  const workspace = useWorkspaceSlug();
+
+  const read = readStateOf(
+    useQuery(orpc.plugins.get.queryOptions({ input: { pluginId: plugin.id, workspace } })),
+  );
+
+  if (read.kind === "loading") {
+    return <Skeleton className="h-36" />;
+  }
+
+  if (read.kind !== "ready") {
+    return <ReadFallback read={read} />;
+  }
+
+  const { plugin: detail } = read.data;
+
+  return detail.origin === "workspace" ? <InstructionsEditor plugin={detail} /> : null;
 };
 
 /** The workspace's standing notes for agents: the `instructions` of one workspace plugin, layered like any other. */
@@ -162,7 +205,7 @@ export const WorkspaceInstructions = () => {
 
   return (
     <div className="flex flex-col gap-3">
-      <InstructionsEditor plugin={plugin} />
+      {plugin === null ? <InstructionsEditor plugin={null} /> : <InstructionsOf plugin={plugin} />}
       {others.length === 0 ? null : (
         <p className="text-xs text-muted-foreground">
           Also from{" "}
