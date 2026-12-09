@@ -96,9 +96,9 @@ const NewThread = ({
   const profiles = pickableProfiles(plugins.data?.plugins ?? []);
   const templateProfile = shell.data?.layout.template?.profile ?? null;
 
-  const profile =
-    picked?.profile ??
-    (picked === null && profiles.some(({ id }) => id === templateProfile) ? templateProfile : null);
+  const templateHolds = !plugins.isSuccess || profiles.some(({ id }) => id === templateProfile);
+  const startingProfile = templateHolds ? templateProfile : null;
+  const profile = picked === null ? startingProfile : picked.profile;
 
   const starting = useMutation(
     orpc.threads.start.mutationOptions({

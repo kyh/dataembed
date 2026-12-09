@@ -54,6 +54,14 @@ const updated = (fieldId: string, recordId: string) => ({
   recordId,
 });
 
+const soloProfiles = (id: string) => ({
+  description: "Profiles for one person.",
+  icon: "list-checks",
+  id,
+  name: "Mine",
+  profiles: [{ id: "solo", title: "Solo" }],
+});
+
 const runsOf = (automationId: string) =>
   db
     .select()
@@ -390,6 +398,48 @@ describe("automations", { skip: dbSuiteSkip }, () => {
 
     assert.equal(dropped.profile, null);
     await resetWorkspacePlugin(fixture.workspace, { pluginId: "ws-automation-profiles" });
+  });
+
+  test("an admin editing someone's automation is held to the profiles its maker sees", async () => {
+    const asMember = memberWorkspace();
+
+    await createWorkspacePlugin(asMember, { manifest: soloProfiles("ws-maker-profiles") });
+    await createWorkspacePlugin(fixture.workspace, {
+      manifest: soloProfiles("ws-editor-profiles"),
+    });
+
+    const { automation: made } = await createAutomation(asMember, {
+      mcpServers: [],
+      name: "Mo's",
+      profile: "ws-maker-profiles/solo",
+      prompt: "Check stale deals.",
+      trigger: { every: "hour", kind: "schedule" },
+    });
+
+    const { automation: renamed } = await updateAutomation(fixture.workspace, {
+      automationId: made.id,
+      name: "Mo's, renamed",
+      profile: "ws-maker-profiles/solo",
+    });
+
+    assert.equal(
+      renamed.profile,
+      "ws-maker-profiles/solo",
+      "unchanged, though the admin can't see it",
+    );
+
+    await assert.rejects(
+      updateAutomation(fixture.workspace, {
+        automationId: made.id,
+        profile: "ws-editor-profiles/solo",
+      }),
+      hasCode("BAD_REQUEST"),
+      "its runs, as Mo, couldn't load it",
+    );
+
+    await deleteAutomation(fixture.workspace, made.id);
+    await resetWorkspacePlugin(asMember, { pluginId: "ws-maker-profiles" });
+    await resetWorkspacePlugin(fixture.workspace, { pluginId: "ws-editor-profiles" });
   });
 
   test("a run that fails to start puts its changes back for the next drain, and the caller isn't told it failed", async () => {

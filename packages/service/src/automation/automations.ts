@@ -376,9 +376,12 @@ export const updateAutomation = async (workspace: WorkspaceContext, input: Updat
   const [trigger, mcpServerIds] = await Promise.all([
     input.trigger === undefined ? null : storedTriggerOf(workspace, input.trigger),
     input.mcpServers === undefined ? null : mcpServerIdsOf(workspace, input.mcpServers),
-    input.profile === undefined || input.profile === null
+    input.profile === undefined || input.profile === null || input.profile === row.profile
       ? null
-      : requireWorkspaceProfile(workspace, input.profile),
+      : requireWorkspaceProfile(
+          { userId: row.userId ?? workspace.userId, workspaceId: workspace.workspaceId },
+          input.profile,
+        ),
   ]);
 
   const hookSecret =
