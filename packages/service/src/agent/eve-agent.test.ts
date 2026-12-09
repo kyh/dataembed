@@ -27,6 +27,7 @@ import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   closeTestPools,
+  connectSalesSample,
   createTestWorkspace,
   setMemberRole,
 } from "../testing/workspace.fixture.ts";
@@ -39,8 +40,10 @@ import {
   budgetSpent,
   copyBudgetSpent,
   runAgentTool,
+  runScreenShow,
   saveEveFact,
   sessionContext,
+  sessionHasScreen,
   sessionOpening,
   sessionWorkspaceSkills,
 } from "./eve-agent.ts";
@@ -257,6 +260,41 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     await retire(thread);
     assert.deepEqual(await sessionWorkspaceSkills(authOf(thread)), []);
     await resetWorkspacePlugin(fixture.workspace, { pluginId: "ws-session-skills" });
+  });
+
+  test("only a thread shows things on a screen: screen_show checks what it names and writes nothing", async () => {
+    await connectSalesSample(fixture.workspaceId);
+    const thread = await createAgentSession(fixture.workspaceId, fixture.userId);
+    const job = await createAgentSession(fixture.workspaceId, fixture.userId, "fill");
+    assert.equal(await sessionHasScreen(authOf(thread)), true);
+    assert.equal(await sessionHasScreen(authOf(job)), false);
+
+    assert.deepEqual(await runScreenShow(authOf(thread), { object: "deals" }), {
+      kind: "ran",
+      text: "Their tab opens deals.",
+    });
+
+    const filtered = await runScreenShow(authOf(thread), {
+      filter: { conditions: [{ field: "stage", operator: "isNotEmpty" }], join: "and" },
+      object: "deals",
+    });
+
+    assert.equal(filtered.kind, "ran");
+    const missing = await runScreenShow(authOf(thread), { object: "nothing_here" });
+    assert.equal(missing.kind, "failed");
+
+    const unknownField = await runScreenShow(authOf(thread), {
+      filter: { conditions: [{ field: "mood", operator: "isEmpty" }] },
+      object: "deals",
+    });
+
+    assert.equal(unknownField.kind, "failed");
+    assert.match(unknownField.text, /mood/u);
+
+    assert.deepEqual(await runScreenShow(authOf(job), { object: "deals" }), {
+      kind: "failed",
+      text: "Only a copilot thread has a screen to show something on.",
+    });
   });
 
   test("its tools are its person's now, and none once it can't act", async () => {

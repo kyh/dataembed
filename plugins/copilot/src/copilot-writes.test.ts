@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 
 import { toolNameOf } from "@repo/contract/agent-catalog";
 import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 
 import { followFinishedCalls } from "./copilot-writes.ts";
 
@@ -38,10 +39,15 @@ const callsOf = (
       finished.caughtUp();
     }
 
-    const call = event === null ? null : finished.next(event);
+    const finishedCall = event === null ? null : finished.next(event);
 
-    if (call !== null) {
+    if (finishedCall?.kind === "call") {
+      const { call } = finishedCall;
       calls.push(`${call.path.join(".")}${call.failed ? " (failed)" : ""}`);
+    }
+
+    if (finishedCall?.kind === "screen") {
+      calls.push(`screen ${finishedCall.show.kind}`);
     }
   }
 
@@ -109,5 +115,28 @@ describe("the copilot's writes reach the page", () => {
     ];
 
     assert.deepEqual(callsOf(thread, events), ["workspaces.leave (failed)"]);
+  });
+});
+
+const show = (id: string, input: JsonObject) =>
+  ({ id, input, kind: "toolUse", name: "screen_show", runner: "other" }) satisfies ThreadEvent;
+
+describe("what the copilot shows reaches the page", () => {
+  test("a screen_show that answers live shows once; a failed one, a replayed one or one that doesn't parse shows nothing", () => {
+    const thread = randomUUID();
+    const open = { object: "deals" };
+    const history = [show("old", open), result("old")];
+
+    const live = [
+      show("a", open),
+      result("a"),
+      result("a"),
+      show("b", open),
+      result("b", "failed"),
+      show("c", { object: "deals", page: "ws-sales/review" }),
+      result("c"),
+    ];
+
+    assert.deepEqual(callsOf(thread, [...history, ...live], history.length), ["screen object"]);
   });
 });

@@ -13,6 +13,11 @@ import {
   procedureAt,
   toolNameOf,
 } from "@repo/contract/agent-catalog";
+import {
+  SCREEN_SHOW_DESCRIPTION,
+  SCREEN_SHOW_TOOL,
+  screenShowInputSchema,
+} from "@repo/contract/agent/screen-show";
 import { ACCESS_MODES } from "@repo/contract/data-source/data-source-schema";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 import { MEMBER_ROLES } from "@repo/contract/member/member-schema";
@@ -24,7 +29,7 @@ import { TOOL_GUIDE, toolGuide } from "../mcp/instructions.ts";
 import { META_TOOLS, SEARCH_TOOL, searchTools } from "../mcp/tool-search.ts";
 import { SKILLS } from "../skill/skills.ts";
 import { hasOwnPresenter } from "./presenters/index.ts";
-import { AGENT_TOOLS, agentToolsFor, findAgentTool, listedTool } from "./registry.ts";
+import { AGENT_TOOLS, agentToolsFor, findAgentTool, jsonSchemaOf, listedTool } from "./registry.ts";
 import type { AgentTool } from "./registry.ts";
 
 type WalkedProcedure = Parameters<Parameters<typeof walkProcedureContractsSync>[1]>[0];
@@ -422,6 +427,18 @@ describe("the agent surface", () => {
     ]);
     const upFront = textTokens(JSON.stringify([...listed.map(listedTool), ...META_TOOLS]));
     assert.ok(upFront <= 5550, `listed up front: ${upFront} tokens`);
+
+    const screenShow = {
+      description: SCREEN_SHOW_DESCRIPTION,
+      inputSchema: jsonSchemaOf(SCREEN_SHOW_TOOL, screenShowInputSchema),
+      name: SCREEN_SHOW_TOOL,
+    };
+
+    const copilot = upFront + textTokens(JSON.stringify(screenShow));
+    assert.ok(
+      copilot <= 5800,
+      `listed up front in a copilot thread, screen_show too: ${copilot} tokens`,
+    );
     assert.deepEqual(
       agentToolsFor(caller("viewer", "read"))
         .filter((tool) => tool.listed)

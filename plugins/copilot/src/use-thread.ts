@@ -1,6 +1,7 @@
 "use client";
 
 import { consumeAsyncIterator } from "@orpc/client";
+import { screenShowHref } from "@repo/contract/agent/screen-show";
 import { failureOf } from "@repo/contract/failure";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { useHost } from "@repo/plugin-sdk/app";
@@ -12,7 +13,7 @@ import { sendLifecycle, threadReducer, threadStartedWith } from "./thread-state.
 import type { Outgoing, SentMessage } from "./thread-state.ts";
 
 export const useThread = (threadId: string, first: SentMessage | null) => {
-  const { applyAgentCalls, orpc, slug } = useHost();
+  const { applyAgentCalls, navigate, orpc, slug } = useHost();
   const [state, dispatch] = useReducer(threadReducer, first, threadStartedWith);
   const [attempt, reconnect] = useReducer((count: number) => count + 1, 0);
 
@@ -75,10 +76,14 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
           return;
         }
 
-        const call = finished.next(event);
+        const done = finished.next(event);
 
-        if (call !== null) {
-          void applyAgentCalls([call]);
+        if (done?.kind === "call") {
+          void applyAgentCalls([done.call]);
+        }
+
+        if (done?.kind === "screen") {
+          navigate(screenShowHref(slug, done.show));
         }
       }),
       onSuccess: live(() => {
@@ -90,7 +95,7 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
       connection.abort();
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a new attempt (Try again, or a stream the server closed) opens the stream again
-  }, [applyAgentCalls, attempt, orpc, slug, threadId]);
+  }, [applyAgentCalls, attempt, navigate, orpc, slug, threadId]);
 
   const deliver = (text: string, context: JsonObject) => {
     sending.mutate({ context, message: text, threadId, workspace: slug });

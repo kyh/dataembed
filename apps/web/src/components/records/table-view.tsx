@@ -1,8 +1,10 @@
 "use client";
 
+import { screenSelectionOf } from "@repo/contract/agent/screen-show";
 import { deleteRecordsPrompt } from "@repo/contract/object/object-schema";
 import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
+import { SCREEN_SELECT_PARAM } from "@repo/contract/workspace/workspace-paths";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
 import { DataGridRowCount } from "@repo/datagrid/components/data-grid/data-grid-row-count";
@@ -24,6 +26,7 @@ import { Icon } from "@repo/ui/components/icon";
 import { hasContent } from "@repo/ui/lib/has-content";
 import { functionalUpdate } from "@tanstack/react-table";
 import { InfoIcon, Trash2Icon } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
@@ -212,6 +215,21 @@ export const TableView = ({
   useEffect(() => {
     onSelectionChange(selectedRowIds);
   }, [onSelectionChange, selectedRowIds]);
+  const requestedSelection = useSearchParams().get(SCREEN_SELECT_PARAM);
+  const selectedForRequest = useRef<string | null>(null);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: ticks the records the copilot's screen_show named in the URL (`?select=`) in the grid's own store, once the records it lists have loaded; a new request ticks again
+  useEffect(() => {
+    if (
+      requestedSelection === null ||
+      selectedForRequest.current === requestedSelection ||
+      list.rows.length === 0
+    ) {
+      return;
+    }
+
+    selectedForRequest.current = requestedSelection;
+    grid.table.select({ rowIds: screenSelectionOf(requestedSelection), type: "rows" });
+  }, [grid.table, list.rows, requestedSelection]);
   const listKey = JSON.stringify([query.filter, query.search, query.sorts]);
   const selectedForListKey = useRef(listKey);
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- resets the grid's own store, where records are checked, when the filter, search or sorts change, since they list other records; a `key` would remount the grid, its scroll and focus with it

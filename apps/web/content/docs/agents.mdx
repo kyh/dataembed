@@ -19,6 +19,8 @@ Every agent works on a workspace the same way: through Dataembed's **MCP server*
 
 [Instructions](./plugins.mdx#instructions) in **Settings → AI & agents** give it, and every connected agent, standing notes about the workspace. A [profile](./plugins.mdx#profiles), picked under the message box when a thread starts, adds more for that thread.
 
+The copilot can also show you things in the tab beside it: open a record, an object or a plugin page, tick records on a view, or show a view filtered. A filter it shows isn't saved: **Keep it** saves it to your view, **Clear** drops it. Showing writes nothing.
+
 ### Jobs
 
 Long work runs unattended as a **job** with its own budget: **Fill with AI** fills a field for many records, **Find records** adds records from the web. A job acts as the person who started it, and shows on the object's toolbar with its progress and **Cancel** (its starter, or an owner or admin). Once it ends, every member sees there how it ended for a day, until they dismiss it. Agents follow it with `jobs_get` and stop it with `jobs_cancel`.
