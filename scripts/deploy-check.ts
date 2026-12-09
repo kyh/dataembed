@@ -3,7 +3,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { z } from "zod";
 
-import { desktopRelease } from "../apps/web/src/lib/desktop-release.ts";
 import { siteConfig } from "../apps/web/src/lib/site-config.ts";
 
 const WAIT_MS = 20 * 60 * 1000;
@@ -14,8 +13,7 @@ const PROBES = [
   { path: "/auth/login", status: 200 },
   { path: "/eve/v1/health", status: 200 },
   { path: "/api/cron/agent-sweep", status: 401 },
-  { path: "/desktop/latest-mac.yml", status: desktopRelease === null ? 204 : 200 },
-  { path: "/download/mac", status: desktopRelease === null ? 404 : 307 },
+  { path: "/download/mac", status: 307 },
 ];
 
 const statusesSchema = z.array(

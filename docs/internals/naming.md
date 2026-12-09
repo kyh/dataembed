@@ -8,8 +8,7 @@ How a thing is spelled, from a table to a component. The words are the
 1. **Product words everywhere.** The glossary's noun names the thing in UI, docs, code, the
    database, procedures and tools, with no code-only synonym: `fields` table, `Field` type,
    `fields_update` tool. The one exception is the Mac app, `desktop` in code and paths
-   (`apps/desktop`, `desktop-bridge.ts`), as in the feed a shipped copy calls
-   (`/desktop/latest-mac.yml`).
+   (`apps/desktop`, `desktop-bridge.ts`).
 2. **Library words stay in library wiring.** A library's noun is mapped to ours where we configure
    it: `auth/auth-schema.ts` maps better-auth's organization onto `workspaces` and `workspace_id`.
    Two leaks are allowed, each behind one helper: better-auth's `session.activeOrganizationId`

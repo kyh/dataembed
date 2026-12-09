@@ -171,10 +171,9 @@ the owner: say so before you do.
   change that only adds values (`alter_enum`) passes; one that drops a value (`recreate_enum`),
   like every kind not listed, is refused.
 - **Hosted on Vercel only** (`apps/web` is the project root, crons in `vercel.json`): one
-  deployment target to keep working. The Mac app's releases too: its DMGs and update archives sit
-  on a public Vercel Blob store at `desktop/<version>/<file>`, never overwritten (the feed carries
-  each zip's SHA-512, which new bytes would fail), and `apps/web` serves the feed and the download
-  link.
+  deployment target to keep working. The Mac app's releases are the exception: they are GitHub
+  releases of the public kyh/dataembed (electron-updater's GitHub provider), so no store or feed
+  of ours sits between a build and its updates.
 - **The Mac app's shell is Electron, as kyh/init's is** (owner decision): one engine, Chromium, on
   every Mac, and one shell layout across the repos. Its bridge is `@repo/bridge`'s relay, so the
   CLI and the app run the same code against a database.
@@ -192,14 +191,13 @@ the owner: say so before you do.
   installed, while the web app it loads is always the latest, so the web side renaming or dropping
   one breaks every older copy.
 - **The URLs a shipped Mac app calls never change**: the origin `https://www.dataembed.com`, the
-  page it opens on `/workspaces`, the feed `/desktop/latest-mac.yml` and the download
-  `/download/mac`.
-  A build calls them for as long as it is installed, and a copy that loses its feed never updates
-  again.
-- **Publishing a Mac release is the owner's alone** (`pnpm desktop:release --publish`, then the
-  push of `apps/web/src/lib/desktop-release.json`). That push offers the version to every installed
-  copy, and the updater installs only a newer one, so a bad release can't be taken back, only
-  followed by a higher version.
+  page it opens on `/workspaces`, the download `/download/mac`, and its feed, the latest GitHub
+  release of kyh/dataembed, which must stay public and keep its name. A build calls them for as
+  long as it is installed, and a copy that loses its feed never updates again.
+- **A Mac release happens only when the owner asks** (`pnpm release`). Publishing it offers the
+  version to every installed copy, and the updater installs only a newer one, so a bad release
+  can't be taken back, only followed by a higher version. It is built, signed and notarized on the
+  owner's machine, never in CI.
 - **Invite-only.** Unset `OPERATOR_EMAILS` fails closed on Vercel and open locally, and an
   operator acts only once verified, so a deployment never opens by accident.
 - **Data-source access is `read_only` < `read_write` (default)**: raising it is

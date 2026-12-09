@@ -37,7 +37,7 @@ import {
 } from "../connected-app/connected-app-auth.ts";
 import type { CredentialPrincipal } from "../orpc-context.ts";
 import { countRateLimit, RATE_LIMITS } from "../rate-limit.ts";
-import { skillsFor } from "../skill/skill-catalog.ts";
+import { sessionSkillsFor } from "../skill/skill-catalog.ts";
 import type { Skill } from "../skill/skills.ts";
 import type { CredentialWorkspace } from "../workspace/workspace-context.ts";
 import { credentialWorkspace } from "../workspace/workspace-context.ts";
@@ -421,11 +421,13 @@ export const handleMcpRequest: (request: Request) => Promise<Response> = async (
     return jsonRpcError(429, limited.message, { headers: { "retry-after": "60" } });
   }
 
+  const skills = await sessionSkillsFor(workspace);
+
   const serving: Serving = {
-    instructions: opensConnection(body) ? await agentInstructions(workspace) : undefined,
+    instructions: opensConnection(body) ? await agentInstructions(workspace, skills) : undefined,
     origin: new URL(request.url).origin,
     principal,
-    skills: skillsFor(workspace),
+    skills,
     tools: agentToolsFor(workspace),
   };
 

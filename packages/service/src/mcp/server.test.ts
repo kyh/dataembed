@@ -31,6 +31,7 @@ import { APP_URL } from "../auth/app-url.ts";
 import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../connected-app/connected-app-auth.ts";
 import {
   createWorkspacePlugin,
+  deleteWorkspacePlugin,
   saveWorkspacePluginForEveryone,
 } from "../plugin/workspace-plugins.ts";
 import { RATE_LIMITS, rateLimitKey } from "../rate-limit.ts";
@@ -513,6 +514,44 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         /^There is no skill named dedupe-records for this credential\./u,
       );
     });
+  });
+
+  test("serves the skills its workspace's plugins add beside the app's, each within the scope it names", async () => {
+    await createWorkspacePlugin(fixture.workspace, {
+      manifest: {
+        description: "How this team works.",
+        icon: "list-checks",
+        id: "ws-team-skills",
+        name: "Team",
+        skills: [
+          {
+            body: "# Monday review\n\n1. List the deals that moved with records_list.",
+            description: "Review what moved last week.",
+            id: "monday-review",
+            scope: "read",
+          },
+          { body: "# Close\n\n1. Move each won deal.", description: "Close.", id: "close-won" },
+        ],
+      },
+    });
+    await saveWorkspacePluginForEveryone(fixture.workspace, { pluginId: "ws-team-skills" });
+
+    const reader = await clientWith("Team reader", "read");
+    const { resources } = await reader.listResources();
+    assert.deepEqual(
+      resources.map((resource) => resource.uri),
+      ["skill://pipeline-review/SKILL.md", "skill://monday-review/SKILL.md"],
+      "a read key gets no write skill",
+    );
+    assert.match(reader.getInstructions() ?? "", /Skills, [^\n]*pipeline-review, monday-review\./u);
+
+    const viaCall = await reader.callTool({
+      arguments: { input: { name: "monday-review" }, name: "skills_get" },
+      name: "tools_call",
+    });
+
+    assert.match(textOf(viaCall), /^---\nname: monday-review\n[^]*# Monday review/u);
+    await deleteWorkspacePlugin(fixture.workspace, { pluginId: "ws-team-skills" });
   });
 
   test("calls go through the router as the key: recorded under its name, refused for what it lacks", async () => {

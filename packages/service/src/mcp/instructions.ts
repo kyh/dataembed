@@ -6,7 +6,8 @@ import { roleInSentence } from "@repo/contract/member/member-schema";
 
 import { AGENT_TOOLS } from "../agent-tools/registry.ts";
 import { workspaceInstructions } from "../plugin/workspace-plugins.ts";
-import { skillsFor } from "../skill/skill-catalog.ts";
+import { sessionSkillsFor, skillsFor } from "../skill/skill-catalog.ts";
+import type { Skill } from "../skill/skills.ts";
 import { hasScope, missingScopeHint } from "../workspace/procedure-access.ts";
 import type { CredentialWorkspace } from "../workspace/workspace-context.ts";
 import { SKILLS_TOOL } from "./skills.ts";
@@ -121,9 +122,7 @@ const LOADING: Record<GuideReader["actor"]["kind"], string> = {
   connected_app: `load it as a skill, or read it with ${CALL_TOOL} { name: "${SKILLS_TOOL}", input: { name } }`,
 };
 
-const skillsSection = (reader: GuideReader) => {
-  const skills = skillsFor(reader);
-
+const skillsSection = (reader: GuideReader, skills: readonly Skill[]) => {
   if (skills.length === 0) {
     return null;
   }
@@ -137,11 +136,11 @@ const skillsSection = (reader: GuideReader) => {
  * the first 4,096 characters): what the server is, how to find the unlisted tools and skills, the
  * rules that hold for every task, and what this credential can't call; the reference follows.
  */
-export const toolGuide = (reader: GuideReader) =>
+export const toolGuide = (reader: GuideReader, skills: readonly Skill[] = skillsFor(reader)) =>
   [
     GUIDE_INTRO,
     findingSection(reader),
-    skillsSection(reader),
+    skillsSection(reader, skills),
     GUIDE_RULES,
     lackedSection(reader),
     ownerOnlySection(reader),
@@ -160,8 +159,17 @@ const workspaceNotes = async (workspace: CredentialWorkspace) => {
   return notes ? ["# Workspace notes", NOTES_FRAME, notes].join("\n\n") : null;
 };
 
-export const agentInstructions = async (workspace: CredentialWorkspace) => {
-  const notes = await workspaceNotes(workspace);
+/** The guide, naming the skills the credential gets (its workspace's too), then the workspace's notes. */
+export const agentInstructions = async (
+  workspace: CredentialWorkspace,
+  skills?: readonly Skill[],
+) => {
+  const [held, notes] = await Promise.all([
+    skills ?? sessionSkillsFor(workspace),
+    workspaceNotes(workspace),
+  ]);
 
-  return notes === null ? toolGuide(workspace) : `${toolGuide(workspace)}\n\n${notes}`;
+  const guide = toolGuide(workspace, held);
+
+  return notes === null ? guide : `${guide}\n\n${notes}`;
 };

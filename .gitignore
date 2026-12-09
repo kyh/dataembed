@@ -21,7 +21,7 @@ next-env.d.ts
 # misc
 .DS_Store
 *.pem
-# the keys a Mac release signs with (`pnpm desktop:release`)
+# keys never sit in the checkout: a Mac release reads its .p8 from ~/.appstoreconnect/private_keys
 *.key
 *.p8
 *.p12
