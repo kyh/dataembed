@@ -80,7 +80,7 @@ describe("a workspace plugin's manifest", () => {
     assert.notDeepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, place: "beside" }])), []);
   });
 
-  test("may hold only themes, but not nothing", () => {
+  test("may hold only themes or only instructions, but not nothing", () => {
     const theme = {
       id: "dusk",
       theme: { colors: { light: { primary: "#336699" } } },
@@ -88,8 +88,10 @@ describe("a workspace plugin's manifest", () => {
     };
 
     assert.deepEqual(issuesOf(manifestOf([], { themes: [theme] })), []);
+    assert.deepEqual(issuesOf(manifestOf([], { instructions: "Deals are in USD." })), []);
+    assert.notDeepEqual(issuesOf(manifestOf([], { instructions: "x".repeat(2001) })), []);
     assert.deepEqual(issuesOf(manifestOf([])), [
-      "panels: A plugin adds at least one panel, page, theme or template",
+      "panels: A plugin adds at least one panel, page, theme, template or instructions",
     ]);
     assert.deepEqual(issuesOf(manifestOf([], { themes: [theme, theme] })), [
       "themes.1.id: Ids are unique across panels, pages, themes and templates: dusk is used twice",
@@ -356,6 +358,7 @@ describe("a workspace plugin's copy", () => {
         description: "Calm.",
         icon: "palette",
         id: "ws-calm",
+        instructions: "Answer calmly.",
         name: "Calm",
         pages: [],
         panels: [],
@@ -376,6 +379,7 @@ describe("a workspace plugin's copy", () => {
     assert.equal(copy.id, "ws-calm-copy");
     assert.match(JSON.stringify(copy), /"ws-calm-copy\/today".*"ws-calm-copy\/theme"/u);
     assert.doesNotMatch(JSON.stringify(copy), /"ws-calm\//u);
+    assert.equal(copy.instructions, "Answer calmly.");
   });
 });
 

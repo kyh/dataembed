@@ -12,13 +12,7 @@ import {
   connectSalesSample,
   createTestWorkspace,
 } from "../testing/workspace.fixture.ts";
-import {
-  collectPluginInstructions,
-  listPluginActions,
-  listPlugins,
-  runPluginAction,
-  updatePluginSettings,
-} from "./plugins.ts";
+import { listPluginActions, listPlugins, runPluginAction } from "./plugins.ts";
 
 describe("first-party plugins without the deployment's agent", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
@@ -56,7 +50,6 @@ describe("first-party plugins without the deployment's agent", { skip: dbSuiteSk
         ["copilot", "default", UNREADY],
         ["ai-fill", "default", UNREADY],
         ["web-search", "default", UNREADY],
-        ["copilot-instructions", "default", ON],
       ],
     );
     assert.deepEqual(await listPluginActions(fixture.workspace, { object: "companies" }), []);
@@ -73,21 +66,5 @@ describe("first-party plugins without the deployment's agent", { skip: dbSuiteSk
       ),
       hasCode("PRECONDITION_FAILED", AGENT_UNAVAILABLE_MESSAGE),
     );
-  });
-
-  test("contributes copilot instructions from enabled plugins", async () => {
-    await updatePluginSettings(fixture.workspace, {
-      pluginId: "copilot-instructions",
-      settings: { instructions: "Always answer in British English." },
-    });
-    assert.equal(
-      await collectPluginInstructions(fixture.workspace),
-      "## Copilot instructions\n\nAlways answer in British English.",
-    );
-    await updatePluginSettings(fixture.workspace, {
-      pluginId: "copilot-instructions",
-      settings: { instructions: "  \n" },
-    });
-    assert.equal(await collectPluginInstructions(fixture.workspace), "", "blank says nothing");
   });
 });

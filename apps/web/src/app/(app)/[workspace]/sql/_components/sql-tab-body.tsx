@@ -8,7 +8,6 @@ import type { SqlAssistTask, SqlExplainResult } from "@repo/contract/sql/sql-sch
 import { sqlErrorData } from "@repo/contract/sql/sql-schema";
 import type { SqlStatement } from "@repo/contract/sql/sql-statements";
 import { statementAt, statementsOf } from "@repo/contract/sql/sql-statements";
-import { statementKind } from "@repo/contract/sql/statement-kind";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
@@ -36,10 +35,9 @@ import { SqlPlan } from "./sql-plan.tsx";
 import { RunResult, RunStatus, settledOf, SqlErrorNotice } from "./sql-run-view.tsx";
 import { SqlEditorActions, SqlToolbar } from "./sql-toolbar.tsx";
 import type { SqlToolbarActions, SqlToolbarState } from "./sql-toolbar.tsx";
-import { confirmWrites } from "./sql-write-confirm.tsx";
 import type { SqlHistoryEntry } from "./use-sql-history.ts";
 import type { SqlLogEntry } from "./use-sql-log.ts";
-import type { SqlRun, SqlRunFailed, SqlRunMode } from "./use-sql-run.ts";
+import type { SqlRun, SqlRunFailed } from "./use-sql-run.ts";
 import { useSqlRun } from "./use-sql-run.ts";
 import type { SqlTab, SqlTabsAction } from "./use-sql-tabs.ts";
 
@@ -385,7 +383,6 @@ export const SqlTabBody = ({
   tab,
 }: TabPanelProps) => {
   const workspace = useWorkspaceSlug();
-  const queryClient = useQueryClient();
   const editor = useRef<SqlEditorHandle>(null);
   const [picked, setPicked] = useState<{ index: number; runId: number } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -417,20 +414,14 @@ export const SqlTabBody = ({
     dispatch({ change: changed, id: tab.id, kind: "change" });
   };
 
-  const runStatements = async (statements: readonly SqlStatement[], mode: SqlRunMode) => {
+  const runStatements = async (statements: readonly SqlStatement[]) => {
     if (statements.length === 0 || running) {
-      return;
-    }
-
-    const input = { dataSource: source.id, workspace };
-
-    if (!(await confirmWrites(queryClient, input, statements, mode === "transaction"))) {
       return;
     }
 
     plans.clear();
     onBusy(true);
-    const settled = await start({ document: sql, mode, statements });
+    const settled = await start({ document: sql, statements });
     onBusy(false);
 
     if (settled?.phase === "failed" && settled.location !== null) {
@@ -442,13 +433,11 @@ export const SqlTabBody = ({
 
   const runHere = () => {
     const statement = statementHere();
-    void runStatements(statement ? [statement] : [], "each");
+    void runStatements(statement ? [statement] : []);
   };
 
   const runAll = () => {
-    const statements = statementsOf(sql);
-    const writes = statements.some((each) => statementKind(each.sql).class !== "read");
-    void runStatements(statements, tab.transaction && writes ? "transaction" : "each");
+    void runStatements(statementsOf(sql));
   };
 
   const format = () => {
@@ -493,8 +482,6 @@ export const SqlTabBody = ({
     shown,
     source,
     sources,
-    tabId: tab.id,
-    transaction: tab.transaction,
   };
 
   const toolbarActions: SqlToolbarActions = {
@@ -520,9 +507,6 @@ export const SqlTabBody = ({
     runHere,
     save: () => {
       setSaving(true);
-    },
-    setTransaction: (transaction) => {
-      change({ transaction });
     },
     stop,
   };

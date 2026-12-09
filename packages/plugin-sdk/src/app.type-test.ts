@@ -184,24 +184,23 @@ export const server = definePluginServer(manifest, {
     },
     workspace: {
       description: "Runs on the workspace.",
-      execute: async ({ target }) => {
+      execute: async ({ ctx, target }) => {
         // @ts-expect-error -- a workspace action has no object
         const object: unknown = target.object;
+        const limit: number = ctx.settings.maxResults;
+        // @ts-expect-error -- maxResults is a number
+        const label: string = ctx.settings.maxResults;
 
-        return await Promise.resolve({ data: String(object), kind: "result" });
+        return await Promise.resolve({
+          data: `${String(object)} ${label} ${limit}`,
+          kind: "result",
+        });
       },
       icon: "house",
       input: z.object({}),
       target: "workspace",
       title: "Workspace",
     },
-  },
-  instructions: async ({ ctx }) => {
-    const limit: number = ctx.settings.maxResults;
-    // @ts-expect-error -- maxResults is a number
-    const label: string = ctx.settings.maxResults;
-
-    return await Promise.resolve(`${label} ${limit}`);
   },
   samples: { sales },
 });

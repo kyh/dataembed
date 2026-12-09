@@ -13,7 +13,7 @@ const logEntrySchema = z.object({
   outcome: z.enum(["failed", "ran", "stopped"]),
   rows: z.number().nullable(),
   sql: z.string(),
-  via: z.enum(["execute", "explain", "query"]),
+  via: z.enum(["explain", "query"]),
 });
 
 /** One call the console sent: through which procedure, to which source, how long it took and how it ended. */

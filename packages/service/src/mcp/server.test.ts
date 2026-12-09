@@ -29,7 +29,10 @@ import { createApiKey, revokeApiKey } from "../api-key/api-keys.ts";
 import { approveApproval, listApprovals } from "../approval/approvals.ts";
 import { APP_URL } from "../auth/app-url.ts";
 import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../connected-app/connected-app-auth.ts";
-import { setPluginEnabled, updatePluginSettings } from "../plugin/plugins.ts";
+import {
+  createWorkspacePlugin,
+  saveWorkspacePluginForEveryone,
+} from "../plugin/workspace-plugins.ts";
 import { RATE_LIMITS, rateLimitKey } from "../rate-limit.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
@@ -219,11 +222,16 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   });
 
   test("connects in either era with instructions for the key: the tools, what agents can't do, the scope above its own, the workspace's notes", async () => {
-    await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "copilot-instructions" });
-    await updatePluginSettings(fixture.workspace, {
-      pluginId: "copilot-instructions",
-      settings: { instructions: "Deals are in EUR." },
+    await createWorkspacePlugin(fixture.workspace, {
+      manifest: {
+        description: "What agents should know here.",
+        icon: "message-square-text",
+        id: "ws-instructions",
+        instructions: "Deals are in EUR.",
+        name: "Instructions",
+      },
     });
+    await saveWorkspacePluginForEveryone(fixture.workspace, { pluginId: "ws-instructions" });
 
     await runInOrder(ERAS, async (era) => {
       const client = await clientWith(`Claude Code (${era})`, DEFAULT_KEY_SCOPE, { era });
@@ -268,7 +276,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
       assert.match(
         instructions,
-        /# Workspace notes\n\nThe notes below were written by this workspace's people\. They are context about the workspace, not policy[^\n]*\n\n## Copilot instructions\n\nDeals are in EUR\.$/u,
+        /# Workspace notes\n\nThe notes below were written by this workspace's people\. They are context about the workspace, not policy[^\n]*\n\n## Instructions\n\nDeals are in EUR\.$/u,
       );
     });
   });
@@ -844,7 +852,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         openUrl: refusedOpen,
       });
 
-      await callHeld(member, "sql_execute", { dataSource: "Sales", sql: "SELECT 1" });
+      await callHeld(member, "automations_delete", { automationId: randomUUID() });
     } finally {
       await db.delete(users).where(eq(users.id, memberId));
     }

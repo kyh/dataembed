@@ -1,7 +1,7 @@
 ---
 title: Objects and fields
 description: Tables as objects, columns as fields, rows as records. Field types, schema changes made in your database, views, import, test records.
-modified: 2026-12-08
+modified: 2026-12-09
 ---
 
 An **object** is a table of a [data source](./data-sources.mdx), a **field** one of its columns, a **record** one of its rows. Every value lives in your database; Dataembed keeps only each object's and field's settings.
@@ -47,7 +47,7 @@ Reading your tables, Dataembed suggests the type from the column: text columns n
 
 ## Change the schema
 
-Dataembed queries and writes rows; it never changes a table's structure. Add, drop, rename or retype tables and columns, indexes, constraints, triggers and row-level security with your own tools (a migration, `psql`, your database's console), then [sync the data source](./data-sources.mdx#when-your-schema-changes): new tables become objects, new columns fields. The SQL console and agents refuse DDL too.
+Dataembed queries and writes rows; it never changes a table's structure. Add, drop, rename or retype tables and columns, indexes, constraints, triggers and row-level security with your own tools (a migration, `psql`, your database's console), then [sync the data source](./data-sources.mdx#when-your-schema-changes): new tables become objects, new columns fields. SQL in the console and from agents only reads.
 
 **Deleting a field** (owners and admins) works only once its column is gone from the table, and never for a key field. While the column is there, the next sync would add the field back: hide it instead to keep it out of the way.
 

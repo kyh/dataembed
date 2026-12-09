@@ -212,7 +212,7 @@ describe("the agent surface", () => {
     }
 
     assert.equal(excluded.size, 28);
-    assert.equal(AGENT_TOOLS.length, 101);
+    assert.equal(AGENT_TOOLS.length, 100);
 
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
@@ -461,7 +461,7 @@ describe("the agent surface", () => {
     const everything = agentToolsFor(caller("owner", "admin"));
     assert.ok(tokensOf(everything) <= 42_000, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
-    assert.equal(defaults.length, 61);
+    assert.equal(defaults.length, 60);
     assert.ok(tokensOf(defaults) <= 24_000, `default key: ${tokensOf(defaults)} tokens`);
 
     for (const tool of everything) {
@@ -496,7 +496,7 @@ describe("the agent surface", () => {
     assert.ok(owner.has("workspaces_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 61);
+    assert.equal(member.size, 60);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     assert.deepEqual(member, toolNames("member", "write"));
     const read = toolNames("owner", "read");
@@ -505,7 +505,7 @@ describe("the agent surface", () => {
     assert.ok(member.has("records_import"));
     const viewer = toolNames("viewer", "admin");
     assert.deepEqual(viewer, toolNames("owner", "read"));
-    assert.ok(viewer.has("sql_query") && !viewer.has("sql_execute"));
+    assert.ok(viewer.has("sql_query") && viewer.has("sql_explain"));
     assert.equal(viewer.has("views_update"), false);
   });
 });

@@ -6,9 +6,6 @@ import {
   sqlAssistInput,
   sqlAssistResultSchema,
   sqlErrorData,
-  sqlExecuteErrorData,
-  sqlExecuteInput,
-  sqlExecuteResultSchema,
   sqlExplainInput,
   sqlExplainResultSchema,
   sqlQueryInput,
@@ -36,34 +33,12 @@ export const sqlContract = {
     .input(sqlAssistInput)
     .output(sqlAssistResultSchema),
 
-  execute: workspaceBase
-    .errors({
-      SQL_ERROR: { data: sqlExecuteErrorData, message: "The database refused the statement" },
-    })
-    .meta(
-      openapi({
-        description:
-          "Runs SQL that changes a data source, in one transaction, all or nothing, for at most 30 s. Only rows change (INSERT, UPDATE, DELETE, MERGE), with write and a source that allows writes; DDL (CREATE, ALTER, DROP, TRUNCATE…) and anything else past rows is refused. Nothing undoes it: show the person the SQL first. Answers each statement's command, rows affected and rows returned; a refusal names the statement, SQLSTATE, line and column.",
-        summary: "Run SQL that writes",
-      }),
-      access({
-        callers: "agents",
-        destructive: true,
-        invalidates: ["activity", "objects", "records"],
-        irreversible: true,
-        kind: "write",
-        scope: "write",
-      }),
-    )
-    .input(sqlExecuteInput)
-    .output(sqlExecuteResultSchema),
-
   explain: workspaceBase
     .errors({ SQL_ERROR })
     .meta(
       openapi({
         description:
-          "The plan Postgres would run one statement with: its steps in order, with estimated cost and rows; analyze runs it to time each (a write rolls back, and needs write).",
+          "The plan Postgres would run one statement with: its steps in order, with estimated cost and rows; analyze runs it to time each, for a statement that reads only.",
         summary: "Explain a SQL statement",
       }),
       access(AGENT_READ),
@@ -76,7 +51,7 @@ export const sqlContract = {
     .meta(
       openapi({
         description:
-          "Runs one statement that reads (SELECT, WITH, VALUES, TABLE, EXPLAIN, SHOW) against a data source, read-only, for at most 30 s: each object is a table of it. Answers each column's name and Postgres type and at most limit rows, values as Postgres writes them (timestamps in UTC); truncated: more rows matched, or values were cut. A refusal names the SQLSTATE, line and column.",
+          "Runs one statement that reads (SELECT, WITH, VALUES, TABLE, EXPLAIN, SHOW) against a data source, in a READ ONLY transaction, for at most 30 s; raw SQL never writes: each object is a table of it. Answers each column's name and Postgres type and at most limit rows, values as Postgres writes them (timestamps in UTC); truncated: more rows matched, or values were cut. A refusal names the SQLSTATE, line and column.",
         summary: "Run a read-only SQL query",
       }),
       access(AGENT_READ),

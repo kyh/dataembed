@@ -244,8 +244,7 @@ only through `countLabel` (`@repo/contract/record/record-schema`).
 Beside it: `record/record-import.ts` (`records.import`: at most 500 rows, all or none, with a dry
 run; a matched row is skipped, updated or failed), `record/record-aggregate.ts`
 (`records.aggregate`: grouped count, sum, avg, min, max in one read-only statement), `sql/sql.ts`
-(`sql.query` and `sql.explain`, read scope; `sql.execute`, a script of row writes in one
-transaction, write scope, DDL refused), and `workspace/describe.ts` (`workspaces.describe`,
+(`sql.query` and `sql.explain`, read scope, `READ ONLY`), and `workspace/describe.ts` (`workspaces.describe`,
 where an agent starts). Nothing here changes a data source's schema.
 
 ## Activity and undo
@@ -308,9 +307,9 @@ and each answers what it changed, for undo.
 
 ## Plugins
 
-**Bundled.** Eleven, compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
+**Bundled.** Ten, compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
 core-views, core-record, core-home, core-nav, postgres-source, sales-sample, kanban, copilot,
-ai-fill, web-search, copilot-instructions. core-views is only a manifest; its table and chart bind
+ai-fill, web-search. core-views is only a manifest; its table and chart bind
 in `apps/web/src/plugin-host/core-views.tsx`. Field types aren't a plugin: a closed set keyed by
 `CORE_FIELD_TYPES`, held in `packages/field-types` (a library no plugin may import, with no
 manifest) and read by the host directly (`@repo/bundled-plugins/field-types`,
@@ -322,7 +321,7 @@ core-views, a server entry, an app entry or both, each added beside the others i
   it off), settings, `requiresAi`, and `contributes`: view types, panels, data source types,
   samples.
 - `server.ts` (`definePluginServer`): data typed against the manifest: a binding for each
-  declared sample (a missing or extra one doesn't compile), actions keyed by id, and instructions.
+  declared sample (a missing or extra one doesn't compile), and actions keyed by id.
   One rule, `actionOfferProblem` (`@repo/contract/action/action-offer`), says where an action
   is offered and runs. Code gets a `PluginContext`: `records.list`, the service held to its
   procedure's access (`plugin/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
@@ -441,7 +440,9 @@ In `packages/service/src`:
 catalog) and `tools_search` and `tools_call` (`mcp/tool-search.ts`), which find and call the rest;
 the copilot defers the same ones to eve's `eve__search` and `eve__tool`. Instructions are generated
 for it (`mcp/instructions.ts`): the guide
-to the tools, then the workspace's notes. The copilot's session context ends with the same text;
+to the tools, then the workspace's notes: each workspace plugin's `instructions` as the reader's
+layers resolve it (`workspaceInstructions`), so a person's Just-me version reaches only their own
+sessions. The copilot's session context ends with the same text;
 `apps/web/agent/instructions.md` holds only what is the copilot's own. A call runs through the app
 router as the credential (`agent-tools/call.ts`), as on `/api/v1`, and ends ran, held or failed; a
 presenter per namespace (`agent-tools/presenters`) shapes the result for a model.

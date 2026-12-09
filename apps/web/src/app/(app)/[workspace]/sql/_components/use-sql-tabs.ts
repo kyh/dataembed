@@ -12,7 +12,6 @@ const tabSchema = z.object({
   name: z.string().min(1).max(80),
   savedQueryId: z.string().nullable(),
   sql: z.string(),
-  transaction: z.boolean(),
 });
 
 export type SqlTab = z.infer<typeof tabSchema>;
@@ -25,7 +24,7 @@ export type SqlTabs = z.infer<typeof tabsSchema>;
 
 type Opened = Partial<Pick<SqlTab, "dataSource" | "name" | "savedQueryId" | "sql">>;
 
-type Changed = Partial<Pick<SqlTab, "dataSource" | "savedQueryId" | "sql" | "transaction">>;
+type Changed = Partial<Pick<SqlTab, "dataSource" | "savedQueryId" | "sql">>;
 
 export type SqlTabsAction =
   | { id: string; kind: "open"; tab: Opened }
@@ -45,7 +44,6 @@ const blankTab = (id: string, name: string) =>
     name,
     savedQueryId: null,
     sql: "",
-    transaction: false,
   }) satisfies SqlTab;
 
 /** What a browser shows before its tabs are read, as the server renders it. */

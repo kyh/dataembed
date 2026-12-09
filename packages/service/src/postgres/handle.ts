@@ -1,14 +1,9 @@
-import type { SqlResult, SqlStatementResult } from "@repo/contract/sql/sql-schema";
+import type { SqlResult } from "@repo/contract/sql/sql-schema";
 
 import type { BridgeRoute } from "../bridge/bridge-session.ts";
 import type { BridgedBegin } from "../bridge/bridged-transaction.ts";
 import type { SourceReader } from "./source.ts";
-import type {
-  ScriptStatement,
-  SqlExplainOptions,
-  SqlRunOptions,
-  SqlScriptOptions,
-} from "./sql-console.ts";
+import type { SqlExplainOptions, SqlRunOptions } from "./sql-console.ts";
 import type { Transaction } from "./transaction.ts";
 import type { PostgresWriter } from "./writer.ts";
 
@@ -17,11 +12,6 @@ interface SourceOperations {
   read: <T>(work: (tx: Transaction) => Promise<T>) => Promise<T>;
   reader: SourceReader;
   sql: (text: string, options: SqlRunOptions) => Promise<SqlResult>;
-  /** The console's writes: the statements in one transaction, all or nothing. */
-  sqlScript: (
-    script: readonly ScriptStatement[],
-    options: SqlScriptOptions,
-  ) => Promise<SqlStatementResult[]>;
   /** Postgres's JSON plan of one statement, as text. */
   sqlPlan: (text: string, options: SqlExplainOptions) => Promise<string>;
   writer: PostgresWriter;

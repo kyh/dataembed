@@ -43,8 +43,7 @@ export interface JobRequest {
 export interface AgentApi {
   /**
    * Starts a job as the person whose call runs this code, with that call's rights; the host sets its
-   * budget. Refused while AI is off, from inside another job, and from instructions: only an
-   * action starts one.
+   * budget. Refused while AI is off and from inside another job: only an action starts one.
    * Answers the job as it started: running, or cancelled when a cancel came first.
    */
   startJob: (request: JobRequest) => Promise<Job>;
@@ -114,10 +113,6 @@ type PluginAction<TInput extends z.ZodObject, TSettings extends object> = {
   [K in ActionTargetKind]: ActionDefinition<TInput, TSettings, K>;
 }[ActionTargetKind];
 
-type Instructions<TSettings extends object> = (args: {
-  ctx: PluginContext<TSettings>;
-}) => Promise<string | null>;
-
 type SampleBindings<M> = [LocalIdsOf<M, "samples">] extends [never]
   ? { readonly samples?: never }
   : { readonly samples: { readonly [I in LocalIdsOf<M, "samples">]: SampleServerBinding } };
@@ -128,14 +123,11 @@ type PluginServerParts<
   A extends Record<string, z.ZodObject>,
 > = SampleBindings<M> & {
   readonly actions?: { readonly [Id in keyof A]: PluginAction<A[Id], SettingsOf<M>> };
-  /** Text appended to every agent's instructions for workspaces with the plugin on. */
-  readonly instructions?: Instructions<SettingsOf<M>>;
 };
 
 /** The erased form the registry reads. */
 export interface PluginServerDefinition {
   readonly actions?: Readonly<Record<string, ActionDefinition>>;
-  readonly instructions?: Instructions<UntypedSettings>;
   readonly manifest: PluginManifest;
   readonly samples?: Readonly<Record<string, SampleServerBinding>>;
 }

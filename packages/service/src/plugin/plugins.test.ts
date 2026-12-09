@@ -30,7 +30,6 @@ import {
 import { describeWorkspace } from "../workspace/describe.ts";
 import { loadInstallation } from "./installation-store.ts";
 import {
-  collectPluginInstructions,
   getPlugin,
   listPluginActions,
   listPlugins,
@@ -120,8 +119,6 @@ const testKit = definePluginServer(manifest, {
       title: "Score",
     },
   },
-  instructions: async ({ ctx }) =>
-    await Promise.resolve(`Greet with ${ctx.settings.greeting}. ${"x".repeat(5000)}`),
 });
 
 const registry = createPluginRegistry([manifest], { "test-kit": testKit });
@@ -574,14 +571,5 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
 
     await addTo("people");
     assert.deepEqual(insertedInto, ["people"]);
-  });
-
-  test("collects copilot instructions from enabled plugins, cut to 4,000 characters", async () => {
-    const text = await collectPluginInstructions(fixture.workspace, options);
-    assert.match(text, /^## Test kit\n\nGreet with hi\. x+…$/u);
-    assert.equal(text.length, "## Test kit\n\n".length + 4000);
-    await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "test-kit" }, options);
-    assert.equal(await collectPluginInstructions(fixture.workspace, options), "");
-    await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "test-kit" }, options);
   });
 });

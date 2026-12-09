@@ -23,6 +23,7 @@ import {
   workspacePluginDiagnostics,
   workspacePluginManifestSchema,
 } from "@repo/contract/plugin/workspace-plugin-schema";
+import { truncate } from "@repo/contract/text";
 import type { ThemeContribution } from "@repo/contract/theme/theme-schema";
 import { themeContributionSchema } from "@repo/contract/theme/theme-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
@@ -51,6 +52,7 @@ const targetOf = (pluginId: string) => ({ kind: "plugin", pluginId }) satisfies 
 interface StoredManifest {
   description: string;
   icon: WorkspacePluginSummary["icon"];
+  instructions: string | null;
   name: string;
   pages: StoredPage[];
   panels: StoredPanel[];
@@ -61,6 +63,7 @@ interface StoredManifest {
 const storedIdentitySchema = z.object({
   description: z.string(),
   icon: storedIconSchema,
+  instructions: z.string().nullable().catch(null),
   name: z.string(),
   pages: z.array(jsonValueSchema).default([]),
   panels: z.array(jsonValueSchema),
@@ -246,6 +249,7 @@ const toWorkspacePluginSummary = ({ id, manifest, updatedAt, version }: Resolved
     description: manifest.description,
     icon: manifest.icon,
     id,
+    instructions: manifest.instructions,
     name: manifest.name,
     origin: "workspace",
     pages: manifest.pages.map(({ body, ...declaration }) => ({
@@ -261,6 +265,21 @@ const toWorkspacePluginSummary = ({ id, manifest, updatedAt, version }: Resolved
     updatedAt: updatedAt.toISOString(),
     version,
   }) satisfies WorkspacePluginSummary;
+
+const MAX_SESSION_INSTRUCTIONS_CHARS = 4000;
+
+/** Each plugin's instructions under its name, as the reader's layers resolve them; "" with none. */
+export const workspaceInstructions = async (
+  reader: Pick<WorkspaceContext, "workspaceId" | "userId">,
+) => {
+  const plugins = await resolveWorkspacePlugins(reader);
+
+  const sections = plugins.flatMap(({ manifest }) =>
+    manifest.instructions === null ? [] : [`## ${manifest.name}\n\n${manifest.instructions}`],
+  );
+
+  return truncate(sections.join("\n\n"), MAX_SESSION_INSTRUCTIONS_CHARS);
+};
 
 export const listWorkspacePlugins = async (workspace: WorkspaceContext) => {
   const plugins = await resolveWorkspacePlugins(workspace);

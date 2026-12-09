@@ -4,18 +4,10 @@ type SyntaxNode = ReturnType<typeof PostgreSQL.language.parser.parse>["topNode"]
 
 const STATEMENT_CLASSES = ["read", "write", "schema", "transaction"] as const;
 
-/**
- * What a statement may change, least first: `read` changes nothing, `write` changes rows,
- * `schema` changes the schema or anything else a role may do (`DO`, `CALL`, `COPY`, `VACUUM`).
- * `transaction` is transaction control, which the console never sends: a run is its transaction.
- */
-export type StatementClass = (typeof STATEMENT_CLASSES)[number];
+type StatementClass = (typeof STATEMENT_CLASSES)[number];
 
-/** A statement as the console treats it: how far it reaches, the verb the confirm names, and whether it asks first. */
-export interface StatementKind {
+interface StatementKind {
   class: StatementClass;
-  /** Changes or removes what is there (UPDATE, DROP, CREATE OR REPLACE…), unlike INSERT or CREATE. */
-  confirm: boolean;
   verb: string;
 }
 
@@ -103,8 +95,8 @@ const hasWords = (tokens: readonly Token[], sequence: readonly string[]) =>
     sequence.every((word, offset) => wordAt(tokens, start + offset) === word),
   );
 
-const kindOf = (statementClass: StatementClass, verb: string, confirm: boolean) =>
-  ({ class: statementClass, confirm, verb }) satisfies StatementKind;
+const kindOf = (statementClass: StatementClass, verb: string) =>
+  ({ class: statementClass, verb }) satisfies StatementKind;
 
 const topLevelInto = (tokens: readonly Token[]) =>
   tokens.some((token, index) => token.kind === "word" && token.word === "into" && index > 0);
@@ -127,14 +119,12 @@ const withKind = (tokens: readonly Token[]) => {
   );
 
   if (parenthesizedInto || (verb === "select" && topLevelInto(tokens.slice(Math.max(mainAt, 0))))) {
-    return kindOf("schema", "SELECT INTO", false);
+    return kindOf("schema", "SELECT INTO");
   }
 
   const changes = DML_VERBS.has(verb) ? verb : modifying[0];
 
-  return changes === undefined
-    ? kindOf("read", "WITH", false)
-    : kindOf("write", changes.toUpperCase(), changes !== "insert");
+  return changes === undefined ? kindOf("read", "WITH") : kindOf("write", changes.toUpperCase());
 };
 
 const verbKind = (verb: string, tokens: readonly Token[]) => {
@@ -145,26 +135,24 @@ const verbKind = (verb: string, tokens: readonly Token[]) => {
   }
 
   if (verb === "select") {
-    return topLevelInto(tokens)
-      ? kindOf("schema", "SELECT INTO", false)
-      : kindOf("read", shown, false);
+    return topLevelInto(tokens) ? kindOf("schema", "SELECT INTO") : kindOf("read", shown);
   }
 
   if (READ_VERBS.has(verb)) {
-    return kindOf("read", shown, false);
+    return kindOf("read", shown);
   }
 
   if (TRANSACTION_VERBS.has(verb) || (verb === "prepare" && wordAt(tokens, 1) === "transaction")) {
-    return kindOf("transaction", shown, false);
+    return kindOf("transaction", shown);
   }
 
   if (WRITE_VERBS.has(verb)) {
-    return kindOf("write", shown, verb !== "insert" || hasWords(tokens, ["do", "update"]));
+    return kindOf("write", shown);
   }
 
   const replaces = verb === "create" && hasWords(tokens, ["or", "replace"]);
 
-  return kindOf("schema", replaces ? "CREATE OR REPLACE" : shown, verb !== "create" || replaces);
+  return kindOf("schema", replaces ? "CREATE OR REPLACE" : shown);
 };
 
 const plainKind = (tokens: readonly Token[]) => {
@@ -174,19 +162,19 @@ const plainKind = (tokens: readonly Token[]) => {
     const opening = first.words[0] ?? "";
 
     if ((opening === "select" || opening === "with") && first.words.includes("into")) {
-      return kindOf("schema", "SELECT INTO", false);
+      return kindOf("schema", "SELECT INTO");
     }
 
     return MAIN_VERBS.has(opening) || opening === "with"
-      ? kindOf("read", opening.toUpperCase(), false)
-      : kindOf("schema", "", true);
+      ? kindOf("read", opening.toUpperCase())
+      : kindOf("schema", "");
   }
 
   if (first?.kind === "word") {
     return verbKind(first.word, tokens);
   }
 
-  return kindOf("schema", first?.text.trim().split(/\s/u)[0]?.toUpperCase() ?? "", true);
+  return kindOf("schema", first?.text.trim().split(/\s/u)[0]?.toUpperCase() ?? "");
 };
 
 const EXPLAIN_OPTIONS: ReadonlySet<string> = new Set(["analyse", "analyze", "verbose"]);
@@ -210,40 +198,17 @@ const explainKind = (tokens: readonly Token[]) => {
   const inner = plainKind(tokens.slice(index));
 
   return analyze && inner.class !== "read"
-    ? kindOf(inner.class, `EXPLAIN ANALYZE ${inner.verb}`, inner.confirm)
-    : kindOf("read", "EXPLAIN", false);
+    ? kindOf(inner.class, `EXPLAIN ANALYZE ${inner.verb}`)
+    : kindOf("read", "EXPLAIN");
 };
 
 const classifyTokens = (tokens: readonly Token[]) =>
   wordAt(tokens, 0) === "explain" ? explainKind(tokens) : plainKind(tokens);
 
-/** Classified from lang-sql's tokens: comments, strings and quoted names never decide it. */
-export const statementKind = (sql: string) => classifyTokens(tokensOf(sql));
-
-const CLASS_RANK: Record<StatementClass, number> = { read: 0, schema: 2, transaction: 3, write: 1 };
-
-/** The class that reaches furthest: what a run of these statements needs. */
-export const widestClass = (classes: readonly StatementClass[]) => {
-  let widest: StatementClass = "read";
-
-  for (const each of classes) {
-    if (CLASS_RANK[each] > CLASS_RANK[widest]) {
-      widest = each;
-    }
-  }
-
-  return widest;
-};
-
 /**
- * The class of what Postgres says it ran (`UPDATE 3`, `CREATE TABLE`): the server checks it
- * against what the statement was classified as, after it ran and before the commit.
+ * How far a statement reaches, and its verb, from lang-sql's tokens (comments, strings and quoted
+ * names never decide it): `read` changes nothing, `write` changes rows, `schema` the schema or
+ * anything else a role may do (`DO`, `CALL`, `COPY`, `VACUUM`), `transaction` is transaction
+ * control. Only `read` runs; Postgres's `READ ONLY` is the boundary, this the clearer refusal.
  */
-export const commandClass = (command: string) =>
-  classifyTokens(
-    command
-      .toLowerCase()
-      .split(/\s+/u)
-      .filter((word) => /^[a-z]/u.test(word))
-      .map((word) => ({ kind: "word", word }) satisfies Token),
-  ).class;
+export const statementKind = (sql: string) => classifyTokens(tokensOf(sql));
