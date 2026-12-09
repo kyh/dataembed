@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { scopeSchema } from "../access.ts";
 import { activityIdsSchema } from "../activity/activity-schema.ts";
 import { iconNameSchema, storedIconSchema } from "../icon.ts";
 import type { LayerEntries, Layers } from "../layer/layer-schema.ts";
@@ -24,6 +25,9 @@ const MAX_WORKSPACE_PLUGIN_PAGES = 10;
 const MAX_WORKSPACE_PLUGIN_THEMES = 5;
 export const MAX_WORKSPACE_PLUGIN_INSTRUCTIONS = 2000;
 const MAX_WORKSPACE_PLUGIN_TEMPLATES = 5;
+const MAX_WORKSPACE_PLUGIN_SKILLS = 10;
+export const MAX_WORKSPACE_SKILL_DESCRIPTION = 280;
+export const MAX_WORKSPACE_SKILL_BODY = 8000;
 const WORKSPACE_PLUGIN_MAX_BYTES = 512 * 1024;
 
 export const isWorkspacePluginId = (id: string | null) => id?.startsWith("ws-") === true;
@@ -36,6 +40,32 @@ const instructionsSchema = z
   .describe(
     "Notes every agent session of whoever sees this plugin gets, as markdown: conventions, what objects mean, how to answer",
   );
+
+export const workspaceSkillSchema = z.strictObject({
+  body: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_WORKSPACE_SKILL_BODY)
+    .describe(
+      "Its steps, as markdown: which tools to call in what order, what to check, what to report",
+    ),
+  description: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_WORKSPACE_SKILL_DESCRIPTION)
+    .describe("What task it does and when to use it, as an agent reads it to decide"),
+  id: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]{0,47}$/u, "kebab-case, starting with a letter, at most 48 characters")
+    .describe("kebab-case: its name to agents, unique among the workspace's skills"),
+  scope: scopeSchema
+    .default("write")
+    .describe("The least scope whose tools its steps call; a credential below it doesn't get it"),
+});
+
+export type WorkspaceSkill = z.infer<typeof workspaceSkillSchema>;
 
 const specBodySchema = z.strictObject({
   kind: z.literal("spec"),
@@ -103,6 +133,13 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
         "Its templates: a frame, a theme, and the shell and home page as it lays them out, with any panels. A layout's template op picks one (surface shell)",
       ),
     instructions: instructionsSchema.optional(),
+    skills: z
+      .array(workspaceSkillSchema)
+      .max(MAX_WORKSPACE_PLUGIN_SKILLS)
+      .default([])
+      .describe(
+        "Its skills: step-by-step procedures for one task each, which every agent session of whoever sees this plugin can load",
+      ),
   })
   .superRefine((manifest, context) => {
     if (
@@ -110,11 +147,12 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       manifest.pages.length === 0 &&
       manifest.themes.length === 0 &&
       manifest.templates.length === 0 &&
-      manifest.instructions === undefined
+      manifest.instructions === undefined &&
+      manifest.skills.length === 0
     ) {
       context.addIssue({
         code: "custom",
-        message: "A plugin adds at least one panel, page, theme, template or instructions",
+        message: "A plugin adds at least one panel, page, theme, template, skill or instructions",
         path: ["panels"],
       });
     }
@@ -124,13 +162,14 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       ...manifest.pages.map(({ id }, index) => ({ id, index, kind: "pages" })),
       ...manifest.themes.map(({ id }, index) => ({ id, index, kind: "themes" })),
       ...manifest.templates.map(({ id }, index) => ({ id, index, kind: "templates" })),
+      ...manifest.skills.map(({ id }, index) => ({ id, index, kind: "skills" })),
     ];
 
     for (const [at, { id, index, kind }] of ids.entries()) {
       if (ids.findIndex((entry) => entry.id === id) !== at) {
         context.addIssue({
           code: "custom",
-          message: `Ids are unique across panels, pages, themes and templates: ${id} is used twice`,
+          message: `Ids are unique across panels, pages, themes, templates and skills: ${id} is used twice`,
           path: [kind, index, "id"],
         });
       }
@@ -289,6 +328,7 @@ export const workspacePluginSummarySchema = z.object({
   pages: z.array(pageSummarySchema),
   panels: z.array(panelSummarySchema),
   instructions: z.string().nullable(),
+  skills: z.array(workspaceSkillSchema.omit({ body: true })),
   templates: z.array(templateContributionSchema),
   themes: z.array(themeContributionSchema),
   updatedAt: z.string(),
@@ -319,6 +359,7 @@ export const workspacePluginDetailSchema = workspacePluginSummarySchema.extend({
   diagnostics: z.array(diagnosticSchema),
   pages: z.array(storedPageSchema),
   panels: z.array(storedPanelSchema),
+  skills: z.array(workspaceSkillSchema),
 });
 
 export type WorkspacePluginDetail = z.infer<typeof workspacePluginDetailSchema>;
@@ -472,6 +513,7 @@ export const workspacePluginCopyOf = (
     | "name"
     | "pages"
     | "panels"
+    | "skills"
     | "templates"
     | "themes"
   >,
@@ -480,6 +522,7 @@ export const workspacePluginCopyOf = (
   const own = JSON.stringify({
     pages: plugin.pages,
     panels: plugin.panels,
+    skills: plugin.skills,
     templates: plugin.templates,
     themes: plugin.themes,
   }).replaceAll(`"${plugin.id}/`, `"${copy.id}/`);

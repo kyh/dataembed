@@ -1,5 +1,6 @@
 "use client";
 
+import { scopeInfo } from "@repo/contract/access";
 import type {
   StoredPanel,
   WorkspacePluginDetail,
@@ -314,7 +315,7 @@ export const WorkspacePluginPage = ({
       <Diagnostics plugin={plugin} />
       <SettingsCard
         title="What it adds"
-        description="Sections on its pages, placed with Customize on each page, templates and themes, picked in Appearance, and instructions for agents."
+        description="Sections on its pages, placed with Customize on each page, templates and themes, picked in Appearance, and instructions and skills for agents."
       >
         <ul className="flex flex-col divide-y">
           {plugin.instructions === null ? null : (
@@ -329,6 +330,24 @@ export const WorkspacePluginPage = ({
               </p>
             </ContributionRow>
           )}
+          {plugin.skills.map((skill) => (
+            <ContributionRow
+              key={skill.id}
+              icon="list-checks"
+              title={skill.id}
+              badges={
+                <>
+                  <Badge variant="secondary">Skill</Badge>
+                  <Badge variant="outline">{scopeInfo(skill.scope).label}</Badge>
+                </>
+              }
+              description={skill.description}
+            >
+              <p className="text-xs whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+                {skill.body}
+              </p>
+            </ContributionRow>
+          ))}
           {plugin.panels.map((panel) => (
             <PanelRow key={panel.id} panel={panel} />
           ))}

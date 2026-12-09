@@ -42,6 +42,7 @@ import {
   saveEveFact,
   sessionContext,
   sessionOpening,
+  sessionWorkspaceSkills,
 } from "./eve-agent.ts";
 import { agentSessionPrincipal } from "./session-principal.ts";
 
@@ -228,6 +229,34 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     assert.doesNotMatch(edited, /EUR/u);
     await resetWorkspacePlugin(fixture.workspace, { pluginId: "ws-session-notes" });
     assert.doesNotMatch(await sessionContext(authOf(thread)), /Workspace notes/u);
+  });
+
+  test("its workspace skills are its person's now, named in its guide, and none once it can't act", async () => {
+    const thread = await createAgentSession(fixture.workspaceId, fixture.userId);
+    const step = { body: "# Standup\n\n1. List yesterday's changes.", description: "Run standup." };
+
+    await createWorkspacePlugin(fixture.workspace, {
+      manifest: {
+        description: "How this team works.",
+        icon: "list-checks",
+        id: "ws-session-skills",
+        name: "Team",
+        skills: [{ ...step, id: "standup" }],
+      },
+    });
+    assert.deepEqual(await sessionWorkspaceSkills(authOf(thread)), [{ ...step, name: "standup" }]);
+    assert.match(await sessionContext(authOf(thread)), /Skills, [^\n]*, standup\. Before a task/u);
+
+    const members = await createAgentSession(fixture.workspaceId, memberId);
+    assert.deepEqual(
+      await sessionWorkspaceSkills(authOf(members, memberId)),
+      [],
+      "only its maker's",
+    );
+
+    await retire(thread);
+    assert.deepEqual(await sessionWorkspaceSkills(authOf(thread)), []);
+    await resetWorkspacePlugin(fixture.workspace, { pluginId: "ws-session-skills" });
   });
 
   test("its tools are its person's now, and none once it can't act", async () => {

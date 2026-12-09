@@ -4,7 +4,7 @@ description: The plugins Dataembed ships, and building your own by asking — pa
 modified: 2026-12-09
 ---
 
-The [field types](./objects-and-fields.mdx#field-types) are built in; every other feature ships as a plugin: view types, the sections of each page, actions, agent instructions, data source types. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
+The [field types](./objects-and-fields.mdx#field-types) are built in; every other feature ships as a plugin: view types, the sections of each page, actions, agent instructions and skills, data source types. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
 
 ## What ships
 
@@ -64,6 +64,14 @@ A workspace plugin is up to 10 **panels**, each a section in one place: `home`, 
 A workspace plugin can carry **instructions** (up to 2,000 characters of markdown): standing notes every copilot thread, AI job, automation run and connected agent of whoever sees the plugin gets, such as _"Deals are in USD. Call companies by their legal name."_ A session gets every plugin's instructions under its name, up to 4,000 characters in all. They are layered like the rest of the plugin: your own version reaches only your agents until an owner or admin saves it for everyone.
 
 **Settings → AI & agents → Instructions** edits the workspace's own (the `ws-instructions` plugin) and names the other plugins that add some.
+
+### Skills
+
+A workspace plugin can carry up to 10 **skills**: procedures your team repeats, one task each, such as a Monday pipeline review or closing a quarter. Each has a name (kebab-case, like `weekly-review`), when to use it, its steps in markdown (up to 8,000 characters) and the scope its steps need. Agents see each skill's name and when to use it, and load its steps only when a task needs them: the copilot as one of its skills, an MCP client as a skill or with `skills_get`. A key whose scope is below a skill's doesn't get it.
+
+A name belongs to the first that takes it: dataembed's own skills, then plugins in the order they were made. A plugin whose skill loses its name says so on its page. Skills are layered like the rest of the plugin.
+
+**Settings → AI & agents → Skills** adds, edits and removes the workspace's own (the `ws-skills` plugin) and names the other plugins that add some.
 
 ### Templates and themes
 
