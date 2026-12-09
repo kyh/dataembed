@@ -145,6 +145,13 @@ describe("describeToolCall", () => {
     assert.equal(display.approval, "Allow Load skill?");
     assert.equal(display.icon, "tool");
   });
+
+  test("screen_show reads as what it does to the person's screen", () => {
+    const display = describeToolCall("screen_show", { object: "deals" });
+
+    assert.equal(display.done, "Showed it on your screen");
+    assert.equal(display.icon, "read");
+  });
 });
 
 describe("approvalGroups", () => {

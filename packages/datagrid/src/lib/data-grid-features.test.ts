@@ -635,6 +635,16 @@ describe("row deletion", () => {
     assert.deepEqual(deletes, []);
   });
 
+  it("checks the rows it is given among those loaded, or none", () => {
+    const { table } = createGrid();
+    table.select({ rowIds: ["r2", "gone"], type: "rows" });
+    const selection = table.getSelection();
+    assert.equal(selection.kind, "rows");
+    assert.deepEqual(selection.kind === "rows" ? [...selection.rowIds] : [], ["r2"]);
+    table.select({ rowIds: ["gone"], type: "rows" });
+    assert.equal(table.getSelection().kind, "none");
+  });
+
   it("changes nothing when onRowsDelete keeps the rows", async () => {
     const { deletes, table } = createGrid({ deleteAnswer: "kept" });
     table.select({ anchor: { columnId: "stage", rowId: "r2" }, type: "range" });

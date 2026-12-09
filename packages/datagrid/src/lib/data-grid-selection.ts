@@ -50,6 +50,7 @@ export type SelectionEvent =
   | { readonly cell: CellPosition; readonly type: "target" }
   | { readonly cell: CellPosition; readonly extend: boolean; readonly type: "toggle-row" }
   | { readonly checked: boolean; readonly type: "all-rows" }
+  | { readonly rowIds: readonly string[]; readonly type: "rows" }
   | { readonly type: "clear" };
 
 interface SelectionState {
@@ -360,6 +361,14 @@ const nextSelection = (
 
     case "all-rows": {
       return checkAllRows(selection, event.checked, context);
+    }
+
+    case "rows": {
+      const loaded = new Set(event.rowIds.filter((rowId) => context.rowIds.includes(rowId)));
+
+      return loaded.size === 0
+        ? noneAt(selection.focus)
+        : fromRows(selection.focus, loaded, context.rowIds);
     }
 
     case "clear": {

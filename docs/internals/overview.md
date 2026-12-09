@@ -467,6 +467,11 @@ Workspace plugin `profiles` are picked by ref (`<pluginId>/<id>`) and stored on 
 `?profile=`. `agentInstructions` adds the profile's section after the workspace notes, each turn,
 so a removed one says nothing; `sessionConnections` narrows MCP servers by its names. A profile
 never changes the tool list.
+`screen_show` (`apps/web/agent/tools/screen_show.ts`, schema in `contract/agent/screen-show.ts`) is
+listed only in copilot threads and writes nothing: `runScreenShow` checks the object and filter
+fields and answers at once; the panel (`plugins/copilot/src/copilot-writes.ts`) acts on the call's
+live `done` result and navigates, with `?select=` or `?filter=` that the table view and `ViewHost`
+read (a shown filter stays unsaved until **Keep it**).
 `agent-tools/agent-surface.test.ts` holds the tool list and both texts to token budgets. When a
 tool call ends, the copilot (`plugins/copilot/src/copilot-writes.ts`) passes it to
 `useHost().applyAgentCalls` (`apps/web/src/orpc/agent-calls.ts`), which invalidates what its

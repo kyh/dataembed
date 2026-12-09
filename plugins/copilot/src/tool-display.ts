@@ -1,4 +1,5 @@
 import { agentToolNamed, callTitle } from "@repo/contract/agent-catalog";
+import { SCREEN_SHOW_TOOL } from "@repo/contract/agent/screen-show";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import { hasRun } from "@repo/contract/approval/approval-schema";
@@ -28,8 +29,22 @@ export type ToolIcon = "read" | "add" | "change" | "outside" | "tool";
  */
 export type ToolStatus = "pending" | "running" | "done" | "error" | "denied" | "stopped";
 
+const SCREEN_SHOW_DISPLAY = {
+  approval: "Show it on your screen?",
+  denied: "Didn't show it",
+  done: "Showed it on your screen",
+  failed: "Couldn't show it",
+  icon: "read",
+  running: "Showing it on your screen…",
+  stopped: "Stopped showing it",
+} satisfies ToolDisplay;
+
 export const describeToolCall = (toolName: string, input: JsonObject) => {
   const tool = agentToolNamed(toolName);
+
+  if (toolName === SCREEN_SHOW_TOOL) {
+    return SCREEN_SHOW_DISPLAY;
+  }
 
   if (!tool) {
     const name = humanize(toolName) || "Tool";

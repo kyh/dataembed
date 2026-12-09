@@ -1,3 +1,6 @@
+import type { ScreenShow, ScreenShowInput } from "@repo/contract/agent/screen-show";
+import { screenShowOf, screenShowSummary } from "@repo/contract/agent/screen-show";
+import { isSqlCondition } from "@repo/contract/filter/sql-condition";
 import { db } from "@repo/db/drizzle-client";
 import type { Fact, Progress } from "eve/events";
 import type { ToolModelOutput } from "eve/tools";
@@ -10,6 +13,7 @@ import { agentToolsFor, findAgentTool } from "../agent-tools/registry.ts";
 import { APP_URL } from "../auth/app-url.ts";
 import { serverHeaders, sessionServers } from "../mcp-server/mcp-servers.ts";
 import { agentInstructions } from "../mcp/instructions.ts";
+import { loadFieldRows, requireObjectRow, resolveFields } from "../object/metadata.ts";
 import { findWorkspaceProfile } from "../plugin/workspace-plugins.ts";
 import { countRateLimit, RATE_LIMITS } from "../rate-limit.ts";
 import { workspaceSkillsFor } from "../skill/skill-catalog.ts";
@@ -244,6 +248,69 @@ export const sessionWorkspaceSkills = async (auth: EveAuth) => {
   const skills = await workspaceSkillsFor(credentialWorkspace(acting.principal));
 
   return skills.map(({ body, description, name }) => ({ body, description, name }));
+};
+
+/** Only a copilot thread has a screen to show something on: screen_show is listed for it alone. */
+export const sessionHasScreen = async (auth: EveAuth) => {
+  const row = await sessionRow(auth);
+
+  return row !== null && row.kind === "thread";
+};
+
+const screenFailed = (text: string) => ({ kind: "failed", text }) satisfies AgentCallOutcome;
+
+const screenObjectProblem = async (workspaceId: string, show: ScreenShow) => {
+  if (show.kind === "page") {
+    return null;
+  }
+
+  try {
+    const object = await requireObjectRow(db, workspaceId, show.object);
+
+    if (show.kind === "filter") {
+      const fields = await loadFieldRows(db, workspaceId, object.id);
+
+      resolveFields(object.labelPlural, fields, [
+        ...new Set(
+          show.filter.conditions.flatMap((condition) =>
+            isSqlCondition(condition) ? [] : [condition.field],
+          ),
+        ),
+      ]);
+    }
+
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : "That can't be shown.";
+  }
+};
+
+/**
+ * Checks what screen_show names and answers what it asked the person's tab to show. It writes
+ * nothing: the copilot panel reads the call from the thread's events and navigates its own tab.
+ */
+export const runScreenShow = async (auth: EveAuth, input: ScreenShowInput) => {
+  const [row, acting] = await Promise.all([sessionRow(auth), actingPrincipal(auth)]);
+
+  if (!acting.ok) {
+    return screenFailed(acting.message);
+  }
+
+  if (row === null || row.kind !== "thread") {
+    return screenFailed("Only a copilot thread has a screen to show something on.");
+  }
+
+  const read = screenShowOf(input);
+
+  if (!read.ok) {
+    return screenFailed(read.message);
+  }
+
+  const objectProblem = await screenObjectProblem(acting.principal.workspaceId, read.show);
+
+  return objectProblem === null
+    ? ({ kind: "ran", text: screenShowSummary(read.show) } satisfies AgentCallOutcome)
+    : screenFailed(objectProblem);
 };
 
 export const agentToolsNamed = (names: readonly string[]) =>
