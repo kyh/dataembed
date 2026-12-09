@@ -11,6 +11,7 @@ import {
   MAX_WORKSPACE_SKILL_BODY,
   MAX_WORKSPACE_SKILL_DESCRIPTION,
   workspacePluginCopyOf,
+  workspacePluginManifestSchema,
   workspaceSkillSchema,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
@@ -56,7 +57,7 @@ const skillId = contractRule(
 
 const skillDescription = contractRule(
   workspaceSkillSchema.shape.description,
-  `Say when to use it, in at most ${MAX_WORKSPACE_SKILL_DESCRIPTION} characters.`,
+  `Say when to use it, in one line of at most ${MAX_WORKSPACE_SKILL_DESCRIPTION} characters.`,
 );
 
 const skillBody = contractRule(
@@ -152,11 +153,10 @@ const SkillDialog = ({ editing, onOpenChange, onSave, open, taken }: SkillDialog
         </form.AppField>
         <form.AppField name="description" validators={{ onChange: skillDescription }}>
           {(field) => (
-            <field.TextareaField
+            <field.TextField
               label="When to use it"
               maxLength={MAX_WORKSPACE_SKILL_DESCRIPTION}
               placeholder="Review last week's deals: what moved, what's stuck. Use when someone asks how the week went."
-              textareaClassName="min-h-16 resize-y"
               disabled={busy}
             />
           )}
@@ -246,6 +246,9 @@ const OwnSkills = ({ plugin }: { plugin: WorkspacePluginDetail | null }) => {
   const pending = [create, update, remove, share, reset].some(({ isPending }) => isPending);
   const editing = dialog?.editing ?? null;
 
+  const keepsPlugin =
+    skills.length > 1 || workspacePluginManifestSchema.safeParse(manifestOf(plugin, [])).success;
+
   return (
     <div className="flex flex-col gap-3">
       {skills.length === 0 ? null : (
@@ -274,26 +277,25 @@ const OwnSkills = ({ plugin }: { plugin: WorkspacePluginDetail | null }) => {
                   <Button
                     size="sm"
                     variant="ghost"
-                    disabled={pending || (skills.length === 1 && version !== "mine")}
+                    disabled={pending || (!keepsPlugin && version !== "mine")}
                     title={
-                      skills.length === 1 && version !== "mine"
+                      !keepsPlugin && version !== "mine"
                         ? "The last skill goes with the Skills plugin: delete it in Plugins"
                         : undefined
                     }
                     onClick={() => {
-                      if (skills.length === 1) {
-                        reset.mutate(ref);
-                      } else {
+                      const manifest = manifestOf(
+                        plugin,
+                        skills.filter(({ id }) => id !== skill.id),
+                      );
+
+                      if (keepsPlugin) {
                         remove.mutate(
-                          {
-                            manifest: manifestOf(
-                              plugin,
-                              skills.filter(({ id }) => id !== skill.id),
-                            ),
-                            workspace,
-                          },
+                          { manifest, workspace },
                           { onSuccess: onWritten(`${skill.id} removed`) },
                         );
+                      } else {
+                        reset.mutate(ref);
                       }
                     }}
                   >

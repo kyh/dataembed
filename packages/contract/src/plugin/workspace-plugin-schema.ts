@@ -55,7 +55,8 @@ export const workspaceSkillSchema = z.strictObject({
     .trim()
     .min(1)
     .max(MAX_WORKSPACE_SKILL_DESCRIPTION)
-    .describe("What task it does and when to use it, as an agent reads it to decide"),
+    .regex(/^[^\n\r]*$/u, "one line, no line breaks")
+    .describe("What task it does and when to use it, in one line, as an agent reads it to decide"),
   id: z
     .string()
     .regex(/^[a-z][a-z0-9-]{0,47}$/u, "kebab-case, starting with a letter, at most 48 characters")

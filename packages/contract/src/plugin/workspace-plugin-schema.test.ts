@@ -115,6 +115,10 @@ describe("a workspace plugin's manifest", () => {
       "skills.0.id: kebab-case, starting with a letter, at most 48 characters",
     ]);
     assert.notDeepEqual(issuesOf(manifestOf([], { skills: [{ ...skill, body: "" }] })), []);
+    assert.deepEqual(
+      issuesOf(manifestOf([], { skills: [{ ...skill, description: "Review deals.\nWeekly." }] })),
+      ["skills.0.description: one line, no line breaks"],
+    );
     assert.notDeepEqual(
       issuesOf(manifestOf([], { skills: [{ ...skill, body: "x".repeat(8001) }] })),
       [],
