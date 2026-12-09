@@ -11,8 +11,6 @@ import {
 } from "@repo/ui/components/dropdown-menu";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { Kbd } from "@repo/ui/components/kbd";
-import { Label } from "@repo/ui/components/label";
-import { Switch } from "@repo/ui/components/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import {
@@ -55,9 +53,6 @@ const HintedButton = ({
   </Tooltip>
 );
 
-const modeLabelOf = (source: DataSource) =>
-  source.accessMode === "read_only" ? "Read-only source" : "Writes ask first";
-
 /** What the toolbar does, each the tab's own. */
 export interface SqlToolbarActions {
   code: () => void;
@@ -71,7 +66,6 @@ export interface SqlToolbarActions {
   runAll: () => void;
   runHere: () => void;
   save: () => void;
-  setTransaction: (on: boolean) => void;
   stop: () => void;
 }
 
@@ -82,8 +76,6 @@ export interface SqlToolbarState {
   shown: { answer: SqlAnswer; sourceName: string } | null;
   source: DataSource;
   sources: readonly DataSource[];
-  tabId: string;
-  transaction: boolean;
 }
 
 const ExportShown = ({ shown }: Pick<SqlToolbarState, "shown">) => (
@@ -131,7 +123,7 @@ const ExplainMenu = ({
           explain(true);
         }}
       >
-        Explain analyze: run it and time each step (a write rolls back)
+        Explain analyze: run a read and time each step
       </DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
@@ -140,17 +132,10 @@ const ExplainMenu = ({
 const RunButtons = ({ actions, state }: { actions: SqlToolbarActions; state: SqlToolbarState }) => {
   const runHint = useHotkeyLabel(SHORTCUTS.runQuery.defaultHotkey);
   const runAllHint = useHotkeyLabel(SHORTCUTS.runQueryAll.defaultHotkey);
-  const toggle = `transaction-${state.tabId}`;
-  const { runAll, runHere, setTransaction, stop } = actions;
+  const { runAll, runHere, stop } = actions;
 
   return (
     <>
-      <div className="mx-1.5 flex items-center gap-1.5">
-        <Switch id={toggle} checked={state.transaction} onCheckedChange={setTransaction} />
-        <Label htmlFor={toggle} className="text-xs font-normal text-muted-foreground">
-          In one transaction
-        </Label>
-      </div>
       <HintedButton label="Run every statement, in order" hint={runAllHint}>
         <Button variant="secondary" disabled={state.running || state.blank} onClick={runAll}>
           <ListOrderedIcon />
@@ -210,7 +195,7 @@ export const SqlToolbar = ({
   );
 };
 
-/** What changes the editor's text or keeps it, at the editor's foot, with how its source runs a write. */
+/** What changes the editor's text or keeps it, at the editor's foot, with what its SQL may do. */
 export const SqlEditorActions = ({
   actions,
   state,
@@ -247,7 +232,7 @@ export const SqlEditorActions = ({
         Code
       </Button>
       <span className="ms-auto ps-2 pe-4 text-xs text-subtle-foreground">
-        {modeLabelOf(state.source)} · stops after 30 s
+        Reads only · stops after 30 s
       </span>
     </div>
   );

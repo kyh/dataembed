@@ -5,24 +5,20 @@ import { ORPCError } from "@orpc/client";
 import type { SqlResult } from "@repo/contract/sql/sql-schema";
 import { statementsOf } from "@repo/contract/sql/sql-statements";
 
-import type { SqlRun, SqlRunEvent, SqlRunMode } from "./use-sql-run.ts";
+import type { SqlRun, SqlRunEvent } from "./use-sql-run.ts";
 import { nextRun, statementRunning } from "./use-sql-run.ts";
 
 const SALES = { id: "sales", name: "Sales" };
 const OPS = { id: "ops", name: "Ops" };
 
-const target = (document: string, source = SALES, mode: SqlRunMode = "each") => ({
+const target = (document: string, source = SALES) => ({
   document,
-  mode,
   source,
   statements: statementsOf(document),
 });
 
 const start = (document: string, source = SALES) =>
   ({ kind: "start", target: target(document, source) }) satisfies SqlRunEvent;
-
-const script = (document: string) =>
-  ({ kind: "start", target: target(document, SALES, "transaction") }) satisfies SqlRunEvent;
 
 const RESULT: SqlResult = {
   columns: [{ name: "n", type: "integer" }],
@@ -31,9 +27,7 @@ const RESULT: SqlResult = {
   truncated: false,
 };
 
-const RESULT_ROW = { ...RESULT, command: "SELECT", rowCount: 1 };
-
-const answered: SqlRunEvent = { kind: "answered", result: RESULT, written: null };
+const answered: SqlRunEvent = { kind: "answered", result: RESULT };
 const refused = (error: Error | string) => ({ error, kind: "refused" }) satisfies SqlRunEvent;
 const stopped: SqlRunEvent = { kind: "stopped" };
 const IDLE: SqlRun = { phase: "idle" };
@@ -176,36 +170,5 @@ describe("an SQL console run", () => {
       assert.equal(nextRun(run, refused(new Error("Late."))), run);
       assert.equal(nextRun(run, stopped), run);
     }
-  });
-
-  test("a script answers every statement at once, each with what it changed", () => {
-    const written = { ...RESULT, command: "UPDATE", rowCount: 3 };
-
-    const done = fold([
-      script("update deals set a = 1;\nselect 1"),
-      { kind: "script", results: [written, RESULT_ROW] },
-    ]);
-
-    assert.ok(done.phase === "done");
-    assert.deepEqual(
-      done.answers.map((answer) => answer.written),
-      [
-        { command: "UPDATE", rowCount: 3 },
-        { command: "SELECT", rowCount: 1 },
-      ],
-    );
-  });
-
-  test("a script's refusal names its statement and points into the whole text, keeping nothing", () => {
-    const error = new ORPCError("SQL_ERROR", {
-      data: { code: "42703", position: 32, statement: 1 },
-      message: "Statement 2 of 2 failed, so nothing ran",
-    });
-
-    const failed = fold([script("update deals set a = 1;\nselect nope"), refused(error)]);
-    assert.ok(failed.phase === "failed");
-    assert.equal(failed.statement.sql, "select nope");
-    assert.deepEqual(failed.answers, []);
-    assert.deepEqual(failed.location, { column: 7, line: 2, offset: 31, text: "select nope" });
   });
 });

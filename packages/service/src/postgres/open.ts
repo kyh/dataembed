@@ -21,7 +21,7 @@ import type { SourceConnection } from "./pool-cache.ts";
 import { evictSourcePool, getSourcePool, withSqlTurn } from "./pool-cache.ts";
 import { createPostgresReader } from "./reader.ts";
 import { sideConsole } from "./side-console.ts";
-import { explainSql, runReadOnlySql, runSqlScript } from "./sql-console.ts";
+import { explainSql, runReadOnlySql } from "./sql-console.ts";
 import { postgresDriver } from "./transaction.ts";
 import { createPostgresWriter } from "./writer.ts";
 
@@ -67,12 +67,6 @@ export const createSourceHandle = (connection: SourceConnection) => {
         connection,
         turnOf(planOptions),
         async (side) => await explainSql(sideConsole(side), text, planOptions),
-      ),
-    sqlScript: async (script, scriptOptions) =>
-      await withSqlTurn(
-        connection,
-        turnOf(scriptOptions),
-        async (side) => await runSqlScript(sideConsole(side), script, scriptOptions),
       ),
     writer: createPostgresWriter(operations),
   } satisfies SourceHandle;

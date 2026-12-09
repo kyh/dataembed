@@ -4,13 +4,8 @@ import { ORPCError } from "@orpc/client";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { ErrorLocation } from "@repo/contract/sql/error-location";
 import { errorLocation, locationAt } from "@repo/contract/sql/error-location";
-import type {
-  SqlExecuteInput,
-  SqlExecuteResult,
-  SqlResult,
-  SqlStatementResult,
-} from "@repo/contract/sql/sql-schema";
-import { MAX_SQL_ROWS, sqlExecuteErrorData } from "@repo/contract/sql/sql-schema";
+import type { SqlResult } from "@repo/contract/sql/sql-schema";
+import { MAX_SQL_ROWS, sqlErrorData } from "@repo/contract/sql/sql-schema";
 import type { SqlStatement } from "@repo/contract/sql/sql-statements";
 import { statementKind } from "@repo/contract/sql/statement-kind";
 import { useMutation } from "@tanstack/react-query";
@@ -23,32 +18,18 @@ import { orpc } from "#/orpc/client.ts";
 import { abortableMutationOptions } from "./abortable-mutation.ts";
 
 /**
- * `each` runs the statements one at a time, each in its own transaction; `transaction` sends them
- * as one script, all or nothing.
- */
-export type SqlRunMode = "each" | "transaction";
-
-/**
  * What a run reads: the source as named when it started, and its statements, in order, from the
  * editor's text as it was (an error's line and column are counted in it).
  */
 export interface SqlRunTarget {
   document: string;
-  mode: SqlRunMode;
   source: Pick<DataSource, "id" | "name">;
   statements: readonly SqlStatement[];
-}
-
-/** What a statement that ran through `sql.execute` changed, as Postgres counted it. */
-interface SqlWritten {
-  command: string;
-  rowCount: number | null;
 }
 
 export interface SqlAnswer {
   result: SqlResult;
   statement: SqlStatement;
-  written: SqlWritten | null;
 }
 
 interface Started {
@@ -77,64 +58,34 @@ export type SqlRun =
 
 export type SqlRunEvent =
   | { kind: "start"; target: SqlRunTarget }
-  | { kind: "answered"; result: SqlResult; written: SqlWritten | null }
-  | { kind: "script"; results: readonly SqlStatementResult[] }
+  | { kind: "answered"; result: SqlResult }
   | { error: unknown; kind: "refused" }
   | { kind: "stopped" };
 
-/** The statement a running run waits on: in a script, its first. */
+/** The statement a running run waits on. */
 export const statementRunning = (run: SqlRun) =>
   run.phase === "running" ? run.target.statements.at(run.answers.length) : undefined;
 
-const writtenOf = ({ command, rowCount }: SqlStatementResult) => ({ command, rowCount });
-
 type Refused = Extract<SqlRunEvent, { kind: "refused" }>;
 
-interface Refusal {
-  message: string;
-  position: number | null;
-  statement: number | null;
-}
+const positionOf = ({ error }: Refused) =>
+  error instanceof ORPCError && error.code === "SQL_ERROR"
+    ? (sqlErrorData.partial().safeParse(error.data).data?.position ?? null)
+    : null;
 
-const refusalData = ({ error }: Refused) => {
-  const data =
-    error instanceof ORPCError && error.code === "SQL_ERROR"
-      ? sqlExecuteErrorData.partial().safeParse(error.data).data
-      : undefined;
-
-  return {
-    message: error instanceof Error ? error.message : "The query didn't run. Try again.",
-    position: data?.position ?? null,
-    statement: data?.statement ?? null,
-  } satisfies Refusal;
-};
-
-const locationOf = (target: SqlRunTarget, statement: SqlStatement, { position }: Refusal) => {
-  if (position === null) {
-    return null;
-  }
-
-  if (target.mode === "transaction") {
-    return errorLocation(target.document, position);
-  }
-
-  const inStatement = errorLocation(statement.sql, position);
+const locationOf = (target: SqlRunTarget, statement: SqlStatement, position: number | null) => {
+  const inStatement = position === null ? null : errorLocation(statement.sql, position);
 
   return inStatement === null
     ? null
     : locationAt(target.document, statement.from + inStatement.offset);
 };
 
-const refusalOf = (target: SqlRunTarget, running: SqlStatement, event: Refused) => {
-  const refusal = refusalData(event);
-
-  const statement =
-    target.mode === "transaction"
-      ? (target.statements.at(refusal.statement ?? 0) ?? running)
-      : running;
-
-  return { location: locationOf(target, statement, refusal), message: refusal.message, statement };
-};
+const refusalOf = (target: SqlRunTarget, statement: SqlStatement, event: Refused) => ({
+  location: locationOf(target, statement, positionOf(event)),
+  message: event.error instanceof Error ? event.error.message : "The query didn't run. Try again.",
+  statement,
+});
 
 const answered = (run: Extract<SqlRun, { phase: "running" }>, answers: readonly SqlAnswer[]) => {
   const { id, target } = run;
@@ -175,26 +126,13 @@ export const nextRun = (run: SqlRun, event: SqlRunEvent) => {
 
   switch (event.kind) {
     case "answered": {
-      return answered(run, [
-        ...answers,
-        { result: event.result, statement, written: event.written },
-      ]);
-    }
-
-    case "script": {
-      const script = target.statements.flatMap((each, index) => {
-        const result = event.results[index];
-
-        return result ? [{ result, statement: each, written: writtenOf(result) }] : [];
-      });
-
-      return answered(run, script);
+      return answered(run, [...answers, { result: event.result, statement }]);
     }
 
     case "refused": {
       return {
         ...refusalOf(target, statement, event),
-        answers: target.mode === "transaction" ? [] : answers,
+        answers,
         id,
         phase: "failed",
         target,
@@ -213,13 +151,8 @@ export const nextRun = (run: SqlRun, event: SqlRunEvent) => {
 
 const queryMutationOptions = abortableMutationOptions(orpc.sql.query);
 
-const executeMutationOptions = abortableMutationOptions(orpc.sql.execute);
-
-const TRANSACTION_CONTROL =
-  "BEGIN, COMMIT and ROLLBACK don't run here: each run is its own transaction. Turn on “In one transaction” to run a script all or nothing.";
-
-const SCHEMA_CHANGE =
-  "dataembed queries and writes rows and never changes a schema: run CREATE, ALTER, DROP, TRUNCATE and the like with your own database tools.";
+const READ_ONLY =
+  "SQL here only reads: change rows in a table or with a record action, and the schema with your own database tools.";
 
 /** What the console sent, as its query log keeps it. */
 export interface SqlSent {
@@ -227,13 +160,13 @@ export interface SqlSent {
   outcome: "failed" | "ran" | "stopped";
   rows: number | null;
   sql: string;
-  via: "execute" | "query";
+  via: "query";
 }
 
 /**
  * The console's run. The query mutation is transport only (so nothing retries or refetches a run):
- * its state is read from `run`, never the mutation's; a write goes through `sql.execute`'s own
- * mutation, so its declared reads refetch. `start` answers null when the run can't start (one is
+ * its state is read from `run`, never the mutation's. Each statement runs alone, read-only; one
+ * that writes is refused before it's sent. `start` answers null when the run can't start (one is
  * going, or there's nothing to run); otherwise it never rejects, and answers how the run settled.
  * `stop` aborts the statement under way, which the server cancels; leaving the page does too.
  * `onSent` hears each call as it settles.
@@ -241,8 +174,6 @@ export interface SqlSent {
 export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent) => void) => {
   const workspace = useWorkspaceSlug();
   const query = useMutation(queryMutationOptions);
-
-  const execute = useMutation(executeMutationOptions);
 
   const [run, setRun] = useState<SqlRun>({ phase: "idle" });
   const runs = useAbortableRun();
@@ -271,69 +202,28 @@ export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent
     }
   };
 
-  const executed = async (sql: string, signal: AbortSignal) => {
-    const input: SqlExecuteInput & { workspace: string } = {
-      dataSource: source.id,
-      limit: MAX_SQL_ROWS,
-      sql,
-      workspace,
-    };
-
-    return await timed<SqlExecuteResult>(
-      sql,
-      "execute",
-      signal,
-      async () => await execute.mutateAsync({ input, signal }),
-      ({ statements }) =>
-        statements.reduce((total, each) => total + (each.rowCount ?? each.rows.length), 0),
-    );
-  };
-
   const answerOf = async (statement: SqlStatement, signal: AbortSignal) => {
-    const reach = statementKind(statement.sql).class;
-
-    if (reach === "transaction") {
-      return { error: new Error(TRANSACTION_CONTROL), kind: "refused" } satisfies SqlRunEvent;
+    if (statementKind(statement.sql).class !== "read") {
+      return { error: new Error(READ_ONLY), kind: "refused" } satisfies SqlRunEvent;
     }
 
-    if (reach === "schema") {
-      return { error: new Error(SCHEMA_CHANGE), kind: "refused" } satisfies SqlRunEvent;
-    }
+    const result = await timed(
+      statement.sql,
+      "query",
+      signal,
+      async () =>
+        await query.mutateAsync({
+          input: { dataSource: source.id, limit: MAX_SQL_ROWS, sql: statement.sql, workspace },
+          signal,
+        }),
+      ({ rows }) => rows.length,
+    );
 
-    if (reach === "read") {
-      const result = await timed(
-        statement.sql,
-        "query",
-        signal,
-        async () =>
-          await query.mutateAsync({
-            input: { dataSource: source.id, limit: MAX_SQL_ROWS, sql: statement.sql, workspace },
-            signal,
-          }),
-        ({ rows }) => rows.length,
-      );
-
-      return { kind: "answered", result, written: null } satisfies SqlRunEvent;
-    }
-
-    const { statements } = await executed(statement.sql, signal);
-    const [result] = statements;
-
-    if (!result) {
-      throw new Error("The statement ran but answered nothing.");
-    }
-
-    return { kind: "answered", result, written: writtenOf(result) } satisfies SqlRunEvent;
+    return { kind: "answered", result } satisfies SqlRunEvent;
   };
 
-  const eventOf = async (running: SqlRun, statement: SqlStatement, signal: AbortSignal) => {
+  const eventOf = async (statement: SqlStatement, signal: AbortSignal) => {
     try {
-      if (running.phase === "running" && running.target.mode === "transaction") {
-        const { statements } = await executed(running.target.document, signal);
-
-        return { kind: "script", results: statements } satisfies SqlRunEvent;
-      }
-
       return await answerOf(statement, signal);
     } catch (error) {
       return signal.aborted
@@ -352,7 +242,7 @@ export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent
       return current;
     }
 
-    const next = nextRun(current, await eventOf(current, statement, signal));
+    const next = nextRun(current, await eventOf(statement, signal));
     setRun((shown) => (shown === current ? next : shown));
 
     return await settledFrom(next, signal);

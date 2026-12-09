@@ -199,14 +199,13 @@ const onTheWire = ({ cellChars, describe, params, rowCap, stopAtCap, text }: Con
 
 /** The console's transactions on a bridge's computer: a read that stops at its cap ignores `charCap`. */
 export const bridgedConsole = (route: BridgeRoute, begin: BridgedBegin) => {
-  const open: ConsoleOpener = (readOnly) => {
-    const transaction = openTransaction(route, begin, readOnly);
+  const open: ConsoleOpener = () => {
+    const transaction = openTransaction(route, begin, true);
 
     return {
       abandon: transaction.close,
       cancel: transaction.cancel,
       close: transaction.close,
-      commit: transaction.commit,
       run: async (statements) => await transaction.run(statements.map(onTheWire)),
     };
   };

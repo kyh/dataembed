@@ -844,7 +844,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         openUrl: refusedOpen,
       });
 
-      await callHeld(member, "sql_execute", { dataSource: "Sales", sql: "SELECT 1" });
+      await callHeld(member, "automations_delete", { automationId: randomUUID() });
     } finally {
       await db.delete(users).where(eq(users.id, memberId));
     }

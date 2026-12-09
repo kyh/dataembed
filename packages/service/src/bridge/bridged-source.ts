@@ -7,7 +7,7 @@ import type { SourceHandle } from "../postgres/handle.ts";
 import { STATEMENT_TIMEOUT_MS } from "../postgres/limits.ts";
 import { operationsOf } from "../postgres/operation.ts";
 import { createPostgresReader } from "../postgres/reader.ts";
-import { explainSql, runReadOnlySql, runSqlScript } from "../postgres/sql-console.ts";
+import { explainSql, runReadOnlySql } from "../postgres/sql-console.ts";
 import { createPostgresWriter } from "../postgres/writer.ts";
 import type { BridgeRoute } from "./bridge-session.ts";
 import { openBridgeSession } from "./bridge-session.ts";
@@ -82,7 +82,6 @@ export const createBridgedSource = (
     route,
     sql: async (text, options) => await runReadOnlySql(sqlConsole, text, options),
     sqlPlan: async (text, options) => await explainSql(sqlConsole, text, options),
-    sqlScript: async (script, options) => await runSqlScript(sqlConsole, script, options),
     writer: createPostgresWriter(operations),
   } satisfies SourceHandle;
 };

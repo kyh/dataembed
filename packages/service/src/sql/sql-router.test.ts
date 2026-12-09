@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/server";
 import type { Scope } from "@repo/contract/access";
+import { runInOrder } from "@repo/contract/run-in-order";
 import { sqlResultSchema } from "@repo/contract/sql/sql-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { db } from "@repo/db/drizzle-client";
@@ -34,7 +35,27 @@ const ROWS = 300;
 const FIXTURE = (S: string) => `
   CREATE TABLE ${S}.deals (id int PRIMARY KEY, name text, notes text);
   INSERT INTO ${S}.deals SELECT g, 'Deal ' || g, repeat('x', 400) FROM generate_series(1, ${ROWS}) g;
+  CREATE FUNCTION ${S}.make_table() RETURNS void LANGUAGE plpgsql
+    AS $$ BEGIN EXECUTE 'CREATE TABLE ${S}.made (id int)'; END $$;
+  CREATE FUNCTION ${S}.drop_deals() RETURNS void LANGUAGE plpgsql
+    AS $$ BEGIN EXECUTE 'DROP TABLE ${S}.deals'; END $$;
+  CREATE FUNCTION ${S}.blank_names() RETURNS void LANGUAGE plpgsql
+    AS $$ BEGIN UPDATE ${S}.deals SET name = NULL; END $$;
 `;
+
+const countSchema = z.object({ n: z.number() });
+
+const refusalOf = async (call: Promise<unknown>) => {
+  try {
+    await call;
+  } catch (error) {
+    assert.ok(isORPCError(error), String(error));
+
+    return error;
+  }
+
+  return assert.fail("it ran");
+};
 
 const sqlRefusal = async (call: Promise<unknown>) => {
   try {
@@ -74,6 +95,32 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
       "https://crm.example.com",
     );
   };
+
+  const countOf = async (sql: string) => {
+    const [row] = await fixture.customer.unsafe(sql);
+
+    return countSchema.parse(row).n;
+  };
+
+  const untouched = async () => {
+    const { S } = fixture;
+    assert.equal(
+      await countOf(`SELECT count(*)::int AS n FROM ${S}.deals WHERE name IS NOT NULL`),
+      ROWS,
+    );
+    assert.equal(
+      await countOf(`SELECT count(*)::int AS n FROM pg_class WHERE relname IN ('made', 'copy')`),
+      0,
+    );
+  };
+
+  const explain = async (sql: string, analyze = false) =>
+    await sessionClientFor(fixture.owner.userId).sql.explain({
+      analyze,
+      dataSource: fixture.dataSourceId,
+      sql,
+      workspace: fixture.owner.slug,
+    });
 
   before(async () => {
     fixture = await createConnectedFixture(FIXTURE);
@@ -218,5 +265,76 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
     const outcome = await asTool({ sql: `SELECT nope FROM ${fixture.S}.deals` });
     assert.equal(outcome.kind, "failed");
     assert.match(outcome.text, /SQLSTATE 42703, at line 1, column 8/u);
+  });
+
+  test("there's no procedure that runs SQL that writes", () => {
+    assert.equal("execute" in sessionClientFor(fixture.owner.userId).sql, false);
+    assert.equal(findAgentTool("sql_execute"), undefined);
+  });
+
+  test("an owner's query that writes rows or changes the schema is refused, in a function too", async () => {
+    const { S } = fixture;
+    const client = sessionClientFor(fixture.owner.userId);
+
+    const statements = [
+      `DELETE FROM ${S}.deals`,
+      `UPDATE ${S}.deals SET name = NULL`,
+      `INSERT INTO ${S}.deals VALUES (1000, 'New', '')`,
+      `CREATE TABLE ${S}.made (id int)`,
+      `DROP TABLE ${S}.deals`,
+      `TRUNCATE ${S}.deals`,
+      `SELECT * INTO ${S}.copy FROM ${S}.deals`,
+      `WITH gone AS (DELETE FROM ${S}.deals RETURNING id) SELECT count(*) FROM gone`,
+      `SELECT ${S}.make_table()`,
+      `SELECT ${S}.drop_deals()`,
+      `SELECT ${S}.blank_names()`,
+    ];
+
+    await runInOrder(statements, async (sql) => {
+      const refused = await sqlRefusal(
+        client.sql.query({ dataSource: fixture.dataSourceId, sql, workspace: fixture.owner.slug }),
+      );
+
+      assert.match(refused.message, /SQLSTATE 25006/u, sql);
+    });
+
+    await untouched();
+  });
+
+  test("explain answers the plan's steps in order, with costs, rows and, analyzed, times", async () => {
+    const plain = await explain(
+      `SELECT d.name FROM ${fixture.S}.deals d JOIN ${fixture.S}.deals e ON e.id = d.id WHERE d.id > 50 ORDER BY d.name`,
+    );
+
+    assert.equal(plain.analyzed, false);
+    assert.equal(plain.nodes[0]?.depth, 0);
+    assert.ok(plain.nodes.length > 2);
+    assert.ok(
+      plain.nodes.every((node) => node.totalCost >= node.startupCost && node.actual === null),
+    );
+    assert.ok(plain.nodes.some((node) => node.relation === "deals d"));
+    assert.equal(plain.executionMs, null);
+
+    const analyzed = await explain(`SELECT count(*) FROM ${fixture.S}.deals`, true);
+    assert.equal(analyzed.analyzed, true);
+    assert.ok(analyzed.executionMs !== null);
+    assert.equal(analyzed.nodes.at(-1)?.actual?.rows, ROWS);
+  });
+
+  test("explain plans a write without running it, and never analyzes one", async () => {
+    const remove = `DELETE FROM ${fixture.S}.deals WHERE id > 10`;
+    const plain = await explain(remove);
+    assert.equal(plain.nodes[0]?.nodeType, "ModifyTable");
+
+    const refused = await refusalOf(explain(remove, true));
+    assert.equal(refused.code, "BAD_REQUEST");
+    assert.match(refused.message, /only reads/u);
+    const control = await refusalOf(explain("COMMIT"));
+    assert.equal(control.code, "BAD_REQUEST");
+
+    const typo = await refusalOf(explain("SELECT 1 +"));
+    assert.equal(typo.code, "SQL_ERROR");
+    assert.match(typo.message, /SQLSTATE 42601, at line 1, column 11/u);
+    await untouched();
   });
 });
