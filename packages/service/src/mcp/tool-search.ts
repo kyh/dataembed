@@ -47,7 +47,7 @@ export const META_TOOLS = [
   {
     annotations: SEARCH_ANNOTATIONS,
     description:
-      "Finds the tools that aren't listed: views and layouts, plugins and actions, automations and jobs, objects, fields and schema changes, saved queries and SQL writes, data sources, the team, keys and the workspace. Answers the best matches with each one's description and inputSchema; without a query, every tool's name and title. Call one with tools_call.",
+      "Finds the tools that aren't listed: views and layouts, plugins and actions, automations and jobs, objects and fields, saved queries, data sources, the team, keys and the workspace. Answers the best matches with each one's description and inputSchema; without a query, every tool's name and title. Call one with tools_call.",
     inputSchema: jsonSchemaOf(SEARCH_TOOL, searchToolsInput),
     name: SEARCH_TOOL,
     title: SEARCH_ANNOTATIONS.title,

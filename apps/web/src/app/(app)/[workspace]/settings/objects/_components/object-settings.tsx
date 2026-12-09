@@ -300,7 +300,7 @@ const FieldsTable = ({ fields, object }: { fields: Field[]; object: CrmObject })
       <div>
         <h3 className="text-sm font-semibold">Fields</h3>
         <p className="text-xs text-muted-foreground">
-          Columns of the table: add one with + in its header, or in its database.
+          Columns of the table. Add one in its database, then sync the data source.
         </p>
       </div>
       <div className="relative min-w-0 overflow-x-auto rounded-card border bg-fill-hover">
