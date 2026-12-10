@@ -43,3 +43,5 @@ win:
   target: [nsis]
 nsis:
   perMachine: false
+dmg:
+  sign: true
