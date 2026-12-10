@@ -35,7 +35,7 @@ const releasesSchema = json.pipe(z.array(z.object({ tagName: z.string() })));
 const submissionSchema = json.pipe(z.object({ id: z.string(), status: z.string() }));
 
 const notaryEnvSchema = z.object({
-  APPLE_API_ISSUER: z.uuid({ error: "APPLE_API_ISSUER isn't an issuer ID." }),
+  APPLE_API_ISSUER: z.guid({ error: "APPLE_API_ISSUER isn't an issuer ID." }),
   APPLE_API_KEY: z.string().regex(/^[\dA-Z]{10}$/u, "APPLE_API_KEY isn't a key ID."),
 });
 
