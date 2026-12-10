@@ -70,7 +70,9 @@ const configSchema = z.object({
   DATA_ENCRYPTION_KEY: z.string().optional(),
   DATA_SOURCE_ALLOW_PRIVATE_HOSTS: flag,
 
-  EMAIL_FROM: optionalText.transform((value) => value ?? "Dataembed <onboarding@resend.dev>"),
+  EMAIL_FROM: optionalText.transform(
+    (value) => value ?? "Dataembed <noreply@notifications.dataembed.com>",
+  ),
 
   GITHUB_CLIENT_ID: z.string().default(""),
   GITHUB_CLIENT_SECRET: z.string().default(""),

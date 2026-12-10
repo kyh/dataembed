@@ -56,22 +56,23 @@ describe("the email mode", () => {
 
 describe("the boot warning", () => {
   test("Resend's test sender reaches almost nobody, whatever name is on its domain", () => {
-    const warning = warningOf({ RESEND_API_KEY: "re_test" });
+    const warning = warningOf({ EMAIL_FROM: "onboarding@resend.dev", RESEND_API_KEY: "re_test" });
     assert.match(warning ?? "", /resend\.dev/u);
     const named = { EMAIL_FROM: "Acme <onboarding@resend.dev>", RESEND_API_KEY: "re_test" };
     assert.equal(warningOf(named), warning);
-    assert.equal(warningOf({ EMAIL_FROM: "  ", RESEND_API_KEY: "re_test" }), warning, "blank");
   });
 
   test("a sender of your own and a development log need none; production without a key does", () => {
     assert.equal(warningOf({ EMAIL_FROM: VERIFIED, RESEND_API_KEY: "re_test" }), null);
+    assert.equal(warningOf({ RESEND_API_KEY: "re_test" }), null, "the default sender");
     assert.equal(warningOf({}), null);
     assert.match(warningOf({}, true) ?? "", /sends no email/u);
   });
 
   test("a server sending from the test sender says so when it boots", () => {
-    const log = bootLog({ RESEND_API_KEY: "re_test" });
-    assert.ok(log.includes(warningOf({ RESEND_API_KEY: "re_test" }) ?? "?"));
+    const testSender = { EMAIL_FROM: "onboarding@resend.dev", RESEND_API_KEY: "re_test" };
+    const log = bootLog(testSender);
+    assert.ok(log.includes(warningOf(testSender) ?? "?"));
   });
 
   test("one sending from its own domain doesn't", () => {
