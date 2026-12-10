@@ -177,6 +177,11 @@ the owner: say so before you do.
 - **The Mac app's shell is Electron, as kyh/init's is** (owner decision): one engine, Chromium, on
   every Mac, and one shell layout across the repos. Its bridge is `@repo/bridge`'s relay, so the
   CLI and the app run the same code against a database.
+- **The app's relay runs in a utility process, never in main** (owner decision, Dec 2026): a local
+  engine runs outside Electron's main process, over JSON-RPC, as kyh/idlebiz's server does. idlebiz
+  spawns node over stdio because its engine is also a terminal command; this one ships only in the
+  app, so it uses Electron's `utilityProcess` (the supported child once the `runAsNode` fuse is
+  off): no second binary to sign on macOS or Windows.
 - **The Mac app is a shell, not a client**: windows on the deployed web app, with no screens of
   its own; what it does natively (more windows, notifications, links) the web app asks for or
   takes over the bridge. One view layer: a deploy reaches every installed copy at once, and no

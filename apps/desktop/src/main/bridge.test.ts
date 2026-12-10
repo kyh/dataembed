@@ -3,7 +3,8 @@ import { describe, test } from "node:test";
 
 import { BridgeRefusedError } from "@repo/bridge/client";
 
-import { claimMessage, refusalMessage, stateOf } from "./bridge.ts";
+import { refusalMessage } from "../relay/serve.ts";
+import { claimMessage, stateOf } from "./bridge.ts";
 
 const pairing = {
   bridge: { id: "b1", name: "Kim's Mac" },

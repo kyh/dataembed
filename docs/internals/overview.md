@@ -215,7 +215,7 @@ transaction pooler can't hold one). The bridge's computer streams its frames fro
 `outdated`. A tunnel refuses at once while `bridge-status.ts` doesn't read the bridge as online, as
 a precondition (`bridge-offline`), in the sentence "<source> is on <computer>, which is offline".
 Its clients are `apps/bridge` (`pnpm bridge`, its executor `sessions.ts` on postgres.js) and the
-Mac app, which runs the same relay (`apps/desktop/src/main/bridge.ts`).
+Mac app, which runs the same relay in a utility process (`apps/desktop/src/relay`).
 
 `data-source/data-sources.ts` connects (test, seal the credentials, sync) and changes a connection,
 access mode included, only through the irreversible `dataSources.updateConnection`.
@@ -568,6 +568,13 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   none), then `~/.pgpass` (`passwords.ts`). Its tunnels end on unpair, a new pairing or quit, an
   idle one after 10 minutes and a pooled connection after one, and `/api/bridge/stop` is told as
   the app quits, as the CLI does. A 401 or 403 ends it as revoked; a 426 says to update the app.
+  The relay runs in its own Electron utility process (`relay-process.ts`, entry `src/relay`), never
+  in main, so a hung driver or a crash stops the bridge and not the windows; a crash shows as the
+  bridge's error. Main and the relay speak JSON-RPC 2.0, one line a message over the process's
+  port, with requests both ways (`src/relay/rpc.ts`, the peer kyh/idlebiz's shell and server
+  speak over stdio; the names and shapes in `src/relay/protocol.ts`): main asks it to relay a
+  pairing or stop, it asks main for a password to keep or look up, since `safeStorage` is main's
+  alone, and tells it each status.
 - **Notifications** (`notify.ts`, `notices.ts`, `components/app/desktop-notifications.tsx`). The
   web app decides what is worth one: a workspace page in the app looks every 30 s, in the
   background too, at the pending approvals (for whoever may approve) and the automation runs that
