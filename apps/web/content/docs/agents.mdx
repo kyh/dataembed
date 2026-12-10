@@ -17,7 +17,9 @@ Every agent works on a workspace the same way: through Dataembed's **MCP server*
 - A thread has a budget ($5) of model spend; web search and the sandbox don't count toward it. Past it, the thread stops; start a new one.
 - It needs AI set up on the deployment: until then it says so, and the plugin shows **Needs configuration**.
 
-[Instructions](./plugins.mdx#instructions) in **Settings → AI & agents** give it, and every connected agent, standing notes about the workspace.
+[Instructions](./plugins.mdx#instructions) in **Settings → AI & agents** give it, and every connected agent, standing notes about the workspace. A [profile](./plugins.mdx#profiles), picked under the message box when a thread starts, adds more for that thread.
+
+The copilot can also show you things in the tab beside it: open a record, an object or a plugin page, tick records on a view, or show a view filtered. A filter it shows isn't saved: **Keep it** saves it to your view, **Clear** drops it. Showing writes nothing.
 
 ### Jobs
 
@@ -97,7 +99,7 @@ claude mcp add --transport http dataembed https://<your-dataembed>/mcp \
 }
 ```
 
-The same key calls the [JSON API](./api.mdx). A good first prompt: _"Describe my dataembed workspace."_ On connecting, the server tells the agent what it can't do and where a person does it, which tools its scope or its person's role holds back, and the workspace's instructions.
+The same key calls the [JSON API](./api.mdx). A good first prompt: _"Describe my dataembed workspace."_ On connecting, the server tells the agent what it can't do and where a person does it, which tools its scope or its person's role holds back, and the workspace's instructions. Add `?profile=<pluginId>/<id>` to the URL to give it a [profile](./plugins.mdx#profiles) too.
 
 **Settings → AI & agents** lists each key with its state (`status` in `api_keys_list`): `active`, `dead` once its creator leaves, `expired` (removed once any key is next made or used) or `revoked`. A key made by a key, an app or an agent (the copilot, AI fill, web search) names who issued it. Revoking stops an active key at once, with every key issued through it; any other is left as it is.
 
@@ -129,7 +131,7 @@ Only the everyday tools are listed to an agent up front (the table below has the
 - `records_import` takes up to 500 rows a call; run it with `dryRun: true` first.
 - SQL only reads: records change through the records tools, and no tool changes the schema.
 - `views_update` and `layouts_update` change things for the person only; `views_save_for_everyone` and `layouts_save_for_everyone` for everyone.
-- `plugins_manifest_schema`, then `plugins_create` / `plugins_update`, build [workspace plugins](./plugins.mdx#build-a-plugin-by-asking); `actions_run` runs a bundled plugin's action, which may start a job.
+- `plugins_manifest_schema`, then `plugins_create` / `plugins_update`, build [workspace plugins](./plugins.mdx#build-a-plugin-by-asking); `actions_run` runs a plugin's action: a bundled one may start a job, a [workspace plugin's](./plugins.mdx#actions) makes its one call as the agent.
 - Every write that can be undone returns the `activityIds` that `activity_undo` takes.
 
 ### Skills

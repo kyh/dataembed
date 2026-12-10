@@ -36,6 +36,7 @@ import {
   OAUTH_SCOPES,
 } from "../connected-app/connected-app-auth.ts";
 import type { CredentialPrincipal } from "../orpc-context.ts";
+import { findWorkspaceProfile } from "../plugin/workspace-plugins.ts";
 import { countRateLimit, RATE_LIMITS } from "../rate-limit.ts";
 import { sessionSkillsFor } from "../skill/skill-catalog.ts";
 import type { Skill } from "../skill/skills.ts";
@@ -137,7 +138,7 @@ const createMcpServer = ({ instructions, origin, principal, skills, tools }: Ser
     {
       icons: MCP_SERVER_ICONS,
       name: MCP_SERVER_NAME,
-      title: "dataembed CRM",
+      title: "dataembed",
       version: MCP_SERVER_VERSION,
       websiteUrl: MCP_SERVER_WEBSITE,
     },
@@ -421,10 +422,20 @@ export const handleMcpRequest: (request: Request) => Promise<Response> = async (
     return jsonRpcError(429, limited.message, { headers: { "retry-after": "60" } });
   }
 
+  const profile = new URL(request.url).searchParams.get("profile");
+  const opening = opensConnection(body);
+
+  if (opening && profile !== null && (await findWorkspaceProfile(workspace, profile)) === null) {
+    return jsonRpcError(
+      400,
+      `No profile is named ${profile}: a profile is <pluginId>/<id>, as plugins_list gives it.`,
+    );
+  }
+
   const skills = await sessionSkillsFor(workspace);
 
   const serving: Serving = {
-    instructions: opensConnection(body) ? await agentInstructions(workspace, skills) : undefined,
+    instructions: opening ? await agentInstructions(workspace, { profile, skills }) : undefined,
     origin: new URL(request.url).origin,
     principal,
     skills,

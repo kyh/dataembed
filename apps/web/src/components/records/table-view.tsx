@@ -1,8 +1,10 @@
 "use client";
 
+import { screenSelectionOf } from "@repo/contract/agent/screen-show";
 import { deleteRecordsPrompt } from "@repo/contract/object/object-schema";
 import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
+import { SCREEN_SELECT_PARAM } from "@repo/contract/workspace/workspace-paths";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
 import { DataGridRowCount } from "@repo/datagrid/components/data-grid/data-grid-row-count";
@@ -24,6 +26,7 @@ import { Icon } from "@repo/ui/components/icon";
 import { hasContent } from "@repo/ui/lib/has-content";
 import { functionalUpdate } from "@tanstack/react-table";
 import { InfoIcon, Trash2Icon } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
@@ -212,12 +215,41 @@ export const TableView = ({
   useEffect(() => {
     onSelectionChange(selectedRowIds);
   }, [onSelectionChange, selectedRowIds]);
+  const requestedSelection = useSearchParams().get(SCREEN_SELECT_PARAM);
+  const awaitedSelection = useRef<{ request: string; waiting: Set<string> } | null>(null);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: ticks the records the copilot's screen_show named in the URL (`?select=`) in the grid's own store as each page that lists them loads, adding to what is ticked so a record the person unticked stays unticked; a new request starts again
+  useEffect(() => {
+    if (requestedSelection === null) {
+      return;
+    }
+
+    if (awaitedSelection.current?.request !== requestedSelection) {
+      awaitedSelection.current = {
+        request: requestedSelection,
+        waiting: new Set(screenSelectionOf(requestedSelection)),
+      };
+    }
+
+    const { waiting } = awaitedSelection.current;
+    const arrived = list.rows.flatMap(({ id }) => (waiting.has(id) ? [id] : []));
+
+    if (arrived.length === 0) {
+      return;
+    }
+
+    for (const id of arrived) {
+      waiting.delete(id);
+    }
+
+    grid.table.select({ rowIds: [...selectedRowIds, ...arrived], type: "rows" });
+  }, [grid.table, list.rows, requestedSelection, selectedRowIds]);
   const listKey = JSON.stringify([query.filter, query.search, query.sorts]);
   const selectedForListKey = useRef(listKey);
-  // oxlint-disable-next-line dataembed/no-unexplained-effect -- resets the grid's own store, where records are checked, when the filter, search or sorts change, since they list other records; a `key` would remount the grid, its scroll and focus with it
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- resets the grid's own store, where records are checked, when the filter, search or sorts change, since they list other records (ending a `?select=` request too, so its later pages tick nothing); a `key` would remount the grid, its scroll and focus with it
   useEffect(() => {
     if (selectedForListKey.current !== listKey) {
       selectedForListKey.current = listKey;
+      awaitedSelection.current?.waiting.clear();
       grid.table.select({ type: "clear" });
     }
   }, [grid.table, listKey]);

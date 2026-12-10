@@ -59,6 +59,36 @@ A workspace plugin is up to 10 **panels**, each a section in one place: `home`, 
 
 <Places />
 
+### Actions
+
+A workspace plugin can carry up to 10 **actions**: one call each, with a form for what it asks. People run them from the command menu (a workspace action), an object's selected records or a field's menu; agents run them with `actions_run`, and `workspaces_describe` lists them. An action makes its call as whoever runs it, so their role and scope hold, the change is logged under their name and Undo puts it back. It may call any tool an agent has that a panel may call: nothing that can't be undone, nothing only owners and admins do, nothing outside the workspace.
+
+```json
+{
+  "id": "mark-won",
+  "title": "Mark as won",
+  "description": "Move the selected deals to Won.",
+  "icon": "square-check",
+  "target": "records",
+  "objects": ["deals"],
+  "params": { "note": { "title": "Note", "type": "string", "optional": true } },
+  "call": {
+    "procedure": "records.update",
+    "input": {
+      "object": { "$target": "object" },
+      "records": {
+        "$eachRecord": {
+          "recordId": { "$target": "recordId" },
+          "values": { "stage": "Won", "close_note": { "$input": "note" } }
+        }
+      }
+    }
+  }
+}
+```
+
+In the call's input, `{ "$input": "<param>" }` stands for what the runner filled in (left out, its key goes), `{ "$target": "object" | "recordIds" | "field" }` for what it runs on, and a records action's `{ "$eachRecord": … }` for a list with one entry per record. A plugin whose action can't work says so on its page.
+
 ### Instructions
 
 A workspace plugin can carry **instructions** (up to 2,000 characters of markdown): standing notes every copilot thread, AI job, automation run and connected agent of whoever sees the plugin gets, such as _"Deals are in USD. Call companies by their legal name."_ A session gets every plugin's instructions under its name, up to 4,000 characters in all. They are layered like the rest of the plugin: your own version reaches only your agents until an owner or admin saves it for everyone.
@@ -73,9 +103,20 @@ A name belongs to the first that takes it: dataembed's own skills, then plugins 
 
 **Settings → AI & agents → Skills** adds, edits and removes the workspace's own (the `ws-skills` plugin) and names the other plugins that add some.
 
+### Profiles
+
+A workspace plugin can carry up to 5 agent **profiles**: a title, a description, and optionally instructions, skills to load first and the MCP servers its copilot sessions use. A profile tells an agent more about how to work; it never changes which tools the agent has. Pick one:
+
+- for a **copilot thread**, from the menu under the message box. New threads start with the template's profile.
+- for an **automation**, in its dialog. Its MCP servers narrow further to the automation's own list.
+- for a **connected agent**, on its MCP URL: `https://…/mcp?profile=ws-sales/sdr`.
+- for a **template**, with its `profile` field, as Query (Analyst) and Today (Briefing) do.
+
+Its full id is `<pluginId>/<id>`. **Settings → AI & agents → Profiles** lists the profiles you can pick, each with its MCP URL.
+
 ### Templates and themes
 
-A workspace plugin can also add up to 5 **themes** (colors per mode, fonts, radius, spacing, text size) and up to 5 **templates**: a `frame` (`sidebar` or `tabs`), a `theme` by its full id (`"my-plugin/dusk"`) and `layouts` for `shell` and `home`, each `items` (hide, show, options) and `order` per place, as a layout's changes are written. People pick them in [Appearance](./customize.mdx#templates-and-themes); agents with the `template` and `theme` ops of `layouts_update` on the shell.
+A workspace plugin can also add up to 5 **themes** (colors per mode, fonts, radius, spacing, text size) and up to 5 **templates**: a `frame` (`sidebar` or `tabs`), a `theme` by its full id (`"my-plugin/dusk"`), a `profile` new copilot threads start with and `layouts` for `shell` and `home`, each `items` (hide, show, options) and `order` per place, as a layout's changes are written. People pick them in [Appearance](./customize.mdx#templates-and-themes); agents with the `template` and `theme` ops of `layouts_update` on the shell.
 
 **Query** and **Today** are built this way: built-in workspace plugins, listed first under **Made in this workspace** with a **Built in** badge. Nothing can change or delete them; **Duplicate** copies one under a new id, yours to change.
 

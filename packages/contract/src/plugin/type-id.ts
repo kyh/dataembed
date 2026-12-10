@@ -33,6 +33,10 @@ export const qualifiedIdSchema = z
   .regex(/^[a-z][a-z0-9-]*\/[a-z][a-z0-9_-]*$/u, "Expected <pluginId>/<id>")
   .max(121);
 
+export const profileRefSchema = qualifiedIdSchema.describe(
+  "An agent profile, <pluginId>/<id>, as plugins_list gives its plugin's profiles",
+);
+
 export const typeIdSchema = z.union([localIdSchema, qualifiedIdSchema]);
 
 const isTypeKind = (kind: ContributionKind): kind is TypeKind =>

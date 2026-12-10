@@ -226,7 +226,7 @@ const changesPlugins = (access: FrameCallAccess) =>
  * A frame does what an agent can and nothing more, and a panel any member may see holds no admin's
  * reach and no other host's. Checked when a plugin is saved and on every call.
  */
-export const panelCallVerdict = (name: string, accessAt: PanelAccessAt) => {
+export const panelCallVerdict = (name: string, accessAt: PanelAccessAt, caller = "a panel") => {
   const path = procedurePathOf(name);
   const access = accessAt(path);
 
@@ -239,19 +239,19 @@ export const panelCallVerdict = (name: string, accessAt: PanelAccessAt) => {
   }
 
   if (access.irreversible) {
-    return refused(`${name} can't be undone, so a panel may not call it`);
+    return refused(`${name} can't be undone, so ${caller} may not call it`);
   }
 
   if (access.scope === "admin") {
-    return refused(`${name} is for owners and admins, so a panel may not call it`);
+    return refused(`${name} is for owners and admins, so ${caller} may not call it`);
   }
 
   if (access.openWorld) {
-    return refused(`${name} reaches outside the workspace, so a panel may not call it`);
+    return refused(`${name} reaches outside the workspace, so ${caller} may not call it`);
   }
 
   if (changesPlugins(access)) {
-    return refused(`${name} changes plugins, so a panel may not call it`);
+    return refused(`${name} changes plugins, so ${caller} may not call it`);
   }
 
   return {

@@ -343,6 +343,8 @@ export const agentSessions = snakeCase.table.withRLS(
     eveSessionStartedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
     kind: agentSessionKind().notNull(),
     objectId: uuid().references(() => objects.id, { onDelete: "set null" }),
+    /** The agent profile it runs with, `<pluginId>/<id>`: read each turn, so a removed one tells it nothing. */
+    profile: text(),
     progressTotal: integer(),
     /**
      * A job keeps the scope of the call that started it, so one an API key with write started
@@ -418,6 +420,8 @@ export const automations = snakeCase.table.withRLS(
       .notNull(),
     name: text().notNull(),
     pausedAt: timestamp({ withTimezone: true }),
+    /** The agent profile its runs take, `<pluginId>/<id>`. */
+    profile: text(),
     prompt: text().notNull(),
     queue: jsonb().$type<QueuedChange[]>().default([]).notNull(),
     /** Changes beyond the queue's cap, counted for the run that takes them. */

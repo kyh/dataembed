@@ -17,6 +17,7 @@ import { ConnectedAppList } from "./connected-app-list.tsx";
 import { McpServerList } from "./mcp-server-list.tsx";
 import { UsageThisMonth } from "./usage-this-month.tsx";
 import { WorkspaceInstructions } from "./workspace-instructions.tsx";
+import { WorkspaceProfiles } from "./workspace-profiles.tsx";
 import { WorkspaceSkills } from "./workspace-skills.tsx";
 
 /**
@@ -32,7 +33,7 @@ export const AiSettings = ({ origin }: { origin: string }) => {
   return (
     <SettingsPage
       title="AI & agents"
-      description="Choose the model AI runs on, bring your own agent and let it work on the CRM over MCP."
+      description="Choose the model AI runs on, bring your own agent and let it work on your data over MCP."
     >
       <SettingsCard
         id={AI_PANEL_IDS.approvals}
@@ -62,6 +63,12 @@ export const AiSettings = ({ origin }: { origin: string }) => {
         <WorkspaceSkills />
       </SettingsCard>
       <SettingsCard
+        title="Profiles"
+        description="A profile tells an agent more about how to work: instructions, and skills to load first. Pick one for a copilot thread or an automation, or add it to a connected agent’s MCP URL. It never changes which tools an agent has."
+      >
+        <WorkspaceProfiles origin={origin} />
+      </SettingsCard>
+      <SettingsCard
         title="Usage this month"
         description="What the workspace's AI use has cost since the month began: copilot threads, AI fills, web finds, automation runs, and the SQL console's and Ask AI's model calls."
       >
@@ -88,7 +95,7 @@ export const AiSettings = ({ origin }: { origin: string }) => {
       </SettingsCard>
       <SettingsCard
         title="Bring your own agent"
-        description="Claude, ChatGPT, Claude Code, Cursor or your own scripts can work on the CRM over MCP: connect an app by signing in, or give a script a workspace API key. Each acts with the scope it was given and shows up by name in record activity."
+        description="Claude, ChatGPT, Claude Code, Cursor or your own scripts can work on your data over MCP: connect an app by signing in, or give a script a workspace API key. Each acts with the scope it was given and shows up by name in record activity."
       >
         <Suspense fallback={<Skeleton className="h-24" />}>
           <ConnectedAppList />

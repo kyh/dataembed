@@ -75,7 +75,7 @@ describe("a workspace plugin's manifest", () => {
 
     assert.equal(issuesOf(manifestOf(many)).length, 1);
     assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL, FRAME_PANEL])), [
-      "panels.1.id: Ids are unique across panels, pages, themes, templates and skills: board is used twice",
+      "panels.1.id: Ids are unique across panels, pages, themes, templates, actions, skills and profiles: board is used twice",
     ]);
     assert.notDeepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, place: "beside" }])), []);
   });
@@ -91,13 +91,13 @@ describe("a workspace plugin's manifest", () => {
     assert.deepEqual(issuesOf(manifestOf([], { instructions: "Deals are in USD." })), []);
     assert.notDeepEqual(issuesOf(manifestOf([], { instructions: "x".repeat(2001) })), []);
     assert.deepEqual(issuesOf(manifestOf([])), [
-      "panels: A plugin adds at least one panel, page, theme, template, skill or instructions",
+      "panels: A plugin adds at least one panel, page, theme, template, action, skill, profile or instructions",
     ]);
     assert.deepEqual(issuesOf(manifestOf([], { themes: [theme, theme] })), [
-      "themes.1.id: Ids are unique across panels, pages, themes, templates and skills: dusk is used twice",
+      "themes.1.id: Ids are unique across panels, pages, themes, templates, actions, skills and profiles: dusk is used twice",
     ]);
     assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL], { themes: [{ ...theme, id: "board" }] })), [
-      "themes.0.id: Ids are unique across panels, pages, themes, templates and skills: board is used twice",
+      "themes.0.id: Ids are unique across panels, pages, themes, templates, actions, skills and profiles: board is used twice",
     ]);
     assert.notDeepEqual(
       issuesOf(manifestOf([], { themes: [{ ...theme, theme: { radius: "big" } }] })),
@@ -124,12 +124,48 @@ describe("a workspace plugin's manifest", () => {
       [],
     );
     assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL], { skills: [{ ...skill, id: "board" }] })), [
-      "skills.0.id: Ids are unique across panels, pages, themes, templates and skills: board is used twice",
+      "skills.0.id: Ids are unique across panels, pages, themes, templates, actions, skills and profiles: board is used twice",
     ]);
     assert.equal(
       issuesOf(
         manifestOf([], {
           skills: Array.from({ length: 11 }, (_, index) => ({ ...skill, id: `s${index}` })),
+        }),
+      ).length,
+      1,
+    );
+  });
+
+  test("holds up to 5 profiles: a title, and instructions, skills and MCP servers if it wants them", () => {
+    const profile = { id: "sdr", title: "SDR" };
+
+    assert.deepEqual(
+      issuesOf(manifestOf([], { profiles: [profile] })),
+      [],
+      "a profile alone is a plugin",
+    );
+    assert.deepEqual(
+      issuesOf(
+        manifestOf([], {
+          profiles: [
+            {
+              ...profile,
+              description: "Prospecting.",
+              instructions: "Book the meeting.",
+              mcpServers: ["slack"],
+              skills: ["pipeline-review"],
+            },
+          ],
+        }),
+      ),
+      [],
+    );
+    assert.notDeepEqual(issuesOf(manifestOf([], { profiles: [{ ...profile, tools: ["x"] }] })), []);
+    assert.notDeepEqual(issuesOf(manifestOf([], { profiles: [{ id: "sdr" }] })), []);
+    assert.equal(
+      issuesOf(
+        manifestOf([], {
+          profiles: Array.from({ length: 6 }, (_, index) => ({ ...profile, id: `p${index}` })),
         }),
       ).length,
       1,
@@ -149,7 +185,7 @@ describe("a workspace plugin's manifest", () => {
     assert.deepEqual(
       issuesOf(manifestOf([FRAME_PANEL], { templates: [{ ...template, id: "board" }] })),
       [
-        "templates.0.id: Ids are unique across panels, pages, themes, templates and skills: board is used twice",
+        "templates.0.id: Ids are unique across panels, pages, themes, templates, actions, skills and profiles: board is used twice",
       ],
     );
     assert.notDeepEqual(
@@ -386,7 +422,9 @@ describe("a workspace plugin's copy", () => {
 
     const copy = workspacePluginCopyOf(
       {
+        actions: [],
         description: "Calm.",
+        profiles: [{ id: "calm", instructions: "Be calm.", title: "Calm" }],
         icon: "palette",
         id: "ws-calm",
         instructions: "Answer calmly.",
@@ -489,7 +527,7 @@ describe("a workspace plugin's pages", () => {
       "pages.0.params: A frame page takes no params: only a spec reads them",
     ]);
     assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL], { pages: [{ ...review, id: "board" }] })), [
-      "pages.0.id: Ids are unique across panels, pages, themes, templates and skills: board is used twice",
+      "pages.0.id: Ids are unique across panels, pages, themes, templates, actions, skills and profiles: board is used twice",
     ]);
   });
 

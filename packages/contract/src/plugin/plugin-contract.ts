@@ -20,7 +20,7 @@ import {
   writtenPluginSchema,
 } from "./workspace-plugin-schema.ts";
 
-const WORKSPACE_PLUGIN_READS = ["plugins", "layouts", "activity"] as const;
+const WORKSPACE_PLUGIN_READS = ["plugins", "actions", "layouts", "activity"] as const;
 
 const changedPlugin = z.object({ plugin: bundledPluginSummarySchema });
 
@@ -29,7 +29,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Builds a plugin: pages of its own (a param makes one serve every record), panels adding sections to home, sidebar, record.side or record.tabs (record panels take when: { objects }), themes a shell layout can pick, instructions and skills every agent session of its viewers gets. The manifest follows plugins_manifest_schema: read it first. It is the person's own (Just me, version mine) until an owner or admin saves it for everyone. Prefer a spec body: catalog nodes showing what its bindings read through read tools (records.list), a node showing one with { $data: key, path }, an input naming a record panel's record with { $context: \"recordId\" } or \"object\", a page's param with { $param }. A frame body (HTML with inline scripts calling its declared procedures through window.dataembed) is only for what the catalog can't draw. Give default.order to place a panel. A manifest that can't work is refused, naming each problem and where: fix them and call again.",
+          "Builds a plugin: pages of its own (a param makes one serve every record), panels adding sections to home, sidebar, record.side or record.tabs (record panels take when: { objects }), themes a shell layout can pick, actions (one call each, run by people and with actions_run), instructions and skills every agent session of its viewers gets, and agent profiles (instructions and skills to load first) a thread, automation, MCP URL or template picks. The manifest follows plugins_manifest_schema: read it first. It is the person's own (Just me, version mine) until an owner or admin saves it for everyone. Prefer a spec body: catalog nodes showing what its bindings read through read tools (records.list), a node showing one with { $data: key, path }, an input naming a record panel's record with { $context: \"recordId\" } or \"object\", a page's param with { $param }. A frame body (HTML with inline scripts calling its declared procedures through window.dataembed) is only for what the catalog can't draw. Give default.order to place a panel. A manifest that can't work is refused, naming each problem and where: fix them and call again.",
         summary: "Build a plugin",
       }),
       access({

@@ -1,9 +1,9 @@
 # Dataembed
 
-> A CRM is a view on a database. Dataembed is that view: your Postgres, an AI that can do anything
-> you can, and a UI you rearrange by asking.
+> Ask your Postgres anything. Get a live dashboard you can act on: your own database, an AI that
+> can do anything you can, and a UI you rearrange by asking.
 
-Dataembed is a hosted, AI-native CRM built in three layers:
+Dataembed is a hosted, AI-native app on your own Postgres, built in three layers:
 
 1. **A database client.** Connect your Postgres and every table is browsable, editable and
    queryable, as in a desktop SQL client.

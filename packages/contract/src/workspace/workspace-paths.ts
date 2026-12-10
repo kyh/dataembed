@@ -46,6 +46,12 @@ export const VIEW_PARAM = "view";
 export const viewHref = (workspace: string, objectSlug: string, viewId: string) =>
   `${objectHref(workspace, objectSlug)}?${VIEW_PARAM}=${encodeURIComponent(viewId)}` satisfies `/${string}`;
 
+/** An object's page ticks these records (a JSON array of ids) once its view loads them: the copilot's screen_show. */
+export const SCREEN_SELECT_PARAM = "select";
+
+/** An object's page shows its view with this filter (JSON), unsaved until the person keeps it: the copilot's screen_show. */
+export const SCREEN_FILTER_PARAM = "filter";
+
 /** A workspace plugin's page, its params in the query. */
 export const pageHref = (
   workspace: string,

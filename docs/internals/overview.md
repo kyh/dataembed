@@ -27,7 +27,7 @@ apps/web/                  Next.js 16 (cacheComponents): the app, docs, marketin
                            agent, served at `/eve/v1`
 apps/desktop/              the Mac app: an Electron shell around the deployed web app
 packages/contract/         the oRPC contract: zod inputs and outputs, access meta, the agent
-                           catalog, CRM schemas, layers, layouts, places, UI specs
+                           catalog, object and record schemas, layers, layouts, places, UI specs
 packages/service/          implements it, one folder per contract domain with its router beside
                            its service code; postgres/ the source-database layer, agent/,
                            agent-tools/, mcp/, auth/
@@ -446,8 +446,8 @@ sessions. The copilot's session context ends with the same text;
 `apps/web/agent/instructions.md` holds only what is the copilot's own. A call runs through the app
 router as the credential (`agent-tools/call.ts`), as on `/api/v1`, and ends ran, held or failed; a
 presenter per namespace (`agent-tools/presenters`) shapes the result for a model.
-Skills (`skill/skills.ts`) are the step-by-step procedures one task needs (importing, a schema
-change, building a plugin, a CRM playbook), kept out of the guide, which only names them. One
+Skills (`skill/skills.ts`) are the step-by-step procedures one task needs (importing, deduping,
+enriching, building a plugin, a pipeline review), kept out of the guide, which only names them. One
 source feeds both agents: the copilot declares each as a deferred eve skill
 (`apps/web/agent/skills`), and MCP serves them under the skills extension
 (`io.modelcontextprotocol/skills`: `skills/list`, `skills/get`, a `skill://` resource each) and
@@ -457,6 +457,21 @@ tools) to agent sessions. Workspace plugins add their own `skills`, resolved by 
 (`workspaceSkills`): a name stays with its first owner (the code's skills, then plugins by age), and
 a write that takes a code skill's name is refused. `sessionSkillsFor` is what MCP serves and the
 guide names; the copilot gets them from a dynamic eve skill (`apps/web/agent/skills/workspace.ts`).
+Workspace plugin `actions` are one templated call each (`plugin/workspace-action.ts` in the
+contract): `actions.list` lists them beside bundled ones, and `actions.run` routes a `ws-` plugin id
+to `runWorkspaceAction`, which calls the procedure through the app router as the caller, so access,
+activity and undo are the procedure's own. Which procedures an action may call is a panel's rule
+(`panelCallVerdict`), so an action never calls `actions.run` (open world) and never escalates.
+Workspace plugin `profiles` are picked by ref (`<pluginId>/<id>`) and stored on the thread's
+`agent_sessions.profile` or the automation's `profile` (copied to each run), or read from MCP's
+`?profile=`. `agentInstructions` adds the profile's section after the workspace notes, each turn,
+so a removed one says nothing; `sessionConnections` narrows MCP servers by its names. A profile
+never changes the tool list.
+`screen_show` (`apps/web/agent/tools/screen_show.ts`, schema in `contract/agent/screen-show.ts`) is
+listed only in copilot threads and writes nothing: `runScreenShow` checks the object and filter
+fields and answers at once; the panel (`plugins/copilot/src/copilot-writes.ts`) acts on the call's
+live `done` result and navigates, with `?select=` or `?filter=` that the table view and `ViewHost`
+read (a shown filter stays unsaved until **Keep it**).
 `agent-tools/agent-surface.test.ts` holds the tool list and both texts to token budgets. When a
 tool call ends, the copilot (`plugins/copilot/src/copilot-writes.ts`) passes it to
 `useHost().applyAgentCalls` (`apps/web/src/orpc/agent-calls.ts`), which invalidates what its

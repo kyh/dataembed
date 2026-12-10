@@ -5,6 +5,7 @@ import type {
   StoredPanel,
   WorkspacePluginDetail,
   WorkspacePluginVersion,
+  WorkspaceProfile,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import { freeCopyIdOf, workspacePluginCopyOf } from "@repo/contract/plugin/workspace-plugin-schema";
 import { pluginSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
@@ -39,6 +40,13 @@ import { ContributionRow } from "./contribution-row.tsx";
 import { WorkspacePluginVersionBadge, workspacePluginVersionLabel } from "./plugin-badges.tsx";
 import { panelLabel } from "./plugin-contributions.ts";
 import { useSaveWorkspacePluginForEveryone } from "./plugin-mutations.ts";
+
+const ACTION_TARGETS = {
+  field: "On a field",
+  object: "On an object",
+  records: "On records",
+  workspace: "Workspace",
+} as const satisfies Record<WorkspacePluginDetail["actions"][number]["target"], string>;
 
 const frameCallsOf = (plugin: WorkspacePluginDetail) => [
   ...new Set(plugin.panels.flatMap(({ body }) => (body.kind === "frame" ? body.calls : []))),
@@ -195,6 +203,23 @@ export type PluginGone =
   | { activityIds: readonly string[]; kind: "removed"; name: string }
   | { kind: "deleted"; name: string };
 
+const ProfileDetails = ({ profile }: { profile: WorkspaceProfile }) => (
+  <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+    {profile.instructions === undefined ? null : (
+      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{profile.instructions}</p>
+    )}
+    {profile.skills === undefined || profile.skills.length === 0 ? null : (
+      <p>Loads first: {profile.skills.join(", ")}</p>
+    )}
+    <p>
+      MCP servers:{" "}
+      {profile.mcpServers === undefined
+        ? "all the workspace's"
+        : profile.mcpServers.join(", ") || "none"}
+    </p>
+  </div>
+);
+
 /** `onGone` takes over the page once the plugin no longer exists for the viewer. */
 export const WorkspacePluginPage = ({
   onGone,
@@ -315,7 +340,7 @@ export const WorkspacePluginPage = ({
       <Diagnostics plugin={plugin} />
       <SettingsCard
         title="What it adds"
-        description="Sections on its pages, placed with Customize on each page, templates and themes, picked in Appearance, and instructions and skills for agents."
+        description="Sections on its pages, placed with Customize on each page, templates and themes, picked in Appearance, actions run from the command menu, records and fields, and instructions, skills and profiles for agents."
       >
         <ul className="flex flex-col divide-y">
           {plugin.instructions === null ? null : (
@@ -330,6 +355,25 @@ export const WorkspacePluginPage = ({
               </p>
             </ContributionRow>
           )}
+          {plugin.actions.map((action) => (
+            <ContributionRow
+              key={action.id}
+              icon={action.icon}
+              title={action.title}
+              badges={
+                <>
+                  <Badge variant="secondary">Action</Badge>
+                  <Badge variant="outline">{ACTION_TARGETS[action.target]}</Badge>
+                </>
+              }
+              description={action.description}
+            >
+              <p className="font-mono text-xs text-muted-foreground">
+                Calls {action.call.procedure}
+                {action.objects === undefined ? null : ` · on ${action.objects.join(", ")}`}
+              </p>
+            </ContributionRow>
+          ))}
           {plugin.skills.map((skill) => (
             <ContributionRow
               key={skill.id}
@@ -346,6 +390,24 @@ export const WorkspacePluginPage = ({
               <p className="text-xs whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
                 {skill.body}
               </p>
+            </ContributionRow>
+          ))}
+          {plugin.profiles.map((profile) => (
+            <ContributionRow
+              key={profile.id}
+              icon="bot"
+              title={profile.title}
+              badges={
+                <>
+                  <Badge variant="secondary">Profile</Badge>
+                  <Badge variant="outline" className="font-mono">
+                    {plugin.id}/{profile.id}
+                  </Badge>
+                </>
+              }
+              description={profile.description}
+            >
+              <ProfileDetails profile={profile} />
             </ContributionRow>
           ))}
           {plugin.panels.map((panel) => (

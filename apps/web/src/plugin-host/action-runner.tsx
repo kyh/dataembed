@@ -1,7 +1,9 @@
 "use client";
 
 import type { ActionTarget, PluginActionSummary } from "@repo/contract/action/action-schema";
+import { invalidationsOf } from "@repo/contract/agent-catalog";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { procedurePathOf } from "@repo/contract/procedure-path";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import {
   Dialog,
@@ -11,7 +13,7 @@ import {
   DialogTitle,
 } from "@repo/ui/components/dialog";
 import { busyClose } from "@repo/ui/lib/busy-close";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createElement, useCallback, useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
@@ -19,6 +21,7 @@ import { toast } from "sonner";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { JsonSchemaForm } from "#/components/forms/json-schema-form.tsx";
 import { orpc } from "#/orpc/client.ts";
+import { invalidateReads } from "#/orpc/query-client.ts";
 import { appRegistry } from "#/plugin-host/registry.ts";
 
 interface ActionRequest {
@@ -41,11 +44,18 @@ export interface ActionRunner {
 export const useActionRunner = (object: CrmObject | null) => {
   const [request, setRequest] = useState<ActionRequest | null>(null);
   const workspace = useWorkspaceSlug();
+  const queryClient = useQueryClient();
 
   const { isPending, mutate } = useMutation(
     orpc.actions.run.mutationOptions({
-      onSuccess: (result) => {
+      onSuccess: async (result) => {
         toast.success(result.message ?? "Done");
+
+        const calls = request?.action.calls;
+
+        if (calls !== undefined) {
+          await invalidateReads(queryClient, invalidationsOf(procedurePathOf(calls)));
+        }
       },
     }),
   );

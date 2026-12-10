@@ -16,7 +16,7 @@ export interface SessionLaunch {
   pageContext?: JsonObject;
   values: Pick<
     typeof agentSessions.$inferInsert,
-    "budgetCents" | "kind" | "objectId" | "progressTotal" | "scope" | "title"
+    "budgetCents" | "kind" | "objectId" | "profile" | "progressTotal" | "scope" | "title"
   >;
 }
 

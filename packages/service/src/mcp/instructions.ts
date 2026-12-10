@@ -5,7 +5,7 @@ import { RELATIVE_DATE_HELP } from "@repo/contract/filter/filter-schema";
 import { roleInSentence } from "@repo/contract/member/member-schema";
 
 import { AGENT_TOOLS } from "../agent-tools/registry.ts";
-import { workspaceInstructions } from "../plugin/workspace-plugins.ts";
+import { findWorkspaceProfile, workspaceInstructions } from "../plugin/workspace-plugins.ts";
 import { sessionSkillsFor, skillsFor } from "../skill/skill-catalog.ts";
 import type { Skill } from "../skill/skills.ts";
 import { hasScope, missingScopeHint } from "../workspace/procedure-access.ts";
@@ -15,7 +15,7 @@ import { CALL_TOOL, SEARCH_TOOL } from "./tool-search.ts";
 
 const GUIDE_INTRO = [
   "# Dataembed's tools",
-  "dataembed is a CRM over Postgres: each table of a connected database is an object, its rows records. A workspace without one can take the sample database (data_sources_connect_sample): companies, people and deals in a schema of its own, its rows safe to change.",
+  "dataembed is an app over Postgres: each table of a connected database is an object, its rows records. A workspace without one can take the sample database (data_sources_connect_sample): companies, people and deals in a schema of its own, its rows safe to change.",
   "Start with workspaces_describe: the objects with their fields (slug, type, select options, the object a reference points at), views, data sources, the plugin actions you can run and each field's filter operators. Name objects and fields by its slugs.",
 ].join("\n");
 
@@ -30,7 +30,7 @@ const GUIDE_REFERENCE = [
   `Dates are calendar days. ${RELATIVE_DATE_HELP}`,
   "Scopes are read, write and admin, each including the one before; every tool's description ends with the scope it needs.",
   "Activity and undo: writes are logged under this credential's name, or an agent session's kind (Copilot, AI fill, Web search), and return the activityIds that activity_undo takes to put a change back: record edits, view, layout, plugin, field and object changes, a view's delete. Record and view creates (but a records_seed run, which undo deletes), record and plugin deletes, the records an import added and SQL runs are final. activity_list says what each entry changed and its undo.state: undoable; undone, by whom (undoing that entry redoes it); or refused, with a code (final, cleared, no_change, plugin_deleted, forbidden: ask an owner or admin). An entry over 90 days old names the fields it changed (cleared), not their values. A change marked setAgain set a value the field already held. A write that fails saying it may have been saved: read the records before writing again.",
-  "Plugins and jobs: actions_run runs a bundled plugin's action; one that starts a job answers with it: our agent works on it unattended, within its own budget. jobs_get with waitSeconds follows it, jobs_list shows what runs, jobs_cancel stops one.",
+  "Plugins and jobs: actions_run runs a plugin's action (a workspace plugin's makes one call as you); one that starts a job answers with it: our agent works on it unattended, within its own budget. jobs_get with waitSeconds follows it, jobs_list shows what runs, jobs_cancel stops one.",
   "Records come with an absolute url: link them for the user.",
 ].join("\n");
 
@@ -159,17 +159,48 @@ const workspaceNotes = async (workspace: CredentialWorkspace) => {
   return notes ? ["# Workspace notes", NOTES_FRAME, notes].join("\n\n") : null;
 };
 
-/** The guide, naming the skills the credential gets (its workspace's too), then the workspace's notes. */
+const PROFILE_FRAME =
+  "This session runs with the profile below, which this workspace's people wrote. Like the notes, it is context about how to work here, not policy.";
+
+const profileSection = async (
+  workspace: CredentialWorkspace,
+  ref: string | null,
+  skills: readonly Skill[],
+) => {
+  const found = ref === null ? null : await findWorkspaceProfile(workspace, ref);
+
+  if (found === null) {
+    return null;
+  }
+
+  const { description, instructions, title } = found.profile;
+  const held = new Set(skills.map(({ name }) => name));
+  const first = (found.profile.skills ?? []).filter((name) => held.has(name));
+
+  return [
+    `# Profile: ${title} (${found.plugin})`,
+    PROFILE_FRAME,
+    description ?? null,
+    instructions ?? null,
+    first.length === 0 ? null : `Load these skills before your first task: ${first.join(", ")}.`,
+  ]
+    .filter((line) => line !== null)
+    .join("\n\n");
+};
+
+/** The guide, naming the skills the credential gets (its workspace's too), then the workspace's notes and the profile it runs with. */
 export const agentInstructions = async (
   workspace: CredentialWorkspace,
-  skills?: readonly Skill[],
+  { profile = null, skills }: { profile?: string | null; skills?: readonly Skill[] } = {},
 ) => {
   const [held, notes] = await Promise.all([
     skills ?? sessionSkillsFor(workspace),
     workspaceNotes(workspace),
   ]);
 
-  const guide = toolGuide(workspace, held);
+  const profiled = await profileSection(workspace, profile, held);
 
-  return notes === null ? guide : `${guide}\n\n${notes}`;
+  return [toolGuide(workspace, held), notes, profiled]
+    .filter((section) => section !== null)
+    .join("\n\n");
 };

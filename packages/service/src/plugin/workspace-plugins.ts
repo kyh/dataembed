@@ -6,6 +6,8 @@ import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-s
 import { promote, withMine } from "@repo/contract/layer/layers";
 import type { TemplateContribution } from "@repo/contract/layout/layout-schema";
 import { templateContributionSchema } from "@repo/contract/layout/layout-schema";
+import type { WorkspaceAction } from "@repo/contract/plugin/workspace-action";
+import { workspaceActionSchema } from "@repo/contract/plugin/workspace-action";
 import type {
   StoredPage,
   StoredPanel,
@@ -13,6 +15,7 @@ import type {
   WorkspacePluginReset,
   WorkspacePluginSummary,
   WorkspacePluginVersion,
+  WorkspaceProfile,
   WorkspaceSkill,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import {
@@ -23,6 +26,7 @@ import {
   WORKSPACE_PLUGIN_LAYER_PATH,
   workspacePluginDiagnostics,
   workspacePluginManifestSchema,
+  workspaceProfileSchema,
   workspaceSkillSchema,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import { truncate } from "@repo/contract/text";
@@ -53,24 +57,28 @@ const targetOf = (pluginId: string) => ({ kind: "plugin", pluginId }) satisfies 
 
 /** Each panel parsed alone, so one out of date drops alone. */
 interface StoredManifest {
+  actions: WorkspaceAction[];
   description: string;
   icon: WorkspacePluginSummary["icon"];
   instructions: string | null;
   name: string;
   pages: StoredPage[];
   panels: StoredPanel[];
+  profiles: WorkspaceProfile[];
   skills: WorkspaceSkill[];
   templates: TemplateContribution[];
   themes: ThemeContribution[];
 }
 
 const storedIdentitySchema = z.object({
+  actions: z.array(jsonValueSchema).default([]),
   description: z.string(),
   icon: storedIconSchema,
   instructions: z.string().nullable().catch(null),
   name: z.string(),
   pages: z.array(jsonValueSchema).default([]),
   panels: z.array(jsonValueSchema),
+  profiles: z.array(jsonValueSchema).default([]),
   skills: z.array(jsonValueSchema).default([]),
   templates: z.array(jsonValueSchema).default([]),
   themes: z.array(jsonValueSchema).default([]),
@@ -100,12 +108,18 @@ const storedManifestOf = (pluginId: string, value: JsonValue) => {
     return null;
   }
 
-  const { pages, panels, skills, templates, themes } = identity.data;
+  const { actions, pages, panels, profiles, skills, templates, themes } = identity.data;
 
   return {
     ...identity.data,
+    actions: eachParsed(workspaceActionSchema, actions, (index) => `${pluginId} actions[${index}]`),
     pages: eachParsed(storedPageSchema, pages, (index) => `${pluginId} pages[${index}]`),
     panels: eachParsed(storedPanelSchema, panels, (index) => `${pluginId} panels[${index}]`),
+    profiles: eachParsed(
+      workspaceProfileSchema,
+      profiles,
+      (index) => `${pluginId} profiles[${index}]`,
+    ),
     skills: eachParsed(workspaceSkillSchema, skills, (index) => `${pluginId} skills[${index}]`),
     templates: eachParsed(
       templateContributionSchema,
@@ -237,6 +251,60 @@ const resolveOne = async (
 
 const missing = (pluginId: string) => notFound(`No plugin ${pluginId} in this workspace.`);
 
+/** One of a workspace plugin's actions, as the reader's layers resolve the plugin. */
+export const findWorkspaceAction = async (
+  reader: Pick<WorkspaceContext, "workspaceId" | "userId">,
+  pluginId: string,
+  actionId: string,
+) => {
+  const plugin = await resolveOne(reader, pluginId);
+
+  if (plugin === null) {
+    throw missing(pluginId);
+  }
+
+  const action = plugin.manifest.actions.find(({ id }) => id === actionId);
+
+  if (action === undefined) {
+    throw notFound(`${plugin.manifest.name} has no action "${actionId}".`);
+  }
+
+  return action;
+};
+
+/** The profile a `<pluginId>/<id>` names, as the reader's layers resolve it, with its plugin's name; null when none does. */
+export const findWorkspaceProfile = async (
+  reader: Pick<WorkspaceContext, "workspaceId" | "userId">,
+  ref: string,
+) => {
+  const [pluginId, profileId] = ref.split("/");
+
+  if (pluginId === undefined || profileId === undefined) {
+    return null;
+  }
+
+  const plugin = await resolveOne(reader, pluginId);
+  const profile = plugin?.manifest.profiles.find(({ id }) => id === profileId);
+
+  return plugin === null || profile === undefined
+    ? null
+    : { id: ref, plugin: plugin.manifest.name, profile };
+};
+
+/** The same, refusing a ref no profile answers to. */
+export const requireWorkspaceProfile = async (
+  reader: Pick<WorkspaceContext, "workspaceId" | "userId">,
+  ref: string,
+) => {
+  const found = await findWorkspaceProfile(reader, ref);
+
+  if (found === null) {
+    throw badRequest(`No profile is named ${ref}: plugins_list gives each plugin's profiles.`);
+  }
+
+  return found;
+};
+
 const requireResolved = async (
   reader: Pick<WorkspaceContext, "workspaceId" | "userId">,
   pluginId: string,
@@ -252,6 +320,7 @@ const requireResolved = async (
 
 const toWorkspacePluginSummary = ({ id, manifest, updatedAt, version }: ResolvedWorkspacePlugin) =>
   ({
+    actions: manifest.actions,
     description: manifest.description,
     icon: manifest.icon,
     id,
@@ -266,6 +335,7 @@ const toWorkspacePluginSummary = ({ id, manifest, updatedAt, version }: Resolved
       ...declaration,
       body: body.kind === "spec" ? { kind: "spec" } : { calls: body.calls, kind: "frame" },
     })),
+    profiles: manifest.profiles,
     skills: manifest.skills.map((skill) => ({
       description: skill.description,
       id: skill.id,

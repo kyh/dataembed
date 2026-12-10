@@ -75,7 +75,12 @@ const inProcessFetch = async (input: string | URL, init?: RequestInit) => {
   return response;
 };
 
-const connect = async (token: string, era: Era = "modern", openUrl?: OpenUrl) => {
+const connect = async (
+  token: string,
+  era: Era = "modern",
+  openUrl?: OpenUrl,
+  endpoint = ENDPOINT,
+) => {
   const options: ClientOptions = {};
 
   if (era === "modern") {
@@ -97,7 +102,7 @@ const connect = async (token: string, era: Era = "modern", openUrl?: OpenUrl) =>
     });
   }
 
-  const transport = new StreamableHTTPClientTransport(new URL(ENDPOINT), {
+  const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
     authProvider: { token: async () => await Promise.resolve(token) },
     fetch: inProcessFetch,
   });
@@ -552,6 +557,55 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
     assert.match(textOf(viaCall), /^---\nname: monday-review\n[^]*# Monday review/u);
     await deleteWorkspacePlugin(fixture.workspace, { pluginId: "ws-team-skills" });
+  });
+
+  test("a connection opened with ?profile= is told that profile, and one naming no profile is refused", async () => {
+    await createWorkspacePlugin(fixture.workspace, {
+      manifest: {
+        description: "How the sales desk works.",
+        icon: "list-checks",
+        id: "ws-mcp-profiles",
+        name: "Desk",
+        profiles: [
+          {
+            description: "Prospecting.",
+            id: "sdr",
+            instructions: "Book the meeting before anything else.",
+            skills: ["pipeline-review", "no-such-skill"],
+            title: "SDR",
+          },
+        ],
+      },
+    });
+    await saveWorkspacePluginForEveryone(fixture.workspace, { pluginId: "ws-mcp-profiles" });
+
+    const { token } = await keyWith("Profiled", "write");
+
+    const profiled = await connect(
+      token,
+      "modern",
+      undefined,
+      `${ENDPOINT}?profile=ws-mcp-profiles/sdr`,
+    );
+
+    clients.push(profiled);
+    const told = profiled.getInstructions() ?? "";
+    assert.match(told, /^# Profile: SDR \(Desk\)$/mu);
+    assert.match(told, /^Book the meeting before anything else\.$/mu);
+    assert.match(
+      told,
+      /^Load these skills before your first task: pipeline-review\.$/mu,
+      "only the skills it gets",
+    );
+
+    const plain = await clientWith("Unprofiled", "write");
+    assert.doesNotMatch(plain.getInstructions() ?? "", /# Profile:/u);
+
+    await assert.rejects(
+      connect(token, "modern", undefined, `${ENDPOINT}?profile=ws-mcp-profiles/gone`),
+      /No profile is named ws-mcp-profiles\/gone/u,
+    );
+    await deleteWorkspacePlugin(fixture.workspace, { pluginId: "ws-mcp-profiles" });
   });
 
   test("calls go through the router as the key: recorded under its name, refused for what it lacks", async () => {

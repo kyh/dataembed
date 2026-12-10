@@ -37,6 +37,7 @@ import { AskFilter } from "./ask-filter.tsx";
 import { groupAppCellUpdates, useGridFields } from "./grid-field-types.ts";
 import { ImportDialog } from "./import/import-dialog.tsx";
 import { buildRecordColumns } from "./record-columns.tsx";
+import { ScreenFilterBar, useScreenFilter } from "./screen-filter.tsx";
 import { SeedDialog } from "./seed-dialog.tsx";
 import { TableView } from "./table-view.tsx";
 import { useColumnMenu } from "./use-column-menu.tsx";
@@ -182,6 +183,8 @@ export const ViewHost = ({
   );
 
   const customization = useViewCustomization(view, { flush, requireSaved });
+  const screen = useScreenFilter(detail.fields);
+  const filter = screen.filter ?? config.filter;
   const [searchText, setSearchText] = useState("");
   const { plugins } = usePluginCatalog();
   const actions = useObjectActions(object.id);
@@ -202,12 +205,12 @@ export const ViewHost = ({
 
   const query = useMemo<ViewQuery>(
     () => ({
-      filter: activeFilterGroup(config.filter),
+      filter: activeFilterGroup(filter),
       search: searchText.trim(),
       sorts: config.sorts,
       timeZone: viewerTimeZone(),
     }),
-    [config.filter, config.sorts, searchText],
+    [filter, config.sorts, searchText],
   );
 
   const onEditField = useCallback((field: Field) => {
@@ -261,21 +264,25 @@ export const ViewHost = ({
     [object.id, runAction],
   );
 
+  const shownFilter = screen.filter;
+  const clearShownFilter = screen.clear;
+
   const onFilterAdd = useCallback(
     (condition: FilterCondition) => {
-      update((previous) =>
-        previous.filter.conditions.length >= MAX_FILTER_CONDITIONS
+      if ((shownFilter?.conditions.length ?? 0) >= MAX_FILTER_CONDITIONS) {
+        return;
+      }
+
+      update((previous) => {
+        const base = shownFilter ?? previous.filter;
+
+        return base.conditions.length >= MAX_FILTER_CONDITIONS
           ? previous
-          : {
-              ...previous,
-              filter: {
-                ...previous.filter,
-                conditions: [...previous.filter.conditions, condition],
-              },
-            },
-      );
+          : { ...previous, filter: { ...base, conditions: [...base.conditions, condition] } };
+      });
+      clearShownFilter();
     },
-    [update],
+    [clearShownFilter, shownFilter, update],
   );
 
   const renderColumnMenuItems = useColumnMenu({
@@ -331,11 +338,12 @@ export const ViewHost = ({
       toolbar: {
         assist: <AskFilter flush={flush} objectId={object.id} viewId={view.id} />,
         customization,
-        filter: config.filter,
+        filter,
         filterFields,
         onDiscardChanges: discard,
-        onFilterChange: (filter) => {
-          update((previous) => ({ ...previous, filter }));
+        onFilterChange: (changed) => {
+          update((previous) => ({ ...previous, filter: changed }));
+          screen.clear();
         },
         onRetrySave: () => {
           void flush();
@@ -371,6 +379,8 @@ export const ViewHost = ({
       clearSearch,
       config,
       customization,
+      filter,
+      screen,
       detail.fields,
       discard,
       filterFields,
@@ -396,6 +406,22 @@ export const ViewHost = ({
 
   return (
     <ViewHostContext value={host}>
+      {screen.filter === null ? null : (
+        <ScreenFilterBar
+          onClear={() => {
+            screen.clear();
+          }}
+          onKeep={() => {
+            const kept = screen.filter;
+
+            if (kept !== null) {
+              update((previous) => ({ ...previous, filter: kept }));
+            }
+
+            screen.clear();
+          }}
+        />
+      )}
       <ViewBody props={props} viewType={viewType} />
       <FieldEditorSheet
         fieldId={editingFieldId}
