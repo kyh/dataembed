@@ -21,6 +21,7 @@ import { createConnectionHold, LINK_SCHEMES, readLink } from "./links.ts";
 import { installMenu } from "./menu.ts";
 import { allowedOrigins } from "./navigation.ts";
 import { createNotifier } from "./notify.ts";
+import { relayInUtilityProcess } from "./relay-process.ts";
 import { createUpdater } from "./updater.ts";
 import { createWindows } from "./windows.ts";
 
@@ -88,6 +89,7 @@ const bridge = createBridge({
   publish: (state) => {
     sendAll(DESKTOP_EVENTS.bridgeState, state);
   },
+  relay: relayInUtilityProcess(path.join(import.meta.dirname, "relay.js")),
   sealer: {
     available: async () => await safeStorage.isAsyncEncryptionAvailable(),
     open: async (sealed) => {

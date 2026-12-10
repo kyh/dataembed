@@ -8,7 +8,10 @@ export default defineConfig({
       externalizeDeps: false,
       outDir: ".output/app/main",
       rolldownOptions: {
-        input: { index: path.resolve(import.meta.dirname, "src/main/index.ts") },
+        input: {
+          index: path.resolve(import.meta.dirname, "src/main/index.ts"),
+          relay: path.resolve(import.meta.dirname, "src/relay/index.ts"),
+        },
       },
     },
   },

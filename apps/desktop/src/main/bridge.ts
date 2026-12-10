@@ -7,7 +7,6 @@ import { BridgeRefusedError, claim, unpair } from "@repo/bridge/client";
 import type { Pairing } from "@repo/bridge/config";
 import { pairingSchema } from "@repo/bridge/config";
 import { discover } from "@repo/bridge/discover";
-import { runRelay } from "@repo/bridge/relay";
 import type { RelayStatus } from "@repo/bridge/relay";
 import type {
   DesktopBridgeState,
@@ -17,24 +16,14 @@ import type {
 import type { Sealer } from "./passwords.ts";
 import { sealedVault } from "./passwords.ts";
 import { readPrivate, removePrivate, writePrivate } from "./private-file.ts";
+import type { RunRelay } from "./relay-process.ts";
 
 const STOP_WAIT_MS = 3000;
-const REVOKED = "This app's pairing was revoked: use this Mac again from Settings → Data sources.";
 const BAD_CODE = "This code isn't valid or has expired: make a new one.";
 const OUTDATED = "This app's bridge is older than the server: update the app.";
 
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a caught error is whatever was thrown
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-/** What a refusal while relaying tells the person: the pairing is gone, or the app is too old. */
-// oxlint-disable-next-line anti-slop/no-unknown-parameters -- a caught error is whatever was thrown
-export const refusalMessage = (error: unknown) => {
-  if (!(error instanceof BridgeRefusedError)) {
-    return messageOf(error);
-  }
-
-  return error.status === 426 ? error.message || OUTDATED : REVOKED;
-};
 
 /** What a refused claim tells the person: the server's word on an old app, else a bad code. */
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a caught error is whatever was thrown
@@ -104,15 +93,17 @@ const discoverDatabases = async () => {
 interface BridgeOptions {
   folder: string;
   publish: (state: DesktopBridgeState) => void;
+  relay: RunRelay;
   sealer: Sealer;
 }
 
 /**
  * The bridge in the Mac app: what `pnpm bridge` does, while the app is open. A page pairs it with a
  * code, claimed from the web app's own origin, and the pairing is kept in a file only this user
- * reads; the relay is the command-line bridge's, signing in with the passwords the server hands over.
+ * reads; the relay is the command-line bridge's, run in its own process (`relay-process.ts`), signing
+ * in with the passwords the server hands over.
  */
-export const createBridge = ({ folder, publish, sealer }: BridgeOptions) => {
+export const createBridge = ({ folder, publish, relay, sealer }: BridgeOptions) => {
   const file = path.join(folder, "bridge.json");
   const vault = sealedVault(path.join(folder, "passwords"), sealer);
   let state: DesktopBridgeState = { status: "unpaired" };
@@ -154,24 +145,17 @@ export const createBridge = ({ folder, publish, sealer }: BridgeOptions) => {
 
     const done = (async () => {
       try {
-        await runRelay(
-          pairing,
-          (line) => {
-            console.info(`[bridge] ${line}`);
+        await relay(pairing, controller.signal, {
+          onStatus: (status) => {
+            if (!controller.signal.aborted) {
+              show(stateOf(pairing, status));
+            }
           },
-          controller.signal,
-          {
-            onStatus: (status) => {
-              if (!controller.signal.aborted) {
-                show(stateOf(pairing, status));
-              }
-            },
-            passwords: vault,
-          },
-        );
+          passwords: vault,
+        });
       } catch (error) {
         if (!controller.signal.aborted) {
-          show({ bridge: pairing.bridge.id, message: refusalMessage(error), status: "error" });
+          show({ bridge: pairing.bridge.id, message: messageOf(error), status: "error" });
         }
       }
     })();
