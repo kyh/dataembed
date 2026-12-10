@@ -32,6 +32,10 @@ export type RunRelay = (pairing: Pairing, signal: AbortSignal, hooks: RelayHooks
  */
 export const relayInUtilityProcess = (entry: string) =>
   (async (pairing, signal, hooks) => {
+    if (signal.aborted) {
+      return;
+    }
+
     const child = utilityProcess.fork(entry, [], { serviceName: "Dataembed bridge" });
     const ready = Promise.withResolvers<null>();
 
@@ -93,7 +97,10 @@ export const relayInUtilityProcess = (entry: string) =>
 
     try {
       await ready.promise;
-      await peer.request(RELAY_METHODS.relay, pairing, nothingSchema);
+
+      if (!signal.aborted) {
+        await peer.request(RELAY_METHODS.relay, pairing, nothingSchema);
+      }
     } finally {
       child.kill();
     }
