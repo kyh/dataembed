@@ -120,11 +120,7 @@ export const cardFieldChoices = (
 };
 
 /** Writes the common config, so a field hidden from the cards is hidden from the table too. */
-export const withFieldHidden = (
-  columns: readonly ViewColumn[],
-  fieldId: string,
-  hidden: boolean,
-) =>
+export const withFieldHidden = (columns: readonly ViewColumn[], fieldId: string, hidden: boolean) =>
   columns.some((column) => column.field === fieldId)
     ? columns.map((column) => (column.field === fieldId ? { ...column, hidden } : column))
     : [...columns, { field: fieldId, hidden }];

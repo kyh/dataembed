@@ -105,7 +105,7 @@ const misserved = (serving: Serving | null) =>
  * Nothing is resolved: the handler limits calls per client address itself. A call with a refused
  * credential is still told so.
  */
-export const allowAnyone = base.middleware(({ context, next, procedure }) => {
+export const allowAnyone = base.middleware(async ({ context, next, procedure }) => {
   const serving = servingOf(procedure);
 
   if (serving?.by !== "allowAnyone") {
@@ -118,11 +118,11 @@ export const allowAnyone = base.middleware(({ context, next, procedure }) => {
     throw unauthenticated(principal);
   }
 
-  return next();
+  return await next();
 });
 
 /** On the implementer, so it runs before input validation. */
-export const requireSession = base.middleware(({ context, next, procedure }) => {
+export const requireSession = base.middleware(async ({ context, next, procedure }) => {
   const serving = servingOf(procedure);
 
   if (serving?.by !== "requireSession") {
@@ -132,7 +132,7 @@ export const requireSession = base.middleware(({ context, next, procedure }) => 
   const { principal } = context;
 
   if (principal.kind === "user") {
-    return next({ context: { session: principal.session } });
+    return await next({ context: { session: principal.session } });
   }
 
   if (isCredential(principal)) {

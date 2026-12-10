@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { connect, isIP } from "node:net";
+import { debuglog } from "node:util";
 
 import type { CloseReason } from "@repo/contract/bridge/bridge-frames";
 import type { BridgedLogin, ServerError } from "@repo/contract/bridge/bridge-protocol";
@@ -8,6 +9,8 @@ import postgres from "postgres";
 import { z } from "zod";
 
 import { TargetRefusedError } from "./host-check.ts";
+
+const logNotice = debuglog("dataembed-bridge");
 
 const CONNECT_TIMEOUT_S = 8;
 const APPLICATION_NAME = "dataembed-bridge";
@@ -63,7 +66,7 @@ export const connectTo = (
     idle_timeout: 0,
     max: 1,
     onnotice: (notice) => {
-      void notice;
+      logNotice("%o", notice);
     },
     // WARNING: postgres.js calls `pass` in a promise it never awaits: it must not throw.
     pass: () => password ?? "",

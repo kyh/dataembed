@@ -4,7 +4,7 @@ import { accessAt } from "@repo/contract";
 import { isIrreversible, SCOPE_INFOS } from "@repo/contract/access";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import { appRouter } from "@repo/service";
-import { ERROR_STATUS_MAP } from "@repo/service/error-status";
+import { ERROR_STATUSES } from "@repo/service/error-status";
 
 import { siteConfig } from "#/lib/site-config.ts";
 
@@ -71,7 +71,7 @@ const generate = async () =>
       security: [{ apiKey: [] }, { sessionCookie: [] }],
       servers: [{ url: OPENAPI_PREFIX }],
     },
-    errorStatusMap: ERROR_STATUS_MAP,
+    errorStatuses: ERROR_STATUSES,
     version: "3.1.2",
   });
 

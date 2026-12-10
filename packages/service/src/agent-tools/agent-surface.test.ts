@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
+import { ProcedureContract } from "@orpc/contract";
 import { walkProcedureContractsSync } from "@orpc/server";
 import { contract } from "@repo/contract";
 import type { Scope } from "@repo/contract/access";
@@ -249,6 +250,7 @@ describe("the agent surface", () => {
 
   test("every own input is one z.object whose JSON Schema is an object; none names a workspace", () => {
     for (const { path, procedure } of procedures) {
+      assert.ok(procedure instanceof ProcedureContract, path.join("."));
       const input = ownInputOf(procedure);
       assert.ok(input instanceof z.ZodObject, path.join("."));
     }

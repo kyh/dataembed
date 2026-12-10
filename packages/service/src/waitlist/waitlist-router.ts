@@ -8,14 +8,14 @@ import { approveForOperator, joinWaitlist, listWaitlist } from "./waitlist.ts";
 
 const forAnyone = os.waitlist.use(allowAnyone);
 
-const forOperators = os.waitlist.use(requireSession).use(({ context, next }) => {
+const forOperators = os.waitlist.use(requireSession).use(async ({ context, next }) => {
   const standing = operatorStanding(context.session.user);
 
   if (standing !== "operator") {
     throw new ORPCError("FORBIDDEN", { message: OPERATOR_REFUSALS[standing] });
   }
 
-  return next();
+  return await next();
 });
 
 export const waitlistRouter = {
