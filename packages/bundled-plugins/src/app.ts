@@ -1,4 +1,5 @@
 import aiFillApp from "@repo/plugin-ai-fill/app";
+import calendarApp from "@repo/plugin-calendar/app";
 import copilotApp from "@repo/plugin-copilot/app";
 import coreHomeApp from "@repo/plugin-core-home/app";
 import coreNavApp from "@repo/plugin-core-nav/app";
@@ -12,6 +13,7 @@ import type { BundledId, InAppPluginId } from "./manifests.ts";
 
 export const BUNDLED_APPS = {
   "ai-fill": aiFillApp,
+  calendar: calendarApp,
   copilot: copilotApp,
   "core-home": coreHomeApp,
   "core-nav": coreNavApp,

@@ -10,16 +10,13 @@ import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { liveColumnOf } from "../data-source/drift.ts";
 import { badRequest } from "../errors.ts";
 import type { FieldRow } from "../field/field-dto.ts";
-import { viewConfigFor } from "../view/views.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import type { OpenedObject } from "./records.ts";
 import {
   definitionOf,
-  openObject,
   referenceLabelsOf,
   requireField,
-  rowsQueryOf,
-  sourceFilterOf,
+  selectRecords,
   withRecordErrors,
 } from "./records.ts";
 
@@ -85,12 +82,7 @@ export const aggregateRecords = async (
   workspace: WorkspaceContext,
   input: AggregateRecordsInput,
 ) => {
-  const opened = await openObject(workspace, input.object);
-
-  const view =
-    input.viewId !== undefined && input.viewId !== ""
-      ? await viewConfigFor(workspace, input.viewId, opened.object.id, opened.fields)
-      : null;
+  const { opened, query: selection } = await selectRecords(workspace, input);
 
   const groupings = input.groupBy.map((grouping) => {
     const target = requireField(opened, grouping.field);
@@ -99,11 +91,7 @@ export const aggregateRecords = async (
   });
 
   const query = {
-    ...rowsQueryOf(
-      opened,
-      await sourceFilterOf(opened, input.filter ?? view?.filter ?? null),
-      input,
-    ),
+    ...selection,
     groupBy: groupings.map(({ group }) => group),
     limit: input.limit,
     measures: input.measures.map((measure) => measureOf(opened, measure)),

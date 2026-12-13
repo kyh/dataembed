@@ -59,7 +59,7 @@ describe("plugin registry", () => {
       [...plugins.keys()],
       BUNDLED_MANIFESTS.map((manifest) => manifest.id),
     );
-    assert.equal(plugins.size, 10);
+    assert.equal(plugins.size, 11);
     assert.equal(getPluginRegistry(), getPluginRegistry());
   });
 

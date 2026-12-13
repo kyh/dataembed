@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { fieldRefSchema } from "../field/field-ref.ts";
 import type { FilterVariant } from "../field/field-schema.ts";
-import { filterGroupSchema, sortDirectionSchema } from "../filter/filter-schema.ts";
+import { sortDirectionSchema } from "../filter/filter-schema.ts";
 import { objectRefSchema } from "../object/object-ref.ts";
 import { listRecordsInput, referenceLabelsSchema } from "./record-schema.ts";
 
@@ -89,9 +89,8 @@ const aggregateSortSchema = z.object({
 export type AggregateSort = z.infer<typeof aggregateSortSchema>;
 
 export const aggregateRecordsInput = z.object({
-  filter: filterGroupSchema
-    .optional()
-    .describe("Only the records matching it (default: all, or the view's filter with viewId)"),
+  filter: listRecordsInput.shape.filter,
+  dateRange: listRecordsInput.shape.dateRange,
   groupBy: z
     .array(aggregateGroupingSchema)
     .max(MAX_AGGREGATE_GROUPINGS)

@@ -421,8 +421,7 @@ const sqlSourceConditionOf = (condition: SqlCondition) => {
   return { sql: condition.sql };
 };
 
-/** A condition on a reference's `related` field opens that object's fields once per call. */
-export const sourceFilterOf = async (opened: OpenedObject, filter: FilterGroup | null) => {
+const sourceFilterOf = async (opened: OpenedObject, filter: FilterGroup | null) => {
   if (!filter || filter.conditions.length === 0) {
     return null;
   }
@@ -480,8 +479,7 @@ type RowsQuery = Pick<ListQuery, "filter" | "now" | "search" | "timeZone">;
 
 type PageQuery = Pick<ListQuery, "cursor" | "limit" | "select" | "sorts">;
 
-/** One moment for the whole call, so relative dates agree. */
-export const rowsQueryOf = (
+const rowsQueryOf = (
   opened: OpenedObject,
   filter: SourceFilter | null,
   input: { search?: string; timeZone?: string },
@@ -546,28 +544,62 @@ const groupConditionOf = (opened: OpenedObject, group: NonNullable<ListRecordsIn
 const bothFilters = (first: SourceFilter | null, second: SourceFilter | null) =>
   first && second ? { conditions: [first, second], join: "and" as const } : (first ?? second);
 
-export const listRecords = async (workspace: ActingContext, input: ListRecordsOptions) => {
+type Selection = Pick<
+  ListRecordsInput,
+  "filter" | "dateRange" | "object" | "search" | "timeZone" | "viewId"
+>;
+
+/** The same selection drives pages and measures. A caller's filter replaces the view's; a date range only restricts it. */
+export const selectRecords = async (workspace: ActingContext, input: Selection) => {
   const opened = await openObject(workspace, input.object);
-  const requested = requestedFields(opened, input.fields);
-  const targets = openReferenceTargets(opened, requested);
 
   const view =
     input.viewId !== undefined && input.viewId !== ""
       ? await viewConfigFor(workspace, input.viewId, opened.object.id, opened.fields)
       : null;
 
-  const filter = bothFilters(
-    await sourceFilterOf(opened, input.filter ?? view?.filter ?? null),
-    input.group ? await sourceFilterOf(opened, groupConditionOf(opened, input.group)) : null,
+  let filter: SourceFilter | null = await sourceFilterOf(
+    opened,
+    input.filter ?? view?.filter ?? null,
   );
 
-  const query = rowsQueryOf(opened, filter, input);
+  if (input.dateRange) {
+    const { field, from, to } = input.dateRange;
+    const target = requireField(opened, field);
+
+    if (definitionOf(target).filterVariant !== "date") {
+      throw badRequest("Choose a date or timestamp for the date range.");
+    }
+
+    filter = bothFilters(
+      filter,
+      await sourceFilterOf(opened, {
+        conditions: [{ field: target.id, operator: "isBetween", value: [from, to] }],
+        join: "and",
+      }),
+    );
+  }
+
+  return { opened, query: rowsQueryOf(opened, filter, input), sorts: view?.sorts ?? [] };
+};
+
+export const listRecords = async (workspace: ActingContext, input: ListRecordsOptions) => {
+  const { opened, query, sorts } = await selectRecords(workspace, input);
+  const requested = requestedFields(opened, input.fields);
+  const targets = openReferenceTargets(opened, requested);
+
+  if (input.group) {
+    query.filter = bothFilters(
+      query.filter,
+      await sourceFilterOf(opened, groupConditionOf(opened, input.group)),
+    );
+  }
 
   const pageQuery = {
     cursor: input.cursor ?? null,
     limit: input.limit ?? DEFAULT_LIMIT,
     select: selectColumns(opened, requested),
-    sorts: sourceSortsOf(opened, input.sorts ?? view?.sorts ?? []),
+    sorts: sourceSortsOf(opened, input.sorts ?? sorts),
   };
 
   const [page, total] =

@@ -11,7 +11,12 @@ import type { IconName } from "@repo/contract/icon";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PlaceId } from "@repo/contract/plugin/places";
 import { mayCall } from "@repo/contract/procedure-access";
-import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import type {
+  CrmRecord,
+  ListRecordsInput,
+  RecordTotal,
+  ReferenceLabels,
+} from "@repo/contract/record/record-schema";
 import { mergeReferenceLabels, referenceLabelOf } from "@repo/contract/record/record-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
@@ -29,7 +34,11 @@ import type {
   HostPanelProps,
   PanelAppBinding,
 } from "./contributions/panels.ts";
-import type { HostViewTypeProps, ViewTypeAppBinding } from "./contributions/view-types.ts";
+import type {
+  HostViewTypeProps,
+  ViewQuery,
+  ViewTypeAppBinding,
+} from "./contributions/view-types.ts";
 import type {
   ContributionOf,
   LocalIdsOf,
@@ -211,7 +220,21 @@ export interface LoadMoreProps {
   more: MoreRows;
 }
 
+export interface ViewRecordsProps {
+  object: CrmObject;
+  query: ViewQuery;
+  /** Further restrict this read without editing the saved view. */
+  dateRange?: ListRecordsInput["dateRange"];
+  children: (page: {
+    rows: readonly CrmRecord[];
+    referenceLabels: ReferenceLabels;
+    total: RecordTotal | null;
+    more: MoreRows;
+  }) => ReactNode;
+}
+
 export interface HostComponents {
+  ViewRecords: ComponentType<ViewRecordsProps>;
   /** An activity entry's Undo button, "Undone by …", or nothing when it can't be undone. */
   ActivityUndo: ComponentType<ActivityUndoProps>;
   /** The record page's editable field: writable → the type's Editor; else FieldValue (locked). */
@@ -417,3 +440,7 @@ export const RecordLink = (props: RecordLinkProps) =>
   createElement(useHost().components.RecordLink, props);
 
 export const TimeAgo = (props: TimeAgoProps) => createElement(useHost().components.TimeAgo, props);
+
+/** The same paged selection and pending edits as the table. The host handles loading and refusal. */
+export const ViewRecords = (props: ViewRecordsProps) =>
+  createElement(useHost().components.ViewRecords, props);

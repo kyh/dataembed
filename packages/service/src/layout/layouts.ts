@@ -1,11 +1,6 @@
 import { resolveFieldRefs, sanitizeFieldRefs } from "@repo/contract/field/field-ref";
-import type {
-  Audience,
-  LayerEntries,
-  Layers,
-  LayerTarget,
-} from "@repo/contract/layer/layer-schema";
-import { liveMine, promote, valuesOf, withEveryone, withMine } from "@repo/contract/layer/layers";
+import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
+import { liveMine, valuesOf, withEveryone, withMine } from "@repo/contract/layer/layers";
 import { applyLayoutOps } from "@repo/contract/layout/apply-layout-ops";
 import { layoutDocOf, layoutValuesOf, promotablePaths } from "@repo/contract/layout/layout-layer";
 import type {
@@ -37,7 +32,7 @@ import { db } from "@repo/db/drizzle-client";
 import { badRequest, firstIssueText } from "../errors.ts";
 import type { FieldRow } from "../field/field-dto.ts";
 import { fieldRefRefusal } from "../field/field-refs.ts";
-import { readLayers, writeLayers } from "../layer/layers.ts";
+import { readLayers, saveForEveryoneIn, writeLayers } from "../layer/layers.ts";
 import { loadFieldRows, requireObjectRow } from "../object/metadata.ts";
 import type { ObjectRow } from "../object/object-dto.ts";
 import { requireKey } from "../object/object-key.ts";
@@ -389,9 +384,6 @@ export const updateLayout = async (
   };
 };
 
-const promotedPaths = (layers: Layers, promoted: true | readonly string[]) =>
-  promoted === true ? undefined : promotablePaths(liveMine(layers), promoted);
-
 export const saveLayoutForEveryone = async (
   workspace: WorkspaceContext,
   input: SaveLayoutForEveryoneInput,
@@ -399,29 +391,20 @@ export const saveLayoutForEveryone = async (
 ) => {
   const opened = await openPage(workspace, await pageOf(workspace, input), options);
   const ops = withFieldIds(input.ops ?? [], opened.target, opened.registry);
-  const writes: Audience[] = input.promote === undefined ? ["everyone"] : ["everyone", "me"];
 
-  const { activityIds, after } = await writeLayers(
-    workspace,
-    layerTargetOf(opened.target),
-    writes,
-    (layers) => {
-      const promoted =
-        input.promote === undefined
-          ? layers
-          : promote(layers, promotedPaths(layers, input.promote));
-
-      if (ops.length === 0) {
-        return promoted;
-      }
-
-      const everyone: LayerEntries = withEveryone(
-        promoted.everyone,
-        opsChange(opened, promoted, "everyone", ops),
-      );
-
-      return { everyone, me: promoted.me };
-    },
+  const { activityIds, after } = await db.transaction(
+    async (tx) =>
+      await saveForEveryoneIn(tx, workspace, layerTargetOf(opened.target), {
+        promote: input.promote,
+        paths: promotablePaths,
+        edit: (layers) =>
+          ops.length === 0
+            ? layers
+            : {
+                ...layers,
+                everyone: withEveryone(layers.everyone, opsChange(opened, layers, "everyone", ops)),
+              },
+      }),
   );
 
   return {

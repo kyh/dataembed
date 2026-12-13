@@ -114,7 +114,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          'An object\'s records a page at a time, filtered, sorted and searched. A condition names a field by slug with an operator from workspaces_describe\'s filterOperators: { field: "industry", operator: "inArray", value: ["software"] }; a select takes option values, a reference the ids of records it points at. Each record has its id, label, url and non-empty values by slug; the first page has the total, nextCursor the next page.',
+          'Page through records. Filter by field slug and a workspaces_describe operator, e.g. { field: "industry", operator: "inArray", value: ["software"] }. Use option values for selects and record ids for references. Returns ids, labels, urls and non-empty values by slug. First page includes total. Continue with nextCursor.',
         summary: "List records",
       }),
       access(AGENT_READ),

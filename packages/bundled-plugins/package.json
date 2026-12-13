@@ -20,6 +20,7 @@
     "@repo/contract": "workspace:^",
     "@repo/field-types": "workspace:^",
     "@repo/plugin-ai-fill": "workspace:^",
+    "@repo/plugin-calendar": "workspace:^",
     "@repo/plugin-copilot": "workspace:^",
     "@repo/plugin-core-home": "workspace:^",
     "@repo/plugin-core-nav": "workspace:^",

@@ -165,6 +165,19 @@ describe("views", { skip: dbSuiteSkip }, () => {
     await deleteView(fixture.workspace, { object: "deals", view: view.id });
   });
 
+  test("a calendar binds a date by id and refuses a field of the wrong type", async () => {
+    const type = "calendar/month";
+    const closing = deals.fields.find((field) => field.sourceColumn === "close_date");
+    assert.ok(closing);
+    const { view } = await make({ name: "Closing", options: { dateField: closing.slug }, type });
+    assert.deepEqual(view.config.options[type], { dateField: closing.id });
+    await assert.rejects(
+      make({ name: "Calendar by stage", options: { dateField: "stage" }, type }),
+      hasCode("BAD_REQUEST"),
+    );
+    await deleteView(fixture.workspace, { object: "deals", view: view.id });
+  });
+
   test("a board stores its group-by field by id, with its options' defaults", async () => {
     const { view } = await make({ name: "Pipeline", options: { groupBy: "stage" }, type: BOARD });
     assert.equal(view.type, BOARD);
@@ -349,7 +362,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       const described = await describeWorkspace(fixture.workspace, { object: "deals" });
       assert.deepEqual(
         described.viewTypes.map((viewType) => viewType.type),
-        ["table", "chart", "documents"],
+        ["table", "chart", "documents", "calendar/month"],
       );
       assert.equal(
         described.objects[0]?.views.find((candidate) => candidate.id === board.id)?.typeState,

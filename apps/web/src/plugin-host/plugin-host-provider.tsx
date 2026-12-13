@@ -7,6 +7,7 @@ import type {
   NavLinkProps,
   PluginHost,
   RecordLinkProps,
+  ViewRecordsProps,
 } from "@repo/plugin-sdk/app";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { useQueryClient } from "@tanstack/react-query";
@@ -33,6 +34,7 @@ import { useBeside } from "#/components/beside/beside-provider.tsx";
 import { FieldInput } from "#/components/fields/field-input.tsx";
 import { formatFieldValue } from "#/components/fields/format-field-value.ts";
 import { HostFieldValue } from "#/components/fields/host-field-value.tsx";
+import { useViewRows } from "#/components/records/use-record-list.ts";
 import { showError } from "#/lib/show-error.ts";
 import { applyAgentCalls } from "#/orpc/agent-calls.ts";
 import { orpc } from "#/orpc/client.ts";
@@ -74,7 +76,21 @@ const RecordLink = ({ children, className, object, recordId }: RecordLinkProps) 
   );
 };
 
+const ViewRecords = ({ children, dateRange, object, query }: ViewRecordsProps) => {
+  const { rows, status, total, referenceLabels } = useViewRows(
+    { ...query, object: object.id },
+    dateRange,
+  );
+
+  if (status.kind !== "ready") {
+    return <ReadFallback read={status.kind === "failed" ? status.read : { kind: "loading" }} />;
+  }
+
+  return <>{children({ more: status.more, referenceLabels, rows, total })}</>;
+};
+
 const COMPONENTS: HostComponents = {
+  ViewRecords,
   ActivityUndo,
   FieldInput,
   FieldValue: HostFieldValue,

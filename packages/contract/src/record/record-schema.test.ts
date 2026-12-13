@@ -75,3 +75,12 @@ describe("countLabel", () => {
     assert.equal(countLabel({ count: 10_000, kind: "at_least" }), "10,000+");
   });
 });
+
+const acceptsRange = (from: string, to: string) =>
+  listRecordsInput.safeParse({ object: "deals", dateRange: { field: "closed", from, to } }).success;
+
+test("date ranges include both ends and reject inverted or nonexistent days", () => {
+  assert.ok(acceptsRange("2024-02-29", "2024-02-29"));
+  assert.equal(acceptsRange("2025-02-29", "2025-03-01"), false);
+  assert.equal(acceptsRange("2025-02-02", "2025-02-01"), false);
+});

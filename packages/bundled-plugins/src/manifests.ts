@@ -1,4 +1,5 @@
 import { manifest as aiFill } from "@repo/plugin-ai-fill/manifest";
+import { manifest as calendar } from "@repo/plugin-calendar/manifest";
 import { manifest as copilot } from "@repo/plugin-copilot/manifest";
 import { manifest as coreHome } from "@repo/plugin-core-home/manifest";
 import { manifest as coreNav } from "@repo/plugin-core-nav/manifest";
@@ -18,6 +19,7 @@ export const BUNDLED_MANIFESTS = [
   postgresSource,
   salesSample,
   kanban,
+  calendar,
   copilot,
   aiFill,
   webSearch,

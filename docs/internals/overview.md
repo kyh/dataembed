@@ -247,6 +247,12 @@ run; a matched row is skipped, updated or failed), `record/record-aggregate.ts`
 (`sql.query` and `sql.explain`, read scope, `READ ONLY`), and `workspace/describe.ts` (`workspaces.describe`,
 where an agent starts). Nothing here changes a data source's schema.
 
+`records.list` and `records.aggregate` resolve the same selection. An explicit filter replaces
+the saved filter. A plugin can pass `dateRange` to restrict the days without changing the
+original join. App bindings use the SDK's `ViewRecords` for the table's paging and pending edits,
+and `RecordLink` to open a row where the source has a key. Calendar uses the same time zone for
+the month restriction in Postgres and day placement in the browser.
+
 ## Activity and undo
 
 An entry is a kind and its payload (`@repo/contract/activity/activity-schema.ts`): record
@@ -307,14 +313,14 @@ and each answers what it changed, for undo.
 
 ## Plugins
 
-**Bundled.** Ten, compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
-core-views, core-record, core-home, core-nav, postgres-source, sales-sample, kanban, copilot,
+**Bundled.** Compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
+core-views, core-record, core-home, core-nav, postgres-source, sales-sample, kanban, calendar, copilot,
 ai-fill, web-search. core-views is only a manifest; its table and chart bind
 in `apps/web/src/plugin-host/core-views.tsx`. Field types aren't a plugin: a closed set keyed by
 `CORE_FIELD_TYPES`, held in `packages/field-types` (a library no plugin may import, with no
 manifest) and read by the host directly (`@repo/bundled-plugins/field-types`,
 `CORE_FIELD_BINDINGS`). Every plugin is a package (`plugins/<id>/src`): a manifest and, but for
-core-views, a server entry, an app entry or both, each added beside the others in `bundled-plugins`
+core-views, a server entry, an app entry or both, only the entries it implements listed in `bundled-plugins`
 (`manifests.ts`, `server.ts`, `app.ts`):
 
 - `manifest.ts`, client-safe data: id, tier (`core` always on, `default` on until an admin turns

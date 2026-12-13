@@ -2,7 +2,7 @@
 
 import type { RecordNouns } from "@repo/contract/object/object-schema";
 import { recordsChanged } from "@repo/contract/object/object-schema";
-import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
+import type { CrmRecord, ListRecordsInput, RecordPage } from "@repo/contract/record/record-schema";
 import { mergeReferenceLabels, withTotal } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
@@ -122,13 +122,8 @@ const useUndoSteps = (workspace: string) => {
   };
 };
 
-/**
- * Writes put their answers into the loaded rows and only mark the list stale (`meta.updated`): a
- * re-sort would move the rows a person just touched away mid-edit.
- */
-export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
+export const useViewRows = (params: ObjectViewQuery, dateRange?: ListRecordsInput["dateRange"]) => {
   const workspace = useWorkspaceSlug();
-  const queryClient = useQueryClient();
 
   const options = orpc.records.list.infiniteOptions({
     getNextPageParam: (last: RecordPage) => last.nextCursor ?? undefined,
@@ -137,6 +132,7 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
       cursor,
       filter: params.filter,
       limit: PAGE_SIZE,
+      dateRange,
       object: params.object,
       search: params.search,
       sorts: [...params.sorts],
@@ -147,9 +143,6 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
 
   const { queryKey } = options;
   const query = useInfiniteQuery({ ...options, placeholderData: keepPreviousData });
-  const meta = { updated: [queryKey] };
-  const undo = useUndoSteps(workspace);
-
   const pending = usePendingValues({ object: params.object, workspace });
   const pages = useMemo(() => query.data?.pages ?? [], [query.data]);
 
@@ -162,6 +155,20 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
   const total = pages[0]?.total ?? null;
   const status = rowsStatusOf(query, total);
   const rows = status.kind === "failed" ? NO_ROWS : loadedRows;
+
+  return { queryKey, referenceLabels, rows, status, total };
+};
+
+/**
+ * Writes put their answers into the loaded rows and only mark the list stale (`meta.updated`): a
+ * re-sort would move the rows a person just touched away mid-edit.
+ */
+export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
+  const workspace = useWorkspaceSlug();
+  const queryClient = useQueryClient();
+  const { queryKey, referenceLabels, rows, status, total } = useViewRows(params);
+  const meta = { updated: [queryKey] };
+  const undo = useUndoSteps(workspace);
 
   const setList = (update: (data: ListData | undefined) => ListData | undefined) =>
     queryClient.setQueryData(queryKey, update);

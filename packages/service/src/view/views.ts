@@ -5,7 +5,6 @@ import type { FilterEntry } from "@repo/contract/filter/filter-schema";
 import { activeFilterGroup } from "@repo/contract/filter/filter-schema";
 import { isSqlCondition } from "@repo/contract/filter/sql-condition";
 import type {
-  Audience,
   LayerChange,
   LayerDelta,
   LayerEntries,
@@ -16,7 +15,6 @@ import type {
 import {
   keyOf,
   liveMine,
-  promote,
   resolveEntries,
   withEveryone,
   withMine,
@@ -76,9 +74,9 @@ import {
   readLayers,
   readViewLayers,
   restoreViewLayers,
+  saveForEveryoneIn,
   viewLayersOf,
   writeLayers,
-  writeLayersIn,
 } from "../layer/layers.ts";
 import { pickByIdOrName } from "../names.ts";
 import { isSortable } from "../object/capabilities.ts";
@@ -714,36 +712,29 @@ export const saveViewForEveryone = async (
 
     return everyonesView(everyone, fields).type;
   });
-  const writes: Audience[] = input.promote === undefined ? ["everyone"] : ["everyone", "me"];
 
   const { activityIds, after, renamed } = await db.transaction(async (tx) => {
-    const written = await writeLayersIn(tx, workspace, target, writes, (layers) => {
-      const promoted =
-        input.promote === undefined
-          ? layers
-          : promote(
-              layers,
-              input.promote === true
-                ? undefined
-                : pathsOf(input.promote, liveMine(layers), object, fields),
-            );
+    const written = await saveForEveryoneIn(tx, workspace, target, {
+      promote: input.promote,
+      paths: (mine, selected) => pathsOf(selected, mine, object, fields),
+      edit: (promoted) => {
+        const reset =
+          input.reset === undefined ? [] : pathsOf(input.reset, promoted.everyone, object, fields);
 
-      const reset =
-        input.reset === undefined ? [] : pathsOf(input.reset, promoted.everyone, object, fields);
+        const cleared = withEveryone(promoted.everyone, { reset });
 
-      const cleared = withEveryone(promoted.everyone, { reset });
+        const write: LayerWrite = {
+          below: everyonesView({}, fields),
+          resolveWith: (change) => everyonesView(withEveryone(cleared, change), fields),
+        };
 
-      const write: LayerWrite = {
-        below: everyonesView({}, fields),
-        resolveWith: (change) => everyonesView(withEveryone(cleared, change), fields),
-      };
+        const change = viewChange(object, fields, write, linked);
 
-      const change = viewChange(object, fields, write, linked);
-
-      return {
-        everyone: withoutGoneColumns(withEveryone(cleared, change), fields),
-        me: withoutGoneColumns(promoted.me, fields),
-      };
+        return {
+          everyone: withoutGoneColumns(withEveryone(cleared, change), fields),
+          me: withoutGoneColumns(promoted.me, fields),
+        };
+      },
     });
 
     await assertTypeWritten(

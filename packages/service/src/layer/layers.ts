@@ -8,7 +8,13 @@ import type {
   LayerValues,
 } from "@repo/contract/layer/layer-schema";
 import { layerEntriesSchema } from "@repo/contract/layer/layer-schema";
-import { layerDelta, undoPatch, withEveryone } from "@repo/contract/layer/layers";
+import {
+  layerDelta,
+  liveMine,
+  promote,
+  undoPatch,
+  withEveryone,
+} from "@repo/contract/layer/layers";
 import { runInOrder } from "@repo/contract/run-in-order";
 import { and, eq, inArray, isNotNull, isNull, notExists, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -323,7 +329,7 @@ export const lockLayers = async (
   };
 };
 
-export const writeLayersIn = async (
+const writeLayersIn = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
   target: LayerTarget,
@@ -379,6 +385,31 @@ export const writeLayers = async (
   writes: readonly Audience[],
   edit: (layers: Layers) => Layers,
 ) => await db.transaction(async (tx) => await writeLayersIn(tx, workspace, target, writes, edit));
+
+/** Resolve personal paths under the lock, before editing the shared layer and recording both deltas. */
+export const saveForEveryoneIn = async (
+  tx: DbExecutor,
+  workspace: WorkspaceContext,
+  target: LayerTarget,
+  options: {
+    promote?: true | readonly string[];
+    paths: (mine: LayerEntries, selected: readonly string[]) => readonly string[];
+    edit: (layers: Layers) => Layers;
+  },
+) => {
+  const selected = options.promote;
+  const writes: Audience[] = selected === undefined ? ["everyone"] : ["everyone", "me"];
+
+  return await writeLayersIn(tx, workspace, target, writes, (current) => {
+    if (selected === undefined) {
+      return options.edit(current);
+    }
+
+    const paths = selected === true ? undefined : options.paths(liveMine(current), selected);
+
+    return options.edit(promote(current, paths));
+  });
+};
 
 export type LayerChangeEntry = Extract<ConfigActivityBody, { kind: "layer_updated" }>;
 
