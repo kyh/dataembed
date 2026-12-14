@@ -113,7 +113,7 @@ source's password is entered again, and a pending approval can't run.
 procedure is missing or mistyped. Each feature is a `<feature>-schema.ts` and a
 `<feature>-contract.ts`, registered in `@repo/contract/index.ts`.
 
-- **Bases** (`@repo/contract/base.ts`). `workspaceBase` puts the workspace's slug in the input
+- **Bases** (`@repo/contract/base.ts`). `workspaceProcedure` puts the workspace's slug in the input
   (`workspace`); a procedure adds its own slug-free input and oRPC merges them. `sessionBase` is
   for a signed-in person outside any workspace, `publicBase` for anyone.
 - **Access meta** (`@repo/contract/access.ts`), on every procedure. `callers` is `agents` (with a
@@ -249,7 +249,8 @@ where an agent starts). Nothing here changes a data source's schema.
 
 `records.list` and `records.aggregate` resolve the same selection. An explicit filter replaces
 the saved filter. A plugin can pass `dateRange` to restrict the days without changing the
-original join. App bindings use the SDK's `ViewRecords` for the table's paging and pending edits,
+original join. Table, Documents, Calendar and Kanban use the SDK’s `recordListOptions` and pending edits.
+Kanban owns cross-column moves and rollback. App bindings use the SDK’s `ViewRecords` for the table's paging and pending edits,
 and `RecordLink` to open a row where the source has a key. Calendar uses the same time zone for
 the month restriction in Postgres and day placement in the browser.
 

@@ -1,67 +1,14 @@
 import { BUNDLED_APPS, CORE_FIELD_BINDINGS } from "@repo/bundled-plugins/app";
 import type { FieldTypeDeclaration } from "@repo/bundled-plugins/field-types";
 import { FIELD_TYPES } from "@repo/bundled-plugins/field-types";
-import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { fieldRefOptions } from "@repo/contract/field/field-ref";
-import { CORE_FIELD_TYPES } from "@repo/contract/field/field-schema";
 import type { FieldType } from "@repo/contract/field/field-schema";
+import { CORE_FIELD_TYPES } from "@repo/contract/field/field-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
-import type { ViewTypeSpec } from "@repo/contract/view/view-schema";
-import type { ActionFormProps, PluginAppDefinition } from "@repo/plugin-sdk/app";
+import type { PluginAppDefinition } from "@repo/plugin-sdk/app";
 import type { ComponentBinding } from "@repo/plugin-sdk/contributions/base";
-import type { DataSourceTypeAppBinding } from "@repo/plugin-sdk/contributions/data-source-types";
 import type { FieldTypeAppBinding } from "@repo/plugin-sdk/contributions/field-type-app";
-import type {
-  HostPanelOptionsFormProps,
-  HostPanelProps,
-} from "@repo/plugin-sdk/contributions/panels";
-import type {
-  HostViewTypeProps,
-  ViewTypeContribution,
-} from "@repo/plugin-sdk/contributions/view-types";
-import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 import { lazy } from "react";
-import type { ComponentType } from "react";
-import type { z } from "zod";
-
-export interface ClientFieldType {
-  binding: FieldTypeAppBinding;
-  declaration: FieldTypeDeclaration;
-  type: FieldType;
-}
-
-export interface ClientViewType {
-  Component: ComponentType<HostViewTypeProps>;
-  declaration: ViewTypeContribution;
-  pluginId: string;
-  spec: ViewTypeSpec;
-  /** Full id. */
-  type: string;
-}
-
-interface ClientPanel {
-  Component: ComponentType<HostPanelProps>;
-  id: string;
-  OptionsForm: ComponentType<HostPanelOptionsFormProps> | null;
-  opensAt: ((page: { pathname: string; slug: string }) => boolean) | null;
-  optionsSchema: z.ZodObject | null;
-}
-
-interface ClientDataSourceType {
-  binding: DataSourceTypeAppBinding;
-  id: string;
-  title: string;
-}
-
-interface AppRegistry {
-  actionForm: (pluginId: string, actionId: string) => ComponentType<ActionFormProps> | null;
-  dataSourceType: ClientDataSourceType | null;
-  fieldType: (type: string) => ClientFieldType | null;
-  fieldTypes: readonly ClientFieldType[];
-  panel: (id: string) => ClientPanel | null;
-  viewType: (type: string) => ClientViewType | null;
-  viewTypes: readonly ClientViewType[];
-}
 
 const componentOf = <P extends object>(binding: ComponentBinding<P>) => {
   if ("Component" in binding) {
@@ -72,8 +19,6 @@ const componentOf = <P extends object>(binding: ComponentBinding<P>) => {
 
   return lazy(async () => ({ default: await load() }));
 };
-
-type AppBindingsOf = PluginAppDefinition["bindings"] | undefined;
 
 const boundEach = <D extends { id: string }, B, E>(
   declarations: readonly D[] | undefined,
@@ -86,8 +31,8 @@ const boundEach = <D extends { id: string }, B, E>(
     return binding === undefined ? [] : [entry(declaration, binding)];
   });
 
-const viewTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf) =>
-  boundEach(manifest.contributes.viewTypes, bindings?.viewTypes, (declaration, binding) => ({
+const viewTypesOf = ({ manifest, bindings }: PluginAppDefinition) =>
+  boundEach(manifest.contributes.viewTypes, bindings.viewTypes, (declaration, binding) => ({
     Component: binding.Component,
     declaration,
     pluginId: manifest.id,
@@ -95,8 +40,8 @@ const viewTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf) =>
     type: contributionId(manifest, "viewTypes", declaration.id),
   }));
 
-const panelsOf = (manifest: PluginManifest, bindings: AppBindingsOf) =>
-  boundEach(manifest.contributes.panels, bindings?.panels, (declaration, binding) => ({
+const panelsOf = ({ manifest, bindings }: PluginAppDefinition) =>
+  boundEach(manifest.contributes.panels, bindings.panels, (declaration, binding) => ({
     Component: componentOf(binding),
     OptionsForm: binding.OptionsForm ?? null,
     id: contributionId(manifest, "panels", declaration.id),
@@ -104,16 +49,22 @@ const panelsOf = (manifest: PluginManifest, bindings: AppBindingsOf) =>
     optionsSchema: declaration.options ?? null,
   }));
 
-const dataSourceTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf) =>
+const dataSourceTypesOf = ({ manifest, bindings }: PluginAppDefinition) =>
   boundEach(
     manifest.contributes.dataSourceTypes,
-    bindings?.dataSourceTypes,
+    bindings.dataSourceTypes,
     (declaration, binding) => ({
       binding,
       id: contributionId(manifest, "dataSourceTypes", declaration.id),
       title: declaration.title,
     }),
   );
+
+export interface ClientFieldType {
+  binding: FieldTypeAppBinding;
+  declaration: FieldTypeDeclaration;
+  type: FieldType;
+}
 
 const fieldTypes = CORE_FIELD_TYPES.map<ClientFieldType>((type) => ({
   binding: CORE_FIELD_BINDINGS[type],
@@ -122,45 +73,27 @@ const fieldTypes = CORE_FIELD_TYPES.map<ClientFieldType>((type) => ({
 }));
 
 const fieldTypeOf = new Map<string, ClientFieldType>(
-  fieldTypes.map((fieldType) => [fieldType.type, fieldType]),
+  fieldTypes.map((field) => [field.type, field]),
 );
 
 // WARNING: never throws, as a module-scope throw would fail every page's hydration.
-const createAppRegistry = (
-  manifests: readonly PluginManifest[],
-  apps: Readonly<Record<string, PluginAppDefinition | null>>,
-) => {
-  const appOf = new Map(Object.entries(apps));
+const apps = Object.values(BUNDLED_APPS).filter((app) => app !== null);
+const appOf = new Map<string, PluginAppDefinition>(apps.map((app) => [app.manifest.id, app]));
+const viewTypes = apps.flatMap(viewTypesOf);
 
-  const bound = manifests.map((manifest) => ({
-    bindings: appOf.get(manifest.id)?.bindings,
-    manifest,
-  }));
+export type ClientViewType = (typeof viewTypes)[number];
 
-  const viewTypes = bound.flatMap(({ bindings, manifest }) => viewTypesOf(manifest, bindings));
+const viewTypeOf = new Map(viewTypes.map((view) => [view.type, view]));
+const panels = new Map(apps.flatMap(panelsOf).map((panel) => [panel.id, panel]));
+const [dataSourceType = null] = apps.flatMap(dataSourceTypesOf);
 
-  const panels = new Map(
-    bound.flatMap(({ bindings, manifest }) =>
-      panelsOf(manifest, bindings).map((panel) => [panel.id, panel] as const),
-    ),
-  );
-
-  const [dataSourceType = null] = bound.flatMap(({ bindings, manifest }) =>
-    dataSourceTypesOf(manifest, bindings),
-  );
-
-  const viewTypeOf = new Map(viewTypes.map((viewType) => [viewType.type, viewType]));
-
-  return {
-    actionForm: (pluginId, actionId) =>
-      appOf.get(pluginId)?.bindings.actionForms?.[actionId] ?? null,
-    dataSourceType,
-    fieldType: (type) => fieldTypeOf.get(type) ?? null,
-    fieldTypes,
-    panel: (id) => panels.get(id) ?? null,
-    viewType: (type) => viewTypeOf.get(type) ?? null,
-    viewTypes,
-  } satisfies AppRegistry;
+export const appRegistry = {
+  actionForm: (pluginId: string, actionId: string) =>
+    appOf.get(pluginId)?.bindings.actionForms?.[actionId] ?? null,
+  dataSourceType,
+  fieldType: (type: string) => fieldTypeOf.get(type) ?? null,
+  fieldTypes,
+  panel: (id: string) => panels.get(id) ?? null,
+  viewType: (type: string) => viewTypeOf.get(type) ?? null,
+  viewTypes,
 };
-
-export const appRegistry = createAppRegistry(BUNDLED_MANIFESTS, BUNDLED_APPS);

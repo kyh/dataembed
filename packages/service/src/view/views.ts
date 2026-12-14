@@ -716,7 +716,7 @@ export const saveViewForEveryone = async (
   const { activityIds, after, renamed } = await db.transaction(async (tx) => {
     const written = await saveForEveryoneIn(tx, workspace, target, {
       promote: input.promote,
-      paths: (mine, selected) => pathsOf(selected, mine, object, fields),
+      paths: (layers, selected) => pathsOf(selected, liveMine(layers), object, fields),
       edit: (promoted) => {
         const reset =
           input.reset === undefined ? [] : pathsOf(input.reset, promoted.everyone, object, fields);

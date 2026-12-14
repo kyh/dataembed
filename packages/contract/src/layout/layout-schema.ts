@@ -125,8 +125,6 @@ export const templateContributionSchema = z
     message: `A template is at most ${MAX_TEMPLATE_BYTES / 1024} KB as JSON`,
   });
 
-export type TemplateContribution = z.infer<typeof templateContributionSchema>;
-
 const templateSummarySchema = z.object({
   description: z.string().nullable(),
   frame: frameSchema,

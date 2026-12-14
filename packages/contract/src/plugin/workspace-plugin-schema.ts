@@ -139,6 +139,16 @@ const workspacePageSchema = z
     { message: "A frame page takes no params: only a spec reads them", path: ["params"] },
   );
 
+const contributions = [
+  "panels",
+  "pages",
+  "themes",
+  "templates",
+  "actions",
+  "skills",
+  "profiles",
+] as const;
+
 export const workspacePluginManifestSchema = pluginIdentitySchema
   .extend({
     id: workspacePluginIdSchema.describe("ws- and kebab-case (ws-pipeline): names it for good"),
@@ -194,16 +204,11 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       ),
   })
   .superRefine((manifest, context) => {
-    if (
-      manifest.panels.length === 0 &&
-      manifest.pages.length === 0 &&
-      manifest.themes.length === 0 &&
-      manifest.templates.length === 0 &&
-      manifest.instructions === undefined &&
-      manifest.skills.length === 0 &&
-      manifest.actions.length === 0 &&
-      manifest.profiles.length === 0
-    ) {
+    const ids = contributions.flatMap((kind) =>
+      manifest[kind].map(({ id }, index) => ({ id, index, kind })),
+    );
+
+    if (ids.length === 0 && manifest.instructions === undefined) {
       context.addIssue({
         code: "custom",
         message:
@@ -211,16 +216,6 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
         path: ["panels"],
       });
     }
-
-    const ids = [
-      ...manifest.panels.map(({ id }, index) => ({ id, index, kind: "panels" })),
-      ...manifest.pages.map(({ id }, index) => ({ id, index, kind: "pages" })),
-      ...manifest.themes.map(({ id }, index) => ({ id, index, kind: "themes" })),
-      ...manifest.templates.map(({ id }, index) => ({ id, index, kind: "templates" })),
-      ...manifest.actions.map(({ id }, index) => ({ id, index, kind: "actions" })),
-      ...manifest.skills.map(({ id }, index) => ({ id, index, kind: "skills" })),
-      ...manifest.profiles.map(({ id }, index) => ({ id, index, kind: "profiles" })),
-    ];
 
     for (const [at, { id, index, kind }] of ids.entries()) {
       if (ids.findIndex((entry) => entry.id === id) !== at) {
@@ -280,25 +275,14 @@ export const storedPageSchema = z.object({ ...pageDeclarationFields, body: store
 
 export type StoredPage = z.infer<typeof storedPageSchema>;
 
-const pageSummarySchema = z.object({
-  ...pageDeclarationFields,
-  body: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("spec") }),
-    z.object({ calls: z.array(z.string()), kind: z.literal("frame") }),
-  ]),
-});
+const bodySummary = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("spec") }),
+  z.object({ kind: z.literal("frame"), calls: z.array(z.string()) }),
+]);
 
 /** Whether the sidebar lists it: a page that needs a param opens only from a link to it. */
 export const isListedPage = (page: { params: PageParams }) =>
   Object.values(page.params).every((param) => param.optional === true);
-
-const panelSummarySchema = z.object({
-  ...panelDeclarationFields,
-  body: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("spec") }),
-    z.object({ calls: z.array(z.string()), kind: z.literal("frame") }),
-  ]),
-});
 
 const manifestSummarySchema = z.object({
   name: z.string(),
@@ -383,8 +367,8 @@ export const workspacePluginSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
   origin: z.literal("workspace"),
-  pages: z.array(pageSummarySchema),
-  panels: z.array(panelSummarySchema),
+  pages: z.array(storedPageSchema.extend({ body: bodySummary })),
+  panels: z.array(z.object({ ...panelDeclarationFields, body: bodySummary })),
   actions: z.array(workspaceActionSchema),
   instructions: z.string().nullable(),
   profiles: z.array(workspaceProfileSchema),
@@ -577,30 +561,13 @@ export const freeCopyIdOf = (pluginId: string, taken: ReadonlySet<string>) => {
 export const workspacePluginCopyOf = (
   plugin: Pick<
     WorkspacePluginDetail,
-    | "actions"
-    | "description"
-    | "icon"
-    | "id"
-    | "instructions"
-    | "name"
-    | "pages"
-    | "panels"
-    | "profiles"
-    | "skills"
-    | "templates"
-    | "themes"
+    (typeof contributions)[number] | "id" | "name" | "description" | "icon" | "instructions"
   >,
   copy: { id: string; name: string },
 ) => {
-  const own = JSON.stringify({
-    actions: plugin.actions,
-    pages: plugin.pages,
-    panels: plugin.panels,
-    profiles: plugin.profiles,
-    skills: plugin.skills,
-    templates: plugin.templates,
-    themes: plugin.themes,
-  }).replaceAll(`"${plugin.id}/`, `"${copy.id}/`);
+  const own = JSON.stringify(
+    Object.fromEntries(contributions.map((kind) => [kind, plugin[kind]])),
+  ).replaceAll(`"${plugin.id}/`, `"${copy.id}/`);
 
   const manifest: JsonObject = {
     ...jsonObjectSchema.parse(JSON.parse(own)),

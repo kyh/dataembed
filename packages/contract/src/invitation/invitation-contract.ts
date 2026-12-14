@@ -1,8 +1,8 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access } from "../access.ts";
-import { sessionBase, workspaceBase } from "../base.ts";
+import { access, agentWrite } from "../access.ts";
+import { sessionBase, workspaceProcedure } from "../base.ts";
 import { memberRefInput } from "../member/member-schema.ts";
 import { MEMBERSHIP_READS } from "../workspace/workspace-contract.ts";
 import { workspaceSchema } from "../workspace/workspace-schema.ts";
@@ -34,22 +34,12 @@ export const invitationContract = {
     .input(invitationRefInput)
     .output(z.object({ workspace: workspaceSchema })),
 
-  create: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Invites an address to the workspace as an admin or a member with a link valid 7 days, emailed if the deployment sends email. An open invitation to it is renewed with the role given (an expired one gets a new link); a member's address is refused. The answer has the link and emailDelivery: sent, logged (a dev server's log), off or failed; unless sent, give the link to whoever asked.",
-        summary: "Invite someone",
-      }),
-      access({
-        callers: "agents",
-        invalidates: MEMBERSHIP_READS,
-        irreversible: true,
-        kind: "write",
-        openWorld: true,
-        scope: "admin",
-      }),
-    )
+  create: workspaceProcedure({
+    summary: "Invite someone",
+    description:
+      "Invites an address to the workspace as an admin or a member with a link valid 7 days, emailed if the deployment sends email. An open invitation to it is renewed with the role given (an expired one gets a new link); a member's address is refused. The answer has the link and emailDelivery: sent, logged (a dev server's log), off or failed; unless sent, give the link to whoever asked.",
+    access: agentWrite("admin", MEMBERSHIP_READS, { irreversible: true, openWorld: true }),
+  })
     .input(createInvitationInput)
     .output(sentInvitationSchema),
 
@@ -89,38 +79,27 @@ export const invitationContract = {
     .input(invitationRefInput)
     .output(invitationDetailSchema),
 
-  list: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Invitations to the workspace waiting for an answer: open, with its link (the invited address signs in with it to join with its role), or expired, with none (invitations_create gives that address a new one).",
-        summary: "List pending invitations",
-      }),
-      access({
-        callers: "agents",
-        kind: "read",
-        scope: "admin",
-      }),
-    )
-    .output(pendingInvitationsSchema),
+  list: workspaceProcedure({
+    summary: "List pending invitations",
+    description:
+      "Invitations to the workspace waiting for an answer: open, with its link (the invited address signs in with it to join with its role), or expired, with none (invitations_create gives that address a new one).",
+    access: {
+      callers: "agents",
+      kind: "read",
+      scope: "admin",
+    },
+  }).output(pendingInvitationsSchema),
 
-  revoke: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Revokes an address's open or expired invitation: its link stops working. Refused when there is none.",
-        summary: "Revoke an invitation",
-      }),
-      access({
-        callers: "agents",
-        destructive: true,
-        idempotent: true,
-        invalidates: MEMBERSHIP_READS,
-        irreversible: true,
-        kind: "write",
-        scope: "admin",
-      }),
-    )
+  revoke: workspaceProcedure({
+    summary: "Revoke an invitation",
+    description:
+      "Revokes an address's open or expired invitation: its link stops working. Refused when there is none.",
+    access: agentWrite("admin", MEMBERSHIP_READS, {
+      destructive: true,
+      idempotent: true,
+      irreversible: true,
+    }),
+  })
     .input(memberRefInput)
     .output(z.object({ revoked: z.literal(true) })),
 };

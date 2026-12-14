@@ -8,13 +8,7 @@ import type {
   LayerValues,
 } from "@repo/contract/layer/layer-schema";
 import { layerEntriesSchema } from "@repo/contract/layer/layer-schema";
-import {
-  layerDelta,
-  liveMine,
-  promote,
-  undoPatch,
-  withEveryone,
-} from "@repo/contract/layer/layers";
+import { layerDelta, promote, undoPatch, withEveryone } from "@repo/contract/layer/layers";
 import { runInOrder } from "@repo/contract/run-in-order";
 import { and, eq, inArray, isNotNull, isNull, notExists, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -318,6 +312,10 @@ export const lockLayers = async (
     locked.me = await lockLayer(tx, workspaceId, target, userId);
   }
 
+  if (locked.everyone && locked.me) {
+    return { layers: { everyone: locked.everyone, me: locked.me }, objectId };
+  }
+
   const read = await readLayers(tx, { userId, workspaceId }, target);
 
   return {
@@ -393,21 +391,20 @@ export const saveForEveryoneIn = async (
   target: LayerTarget,
   options: {
     promote?: true | readonly string[];
-    paths: (mine: LayerEntries, selected: readonly string[]) => readonly string[];
-    edit: (layers: Layers) => Layers;
+    paths: (layers: Layers, selected: readonly string[]) => readonly string[];
+    edit?: (layers: Layers) => Layers;
   },
 ) => {
   const selected = options.promote;
   const writes: Audience[] = selected === undefined ? ["everyone"] : ["everyone", "me"];
 
   return await writeLayersIn(tx, workspace, target, writes, (current) => {
-    if (selected === undefined) {
-      return options.edit(current);
-    }
+    const shared =
+      selected === undefined
+        ? current
+        : promote(current, selected === true ? undefined : options.paths(current, selected));
 
-    const paths = selected === true ? undefined : options.paths(liveMine(current), selected);
-
-    return options.edit(promote(current, paths));
+    return options.edit?.(shared) ?? shared;
   });
 };
 

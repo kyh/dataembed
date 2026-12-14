@@ -9,6 +9,7 @@
     "./app": "./src/app.ts",
     "./errors": "./src/errors.ts",
     "./contributions/*": "./src/contributions/*.ts",
+    "./records": "./src/records.ts",
     "./read-state": "./src/read-state.ts",
     "./testing": "./src/testing.ts"
   },

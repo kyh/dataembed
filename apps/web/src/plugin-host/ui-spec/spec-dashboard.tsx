@@ -80,6 +80,23 @@ const RowsFrame = ({
   );
 };
 
+const chartWithRows = <T extends { data: string; empty?: string; limit?: number }>(
+  Chart: (props: { node: T; rows: SpecRows }) => ReactNode,
+  height?: string,
+) =>
+  function BoundChart({ node }: { node: T }) {
+    return (
+      <RowsFrame
+        empty={node.empty}
+        height={height}
+        limit={node.limit}
+        read={useBoundRows(node.data)}
+      >
+        {(rows) => <Chart node={node} rows={rows} />}
+      </RowsFrame>
+    );
+  };
+
 const optionFill = (color: SelectOptionColor | undefined) =>
   color === undefined ? undefined : OPTION_FILLS[color];
 
@@ -490,11 +507,7 @@ const SmallMultiples = ({ node, rows }: { node: UiNodeOf<"smallMultiples">; rows
   );
 };
 
-export const SpecSmallMultiples = ({ node }: { node: UiNodeOf<"smallMultiples"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => <SmallMultiples node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecSmallMultiples = chartWithRows(SmallMultiples);
 
 const timeOf = (cell: RowCell | undefined) => {
   if (cell === undefined || cell === null || !isText(cell) || cell === "") {
@@ -546,11 +559,7 @@ const Timeline = ({ node, rows }: { node: UiNodeOf<"timeline">; rows: SpecRows }
   );
 };
 
-export const SpecTimeline = ({ node }: { node: UiNodeOf<"timeline"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => <Timeline node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecTimeline = chartWithRows(Timeline);
 
 const Bars = ({ node, rows }: { node: UiNodeOf<"bars">; rows: SpecRows }) => {
   const { format, formatTick } = formatsOf(node.format, node.currency);
@@ -585,11 +594,7 @@ const Bars = ({ node, rows }: { node: UiNodeOf<"bars">; rows: SpecRows }) => {
   );
 };
 
-export const SpecBars = ({ node }: { node: UiNodeOf<"bars"> }) => (
-  <RowsFrame empty={node.empty} limit={node.limit} read={useBoundRows(node.data)}>
-    {(rows) => <Bars node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecBars = chartWithRows(Bars);
 
 export const SpecLeaderboard = ({ node }: { node: UiNodeOf<"leaderboard"> }) => {
   const { format } = formatsOf(node.format, node.currency);
@@ -746,11 +751,7 @@ const Distribution = ({ node, rows }: { node: UiNodeOf<"distribution">; rows: Sp
   );
 };
 
-export const SpecDistribution = ({ node }: { node: UiNodeOf<"distribution"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => <Distribution node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecDistribution = chartWithRows(Distribution);
 
 const partsOf = (rows: SpecRows, category: string, value: string) =>
   rows.rows.map((row) => ({
@@ -772,11 +773,7 @@ const Donut = ({ node, rows }: { node: UiNodeOf<"donut">; rows: SpecRows }) => {
   );
 };
 
-export const SpecDonut = ({ node }: { node: UiNodeOf<"donut"> }) => (
-  <RowsFrame empty={node.empty} height="h-40" read={useBoundRows(node.data)}>
-    {(rows) => <Donut node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecDonut = chartWithRows(Donut, "h-40");
 
 export const SpecSegmentedBar = ({ node }: { node: UiNodeOf<"segmentedBar"> }) => {
   const { format } = formatsOf(node.format, node.currency);
@@ -851,11 +848,7 @@ const Treemap = ({ node, rows }: { node: UiNodeOf<"treemap">; rows: SpecRows }) 
   );
 };
 
-export const SpecTreemap = ({ node }: { node: UiNodeOf<"treemap"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => <Treemap node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecTreemap = chartWithRows(Treemap);
 
 const Waterfall = ({ node, rows }: { node: UiNodeOf<"waterfall">; rows: SpecRows }) => {
   const { format, formatTick } = formatsOf(node.format, node.currency);
@@ -880,11 +873,7 @@ const Waterfall = ({ node, rows }: { node: UiNodeOf<"waterfall">; rows: SpecRows
   );
 };
 
-export const SpecWaterfall = ({ node }: { node: UiNodeOf<"waterfall"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => <Waterfall node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecWaterfall = chartWithRows(Waterfall);
 
 export const SpecFunnel = ({ node }: { node: UiNodeOf<"funnel"> }) => {
   const { format } = formatsOf(node.format, node.currency);
@@ -957,11 +946,7 @@ const Flow = ({ node, rows }: { node: UiNodeOf<"flow">; rows: SpecRows }) => {
   );
 };
 
-export const SpecFlow = ({ node }: { node: UiNodeOf<"flow"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => <Flow node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecFlow = chartWithRows(Flow);
 
 const Scatter = ({ node, rows }: { node: UiNodeOf<"scatter">; rows: SpecRows }) => {
   const points = useMemo(
@@ -1003,11 +988,7 @@ const Scatter = ({ node, rows }: { node: UiNodeOf<"scatter">; rows: SpecRows }) 
   );
 };
 
-export const SpecScatter = ({ node }: { node: UiNodeOf<"scatter"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => <Scatter node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecScatter = chartWithRows(Scatter);
 
 const Heatmap = ({ node, rows }: { node: UiNodeOf<"heatmap">; rows: SpecRows }) => {
   const table = useMemo(
@@ -1034,11 +1015,7 @@ const Heatmap = ({ node, rows }: { node: UiNodeOf<"heatmap">; rows: SpecRows }) 
   );
 };
 
-export const SpecHeatmap = ({ node }: { node: UiNodeOf<"heatmap"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => <Heatmap node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecHeatmap = chartWithRows(Heatmap);
 
 export const SpecCohorts = ({ node }: { node: UiNodeOf<"cohorts"> }) => {
   const { format } = formatsOf(node.format, node.currency);

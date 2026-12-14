@@ -7,6 +7,13 @@ import { mergeReferenceLabels, withTotal } from "@repo/contract/record/record-sc
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
 import {
+  inRecordPages,
+  recordListOptions,
+  storeRecords,
+  usePendingValues,
+  withPendingValues,
+} from "@repo/plugin-sdk/records";
+import {
   keepPreviousData,
   useInfiniteQuery,
   useMutation,
@@ -20,12 +27,6 @@ import { toastUndo } from "#/components/activity/use-undo.ts";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 
-import {
-  inRecordPages,
-  storeRecords,
-  usePendingValues,
-  withPendingValues,
-} from "./optimistic-writes.ts";
 import { rowsStatusOf } from "./rows-status.ts";
 import type { ActivityIds, UndoDirection, UndoStep } from "./undo-steps.ts";
 import { undoSteps } from "./undo-steps.ts";
@@ -125,25 +126,11 @@ const useUndoSteps = (workspace: string) => {
 export const useViewRows = (params: ObjectViewQuery, dateRange?: ListRecordsInput["dateRange"]) => {
   const workspace = useWorkspaceSlug();
 
-  const options = orpc.records.list.infiniteOptions({
-    getNextPageParam: (last: RecordPage) => last.nextCursor ?? undefined,
-    initialPageParam: undefined,
-    input: (cursor: string | undefined) => ({
-      cursor,
-      filter: params.filter,
-      limit: PAGE_SIZE,
-      dateRange,
-      object: params.object,
-      search: params.search,
-      sorts: [...params.sorts],
-      timeZone: params.timeZone,
-      workspace,
-    }),
-  });
+  const options = recordListOptions(orpc, { ...params, workspace, dateRange, limit: PAGE_SIZE });
 
   const { queryKey } = options;
   const query = useInfiniteQuery({ ...options, placeholderData: keepPreviousData });
-  const pending = usePendingValues({ object: params.object, workspace });
+  const pending = usePendingValues(orpc, { object: params.object, workspace });
   const pages = useMemo(() => query.data?.pages ?? [], [query.data]);
 
   const loadedRows = useMemo(

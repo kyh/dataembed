@@ -3,21 +3,14 @@ import { BUILT_IN_WORKSPACE_PLUGINS } from "@repo/bundled-plugins/built-in-works
 import { accessAt } from "@repo/contract";
 import { storedIconSchema } from "@repo/contract/icon";
 import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
-import { promote, withMine } from "@repo/contract/layer/layers";
-import type { TemplateContribution } from "@repo/contract/layout/layout-schema";
+import { changeLayer } from "@repo/contract/layer/layers";
 import { templateContributionSchema } from "@repo/contract/layout/layout-schema";
-import type { WorkspaceAction } from "@repo/contract/plugin/workspace-action";
 import { workspaceActionSchema } from "@repo/contract/plugin/workspace-action";
 import type {
   previewPluginInput,
-  StoredPage,
-  StoredPanel,
   WorkspacePluginDiagnostic,
   WorkspacePluginReset,
-  WorkspacePluginSummary,
   WorkspacePluginVersion,
-  WorkspaceProfile,
-  WorkspaceSkill,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import {
   checkWorkspacePluginManifest,
@@ -27,11 +20,11 @@ import {
   WORKSPACE_PLUGIN_LAYER_PATH,
   workspacePluginDiagnostics,
   workspacePluginManifestSchema,
+  workspacePluginSummarySchema,
   workspaceProfileSchema,
   workspaceSkillSchema,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import { truncate } from "@repo/contract/text";
-import type { ThemeContribution } from "@repo/contract/theme/theme-schema";
 import { themeContributionSchema } from "@repo/contract/theme/theme-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
@@ -47,6 +40,7 @@ import {
   insertEveryoneLayer,
   lockLayers,
   readPluginLayers,
+  saveForEveryoneIn,
   undoLayerChange,
   writeLayers,
 } from "../layer/layers.ts";
@@ -56,21 +50,6 @@ import { bindManifest } from "./bind-manifest.ts";
 import { inputJsonSchema } from "./json-schema.ts";
 
 const targetOf = (pluginId: string) => ({ kind: "plugin", pluginId }) satisfies LayerTarget;
-
-/** Each panel parsed alone, so one out of date drops alone. */
-interface StoredManifest {
-  actions: WorkspaceAction[];
-  description: string;
-  icon: WorkspacePluginSummary["icon"];
-  instructions: string | null;
-  name: string;
-  pages: StoredPage[];
-  panels: StoredPanel[];
-  profiles: WorkspaceProfile[];
-  skills: WorkspaceSkill[];
-  templates: TemplateContribution[];
-  themes: ThemeContribution[];
-}
 
 const storedIdentitySchema = z.object({
   actions: z.array(jsonValueSchema).default([]),
@@ -86,21 +65,6 @@ const storedIdentitySchema = z.object({
   themes: z.array(jsonValueSchema).default([]),
 });
 
-const eachParsed = <T>(
-  schema: z.ZodType<T>,
-  values: readonly JsonValue[],
-  at: (index: number) => string,
-) =>
-  values.flatMap((value, index) => {
-    const parsed = schema.safeParse(value);
-
-    if (!parsed.success) {
-      warnUnreadableOnce("workspace-plugins", at(index), parsed.error);
-    }
-
-    return parsed.success ? [parsed.data] : [];
-  });
-
 const storedManifestOf = (pluginId: string, value: JsonValue) => {
   const identity = storedIdentitySchema.safeParse(value);
 
@@ -110,32 +74,38 @@ const storedManifestOf = (pluginId: string, value: JsonValue) => {
     return null;
   }
 
-  const { actions, pages, panels, profiles, skills, templates, themes } = identity.data;
+  const read = <T>(
+    key: "actions" | "pages" | "panels" | "profiles" | "skills" | "templates" | "themes",
+    schema: z.ZodType<T>,
+  ) =>
+    identity.data[key].flatMap((item, index) => {
+      const parsed = schema.safeParse(item);
+
+      if (!parsed.success) {
+        warnUnreadableOnce("workspace-plugins", `${pluginId} ${key}[${index}]`, parsed.error);
+
+        return [];
+      }
+
+      return [parsed.data];
+    });
 
   return {
     ...identity.data,
-    actions: eachParsed(workspaceActionSchema, actions, (index) => `${pluginId} actions[${index}]`),
-    pages: eachParsed(storedPageSchema, pages, (index) => `${pluginId} pages[${index}]`),
-    panels: eachParsed(storedPanelSchema, panels, (index) => `${pluginId} panels[${index}]`),
-    profiles: eachParsed(
-      workspaceProfileSchema,
-      profiles,
-      (index) => `${pluginId} profiles[${index}]`,
-    ),
-    skills: eachParsed(workspaceSkillSchema, skills, (index) => `${pluginId} skills[${index}]`),
-    templates: eachParsed(
-      templateContributionSchema,
-      templates,
-      (index) => `${pluginId} templates[${index}]`,
-    ),
-    themes: eachParsed(themeContributionSchema, themes, (index) => `${pluginId} themes[${index}]`),
+    actions: read("actions", workspaceActionSchema),
+    pages: read("pages", storedPageSchema),
+    panels: read("panels", storedPanelSchema),
+    profiles: read("profiles", workspaceProfileSchema),
+    skills: read("skills", workspaceSkillSchema),
+    templates: read("templates", templateContributionSchema),
+    themes: read("themes", themeContributionSchema),
   };
 };
 
 export interface ResolvedWorkspacePlugin {
   createdAt: Date;
   id: string;
-  manifest: StoredManifest;
+  manifest: NonNullable<ReturnType<typeof storedManifestOf>>;
   updatedAt: Date;
   version: WorkspacePluginVersion;
 }
@@ -259,11 +229,7 @@ export const findWorkspaceAction = async (
   pluginId: string,
   actionId: string,
 ) => {
-  const plugin = await resolveOne(reader, pluginId);
-
-  if (plugin === null) {
-    throw missing(pluginId);
-  }
+  const plugin = await requireResolved(reader, pluginId);
 
   const action = plugin.manifest.actions.find(({ id }) => id === actionId);
 
@@ -320,34 +286,16 @@ const requireResolved = async (
   return resolved;
 };
 
-const toWorkspacePluginSummary = ({ id, manifest, updatedAt, version }: ResolvedWorkspacePlugin) =>
-  ({
-    actions: manifest.actions,
-    description: manifest.description,
-    icon: manifest.icon,
-    id,
-    instructions: manifest.instructions,
-    name: manifest.name,
-    origin: "workspace",
-    pages: manifest.pages.map(({ body, ...declaration }) => ({
-      ...declaration,
-      body: body.kind === "spec" ? { kind: "spec" } : { calls: body.calls, kind: "frame" },
-    })),
-    panels: manifest.panels.map(({ body, ...declaration }) => ({
-      ...declaration,
-      body: body.kind === "spec" ? { kind: "spec" } : { calls: body.calls, kind: "frame" },
-    })),
-    profiles: manifest.profiles,
-    skills: manifest.skills.map((skill) => ({
-      description: skill.description,
-      id: skill.id,
-      scope: skill.scope,
-    })),
-    templates: manifest.templates,
-    themes: manifest.themes,
-    updatedAt: updatedAt.toISOString(),
-    version,
-  }) satisfies WorkspacePluginSummary;
+const detailOf = ({ id, manifest, updatedAt, version }: ResolvedWorkspacePlugin) => ({
+  ...manifest,
+  id,
+  origin: "workspace" as const,
+  updatedAt: updatedAt.toISOString(),
+  version,
+});
+
+const toWorkspacePluginSummary = (plugin: ResolvedWorkspacePlugin) =>
+  workspacePluginSummarySchema.parse(detailOf(plugin));
 
 const MAX_SESSION_INSTRUCTIONS_CHARS = 4000;
 
@@ -419,20 +367,19 @@ export const listWorkspacePlugins = async (workspace: WorkspaceContext) => {
 };
 
 export const getWorkspacePlugin = async (workspace: WorkspaceContext, pluginId: string) => {
-  const [resolved, plugins] = await Promise.all([
-    requireResolved(workspace, pluginId),
-    resolveWorkspacePlugins(workspace),
-  ]);
+  const plugins = await resolveWorkspacePlugins(workspace);
+  const resolved = plugins.find((plugin) => plugin.id === pluginId);
+
+  if (!resolved) {
+    throw missing(pluginId);
+  }
 
   return {
-    ...toWorkspacePluginSummary(resolved),
+    ...detailOf(resolved),
     diagnostics: [
       ...workspacePluginDiagnostics(resolved.manifest, accessAt),
       ...skillDiagnostics(resolved, plugins),
     ],
-    pages: resolved.manifest.pages,
-    panels: resolved.manifest.panels,
-    skills: resolved.manifest.skills,
   };
 };
 
@@ -529,7 +476,7 @@ const writeMine = async (
       throw missing(id);
     }
 
-    return { ...layers, me: withMine(layers, { set: { [WORKSPACE_PLUGIN_LAYER_PATH]: value } }) };
+    return changeLayer(layers, "me", { set: { [WORKSPACE_PLUGIN_LAYER_PATH]: value } });
   });
 
   return { activityIds, plugin: toWorkspacePluginSummary(await requireResolved(workspace, id)) };
@@ -572,15 +519,16 @@ export const saveWorkspacePluginForEveryone = async (
 ) => {
   refuseBuiltIn(pluginId, "save for everyone");
 
-  const { activityIds } = await writeLayers(
-    workspace,
-    targetOf(pluginId),
-    ["everyone", "me"],
-    (layers) => {
-      assertStillWorkable(pluginId, ownManifest(pluginId, layers, "save for everyone"));
+  const { activityIds } = await db.transaction(
+    async (tx) =>
+      await saveForEveryoneIn(tx, workspace, targetOf(pluginId), {
+        promote: [WORKSPACE_PLUGIN_LAYER_PATH],
+        paths: (layers, selected) => {
+          assertStillWorkable(pluginId, ownManifest(pluginId, layers, "save for everyone"));
 
-      return promote(layers, [WORKSPACE_PLUGIN_LAYER_PATH]);
-    },
+          return selected;
+        },
+      }),
   );
 
   return {
@@ -598,7 +546,7 @@ export const resetWorkspacePlugin = async (
   const { activityIds } = await writeLayers(workspace, targetOf(pluginId), ["me"], (layers) => {
     ownManifest(pluginId, layers, "reset");
 
-    return { ...layers, me: withMine(layers, { reset: [WORKSPACE_PLUGIN_LAYER_PATH] }) };
+    return changeLayer(layers, "me", { reset: [WORKSPACE_PLUGIN_LAYER_PATH] });
   });
 
   const resolved = await resolveOne(workspace, pluginId);

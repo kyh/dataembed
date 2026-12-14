@@ -1,6 +1,13 @@
 import type { JsonObject } from "../value/value-schema.ts";
 import { byCodeUnit, sameJson } from "../value/value-text.ts";
-import type { LayerChange, LayerDelta, LayerEntries, LayerEntry, Layers } from "./layer-schema.ts";
+import type {
+  Audience,
+  LayerChange,
+  LayerDelta,
+  LayerEntries,
+  LayerEntry,
+  Layers,
+} from "./layer-schema.ts";
 
 const entryAt = (entries: LayerEntries, path: string) =>
   Object.hasOwn(entries, path) ? entries[path] : undefined;
@@ -68,6 +75,11 @@ export const withEveryone = (everyone: LayerEntries, change: LayerChange) =>
       { value },
     ]),
   ]);
+
+export const changeLayer = (layers: Layers, audience: Audience, change: LayerChange) =>
+  audience === "me"
+    ? { ...layers, me: withMine(layers, change) }
+    : { ...layers, everyone: withEveryone(layers.everyone, change) };
 
 export const promote = (layers: Layers, paths?: readonly string[]) => {
   const live = Object.entries(liveMine(layers));

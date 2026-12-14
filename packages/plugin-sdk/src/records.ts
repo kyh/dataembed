@@ -1,4 +1,9 @@
-import type { CrmRecord, RecordPage, ReferenceLabels } from "@repo/contract/record/record-schema";
+import type {
+  CrmRecord,
+  ListRecordsInput,
+  RecordPage,
+  ReferenceLabels,
+} from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { recordValuesInput } from "@repo/contract/value/value-schema";
 import { useMutationState } from "@tanstack/react-query";
@@ -12,7 +17,27 @@ import type {
 import { useMemo } from "react";
 import { z } from "zod";
 
-import { orpc } from "#/orpc/client.ts";
+import type { PluginHost } from "./app.ts";
+import type { ViewQuery } from "./contributions/view-types.ts";
+
+type RecordsApi = PluginHost["orpc"];
+
+/** Cursor, selection and cache key for any view, including a single group of a board. */
+export const recordListOptions = (
+  orpc: RecordsApi,
+  {
+    sorts,
+    ...selection
+  }: ViewQuery &
+    Pick<ListRecordsInput, "object" | "dateRange" | "group" | "fields" | "limit"> & {
+      workspace: string;
+    },
+) =>
+  orpc.records.list.infiniteOptions({
+    getNextPageParam: (last: RecordPage) => last.nextCursor ?? undefined,
+    initialPageParam: undefined,
+    input: (cursor: string | undefined) => ({ ...selection, sorts: [...sorts], cursor }),
+  });
 
 type Values = Readonly<Record<string, JsonValue>>;
 
@@ -49,10 +74,11 @@ export interface SaveScope {
 }
 
 /** The `records.update` calls still pending: what `pendingValuesOf` reads. */
-export const PENDING_SAVES = {
-  mutationKey: orpc.records.update.mutationKey(),
-  status: "pending",
-} satisfies MutationFilters;
+export const pendingSaves = (orpc: RecordsApi) =>
+  ({
+    mutationKey: orpc.records.update.mutationKey(),
+    status: "pending",
+  }) satisfies MutationFilters;
 
 /** What `saves` (pending `records.update` inputs) show on the scope's records. */
 export const pendingValuesOf = (saves: readonly unknown[], scope: SaveScope) => {
@@ -81,9 +107,9 @@ export const pendingValuesOf = (saves: readonly unknown[], scope: SaveScope) => 
  * settles (its reads landed, or it failed), so there is nothing to take back. The grid, the record
  * page and the record sheet share it. Values that don't parse show nothing: the server refuses them.
  */
-export const usePendingValues = ({ object, workspace }: SaveScope) => {
+export const usePendingValues = (orpc: RecordsApi, { object, workspace }: SaveScope) => {
   const saves = useMutationState({
-    filters: PENDING_SAVES,
+    filters: pendingSaves(orpc),
     select: (mutation) => mutation.state.variables,
   });
 

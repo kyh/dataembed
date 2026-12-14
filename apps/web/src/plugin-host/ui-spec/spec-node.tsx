@@ -76,55 +76,6 @@ import { useBindings, useSpecParams, useSpecSource } from "./use-spec-data.ts";
 
 type LeafNode = Exclude<UiNode, { type: "card" | "grid" | "section" | "stack" | "tabs" }>;
 
-const DASHBOARD_TYPES = [
-  "kpi",
-  "kpis",
-  "periodFilter",
-  "selectFilter",
-  "keyValues",
-  "table",
-  "timeSeries",
-  "smallMultiples",
-  "timeline",
-  "bars",
-  "leaderboard",
-  "dumbbell",
-  "distribution",
-  "intervals",
-  "donut",
-  "segmentedBar",
-  "treemap",
-  "waterfall",
-  "funnel",
-  "flow",
-  "scatter",
-  "heatmap",
-  "cohorts",
-  "geoMap",
-  "pointMap",
-] as const;
-
-type DashboardNode = Extract<UiNode, { type: (typeof DASHBOARD_TYPES)[number] }>;
-
-type ChartNode = Exclude<
-  DashboardNode,
-  {
-    type:
-      | "bars"
-      | "dumbbell"
-      | "keyValues"
-      | "kpi"
-      | "kpis"
-      | "leaderboard"
-      | "periodFilter"
-      | "selectFilter"
-      | "smallMultiples"
-      | "table"
-      | "timeSeries"
-      | "timeline";
-  }
->;
-
 const Notice = ({ children }: { children: ReactNode }) => (
   <p className="text-sm text-muted-foreground">{children}</p>
 );
@@ -739,192 +690,58 @@ const SpecCallout = ({ node }: { node: UiNodeOf<"callout"> }) => {
   );
 };
 
-const SpecDashboardLeaf = ({ node }: { node: DashboardNode }) => {
-  switch (node.type) {
-    case "kpi": {
-      return <SpecKpi node={node} />;
-    }
+type Leaves = { [N in LeafNode as N["type"]]: N };
 
-    case "kpis": {
-      return <SpecKpis node={node} />;
-    }
+type Renderers = { [K in keyof Leaves]: (props: { node: Leaves[K] }) => ReactNode };
 
-    case "periodFilter": {
-      return <PeriodFilter node={node} />;
-    }
-
-    case "selectFilter": {
-      return <SelectFilter node={node} />;
-    }
-
-    case "keyValues": {
-      return <SpecKeyValues node={node} />;
-    }
-
-    case "table": {
-      return <SpecTable node={node} />;
-    }
-
-    case "timeSeries": {
-      return <SpecTimeSeries node={node} />;
-    }
-
-    case "smallMultiples": {
-      return <SpecSmallMultiples node={node} />;
-    }
-
-    case "timeline": {
-      return <SpecTimeline node={node} />;
-    }
-
-    case "bars": {
-      return <SpecBars node={node} />;
-    }
-
-    case "leaderboard": {
-      return <SpecLeaderboard node={node} />;
-    }
-
-    case "dumbbell": {
-      return <SpecDumbbell node={node} />;
-    }
-
-    default: {
-      return <SpecChartLeaf node={node} />;
-    }
-  }
+const leaves: Renderers = {
+  aggregateStat: SpecAggregateStat,
+  ask: SpecAsk,
+  badge: SpecBadge,
+  bars: SpecBars,
+  button: SpecButton,
+  callout: SpecCallout,
+  chart: SpecChart,
+  cohorts: SpecCohorts,
+  distribution: SpecDistribution,
+  donut: SpecDonut,
+  dumbbell: SpecDumbbell,
+  flow: SpecFlow,
+  funnel: SpecFunnel,
+  geoMap: SpecGeoMap,
+  heading: Heading,
+  heatmap: SpecHeatmap,
+  intervals: SpecIntervals,
+  keyValues: SpecKeyValues,
+  kpi: SpecKpi,
+  kpis: SpecKpis,
+  leaderboard: SpecLeaderboard,
+  link: SpecLink,
+  periodFilter: PeriodFilter,
+  pointMap: SpecPointMap,
+  progress: SpecProgress,
+  recordFields: RecordFields,
+  recordList: RecordList,
+  recordTable: RecordTable,
+  scatter: SpecScatter,
+  segmentedBar: SpecSegmentedBar,
+  selectFilter: SelectFilter,
+  separator: () => <Separator />,
+  smallMultiples: SpecSmallMultiples,
+  stat: Stat,
+  table: SpecTable,
+  tag: SpecTag,
+  text: Text,
+  timeSeries: SpecTimeSeries,
+  timeline: SpecTimeline,
+  treemap: SpecTreemap,
+  waterfall: SpecWaterfall,
 };
 
-const SpecChartLeaf = ({ node }: { node: ChartNode }) => {
-  switch (node.type) {
-    case "distribution": {
-      return <SpecDistribution node={node} />;
-    }
+const SpecLeaf = <T extends keyof Leaves>({ node }: { node: Leaves[T] & { type: T } }) => {
+  const Component: (props: { node: Leaves[T] }) => ReactNode = leaves[node.type];
 
-    case "intervals": {
-      return <SpecIntervals node={node} />;
-    }
-
-    case "donut": {
-      return <SpecDonut node={node} />;
-    }
-
-    case "segmentedBar": {
-      return <SpecSegmentedBar node={node} />;
-    }
-
-    case "treemap": {
-      return <SpecTreemap node={node} />;
-    }
-
-    case "waterfall": {
-      return <SpecWaterfall node={node} />;
-    }
-
-    case "funnel": {
-      return <SpecFunnel node={node} />;
-    }
-
-    case "flow": {
-      return <SpecFlow node={node} />;
-    }
-
-    case "scatter": {
-      return <SpecScatter node={node} />;
-    }
-
-    case "heatmap": {
-      return <SpecHeatmap node={node} />;
-    }
-
-    case "cohorts": {
-      return <SpecCohorts node={node} />;
-    }
-
-    case "geoMap": {
-      return <SpecGeoMap node={node} />;
-    }
-
-    case "pointMap": {
-      return <SpecPointMap node={node} />;
-    }
-
-    default: {
-      return node satisfies never;
-    }
-  }
-};
-
-const SpecLeaf = ({ node }: { node: LeafNode }) => {
-  switch (node.type) {
-    case "heading": {
-      return <Heading node={node} />;
-    }
-
-    case "text": {
-      return <Text node={node} />;
-    }
-
-    case "badge": {
-      return <SpecBadge node={node} />;
-    }
-
-    case "stat": {
-      return <Stat node={node} />;
-    }
-
-    case "recordList": {
-      return <RecordList node={node} />;
-    }
-
-    case "recordTable": {
-      return <RecordTable node={node} />;
-    }
-
-    case "link": {
-      return <SpecLink node={node} />;
-    }
-
-    case "button": {
-      return <SpecButton node={node} />;
-    }
-
-    case "chart": {
-      return <SpecChart node={node} />;
-    }
-
-    case "aggregateStat": {
-      return <SpecAggregateStat node={node} />;
-    }
-
-    case "ask": {
-      return <SpecAsk node={node} />;
-    }
-
-    case "separator": {
-      return <Separator />;
-    }
-
-    case "tag": {
-      return <SpecTag node={node} />;
-    }
-
-    case "recordFields": {
-      return <RecordFields node={node} />;
-    }
-
-    case "progress": {
-      return <SpecProgress node={node} />;
-    }
-
-    case "callout": {
-      return <SpecCallout node={node} />;
-    }
-
-    default: {
-      return <SpecDashboardLeaf node={node} />;
-    }
-  }
+  return <Component node={node} />;
 };
 
 const SpecBody = ({ node, path }: { node: UiNode; path: string }) => {
@@ -960,37 +777,16 @@ const SpecBody = ({ node, path }: { node: UiNode; path: string }) => {
   }
 };
 
-const valueNameOf = (node: UiNode) => {
-  switch (node.type) {
-    case "donut":
-    case "treemap":
-    case "waterfall":
-    case "geoMap":
-    case "heatmap":
-    case "leaderboard":
-    case "segmentedBar":
-    case "funnel":
-    case "flow":
-    case "cohorts": {
-      return node.value;
-    }
+const nameOf = (node: UiNode) => {
+  if ("title" in node) {
+    const title = node.title ?? null;
 
-    default: {
-      return null;
-    }
+    return isText(title) ? title : null;
   }
-};
 
-const labelNameOf = (node: UiNode) => {
   switch (node.type) {
-    case "aggregateStat":
-    case "button":
-    case "kpi":
-    case "link":
-    case "progress":
-    case "selectFilter":
-    case "stat": {
-      return node.label;
+    case "heading": {
+      return isText(node.text) ? node.text : null;
     }
 
     case "timeSeries":
@@ -998,37 +794,25 @@ const labelNameOf = (node: UiNode) => {
       return node.series.map((entry) => entry.label ?? entry.column).join(", ");
     }
 
-    default: {
-      return valueNameOf(node);
-    }
-  }
-};
-
-const nameOf = (node: UiNode) => {
-  switch (node.type) {
-    case "card":
-    case "section": {
-      return node.title !== undefined && isText(node.title) ? node.title : null;
-    }
-
-    case "heading": {
-      return isText(node.text) ? node.text : null;
-    }
-
-    case "periodFilter": {
-      return node.label ?? null;
-    }
-
     case "kpis": {
       return node.items.map((item) => item.label).join(", ");
     }
 
-    case "callout": {
-      return node.title ?? null;
+    case "aggregateStat": {
+      return node.label;
+    }
+
+    case "distribution":
+    case "intervals": {
+      return null;
     }
 
     default: {
-      return labelNameOf(node);
+      if ("data" in node) {
+        return "value" in node ? node.value : null;
+      }
+
+      return "label" in node ? (node.label ?? null) : null;
     }
   }
 };

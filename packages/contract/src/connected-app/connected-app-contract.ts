@@ -1,8 +1,7 @@
-import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access } from "../access.ts";
-import { workspaceBase } from "../base.ts";
+import { agentWrite } from "../access.ts";
+import { workspaceProcedure } from "../base.ts";
 import { connectedAppRefInput, connectedAppsSchema } from "./connected-app-schema.ts";
 
 /**
@@ -10,40 +9,29 @@ import { connectedAppRefInput, connectedAppsSchema } from "./connected-app-schem
  * these procedures and the consent page.
  */
 export const connectedAppContract = {
-  list: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "The apps connected to this workspace over OAuth (MCP clients such as Claude, ChatGPT or Cursor): each app, whether its identity was verified, the person it acts for, the scope they allowed, when it was connected and when it last got a token. With the admin scope (owners and admins), everyone's; otherwise only your own.",
-        summary: "List connected apps",
-      }),
-      access({
-        callers: "agents",
-        forOneself: true,
-        kind: "read",
-        scope: "write",
-      }),
-    )
-    .output(connectedAppsSchema),
+  list: workspaceProcedure({
+    summary: "List connected apps",
+    description:
+      "The apps connected to this workspace over OAuth (MCP clients such as Claude, ChatGPT or Cursor): each app, whether its identity was verified, the person it acts for, the scope they allowed, when it was connected and when it last got a token. With the admin scope (owners and admins), everyone's; otherwise only your own.",
+    access: {
+      callers: "agents",
+      forOneself: true,
+      kind: "read",
+      scope: "write",
+    },
+  }).output(connectedAppsSchema),
 
-  revoke: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Disconnects an app, named by its name as connected_apps_list shows it: its tokens and the API keys it made stop working at once. Your own, or anyone's with the admin scope. Disconnecting the app this call comes through ends it too.",
-        summary: "Disconnect an app",
-      }),
-      access({
-        callers: "agents",
-        destructive: true,
-        forOneself: true,
-        idempotent: true,
-        invalidates: ["connectedApps", "apiKeys"],
-        irreversible: true,
-        kind: "write",
-        scope: "write",
-      }),
-    )
+  revoke: workspaceProcedure({
+    summary: "Disconnect an app",
+    description:
+      "Disconnects an app, named by its name as connected_apps_list shows it: its tokens and the API keys it made stop working at once. Your own, or anyone's with the admin scope. Disconnecting the app this call comes through ends it too.",
+    access: agentWrite("write", ["connectedApps", "apiKeys"], {
+      destructive: true,
+      forOneself: true,
+      idempotent: true,
+      irreversible: true,
+    }),
+  })
     .input(connectedAppRefInput)
     .output(z.object({ revoked: z.literal(true) })),
 };

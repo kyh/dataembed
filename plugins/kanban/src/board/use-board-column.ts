@@ -7,6 +7,7 @@ import type { PluginHost } from "@repo/plugin-sdk/app";
 import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
 import type { MoreRows, NotReady, PagedRead, QueryRead } from "@repo/plugin-sdk/read-state";
 import { nextPageOf, readStateOf } from "@repo/plugin-sdk/read-state";
+import { recordListOptions } from "@repo/plugin-sdk/records";
 import { noop, notifyManager, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -30,21 +31,13 @@ export const columnListOptions = (
   { fieldIds, groupBy, object, query, workspace }: ColumnListParams,
   column: Pick<BoardColumn, "value">,
 ) =>
-  orpc.records.list.infiniteOptions({
-    getNextPageParam: (last: RecordPage) => last.nextCursor ?? undefined,
-    initialPageParam: undefined,
-    input: (cursor: string | undefined) => ({
-      fields: [...fieldIds],
-      cursor,
-      filter: query.filter,
-      group: { field: groupBy.id, value: column.value },
-      limit: PAGE_SIZE,
-      object: object.id,
-      search: query.search,
-      sorts: [...query.sorts],
-      timeZone: query.timeZone,
-      workspace,
-    }),
+  recordListOptions(orpc, {
+    ...query,
+    fields: [...fieldIds],
+    group: { field: groupBy.id, value: column.value },
+    limit: PAGE_SIZE,
+    object: object.id,
+    workspace,
   });
 
 /**

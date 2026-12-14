@@ -7,7 +7,7 @@ Rules for changing the API or anything that calls it. [overview.md](./overview.m
 `@repo/contract` is the single source of truth: each feature has a `<feature>-schema.ts` (zod
 inputs, zod DTOs with their `z.infer` types) and a `<feature>-contract.ts` (procedures declaring
 who may call them in their `access` meta), registered in `src/index.ts`. A workspace procedure
-starts from `workspaceBase` (`src/base.ts`), whose input is the workspace's slug (`workspace`),
+starts from `workspaceProcedure` (`src/base.ts`), whose input is the workspace's slug (`workspace`),
 then adds its own slug-free `.input()`; oRPC merges the two. The few that act outside any
 workspace (a person's workspaces, an invitation) start from `sessionBase`; those anyone may call,
 signed in or not (joining the waitlist), from `publicBase` with `callers: "anyone"`, served with
@@ -21,9 +21,9 @@ strips undeclared keys, so an output is a runtime allow-list and a slip (null fo
 value outside an enum) is a 500 "Output validation failed". Handlers still return explicit
 projections (each domain's `*-dto.ts`, as `data-source/data-source-dto.ts`) so secrets never leak.
 An output never reuses an input's limits for a shape stored unchecked (a field's synced enum
-options). A new procedure starts from `workspaceBase` (or `sessionBase` / `publicBase`), declares
+options). A new procedure starts from `workspaceProcedure` (or `sessionBase` / `publicBase`), declares
 its callers (agents with a scope, people only with a `reason`, or anyone), `irreversible` when it
-can't be undone, a write its `invalidates`, and a zod output.
+can't be undone, a write its `invalidates`, and a zod output. `agentWrite(scope, invalidates, hints)` keeps scope and invalidations mandatory. Set irreversible or destructive flags explicitly on each operation that needs them.
 
 `@repo/service` implements the contract with `os = implement(contract)`; workspace procedures go
 through `os.<ns>.use(requireWorkspace)`, which resolves the workspace the input names for a session

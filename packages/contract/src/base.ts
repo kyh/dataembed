@@ -1,7 +1,10 @@
 import type { AnySchema } from "@orpc/contract";
 import { oc } from "@orpc/contract";
+import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
+import type { AgentAccess, PeopleAccess } from "./access.ts";
+import { access } from "./access.ts";
 import { workspaceSlugSchema } from "./workspace/workspace-paths.ts";
 
 export const workspaceInput = z.object({ workspace: workspaceSlugSchema });
@@ -18,16 +21,22 @@ export const sessionBase = oc.errors({
   UNAUTHORIZED: { message: "No signed-in session, or a credential that was refused" },
 });
 
-/**
- * Each procedure adds its own input, which stays slug-free so services, plugin APIs and forms
- * reuse it; oRPC validates and types the two merged.
- */
-export const workspaceBase = sessionBase
+const workspaceBase = sessionBase
   .errors({
     FORBIDDEN: { message: "Not a member of the workspace, or not allowed to do this in it" },
     NOT_FOUND: { message: "Something the input names doesn't exist in the workspace" },
   })
   .input(workspaceInput);
+
+/** Every workspace call declares its public description and permissions together. */
+export const workspaceProcedure = ({
+  access: policy,
+  ...docs
+}: {
+  summary: string;
+  description?: string;
+  access: AgentAccess | PeopleAccess;
+}) => workspaceBase.meta(openapi(docs), access(policy));
 
 export const actsInWorkspace = (procedure: {
   "~orpc": { inputSchemas?: readonly AnySchema[] | undefined };
