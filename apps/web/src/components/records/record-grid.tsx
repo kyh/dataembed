@@ -1,15 +1,15 @@
 "use client";
 
+import { actionOfferProblem } from "@repo/contract/action/action-offer";
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import { screenSelectionOf } from "@repo/contract/agent/screen-show";
+import { isVisibleField } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import { deleteRecordsPrompt } from "@repo/contract/object/object-schema";
 import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { SCREEN_SELECT_PARAM } from "@repo/contract/workspace/workspace-paths";
-import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
-import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
 import { DataGridRowCount } from "@repo/datagrid/components/data-grid/data-grid-row-count";
-import { DataGridRowHeightMenu } from "@repo/datagrid/components/data-grid/data-grid-row-height-menu";
-import { DataGridViewMenu } from "@repo/datagrid/components/data-grid/data-grid-view-menu";
 import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
 import { useSelectedRowIds } from "@repo/datagrid/hooks/use-data-grid-selection";
 import { getDisplayColumns } from "@repo/datagrid/lib/data-grid-columns";
@@ -19,29 +19,26 @@ import type {
   RowsDeleteOutcome,
 } from "@repo/datagrid/lib/data-grid-types";
 import { useFieldValueContext } from "@repo/plugin-sdk/app";
-import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
-import { ActionBarItem } from "@repo/ui/components/action-bar";
+import type { RecordGridProps } from "@repo/plugin-sdk/contributions/view-types";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
-import { Icon } from "@repo/ui/components/icon";
-import { hasContent } from "@repo/ui/lib/has-content";
 import { functionalUpdate } from "@tanstack/react-table";
-import { InfoIcon, Trash2Icon } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { ExportMenu } from "#/components/app/export-menu.tsx";
 import { passwordAction } from "#/components/app/give-password.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
-import { useElementHeight } from "#/hooks/use-element-height.ts";
 
 import { CellPeek } from "./cell-peek-dialog.tsx";
+import { groupAppCellUpdates } from "./grid-field-types.ts";
 import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog.tsx";
+import { buildRecordColumns } from "./record-columns.tsx";
 import { recordMenuItems } from "./record-context-menu.tsx";
 import { RecordsEmptyState } from "./records-empty-state.tsx";
 import { RecordsGridContext } from "./records-grid-context.tsx";
 import type { RecordsGridContextValue } from "./records-grid-context.tsx";
+import { useColumnMenu } from "./use-column-menu.tsx";
 import { useExactCount } from "./use-exact-count.ts";
 import { useExportRecords } from "./use-export-records.ts";
 import { useRecordList } from "./use-record-list.ts";
@@ -54,28 +51,33 @@ interface RecordAsk {
   answer: (added: RowAddResult | null) => void;
 }
 
-type TableViewProps = Omit<HostViewTypeProps, "onOptionsChange" | "options"> & {
-  notice?: ReactNode;
-};
-
-/**
- * The host's own view type and every other type's `Original`, which shows `notice` above it ("this
- * board shows as a table"). Columns, column menus and record actions come from the page.
- */
-export const TableView = ({
-  fields,
-  config,
-  Header,
-  notice,
-  object,
-  onConfigChange,
-  onSelectionChange,
-  query,
-}: TableViewProps) => {
+export const RecordGrid = ({ children }: RecordGridProps) => {
   const workspace = useWorkspaceSlug();
-  const { clearSearch, grid: hostGrid, runAction, toolbar } = useViewHost();
-  const { fieldsById, columns, groupCellUpdates, recordActions } = hostGrid;
-  const { height, ref: gridAreaRef } = useElementHeight();
+  const { actions, clearSearch, onFilterAdd, props, runAction, toolbar } = useViewHost();
+  const { config, fields, object, onConfigChange, onEditField, onSelectionChange, query } = props;
+  const { customization, filterFields } = toolbar;
+  const visible = useMemo(() => fields.filter(isVisibleField), [fields]);
+  const fieldsById = useMemo(() => new Map(visible.map((field) => [field.id, field])), [visible]);
+  const columns = useMemo(() => buildRecordColumns({ fields: visible, object }), [object, visible]);
+
+  const runColumnAction = useCallback(
+    (action: PluginActionSummary, field: Field) => {
+      runAction(action, { field: field.id, object: object.id });
+    },
+    [object.id, runAction],
+  );
+
+  const renderColumnMenuItems = useColumnMenu({
+    actions,
+    fieldsById,
+    customization,
+    filterFields,
+    object,
+    onEditField,
+    onFilterAdd,
+    onRunAction: runColumnAction,
+    query,
+  });
 
   const filtered = query.filter.conditions.length > 0 || query.search !== "";
   const listQuery = { ...query, object: object.id };
@@ -148,7 +150,7 @@ export const TableView = ({
     getRowId: (row) => row.id,
     maxRowsAdd: MAX_PASTE_ROWS,
     onCellsUpdate: (cells) => {
-      const { unreadable, updates } = groupCellUpdates(cells, fieldsById);
+      const { unreadable, updates } = groupAppCellUpdates(cells, fieldsById);
       const [first] = unreadable;
 
       if (first) {
@@ -205,11 +207,10 @@ export const TableView = ({
       }),
     filterFields: toolbar.filterFields,
     object,
-    onFilterAdd: hostGrid.onFilterAdd,
+    onFilterAdd,
     rows: list.rows,
   });
 
-  const rowAdd = grid.table.getRowAddStatus();
   const selectedRowIds = useSelectedRowIds(grid.table);
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: mirrors the records checked in the grid (read from its store above) into the page's state through `onSelectionChange`; the grid has no selection callback to call it from
   useEffect(() => {
@@ -256,61 +257,14 @@ export const TableView = ({
 
   return (
     <RecordsGridContext value={gridContext}>
-      <Header
-        add={
-          rowAdd.kind === "unavailable"
-            ? undefined
-            : {
-                onClick: () => {
-                  void grid.table.addRow();
-                },
-                pending: rowAdd.kind === "adding",
-              }
-        }
-        count={
-          <DataGridRowCount
-            table={grid.table}
-            status={exact.status}
-            exactCount={exact.offer}
-            noun={null}
-          />
-        }
-      >
-        <DataGridRowHeightMenu table={grid.table} />
-        {toolbar.customization.mine.includes("rowHeight") ? (
-          <YoursMarker
-            part="row height"
-            onReset={() => {
-              toolbar.customization.reset(["rowHeight"]);
-            }}
-          />
-        ) : null}
-        <DataGridViewMenu table={grid.table} />
-        <ExportMenu
-          disabled={list.total?.count === 0}
-          progress={exportProgress}
-          onCancel={handleCancelExport}
-          onExport={(format) => {
-            void startExport(format, shownFields());
-          }}
-        />
-      </Header>
-      {hasContent(notice) ? (
-        <output className="mx-4 mb-2 flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
-          <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1">{notice}</span>
-        </output>
-      ) : null}
-      <div ref={gridAreaRef} className="min-h-0 flex-1">
-        <DataGrid
-          {...grid}
-          bleed
-          height={height}
-          status={list.status}
-          renderColumnMenuItems={hostGrid.renderColumnMenuItems}
-          renderContextMenuItems={renderContextMenuItems}
-          failureAction={passwordAction}
-          emptyState={
+      {children({
+        grid: {
+          ...grid,
+          status: list.status,
+          renderColumnMenuItems,
+          renderContextMenuItems,
+          failureAction: passwordAction,
+          emptyState: (
             <RecordsEmptyState
               filtered={filtered}
               object={object}
@@ -322,37 +276,42 @@ export const TableView = ({
                 clearSearch();
               }}
             />
-          }
-        />
-        <DataGridActionBar table={grid.table}>
-          {(rowIds) => (
-            <>
-              {recordActions.map((action) => (
-                <ActionBarItem
-                  key={`${action.pluginId}:${action.id}`}
-                  onClick={() => {
-                    runAction(action, { object: object.id, recordIds: [...rowIds] });
-                  }}
-                >
-                  <Icon name={action.icon} />
-                  {action.title}
-                </ActionBarItem>
-              ))}
-              {object.writeAccess.delete.allowed ? (
-                <ActionBarItem
-                  className="text-destructive"
-                  onClick={() => {
-                    void grid.table.deleteRows([...rowIds]);
-                  }}
-                >
-                  <Trash2Icon />
-                  Delete
-                </ActionBarItem>
-              ) : null}
-            </>
-          )}
-        </DataGridActionBar>
-      </div>
+          ),
+        },
+        count: (
+          <DataGridRowCount
+            table={grid.table}
+            status={exact.status}
+            exactCount={exact.offer}
+            noun={null}
+          />
+        ),
+        exportMenu: (
+          <ExportMenu
+            disabled={list.total?.count === 0}
+            progress={exportProgress}
+            onCancel={handleCancelExport}
+            onExport={(format) => {
+              void startExport(format, shownFields());
+            }}
+          />
+        ),
+        rowHeightMarker: toolbar.customization.mine.includes("rowHeight") ? (
+          <YoursMarker
+            part="row height"
+            onReset={() => {
+              toolbar.customization.reset(["rowHeight"]);
+            }}
+          />
+        ) : null,
+        recordActions: actions.filter(
+          (action) =>
+            action.target === "records" && actionOfferProblem(action, { object }) === null,
+        ),
+        runAction: (action, recordIds) => {
+          runAction(action, { object: object.id, recordIds: [...recordIds] });
+        },
+      })}
       {peek ? (
         <CellPeek
           fieldsById={fieldsById}

@@ -15,7 +15,8 @@ import type { ReactNode } from "react";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
 import { orpc } from "#/orpc/client.ts";
-import { appRegistry } from "#/plugin-host/registry.ts";
+
+import { useSourceForms } from "./connect-source-dialog.tsx";
 
 const sourceHref = (workspace: string, objects: readonly CrmObject[], source: DataSource) => {
   const first = objects.find((object) => object.dataSourceId === source.id && isListed(object));
@@ -101,16 +102,16 @@ export const ConnectChoice = ({ onConnect }: { onConnect: () => void }) => {
   const workspace = useWorkspaceSlug();
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const mayConnect = useMayCall(["dataSources", "connect"]);
-  const form = appRegistry.dataSourceType;
+  const { choices, resolve } = useSourceForms();
 
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ChoiceCard
           icon="database"
-          title={`Connect ${form?.title ?? "your database"}`}
+          title={`Connect ${resolve(null)?.title ?? "your database"}`}
           action={
-            <Button disabled={!mayConnect || !form} onClick={onConnect}>
+            <Button disabled={!mayConnect || choices.length === 0} onClick={onConnect}>
               Connect
             </Button>
           }

@@ -10,9 +10,14 @@ import type {
   SpecContext,
   SpecFilterScope,
   SpecParams,
+  UiNodeOf,
   UiSpec,
 } from "@repo/contract/plugin/ui-spec";
-import { bindingProblem, resolveInputOrMissing } from "@repo/contract/plugin/ui-spec";
+import {
+  actionProblem,
+  bindingProblem,
+  resolveInputOrMissing,
+} from "@repo/contract/plugin/ui-spec";
 import { procedurePathOf } from "@repo/contract/procedure-path";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { useHost } from "@repo/plugin-sdk/app";
@@ -27,10 +32,14 @@ import { procedureUtilsAt } from "#/orpc/client.ts";
  * A binding as the panel's nodes see it: why it can't be read here (in the words agents got as a
  * diagnostic), or the input it is read with and its read.
  */
-export type BindingState =
+type Plan =
   | { reason: string; status: "unavailable" }
   | { status: "off" }
-  | { input: JsonObject; procedure: string; read: ReadState<JsonValue>; status: "readable" };
+  | { input: JsonObject; procedure: string; status: "readable" };
+
+type Readable = Extract<Plan, { status: "readable" }>;
+
+export type BindingState = Exclude<Plan, Readable> | (Readable & { read: ReadState<JsonValue> });
 
 /** The plugin a spec is part of, and which part: what its page links open and "Change this…" names. */
 export interface SpecSource {
@@ -67,38 +76,24 @@ export const SpecFilterSetContext = createContext<
   ((name: string, value: SpecFilterValue) => void) | null
 >(null);
 
+export const useSpecScope = () => use(SpecScopeContext);
+
 /**
  * Looks a binding up by key, so a node can call it after deciding a value is a ref. A stored spec
  * may name a binding it lacks: validateUiSpec's words say so.
  */
-export const useBindings: () => (key: string) => BindingState = () => {
-  const { bindings } = use(SpecScopeContext);
+export const useBindings = () => {
+  const { bindings } = useSpecScope();
 
-  return ((key) =>
-    bindings.get(key) ?? {
+  return (key: string) =>
+    bindings.get(key) ??
+    ({
       reason: `No binding ${key} in data`,
       status: "unavailable",
-    }) satisfies (key: string) => BindingState;
+    } satisfies BindingState);
 };
 
-export const useSpecContext: () => SpecContext | null = () => use(SpecScopeContext).context;
-
-export const useSpecParams: () => SpecParams = () => use(SpecScopeContext).params;
-
-export const useSpecSource: () => SpecSource | null = () => use(SpecScopeContext).source;
-
-export const useSpecFilters: () => SpecFilterScope = () => use(SpecScopeContext).filters;
-
-type Plan =
-  | { key: string; reason: string; status: "unavailable" }
-  | { key: string; status: "off" }
-  | { input: JsonObject; key: string; procedure: string; status: "readable" };
-
-const isReadable = (plan: Plan): plan is Extract<Plan, { status: "readable" }> =>
-  plan.status === "readable";
-
-/** Why a binding or a button can't run here: `verb` is what it does there (shows, works). */
-export const unresolvedReason = (missing: InputRef, verb: string) => {
+const unresolvedReason = (missing: InputRef, verb: string) => {
   switch (missing.kind) {
     case "context": {
       return `It ${verb} on a record's page`;
@@ -118,52 +113,48 @@ export const unresolvedReason = (missing: InputRef, verb: string) => {
   }
 };
 
-const unchosenReason = (filter: string) => `It needs a ${filter} picked`;
-
-const planOf: (
-  key: string,
-  binding: DataBinding,
+export const planOf: (
+  request: DataBinding | UiNodeOf<"button">["action"],
   scope: Pick<SpecScope, "context" | "filters" | "params">,
   workspace: string,
-) => Plan = (
-  key: string,
-  binding: DataBinding,
-  scope: Pick<SpecScope, "context" | "filters" | "params">,
-  workspace: string,
-) => {
-  const problem = bindingProblem(binding.procedure, accessAt);
+) => Plan = (request, scope, workspace) => {
+  const write = "call" in request;
+  const procedure = write ? request.call : request.procedure;
+  const problem = write ? actionProblem(procedure, accessAt) : bindingProblem(procedure, accessAt);
 
   if (problem !== null) {
-    return { key, reason: problem, status: "unavailable" };
+    return { reason: problem, status: "unavailable" };
   }
 
   const resolved = resolveInputOrMissing(
-    binding.input ?? {},
+    request.input ?? {},
     scope.context,
     scope.params,
     scope.filters,
+    write ? "write" : "read",
   );
 
   if (resolved.ok) {
-    return {
-      input: { ...resolved.input, workspace },
-      key,
-      procedure: binding.procedure,
-      status: "readable",
-    };
+    return { input: { ...resolved.input, workspace }, procedure, status: "readable" };
   }
 
   switch (resolved.reason) {
     case "off": {
-      return { key, status: "off" };
+      return { status: "off" };
     }
 
     case "unchosen": {
-      return { key, reason: unchosenReason(resolved.filter), status: "unavailable" };
+      const filter: string = resolved.filter;
+      const reason = write ? `Pick a ${filter} first` : `It needs a ${filter} picked`;
+
+      return { reason, status: "unavailable" };
     }
 
     default: {
-      return { key, reason: unresolvedReason(resolved.missing, "shows"), status: "unavailable" };
+      return {
+        reason: unresolvedReason(resolved.missing, write ? "works" : "shows"),
+        status: "unavailable",
+      };
     }
   }
 };
@@ -175,45 +166,36 @@ const planOf: (
 export const useSpecData: (
   data: UiSpec["data"],
   where: Omit<SpecScope, "bindings">,
-) => SpecScope = (data: UiSpec["data"], where: Omit<SpecScope, "bindings">) => {
+) => SpecScope = (data, where) => {
   const { slug } = useHost();
 
-  const plans = Object.entries(data ?? {}).map(([key, binding]) =>
-    planOf(key, binding, where, slug),
-  );
-
-  const readable = plans.filter(isReadable);
+  const plans = Object.entries(data ?? {}).map(([key, binding]) => ({
+    key,
+    plan: planOf(binding, where, slug),
+  }));
 
   const results = useQueries({
-    queries: readable.map(({ input, procedure }) =>
-      procedureUtilsAt(procedurePathOf(procedure)).queryOptions({ input }),
+    queries: plans.flatMap(({ plan }) =>
+      plan.status === "readable"
+        ? [procedureUtilsAt(procedurePathOf(plan.procedure)).queryOptions({ input: plan.input })]
+        : [],
     ),
   });
 
-  return {
-    bindings: new Map(
-      plans.map<[string, BindingState]>((plan) => {
-        if (plan.status === "off") {
-          return [plan.key, { status: "off" }];
-        }
+  const bindings = new Map<string, BindingState>();
+  const reads = results.values();
 
-        if (!isReadable(plan)) {
-          return [plan.key, { reason: plan.reason, status: "unavailable" }];
-        }
+  for (const { key, plan } of plans) {
+    if (plan.status === "readable") {
+      const result = reads.next();
+      bindings.set(key, {
+        ...plan,
+        read: result.done === true ? { kind: "loading" } : readStateOf(result.value),
+      });
+    } else {
+      bindings.set(key, plan);
+    }
+  }
 
-        const result = results[readable.indexOf(plan)];
-
-        return [
-          plan.key,
-          {
-            input: plan.input,
-            procedure: plan.procedure,
-            read: result ? readStateOf(result) : { kind: "loading" },
-            status: "readable",
-          },
-        ];
-      }),
-    ),
-    ...where,
-  };
+  return { ...where, bindings };
 };

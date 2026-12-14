@@ -47,6 +47,7 @@ describe("first-party plugins without the deployment's agent", { skip: dbSuiteSk
         ["postgres-source", "core", ON],
         ["sales-sample", "core", ON],
         ["kanban", "default", ON],
+        ["calendar", "default", ON],
         ["copilot", "default", UNREADY],
         ["ai-fill", "default", UNREADY],
         ["web-search", "default", UNREADY],

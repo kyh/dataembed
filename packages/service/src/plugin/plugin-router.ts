@@ -8,6 +8,7 @@ import {
   deleteWorkspacePlugin,
   getWorkspacePlugin,
   listWorkspacePlugins,
+  previewWorkspacePlugin,
   resetWorkspacePlugin,
   saveWorkspacePluginForEveryone,
   updateWorkspacePlugin,
@@ -41,6 +42,9 @@ export const pluginRouter = {
     examples: uiSpecExamplesOf(),
     schema: WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA,
   })),
+  preview: plugins.preview.handler(
+    async ({ context, input }) => await previewWorkspacePlugin(context.workspace, input),
+  ),
   reset: plugins.reset.handler(
     async ({ context, input }) => await resetWorkspacePlugin(context.workspace, input),
   ),

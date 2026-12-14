@@ -1,11 +1,6 @@
 import { resolveFieldRefs, sanitizeFieldRefs } from "@repo/contract/field/field-ref";
-import type {
-  Audience,
-  LayerEntries,
-  Layers,
-  LayerTarget,
-} from "@repo/contract/layer/layer-schema";
-import { liveMine, promote, valuesOf, withEveryone, withMine } from "@repo/contract/layer/layers";
+import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
+import { changeLayer, liveMine, valuesOf } from "@repo/contract/layer/layers";
 import { applyLayoutOps } from "@repo/contract/layout/apply-layout-ops";
 import { layoutDocOf, layoutValuesOf, promotablePaths } from "@repo/contract/layout/layout-layer";
 import type {
@@ -37,7 +32,7 @@ import { db } from "@repo/db/drizzle-client";
 import { badRequest, firstIssueText } from "../errors.ts";
 import type { FieldRow } from "../field/field-dto.ts";
 import { fieldRefRefusal } from "../field/field-refs.ts";
-import { readLayers, writeLayers } from "../layer/layers.ts";
+import { readLayers, saveForEveryoneIn, writeLayers } from "../layer/layers.ts";
 import { loadFieldRows, requireObjectRow } from "../object/metadata.ts";
 import type { ObjectRow } from "../object/object-dto.ts";
 import { requireKey } from "../object/object-key.ts";
@@ -368,64 +363,44 @@ const opsChange = (
   };
 };
 
+const editLayout = async (
+  workspace: WorkspaceContext,
+  input: SaveLayoutForEveryoneInput,
+  audience: Audience,
+  options: LayoutOptions,
+) => {
+  const opened = await openPage(workspace, await pageOf(workspace, input), options);
+  const target = layerTargetOf(opened.target);
+  const ops = withFieldIds(input.ops ?? [], opened.target, opened.registry);
+
+  const edit = (layers: Layers) =>
+    ops.length === 0
+      ? layers
+      : changeLayer(layers, audience, opsChange(opened, layers, audience, ops));
+
+  const { activityIds, after } =
+    audience === "me"
+      ? await writeLayers(workspace, target, ["me"], edit)
+      : await db.transaction(
+          async (tx) =>
+            await saveForEveryoneIn(tx, workspace, target, {
+              promote: input.promote,
+              paths: (layers, selected) => promotablePaths(liveMine(layers), selected),
+              edit,
+            }),
+        );
+
+  return { activityIds, layout: toLayout(opened, after) };
+};
+
 export const updateLayout = async (
   workspace: WorkspaceContext,
   input: UpdateLayoutInput,
   options: LayoutOptions = {},
-) => {
-  const opened = await openPage(workspace, await pageOf(workspace, input), options);
-  const ops = withFieldIds(input.ops, opened.target, opened.registry);
-
-  const { activityIds, after } = await writeLayers(
-    workspace,
-    layerTargetOf(opened.target),
-    ["me"],
-    (layers) => ({ ...layers, me: withMine(layers, opsChange(opened, layers, "me", ops)) }),
-  );
-
-  return {
-    activityIds,
-    layout: toLayout(opened, after),
-  };
-};
-
-const promotedPaths = (layers: Layers, promoted: true | readonly string[]) =>
-  promoted === true ? undefined : promotablePaths(liveMine(layers), promoted);
+) => await editLayout(workspace, input, "me", options);
 
 export const saveLayoutForEveryone = async (
   workspace: WorkspaceContext,
   input: SaveLayoutForEveryoneInput,
   options: LayoutOptions = {},
-) => {
-  const opened = await openPage(workspace, await pageOf(workspace, input), options);
-  const ops = withFieldIds(input.ops ?? [], opened.target, opened.registry);
-  const writes: Audience[] = input.promote === undefined ? ["everyone"] : ["everyone", "me"];
-
-  const { activityIds, after } = await writeLayers(
-    workspace,
-    layerTargetOf(opened.target),
-    writes,
-    (layers) => {
-      const promoted =
-        input.promote === undefined
-          ? layers
-          : promote(layers, promotedPaths(layers, input.promote));
-
-      if (ops.length === 0) {
-        return promoted;
-      }
-
-      const everyone: LayerEntries = withEveryone(
-        promoted.everyone,
-        opsChange(opened, promoted, "everyone", ops),
-      );
-
-      return { everyone, me: promoted.me };
-    },
-  );
-
-  return {
-    activityIds,
-    layout: toLayout(opened, after),
-  };
-};
+) => await editLayout(workspace, input, "everyone", options);

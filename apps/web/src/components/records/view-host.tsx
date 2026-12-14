@@ -1,8 +1,5 @@
 "use client";
 
-import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
-import { actionOfferProblem } from "@repo/contract/action/action-offer";
-import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { Field } from "@repo/contract/field/field-schema";
 import { isVisibleField } from "@repo/contract/field/field-schema";
 import type { FilterCondition } from "@repo/contract/filter/filter-schema";
@@ -10,8 +7,8 @@ import { activeFilterGroup, MAX_FILTER_CONDITIONS } from "@repo/contract/filter/
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
-import type { View } from "@repo/contract/view/view-schema";
 import { TABLE_VIEW_TYPE } from "@repo/contract/view/view-schema";
+import type { View } from "@repo/contract/view/view-schema";
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import type {
@@ -34,18 +31,16 @@ import { appRegistry } from "#/plugin-host/registry.ts";
 import { useObjectActions, usePluginCatalog } from "#/plugin-host/use-plugins.ts";
 
 import { AskFilter } from "./ask-filter.tsx";
-import { groupAppCellUpdates, useGridFields } from "./grid-field-types.ts";
+import { useGridFields } from "./grid-field-types.ts";
 import { ImportDialog } from "./import/import-dialog.tsx";
-import { buildRecordColumns } from "./record-columns.tsx";
+import { RecordGrid } from "./record-grid.tsx";
 import { ScreenFilterBar, useScreenFilter } from "./screen-filter.tsx";
 import { SeedDialog } from "./seed-dialog.tsx";
-import { TableView } from "./table-view.tsx";
-import { useColumnMenu } from "./use-column-menu.tsx";
 import { useRelatedSchemas } from "./use-related-schemas.ts";
 import { useViewCustomization } from "./use-view-customization.ts";
 import { useViewLayer } from "./use-view-layer.ts";
 import { ViewHeader } from "./view-header.tsx";
-import type { TableGrid, ViewHostValue } from "./view-host-context.ts";
+import type { ViewHostValue } from "./view-host-context.ts";
 import { useViewHost, ViewHostContext } from "./view-host-context.ts";
 import { ViewSwitcher } from "./view-switcher.tsx";
 import { ViewToolbar } from "./view-toolbar.tsx";
@@ -62,9 +57,18 @@ const HostHeader = ({ add, children, count }: ViewTypeHeaderProps) => {
   );
 };
 
-const OriginalTable = ({ notice }: { notice?: ReactNode }) => (
-  <TableView {...useViewHost().props} notice={notice} />
-);
+const OriginalTable = ({ notice }: { notice?: ReactNode }) => {
+  const { props } = useViewHost();
+  const Table = appRegistry.viewType(TABLE_VIEW_TYPE)?.Component;
+
+  return Table ? (
+    <ContributionBoundary id={TABLE_VIEW_TYPE} title="Table">
+      <Table {...props} notice={notice} />
+    </ContributionBoundary>
+  ) : (
+    <HostHeader>{notice}</HostHeader>
+  );
+};
 
 const optionsOf = (viewType: ClientViewType | null, stored: JsonObject | undefined) => {
   if (!viewType) {
@@ -81,8 +85,7 @@ const PluginOffNotice = ({ viewType }: { viewType: ClientViewType }) => {
   const slug = useWorkspaceSlug();
   const mayTurnOn = useMayCall(["plugins", "setEnabled"]);
 
-  const name =
-    BUNDLED_MANIFESTS.find((manifest) => manifest.id === viewType.pluginId)?.name ?? "Its plugin";
+  const name = viewType.pluginName;
 
   return (
     <span>
@@ -100,19 +103,14 @@ const PluginOffNotice = ({ viewType }: { viewType: ClientViewType }) => {
   );
 };
 
-const CrashedViewType = ({ error }: { error: Error }) => {
-  const { props } = useViewHost();
-  const title = appRegistry.viewType(props.view.type)?.declaration.title.toLowerCase() ?? "view";
-
-  return (
-    <TableView
-      {...props}
-      notice={`The ${title} couldn't be shown (${error.message}); showing the table.`}
-    />
-  );
-};
-
-const renderCrashed = ({ error }: { error: Error }) => <CrashedViewType error={error} />;
+const showTableOnError = (title: string) =>
+  function TableFallback({ error }: { error: Error }) {
+    return (
+      <OriginalTable
+        notice={`The ${title.toLowerCase()} couldn't be shown (${error.message}); showing the table.`}
+      />
+    );
+  };
 
 const ViewBody = ({
   props,
@@ -124,26 +122,25 @@ const ViewBody = ({
   const { view } = props;
 
   if (view.typeState === "plugin_off" && viewType) {
-    return <TableView {...props} notice={<PluginOffNotice viewType={viewType} />} />;
+    return <OriginalTable notice={<PluginOffNotice viewType={viewType} />} />;
   }
 
   if (view.typeState !== "available" || !viewType) {
     return (
-      <TableView
-        {...props}
+      <OriginalTable
         notice={`This view's type (${view.type}) isn't available here, so it shows as a table.`}
       />
     );
   }
 
-  if (viewType.type === TABLE_VIEW_TYPE) {
-    return <TableView {...props} />;
-  }
-
   const { Component, declaration } = viewType;
 
   return (
-    <ContributionBoundary id={viewType.type} title={declaration.title} fallback={renderCrashed}>
+    <ContributionBoundary
+      id={viewType.type}
+      title={declaration.title}
+      fallback={view.type === TABLE_VIEW_TYPE ? undefined : showTableOnError(declaration.title)}
+    >
       <Component {...props} />
     </ContributionBoundary>
   );
@@ -174,8 +171,6 @@ export const ViewHost = ({
 }: ViewHostProps) => {
   const { object } = detail;
   const visible = useMemo(() => detail.fields.filter(isVisibleField), [detail.fields]);
-
-  const fieldsById = useMemo(() => new Map(visible.map((field) => [field.id, field])), [visible]);
 
   const { config, discard, flush, requireSaved, saveStatus, setOptions, update } = useViewLayer(
     view,
@@ -241,6 +236,7 @@ export const ViewHost = ({
     () => ({
       Header: HostHeader,
       Original: OriginalTable,
+      RecordGrid,
       fields: detail.fields,
       config,
       object,
@@ -253,15 +249,6 @@ export const ViewHost = ({
       view,
     }),
     [config, object, onEditField, onOptionsChange, options, query, detail.fields, update, view],
-  );
-
-  const columns = useMemo(() => buildRecordColumns({ fields: visible, object }), [object, visible]);
-
-  const runColumnAction = useCallback(
-    (action: PluginActionSummary, field: Field) => {
-      runAction(action, { field: field.id, object: object.id });
-    },
-    [object.id, runAction],
   );
 
   const shownFilter = screen.filter;
@@ -285,36 +272,11 @@ export const ViewHost = ({
     [clearShownFilter, shownFilter, update],
   );
 
-  const renderColumnMenuItems = useColumnMenu({
-    actions,
-    fieldsById,
-    customization,
-    filterFields,
-    object,
-    onEditField,
-    onFilterAdd,
-    onRunAction: runColumnAction,
-    query,
-  });
-
-  const grid = useMemo<TableGrid>(
-    () => ({
-      fieldsById,
-      columns,
-      groupCellUpdates: groupAppCellUpdates,
-      onFilterAdd,
-      recordActions: actions.filter(
-        (action) => action.target === "records" && actionOfferProblem(action, { object }) === null,
-      ),
-      renderColumnMenuItems,
-    }),
-    [actions, fieldsById, columns, object, onFilterAdd, renderColumnMenuItems],
-  );
-
   const host = useMemo<ViewHostValue>(
     () => ({
       clearSearch,
-      grid,
+      actions,
+      onFilterAdd,
       header: {
         object,
         objectActions: actions.filter((action) => action.target === "object"),
@@ -385,7 +347,7 @@ export const ViewHost = ({
       discard,
       filterFields,
       flush,
-      grid,
+      onFilterAdd,
       maySeed,
       object,
       onRenamingViewChange,

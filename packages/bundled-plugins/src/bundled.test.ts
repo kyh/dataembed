@@ -31,7 +31,13 @@ describe("bundled plugins", () => {
   });
 
   test("full ids are API: each one is pinned, so a removed or renamed id fails here", () => {
-    assert.deepEqual(fullIds("viewTypes"), ["table", "chart", "documents", "kanban/board"]);
+    assert.deepEqual(fullIds("viewTypes"), [
+      "table",
+      "chart",
+      "documents",
+      "kanban/board",
+      "calendar/month",
+    ]);
     assert.deepEqual(fullIds("dataSourceTypes"), ["postgres"]);
     assert.deepEqual(fullIds("panels"), [
       "core-record/fields",

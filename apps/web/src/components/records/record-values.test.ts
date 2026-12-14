@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Field } from "@repo/contract/field/field-schema";
 import { makeField } from "@repo/plugin-sdk/testing";
 
-import { duplicateValuesOf, peekText, recordDocument } from "./record-values.ts";
-
-const field = (id: string, slug: string) => ({ id, slug }) satisfies Pick<Field, "id" | "slug">;
+import { duplicateValuesOf, peekText } from "./record-values.ts";
 
 test("a peek shows a json value laid out, and any other whole", () => {
   assert.equal(
@@ -16,17 +13,6 @@ test("a peek shows a json value laid out, and any other whole", () => {
   assert.equal(peekText({ type: "multi_select" }, ["a", "b"]), '[\n  "a",\n  "b"\n]');
   assert.equal(peekText({ type: "long_text" }, "x".repeat(5000)), "x".repeat(5000));
   assert.equal(peekText({ type: "text" }, null), "");
-});
-
-test("a document names each field by slug, an empty one as null", () => {
-  assert.deepEqual(
-    recordDocument({ id: "1", values: { a: "Acme", c: { tier: "gold" } } }, [
-      field("a", "name"),
-      field("b", "email"),
-      field("c", "profile"),
-    ]),
-    { email: null, name: "Acme", profile: { tier: "gold" } },
-  );
 });
 
 test("a duplicate keeps every value a create takes, its key's and generated ones left out", () => {

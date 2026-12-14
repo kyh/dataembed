@@ -1,9 +1,8 @@
-import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access, AGENT_READ } from "../access.ts";
+import { AGENT_READ, agentWrite } from "../access.ts";
 import { activityIdsSchema } from "../activity/activity-schema.ts";
-import { workspaceBase } from "../base.ts";
+import { workspaceProcedure } from "../base.ts";
 import {
   layoutSchema,
   layoutTargetInput,
@@ -12,52 +11,30 @@ import {
 } from "./layout-schema.ts";
 
 export const layoutContract = {
-  get: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "How a page's sections are arranged for the person you act for. Each place lists its sections in order (id, title, options with fields by slug, hidden and hiddenBy, optionsFrom: whose options apply); offered lists sections that can be added, optionsSchemas what each one's options take, diagnostics what a stored change no longer applies to.",
-        summary: "Get a page layout",
-      }),
-      access(AGENT_READ),
-    )
+  get: workspaceProcedure({
+    summary: "Get a page layout",
+    description:
+      "How a page's sections are arranged for the person you act for. Each place lists its sections in order (id, title, options with fields by slug, hidden and hiddenBy, optionsFrom: whose options apply); offered lists sections that can be added, optionsSchemas what each one's options take, diagnostics what a stored change no longer applies to.",
+    access: AGENT_READ,
+  })
     .input(layoutTargetInput)
     .output(z.object({ layout: layoutSchema })),
 
-  saveForEveryone: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Changes a page layout for everyone, only when asked to: promote makes the person's own changes to it everyone's (all, or those of the sections named), and ops hide, show, move, configure or reset sections in everyone's layout.",
-        summary: "Save a page layout for everyone",
-      }),
-      access({
-        callers: "agents",
-        idempotent: true,
-        invalidates: ["layouts", "activity"],
-        kind: "write",
-        scope: "admin",
-      }),
-    )
+  saveForEveryone: workspaceProcedure({
+    summary: "Save a page layout for everyone",
+    description:
+      "Changes a page layout for everyone, only when asked to: promote makes the person's own changes to it everyone's (all, or those of the sections named), and ops hide, show, move, configure or reset sections in everyone's layout.",
+    access: agentWrite("admin", ["layouts", "activity"], { idempotent: true }),
+  })
     .input(saveLayoutForEveryoneInput)
     .output(z.object({ activityIds: activityIdsSchema, layout: layoutSchema })),
 
-  update: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Changes a page layout for the person you act for only, the default for a change they ask for: ops hide, show, move, configure or reset sections, named by id as layouts_get lists them (a reset puts back everyone's layout). Options name fields by slug.",
-        summary: "Update a page layout",
-      }),
-      access({
-        callers: "agents",
-        forOneself: true,
-        idempotent: true,
-        invalidates: ["layouts", "activity"],
-        kind: "write",
-        scope: "write",
-      }),
-    )
+  update: workspaceProcedure({
+    summary: "Update a page layout",
+    description:
+      "Changes a page layout for the person you act for only, the default for a change they ask for: ops hide, show, move, configure or reset sections, named by id as layouts_get lists them (a reset puts back everyone's layout). Options name fields by slug.",
+    access: agentWrite("write", ["layouts", "activity"], { forOneself: true, idempotent: true }),
+  })
     .input(updateLayoutInput)
     .output(z.object({ activityIds: activityIdsSchema, layout: layoutSchema })),
 };

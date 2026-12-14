@@ -29,6 +29,7 @@ import { syncSummary } from "#/lib/sync-summary.ts";
 import { orpc } from "#/orpc/client.ts";
 import { ContributionBoundary, UnknownContribution } from "#/plugin-host/contribution-boundary.tsx";
 import { appRegistry } from "#/plugin-host/registry.ts";
+import { STORED_SOURCE_TYPE } from "#/plugin-host/source-forms.ts";
 
 import { BridgeState } from "./bridge-state.tsx";
 import { ConnectSourceDialog } from "./connect-source-dialog.tsx";
@@ -113,7 +114,7 @@ const SourceFacts = ({ source }: { source: DataSource }) => (
 );
 
 const SourceConnection = ({ source }: { source: DataSource }) => {
-  const form = appRegistry.dataSourceType;
+  const form = appRegistry.dataSourceType(STORED_SOURCE_TYPE);
   const title = form?.title ?? "Connection details";
   const Details = form?.binding.DataSourceDetails;
 

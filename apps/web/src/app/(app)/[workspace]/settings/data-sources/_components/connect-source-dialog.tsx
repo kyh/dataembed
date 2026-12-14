@@ -2,14 +2,27 @@
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { DataSourceFormProps } from "@repo/plugin-sdk/contributions/data-source-types";
+import { Button } from "@repo/ui/components/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
 import { busyClose } from "@repo/ui/lib/busy-close";
 import { matchMutation, useIsMutating } from "@tanstack/react-query";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { orpc } from "#/orpc/client.ts";
 import { ContributionBoundary, UnknownContribution } from "#/plugin-host/contribution-boundary.tsx";
 import { appRegistry } from "#/plugin-host/registry.ts";
+import { sourceForms, STORED_SOURCE_TYPE } from "#/plugin-host/source-forms.ts";
+import { usePluginCatalog } from "#/plugin-host/use-plugins.ts";
+
+export const useSourceForms = () => {
+  const { plugins } = usePluginCatalog();
+
+  return sourceForms(
+    appRegistry.dataSourceTypes,
+    plugins.filter((plugin) => plugin.status.state === "enabled").map((plugin) => plugin.id),
+  );
+};
 
 const SAVES = [
   orpc.dataSources.connect,
@@ -47,7 +60,10 @@ export const ConnectSourceDialog = ({
   pasted,
   source,
 }: ConnectSourceDialogProps) => {
-  const form = appRegistry.dataSourceType;
+  const { choices, resolve } = useSourceForms();
+  const [chosen, setChosen] = useState<string | null>(null);
+  const id = source || pasted !== undefined ? STORED_SOURCE_TYPE : chosen;
+  const form = resolve(id);
   const title = form?.title ?? "a database";
   const Form = form?.binding.DataSourceForm;
 
@@ -62,6 +78,25 @@ export const ConnectSourceDialog = ({
     }
   };
 
+  const alternative =
+    id === null && choices.length > 1 ? (
+      <div className="grid gap-2">
+        {choices.map((choice) => (
+          <Button
+            key={choice.id}
+            variant="outline"
+            onClick={() => {
+              setChosen(choice.id);
+            }}
+          >
+            {choice.title}
+          </Button>
+        ))}
+      </div>
+    ) : (
+      <UnknownContribution title={title} />
+    );
+
   const saving = useSaving();
 
   const close = busyClose({
@@ -72,7 +107,15 @@ export const ConnectSourceDialog = ({
   });
 
   return (
-    <Dialog open={open} {...close.root}>
+    <Dialog
+      open={open}
+      {...close.root}
+      onOpenChangeComplete={(shown) => {
+        if (!shown) {
+          setChosen(null);
+        }
+      }}
+    >
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] gap-2 sm:max-w-2xl"
         {...close.content}
@@ -93,7 +136,7 @@ export const ConnectSourceDialog = ({
                 source={source ?? null}
               />
             ) : (
-              <UnknownContribution title={title} />
+              alternative
             )}
           </ContributionBoundary>
         ) : null}

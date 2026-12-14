@@ -148,6 +148,62 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
     );
   });
 
+  test("a calendar month narrows a saved OR view identically for records and totals", async () => {
+    const workspace = fixture.owner.slug;
+    const object = "deals";
+
+    const { view } = await owner().views.create({
+      config: {
+        columns: [],
+        filter: {
+          conditions: [
+            { field: slugOf("stage"), operator: "eq", value: "won" },
+            { field: slugOf("stage"), operator: "eq", value: "lost" },
+          ],
+          join: "or",
+        },
+        rowHeight: "short",
+        sorts: [],
+      },
+      name: "Closed",
+      object,
+      type: "table",
+      workspace,
+    });
+
+    const selection = {
+      dateRange: { field: slugOf("closed_on"), from: "2024-02-01", to: "2024-02-29" },
+      object,
+      viewId: view.id,
+      workspace,
+    };
+
+    const page = await owner().records.list(selection);
+    const result = await owner().records.aggregate(selection);
+    assert.deepEqual(
+      page.records.map((record) => record.id),
+      ["2", "4"],
+    );
+    assert.deepEqual(result.groups, [{ keys: [], values: [2] }]);
+  });
+
+  test("agents can narrow a month by slug, and a range requires a real date field", async () => {
+    const range = { from: "2024-02-01", to: "2024-02-29" };
+    const tool = findAgentTool("records_aggregate");
+    assert.ok(tool);
+
+    const outcome = await callAgentTool(
+      testKeyPrincipal(fixture.owner, "read"),
+      tool,
+      { dateRange: { ...range, field: slugOf("closed_on") }, object: "deals" },
+      "https://dataembed.example.com",
+    );
+
+    assert.ok(outcome.kind === "ran", outcome.text);
+    assert.deepEqual(groupsSchema.parse(JSON.parse(outcome.text)).groups, [{ count: 3 }]);
+    await refused({ dateRange: { ...range, field: slugOf("amount") } }, /date or timestamp/u);
+  });
+
   test("a reference grouping comes with its records' labels", async () => {
     const result = await owner().records.aggregate({
       groupBy: [{ field: slugOf("company_id") }],

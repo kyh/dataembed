@@ -1,7 +1,7 @@
 ---
 title: Objects and fields
 description: Tables as objects, columns as fields, rows as records. Field types, schema changes made in your database, views, import, test records.
-modified: 2026-12-09
+modified: 2026-12-13
 ---
 
 An **object** is a table of a [data source](./data-sources.mdx), a **field** one of its columns, a **record** one of its rows. Every value lives in your database; Dataembed keeps only each object's and field's settings.
@@ -69,6 +69,7 @@ An object's tabs are its **views**. Each is a type with its own filters, sorts a
 
 - **Table**: rows and columns; sort, filter, resize, pin and edit in place.
 - **Board** (the Board views plugin): cards in columns, one per option of a select field; dragging a card sets that field.
+- **Calendar** (the Calendar views plugin) shows one month at a time. Choose a date or timestamp field, for example **Close date** on Deals. Dates stay on their original day. Timestamps follow your time zone. Search and filters still apply. Records without a date stay off the calendar. Open a record by selecting its name when the table has a key.
 - **Chart**: the records counted or measured per value of a field, as a bar, line, area or pie chart ([Query](./query.mdx#charts)).
 
 Filters combine conditions with _and_ or _or_; dates can be relative to today. The search box isn't saved. Changing a view changes it **for you only** until it's saved for everyone; see [Customize](./customize.mdx#views).

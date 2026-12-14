@@ -4,8 +4,8 @@ import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { RotateCwIcon, TriangleAlertIcon } from "lucide-react";
-import { createContext, createElement, Fragment, Suspense, use, useMemo } from "react";
-import type { ReactNode } from "react";
+import { Suspense } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { ErrorBoundary } from "react-error-boundary";
 import type { FallbackProps, OnErrorCallback } from "react-error-boundary";
 
@@ -35,29 +35,19 @@ export const RemovedContribution = ({ title }: { title: string }) => (
   </output>
 );
 
-type CrashFallback = (args: { error: Error; retry: () => void }) => ReactNode;
+type CrashFallback = (args: { error: Error; retry: () => void }) => ReactElement;
 
-const BoundaryContext = createContext<{ fallback: CrashFallback | null; title: string }>({
-  fallback: null,
-  title: "This section",
-});
-
-const Crashed = ({ error, resetErrorBoundary }: FallbackProps) => {
-  const { fallback, title } = use(BoundaryContext);
-
-  if (fallback) {
-    return createElement(
-      Fragment,
-      null,
+const renderCrash = (title: string, fallback?: CrashFallback) =>
+  function Crash({ error, resetErrorBoundary }: FallbackProps) {
+    return fallback ? (
       fallback({
         error: error instanceof Error ? error : new Error(String(error)),
         retry: resetErrorBoundary,
-      }),
+      })
+    ) : (
+      <ContributionCrashed title={title} onRetry={resetErrorBoundary} />
     );
-  }
-
-  return <ContributionCrashed title={title} onRetry={resetErrorBoundary} />;
-};
+  };
 
 const logCrash = (id: string) =>
   ((error) => {
@@ -77,20 +67,16 @@ export const ContributionBoundary = ({
   id: string;
   title: string;
 }) => {
-  const crash = useMemo(() => ({ fallback: fallback ?? null, title }), [fallback, title]);
-  const onError = useMemo(() => logCrash(id), [id]);
   const { reset: onReset } = useQueryErrorResetBoundary();
 
   return (
-    <BoundaryContext value={crash}>
-      <ErrorBoundary
-        resetKeys={[id]}
-        onError={onError}
-        onReset={onReset}
-        FallbackComponent={Crashed}
-      >
-        <Suspense fallback={<Skeleton className="h-16" />}>{children}</Suspense>
-      </ErrorBoundary>
-    </BoundaryContext>
+    <ErrorBoundary
+      resetKeys={[id]}
+      onError={logCrash(id)}
+      onReset={onReset}
+      fallbackRender={renderCrash(title, fallback)}
+    >
+      <Suspense fallback={<Skeleton className="h-16" />}>{children}</Suspense>
+    </ErrorBoundary>
   );
 };

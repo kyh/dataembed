@@ -80,6 +80,23 @@ const RowsFrame = ({
   );
 };
 
+const chartWithRows = <T extends { data: string; empty?: string; limit?: number }>(
+  Chart: (props: { node: T; rows: SpecRows }) => ReactNode,
+  height?: string,
+) =>
+  function BoundChart({ node }: { node: T }) {
+    return (
+      <RowsFrame
+        empty={node.empty}
+        height={height}
+        limit={node.limit}
+        read={useBoundRows(node.data)}
+      >
+        {(rows) => <Chart node={node} rows={rows} />}
+      </RowsFrame>
+    );
+  };
+
 const optionFill = (color: SelectOptionColor | undefined) =>
   color === undefined ? undefined : OPTION_FILLS[color];
 
@@ -490,11 +507,7 @@ const SmallMultiples = ({ node, rows }: { node: UiNodeOf<"smallMultiples">; rows
   );
 };
 
-export const SpecSmallMultiples = ({ node }: { node: UiNodeOf<"smallMultiples"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => <SmallMultiples node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecSmallMultiples = chartWithRows(SmallMultiples);
 
 const timeOf = (cell: RowCell | undefined) => {
   if (cell === undefined || cell === null || !isText(cell) || cell === "") {
@@ -546,11 +559,7 @@ const Timeline = ({ node, rows }: { node: UiNodeOf<"timeline">; rows: SpecRows }
   );
 };
 
-export const SpecTimeline = ({ node }: { node: UiNodeOf<"timeline"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => <Timeline node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecTimeline = chartWithRows(Timeline);
 
 const Bars = ({ node, rows }: { node: UiNodeOf<"bars">; rows: SpecRows }) => {
   const { format, formatTick } = formatsOf(node.format, node.currency);
@@ -585,11 +594,7 @@ const Bars = ({ node, rows }: { node: UiNodeOf<"bars">; rows: SpecRows }) => {
   );
 };
 
-export const SpecBars = ({ node }: { node: UiNodeOf<"bars"> }) => (
-  <RowsFrame empty={node.empty} limit={node.limit} read={useBoundRows(node.data)}>
-    {(rows) => <Bars node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecBars = chartWithRows(Bars);
 
 export const SpecLeaderboard = ({ node }: { node: UiNodeOf<"leaderboard"> }) => {
   const { format } = formatsOf(node.format, node.currency);
@@ -663,59 +668,30 @@ const rangesOf = (
         ];
   });
 
-const Ranges = ({
-  format: valueFormat,
-  currency,
-  labels,
-  ranges,
-  look,
-}: {
-  currency: string | undefined;
-  format: ValueFormat | undefined;
-  labels: readonly [string, string];
-  ranges: ReturnType<typeof rangesOf>;
-  look: "band" | "dumbbell";
-}) => {
-  const { format, formatTick } = formatsOf(valueFormat, currency);
+export const SpecRanges = chartWithRows<UiNodeOf<"dumbbell"> | UiNodeOf<"intervals">>(
+  ({ node, rows }) => {
+    const { format, formatTick } = formatsOf(node.format, node.currency);
+    const dumbbell = node.type === "dumbbell";
 
-  return (
-    <RangeChart
-      ariaLabel={labels.join(" and ")}
-      format={format}
-      formatTick={formatTick}
-      labels={labels}
-      look={look}
-      ranges={ranges}
-    />
-  );
-};
+    const labels: [string, string] = dumbbell
+      ? [labelOf(node.from), labelOf(node.to)]
+      : [`${node.low} to ${node.high}`, node.value ?? "Value"];
 
-export const SpecDumbbell = ({ node }: { node: UiNodeOf<"dumbbell"> }) => (
-  <RowsFrame empty={node.empty} limit={node.limit} read={useBoundRows(node.data)}>
-    {(rows) => (
-      <Ranges
-        currency={node.currency}
-        format={node.format}
-        labels={[labelOf(node.from), labelOf(node.to)]}
-        ranges={rangesOf(rows, node.category, node.from.column, node.to.column, undefined)}
-        look="dumbbell"
+    const ranges = dumbbell
+      ? rangesOf(rows, node.category, node.from.column, node.to.column, undefined)
+      : rangesOf(rows, node.category, node.low, node.high, node.value);
+
+    return (
+      <RangeChart
+        ariaLabel={labels.join(" and ")}
+        format={format}
+        formatTick={formatTick}
+        labels={labels}
+        look={dumbbell ? "dumbbell" : "band"}
+        ranges={ranges}
       />
-    )}
-  </RowsFrame>
-);
-
-export const SpecIntervals = ({ node }: { node: UiNodeOf<"intervals"> }) => (
-  <RowsFrame empty={node.empty} limit={node.limit} read={useBoundRows(node.data)}>
-    {(rows) => (
-      <Ranges
-        currency={node.currency}
-        format={node.format}
-        labels={[`${node.low} to ${node.high}`, node.value ?? "Value"]}
-        ranges={rangesOf(rows, node.category, node.low, node.high, node.value)}
-        look="band"
-      />
-    )}
-  </RowsFrame>
+    );
+  },
 );
 
 const Distribution = ({ node, rows }: { node: UiNodeOf<"distribution">; rows: SpecRows }) => {
@@ -746,11 +722,7 @@ const Distribution = ({ node, rows }: { node: UiNodeOf<"distribution">; rows: Sp
   );
 };
 
-export const SpecDistribution = ({ node }: { node: UiNodeOf<"distribution"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => <Distribution node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecDistribution = chartWithRows(Distribution);
 
 const partsOf = (rows: SpecRows, category: string, value: string) =>
   rows.rows.map((row) => ({
@@ -772,63 +744,52 @@ const Donut = ({ node, rows }: { node: UiNodeOf<"donut">; rows: SpecRows }) => {
   );
 };
 
-export const SpecDonut = ({ node }: { node: UiNodeOf<"donut"> }) => (
-  <RowsFrame empty={node.empty} height="h-40" read={useBoundRows(node.data)}>
-    {(rows) => <Donut node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecDonut = chartWithRows(Donut, "h-40");
 
-export const SpecSegmentedBar = ({ node }: { node: UiNodeOf<"segmentedBar"> }) => {
+export const SpecSegmentedBar = chartWithRows<UiNodeOf<"segmentedBar">>(({ node, rows }) => {
   const { format } = formatsOf(node.format, node.currency);
 
+  const parts = rows.rows
+    .map((row, index) => ({
+      color:
+        cellColorOf(rows, node.category, row[node.category] ?? null, node.colors) ?? colorAt(index),
+      label: textAt(row, node.category) || NO_VALUE,
+      value: Math.max(0, numberAt(row, node.value) ?? 0),
+    }))
+    .filter((part) => part.value > 0);
+
+  const total = parts.reduce((sum, part) => sum + part.value, 0);
+
   return (
-    <RowsFrame empty={node.empty} height="h-12" read={useBoundRows(node.data)}>
-      {(rows) => {
-        const parts = rows.rows
-          .map((row, index) => ({
-            color:
-              cellColorOf(rows, node.category, row[node.category] ?? null, node.colors) ??
-              colorAt(index),
-            label: textAt(row, node.category) || NO_VALUE,
-            value: Math.max(0, numberAt(row, node.value) ?? 0),
-          }))
-          .filter((part) => part.value > 0);
-
-        const total = parts.reduce((sum, part) => sum + part.value, 0);
-
-        return (
-          <div className="flex flex-col gap-2">
-            <div aria-hidden="true" className="flex h-3 gap-0.5 overflow-hidden rounded-full">
-              {parts.map((part) => (
-                <span
-                  key={part.label}
-                  className="h-full first:rounded-l-full last:rounded-r-full"
-                  style={{ background: part.color, flexGrow: part.value }}
-                  title={`${part.label}: ${format(part.value)}`}
-                />
-              ))}
-            </div>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-              {parts.map((part) => (
-                <li key={part.label} className="inline-flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className="size-2 rounded-full"
-                    style={{ background: part.color }}
-                  />
-                  <span>{part.label}</span>
-                  <span className="text-muted-foreground tabular-nums">
-                    {format(part.value)} · {percentOf(part.value, total)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      }}
-    </RowsFrame>
+    <div className="flex flex-col gap-2">
+      <div aria-hidden="true" className="flex h-3 gap-0.5 overflow-hidden rounded-full">
+        {parts.map((part) => (
+          <span
+            key={part.label}
+            className="h-full first:rounded-l-full last:rounded-r-full"
+            style={{ background: part.color, flexGrow: part.value }}
+            title={`${part.label}: ${format(part.value)}`}
+          />
+        ))}
+      </div>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        {parts.map((part) => (
+          <li key={part.label} className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="size-2 rounded-full"
+              style={{ background: part.color }}
+            />
+            <span>{part.label}</span>
+            <span className="text-muted-foreground tabular-nums">
+              {format(part.value)} · {percentOf(part.value, total)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
-};
+}, "h-12");
 
 const Treemap = ({ node, rows }: { node: UiNodeOf<"treemap">; rows: SpecRows }) => {
   const tiles = useMemo(
@@ -851,11 +812,7 @@ const Treemap = ({ node, rows }: { node: UiNodeOf<"treemap">; rows: SpecRows }) 
   );
 };
 
-export const SpecTreemap = ({ node }: { node: UiNodeOf<"treemap"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => <Treemap node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecTreemap = chartWithRows(Treemap);
 
 const Waterfall = ({ node, rows }: { node: UiNodeOf<"waterfall">; rows: SpecRows }) => {
   const { format, formatTick } = formatsOf(node.format, node.currency);
@@ -880,62 +837,52 @@ const Waterfall = ({ node, rows }: { node: UiNodeOf<"waterfall">; rows: SpecRows
   );
 };
 
-export const SpecWaterfall = ({ node }: { node: UiNodeOf<"waterfall"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => <Waterfall node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecWaterfall = chartWithRows(Waterfall);
 
-export const SpecFunnel = ({ node }: { node: UiNodeOf<"funnel"> }) => {
+export const SpecFunnel = chartWithRows<UiNodeOf<"funnel">>(({ node, rows }) => {
   const { format } = formatsOf(node.format, node.currency);
 
-  return (
-    <RowsFrame empty={node.empty} height="h-40" read={useBoundRows(node.data)}>
-      {(rows) => {
-        const stages = rows.rows.map((row) => ({
-          label: textAt(row, node.stage) || NO_VALUE,
-          value: Math.max(0, numberAt(row, node.value) ?? 0),
-        }));
+  const stages = rows.rows.map((row) => ({
+    label: textAt(row, node.stage) || NO_VALUE,
+    value: Math.max(0, numberAt(row, node.value) ?? 0),
+  }));
 
-        const top = stages[0]?.value ?? 0;
+  const top = stages[0]?.value ?? 0;
+
+  return (
+    <ol className="flex flex-col gap-1.5">
+      {stages.map((stage, index) => {
+        const before = stages[index - 1];
 
         return (
-          <ol className="flex flex-col gap-1.5">
-            {stages.map((stage, index) => {
-              const before = stages[index - 1];
-
-              return (
-                <li
-                  key={`${stage.label}-${index}`}
-                  className="grid grid-cols-[minmax(5rem,9rem)_1fr_auto] items-center gap-3 text-sm"
-                >
-                  <span className="truncate">{stage.label}</span>
-                  <span className="flex h-7 justify-center rounded-sm bg-muted/60">
-                    <span
-                      className="h-full rounded-sm"
-                      style={{
-                        background: shadeOf(1 - index / Math.max(stages.length, 2)),
-                        width: `${Math.max(shareOf(stage.value, top) * 100, 1.5)}%`,
-                      }}
-                    />
-                  </span>
-                  <span className="flex flex-col items-end text-xs tabular-nums">
-                    <span className="text-sm">{format(stage.value)}</span>
-                    {before === undefined ? null : (
-                      <span className="text-muted-foreground" title="Kept from the step before">
-                        {percentOf(stage.value, before.value)}
-                      </span>
-                    )}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
+          <li
+            key={`${stage.label}-${index}`}
+            className="grid grid-cols-[minmax(5rem,9rem)_1fr_auto] items-center gap-3 text-sm"
+          >
+            <span className="truncate">{stage.label}</span>
+            <span className="flex h-7 justify-center rounded-sm bg-muted/60">
+              <span
+                className="h-full rounded-sm"
+                style={{
+                  background: shadeOf(1 - index / Math.max(stages.length, 2)),
+                  width: `${Math.max(shareOf(stage.value, top) * 100, 1.5)}%`,
+                }}
+              />
+            </span>
+            <span className="flex flex-col items-end text-xs tabular-nums">
+              <span className="text-sm">{format(stage.value)}</span>
+              {before === undefined ? null : (
+                <span className="text-muted-foreground" title="Kept from the step before">
+                  {percentOf(stage.value, before.value)}
+                </span>
+              )}
+            </span>
+          </li>
         );
-      }}
-    </RowsFrame>
+      })}
+    </ol>
   );
-};
+}, "h-40");
 
 const Flow = ({ node, rows }: { node: UiNodeOf<"flow">; rows: SpecRows }) => {
   const flows = useMemo(
@@ -957,11 +904,7 @@ const Flow = ({ node, rows }: { node: UiNodeOf<"flow">; rows: SpecRows }) => {
   );
 };
 
-export const SpecFlow = ({ node }: { node: UiNodeOf<"flow"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => <Flow node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecFlow = chartWithRows(Flow);
 
 const Scatter = ({ node, rows }: { node: UiNodeOf<"scatter">; rows: SpecRows }) => {
   const points = useMemo(
@@ -1003,11 +946,7 @@ const Scatter = ({ node, rows }: { node: UiNodeOf<"scatter">; rows: SpecRows }) 
   );
 };
 
-export const SpecScatter = ({ node }: { node: UiNodeOf<"scatter"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => <Scatter node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecScatter = chartWithRows(Scatter);
 
 const Heatmap = ({ node, rows }: { node: UiNodeOf<"heatmap">; rows: SpecRows }) => {
   const table = useMemo(
@@ -1034,82 +973,71 @@ const Heatmap = ({ node, rows }: { node: UiNodeOf<"heatmap">; rows: SpecRows }) 
   );
 };
 
-export const SpecHeatmap = ({ node }: { node: UiNodeOf<"heatmap"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => <Heatmap node={node} rows={rows} />}
-  </RowsFrame>
-);
+export const SpecHeatmap = chartWithRows(Heatmap);
 
-export const SpecCohorts = ({ node }: { node: UiNodeOf<"cohorts"> }) => {
+export const SpecCohorts = chartWithRows<UiNodeOf<"cohorts">>(({ node, rows }) => {
   const { format } = formatsOf(node.format, node.currency);
 
-  return (
-    <RowsFrame empty={node.empty} height="h-40" read={useBoundRows(node.data)}>
-      {(rows) => {
-        const cohorts = [...new Set(rows.rows.map((row) => textAt(row, node.cohort)))];
+  const cohorts = [...new Set(rows.rows.map((row) => textAt(row, node.cohort)))];
 
-        const periods = [
-          ...new Set(rows.rows.map((row) => numberAt(row, node.period) ?? 0)),
-        ].toSorted((left, right) => left - right);
-
-        const valueOf = (cohort: string, period: number) => {
-          const row = rows.rows.find(
-            (candidate) =>
-              textAt(candidate, node.cohort) === cohort &&
-              numberAt(candidate, node.period) === period,
-          );
-
-          return row === undefined ? null : numberAt(row, node.value);
-        };
-
-        const max = Math.max(0, ...valuesOf(rows, node.value).map((value) => value ?? 0));
-
-        return (
-          <div className="overflow-x-auto">
-            <table className="w-full border-separate border-spacing-0.5 text-xs">
-              <thead className="text-muted-foreground">
-                <tr>
-                  <th className="px-2 py-1 text-left font-medium">Cohort</th>
-                  {periods.map((period) => (
-                    <th key={period} className="px-2 py-1 text-center font-medium tabular-nums">
-                      {period}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {cohorts.map((cohort) => (
-                  <tr key={cohort}>
-                    <th scope="row" className="px-2 py-1 text-left font-normal whitespace-nowrap">
-                      {cohort}
-                    </th>
-                    {periods.map((period) => {
-                      const value = valueOf(cohort, period);
-                      const share = value === null ? 0 : shareOf(value, max);
-
-                      return (
-                        <td
-                          key={period}
-                          className={cn(
-                            "rounded-sm px-2 py-1.5 text-center tabular-nums",
-                            share > 0.55 && "text-background",
-                          )}
-                          style={{ background: value === null ? undefined : shadeOf(share) }}
-                        >
-                          {value === null ? "" : format(value)}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        );
-      }}
-    </RowsFrame>
+  const periods = [...new Set(rows.rows.map((row) => numberAt(row, node.period) ?? 0))].toSorted(
+    (left, right) => left - right,
   );
-};
+
+  const valueOf = (cohort: string, period: number) => {
+    const row = rows.rows.find(
+      (candidate) =>
+        textAt(candidate, node.cohort) === cohort && numberAt(candidate, node.period) === period,
+    );
+
+    return row === undefined ? null : numberAt(row, node.value);
+  };
+
+  const max = Math.max(0, ...valuesOf(rows, node.value).map((value) => value ?? 0));
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-separate border-spacing-0.5 text-xs">
+        <thead className="text-muted-foreground">
+          <tr>
+            <th className="px-2 py-1 text-left font-medium">Cohort</th>
+            {periods.map((period) => (
+              <th key={period} className="px-2 py-1 text-center font-medium tabular-nums">
+                {period}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {cohorts.map((cohort) => (
+            <tr key={cohort}>
+              <th scope="row" className="px-2 py-1 text-left font-normal whitespace-nowrap">
+                {cohort}
+              </th>
+              {periods.map((period) => {
+                const value = valueOf(cohort, period);
+                const share = value === null ? 0 : shareOf(value, max);
+
+                return (
+                  <td
+                    key={period}
+                    className={cn(
+                      "rounded-sm px-2 py-1.5 text-center tabular-nums",
+                      share > 0.55 && "text-background",
+                    )}
+                    style={{ background: value === null ? undefined : shadeOf(share) }}
+                  >
+                    {value === null ? "" : format(value)}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}, "h-40");
 
 const GeoMap = ({ node, rows }: { node: UiNodeOf<"geoMap">; rows: SpecRows }) => {
   const regions = useMemo(
@@ -1135,15 +1063,11 @@ const GeoMap = ({ node, rows }: { node: UiNodeOf<"geoMap">; rows: SpecRows }) =>
 
 const MAP_LOADING = <Skeleton className="aspect-[2/1] w-full" />;
 
-export const SpecGeoMap = ({ node }: { node: UiNodeOf<"geoMap"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => (
-      <Suspense fallback={MAP_LOADING}>
-        <GeoMap node={node} rows={rows} />
-      </Suspense>
-    )}
-  </RowsFrame>
-);
+export const SpecGeoMap = chartWithRows<UiNodeOf<"geoMap">>((props) => (
+  <Suspense fallback={MAP_LOADING}>
+    <GeoMap {...props} />
+  </Suspense>
+));
 
 const PointMap = ({ node, rows }: { node: UiNodeOf<"pointMap">; rows: SpecRows }) => {
   const places = useMemo(
@@ -1175,15 +1099,11 @@ const PointMap = ({ node, rows }: { node: UiNodeOf<"pointMap">; rows: SpecRows }
   );
 };
 
-export const SpecPointMap = ({ node }: { node: UiNodeOf<"pointMap"> }) => (
-  <RowsFrame empty={node.empty} read={useBoundRows(node.data)}>
-    {(rows) => (
-      <Suspense fallback={MAP_LOADING}>
-        <PointMap node={node} rows={rows} />
-      </Suspense>
-    )}
-  </RowsFrame>
-);
+export const SpecPointMap = chartWithRows<UiNodeOf<"pointMap">>((props) => (
+  <Suspense fallback={MAP_LOADING}>
+    <PointMap {...props} />
+  </Suspense>
+));
 
 /** A stat's or a kpi's number with its change: `previous` a literal or a ref, read alike. */
 export const useShownChange = (value: number | DataRef, previous: number | DataRef | undefined) => {

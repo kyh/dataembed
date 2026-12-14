@@ -104,8 +104,6 @@ export const themeContributionSchema = z.strictObject({
   title: z.string().trim().min(1).max(60),
 });
 
-export type ThemeContribution = z.infer<typeof themeContributionSchema>;
-
 export const themeSummarySchema = z.object({
   description: z.string().nullable(),
   id: z.string().describe("<pluginId>/<id>, what a layout's theme op takes"),

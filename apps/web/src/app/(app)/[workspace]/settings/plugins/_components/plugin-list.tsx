@@ -25,6 +25,7 @@ import {
   WorkspacePluginVersionBadge,
 } from "./plugin-badges.tsx";
 import { addsLine, hasSettings } from "./plugin-contributions.ts";
+import { PluginEditor } from "./plugin-editor.tsx";
 import { switchedOn, usePluginToggle } from "./plugin-mutations.ts";
 import type { PluginToggle, ShownStatus } from "./plugin-mutations.ts";
 
@@ -161,6 +162,7 @@ export const PluginList = () => {
   return (
     <SettingsPage
       title="Plugins"
+      actions={useMayCall(["plugins", "create"]) ? <PluginEditor /> : null}
       description="Features ship as plugins on the same API the core uses. Turn them on or off per workspace, then give them what they need — keys, settings — on their page."
     >
       {mayToggle ? null : (

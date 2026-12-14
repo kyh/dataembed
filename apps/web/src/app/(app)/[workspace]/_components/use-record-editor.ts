@@ -7,6 +7,12 @@ import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
+import {
+  inOneRecord,
+  storeRecords,
+  usePendingValues,
+  withPendingValues,
+} from "@repo/plugin-sdk/records";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import type { AlertHandle } from "@repo/ui/components/alert-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,12 +21,6 @@ import { toast } from "sonner";
 
 import { useUndo } from "#/components/activity/use-undo.ts";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
-import {
-  inOneRecord,
-  storeRecords,
-  usePendingValues,
-  withPendingValues,
-} from "#/components/records/optimistic-writes.ts";
 import { orpc } from "#/orpc/client.ts";
 
 const NO_LABELS: ReferenceLabels = {};
@@ -46,7 +46,7 @@ export const useRecordEditor = ({
 
   const { queryKey } = recordOptions;
   const query = useQuery(recordOptions);
-  const pending = usePendingValues({ object: object.id, workspace });
+  const pending = usePendingValues(orpc, { object: object.id, workspace });
 
   const shown = useMemo(
     () => query.data && { ...query.data, record: withPendingValues(query.data.record, pending) },

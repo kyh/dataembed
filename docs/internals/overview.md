@@ -113,7 +113,7 @@ source's password is entered again, and a pending approval can't run.
 procedure is missing or mistyped. Each feature is a `<feature>-schema.ts` and a
 `<feature>-contract.ts`, registered in `@repo/contract/index.ts`.
 
-- **Bases** (`@repo/contract/base.ts`). `workspaceBase` puts the workspace's slug in the input
+- **Bases** (`@repo/contract/base.ts`). `workspaceProcedure` puts the workspace's slug in the input
   (`workspace`); a procedure adds its own slug-free input and oRPC merges them. `sessionBase` is
   for a signed-in person outside any workspace, `publicBase` for anyone.
 - **Access meta** (`@repo/contract/access.ts`), on every procedure. `callers` is `agents` (with a
@@ -247,6 +247,13 @@ run; a matched row is skipped, updated or failed), `record/record-aggregate.ts`
 (`sql.query` and `sql.explain`, read scope, `READ ONLY`), and `workspace/describe.ts` (`workspaces.describe`,
 where an agent starts). Nothing here changes a data source's schema.
 
+`records.list` and `records.aggregate` resolve the same selection. An explicit filter replaces
+the saved filter. A plugin can pass `dateRange` to restrict the days without changing the
+original join. Table, Documents, Calendar and Kanban use the SDK’s `recordListOptions` and pending edits.
+Kanban owns cross-column moves and rollback. App bindings use the SDK’s `ViewRecords` for the table's paging and pending edits,
+and `RecordLink` to open a row where the source has a key. Calendar uses the same time zone for
+the month restriction in Postgres and day placement in the browser.
+
 ## Activity and undo
 
 An entry is a kind and its payload (`@repo/contract/activity/activity-schema.ts`): record
@@ -307,15 +314,18 @@ and each answers what it changed, for undo.
 
 ## Plugins
 
-**Bundled.** Ten, compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
-core-views, core-record, core-home, core-nav, postgres-source, sales-sample, kanban, copilot,
-ai-fill, web-search. core-views is only a manifest; its table and chart bind
-in `apps/web/src/plugin-host/core-views.tsx`. Field types aren't a plugin: a closed set keyed by
-`CORE_FIELD_TYPES`, held in `packages/field-types` (a library no plugin may import, with no
-manifest) and read by the host directly (`@repo/bundled-plugins/field-types`,
-`CORE_FIELD_BINDINGS`). Every plugin is a package (`plugins/<id>/src`): a manifest and, but for
-core-views, a server entry, an app entry or both, each added beside the others in `bundled-plugins`
-(`manifests.ts`, `server.ts`, `app.ts`):
+**Bundled.** A trusted plugin lives in `plugins/<id>` as `@repo/plugin-<id>`. Export
+`./manifest` and either or both of `./app` and `./server` from its package. Run
+`pnpm plugins:sync`, then `pnpm install`. Commit the generated imports, package dependencies and
+lockfile with the plugin. The sync command reads package metadata. It keeps browser and server
+entry points separate. The boundary tests catch stale imports. The product tests pin the shipped
+IDs and display order, so review those expectations when adding a new first-party feature.
+
+Table, Chart and Documents use the same view SDK as Calendar. Table supplies the layout and
+controls. `RecordGrid` binds the editable grid to the current view, including writes, menus,
+selection and Undo. `Original` renders the registered table when another view needs a fallback.
+`ViewRecords` supplies paged reads and `AggregateChart` renders aggregates. The closed set of field
+types lives in `packages/field-types` and the host reads its bindings directly.
 
 - `manifest.ts`, client-safe data: id, tier (`core` always on, `default` on until an admin turns
   it off), settings, `requiresAi`, and `contributes`: view types, panels, data source types,
@@ -323,9 +333,12 @@ core-views, a server entry, an app entry or both, each added beside the others i
 - `server.ts` (`definePluginServer`): data typed against the manifest: a binding for each
   declared sample (a missing or extra one doesn't compile), and actions keyed by id.
   One rule, `actionOfferProblem` (`@repo/contract/action/action-offer`), says where an action
-  is offered and runs. Code gets a `PluginContext`: `records.list`, the service held to its
-  procedure's access (`plugin/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
-- `app.tsx` (`definePluginApp`): a binding for every UI contribution, or it doesn't compile.
+  is offered and runs. The host fixes the workspace and checks
+  procedure access before calling `ctx.records.list`, `.get` or `.aggregate` with validated inputs.
+  The context also provides plugin settings and `ctx.agent.startJob`.
+- `app.tsx` (`definePluginApp`): a binding for every UI contribution. Connect offers the
+  enabled connection forms. Existing connections and pasted desktop URLs always use the
+  PostgreSQL binding because that is the only stored connection format.
 
 The runtime is `packages/service/src/plugin`: `registry.ts` validates them once, `plugins.ts` lists,
 configures and runs them, each call with its own context. In the browser,

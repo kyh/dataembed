@@ -1,4 +1,4 @@
-import type { ActionPlace } from "@repo/contract/action/action-offer";
+import type { ActionPlace, OfferedAction } from "@repo/contract/action/action-offer";
 import { actionOfferProblem } from "@repo/contract/action/action-offer";
 import type { ActionTarget, ActionTargetKind } from "@repo/contract/action/action-schema";
 import { db } from "@repo/db/drizzle-client";
@@ -11,7 +11,6 @@ import { loadObjectSchema, resolveField } from "../object/metadata.ts";
 import { toObjectSchema } from "../object/object-dto.ts";
 import { canonicalRecordIds } from "../record/records.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
-import type { RegisteredAction } from "./registry.ts";
 
 type TargetField = keyof ActionTarget;
 
@@ -42,7 +41,7 @@ const RUNS_ON: Record<ActionTargetKind, string> = {
 const isGiven = (target: ActionTarget, field: TargetField) =>
   field === "recordIds" ? (target.recordIds ?? []).length > 0 : target[field] !== undefined;
 
-const assertTakes = (action: RegisteredAction, target: ActionTarget) => {
+const assertTakes = (action: OfferedAction, target: ActionTarget) => {
   const stray = TARGET_FIELDS.find(
     (field) => isGiven(target, field) && !TAKES[action.target].includes(field),
   );
@@ -54,10 +53,10 @@ const assertTakes = (action: RegisteredAction, target: ActionTarget) => {
   }
 };
 
-const passTarget = (action: RegisteredAction, field: TargetField) =>
+const passTarget = (action: OfferedAction, field: TargetField) =>
   badRequest(`"${action.title}" runs on ${RUNS_ON[action.target]}: pass target.${field}.`);
 
-const assertOffered = (action: RegisteredAction, place: ActionPlace) => {
+const assertOffered = (action: OfferedAction, place: ActionPlace) => {
   for (const write of action.requires) {
     assertCan(place.object, write);
   }
@@ -72,7 +71,7 @@ const assertOffered = (action: RegisteredAction, place: ActionPlace) => {
 /** Resolves to `action.target`'s own kind, or refuses. */
 export const resolveActionTarget = async (
   workspace: WorkspaceContext,
-  action: RegisteredAction,
+  action: OfferedAction,
   target: ActionTarget,
 ) => {
   assertTakes(action, target);

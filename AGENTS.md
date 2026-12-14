@@ -208,7 +208,7 @@ packages/ui/             shadcn base-vega primitives, the form kit, charts, AI c
 packages/datagrid/       the vendored tablecn data grid (TanStack Table v9)
 packages/lint/           the repo's own oxlint rules
 packages/field-types/    core's field types: a library the host reads, not a plugin
-plugins/*                the first-party plugins, one package each (core-views is only a manifest)
+plugins/*                the first-party plugins, one package each (pnpm plugins:sync updates the bundle)
 .agents/skills/          practices-* skills: the upstream practice behind each convention, with its link
 ```
 

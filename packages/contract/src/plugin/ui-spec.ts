@@ -1059,38 +1059,7 @@ const rowsAt = (key: string, path: string) => boundAt(key, path, "rows");
 const trendOf = (trend: UiNodeOf<"kpi">["trend"], path: string) =>
   trend === undefined ? [] : [rowsAt(trend.data, `${path}.trend.data`)];
 
-const ROWS_NODE_TYPES = [
-  "table",
-  "smallMultiples",
-  "timeline",
-  "bars",
-  "leaderboard",
-  "dumbbell",
-  "distribution",
-  "intervals",
-  "donut",
-  "segmentedBar",
-  "treemap",
-  "waterfall",
-  "funnel",
-  "flow",
-  "scatter",
-  "heatmap",
-  "cohorts",
-  "geoMap",
-  "pointMap",
-] as const;
-
-const ROWS_NODE_TYPE_SET = new Set<string>(ROWS_NODE_TYPES);
-
-const isRowsNode = (node: UiNode): node is UiNodeOf<(typeof ROWS_NODE_TYPES)[number]> =>
-  ROWS_NODE_TYPE_SET.has(node.type);
-
 const boundOf = (node: UiNode, path: string) => {
-  if (isRowsNode(node)) {
-    return [rowsAt(node.data, `${path}.data`)];
-  }
-
   switch (node.type) {
     case "recordList":
     case "recordTable": {
@@ -1132,7 +1101,7 @@ const boundOf = (node: UiNode, path: string) => {
     }
 
     default: {
-      return [];
+      return "data" in node ? [rowsAt(node.data, `${path}.data`)] : [];
     }
   }
 };

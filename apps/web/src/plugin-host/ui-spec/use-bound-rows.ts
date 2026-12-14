@@ -28,11 +28,9 @@ import { orpc } from "#/orpc/client.ts";
 import type { BindingState } from "./use-spec-data.ts";
 import { useBindings } from "./use-spec-data.ts";
 
-/** Why a binding of the period before isn't read. */
-export const offReason = (key: string) => `${key} reads the period before, and Compare is off`;
+const offReason = (key: string) => `${key} reads the period before, and Compare is off`;
 
-/** The object a records binding names, read for its fields. */
-export const useBoundObject = (key: string, binding: BindingState) => {
+const useBoundObject = (key: string, binding: BindingState) => {
   const { slug } = useHost();
   const named = binding.status === "readable" ? binding.input.object : undefined;
   const object = named !== undefined && isText(named) ? named : null;
@@ -79,6 +77,37 @@ const recordPageSchema = z.object({
   records: z.array(crmRecordSchema),
   referenceLabels: referenceLabelsSchema.default({}),
 });
+
+const oneRecordSchema = z.object({
+  record: crmRecordSchema,
+  referenceLabels: referenceLabelsSchema.default({}),
+});
+
+const useRecordBinding = <T extends object>(
+  key: string,
+  schema: z.ZodType<T>,
+  expected: string,
+) => {
+  const binding = useBindings()(key);
+  const object = useBoundObject(key, binding);
+
+  if (binding.status !== "readable") {
+    return unreadable(binding.status === "off" ? offReason(key) : binding.reason);
+  }
+
+  return joinReads(binding.read, object, (answer, { fields, object: crmObject }) => {
+    const parsed = schema.safeParse(answer);
+
+    return parsed.success
+      ? { data: { fields, object: crmObject, ...parsed.data }, kind: "ready" }
+      : unreadable(`${key} isn't ${expected}`);
+  });
+};
+
+export const useBoundRecord = (key: string) => useRecordBinding(key, oneRecordSchema, "one record");
+
+export const useBoundRecords = (key: string) =>
+  useRecordBinding(key, recordPageSchema, "a page of records");
 
 interface CachedRows {
   rows: SpecRows;

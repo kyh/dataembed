@@ -2,20 +2,20 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 
-import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
-import { MutationObserver, QueryClient } from "@tanstack/react-query";
-
-import { orpc } from "#/orpc/client.ts";
-
 import {
   inOneRecord,
   inRecordPages,
-  PENDING_SAVES,
+  pendingSaves,
   pendingValuesOf,
+  recordListOptions,
   storeRecords,
   withPendingValues,
-} from "./optimistic-writes.ts";
+} from "@repo/plugin-sdk/records";
+import { MutationObserver, QueryClient } from "@tanstack/react-query";
+
+import { orpc } from "#/orpc/client.ts";
 
 const WORKSPACE = "acme-k3x9q0";
 const OBJECT = "companies";
@@ -23,19 +23,27 @@ const SCOPE = { object: OBJECT, workspace: WORKSPACE };
 
 const row = (id: string, values: Record<string, JsonValue>) => ({ id, values });
 
-const listKey = (search: string) =>
-  orpc.records.list.infiniteOptions({
-    input: (cursor: string | undefined) => ({
-      cursor,
-      object: OBJECT,
-      search,
-      workspace: WORKSPACE,
-    }),
-    initialPageParam: undefined,
-    getNextPageParam: (last: RecordPage) => last.nextCursor ?? undefined,
+const listKey = (search: string, stage?: string) =>
+  recordListOptions(orpc, {
+    ...SCOPE,
+    filter: { conditions: [], join: "and" },
+    group: stage === undefined ? undefined : { field: "stage", value: stage },
+    limit: 100,
+    search,
+    sorts: [],
+    timeZone: "UTC",
   }).queryKey;
 
 const gridKey = listKey("");
+
+test("board columns cache their pages separately from the grid and each other", () => {
+  const cache = new QueryClient();
+  const won = { pageParams: [], pages: [] };
+  cache.setQueryData(listKey("", "won"), won);
+  assert.equal(cache.getQueryData(gridKey), undefined);
+  assert.equal(cache.getQueryData(listKey("", "lost")), undefined);
+  assert.equal(cache.getQueryData(listKey("", "won")), won);
+});
 
 const recordKey = (recordId: string) =>
   orpc.records.get.queryOptions({ input: { object: OBJECT, recordId, workspace: WORKSPACE } })
@@ -74,7 +82,7 @@ const open = (t: TestContext, pages: CrmRecord[][]) => {
     pendingValuesOf(
       queryClient
         .getMutationCache()
-        .findAll(PENDING_SAVES)
+        .findAll(pendingSaves(orpc))
         .map((mutation) => mutation.state.variables),
       SCOPE,
     );

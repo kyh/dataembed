@@ -5,11 +5,20 @@ import { CONTRIBUTION_KINDS, localIdSchema, pluginIdSchema } from "@repo/contrac
 import type { ContributionWhen } from "@repo/contract/plugin/when";
 import { z } from "zod";
 
+import type { ContributionBase } from "./contributions/base.ts";
 import type { DataSourceTypeContribution } from "./contributions/data-source-types.ts";
 import type { PanelContribution } from "./contributions/panels.ts";
 import type { SampleContribution } from "./contributions/samples.ts";
-import type { ViewTypeContribution } from "./contributions/view-types.ts";
 import { PluginLoadError } from "./errors.ts";
+
+export interface ViewTypeContribution<
+  O extends z.ZodObject = z.ZodObject<Record<string, z.ZodType>>,
+> extends ContributionBase {
+  /** Must convert to JSON Schema; unlike panel options it may require fields (a board's groupBy). */
+  options: O;
+  /** Offered only where it holds (UI only; writes check the options schema). */
+  when?: ContributionWhen;
+}
 
 /** What a plugin adds, by kind; each kind's local ids are unique within the plugin. */
 export interface Contributes {

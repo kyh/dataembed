@@ -19,6 +19,7 @@
       // macOS's own: the computer's name comes from scutil, which no package provides.
       "ignoreBinaries": ["scutil"],
     },
+    "apps/cli": { "entry": ["src/cli.ts"] },
     "apps/bridge": {
       // Run by path: `pnpm bridge` and its bundle.
       "entry": ["src/cli.ts"],

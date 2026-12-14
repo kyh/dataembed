@@ -7,12 +7,7 @@ import type { PageOpen, UiNode, UiNodeOf } from "@repo/contract/plugin/ui-spec";
 import { bindingKeysOf } from "@repo/contract/plugin/ui-spec";
 import { plotted } from "@repo/contract/record/aggregate-series";
 import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
-import {
-  crmRecordSchema,
-  referenceIdOf,
-  referenceLabelOf,
-  referenceLabelsSchema,
-} from "@repo/contract/record/record-schema";
+import { referenceIdOf, referenceLabelOf } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { isText } from "@repo/contract/value/value-schema";
@@ -30,7 +25,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/ta
 import { cn } from "cn";
 import { CircleAlertIcon, InfoIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { z } from "zod";
 
 import { ReadFallback } from "#/components/app/read-fallback.tsx";
 import { AggregateResultChart } from "#/components/charts/aggregate-chart.tsx";
@@ -47,17 +41,16 @@ import {
   SpecCohorts,
   SpecDistribution,
   SpecDonut,
-  SpecDumbbell,
   SpecFlow,
   SpecFunnel,
   SpecGeoMap,
   SpecHeatmap,
-  SpecIntervals,
   SpecKeyValues,
   SpecKpi,
   SpecKpis,
   SpecLeaderboard,
   SpecPointMap,
+  SpecRanges,
   SpecScatter,
   SpecSegmentedBar,
   SpecSmallMultiples,
@@ -70,60 +63,11 @@ import {
 } from "./spec-dashboard.tsx";
 import { PeriodFilter, SelectFilter } from "./spec-filters.tsx";
 import { formatsOf } from "./spec-format.ts";
-import { offReason, useBoundAggregate, useBoundObject } from "./use-bound-rows.ts";
+import { useBoundAggregate, useBoundRecord, useBoundRecords } from "./use-bound-rows.ts";
 import type { SpecSource } from "./use-spec-data.ts";
-import { useBindings, useSpecParams, useSpecSource } from "./use-spec-data.ts";
+import { useSpecScope } from "./use-spec-data.ts";
 
 type LeafNode = Exclude<UiNode, { type: "card" | "grid" | "section" | "stack" | "tabs" }>;
-
-const DASHBOARD_TYPES = [
-  "kpi",
-  "kpis",
-  "periodFilter",
-  "selectFilter",
-  "keyValues",
-  "table",
-  "timeSeries",
-  "smallMultiples",
-  "timeline",
-  "bars",
-  "leaderboard",
-  "dumbbell",
-  "distribution",
-  "intervals",
-  "donut",
-  "segmentedBar",
-  "treemap",
-  "waterfall",
-  "funnel",
-  "flow",
-  "scatter",
-  "heatmap",
-  "cohorts",
-  "geoMap",
-  "pointMap",
-] as const;
-
-type DashboardNode = Extract<UiNode, { type: (typeof DASHBOARD_TYPES)[number] }>;
-
-type ChartNode = Exclude<
-  DashboardNode,
-  {
-    type:
-      | "bars"
-      | "dumbbell"
-      | "keyValues"
-      | "kpi"
-      | "kpis"
-      | "leaderboard"
-      | "periodFilter"
-      | "selectFilter"
-      | "smallMultiples"
-      | "table"
-      | "timeSeries"
-      | "timeline";
-  }
->;
 
 const Notice = ({ children }: { children: ReactNode }) => (
   <p className="text-sm text-muted-foreground">{children}</p>
@@ -211,57 +155,6 @@ const Stat = ({ node }: { node: UiNodeOf<"stat"> }) => {
   );
 };
 
-const recordPageSchema = z.object({
-  records: z.array(crmRecordSchema),
-  referenceLabels: referenceLabelsSchema.default({}),
-});
-
-const oneRecordSchema = z.object({
-  record: crmRecordSchema,
-  referenceLabels: referenceLabelsSchema.default({}),
-});
-
-interface BoundRecords {
-  fields: readonly Field[];
-  object: CrmObject;
-  records: readonly CrmRecord[];
-  referenceLabels: ReferenceLabels;
-}
-
-const useBoundRecords = (key: string) => {
-  const binding = useBindings()(key);
-  const object = useBoundObject(key, binding);
-
-  if (binding.status !== "readable") {
-    return unreadable(binding.status === "off" ? offReason(key) : binding.reason);
-  }
-
-  return joinReads(binding.read, object, (answer, { fields, object: crmObject }) => {
-    const page = recordPageSchema.safeParse(answer);
-
-    return page.success
-      ? { data: { fields, object: crmObject, ...page.data }, kind: "ready" }
-      : unreadable(`${key} isn't a page of records`);
-  }) satisfies ReadState<BoundRecords>;
-};
-
-const useBoundRecord = (key: string) => {
-  const binding = useBindings()(key);
-  const object = useBoundObject(key, binding);
-
-  if (binding.status !== "readable") {
-    return unreadable(binding.status === "off" ? offReason(key) : binding.reason);
-  }
-
-  return joinReads(binding.read, object, (answer, { fields }) => {
-    const one = oneRecordSchema.safeParse(answer);
-
-    return one.success
-      ? { data: { fields, ...one.data }, kind: "ready" }
-      : unreadable(`${key} isn't one record`);
-  });
-};
-
 const optionsOf = (value: JsonValue | undefined) => {
   if (value === undefined) {
     return [];
@@ -341,7 +234,7 @@ const PageLinkOrBuild = ({
   params: Readonly<Record<string, string>>;
 }) => {
   const { askCopilot, slug } = useHost();
-  const source = useSpecSource();
+  const { source } = useSpecScope();
 
   if (source !== null && source.pages.has(page)) {
     return (
@@ -397,34 +290,7 @@ const RecordOpen = ({
     </PageLinkOrBuild>
   );
 
-const RecordList = ({ node }: { node: UiNodeOf<"recordList"> }) => {
-  const host = useHost();
-  const read = useBoundRecords(node.data);
-
-  if (read.kind !== "ready") {
-    return <ReadFallback read={read} loading={<Skeleton className="h-16 w-full" />} />;
-  }
-
-  const { fields, object, records } = read.data;
-
-  if (records.length === 0) {
-    return <Notice>{node.empty ?? `No ${object.labelPlural.toLowerCase()}`}</Notice>;
-  }
-
-  return (
-    <ul className="flex flex-col gap-1 text-sm">
-      {records.map((record) => (
-        <li key={record.id}>
-          <RecordOpen object={object} open={node.open} recordId={record.id}>
-            {recordTitle(object, fields, record.values, host.fields.format)}
-          </RecordOpen>
-        </li>
-      ))}
-    </ul>
-  );
-};
-
-const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
+const SpecRecords = ({ node }: { node: UiNodeOf<"recordList"> | UiNodeOf<"recordTable"> }) => {
   const host = useHost();
   const read = useBoundRecords(node.data);
 
@@ -438,7 +304,25 @@ const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
     return <Notice>{node.empty ?? `No ${object.labelPlural.toLowerCase()}`}</Notice>;
   }
 
-  const columns = node.columns.flatMap((ref) => findRef(fields, ref) ?? []);
+  const link = (record: CrmRecord) => (
+    <RecordOpen object={object} open={node.open} recordId={record.id}>
+      {recordTitle(object, fields, record.values, host.fields.format)}
+    </RecordOpen>
+  );
+
+  if (node.type === "recordList") {
+    return (
+      <ul className="flex flex-col gap-1 text-sm">
+        {records.map((record) => (
+          <li key={record.id}>{link(record)}</li>
+        ))}
+      </ul>
+    );
+  }
+
+  const columns = node.columns
+    .flatMap((ref) => findRef(fields, ref) ?? [])
+    .filter((field) => field.id !== object.labelFieldId);
 
   return (
     <div className="overflow-x-auto rounded-card border bg-fill-hover">
@@ -456,11 +340,7 @@ const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
         <tbody>
           {records.map((record) => (
             <tr key={record.id} className="border-t">
-              <td className="px-3 py-2">
-                <RecordOpen object={object} open={node.open} recordId={record.id}>
-                  {recordTitle(object, fields, record.values, host.fields.format)}
-                </RecordOpen>
-              </td>
+              <td className="px-3 py-2">{link(record)}</td>
               {columns.map((field) => (
                 <td key={field.id} className="px-3 py-2">
                   <SpecFieldValue
@@ -523,7 +403,7 @@ const PageLink = ({
   label: string;
   to: Extract<UiNodeOf<"link">["to"], { page: string }>;
 }) => {
-  const shown = useSpecParams();
+  const shown = useSpecScope().params;
 
   const params = Object.fromEntries(
     Object.entries(to.params ?? {}).flatMap(([name, value]) => {
@@ -737,192 +617,58 @@ const SpecCallout = ({ node }: { node: UiNodeOf<"callout"> }) => {
   );
 };
 
-const SpecDashboardLeaf = ({ node }: { node: DashboardNode }) => {
-  switch (node.type) {
-    case "kpi": {
-      return <SpecKpi node={node} />;
-    }
+type Leaves = { [N in LeafNode as N["type"]]: N };
 
-    case "kpis": {
-      return <SpecKpis node={node} />;
-    }
+type Renderers = { [K in keyof Leaves]: (props: { node: Leaves[K] }) => ReactNode };
 
-    case "periodFilter": {
-      return <PeriodFilter node={node} />;
-    }
-
-    case "selectFilter": {
-      return <SelectFilter node={node} />;
-    }
-
-    case "keyValues": {
-      return <SpecKeyValues node={node} />;
-    }
-
-    case "table": {
-      return <SpecTable node={node} />;
-    }
-
-    case "timeSeries": {
-      return <SpecTimeSeries node={node} />;
-    }
-
-    case "smallMultiples": {
-      return <SpecSmallMultiples node={node} />;
-    }
-
-    case "timeline": {
-      return <SpecTimeline node={node} />;
-    }
-
-    case "bars": {
-      return <SpecBars node={node} />;
-    }
-
-    case "leaderboard": {
-      return <SpecLeaderboard node={node} />;
-    }
-
-    case "dumbbell": {
-      return <SpecDumbbell node={node} />;
-    }
-
-    default: {
-      return <SpecChartLeaf node={node} />;
-    }
-  }
+const leaves: Renderers = {
+  aggregateStat: SpecAggregateStat,
+  ask: SpecAsk,
+  badge: SpecBadge,
+  bars: SpecBars,
+  button: SpecButton,
+  callout: SpecCallout,
+  chart: SpecChart,
+  cohorts: SpecCohorts,
+  distribution: SpecDistribution,
+  donut: SpecDonut,
+  dumbbell: SpecRanges,
+  flow: SpecFlow,
+  funnel: SpecFunnel,
+  geoMap: SpecGeoMap,
+  heading: Heading,
+  heatmap: SpecHeatmap,
+  intervals: SpecRanges,
+  keyValues: SpecKeyValues,
+  kpi: SpecKpi,
+  kpis: SpecKpis,
+  leaderboard: SpecLeaderboard,
+  link: SpecLink,
+  periodFilter: PeriodFilter,
+  pointMap: SpecPointMap,
+  progress: SpecProgress,
+  recordFields: RecordFields,
+  recordList: SpecRecords,
+  recordTable: SpecRecords,
+  scatter: SpecScatter,
+  segmentedBar: SpecSegmentedBar,
+  selectFilter: SelectFilter,
+  separator: () => <Separator />,
+  smallMultiples: SpecSmallMultiples,
+  stat: Stat,
+  table: SpecTable,
+  tag: SpecTag,
+  text: Text,
+  timeSeries: SpecTimeSeries,
+  timeline: SpecTimeline,
+  treemap: SpecTreemap,
+  waterfall: SpecWaterfall,
 };
 
-const SpecChartLeaf = ({ node }: { node: ChartNode }) => {
-  switch (node.type) {
-    case "distribution": {
-      return <SpecDistribution node={node} />;
-    }
+const SpecLeaf = <T extends keyof Leaves>({ node }: { node: Leaves[T] & { type: T } }) => {
+  const Component: (props: { node: Leaves[T] }) => ReactNode = leaves[node.type];
 
-    case "intervals": {
-      return <SpecIntervals node={node} />;
-    }
-
-    case "donut": {
-      return <SpecDonut node={node} />;
-    }
-
-    case "segmentedBar": {
-      return <SpecSegmentedBar node={node} />;
-    }
-
-    case "treemap": {
-      return <SpecTreemap node={node} />;
-    }
-
-    case "waterfall": {
-      return <SpecWaterfall node={node} />;
-    }
-
-    case "funnel": {
-      return <SpecFunnel node={node} />;
-    }
-
-    case "flow": {
-      return <SpecFlow node={node} />;
-    }
-
-    case "scatter": {
-      return <SpecScatter node={node} />;
-    }
-
-    case "heatmap": {
-      return <SpecHeatmap node={node} />;
-    }
-
-    case "cohorts": {
-      return <SpecCohorts node={node} />;
-    }
-
-    case "geoMap": {
-      return <SpecGeoMap node={node} />;
-    }
-
-    case "pointMap": {
-      return <SpecPointMap node={node} />;
-    }
-
-    default: {
-      return node satisfies never;
-    }
-  }
-};
-
-const SpecLeaf = ({ node }: { node: LeafNode }) => {
-  switch (node.type) {
-    case "heading": {
-      return <Heading node={node} />;
-    }
-
-    case "text": {
-      return <Text node={node} />;
-    }
-
-    case "badge": {
-      return <SpecBadge node={node} />;
-    }
-
-    case "stat": {
-      return <Stat node={node} />;
-    }
-
-    case "recordList": {
-      return <RecordList node={node} />;
-    }
-
-    case "recordTable": {
-      return <RecordTable node={node} />;
-    }
-
-    case "link": {
-      return <SpecLink node={node} />;
-    }
-
-    case "button": {
-      return <SpecButton node={node} />;
-    }
-
-    case "chart": {
-      return <SpecChart node={node} />;
-    }
-
-    case "aggregateStat": {
-      return <SpecAggregateStat node={node} />;
-    }
-
-    case "ask": {
-      return <SpecAsk node={node} />;
-    }
-
-    case "separator": {
-      return <Separator />;
-    }
-
-    case "tag": {
-      return <SpecTag node={node} />;
-    }
-
-    case "recordFields": {
-      return <RecordFields node={node} />;
-    }
-
-    case "progress": {
-      return <SpecProgress node={node} />;
-    }
-
-    case "callout": {
-      return <SpecCallout node={node} />;
-    }
-
-    default: {
-      return <SpecDashboardLeaf node={node} />;
-    }
-  }
+  return <Component node={node} />;
 };
 
 const SpecBody = ({ node, path }: { node: UiNode; path: string }) => {
@@ -958,37 +704,16 @@ const SpecBody = ({ node, path }: { node: UiNode; path: string }) => {
   }
 };
 
-const valueNameOf = (node: UiNode) => {
-  switch (node.type) {
-    case "donut":
-    case "treemap":
-    case "waterfall":
-    case "geoMap":
-    case "heatmap":
-    case "leaderboard":
-    case "segmentedBar":
-    case "funnel":
-    case "flow":
-    case "cohorts": {
-      return node.value;
-    }
+const nameOf = (node: UiNode) => {
+  if ("title" in node) {
+    const title = node.title ?? null;
 
-    default: {
-      return null;
-    }
+    return isText(title) ? title : null;
   }
-};
 
-const labelNameOf = (node: UiNode) => {
   switch (node.type) {
-    case "aggregateStat":
-    case "button":
-    case "kpi":
-    case "link":
-    case "progress":
-    case "selectFilter":
-    case "stat": {
-      return node.label;
+    case "heading": {
+      return isText(node.text) ? node.text : null;
     }
 
     case "timeSeries":
@@ -996,37 +721,25 @@ const labelNameOf = (node: UiNode) => {
       return node.series.map((entry) => entry.label ?? entry.column).join(", ");
     }
 
-    default: {
-      return valueNameOf(node);
-    }
-  }
-};
-
-const nameOf = (node: UiNode) => {
-  switch (node.type) {
-    case "card":
-    case "section": {
-      return node.title !== undefined && isText(node.title) ? node.title : null;
-    }
-
-    case "heading": {
-      return isText(node.text) ? node.text : null;
-    }
-
-    case "periodFilter": {
-      return node.label ?? null;
-    }
-
     case "kpis": {
       return node.items.map((item) => item.label).join(", ");
     }
 
-    case "callout": {
-      return node.title ?? null;
+    case "aggregateStat": {
+      return node.label;
+    }
+
+    case "distribution":
+    case "intervals": {
+      return null;
     }
 
     default: {
-      return labelNameOf(node);
+      if ("data" in node) {
+        return "value" in node ? node.value : null;
+      }
+
+      return "label" in node ? (node.label ?? null) : null;
     }
   }
 };

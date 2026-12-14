@@ -8,7 +8,7 @@ import type {
   LayerValues,
 } from "@repo/contract/layer/layer-schema";
 import { layerEntriesSchema } from "@repo/contract/layer/layer-schema";
-import { layerDelta, undoPatch, withEveryone } from "@repo/contract/layer/layers";
+import { layerDelta, promote, undoPatch, withEveryone } from "@repo/contract/layer/layers";
 import { runInOrder } from "@repo/contract/run-in-order";
 import { and, eq, inArray, isNotNull, isNull, notExists, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -312,6 +312,10 @@ export const lockLayers = async (
     locked.me = await lockLayer(tx, workspaceId, target, userId);
   }
 
+  if (locked.everyone && locked.me) {
+    return { layers: { everyone: locked.everyone, me: locked.me }, objectId };
+  }
+
   const read = await readLayers(tx, { userId, workspaceId }, target);
 
   return {
@@ -323,7 +327,7 @@ export const lockLayers = async (
   };
 };
 
-export const writeLayersIn = async (
+const writeLayersIn = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
   target: LayerTarget,
@@ -379,6 +383,30 @@ export const writeLayers = async (
   writes: readonly Audience[],
   edit: (layers: Layers) => Layers,
 ) => await db.transaction(async (tx) => await writeLayersIn(tx, workspace, target, writes, edit));
+
+/** Resolve personal paths under the lock, before editing the shared layer and recording both deltas. */
+export const saveForEveryoneIn = async (
+  tx: DbExecutor,
+  workspace: WorkspaceContext,
+  target: LayerTarget,
+  options: {
+    promote?: true | readonly string[];
+    paths: (layers: Layers, selected: readonly string[]) => readonly string[];
+    edit?: (layers: Layers) => Layers;
+  },
+) => {
+  const selected = options.promote;
+  const writes: Audience[] = selected === undefined ? ["everyone"] : ["everyone", "me"];
+
+  return await writeLayersIn(tx, workspace, target, writes, (current) => {
+    const shared =
+      selected === undefined
+        ? current
+        : promote(current, selected === true ? undefined : options.paths(current, selected));
+
+    return options.edit?.(shared) ?? shared;
+  });
+};
 
 export type LayerChangeEntry = Extract<ConfigActivityBody, { kind: "layer_updated" }>;
 

@@ -153,6 +153,15 @@ export type AgentAccess = AccessHints &
 /** A plain read: any agent tool with read scope. */
 export const AGENT_READ: AgentAccess = { callers: "agents", kind: "read", scope: "read" };
 
+type AgentWrite = Extract<AgentAccess, { kind: "write" }>;
+
+/** An agent write always names its minimum scope and every read it invalidates. */
+export const agentWrite = (
+  scope: AgentWrite["scope"],
+  invalidates: AgentWrite["invalidates"],
+  hints?: Omit<AgentWrite, "scope" | "callers" | "kind" | "invalidates">,
+) => ({ ...hints, callers: "agents", kind: "write", scope, invalidates }) satisfies AgentWrite;
+
 /** Meaningless or self-escalating for agents; `reason` says why, and where in the app. */
 export type PeopleAccess = AccessHints &
   AccessKind & {

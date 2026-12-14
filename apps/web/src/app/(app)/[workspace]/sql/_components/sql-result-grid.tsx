@@ -3,13 +3,12 @@
 import type { SqlResult } from "@repo/contract/sql/sql-schema";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
+import { useElementHeight } from "@repo/datagrid/hooks/use-element-height";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import { ALL_ROWS_LOADED } from "@repo/datagrid/lib/data-grid-rows-status";
 import type { GridRowsStatus } from "@repo/datagrid/lib/data-grid-rows-status";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useMemo } from "react";
-
-import { useElementHeight } from "#/hooks/use-element-height.ts";
 
 type ResultRow = readonly (string | null)[];
 

@@ -1,7 +1,7 @@
 ---
 title: API
 description: The JSON API behind the app — operations, API keys, errors, undo and approvals.
-modified: 2026-12-09
+modified: 2026-12-14
 ---
 
 The app, the copilot and the MCP server all run on one typed API, open to scripts with an API key. [`/openapi.json`](/openapi.json) (OpenAPI 3.1) has every operation's input **and response schema**.
@@ -22,6 +22,18 @@ Send a workspace API key ([create one](./agents.mdx#or-an-api-key)) as a bearer 
 ```
 
 A key acts for its creator, with their role now and its [scope](./agents.mdx#scopes); its changes are logged under its name. Apps connected by signing in (`deo_…` tokens) reach the MCP server only. The app's own endpoint, `/api/orpc`, takes the session cookie only. Browser requests from other sites are refused. Each key makes at most 300 requests a minute.
+
+## Command line
+
+From a checkout, run `pnpm cli list` for the commands and their scopes. Each command comes from the same contract as the agent tools. Set `DATAEMBED_URL` to your HTTPS origin, `DATAEMBED_WORKSPACE` to your workspace slug and `DATAEMBED_API_KEY` through your secret manager. Local development also accepts HTTP on loopback.
+
+```bash
+pnpm cli records.list --help
+pnpm cli records.list '{"object":"companies","limit":5}'
+pnpm --silent cli plugins.preview - < sales.json > reviewed.json
+```
+
+Inspect `reviewed.json` before installing with `pnpm cli plugins.create - < reviewed.json`. A dash reads one JSON object from standard input. Use it for sensitive inputs to keep them out of shell history. The CLI uses your key’s permissions and the usual approvals. Build a standalone Node command with `pnpm -F @repo/cli build` and run `node apps/cli/dist/dataembed.mjs list`.
 
 ## Examples
 

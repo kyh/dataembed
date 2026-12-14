@@ -9,6 +9,7 @@ import { pluralize, pluralNoun } from "@repo/contract/text";
 import { LoadMore, ReadFallback, useFieldValueContext, useHost } from "@repo/plugin-sdk/app";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
+import { usePendingValues, withPendingValues } from "@repo/plugin-sdk/records";
 import { Button } from "@repo/ui/components/button";
 import {
   DropdownMenu,
@@ -372,12 +373,17 @@ const Board = ({
 
   const shown = shownColumns(columns, options, totalOf);
 
+  const pending = usePendingValues(host.orpc, { object: object.id, workspace: host.slug });
+
   const cached = useMemo(
     () =>
       Object.fromEntries(
-        loaded.map((column, index) => [columnKeyOf(column.column), cardsOf(data[index])]),
+        loaded.map((column, index) => [
+          columnKeyOf(column.column),
+          cardsOf(data[index]).map((row) => withPendingValues(row, pending)),
+        ]),
       ),
-    [loaded, data],
+    [loaded, data, pending],
   );
 
   const [announcement, setAnnouncement] = useState("");

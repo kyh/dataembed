@@ -8,6 +8,7 @@ import { crmObjectSchema } from "../object/object-schema.ts";
 import { formatCount } from "../text.ts";
 import type { JsonValue } from "../value/value-schema.ts";
 import {
+  isCalendarDate,
   isJsonObject,
   jsonValueSchema,
   provenanceSchema,
@@ -51,7 +52,16 @@ export const listRecordsInput = z.object({
     .max(4000)
     .optional()
     .describe("nextCursor from the previous page, to continue the same query"),
-  filter: filterGroupSchema.optional().describe("Only the records matching it (default: all)"),
+  dateRange: z
+    .object({
+      field: fieldRefSchema,
+      from: z.string().refine(isCalendarDate),
+      to: z.string().refine(isCalendarDate),
+    })
+    .refine(({ from, to }) => from <= to, "The start must not follow the end")
+    .optional()
+    .describe("Inclusive YYYY-MM-DD range within the filtered records"),
+  filter: filterGroupSchema.optional(),
   group: z
     .object({
       field: fieldRefSchema.describe("A select field of the object"),
@@ -63,16 +73,10 @@ export const listRecordsInput = z.object({
         .describe("One of its option values; null for records holding none of them"),
     })
     .optional()
-    .describe(
-      "Only the records in one column of a board: their select field holds this option; applied on top of the filter",
-    ),
+    .describe("One board column within the filtered records"),
   limit: z.number().int().min(1).max(200).default(50),
   object: objectRefSchema,
-  search: z
-    .string()
-    .max(200)
-    .optional()
-    .describe("Free text matched case-insensitively across the object's text fields"),
+  search: z.string().max(200).optional().describe("Case-insensitive text search"),
   sorts: sortListSchema
     .optional()
     .describe("Sort keys, the first deciding first (default: key order)"),

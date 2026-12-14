@@ -1,18 +1,31 @@
+import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
+import { getRecordInput, listRecordsInput } from "@repo/contract/record/record-schema";
 import type { PluginContext } from "@repo/plugin-sdk/server";
+import type { z } from "zod";
 
-import { listRecords } from "../record/records.ts";
+import { aggregateRecords } from "../record/record-aggregate.ts";
+import { getRecord, listRecords } from "../record/records.ts";
 import { assertProcedureAccess, procedureAccess } from "../workspace/procedure-access.ts";
-import type { ActingContext } from "../workspace/workspace-context.ts";
+import type { PluginWorkspace } from "../workspace/workspace-context.ts";
 
-const LIST_RECORDS = procedureAccess("records", "list");
+export const createPluginApis = (workspace: PluginWorkspace) => {
+  const read =
+    <I, T, R>(
+      name: keyof PluginContext["records"],
+      schema: z.ZodType<T, I>,
+      run: (caller: PluginWorkspace, input: T) => Promise<R>,
+    ) =>
+    async (input: I) => {
+      assertProcedureAccess(workspace, procedureAccess("records", name));
 
-export const createPluginApis = (workspace: ActingContext) =>
-  ({
+      return await run(workspace, schema.parse(input));
+    };
+
+  return {
     records: {
-      list: async (options) => {
-        assertProcedureAccess(workspace, LIST_RECORDS);
-
-        return await listRecords(workspace, options);
-      },
+      aggregate: read("aggregate", aggregateRecordsInput, aggregateRecords),
+      get: read("get", getRecordInput, getRecord),
+      list: read("list", listRecordsInput, listRecords),
     },
-  }) satisfies Pick<PluginContext, "records">;
+  } satisfies Pick<PluginContext, "records">;
+};

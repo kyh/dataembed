@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
-import { liveMine, valuesOf, withEveryone, withMine } from "@repo/contract/layer/layers";
+import { changeLayer, liveMine, valuesOf, withMine } from "@repo/contract/layer/layers";
 import type { SavedQuery, SaveQueryInput } from "@repo/contract/saved-query/saved-query-schema";
 import {
   MAX_SAVED_QUERIES,
@@ -105,12 +105,9 @@ export const saveQuery = async (
 
       refuseBeyondLimit(layers, audience, id);
 
-      return audience === "me"
-        ? { ...layers, me: withMine(layers, { set: { [path]: value } }) }
-        : {
-            everyone: withEveryone(layers.everyone, { set: { [path]: value } }),
-            me: withMine(layers, { reset: [path] }),
-          };
+      const written = changeLayer(layers, audience, { set: { [path]: value } });
+
+      return audience === "me" ? written : { ...written, me: withMine(layers, { reset: [path] }) };
     },
   );
 
@@ -125,21 +122,17 @@ export const deleteSavedQuery = async (
   const { activityIds } = await writeLayers(workspace, TARGET, [audience], (layers) => {
     const path = savedQueryPath(savedQueryOf(layers, ref).id);
 
-    if (audience === "everyone") {
-      if (!Object.hasOwn(layers.everyone, path)) {
-        throw badRequest("That query is the person's own, not saved for everyone.");
-      }
+    const entries = audience === "everyone" ? layers.everyone : liveMine(layers);
 
-      return { ...layers, everyone: withEveryone(layers.everyone, { reset: [path] }) };
-    }
-
-    if (!Object.hasOwn(liveMine(layers), path)) {
+    if (!Object.hasOwn(entries, path)) {
       throw badRequest(
-        "That query is saved for everyone, and you have no version of your own to delete: only an admin deletes everyone's.",
+        audience === "everyone"
+          ? "That query is the person's own, not saved for everyone."
+          : "That query is saved for everyone, and you have no version of your own to delete: only an admin deletes everyone's.",
       );
     }
 
-    return { ...layers, me: withMine(layers, { reset: [path] }) };
+    return changeLayer(layers, audience, { reset: [path] });
   });
 
   return { activityIds };
