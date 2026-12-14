@@ -28,7 +28,9 @@ import {
   testKeyWorkspace,
 } from "../testing/workspace.fixture.ts";
 import { describeWorkspace } from "../workspace/describe.ts";
+import { pluginWorkspace } from "../workspace/workspace-context.ts";
 import { loadInstallation } from "./installation-store.ts";
+import { createPluginApis } from "./plugin-apis.ts";
 import {
   getPlugin,
   listPluginActions,
@@ -437,6 +439,24 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     );
 
     assert.deepEqual(result, { data: first?.id ?? null, kind: "result", message: null });
+  });
+
+  test("a read-only plugin can page, open and count the same records with the API's limits", async () => {
+    const caller = pluginWorkspace(manifest, testKeyWorkspace(fixture, "read"));
+    const { records } = createPluginApis(caller);
+    const object = "companies";
+    const page = await records.list({ object, limit: 1 });
+    const [first] = page.records;
+
+    assert.ok(first && page.nextCursor !== null);
+    const next = await records.list({ object, cursor: page.nextCursor, limit: 1 });
+    assert.ok(next.records[0] && next.records[0].id !== first.id);
+    const detail = await records.get({ object, recordId: first.id });
+    assert.equal(detail.record.id, first.id);
+    const count = await records.aggregate({ object });
+    assert.equal(count.groups.length, 1);
+    assert.ok(Number(count.groups[0]?.values[0]) > 1);
+    await assert.rejects(records.list({ object, limit: 201 }), z.ZodError);
   });
 
   test("an action on records gets each target once", async () => {

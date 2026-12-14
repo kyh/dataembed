@@ -695,7 +695,7 @@ const requireRows = async (
 };
 
 export const getRecord = async (
-  workspace: WorkspaceContext,
+  workspace: ActingContext,
   input: { fields?: readonly string[]; object: string; recordId: string },
 ) => {
   const opened = await openObject(workspace, input.object);

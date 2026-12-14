@@ -18,17 +18,18 @@ import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { SettingsPage } from "#/components/settings/settings-page.tsx";
 import { orpc } from "#/orpc/client.ts";
 import { appRegistry } from "#/plugin-host/registry.ts";
+import { STORED_SOURCE_TYPE } from "#/plugin-host/source-forms.ts";
 
 import { BridgeList } from "./bridge-list.tsx";
 import { ConnectChoice, useOpenConnectedSource, UseSampleButton } from "./connect-choice.tsx";
-import { ConnectSourceDialog } from "./connect-source-dialog.tsx";
+import { ConnectSourceDialog, useSourceForms } from "./connect-source-dialog.tsx";
 import { AccessPill, SourcePill, StatusPill } from "./data-source-badges.tsx";
 
 const SourceSummary = ({ source }: { source: DataSource }) => {
   const summary =
     source.connection === null
       ? null
-      : (appRegistry.dataSourceType?.binding.summarize(source) ?? null);
+      : (appRegistry.dataSourceType(STORED_SOURCE_TYPE)?.binding.summarize(source) ?? null);
 
   return summary === null ? null : (
     <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">{summary}</span>
@@ -50,9 +51,9 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
   const mayConnect = useMayCall(["dataSources", "connect"]);
   const mayUseSample = useMayCall(["dataSources", "connectSample"]);
   const maySeeBridges = useMayCall(["bridges", "list"]);
-  const form = appRegistry.dataSourceType;
+  const { choices, resolve } = useSourceForms();
   const empty = sources.data.dataSources.length === 0;
-  const connectsMore = mayConnect && form && !empty;
+  const connectsMore = mayConnect && choices.length > 0 && !empty;
 
   const offersSample =
     !empty &&
@@ -65,10 +66,10 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
       title="Data sources"
       description="Where your records live: connect your own database to work on its tables in place — rows are read live, never copied."
       actions={
-        offersSample || connectsMore === true ? (
+        offersSample || connectsMore ? (
           <>
             {offersSample ? <UseSampleButton size="sm" /> : null}
-            {connectsMore === true ? (
+            {connectsMore ? (
               <Button
                 size="sm"
                 onClick={() => {
@@ -76,7 +77,7 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
                 }}
               >
                 <PlusIcon />
-                Connect {form.title}
+                Connect {resolve(null)?.title ?? "database"}
               </Button>
             ) : null}
           </>
@@ -122,7 +123,7 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
           ))}
         </ul>
       )}
-      {mayConnect && form ? (
+      {mayConnect && choices.length > 0 ? (
         <ConnectSourceDialog
           open={connecting || pasted !== null}
           pasted={pasted ?? undefined}

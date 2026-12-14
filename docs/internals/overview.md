@@ -314,15 +314,18 @@ and each answers what it changed, for undo.
 
 ## Plugins
 
-**Bundled.** Compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
-core-views, core-record, core-home, core-nav, postgres-source, sales-sample, kanban, calendar, copilot,
-ai-fill, web-search. core-views binds Chart, Documents and Table through the same SDK as Calendar.
-The host supplies the editable grid as `Original`, paged records as `ViewRecords` and chart rendering as `AggregateChart`. Field types aren't a plugin: a closed set keyed by
-`CORE_FIELD_TYPES`, held in `packages/field-types` (a library no plugin may import, with no
-manifest) and read by the host directly (`@repo/bundled-plugins/field-types`,
-`CORE_FIELD_BINDINGS`). Every plugin is a package (`plugins/<id>/src`): a manifest and
-a server entry, an app entry or both, only the entries it implements listed in `bundled-plugins`
-(`manifests.ts`, `server.ts`, `app.ts`):
+**Bundled.** A trusted plugin lives in `plugins/<id>` as `@repo/plugin-<id>`. Export
+`./manifest` and either or both of `./app` and `./server` from its package. Run
+`pnpm plugins:sync`, then `pnpm install`. Commit the generated imports, package dependencies and
+lockfile with the plugin. The sync command reads package metadata. It keeps browser and server
+entry points separate. The boundary tests catch stale imports. The product tests pin the shipped
+IDs and display order, so review those expectations when adding a new first-party feature.
+
+Table, Chart and Documents use the same view SDK as Calendar. Table supplies the layout and
+controls. `RecordGrid` binds the editable grid to the current view, including writes, menus,
+selection and Undo. `Original` renders the registered table when another view needs a fallback.
+`ViewRecords` supplies paged reads and `AggregateChart` renders aggregates. The closed set of field
+types lives in `packages/field-types` and the host reads its bindings directly.
 
 - `manifest.ts`, client-safe data: id, tier (`core` always on, `default` on until an admin turns
   it off), settings, `requiresAi`, and `contributes`: view types, panels, data source types,
@@ -330,9 +333,12 @@ a server entry, an app entry or both, only the entries it implements listed in `
 - `server.ts` (`definePluginServer`): data typed against the manifest: a binding for each
   declared sample (a missing or extra one doesn't compile), and actions keyed by id.
   One rule, `actionOfferProblem` (`@repo/contract/action/action-offer`), says where an action
-  is offered and runs. Code gets a `PluginContext`: `records.list`, the service held to its
-  procedure's access (`plugin/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
-- `app.tsx` (`definePluginApp`): a binding for every UI contribution, or it doesn't compile.
+  is offered and runs. The host fixes the workspace and checks
+  procedure access before calling `ctx.records.list`, `.get` or `.aggregate` with validated inputs.
+  The context also provides plugin settings and `ctx.agent.startJob`.
+- `app.tsx` (`definePluginApp`): a binding for every UI contribution. Connect offers the
+  enabled connection forms. Existing connections and pasted desktop URLs always use the
+  PostgreSQL binding because that is the only stored connection format.
 
 The runtime is `packages/service/src/plugin`: `registry.ts` validates them once, `plugins.ts` lists,
 configures and runs them, each call with its own context. In the browser,

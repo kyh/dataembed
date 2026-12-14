@@ -1,32 +1,12 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
-import { z } from "zod";
-
+import { bundleEntries, packageIn, packageOf, pluginDirs } from "./discovery.ts";
 import { BUNDLED_MANIFESTS } from "./manifests.ts";
 import { BUNDLED_SERVERS } from "./server.ts";
 
-const PLUGINS_DIR = new URL("../../../plugins/", import.meta.url);
 const FIELD_TYPES_DIR = new URL("../../field-types/", import.meta.url);
-
-const packageSchema = z.object({
-  dependencies: z.record(z.string(), z.string()).default({}),
-  devDependencies: z.record(z.string(), z.string()).default({}),
-  exports: z.record(z.string(), z.string()),
-  name: z.string(),
-  peerDependencies: z.record(z.string(), z.string()).default({}),
-});
-
-const pluginDirs = readdirSync(PLUGINS_DIR, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name)
-  .toSorted();
-
-const packageIn = (dir: URL) =>
-  packageSchema.parse(JSON.parse(readFileSync(new URL("package.json", dir), "utf-8")));
-
-const packageOf = (id: string) => packageIn(new URL(`${id}/`, PLUGINS_DIR));
 
 const pluginApiPackages = [
   ...pluginDirs.map((id) => ({ id, ...packageOf(id) })),
@@ -64,6 +44,13 @@ describe("plugin boundaries", () => {
 
     for (const id of pluginDirs) {
       assert.equal(packageOf(id).name, `@repo/plugin-${id}`);
+    }
+  });
+
+  test("the browser and server include exactly the entry points packages export", () => {
+    for (const entry of ["app", "manifest", "server"] as const) {
+      const file = new URL(`${entry}.generated.ts`, import.meta.url);
+      assert.equal(readFileSync(file, "utf-8"), bundleEntries(entry), "Run pnpm plugins:sync");
     }
   });
 

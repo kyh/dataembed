@@ -36,6 +36,7 @@ const viewTypesOf = ({ manifest, bindings }: PluginAppDefinition) =>
     Component: binding.Component,
     declaration,
     pluginId: manifest.id,
+    pluginName: manifest.name,
     spec: { fieldRefs: fieldRefOptions(declaration.options) },
     type: contributionId(manifest, "viewTypes", declaration.id),
   }));
@@ -55,6 +56,8 @@ const dataSourceTypesOf = ({ manifest, bindings }: PluginAppDefinition) =>
     bindings.dataSourceTypes,
     (declaration, binding) => ({
       binding,
+      core: manifest.tier === "core",
+      pluginId: manifest.id,
       id: contributionId(manifest, "dataSourceTypes", declaration.id),
       title: declaration.title,
     }),
@@ -85,12 +88,13 @@ export type ClientViewType = (typeof viewTypes)[number];
 
 const viewTypeOf = new Map(viewTypes.map((view) => [view.type, view]));
 const panels = new Map(apps.flatMap(panelsOf).map((panel) => [panel.id, panel]));
-const [dataSourceType = null] = apps.flatMap(dataSourceTypesOf);
+const dataSourceTypes = apps.flatMap(dataSourceTypesOf);
 
 export const appRegistry = {
   actionForm: (pluginId: string, actionId: string) =>
     appOf.get(pluginId)?.bindings.actionForms?.[actionId] ?? null,
-  dataSourceType,
+  dataSourceTypes,
+  dataSourceType: (id: string) => dataSourceTypes.find((form) => form.id === id) ?? null,
   fieldType: (type: string) => fieldTypeOf.get(type) ?? null,
   fieldTypes,
   panel: (id: string) => panels.get(id) ?? null,

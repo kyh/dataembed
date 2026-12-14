@@ -24,7 +24,7 @@ import { cn } from "cn";
 import { CalendarIcon } from "lucide-react";
 import { use, useId, useState } from "react";
 
-import { SpecFilterSetContext, useSpecFilters } from "./use-spec-data.ts";
+import { SpecFilterSetContext, useSpecScope } from "./use-spec-data.ts";
 
 const DEFAULT_PRESETS: readonly PeriodPreset[] = ["7d", "30d", "90d", "12m"];
 
@@ -82,7 +82,7 @@ const CustomRange = ({
 
 /** The period every binding reading this filter's dates follows, and whether to compare it. */
 export const PeriodFilter = ({ node }: { node: UiNodeOf<"periodFilter"> }) => {
-  const { values } = useSpecFilters();
+  const { values } = useSpecScope().filters;
   const setFilter = use(SpecFilterSetContext);
   const compareId = useId();
   const value = values.get(node.name);
@@ -160,7 +160,7 @@ const chosenOf = (value: string | readonly string[] | null) => {
 
 /** A choice every binding reading this filter follows: a menu, or chips for a few options. */
 export const SelectFilter = ({ node }: { node: UiNodeOf<"selectFilter"> }) => {
-  const { values } = useSpecFilters();
+  const { values } = useSpecScope().filters;
   const setFilter = use(SpecFilterSetContext);
   const value = values.get(node.name);
 

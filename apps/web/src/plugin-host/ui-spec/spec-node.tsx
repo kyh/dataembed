@@ -7,12 +7,7 @@ import type { PageOpen, UiNode, UiNodeOf } from "@repo/contract/plugin/ui-spec";
 import { bindingKeysOf } from "@repo/contract/plugin/ui-spec";
 import { plotted } from "@repo/contract/record/aggregate-series";
 import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
-import {
-  crmRecordSchema,
-  referenceIdOf,
-  referenceLabelOf,
-  referenceLabelsSchema,
-} from "@repo/contract/record/record-schema";
+import { referenceIdOf, referenceLabelOf } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { isText } from "@repo/contract/value/value-schema";
@@ -30,7 +25,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/ta
 import { cn } from "cn";
 import { CircleAlertIcon, InfoIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { z } from "zod";
 
 import { ReadFallback } from "#/components/app/read-fallback.tsx";
 import { AggregateResultChart } from "#/components/charts/aggregate-chart.tsx";
@@ -47,17 +41,16 @@ import {
   SpecCohorts,
   SpecDistribution,
   SpecDonut,
-  SpecDumbbell,
   SpecFlow,
   SpecFunnel,
   SpecGeoMap,
   SpecHeatmap,
-  SpecIntervals,
   SpecKeyValues,
   SpecKpi,
   SpecKpis,
   SpecLeaderboard,
   SpecPointMap,
+  SpecRanges,
   SpecScatter,
   SpecSegmentedBar,
   SpecSmallMultiples,
@@ -70,9 +63,9 @@ import {
 } from "./spec-dashboard.tsx";
 import { PeriodFilter, SelectFilter } from "./spec-filters.tsx";
 import { formatsOf } from "./spec-format.ts";
-import { offReason, useBoundAggregate, useBoundObject } from "./use-bound-rows.ts";
+import { useBoundAggregate, useBoundRecord, useBoundRecords } from "./use-bound-rows.ts";
 import type { SpecSource } from "./use-spec-data.ts";
-import { useBindings, useSpecParams, useSpecSource } from "./use-spec-data.ts";
+import { useSpecScope } from "./use-spec-data.ts";
 
 type LeafNode = Exclude<UiNode, { type: "card" | "grid" | "section" | "stack" | "tabs" }>;
 
@@ -162,57 +155,6 @@ const Stat = ({ node }: { node: UiNodeOf<"stat"> }) => {
   );
 };
 
-const recordPageSchema = z.object({
-  records: z.array(crmRecordSchema),
-  referenceLabels: referenceLabelsSchema.default({}),
-});
-
-const oneRecordSchema = z.object({
-  record: crmRecordSchema,
-  referenceLabels: referenceLabelsSchema.default({}),
-});
-
-interface BoundRecords {
-  fields: readonly Field[];
-  object: CrmObject;
-  records: readonly CrmRecord[];
-  referenceLabels: ReferenceLabels;
-}
-
-const useBoundRecords = (key: string) => {
-  const binding = useBindings()(key);
-  const object = useBoundObject(key, binding);
-
-  if (binding.status !== "readable") {
-    return unreadable(binding.status === "off" ? offReason(key) : binding.reason);
-  }
-
-  return joinReads(binding.read, object, (answer, { fields, object: crmObject }) => {
-    const page = recordPageSchema.safeParse(answer);
-
-    return page.success
-      ? { data: { fields, object: crmObject, ...page.data }, kind: "ready" }
-      : unreadable(`${key} isn't a page of records`);
-  }) satisfies ReadState<BoundRecords>;
-};
-
-const useBoundRecord = (key: string) => {
-  const binding = useBindings()(key);
-  const object = useBoundObject(key, binding);
-
-  if (binding.status !== "readable") {
-    return unreadable(binding.status === "off" ? offReason(key) : binding.reason);
-  }
-
-  return joinReads(binding.read, object, (answer, { fields }) => {
-    const one = oneRecordSchema.safeParse(answer);
-
-    return one.success
-      ? { data: { fields, ...one.data }, kind: "ready" }
-      : unreadable(`${key} isn't one record`);
-  });
-};
-
 const optionsOf = (value: JsonValue | undefined) => {
   if (value === undefined) {
     return [];
@@ -292,7 +234,7 @@ const PageLinkOrBuild = ({
   params: Readonly<Record<string, string>>;
 }) => {
   const { askCopilot, slug } = useHost();
-  const source = useSpecSource();
+  const { source } = useSpecScope();
 
   if (source !== null && source.pages.has(page)) {
     return (
@@ -348,34 +290,7 @@ const RecordOpen = ({
     </PageLinkOrBuild>
   );
 
-const RecordList = ({ node }: { node: UiNodeOf<"recordList"> }) => {
-  const host = useHost();
-  const read = useBoundRecords(node.data);
-
-  if (read.kind !== "ready") {
-    return <ReadFallback read={read} loading={<Skeleton className="h-16 w-full" />} />;
-  }
-
-  const { fields, object, records } = read.data;
-
-  if (records.length === 0) {
-    return <Notice>{node.empty ?? `No ${object.labelPlural.toLowerCase()}`}</Notice>;
-  }
-
-  return (
-    <ul className="flex flex-col gap-1 text-sm">
-      {records.map((record) => (
-        <li key={record.id}>
-          <RecordOpen object={object} open={node.open} recordId={record.id}>
-            {recordTitle(object, fields, record.values, host.fields.format)}
-          </RecordOpen>
-        </li>
-      ))}
-    </ul>
-  );
-};
-
-const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
+const SpecRecords = ({ node }: { node: UiNodeOf<"recordList"> | UiNodeOf<"recordTable"> }) => {
   const host = useHost();
   const read = useBoundRecords(node.data);
 
@@ -387,6 +302,22 @@ const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
 
   if (records.length === 0) {
     return <Notice>{node.empty ?? `No ${object.labelPlural.toLowerCase()}`}</Notice>;
+  }
+
+  const link = (record: CrmRecord) => (
+    <RecordOpen object={object} open={node.open} recordId={record.id}>
+      {recordTitle(object, fields, record.values, host.fields.format)}
+    </RecordOpen>
+  );
+
+  if (node.type === "recordList") {
+    return (
+      <ul className="flex flex-col gap-1 text-sm">
+        {records.map((record) => (
+          <li key={record.id}>{link(record)}</li>
+        ))}
+      </ul>
+    );
   }
 
   const columns = node.columns
@@ -409,11 +340,7 @@ const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
         <tbody>
           {records.map((record) => (
             <tr key={record.id} className="border-t">
-              <td className="px-3 py-2">
-                <RecordOpen object={object} open={node.open} recordId={record.id}>
-                  {recordTitle(object, fields, record.values, host.fields.format)}
-                </RecordOpen>
-              </td>
+              <td className="px-3 py-2">{link(record)}</td>
               {columns.map((field) => (
                 <td key={field.id} className="px-3 py-2">
                   <SpecFieldValue
@@ -476,7 +403,7 @@ const PageLink = ({
   label: string;
   to: Extract<UiNodeOf<"link">["to"], { page: string }>;
 }) => {
-  const shown = useSpecParams();
+  const shown = useSpecScope().params;
 
   const params = Object.fromEntries(
     Object.entries(to.params ?? {}).flatMap(([name, value]) => {
@@ -705,13 +632,13 @@ const leaves: Renderers = {
   cohorts: SpecCohorts,
   distribution: SpecDistribution,
   donut: SpecDonut,
-  dumbbell: SpecDumbbell,
+  dumbbell: SpecRanges,
   flow: SpecFlow,
   funnel: SpecFunnel,
   geoMap: SpecGeoMap,
   heading: Heading,
   heatmap: SpecHeatmap,
-  intervals: SpecIntervals,
+  intervals: SpecRanges,
   keyValues: SpecKeyValues,
   kpi: SpecKpi,
   kpis: SpecKpis,
@@ -721,8 +648,8 @@ const leaves: Renderers = {
   pointMap: SpecPointMap,
   progress: SpecProgress,
   recordFields: RecordFields,
-  recordList: RecordList,
-  recordTable: RecordTable,
+  recordList: SpecRecords,
+  recordTable: SpecRecords,
   scatter: SpecScatter,
   segmentedBar: SpecSegmentedBar,
   selectFilter: SelectFilter,

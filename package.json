@@ -17,6 +17,7 @@
     "db:push": "pnpm -F db push",
     "db:push-remote": "pnpm -F db push:remote",
     "db:studio": "pnpm -F db studio",
+    "plugins:sync": "node scripts/sync-plugins.ts",
     "release": "node scripts/release.ts",
     "db:seed": "pnpm -F @repo/service seed",
     "sign-in-code": "pnpm --silent -F @repo/service sign-in-code",

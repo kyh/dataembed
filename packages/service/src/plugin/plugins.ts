@@ -19,7 +19,7 @@ import { loadInstallation, loadInstallations, updateInstallation } from "./insta
 import { createPluginApis } from "./plugin-apis.ts";
 import { toPluginClientError } from "./plugin-errors.ts";
 import { applySettingsUpdate, effectiveSettings } from "./plugin-settings.ts";
-import { toActionSummary, toPluginSummary } from "./plugin-summary.ts";
+import { toPluginSummary } from "./plugin-summary.ts";
 import type { LoadedPlugin, PluginRegistry, RegistryOptions } from "./registry.ts";
 import { registryOf } from "./registry.ts";
 import { listWorkspaceActionsByTarget } from "./workspace-actions.ts";
@@ -55,7 +55,7 @@ export const listPlugins = async (workspace: WorkspaceContext, options: Registry
   const installationOf = await loadInstallations(workspace.workspaceId);
 
   return [...registry.plugins.values()].map((plugin) =>
-    toPluginSummary({ installation: installationOf(plugin.manifest.id), plugin, registry }),
+    toPluginSummary(plugin, installationOf(plugin.manifest.id)),
   );
 };
 
@@ -64,17 +64,19 @@ export const getPlugin = async (
   pluginId: string,
   options: RegistryOptions = {},
 ) => {
-  const registry = registryOf(options);
-  const plugin = requirePlugin(registry, pluginId);
+  const plugin = requirePlugin(registryOf(options), pluginId);
   const installation = await loadInstallation(workspace.workspaceId, pluginId);
 
-  return toPluginSummary({ installation, plugin, registry });
+  return toPluginSummary(plugin, installation);
 };
 
 const offeredActions = (plugin: LoadedPlugin, on: ActionPlace | null) =>
-  [...plugin.actions.values()].filter((action) =>
-    on === null ? action.target === "workspace" : actionOfferProblem(action, on) === null,
-  );
+  [...plugin.actions.values()].flatMap(({ summary }) => {
+    const offered =
+      on === null ? summary.target === "workspace" : actionOfferProblem(summary, on) === null;
+
+    return offered ? [summary] : [];
+  });
 
 /** Installations are read once per call, however many targets. */
 export const listPluginActionsByTarget = async (
@@ -93,7 +95,7 @@ export const listPluginActionsByTarget = async (
   );
 
   return targets.map((on, index) => [
-    ...runnable.flatMap((plugin) => offeredActions(plugin, on).map(toActionSummary)),
+    ...runnable.flatMap((plugin) => offeredActions(plugin, on)),
     ...(workspaceActions[index] ?? []),
   ]);
 };
@@ -145,7 +147,7 @@ export const runPluginAction = async (
 
   const installation = await requireUsable(workspace, plugin);
   const execute = action.prepare(input.input);
-  const target = await resolveActionTarget(workspace, action, input.target);
+  const target = await resolveActionTarget(workspace, action.summary, input.target);
   const ctx = requestContext(workspace, plugin, installation, agent);
 
   try {
@@ -170,8 +172,7 @@ export const setPluginEnabled = async (
   input: { enabled: boolean; pluginId: string },
   options: RegistryOptions = {},
 ) => {
-  const registry = registryOf(options);
-  const plugin = requirePlugin(registry, input.pluginId);
+  const plugin = requirePlugin(registryOf(options), input.pluginId);
 
   if (plugin.manifest.tier === "core") {
     throw badRequest(`${plugin.manifest.name} is a core plugin, always on.`);
@@ -183,7 +184,7 @@ export const setPluginEnabled = async (
     (state) => ({ ...state, enabled: input.enabled }),
   );
 
-  return toPluginSummary({ installation, plugin, registry });
+  return toPluginSummary(plugin, installation);
 };
 
 export const updatePluginSettings = async (
@@ -191,8 +192,7 @@ export const updatePluginSettings = async (
   input: UpdatePluginSettingsInput,
   options: RegistryOptions = {},
 ) => {
-  const registry = registryOf(options);
-  const plugin = requirePlugin(registry, input.pluginId);
+  const plugin = requirePlugin(registryOf(options), input.pluginId);
   const { manifest } = plugin;
 
   const installation = await updateInstallation(workspace.workspaceId, manifest.id, (state) => ({
@@ -200,5 +200,5 @@ export const updatePluginSettings = async (
     settings: applySettingsUpdate(manifest, state.settings, input.settings),
   }));
 
-  return toPluginSummary({ installation, plugin, registry });
+  return toPluginSummary(plugin, installation);
 };

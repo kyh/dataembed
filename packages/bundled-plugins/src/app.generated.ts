@@ -1,0 +1,10 @@
+export { default as plugin_ai_fill } from "@repo/plugin-ai-fill/app";
+export { default as plugin_calendar } from "@repo/plugin-calendar/app";
+export { default as plugin_copilot } from "@repo/plugin-copilot/app";
+export { default as plugin_core_home } from "@repo/plugin-core-home/app";
+export { default as plugin_core_nav } from "@repo/plugin-core-nav/app";
+export { default as plugin_core_record } from "@repo/plugin-core-record/app";
+export { default as plugin_core_views } from "@repo/plugin-core-views/app";
+export { default as plugin_kanban } from "@repo/plugin-kanban/app";
+export { default as plugin_postgres_source } from "@repo/plugin-postgres-source/app";
+export { default as plugin_web_search } from "@repo/plugin-web-search/app";

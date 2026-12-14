@@ -1,29 +1,28 @@
-import { manifest as aiFill } from "@repo/plugin-ai-fill/manifest";
-import { manifest as calendar } from "@repo/plugin-calendar/manifest";
-import { manifest as copilot } from "@repo/plugin-copilot/manifest";
-import { manifest as coreHome } from "@repo/plugin-core-home/manifest";
-import { manifest as coreNav } from "@repo/plugin-core-nav/manifest";
-import { manifest as coreRecord } from "@repo/plugin-core-record/manifest";
-import { manifest as coreViews } from "@repo/plugin-core-views/manifest";
-import { manifest as kanban } from "@repo/plugin-kanban/manifest";
-import { manifest as postgresSource } from "@repo/plugin-postgres-source/manifest";
-import { manifest as salesSample } from "@repo/plugin-sales-sample/manifest";
-import { manifest as webSearch } from "@repo/plugin-web-search/manifest";
+import * as manifests from "./manifest.generated.ts";
 
-/** In display order, core first. */
-export const BUNDLED_MANIFESTS = [
-  coreViews,
-  coreRecord,
-  coreHome,
-  coreNav,
-  postgresSource,
-  salesSample,
-  kanban,
-  calendar,
-  copilot,
-  aiFill,
-  webSearch,
-] as const;
+const order: readonly string[] = [
+  "core-views",
+  "core-record",
+  "core-home",
+  "core-nav",
+  "postgres-source",
+  "sales-sample",
+  "kanban",
+  "calendar",
+  "copilot",
+  "ai-fill",
+  "web-search",
+];
+
+const rank = (id: string) => {
+  const index = order.indexOf(id);
+
+  return index === -1 ? order.length : index;
+};
+
+export const BUNDLED_MANIFESTS = Object.values(manifests).toSorted(
+  (a, b) => Number(a.tier !== "core") - Number(b.tier !== "core") || rank(a.id) - rank(b.id),
+);
 
 type BundledManifest = (typeof BUNDLED_MANIFESTS)[number];
 

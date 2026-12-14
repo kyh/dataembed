@@ -10,7 +10,7 @@ import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { liveColumnOf } from "../data-source/drift.ts";
 import { badRequest } from "../errors.ts";
 import type { FieldRow } from "../field/field-dto.ts";
-import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { ActingContext } from "../workspace/workspace-context.ts";
 import type { OpenedObject } from "./records.ts";
 import {
   definitionOf,
@@ -78,10 +78,7 @@ const groupLabelsOf = async (
     groupings,
   );
 
-export const aggregateRecords = async (
-  workspace: WorkspaceContext,
-  input: AggregateRecordsInput,
-) => {
+export const aggregateRecords = async (workspace: ActingContext, input: AggregateRecordsInput) => {
   const { opened, query: selection } = await selectRecords(workspace, input);
 
   const groupings = input.groupBy.map((grouping) => {

@@ -2,15 +2,14 @@ import { ORPCError } from "@orpc/server";
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
 import { accessAt } from "@repo/contract";
-import type { ActionTargetKind } from "@repo/contract/action/action-schema";
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { FieldRefOption } from "@repo/contract/field/field-ref";
 import {
   FIELD_REF_KEY,
   fieldRefOptions,
   fieldRefOptionsOfJsonSchema,
 } from "@repo/contract/field/field-ref";
-import type { IconName } from "@repo/contract/icon";
-import type { RecordWrite } from "@repo/contract/object/object-schema";
+import type { PluginContributionSummary } from "@repo/contract/plugin/plugin-schema";
 import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import { checkWorkspacePluginManifest } from "@repo/contract/plugin/workspace-plugin-schema";
@@ -35,7 +34,6 @@ import { z } from "zod";
 import { firstIssueText } from "../errors.ts";
 import { registeredFieldType } from "../field/field-types.ts";
 import type { RegisteredViewType } from "../view/view-types.ts";
-import { toRegisteredViewType } from "../view/view-types.ts";
 import { inputJsonSchema } from "./json-schema.ts";
 
 export interface RegisteredContributionBase {
@@ -57,21 +55,15 @@ export interface RegisteredSample extends RegisteredContributionBase {
   declaration: SampleContribution;
 }
 
-export interface RegisteredAction {
-  description: string;
-  icon: IconName;
-  id: string;
-  input: z.ZodObject;
-  pluginId: string;
+interface RegisteredAction {
+  summary: PluginActionSummary;
   prepare: (
     input: JsonObject,
   ) => (args: { ctx: PluginContext; target: ResolvedTarget }) => Promise<ActionOutcome>;
-  requires: readonly RecordWrite[];
-  target: ActionTargetKind;
-  title: string;
 }
 
 export interface LoadedPlugin {
+  contributions: PluginContributionSummary[];
   actions: ReadonlyMap<string, RegisteredAction>;
   manifest: PluginManifest;
   rank: number;
@@ -172,9 +164,9 @@ const checkSettings = (manifest: PluginManifest) => {
   }
 };
 
-const checkActionInput = (pluginId: string, actionId: string, input: z.ZodObject) => {
+const actionInputOf = (pluginId: string, actionId: string, input: z.ZodObject) => {
   try {
-    inputJsonSchema(input);
+    return inputJsonSchema(input);
   } catch (error) {
     throw loadError(
       "bad_action_input",
@@ -184,11 +176,6 @@ const checkActionInput = (pluginId: string, actionId: string, input: z.ZodObject
   }
 };
 
-interface Collected {
-  definition: PluginServerDefinition | null;
-  plugin: LoadedPlugin;
-}
-
 const loadPlugin = (
   definition: PluginServerDefinition | null,
   manifest: PluginManifest,
@@ -196,55 +183,49 @@ const loadPlugin = (
 ) => {
   const pluginId = manifest.id;
 
-  const actions = Object.entries(definition?.actions ?? {}).map(([id, action]) => {
-    checkActionInput(pluginId, id, action.input);
-
-    return [
-      id,
-      {
-        description: action.description,
-        icon: action.icon,
+  const actions = Object.entries(definition?.actions ?? {}).map(
+    ([id, action]) =>
+      [
         id,
-        input: action.input,
-        pluginId,
-        prepare: (input) => {
-          const parsed = action.input.safeParse(input);
+        {
+          summary: {
+            description: action.description,
+            icon: action.icon,
+            id,
+            input: actionInputOf(pluginId, id, action.input),
+            pluginId,
+            requires: [...(action.requires ?? [])],
+            target: action.target,
+            title: action.title,
+          },
+          prepare: (input) => {
+            const parsed = action.input.safeParse(input);
 
-          if (!parsed.success) {
-            throw invalidActionInput(action.title, parsed.error);
-          }
-
-          return async ({ ctx, target }) => {
-            if (target.kind !== action.target) {
-              throw new Error(
-                `"${action.title}" runs on a ${action.target} target, not a ${target.kind} one.`,
-              );
+            if (!parsed.success) {
+              throw invalidActionInput(action.title, parsed.error);
             }
 
-            return await action.execute({ ctx, input: parsed.data, target });
-          };
+            return async ({ ctx, target }) => {
+              if (target.kind !== action.target) {
+                throw new Error(
+                  `"${action.title}" runs on a ${action.target} target, not a ${target.kind} one.`,
+                );
+              }
+
+              return await action.execute({ ctx, input: parsed.data, target });
+            };
+          },
         },
-        requires: action.requires ?? [],
-        target: action.target,
-        title: action.title,
-      },
-    ] satisfies [string, RegisteredAction];
-  });
+      ] satisfies [string, RegisteredAction],
+  );
 
   return {
     actions: new Map(actions),
+    contributions: [],
     manifest,
     rank,
   } satisfies LoadedPlugin;
 };
-
-const baseOf = (plugin: LoadedPlugin, kind: ContributionKind, localId: string) => ({
-  id: contributionId(plugin.manifest, kind, localId),
-  pluginId: plugin.manifest.id,
-  pluginName: plugin.manifest.name,
-  rank: plugin.rank,
-  tier: plugin.manifest.tier,
-});
 
 const requireFieldTypes = (pluginId: string, what: string, types: readonly string[]) => {
   const unknown = types.filter((type) => registeredFieldType(type) === null);
@@ -295,7 +276,10 @@ class RegistryBuilder {
   readonly viewTypes = new Map<string, RegisteredViewType>();
   private readonly fullIds = new Map<ContributionKind, Set<string>>();
 
-  claim(kind: ContributionKind, pluginId: string, id: string) {
+  claim(plugin: LoadedPlugin, kind: ContributionKind, localId: string) {
+    const { manifest, rank } = plugin;
+    const pluginId = manifest.id;
+    const id = contributionId(manifest, kind, localId);
     const claimed = this.fullIds.get(kind) ?? new Set<string>();
 
     if (claimed.has(id)) {
@@ -304,22 +288,27 @@ class RegistryBuilder {
 
     claimed.add(id);
     this.fullIds.set(kind, claimed);
+
+    return { id, pluginId, pluginName: manifest.name, tier: manifest.tier, rank };
   }
 
-  addViewTypesAndPanels({ plugin }: Collected) {
-    const { manifest } = plugin;
+  add(plugin: LoadedPlugin, definition: PluginServerDefinition | null) {
+    const { manifest, contributions } = plugin;
+    this.plugins.set(manifest.id, plugin);
 
-    for (const declaration of manifest.contributes.viewTypes ?? []) {
-      const base = baseOf(plugin, "viewTypes", declaration.id);
-      this.claim("viewTypes", manifest.id, base.id);
-      const what = `view type "${declaration.id}"`;
-      const optionsSchema = optionsJsonSchema(manifest.id, what, declaration.options);
-      this.viewTypes.set(base.id, toRegisteredViewType({ ...base, optionsSchema }, declaration));
+    for (const form of manifest.contributes.dataSourceTypes ?? []) {
+      const { id } = this.claim(plugin, "dataSourceTypes", form.id);
+      contributions.push({
+        kind: "dataSourceTypes",
+        id,
+        title: form.title,
+        icon: form.icon,
+        description: form.description,
+      });
     }
 
     for (const declaration of manifest.contributes.panels ?? []) {
-      const base = baseOf(plugin, "panels", declaration.id);
-      this.claim("panels", manifest.id, base.id);
+      const base = this.claim(plugin, "panels", declaration.id);
       const { options } = declaration;
       const what = `panel "${declaration.id}"`;
 
@@ -327,21 +316,35 @@ class RegistryBuilder {
         throw loadError("bad_options_schema", manifest.id, `${what} options don't parse {}`);
       }
 
+      const optionsSchema = options ? optionsJsonSchema(manifest.id, what, options) : null;
       this.panels.set(base.id, {
         ...base,
         fieldRefs: options ? fieldRefOptions(options) : new Map(),
         declaration,
-        optionsSchema: options ? optionsJsonSchema(manifest.id, what, options) : null,
+        optionsSchema,
+      });
+      contributions.push({
+        kind: "panels",
+        id: base.id,
+        title: declaration.title,
+        icon: declaration.icon,
+        description: declaration.description ?? null,
+        place: declaration.place,
+        options: optionsSchema,
+        fieldTypes: [...(declaration.when?.fieldTypes ?? [])],
+        default: declaration.default ?? null,
       });
     }
+
+    this.addSamples(plugin, definition);
+    this.addViews(plugin);
   }
 
-  addSamplesAndDataSourceTypes({ definition, plugin }: Collected) {
-    const { manifest } = plugin;
+  addSamples(plugin: LoadedPlugin, definition: PluginServerDefinition | null) {
+    const { manifest, contributions } = plugin;
 
     for (const declaration of manifest.contributes.samples ?? []) {
-      const base = baseOf(plugin, "samples", declaration.id);
-      this.claim("samples", manifest.id, base.id);
+      const base = this.claim(plugin, "samples", declaration.id);
       const binding = definition?.samples?.[declaration.id];
 
       if (!binding) {
@@ -353,14 +356,44 @@ class RegistryBuilder {
       }
 
       this.samples.push({ ...base, binding, declaration });
+      contributions.push({
+        kind: "samples",
+        id: base.id,
+        title: declaration.title,
+        icon: declaration.icon,
+        description: declaration.description,
+        tables: [...declaration.tables],
+      });
     }
+  }
 
-    for (const declaration of manifest.contributes.dataSourceTypes ?? []) {
-      this.claim(
-        "dataSourceTypes",
+  addViews(plugin: LoadedPlugin) {
+    const { manifest, contributions } = plugin;
+
+    for (const declaration of manifest.contributes.viewTypes ?? []) {
+      const base = this.claim(plugin, "viewTypes", declaration.id);
+
+      const optionsSchema = optionsJsonSchema(
         manifest.id,
-        contributionId(manifest, "dataSourceTypes", declaration.id),
+        `view type "${declaration.id}"`,
+        declaration.options,
       );
+
+      this.viewTypes.set(base.id, {
+        ...base,
+        declaration,
+        optionsSchema,
+        fieldRefs: fieldRefOptions(declaration.options),
+      });
+      contributions.push({
+        kind: "viewTypes",
+        id: base.id,
+        title: declaration.title,
+        icon: declaration.icon,
+        description: declaration.description,
+        options: optionsSchema,
+        fieldTypes: [...(declaration.when?.fieldTypes ?? [])],
+      });
     }
   }
 
@@ -436,10 +469,7 @@ export const createPluginRegistry = (
 
   for (const [rank, manifest] of manifests.entries()) {
     const definition = entries.get(manifest.id) ?? null;
-    const collected = { definition, plugin: loadPlugin(definition, manifest, rank) };
-    builder.plugins.set(manifest.id, collected.plugin);
-    builder.addViewTypesAndPanels(collected);
-    builder.addSamplesAndDataSourceTypes(collected);
+    builder.add(loadPlugin(definition, manifest, rank), definition);
   }
 
   builder.checkFieldTypeNames();

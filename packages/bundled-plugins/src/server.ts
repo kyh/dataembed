@@ -1,7 +1,4 @@
-import aiFillServer from "@repo/plugin-ai-fill/server";
-import salesSampleServer from "@repo/plugin-sales-sample/server";
-import webSearchServer from "@repo/plugin-web-search/server";
-
 import { bindingsOf } from "./manifests.ts";
+import * as entries from "./server.generated.ts";
 
-export const BUNDLED_SERVERS = bindingsOf([aiFillServer, salesSampleServer, webSearchServer]);
+export const BUNDLED_SERVERS = bindingsOf(Object.values(entries));

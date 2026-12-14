@@ -3,6 +3,7 @@ import "../testing/test-env.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import type { OfferedAction } from "@repo/contract/action/action-offer";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
 import { importRecordsInput } from "@repo/contract/record/import-schema";
 import { runInOrder } from "@repo/contract/run-in-order";
@@ -15,7 +16,6 @@ import { isORPCError } from "../error-status.ts";
 import { deleteField, updateField } from "../field/fields.ts";
 import { getObject, listObjects } from "../object/objects.ts";
 import { resolveActionTarget } from "../plugin/action-target.ts";
-import type { RegisteredAction } from "../plugin/registry.ts";
 import { aggregateRecords } from "../record/record-aggregate.ts";
 import { importRecords } from "../record/record-import.ts";
 import {
@@ -135,13 +135,7 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
     await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.gone_invoices RENAME TO invoices`);
 
-    const fill: RegisteredAction = {
-      description: "Fills invoices.",
-      icon: "sparkles",
-      id: "fill",
-      input: z.object({}),
-      pluginId: "test",
-      prepare: () => async () => await Promise.resolve({ kind: "result" }),
+    const fill: OfferedAction = {
       requires: ["update"],
       target: "object",
       title: "Fill",

@@ -1,28 +1,33 @@
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { Field } from "@repo/contract/field/field-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/filter/filter-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ContributionWhen } from "@repo/contract/plugin/when";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { View, ViewCommonConfig, ViewConfig } from "@repo/contract/view/view-schema";
+import type { DataGridProps } from "@repo/datagrid/components/data-grid/data-grid";
 import type { ComponentType, ReactNode } from "react";
 import type { z } from "zod";
 
-import type { ContributionBase, EagerBinding } from "./base.ts";
-
-export interface ViewTypeContribution<
-  O extends z.ZodObject = z.ZodObject<Record<string, z.ZodType>>,
-> extends ContributionBase {
-  /** Must convert to JSON Schema; unlike panel options it may require fields (a board's groupBy). */
-  options: O;
-  /** Offered only where it holds (UI only; writes check the options schema). */
-  when?: ContributionWhen;
-}
+import type { EagerBinding } from "./base.ts";
 
 export interface ViewQuery {
   filter: FilterGroup;
   search: string;
   sorts: readonly SortItem[];
   timeZone: string;
+}
+
+/** Binds a grid to this view's records, edits, menus, selection and Undo. */
+export interface RecordGridProps {
+  children: (model: {
+    grid: DataGridProps<CrmRecord>;
+    count: ReactNode;
+    exportMenu: ReactNode;
+    rowHeightMarker: ReactNode;
+    recordActions: readonly PluginActionSummary[];
+    runAction: (action: PluginActionSummary, recordIds: readonly string[]) => void;
+  }) => ReactNode;
 }
 
 export interface ViewHeaderProps {
@@ -49,7 +54,10 @@ export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject<Record<string
   onSelectionChange: (recordIds: readonly string[]) => void;
   /** This type's options parsed; null when the stored ones no longer parse (e.g. their field is gone). */
   options: z.output<O> | null;
-  /** The host's table bound to these props, to delegate to, with a notice above it. */
+  RecordGrid: ComponentType<RecordGridProps>;
+  /** Set when this view is showing in place of another. */
+  notice?: ReactNode;
+  /** Delegate to the registered table with a notice explaining the fallback. */
   Original: ComponentType<{ notice?: ReactNode }>;
   query: ViewQuery;
   view: View;
