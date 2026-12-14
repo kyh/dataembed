@@ -31,6 +31,7 @@ import { SidebarNavigateContext } from "#/components/app/sidebar-navigate-contex
 import { TimeAgo } from "#/components/app/time-ago.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { useBeside } from "#/components/beside/beside-provider.tsx";
+import { AggregateChart } from "#/components/charts/aggregate-chart.tsx";
 import { FieldInput } from "#/components/fields/field-input.tsx";
 import { formatFieldValue } from "#/components/fields/format-field-value.ts";
 import { HostFieldValue } from "#/components/fields/host-field-value.tsx";
@@ -82,14 +83,24 @@ const ViewRecords = ({ children, dateRange, object, query }: ViewRecordsProps) =
     dateRange,
   );
 
-  if (status.kind !== "ready") {
+  if (status.kind === "loading" || status.kind === "failed") {
     return <ReadFallback read={status.kind === "failed" ? status.read : { kind: "loading" }} />;
   }
 
-  return <>{children({ more: status.more, referenceLabels, rows, total })}</>;
+  return (
+    <>
+      {children({
+        more: status.kind === "ready" ? status.more : { kind: "none" },
+        referenceLabels,
+        rows,
+        total,
+      })}
+    </>
+  );
 };
 
 const COMPONENTS: HostComponents = {
+  AggregateChart,
   ViewRecords,
   ActivityUndo,
   FieldInput,

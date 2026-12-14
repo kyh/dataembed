@@ -315,12 +315,12 @@ and each answers what it changed, for undo.
 
 **Bundled.** Compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
 core-views, core-record, core-home, core-nav, postgres-source, sales-sample, kanban, calendar, copilot,
-ai-fill, web-search. core-views is only a manifest; its table and chart bind
-in `apps/web/src/plugin-host/core-views.tsx`. Field types aren't a plugin: a closed set keyed by
+ai-fill, web-search. core-views binds Chart, Documents and Table through the same SDK as Calendar.
+The host supplies the editable grid as `Original`, paged records as `ViewRecords` and chart rendering as `AggregateChart`. Field types aren't a plugin: a closed set keyed by
 `CORE_FIELD_TYPES`, held in `packages/field-types` (a library no plugin may import, with no
 manifest) and read by the host directly (`@repo/bundled-plugins/field-types`,
-`CORE_FIELD_BINDINGS`). Every plugin is a package (`plugins/<id>/src`): a manifest and, but for
-core-views, a server entry, an app entry or both, only the entries it implements listed in `bundled-plugins`
+`CORE_FIELD_BINDINGS`). Every plugin is a package (`plugins/<id>/src`): a manifest and
+a server entry, an app entry or both, only the entries it implements listed in `bundled-plugins`
 (`manifests.ts`, `server.ts`, `app.ts`):
 
 - `manifest.ts`, client-safe data: id, tier (`core` always on, `default` on until an admin turns

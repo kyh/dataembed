@@ -9,6 +9,7 @@ import { templateContributionSchema } from "@repo/contract/layout/layout-schema"
 import type { WorkspaceAction } from "@repo/contract/plugin/workspace-action";
 import { workspaceActionSchema } from "@repo/contract/plugin/workspace-action";
 import type {
+  previewPluginInput,
   StoredPage,
   StoredPanel,
   WorkspacePluginDiagnostic,
@@ -51,6 +52,7 @@ import {
 } from "../layer/layers.ts";
 import { SKILLS } from "../skill/skills.ts";
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
+import { bindManifest } from "./bind-manifest.ts";
 import { inputJsonSchema } from "./json-schema.ts";
 
 const targetOf = (pluginId: string) => ({ kind: "plugin", pluginId }) satisfies LayerTarget;
@@ -493,6 +495,19 @@ const workableManifest = (manifest: JsonObject) => {
   }
 
   return { id: checked.manifest.id, value: jsonObjectSchema.parse(checked.manifest) };
+};
+
+export const previewWorkspacePlugin = async (
+  workspace: WorkspaceContext,
+  { manifest, bindings }: z.infer<typeof previewPluginInput>,
+) => {
+  const { id, value } = workableManifest(
+    await bindManifest(workspace.workspaceId, manifest, bindings ?? {}),
+  );
+
+  refuseBuiltIn(id, "take its id");
+
+  return { manifest: value };
 };
 
 const writeMine = async (

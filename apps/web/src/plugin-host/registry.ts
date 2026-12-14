@@ -2,7 +2,6 @@ import { BUNDLED_APPS, CORE_FIELD_BINDINGS } from "@repo/bundled-plugins/app";
 import type { FieldTypeDeclaration } from "@repo/bundled-plugins/field-types";
 import { FIELD_TYPES } from "@repo/bundled-plugins/field-types";
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
-import type { BundledId, InAppPluginId } from "@repo/bundled-plugins/manifests";
 import { fieldRefOptions } from "@repo/contract/field/field-ref";
 import { CORE_FIELD_TYPES } from "@repo/contract/field/field-schema";
 import type { FieldType } from "@repo/contract/field/field-schema";
@@ -24,19 +23,6 @@ import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 import { lazy } from "react";
 import type { ComponentType } from "react";
 import type { z } from "zod";
-
-import { coreViewsApp } from "./core-views.tsx";
-
-// oxlint-disable-next-line typescript/no-generated-empty-object-type -- the table and documents views take no options: their schemas are z.object({}), whose output zod types as {}, and stored options with stray keys must keep stripping, not fail
-const IN_APP_APPS = { "core-views": coreViewsApp } satisfies Record<
-  InAppPluginId,
-  PluginAppDefinition
->;
-
-const PLUGIN_APPS = { ...BUNDLED_APPS, ...IN_APP_APPS } satisfies Record<
-  BundledId,
-  PluginAppDefinition | null
->;
 
 export interface ClientFieldType {
   binding: FieldTypeAppBinding;
@@ -177,4 +163,4 @@ const createAppRegistry = (
   } satisfies AppRegistry;
 };
 
-export const appRegistry = createAppRegistry(BUNDLED_MANIFESTS, PLUGIN_APPS);
+export const appRegistry = createAppRegistry(BUNDLED_MANIFESTS, BUNDLED_APPS);

@@ -1,7 +1,7 @@
 ---
 title: Plugins
 description: The plugins Dataembed ships, and building your own by asking — pages and panels as a UI spec or a sandboxed frame.
-modified: 2026-12-13
+modified: 2026-12-14
 ---
 
 The [field types](./objects-and-fields.mdx#field-types) are built in; every other feature ships as a plugin: view types, the sections of each page, actions, agent instructions and skills, data source types. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
@@ -34,6 +34,27 @@ Copilot, AI fields and Web search need AI on the deployment; without it they sho
 ### AI fields
 
 **Fill with AI** is in the menu of a column that can be changed (the prompt is saved on the field, and only empty cells are filled unless you choose otherwise) and on selected records. It starts a **job**: the agent researches each record and writes the value, keeping its sources and reasoning in the record's activity, so each value can be checked and undone. The object's toolbar shows running jobs with their progress and **Cancel**. A job has its own budget: 5¢ a record, at least $2 and at most $50.
+
+## Import and adapt a plugin
+
+Open **Settings → Plugins → Import plugin**. Try the Sales example with the Sales sample, or paste JSON containing a `manifest` and optional `bindings`. The example adds Pipeline and Companies pages to the sidebar and command menu. Change the bindings to match your objects and fields. For example, if your pipeline lives in `opportunities` and customers live in `accounts`, use these bindings.
+
+```json
+{
+  "deal": "opportunities",
+  "deal.amount": "value",
+  "company": "accounts",
+  "company.name": "account_name"
+}
+```
+
+**Preview** checks each slot and displays the resolved manifest without running scripts or reading records. A value like `{"$object":"deal"}` becomes `"opportunities"`. A field like `{"$field":"deal.amount","types":["currency","number"]}` must belong to that object and match one of the listed types. Omit `types` to accept any visible field. Text, SQL and frame code stay literal.
+
+Review calls, instructions and any code before choosing **Save just for me**. The app stores the resolved manifest. Keep the original JSON to reuse its slots elsewhere. On a plugin’s page, **Manifest** lets you copy the installed JSON or edit your version. When copying to a new plugin, give it a unique `ws-` ID. Only share content you trust and check for private values before copying it out.
+
+A page without required parameters can specify a `shortcut` from `Alt+1` through `Alt+9`. Press **?** to see active shortcuts. If two pages claim the same shortcut, neither gets it until the conflict is resolved.
+
+Agents can call `plugins_preview` with the same JSON and pass the result to `plugins_create` or `plugins_update`.
 
 ## Build a plugin by asking
 

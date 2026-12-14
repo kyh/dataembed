@@ -1,6 +1,5 @@
 "use client";
 
-import type { documentsOptions } from "@repo/bundled-plugins/core-views";
 import type { Field } from "@repo/contract/field/field-schema";
 import { isVisibleField } from "@repo/contract/field/field-schema";
 import type { CrmRecord } from "@repo/contract/record/record-schema";
@@ -13,7 +12,8 @@ import { Button } from "@repo/ui/components/button";
 import { ChevronsDownUpIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useState } from "react";
 
-import { recordDocument } from "./record-values.ts";
+import type { documentsOptions } from "./manifest.ts";
+import { recordDocument } from "./record-document.ts";
 
 type DocumentsViewProps = ViewTypeProps<typeof documentsOptions>;
 

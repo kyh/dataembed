@@ -11,6 +11,8 @@ import type { IconName } from "@repo/contract/icon";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PlaceId } from "@repo/contract/plugin/places";
 import { mayCall } from "@repo/contract/procedure-access";
+import type { AggregateRecordsQuery } from "@repo/contract/record/aggregate-schema";
+import type { ChartKind } from "@repo/contract/record/aggregate-series";
 import type {
   CrmRecord,
   ListRecordsInput,
@@ -233,7 +235,18 @@ export interface ViewRecordsProps {
   }) => ReactNode;
 }
 
+export interface AggregateChartProps {
+  className?: string;
+  /** Shown when no record matches. */
+  empty?: string;
+  /** The first grouping is the axis or the slices; a second stacks the first measure into series. */
+  input: AggregateRecordsQuery;
+  /** Default bar. */
+  kind?: ChartKind;
+}
+
 export interface HostComponents {
+  AggregateChart: ComponentType<AggregateChartProps>;
   ViewRecords: ComponentType<ViewRecordsProps>;
   /** An activity entry's Undo button, "Undone by …", or nothing when it can't be undone. */
   ActivityUndo: ComponentType<ActivityUndoProps>;
@@ -427,6 +440,9 @@ export const FieldValue = (props: FieldValueProps) =>
   createElement(useHost().components.FieldValue, props);
 
 export const Link = (props: LinkProps) => createElement(useHost().components.Link, props);
+
+export const AggregateChart = (props: AggregateChartProps) =>
+  createElement(useHost().components.AggregateChart, props);
 
 export const LoadMore = (props: LoadMoreProps) =>
   createElement(useHost().components.LoadMore, props);

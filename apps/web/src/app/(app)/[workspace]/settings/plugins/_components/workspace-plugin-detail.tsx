@@ -2,6 +2,7 @@
 
 import { scopeInfo } from "@repo/contract/access";
 import type {
+  StoredPage,
   StoredPanel,
   WorkspacePluginDetail,
   WorkspacePluginVersion,
@@ -39,6 +40,7 @@ import { orpc } from "#/orpc/client.ts";
 import { ContributionRow } from "./contribution-row.tsx";
 import { WorkspacePluginVersionBadge, workspacePluginVersionLabel } from "./plugin-badges.tsx";
 import { panelLabel } from "./plugin-contributions.ts";
+import { PluginEditor } from "./plugin-editor.tsx";
 import { useSaveWorkspacePluginForEveryone } from "./plugin-mutations.ts";
 
 const ACTION_TARGETS = {
@@ -49,7 +51,11 @@ const ACTION_TARGETS = {
 } as const satisfies Record<WorkspacePluginDetail["actions"][number]["target"], string>;
 
 const frameCallsOf = (plugin: WorkspacePluginDetail) => [
-  ...new Set(plugin.panels.flatMap(({ body }) => (body.kind === "frame" ? body.calls : []))),
+  ...new Set(
+    [...plugin.pages, ...plugin.panels].flatMap(({ body }) =>
+      body.kind === "frame" ? body.calls : [],
+    ),
+  ),
 ];
 
 const VERSION_NOTES = {
@@ -146,7 +152,7 @@ const Diagnostics = ({ plugin }: { plugin: WorkspacePluginDetail }) =>
     <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
       <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
       <div className="flex min-w-0 flex-col gap-1">
-        <span>Some of its panels can&apos;t work as written. Ask the copilot to fix them:</span>
+        <span>Some contributions can&apos;t work as written. Ask the copilot to fix them:</span>
         <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
           {plugin.diagnostics.map(({ message, path }) => (
             <li key={`${path}:${message}`} className="[overflow-wrap:anywhere]">
@@ -158,13 +164,16 @@ const Diagnostics = ({ plugin }: { plugin: WorkspacePluginDetail }) =>
     </div>
   );
 
-const PanelRow = ({ panel }: { panel: StoredPanel }) => (
+const PanelRow = ({ panel }: { panel: StoredPanel | StoredPage }) => (
   <ContributionRow
     icon={panel.icon}
     title={panel.title}
     badges={
       <>
-        <Badge variant="secondary">{panelLabel(panel.place)}</Badge>
+        <Badge variant="secondary">{"place" in panel ? panelLabel(panel.place) : "Page"}</Badge>
+        {"shortcut" in panel && panel.shortcut ? (
+          <Badge variant="outline">{panel.shortcut}</Badge>
+        ) : null}
         {panel.body.kind === "spec" ? (
           <Badge variant="outline">
             <LayoutTemplateIcon data-icon="inline-start" />
@@ -278,8 +287,8 @@ export const WorkspacePluginPage = ({
         },
         description:
           calls.length === 0
-            ? "Everyone in the workspace gets its sections."
-            : `Everyone in the workspace gets its sections. Its frames run their own code as whoever views them, and may call: ${calls.join(", ")}.`,
+            ? "Everyone in the workspace gets this plugin."
+            : `Everyone in the workspace gets this plugin. Its frames run their own code as whoever views them, and may call: ${calls.join(", ")}.`,
       }),
     );
   };
@@ -312,6 +321,7 @@ export const WorkspacePluginPage = ({
       description={plugin.description}
       actions={
         <div className="flex items-center gap-2">
+          <PluginEditor plugin={plugin} />
           <VersionControl
             plugin={plugin}
             pending={reset.isPending || save.isPending}
@@ -410,7 +420,7 @@ export const WorkspacePluginPage = ({
               <ProfileDetails profile={profile} />
             </ContributionRow>
           ))}
-          {plugin.panels.map((panel) => (
+          {[...plugin.pages, ...plugin.panels].map((panel) => (
             <PanelRow key={panel.id} panel={panel} />
           ))}
           {plugin.templates.map((template) => (

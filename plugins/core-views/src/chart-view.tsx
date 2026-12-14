@@ -1,7 +1,5 @@
 "use client";
 
-import type { chartOptions, ChartOptions } from "@repo/bundled-plugins/core-views";
-import { CHART_GROUP_TYPES, CHART_MEASURE_TYPES } from "@repo/bundled-plugins/core-views";
 import type { Field } from "@repo/contract/field/field-schema";
 import type { AggregateMeasure, TimeBucket } from "@repo/contract/record/aggregate-schema";
 import {
@@ -13,10 +11,12 @@ import {
 } from "@repo/contract/record/aggregate-schema";
 import type { ChartKind } from "@repo/contract/record/aggregate-series";
 import { CHART_KINDS } from "@repo/contract/record/aggregate-series";
+import { AggregateChart } from "@repo/plugin-sdk/app";
 import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 import { ItemSelect } from "@repo/ui/components/item-select";
 
-import { AggregateChart } from "./aggregate-chart.tsx";
+import type { chartOptions, ChartOptions } from "./manifest.ts";
+import { CHART_GROUP_TYPES, CHART_MEASURE_TYPES } from "./manifest.ts";
 
 type ChartViewProps = ViewTypeProps<typeof chartOptions>;
 

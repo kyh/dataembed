@@ -438,7 +438,9 @@ const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
     return <Notice>{node.empty ?? `No ${object.labelPlural.toLowerCase()}`}</Notice>;
   }
 
-  const columns = node.columns.flatMap((ref) => findRef(fields, ref) ?? []);
+  const columns = node.columns
+    .flatMap((ref) => findRef(fields, ref) ?? [])
+    .filter((field) => field.id !== object.labelFieldId);
 
   return (
     <div className="overflow-x-auto rounded-card border bg-fill-hover">

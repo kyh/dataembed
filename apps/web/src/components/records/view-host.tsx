@@ -11,7 +11,6 @@ import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { View } from "@repo/contract/view/view-schema";
-import { TABLE_VIEW_TYPE } from "@repo/contract/view/view-schema";
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import type {
@@ -134,10 +133,6 @@ const ViewBody = ({
         notice={`This view's type (${view.type}) isn't available here, so it shows as a table.`}
       />
     );
-  }
-
-  if (viewType.type === TABLE_VIEW_TYPE) {
-    return <TableView {...props} />;
   }
 
   const { Component, declaration } = viewType;

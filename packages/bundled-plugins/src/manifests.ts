@@ -29,5 +29,10 @@ type BundledManifest = (typeof BUNDLED_MANIFESTS)[number];
 
 export type BundledId = BundledManifest["id"];
 
-/** Bound in apps/web: the table is the host's own grid and every view type's `Original`. */
-export type InAppPluginId = Extract<BundledId, "core-views">;
+export const bindingsOf = <T extends { manifest: BundledManifest }>(bindings: readonly T[]) =>
+  Object.fromEntries(
+    BUNDLED_MANIFESTS.map((manifest) => [
+      manifest.id,
+      bindings.find((binding) => binding.manifest === manifest) ?? null,
+    ]),
+  );

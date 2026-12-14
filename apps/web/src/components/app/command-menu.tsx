@@ -2,7 +2,6 @@
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
-import { isListedPage } from "@repo/contract/plugin/workspace-plugin-schema";
 import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
 import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import type { ReadState } from "@repo/plugin-sdk/read-state";
@@ -38,7 +37,7 @@ import { useActionRunner } from "#/plugin-host/action-runner.tsx";
 
 import { buildCommandGroups } from "./command-items.ts";
 import type { CommandRun } from "./command-items.ts";
-import { useKeyboardShortcuts } from "./keyboard-shortcuts.tsx";
+import { useCommandPages, useKeyboardShortcuts } from "./keyboard-shortcuts.tsx";
 import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 const RECORDS_PER_OBJECT = 5;
@@ -161,15 +160,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   );
 
   const listed = listedObjectsOf(objects);
-  const plugins = useQuery(orpc.plugins.list.queryOptions({ input: { workspace: slug } }));
-
-  const pages = (plugins.data?.plugins ?? []).flatMap((plugin) =>
-    plugin.origin === "workspace"
-      ? plugin.pages
-          .filter(isListedPage)
-          .map(({ icon, id, title }) => ({ icon, id, pluginId: plugin.id, title }))
-      : [],
-  );
+  const pages = useCommandPages();
 
   const search = useQuery(
     orpc.records.search.queryOptions({

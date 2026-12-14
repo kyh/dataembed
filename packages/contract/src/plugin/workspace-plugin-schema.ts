@@ -112,6 +112,11 @@ const workspacePanelSchema = recordPanelDeclarationSchema
     path: ["when"],
   });
 
+const pageShortcut = z
+  .enum(["Alt+1", "Alt+2", "Alt+3", "Alt+4", "Alt+5", "Alt+6", "Alt+7", "Alt+8", "Alt+9"])
+  .optional()
+  .describe("Open a listed page. Conflicting shortcuts stay unbound.");
+
 const workspacePageSchema = z
   .strictObject({
     body: panelBodySchema,
@@ -119,7 +124,12 @@ const workspacePageSchema = z
     icon: iconNameSchema,
     id: localIdSchema,
     params: pageParamsSchema.optional(),
+    shortcut: pageShortcut,
     title: z.string().trim().min(1).max(60),
+  })
+  .refine((page) => page.shortcut === undefined || isListedPage({ params: page.params ?? {} }), {
+    message: "A shortcut needs a page without required params",
+    path: ["shortcut"],
   })
   .refine(
     (page) =>
@@ -256,6 +266,7 @@ export const storedPanelSchema = z.object({
 export type StoredPanel = z.infer<typeof storedPanelSchema>;
 
 const pageDeclarationFields = {
+  shortcut: pageShortcut,
   description: z.string().optional(),
   icon: storedIconSchema,
   id: z.string(),
@@ -421,6 +432,10 @@ export const workspacePluginManifestInput = z.object({
   manifest: jsonObjectSchema.describe(
     "The whole plugin, as plugins_manifest_schema gives its schema: identity, and panels with their bodies",
   ),
+});
+
+export const previewPluginInput = workspacePluginManifestInput.extend({
+  bindings: z.record(z.string(), z.string().trim().min(1).max(200)).optional(),
 });
 
 export const workspacePluginRefInput = z.object({

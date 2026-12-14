@@ -3,13 +3,11 @@
 import { findRef } from "@repo/contract/field/field-ref";
 import type { Field, SelectOptionColor } from "@repo/contract/field/field-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
-import type {
-  AggregateMeasure,
-  AggregateRecordsQuery,
-} from "@repo/contract/record/aggregate-schema";
+import type { AggregateMeasure } from "@repo/contract/record/aggregate-schema";
 import type { ChartKind } from "@repo/contract/record/aggregate-series";
 import { aggregateSeries, aggregateTitle } from "@repo/contract/record/aggregate-series";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
+import type { AggregateChartProps } from "@repo/plugin-sdk/app";
 import { useHost } from "@repo/plugin-sdk/app";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { cn } from "cn";
@@ -21,16 +19,6 @@ import { OPTION_FILLS } from "./option-fills.ts";
 import { SeriesChart } from "./series-chart.tsx";
 import type { Aggregate } from "./use-aggregate.ts";
 import { useAggregate } from "./use-aggregate.ts";
-
-interface AggregateChartProps {
-  className?: string;
-  /** Shown when no record matches. */
-  empty?: string;
-  /** The first grouping is the axis or the slices; a second stacks the first measure into series. */
-  input: AggregateRecordsQuery;
-  /** Default bar. */
-  kind?: ChartKind;
-}
 
 const filled = <T extends { color: SelectOptionColor | null }>({ color, ...entry }: T) =>
   color === null ? entry : { ...entry, color: OPTION_FILLS[color] };

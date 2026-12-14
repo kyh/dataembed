@@ -14,6 +14,7 @@ import {
 } from "./plugin-schema.ts";
 import { uiSpecExampleSchema } from "./ui-spec-examples.ts";
 import {
+  previewPluginInput,
   workspacePluginManifestInput,
   workspacePluginRefInput,
   workspacePluginResetSchema,
@@ -101,6 +102,18 @@ export const pluginContract = {
         schema: jsonObjectSchema,
       }),
     ),
+
+  preview: workspaceBase
+    .meta(
+      openapi({
+        description:
+          'Check a manifest without installing it. Bind {"$object":"deal"} and {"$field":"deal.amount","types":["number"]} with bindings {"deal":"opportunities","deal.amount":"value"} (types optional). Review the result before plugins_create or plugins_update.',
+        summary: "Preview a workspace plugin",
+      }),
+      access(AGENT_READ),
+    )
+    .input(previewPluginInput)
+    .output(workspacePluginManifestInput),
 
   reset: workspaceBase
     .meta(
