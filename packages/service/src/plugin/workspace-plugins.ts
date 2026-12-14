@@ -295,7 +295,14 @@ const detailOf = ({ id, manifest, updatedAt, version }: ResolvedWorkspacePlugin)
 });
 
 const toWorkspacePluginSummary = (plugin: ResolvedWorkspacePlugin) =>
-  workspacePluginSummarySchema.parse(detailOf(plugin));
+  workspacePluginSummarySchema.parse({
+    ...detailOf(plugin),
+    skills: plugin.manifest.skills.map(({ description, id, scope }) => ({
+      description,
+      id,
+      scope,
+    })),
+  });
 
 const MAX_SESSION_INSTRUCTIONS_CHARS = 4000;
 
