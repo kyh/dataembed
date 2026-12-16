@@ -121,6 +121,22 @@ describe("nextAttempt", () => {
     );
   });
 
+  test("Claude hands off like GitHub, and says Claude when it didn't start", () => {
+    const byClaude: SignInAttempt = { kind: "submitting", via: "claude" };
+
+    assert.deepEqual(
+      nextAttempt(
+        byClaude,
+        answered({ redirect: true, url: "https://auth.claude.com/oauth/authorize" }),
+      ),
+      { by: "auth-client", kind: "redirecting", via: "claude" },
+    );
+    assert.deepEqual(nextAttempt(byClaude, answered({ url: "https://auth.claude.com" })), {
+      kind: "failed",
+      message: "Claude sign-in didn't start. Try again.",
+    });
+  });
+
   test("a code the gate turns away offers the waitlist; any other refusal stays to try again", () => {
     assert.deepEqual(nextAttempt(enteringCode, refused(SIGN_UP_NOT_APPROVED)), {
       email: "ada@example.com",

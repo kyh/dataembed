@@ -7,7 +7,7 @@ import {
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, formCsrfMiddleware, getIP } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { emailOTP, oAuthProxy, organization } from "better-auth/plugins";
+import { emailOTP, genericOAuth, oAuthProxy, organization } from "better-auth/plugins";
 import { z } from "zod";
 
 import { retireAgentSessions } from "../agent/retire.ts";
@@ -17,6 +17,7 @@ import { env } from "../env.ts";
 import { createPersonalWorkspace } from "../workspace/workspaces.ts";
 import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url.ts";
 import { advancedDatabase, authDatabase, workspaceSchema } from "./auth-schema.ts";
+import { claudeSignInOf, requireClaudeIssuer } from "./claude-sign-in.ts";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip.ts";
 import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth-provider-plugin.ts";
 import { deliverEmail, EMAIL_MODE, emailModeWarning } from "./send-email.ts";
@@ -31,6 +32,11 @@ export const githubSignInEnabled = Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CL
 const socialProviders = githubSignInEnabled
   ? { github: { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET } }
   : undefined;
+
+const claudeSignIn = claudeSignInOf(env);
+
+/** Off, the login page offers no Claude button and no Continue with Claude page. */
+export const claudeSignInEnabled = claudeSignIn !== null;
 
 const clientIp = clientIpConfig({
   header: env.AUTH_CLIENT_IP_HEADER,
@@ -92,6 +98,8 @@ const SIGN_IN_CODE_PATH = "/sign-in/email-otp";
 
 // WARNING: better-auth checks no origin on a code's sign-in and answers success when its sender throws.
 const guardSignInCodes = createAuthMiddleware(async (ctx) => {
+  await requireClaudeIssuer(ctx);
+
   if (ctx.path === SIGN_IN_CODE_PATH) {
     await formCsrfMiddleware(ctx);
 
@@ -211,6 +219,7 @@ const createAuth = () =>
       emailOTP({ sendVerificationOTP: sendCode }),
       workspacePlugin,
       ...oauthPlugins(),
+      genericOAuth({ config: claudeSignIn === null ? [] : [claudeSignIn] }),
       nextCookies(),
     ],
     rateLimit: {

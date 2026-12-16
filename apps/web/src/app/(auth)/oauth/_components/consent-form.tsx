@@ -20,6 +20,8 @@ interface ConsentFormProps {
   offlineAccess: boolean;
   redirectTo: string;
   requested: readonly Scope[];
+  /** The signed-in account that would connect, so a person tricked into another account sees it. */
+  account: string;
   workspace: Pick<Workspace, "name" | "role">;
 }
 
@@ -28,6 +30,7 @@ interface ConsentFormProps {
  * grants only what was asked. The server refuses a scope above the person's role.
  */
 export const ConsentForm = ({
+  account,
   app,
   offlineAccess,
   redirectTo,
@@ -66,6 +69,9 @@ export const ConsentForm = ({
         <p className="text-sm text-balance text-muted-foreground">
           It will act as you, with your role in {workspace.name} ({ROLE_LABELS[workspace.role]}),
           and only do what you allow here.
+        </p>
+        <p className="text-sm text-muted-foreground">
+          Signed in as <span className="text-foreground [overflow-wrap:anywhere]">{account}</span>
         </p>
       </div>
       <div className="flex flex-col gap-5 text-left">

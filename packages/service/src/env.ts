@@ -65,6 +65,9 @@ const configSchema = z.object({
   BETTER_AUTH_SECRET: z.string().optional(),
   BETTER_AUTH_URL: origin,
 
+  CLAUDE_CLIENT_ID: optionalText,
+  CLAUDE_CLIENT_SECRET: optionalText,
+
   CRON_SECRET: optionalText,
 
   DATA_ENCRYPTION_KEY: z.string().optional(),

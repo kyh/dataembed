@@ -32,6 +32,7 @@ const Consent = async ({ searchParams }: Pick<PageProps<"/oauth/consent">, "sear
 
   return (
     <ConsentForm
+      account={session.user.email}
       app={request.app}
       offlineAccess={request.offlineAccess}
       redirectTo={request.redirectTo}
