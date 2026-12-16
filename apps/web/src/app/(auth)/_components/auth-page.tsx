@@ -1,9 +1,9 @@
-import { githubSignInEnabled, sendsEmail } from "@repo/service/auth/auth";
+import { claudeSignInEnabled, githubSignInEnabled, sendsEmail } from "@repo/service/auth/auth";
 import Link from "next/link";
 import { Suspense } from "react";
 
 import type { PageSearchParams } from "#/auth/next-path.ts";
-import { authPageHref, oauthQueryOf, safeNextPath } from "#/auth/next-path.ts";
+import { authPageHref, firstSearchParam, oauthQueryOf, safeNextPath } from "#/auth/next-path.ts";
 
 import { AuthFormSkeleton } from "./auth-form-skeleton.tsx";
 import type { AuthFormType } from "./auth-form.tsx";
@@ -20,6 +20,8 @@ const Form = async ({ searchParams, type }: AuthPageProps & { type: AuthFormType
   return (
     <AuthForm
       type={type}
+      claudeEnabled={claudeSignInEnabled}
+      claudeFirst={claudeSignInEnabled && firstSearchParam(params.idp_hint) === "claude"}
       githubEnabled={githubSignInEnabled}
       emailEnabled={sendsEmail}
       nextPath={safeNextPath(params.next)}

@@ -5,7 +5,10 @@ import type { PageSearchParams } from "#/auth/next-path.ts";
 import { firstSearchParam } from "#/auth/next-path.ts";
 import { UNREACHABLE_MESSAGE } from "#/auth/sign-in-code.ts";
 
-type Via = "email" | "github";
+type Via = "email" | Provider;
+
+/** A sign-in that hands the person to another site and back. */
+export type Provider = "claude" | "github";
 
 /**
  * One sign-in or sign-up, from the press to the page leaving, and the notice it left. By email
@@ -14,7 +17,7 @@ type Via = "email" | "github";
 export type SignInAttempt =
   | { kind: "idle" }
   | { kind: "submitting"; via: "email"; email: string; name: string }
-  | { kind: "submitting"; via: "github" }
+  | { kind: "submitting"; via: Provider }
   | { kind: "code"; email: string; name: string }
   | { kind: "redirecting"; via: Via; by: "page" | "auth-client" }
   | { kind: "failed"; message: string }
@@ -33,7 +36,7 @@ export type AuthAnswer =
 
 export type SignInEvent =
   | { type: "start"; via: "email"; email: string; name: string }
-  | { type: "start"; via: "github" }
+  | { type: "start"; via: Provider }
   | { type: "answered"; answer: AuthAnswer }
   | { type: "unreachable" }
   | { type: "back" }
@@ -47,7 +50,10 @@ const CODE_PATTERN = /^\w{1,64}$/u;
 
 const handedOffSchema = z.object({ redirect: z.literal(true), url: z.string() });
 
-const GITHUB_NOT_STARTED_MESSAGE = "GitHub sign-in didn't start. Try again.";
+const NOT_STARTED_MESSAGES = {
+  claude: "Claude sign-in didn't start. Try again.",
+  github: "GitHub sign-in didn't start. Try again.",
+} as const satisfies Record<Provider, string>;
 
 /**
  * What the page opens on, from the code better-auth sends a sign-in it couldn't finish back with
@@ -76,7 +82,7 @@ export const inFlight = (attempt: SignInAttempt) =>
 const startOf = (event: Extract<SignInEvent, { type: "start" }>) =>
   (event.via === "email"
     ? { email: event.email, kind: "submitting", name: event.name, via: "email" }
-    : { kind: "submitting", via: "github" }) satisfies Submitting;
+    : { kind: "submitting", via: event.via }) satisfies Submitting;
 
 const redirectingOf = (via: Via, answer: { data: unknown }) =>
   ({
@@ -113,8 +119,8 @@ const answeredOf = (attempt: Submitting, answer: AuthAnswer) => {
   }
 
   return handedOffSchema.safeParse(answer.data).success
-    ? redirectingOf("github", answer)
-    : ({ kind: "failed", message: GITHUB_NOT_STARTED_MESSAGE } satisfies SignInAttempt);
+    ? redirectingOf(attempt.via, answer)
+    : ({ kind: "failed", message: NOT_STARTED_MESSAGES[attempt.via] } satisfies SignInAttempt);
 };
 
 /**

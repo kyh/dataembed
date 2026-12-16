@@ -17,7 +17,14 @@ import { codeErrorMessage, SIGN_IN_CODE_LENGTH, UNREACHABLE_MESSAGE } from "#/au
 import { WaitlistForm } from "#/components/waitlist/waitlist-form.tsx";
 import { usePageRestored } from "#/hooks/use-page-restored.ts";
 
-import type { AuthAnswer, SettledAttempt, SignInAttempt, SignInEvent } from "./sign-in-attempt.ts";
+import { ClaudeButton } from "./claude-button.tsx";
+import type {
+  AuthAnswer,
+  Provider,
+  SettledAttempt,
+  SignInAttempt,
+  SignInEvent,
+} from "./sign-in-attempt.ts";
 import { inFlight, nextAttempt } from "./sign-in-attempt.ts";
 
 const emailSchema = z.email("Invalid email address");
@@ -219,18 +226,22 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
   );
 };
 
-const NoEmail = ({ githubEnabled }: { githubEnabled: boolean }) => (
-  <p className="text-muted-foreground text-sm">
-    {githubEnabled
-      ? "This deployment sends no email, so sign in with GitHub."
-      : "This deployment sends no email and has no GitHub sign-in, so nobody can sign in yet. Ask whoever runs it."}
-  </p>
+const noEmailMessageOf = (offered: readonly string[]) =>
+  offered.length === 0
+    ? "This deployment sends no email and has no other sign-in, so nobody can sign in yet. Ask whoever runs it."
+    : `This deployment sends no email, so sign in with ${offered.join(" or ")}.`;
+
+const NoEmail = ({ offered }: { offered: readonly string[] }) => (
+  <p className="text-muted-foreground text-sm">{noEmailMessageOf(offered)}</p>
 );
 
 export type AuthFormType = "login" | "register";
 
 type AuthFormProps = {
   type: AuthFormType;
+  claudeEnabled: boolean;
+  /** Claude's connector dialog sent the person (`idp_hint=claude`): open on Claude alone. */
+  claudeFirst: boolean;
   githubEnabled: boolean;
   /** The deployment sends email, so a code can sign a person in. */
   emailEnabled: boolean;
@@ -238,10 +249,12 @@ type AuthFormProps = {
   initial?: SettledAttempt;
 } & React.HTMLAttributes<HTMLDivElement>;
 
-/** Signs in or up: GitHub, or an email address and the code sent to it. */
+/** Signs in or up: Claude, GitHub, or an email address and the code sent to it. */
 export const AuthForm = ({
   className,
   type,
+  claudeEnabled,
+  claudeFirst,
   githubEnabled,
   emailEnabled,
   nextPath,
@@ -249,6 +262,7 @@ export const AuthForm = ({
   ...props
 }: AuthFormProps) => {
   const [attempt, setAttempt] = useState<SignInAttempt>(initial);
+  const [claudeOnly, setClaudeOnly] = useState(claudeFirst);
   const latest = useRef<SignInAttempt>(initial);
   const busy = inFlight(attempt);
 
@@ -303,11 +317,52 @@ export const AuthForm = ({
     },
   });
 
-  const continueWithGithub = () => {
-    if (send({ type: "start", via: "github" })) {
-      void settle(authClient.signIn.social({ callbackURL: nextPath, provider: "github" }));
+  const continueWith = (provider: Provider) => {
+    if (send({ type: "start", via: provider })) {
+      void settle(
+        authClient.signIn.social({
+          callbackURL: nextPath,
+          errorCallbackURL: `${window.location.pathname}${window.location.search}`,
+          provider,
+        }),
+      );
     }
   };
+
+  const claudeButton = (
+    <ClaudeButton
+      className="w-full"
+      redirecting={busy === "claude"}
+      onClick={() => {
+        continueWith("claude");
+      }}
+    />
+  );
+
+  if (claudeOnly) {
+    return (
+      <div className={cn("grid gap-6", className)} aria-busy={busy !== null} {...props}>
+        <Notice attempt={attempt} />
+        <p className="text-muted-foreground text-sm">
+          Sign in to Dataembed, or create your account, with your Claude account.
+        </p>
+        {claudeButton}
+        <SignUpTerms />
+        <Button
+          variant="link"
+          size="sm"
+          type="button"
+          className="justify-self-start px-0"
+          disabled={busy !== null}
+          onClick={() => {
+            setClaudeOnly(false);
+          }}
+        >
+          Use a different login
+        </Button>
+      </div>
+    );
+  }
 
   if (attempt.kind === "code") {
     return (
@@ -329,18 +384,25 @@ export const AuthForm = ({
   return (
     <div className={cn("grid gap-6", className)} aria-busy={busy !== null} {...props}>
       <Notice attempt={attempt} />
-      {githubEnabled && (
-        <Button
-          variant="outline"
-          type="button"
-          loading={busy === "github"}
-          disabled={busy === "email"}
-          onClick={continueWithGithub}
-        >
-          Continue with GitHub
-        </Button>
-      )}
-      {githubEnabled && emailEnabled && (
+      {claudeEnabled || githubEnabled ? (
+        <div className="grid gap-2">
+          {claudeEnabled && claudeButton}
+          {githubEnabled && (
+            <Button
+              variant="outline"
+              type="button"
+              loading={busy === "github"}
+              disabled={busy !== null && busy !== "github"}
+              onClick={() => {
+                continueWith("github");
+              }}
+            >
+              Continue with GitHub
+            </Button>
+          )}
+        </div>
+      ) : null}
+      {(claudeEnabled || githubEnabled) && emailEnabled && (
         <div className="relative">
           <div className="absolute inset-0 flex items-center">
             <span className="w-full border-t" />
@@ -385,14 +447,20 @@ export const AuthForm = ({
               )}
             </form.AppField>
           </FieldGroup>
-          <Button type="submit" loading={busy === "email"} disabled={busy === "github"}>
+          <Button
+            type="submit"
+            loading={busy === "email"}
+            disabled={busy !== null && busy !== "email"}
+          >
             Continue with email
           </Button>
         </form>
       ) : (
-        <NoEmail githubEnabled={githubEnabled} />
+        <NoEmail
+          offered={[...(claudeEnabled ? ["Claude"] : []), ...(githubEnabled ? ["GitHub"] : [])]}
+        />
       )}
-      {type === "register" && <SignUpTerms />}
+      {(type === "register" || claudeEnabled) && <SignUpTerms />}
     </div>
   );
 };
