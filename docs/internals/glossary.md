@@ -11,7 +11,7 @@ Each word here is the name in UI, docs, code, the database and tools alike;
 ### Data
 
 **Data source**:
-A connected Postgres database, the sample database included.
+A connected Postgres database, the demo database included.
 _Avoid_: connection, integration
 
 **Connection**:
@@ -138,18 +138,18 @@ workspace's own objects and fields when it is installed.
 _Avoid_: placeholder, variable, binding (for the declaration)
 
 **Template**:
-A workspace plugin that ships with a sample, written over slots, so its JSON installs onto any
+A workspace plugin that ships with a demo, written over slots, so its JSON installs onto any
 workspace's tables. An installed one is a copy, linked to nothing. It is never a frame, a theme or
 a shell layout.
 _Avoid_: preset, starter, kit, set, fork
 
-**Sample**:
-A made-up database dataembed builds for a workspace to try a template on, one schema per
-workspace.
-_Avoid_: demo data, seed (for the whole), fixture
+**Demo**:
+A made-up database dataembed hosts for a workspace to try a template on before connecting its
+own, one schema per workspace.
+_Avoid_: sample, demo data, seed (for the whole), fixture
 
 **Contribution**:
-What a plugin's manifest adds, by kind: view types, panels, data source types and samples.
+What a plugin's manifest adds, by kind: view types, panels, data source types and demos.
 _Avoid_: extension, feature
 
 **Panel**:
