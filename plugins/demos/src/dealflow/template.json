@@ -24,7 +24,7 @@
     "id": "ws-dealflow",
     "name": "Dealflow",
     "icon": "target",
-    "description": "A venture fund's dealflow: deals on a board from sourced to invested, the companies and founders behind them, and a page on the funnel.",
+    "description": "A venture fund's dealflow: deals on a board from sourced to invested, the companies and founders behind them, and a page on where deals stand.",
     "objects": [
       {
         "object": {
@@ -300,7 +300,7 @@
         "id": "dealflow",
         "title": "Dealflow",
         "icon": "target",
-        "description": "What came in, how far it got, and what's in diligence now.",
+        "description": "What came in, where it stands, and what's in diligence now.",
         "body": {
           "kind": "spec",
           "spec": {
@@ -727,13 +727,18 @@
                   "children": [
                     {
                       "type": "card",
-                      "title": "How far deals get",
+                      "title": "Deals by status",
                       "children": [
                         {
-                          "type": "funnel",
+                          "type": "bars",
                           "data": "byStatus",
-                          "stage": "group1",
-                          "value": "measure1"
+                          "category": "group1",
+                          "series": [
+                            {
+                              "column": "measure1",
+                              "label": "Deals"
+                            }
+                          ]
                         }
                       ],
                       "description": "Every deal, by where it is now"

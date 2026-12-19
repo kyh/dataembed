@@ -9,7 +9,7 @@ import { getPluginRegistry } from "../plugin/registry.ts";
 import { installDemoTemplate } from "../plugin/workspace-plugins.ts";
 import { demoName } from "./demo-database.ts";
 
-const demoOfSource = (source: Pick<DataSourceRow, "schemas" | "workspaceId">) =>
+export const demoOfSource = (source: Pick<DataSourceRow, "schemas" | "workspaceId">) =>
   getPluginRegistry().demos.find(
     ({ declaration }) => demoName(source.workspaceId, declaration.id) === source.schemas[0],
   ) ?? null;

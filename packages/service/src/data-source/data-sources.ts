@@ -23,6 +23,7 @@ import type { BridgeRoute } from "../bridge/bridge-session.ts";
 import { keepPasswordOnBridge } from "../bridge/bridged-source.ts";
 import { bridgeRoute, requireBridgeRef, sourceBridgesOf } from "../bridge/bridges.ts";
 import { buildDemo, demoAvailable, dropDemo } from "../demo/demo-database.ts";
+import { demoOfSource } from "../demo/demo-template.ts";
 import { badRequest, conflict, toClientError } from "../errors.ts";
 import { dataSourceNameTaken, freeName, violatesIndex, withNameIndex } from "../names.ts";
 import { loadFieldRowsByObject, requireDataSourceRef } from "../object/metadata.ts";
@@ -307,6 +308,14 @@ export const connectDemo = async (workspace: WorkspaceContext, demoId: string) =
   const existing = await demoRowOf(workspaceId);
 
   if (existing) {
+    const held = demoOfSource(existing);
+
+    if (held && held.id !== demoId) {
+      throw conflict(
+        `This workspace already has the ${held.declaration.title} demo, and holds one at a time: disconnect it to try another.`,
+      );
+    }
+
     return { dataSource: await dto(existing, workspace) };
   }
 

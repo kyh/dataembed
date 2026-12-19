@@ -752,10 +752,11 @@
                       "title": "Deals by stage",
                       "children": [
                         {
-                          "type": "funnel",
+                          "type": "donut",
                           "data": "byStage",
-                          "stage": "group1",
-                          "value": "measure1"
+                          "category": "group1",
+                          "value": "measure1",
+                          "total": "Deals"
                         }
                       ]
                     }

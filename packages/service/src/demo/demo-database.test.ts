@@ -175,6 +175,10 @@ describe("demos on the demo server", { skip: demoSuiteSkip }, () => {
       );
       const again = await connectDemo(owner.workspace, "demos/sales");
       assert.equal(again.dataSource.id, dataSource.id);
+      await assert.rejects(
+        connectDemo(owner.workspace, "demos/dealflow"),
+        hasCode("CONFLICT", /already has the Sales demo/u),
+      );
       const listed = await listDataSources(owner.workspace);
       assert.deepEqual(
         listed.demos.map(({ id }) => id),
