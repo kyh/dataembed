@@ -1,14 +1,7 @@
 "use client";
 
 import { noop } from "@tanstack/react-query";
-import {
-  motion,
-  useMotionTemplate,
-  useMotionValue,
-  useReducedMotion,
-  useScroll,
-  useTransform,
-} from "motion/react";
+import { motion, useMotionValue, useReducedMotion, useScroll, useTransform } from "motion/react";
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
 
@@ -30,7 +23,7 @@ export const ScrollWindow = ({
   const height = useMotionValue(0);
   const radius = useMotionValue("0px");
   const inset = useTransform(() => Math.min(Math.max(scrollY.get(), 0), height.get()));
-  const clipPath = useMotionTemplate`inset(${inset}px 0px 0px 0px round ${radius})`;
+  const clipPath = useTransform(() => `inset(${inset.get()}px 0px 0px 0px round ${radius.get()})`);
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- a ResizeObserver on the tile and the wide-screen media query's listener: the clip follows the height and corner radius the browser laid the tile out with
   useEffect(() => {

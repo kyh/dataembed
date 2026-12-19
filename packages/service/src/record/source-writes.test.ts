@@ -76,8 +76,10 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
     return keyed;
   };
 
-  const rowsOf = (slug: string, id: string | number) =>
-    fixture.customer.unsafe(`SELECT * FROM ${fixture.S}.${slug} WHERE id::text = $1`, [String(id)]);
+  const rowsOf = async (slug: string, id: string | number) =>
+    await fixture.customer.unsafe(`SELECT * FROM ${fixture.S}.${slug} WHERE id::text = $1`, [
+      String(id),
+    ]);
 
   const nameOf = async (slug: string, id: string | number) => {
     const [row] = await rowsOf(slug, id);

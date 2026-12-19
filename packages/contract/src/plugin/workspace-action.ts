@@ -71,7 +71,7 @@ export const workspaceActionSchema = z.strictObject({
     .record(actionParamNameSchema, actionParamSchema)
     .default({})
     .refine((params) => Object.keys(params).length <= MAX_ACTION_PARAMS, {
-      message: `At most ${MAX_ACTION_PARAMS} params`,
+      error: `At most ${MAX_ACTION_PARAMS} params`,
     })
     .describe("What the runner gives it, asked for in a form"),
   target: actionTargetKindSchema.describe(

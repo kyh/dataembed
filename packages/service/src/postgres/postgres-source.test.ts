@@ -225,8 +225,8 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
     );
   };
 
-  const logStatements = (relation: string, action: "INSERT" | "UPDATE") =>
-    admin.unsafe(
+  const logStatements = async (relation: string, action: "INSERT" | "UPDATE") =>
+    await admin.unsafe(
       `CREATE TRIGGER logged AFTER ${action} ON ${S}.${relation}
          FOR EACH STATEMENT EXECUTE FUNCTION ${S}.log_statement()`,
     );

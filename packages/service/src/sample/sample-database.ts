@@ -75,7 +75,7 @@ const runAll = async (server: SampleServer, statements: readonly string[]) => {
 
   try {
     const admin = await getSourcePool(adminOf(server));
-    await admin.begin((tx) => statements.map((statement) => tx.unsafe(statement)));
+    await admin.begin((tx) => statements.map(async (statement) => await tx.unsafe(statement)));
   } catch (error) {
     throw new ORPCError("SERVICE_UNAVAILABLE", {
       cause: error,

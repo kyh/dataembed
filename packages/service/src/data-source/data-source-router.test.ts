@@ -66,7 +66,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
       sslMode: "disable",
       username: connection.username,
     });
-    assert.ok(row.secrets);
+    assert.ok(row.secrets !== null);
     assert.deepEqual(
       JSON.parse(await openSecret(row.secrets, dataSourceSecretAad(row.workspaceId, row.id))),
       { password: connection.password },

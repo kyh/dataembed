@@ -169,7 +169,7 @@ describe("pg-proxy stall, blackhole and lost replies", { skip: dbSuiteSkip }, ()
       await direct.unsafe(`CREATE TABLE ${table} (id int)`);
       proxy.addRule({ action: { kind: "loseReply" }, match: COMMIT, once: true });
       await assert.rejects(
-        client.begin((tx) => tx.unsafe(`INSERT INTO ${table} VALUES (1)`)),
+        client.begin(async (tx) => await tx.unsafe(`INSERT INTO ${table} VALUES (1)`)),
         /CONNECTION_CLOSED|CONNECTION_DESTROYED|ECONNRESET/u,
       );
       const rows = await direct.unsafe(`SELECT id FROM ${table}`);

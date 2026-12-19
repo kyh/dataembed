@@ -122,7 +122,7 @@ export const templateContributionSchema = z
     title: z.string().trim().min(1).max(60),
   })
   .refine((template) => utf8Length(JSON.stringify(template)) <= MAX_TEMPLATE_BYTES, {
-    message: `A template is at most ${MAX_TEMPLATE_BYTES / 1024} KB as JSON`,
+    error: `A template is at most ${MAX_TEMPLATE_BYTES / 1024} KB as JSON`,
   });
 
 const templateSummarySchema = z.object({
@@ -244,7 +244,7 @@ export const saveLayoutForEveryoneInput = z
   })
   .refine(namesItsPage, TARGET_MESSAGE)
   .refine((input) => input.ops !== undefined || input.promote !== undefined, {
-    message: "Give ops, promote, or both",
+    error: "Give ops, promote, or both",
   });
 
 export type SaveLayoutForEveryoneInput = z.infer<typeof saveLayoutForEveryoneInput>;
