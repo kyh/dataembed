@@ -12,7 +12,7 @@ type ContributionKind = PluginContributionSummary["kind"];
 
 const KIND_LABELS = {
   dataSourceTypes: "Data source type",
-  samples: "Sample database",
+  demos: "Demo database",
   viewTypes: "View",
 } as const satisfies Record<Exclude<ContributionKind, "panels">, string>;
 
@@ -47,7 +47,6 @@ const nounsOf = (plugin: PluginSummary) =>
         ...plugin.actions.map(() => "action"),
         ...plugin.skills.map(() => "skill"),
         ...plugin.profiles.map(() => "agent profile"),
-        ...plugin.templates.map(() => "template"),
         ...plugin.themes.map(() => "theme"),
       ]
     : [

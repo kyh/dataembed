@@ -4,8 +4,6 @@ import type { AggregateMeasure, AggregateValue } from "@repo/contract/record/agg
 import type { FormatValue } from "@repo/contract/record/aggregate-series";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 
-import type { AggregateAnswer } from "./use-aggregate.ts";
-
 /** What shows where there is no value: an average of nothing, or a list a spec node can't lay out. */
 export const NO_VALUE = "—";
 
@@ -40,12 +38,4 @@ export const measureText = (
   const shown = measure.fn === "avg" ? rounded(given) : given;
 
   return (field ? format(field, shown) : "") || String(shown);
-};
-
-/** Measure `index` of the first group (the only one, without groupings), as a stat shows it. */
-export const measureShown = (answer: AggregateAnswer, format: FormatValue, index = 0) => {
-  const measure = answer.input.measures[index];
-  const value = answer.result.groups[0]?.values[index] ?? null;
-
-  return measure === undefined ? NO_VALUE : measureText(measure, answer.fields, value, format);
 };

@@ -5,8 +5,6 @@ import { fieldRefSchema } from "../field/field-ref.ts";
 import { selectOptionColorSchema } from "../field/field-schema.ts";
 import { slugSchema } from "../object/object-schema.ts";
 import { procedureNameSchema, procedurePathOf } from "../procedure-path.ts";
-import { MAX_AGGREGATE_MEASURES } from "../record/aggregate-schema.ts";
-import { chartKindSchema } from "../record/aggregate-series.ts";
 import { recordIdSchema } from "../record/record-ref.ts";
 import { utf8Length } from "../text.ts";
 import type { JsonObject, JsonValue } from "../value/value-schema.ts";
@@ -209,24 +207,6 @@ const badgeNodeSchema = z
   })
   .describe("A short label");
 
-const statNodeSchema = z
-  .strictObject({
-    ...numberFormatFields,
-    goodWhen: z
-      .enum(["up", "down"])
-      .optional()
-      .describe("Which way is good: down for costs or churn, colors the change; default up"),
-    label: z.string().trim().min(1).max(60),
-    previous: numberSchema
-      .optional()
-      .describe(
-        "The same measure for the period before, to show the change; leave it out rather than guess",
-      ),
-    type: z.literal("stat"),
-    value: numberSchema,
-  })
-  .describe("A number with its label, and its change from the period before");
-
 const recordListNodeSchema = z
   .strictObject({
     data: bindingKeySchema.describe("A records.list binding"),
@@ -249,39 +229,6 @@ const recordTableNodeSchema = z
     type: z.literal("recordTable"),
   })
   .describe("Records as rows, a field per column");
-
-const chartNodeSchema = z
-  .strictObject({
-    data: bindingKeySchema.describe(
-      "A records.aggregate binding: its first groupBy is the axis or the slices, its measures the series (a second groupBy splits the first measure instead, stacked)",
-    ),
-    empty: z.string().max(200).optional().describe("Shown when nothing matches"),
-    kind: chartKindSchema.optional().describe("Default bar"),
-    type: z.literal("chart"),
-  })
-  .describe("Records grouped and measured, as a bar, line, area or pie chart");
-
-const aggregateStatNodeSchema = z
-  .strictObject({
-    data: bindingKeySchema.describe("A records.aggregate binding without groupBy"),
-    label: z.string().trim().min(1).max(60),
-    measure: z
-      .number()
-      .int()
-      .min(0)
-      .max(MAX_AGGREGATE_MEASURES - 1)
-      .optional()
-      .describe("Which of its measures, from 0; default 0"),
-    previous: bindingKeySchema
-      .optional()
-      .describe(
-        "A records.aggregate binding of the same measure over the period before, to show the change",
-      ),
-    type: z.literal("aggregateStat"),
-  })
-  .describe(
-    "A measure of the records a filter matches (a count, a sum) as a number with its label, formatted as its field",
-  );
 
 const linkNodeSchema = z
   .strictObject({
@@ -440,13 +387,10 @@ export const uiNodeSchema = z.discriminatedUnion("type", [
   headingNodeSchema,
   textNodeSchema,
   badgeNodeSchema,
-  statNodeSchema,
   recordListNodeSchema,
   recordTableNodeSchema,
   linkNodeSchema,
   buttonNodeSchema,
-  chartNodeSchema,
-  aggregateStatNodeSchema,
   askNodeSchema,
   separatorNodeSchema,
   tagNodeSchema,
@@ -1015,13 +959,6 @@ const valueRefsOf = (node: UiNode, path: string) => {
       ];
     }
 
-    case "stat": {
-      return [
-        ...dataRefsAt(node.value, `${path}.value`),
-        ...dataRefsAt(node.previous, `${path}.previous`),
-      ];
-    }
-
     case "progress": {
       return [...dataRefsAt(node.value, `${path}.value`), ...dataRefsAt(node.max, `${path}.max`)];
     }
@@ -1049,7 +986,7 @@ const valueRefsOf = (node: UiNode, path: string) => {
 interface Bound {
   key: string;
   path: string;
-  reads: "aggregate" | "get" | "list" | "rows";
+  reads: "get" | "list" | "rows";
 }
 
 const boundAt = (key: string, path: string, reads: Bound["reads"]) => ({ key, path, reads });
@@ -1068,19 +1005,6 @@ const boundOf = (node: UiNode, path: string) => {
 
     case "recordFields": {
       return [boundAt(node.data, `${path}.data`, "get")];
-    }
-
-    case "chart": {
-      return [boundAt(node.data, `${path}.data`, "aggregate")];
-    }
-
-    case "aggregateStat": {
-      return [
-        boundAt(node.data, `${path}.data`, "aggregate"),
-        ...(node.previous === undefined
-          ? []
-          : [boundAt(node.previous, `${path}.previous`, "aggregate")]),
-      ];
     }
 
     case "kpi": {
@@ -1130,7 +1054,6 @@ export const isRowsProcedure = (procedure: string): procedure is RowsProcedure =
   ROWS_PROCEDURES.some((candidate) => candidate === procedure);
 
 const READ_PROCEDURE = {
-  aggregate: "records.aggregate",
   get: "records.get",
   list: "records.list",
 } as const;
@@ -1139,12 +1062,6 @@ const namesObject = (binding: DataBinding) => {
   const object = binding.input?.object;
 
   return object !== undefined && (isText(object) || contextRefOf(object) === "object");
-};
-
-const groups = (binding: DataBinding) => {
-  const groupBy = binding.input?.groupBy;
-
-  return groupBy !== undefined && !(Array.isArray(groupBy) && groupBy.length === 0);
 };
 
 const objectDiagnostics = (key: string, binding: DataBinding) =>
@@ -1157,7 +1074,7 @@ const objectDiagnostics = (key: string, binding: DataBinding) =>
       ]
     : [];
 
-const boundDiagnostics = (node: UiNode, bound: Bound, binding: DataBinding) => {
+const boundDiagnostics = (bound: Bound, binding: DataBinding) => {
   const { key, path, reads } = bound;
 
   if (reads === "rows") {
@@ -1177,22 +1094,7 @@ const boundDiagnostics = (node: UiNode, bound: Bound, binding: DataBinding) => {
     return [{ message: `${key} must be a ${read} binding`, path }] satisfies UiSpecDiagnostic[];
   }
 
-  const objectProblems = objectDiagnostics(key, binding);
-
-  if (objectProblems.length > 0) {
-    return objectProblems;
-  }
-
-  return (
-    node.type === "aggregateStat" && groups(binding)
-      ? [
-          {
-            message: `${key} shows one number: drop its groupBy`,
-            path: `data.${key}.input.groupBy`,
-          },
-        ]
-      : []
-  ) satisfies UiSpecDiagnostic[];
+  return objectDiagnostics(key, binding);
 };
 
 const filterOf = (node: UiNode) => {
@@ -1317,7 +1219,7 @@ export const validateUiSpec = (
       if (binding === undefined) {
         diagnostics.push({ message: `No binding ${bound.key} in data`, path: bound.path });
       } else {
-        diagnostics.push(...boundDiagnostics(node, bound, binding));
+        diagnostics.push(...boundDiagnostics(bound, binding));
       }
     }
 

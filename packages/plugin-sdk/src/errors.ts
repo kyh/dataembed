@@ -6,7 +6,7 @@ const PLUGIN_LOAD_ERROR_CODES = [
   "duplicate_id",
   "unbound_contribution",
   "unknown_field_type",
-  "bad_sample",
+  "bad_demo",
 ] as const;
 
 export type PluginLoadErrorCode = (typeof PLUGIN_LOAD_ERROR_CODES)[number];

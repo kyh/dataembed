@@ -5,11 +5,9 @@ import { applyLayoutOps } from "@repo/contract/layout/apply-layout-ops";
 import { layoutDocOf, layoutValuesOf, promotablePaths } from "@repo/contract/layout/layout-layer";
 import type {
   LayoutContributionSummary,
-  LayoutDoc,
   LayoutOp,
   LayoutTarget,
   SaveLayoutForEveryoneInput,
-  TemplateSummary,
   UpdateLayoutInput,
 } from "@repo/contract/layout/layout-schema";
 import {
@@ -19,12 +17,12 @@ import {
 } from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import { resolveLayout, UNPLACED_ORDER } from "@repo/contract/layout/resolve-layout";
-import { resolveTemplate } from "@repo/contract/layout/resolve-template";
 import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
 import type { LayoutSurface } from "@repo/contract/plugin/places";
 import { placesOf } from "@repo/contract/plugin/places";
 import type { WhenFacts } from "@repo/contract/plugin/when";
 import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
+import { BASE_THEME } from "@repo/contract/theme/resolve-theme";
 import type { ThemeSummary } from "@repo/contract/theme/theme-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { db } from "@repo/db/drizzle-client";
@@ -191,31 +189,6 @@ const themesOf = (plugins: readonly ResolvedWorkspacePlugin[]) =>
     ),
   );
 
-const templateLayoutOf = (layout: Pick<LayoutDoc, "items" | "order"> | undefined) => ({
-  items: layout?.items ?? {},
-  order: layout?.order ?? {},
-});
-
-const templatesOf = (plugins: readonly ResolvedWorkspacePlugin[]) =>
-  plugins.flatMap((plugin) =>
-    plugin.manifest.templates.map(
-      (contribution) =>
-        ({
-          description: contribution.description ?? null,
-          frame: contribution.frame ?? "sidebar",
-          id: `${plugin.id}/${contribution.id}`,
-          layouts: {
-            home: templateLayoutOf(contribution.layouts?.home),
-            shell: templateLayoutOf(contribution.layouts?.shell),
-          },
-          pluginId: plugin.id,
-          profile: contribution.profile ?? null,
-          theme: contribution.theme ?? null,
-          title: contribution.title,
-        }) satisfies TemplateSummary,
-    ),
-  );
-
 const layerTargetOf = (page: Page) =>
   (page.surface === "record"
     ? { kind: "record", objectId: page.object.id }
@@ -226,18 +199,13 @@ const docsOf = (layers: Layers) => ({
   me: layoutDocOf(valuesOf(liveMine(layers))),
 });
 
-const toLayout = (
-  { contributions, parseOptions, template, templates, target, themes }: OpenTarget,
-  layers: Layers,
-) => {
+const toLayout = ({ contributions, parseOptions, target, themes }: OpenTarget, layers: Layers) => {
   const docs = docsOf(layers);
 
   const resolved = resolveLayout({
     contributions,
     layers: docs,
     parseOptions,
-    template,
-    templates,
     surface: target.surface,
     themes,
   });
@@ -261,8 +229,6 @@ const toLayout = (
           },
     offered: resolved.offered,
     places: resolved.places,
-    template: resolved.template,
-    templates: resolved.templates,
     surface: target.surface,
     theme: resolved.theme,
     themes: resolved.themes,
@@ -272,24 +238,20 @@ const toLayout = (
 const openPage = async (workspace: WorkspaceContext, page: Page, options: LayoutOptions) => {
   const registry = registryOf(options);
 
-  const [fields, availability, plugins, shell] = await Promise.all([
+  const [fields, availability, plugins] = await Promise.all([
     page.object === null ? [] : loadFieldRows(db, workspace.workspaceId, page.object.id),
     loadPluginAvailability(workspace.workspaceId, { registry }),
     resolveWorkspacePlugins(workspace),
-    page.surface === "home" ? readLayers(db, workspace, { kind: "shell" }) : null,
   ]);
 
   const target: Target = { ...page, fields };
-  const templates = templatesOf(plugins);
 
   return {
     contributions: contributionsOf(target, registry, { availability, plugins }),
     parseOptions: panelOptionsParser(registry, fields),
     registry,
-    template: shell === null ? null : resolveTemplate({ picks: docsOf(shell), templates }).template,
-    templates: target.surface === "shell" ? templates : [],
     target,
-    themes: target.surface === "shell" ? themesOf(plugins) : [],
+    themes: target.surface === "shell" ? [BASE_THEME, ...themesOf(plugins)] : [],
   };
 };
 
@@ -331,7 +293,7 @@ const withFieldIds = (ops: readonly LayoutOp[], target: Target, registry: Plugin
   });
 
 const opsChange = (
-  { contributions, parseOptions, template, templates, target, themes }: OpenTarget,
+  { contributions, parseOptions, target, themes }: OpenTarget,
   layers: Layers,
   audience: Audience,
   ops: readonly LayoutOp[],
@@ -344,8 +306,6 @@ const opsChange = (
     layers: docs,
     ops,
     parseOptions,
-    template,
-    templates,
     surface: target.surface,
     themes,
   });

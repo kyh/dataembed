@@ -7,7 +7,7 @@ import type { CrmObject, RecordWrite } from "@repo/contract/object/object-schema
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { z } from "zod";
 
-import type { SampleServerBinding } from "./contributions/samples.ts";
+import type { DemoServerBinding } from "./contributions/demos.ts";
 import type { LocalIdsOf, PluginManifest, SettingsOf } from "./manifest.ts";
 
 /** Read procedures with the workspace fixed by the host. */
@@ -109,15 +109,15 @@ type PluginAction<TInput extends z.ZodObject, TSettings extends object> = {
   [K in ActionTargetKind]: ActionDefinition<TInput, TSettings, K>;
 }[ActionTargetKind];
 
-type SampleBindings<M> = [LocalIdsOf<M, "samples">] extends [never]
-  ? { readonly samples?: never }
-  : { readonly samples: { readonly [I in LocalIdsOf<M, "samples">]: SampleServerBinding } };
+type DemoBindings<M> = [LocalIdsOf<M, "demos">] extends [never]
+  ? { readonly demos?: never }
+  : { readonly demos: { readonly [I in LocalIdsOf<M, "demos">]: DemoServerBinding } };
 
-/** Every declared sample bound, and only those; an action's key is its id. */
+/** Every declared demo bound, and only those; an action's key is its id. */
 type PluginServerParts<
   M extends PluginManifest,
   A extends Record<string, z.ZodObject>,
-> = SampleBindings<M> & {
+> = DemoBindings<M> & {
   readonly actions?: { readonly [Id in keyof A]: PluginAction<A[Id], SettingsOf<M>> };
 };
 
@@ -125,7 +125,7 @@ type PluginServerParts<
 export interface PluginServerDefinition {
   readonly actions?: Readonly<Record<string, ActionDefinition>>;
   readonly manifest: PluginManifest;
-  readonly samples?: Readonly<Record<string, SampleServerBinding>>;
+  readonly demos?: Readonly<Record<string, DemoServerBinding>>;
 }
 
 export const definePluginServer = <

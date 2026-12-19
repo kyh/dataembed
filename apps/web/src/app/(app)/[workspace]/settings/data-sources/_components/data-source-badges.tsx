@@ -50,8 +50,8 @@ export const StatusPill = ({ source }: { source: DataSource }) => {
 };
 
 const sourceKind = (source: DataSource) => {
-  if (source.sample !== null) {
-    return "Sample";
+  if (source.demo !== null) {
+    return "Demo";
   }
 
   if (source.bridge === null) {
@@ -63,7 +63,7 @@ const sourceKind = (source: DataSource) => {
   return `Local, on ${name} (${status.state === "online" ? "online" : "away"})`;
 };
 
-/** "Sample" for dataembed's sample database; else in the cloud, or local on the computer it names. */
+/** "Demo" for a dataembed demo database; else in the cloud, or local on the computer it names. */
 export const SourcePill = ({ source }: { source: DataSource }) => <Flag>{sourceKind(source)}</Flag>;
 
 export const AccessPill = ({ source }: { source: DataSource }) => (

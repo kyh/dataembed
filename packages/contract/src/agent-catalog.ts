@@ -238,6 +238,7 @@ export const SUBJECT_KEYS = [
   "label",
   "labelPlural",
   "dataSource",
+  "demo",
   "key",
   "app",
   "email",

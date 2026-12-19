@@ -13,6 +13,7 @@ import type { DbTransaction } from "@repo/db/drizzle-client";
 import { dataSources, fields as fieldTable, objects, views } from "@repo/db/drizzle-schema";
 
 import { scheduleBackground } from "../background.ts";
+import { prepareFirstObjects } from "../demo/demo-template.ts";
 import { conflict, isUniqueViolation, notFound } from "../errors.ts";
 import type { FieldRow } from "../field/field-dto.ts";
 import { freeName, withSuffix } from "../names.ts";
@@ -27,7 +28,6 @@ import type { ObjectRow } from "../object/object-dto.ts";
 import { designateKey } from "../object/object-key.ts";
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../postgres/source.ts";
 import { fieldTypeOf } from "../postgres/type-map.ts";
-import { prepareFirstObjects } from "../sample/sample-presets.ts";
 import type { DataSourceRow } from "./data-source-dto.ts";
 import { toSlug, uniqueSlug } from "./slugs.ts";
 import { openSource } from "./source-handle.ts";

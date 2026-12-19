@@ -83,8 +83,7 @@ a mutation (`orpc.<ns>.<proc>.mutationOptions()`): a raw `.call()` would bypass 
 A workspace plugin's spec or frame names procedures as data: the app calls them only through
 `procedureUtilsAt` (`#/orpc/client.ts`, the same keys as `orpc`), always with the host's workspace,
 and only those the access meta admits (`bindingProblem`, `actionProblem`, `frameCallAllowed`).
-The spec catalog (`uiNodeSchema` in `@repo/contract/plugin/ui-spec`) only grows: never rename,
-remove or tighten a node or prop, since stored specs carry no version and must keep parsing. A
+A
 workspace plugin (`ws-` id) is a layer of target `plugin` whose one path is its manifest
 (`plugin/workspace-plugins.ts`), Just me until an admin saves it for everyone; it only adds
 sections, and its panels, spec and frame alike, never call admin, open-world or plugin-changing

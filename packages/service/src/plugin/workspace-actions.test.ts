@@ -14,7 +14,7 @@ import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
   salesField,
 } from "../testing/workspace.fixture.ts";
@@ -79,7 +79,7 @@ describe("workspace plugin actions", { skip: dbSuiteSkip }, () => {
   before(async () => {
     fixture = await createTestWorkspace("Desk");
     memberId = await addMember(fixture.workspaceId, "member", "Mia");
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
     ({ id: nameId } = await salesField(fixture.workspaceId, "companies", "name"));
   });
 

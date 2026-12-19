@@ -1,16 +1,4 @@
-import type { SelectOptionColor } from "@repo/contract/field/field-schema";
-import { jsonObjectSchema } from "@repo/contract/value/value-schema";
-import type { SampleServerBinding } from "@repo/plugin-sdk/contributions/samples";
-
-import salesPages from "./sales-pages.json" with { type: "json" };
-
-const option = (value: string, label: string, color: SelectOptionColor) => ({
-  color,
-  label,
-  value,
-});
-
-const SQL = `
+export const SQL = `
 CREATE TABLE companies (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name text NOT NULL,
@@ -148,62 +136,3 @@ INSERT INTO deals (id, name, amount, stage, close_date, created_at, owner, compa
   ('30000000-0000-4000-8000-000000000035', 'Copperleaf point of sale', 6800, 'won', current_date - 45, current_date - 120, 'Jordan Lee', '10000000-0000-4000-8000-000000000008'),
   ('30000000-0000-4000-8000-000000000036', 'Keystone audit', 12000, 'lost', current_date - 165, current_date - 240, 'Sam Rivera', '10000000-0000-4000-8000-000000000014');
 `;
-
-export const SALES: SampleServerBinding = {
-  fields: {
-    "companies.annual_revenue": { type: "currency" },
-    "companies.description": { type: "long_text" },
-    "companies.domain": { type: "url" },
-    "companies.country": {
-      options: [
-        option("US", "United States", "blue"),
-        option("CA", "Canada", "red"),
-        option("GB", "United Kingdom", "purple"),
-        option("IE", "Ireland", "green"),
-        option("DE", "Germany", "orange"),
-        option("FR", "France", "indigo"),
-        option("NL", "Netherlands", "teal"),
-        option("CH", "Switzerland", "red"),
-        option("BR", "Brazil", "green"),
-        option("AU", "Australia", "amber"),
-        option("SG", "Singapore", "pink"),
-        option("JP", "Japan", "gray"),
-      ],
-      type: "select",
-    },
-    "companies.industry": {
-      options: [
-        option("software", "Software", "blue"),
-        option("financial_services", "Financial services", "green"),
-        option("manufacturing", "Manufacturing", "orange"),
-        option("healthcare", "Healthcare", "red"),
-        option("retail", "Retail", "purple"),
-      ],
-      type: "select",
-    },
-    "deals.amount": { type: "currency" },
-    "deals.stage": {
-      options: [
-        option("lead", "Lead", "gray"),
-        option("qualified", "Qualified", "blue"),
-        option("proposal", "Proposal", "amber"),
-        option("won", "Won", "green"),
-        option("lost", "Lost", "red"),
-      ],
-      type: "select",
-    },
-    "people.email": { type: "email" },
-    "people.linkedin": { type: "url" },
-    "people.phone": { type: "phone" },
-  },
-  objects: {
-    companies: { icon: "building-2" },
-    deals: { icon: "handshake" },
-    people: { icon: "user" },
-  },
-  plugin: jsonObjectSchema.parse(salesPages),
-  sql: SQL,
-  views: [
-    { name: "Pipeline", options: { groupBy: "stage" }, table: "deals", type: "kanban/board" },
-  ],
-};

@@ -9,7 +9,7 @@ import { hasCode } from "../testing/errors.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
 } from "../testing/workspace.fixture.ts";
 import { listPluginActions, listPlugins, runPluginAction } from "./plugins.ts";
@@ -19,7 +19,7 @@ describe("first-party plugins without the deployment's agent", { skip: dbSuiteSk
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
   });
 
   after(async () => {
@@ -45,7 +45,7 @@ describe("first-party plugins without the deployment's agent", { skip: dbSuiteSk
         ["core-home", "core", ON],
         ["core-nav", "core", ON],
         ["postgres-source", "core", ON],
-        ["sales-sample", "core", ON],
+        ["demos", "core", ON],
         ["kanban", "default", ON],
         ["calendar", "default", ON],
         ["copilot", "default", UNREADY],

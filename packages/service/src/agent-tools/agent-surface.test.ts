@@ -217,7 +217,7 @@ describe("the agent surface", () => {
     }
 
     assert.equal(excluded.size, 28);
-    assert.equal(AGENT_TOOLS.length, 101);
+    assert.equal(AGENT_TOOLS.length, 102);
 
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
@@ -510,7 +510,7 @@ describe("the agent surface", () => {
     const owner = toolNames("owner", "admin");
     assert.ok(member.has("records_update") && member.has("workspaces_leave"));
     assert.equal(member.has("workspaces_set_name"), false);
-    assert.equal(member.has("data_sources_connect_sample"), false);
+    assert.equal(member.has("data_sources_connect_demo"), false);
     assert.equal(admin.has("workspaces_delete"), false);
     assert.ok(admin.has("invitations_create") && admin.has("api_keys_create"));
     assert.ok(owner.has("workspaces_delete"));

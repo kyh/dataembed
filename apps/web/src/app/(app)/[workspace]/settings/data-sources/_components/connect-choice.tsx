@@ -1,14 +1,21 @@
 "use client";
 
-import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import type { DataSource, DemoSummary } from "@repo/contract/data-source/data-source-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
 import { dataSourceSettingsHref, objectHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@repo/ui/components/dropdown-menu";
 import { Icon } from "@repo/ui/components/icon";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { ChevronDownIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -64,13 +71,11 @@ const ChoiceCard = ({
   </div>
 );
 
-export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Button>, "size">) => {
-  const workspace = useWorkspaceSlug();
-  const mayUse = useMayCall(["dataSources", "connectSample"]);
+const useConnectDemo = () => {
   const open = useOpenConnectedSource();
 
-  const connect = useMutation(
-    orpc.dataSources.connectSample.mutationOptions({
+  return useMutation(
+    orpc.dataSources.connectDemo.mutationOptions({
       onSettled: async (connected) => {
         if (connected) {
           await open(connected.dataSource);
@@ -78,24 +83,49 @@ export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Butto
       },
     }),
   );
+};
+
+/** A menu of the server's demos: each builds a database of the workspace's own, with its template. */
+export const TryDemoMenu = ({
+  demos,
+  size,
+}: Pick<React.ComponentProps<typeof Button>, "size"> & { demos: readonly DemoSummary[] }) => {
+  const workspace = useWorkspaceSlug();
+  const mayUse = useMayCall(["dataSources", "connectDemo"]);
+  const connect = useConnectDemo();
 
   return (
-    <Button
-      variant="outline"
-      size={size}
-      disabled={!mayUse}
-      loading={connect.isPending}
-      onClick={() => {
-        connect.mutate({ workspace });
-      }}
-    >
-      Use the sample
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        disabled={!mayUse}
+        render={<Button variant="outline" size={size} loading={connect.isPending} />}
+      >
+        Try a demo
+        <ChevronDownIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72">
+        {demos.map((demo) => (
+          <DropdownMenuItem
+            key={demo.id}
+            className="items-start"
+            onClick={() => {
+              connect.mutate({ demo: demo.id, workspace });
+            }}
+          >
+            <Icon name={demo.icon} className="mt-0.5" />
+            <span className="flex flex-col gap-0.5">
+              <span className="font-medium">{demo.title}</span>
+              <span className="text-xs text-muted-foreground">{demo.description}</span>
+            </span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };
 
 /**
- * A workspace's first source, offered while it has none. The sample stays when a database of the
+ * A workspace's first source, offered while it has none. A demo stays when a database of the
  * workspace's own is connected later. `onConnect`: opens the connect dialog.
  */
 export const ConnectChoice = ({ onConnect }: { onConnect: () => void }) => {
@@ -103,6 +133,7 @@ export const ConnectChoice = ({ onConnect }: { onConnect: () => void }) => {
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const mayConnect = useMayCall(["dataSources", "connect"]);
   const { choices, resolve } = useSourceForms();
+  const { demos } = sources.data;
 
   return (
     <div className="flex flex-col gap-4">
@@ -120,17 +151,17 @@ export const ConnectChoice = ({ onConnect }: { onConnect: () => void }) => {
         </ChoiceCard>
         <ChoiceCard
           icon="layout-template"
-          title="Use the sample database"
+          title="Try a demo"
           action={
-            sources.data.sample.available ? (
-              <UseSampleButton />
+            demos.length > 0 ? (
+              <TryDemoMenu demos={demos} />
             ) : (
-              <p className="text-xs text-muted-foreground">This server has no sample database.</p>
+              <p className="text-xs text-muted-foreground">This server has no demo databases.</p>
             )
           }
         >
-          Companies, people and deals in a database of this workspace&apos;s own, to try things on.
-          It stays when you connect yours.
+          A support desk, an online shop, a sales pipeline or a fund&apos;s dealflow, in a database
+          of this workspace&apos;s own, set up with its template. It stays when you connect yours.
         </ChoiceCard>
       </div>
       {mayConnect ? null : (

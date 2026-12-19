@@ -3,7 +3,8 @@ import { describe, test } from "node:test";
 
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { fieldRef } from "@repo/contract/field/field-ref";
-import type { SampleServerBinding } from "@repo/plugin-sdk/contributions/samples";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import type { DemoServerBinding } from "@repo/plugin-sdk/contributions/demos";
 import type { PluginLoadErrorCode } from "@repo/plugin-sdk/errors";
 import type { Contributes, PluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
@@ -32,7 +33,7 @@ const registryWith = (
     Object.fromEntries(plugins.map((plugin) => [plugin.manifest.id, plugin.server ?? null])),
   );
 
-const sample = {
+const demo = {
   description: "Sales.",
   icon: "layout-template",
   id: "sales",
@@ -71,10 +72,10 @@ describe("plugin registry", () => {
     assert.equal(getPluginRegistry().viewTypes.has("zz-board/board"), false);
   });
 
-  test("is frozen shallowly, its samples too", () => {
+  test("is frozen shallowly, its demos too", () => {
     const registry = getPluginRegistry();
     assert.ok(Object.isFrozen(registry));
-    assert.ok(Object.isFrozen(registry.samples));
+    assert.ok(Object.isFrozen(registry.demos));
   });
 });
 
@@ -157,38 +158,75 @@ describe("plugin load errors", () => {
     });
   });
 
-  test("unbound_contribution: a declared sample of a plugin listed with no server entry", () => {
+  test("unbound_contribution: a declared demo of a plugin listed with no server entry", () => {
     refuses("unbound_contribution", () => {
       registryWith([
         {
-          manifest: testManifest("zz-sample", {
-            samples: [{ ...sample, tables: [] }],
+          manifest: testManifest("zz-demo", {
+            demos: [{ ...demo, tables: [] }],
           }),
         },
       ]);
     });
   });
 
-  test("bad_sample: a binding naming a table its sample doesn't declare, or an unknown view type", () => {
-    const manifest = testManifest("zz-sample", { samples: [sample] });
+  test("bad_demo: a template binding a table its demo doesn't declare, leaving a slot unfilled, or naming an unknown view type", () => {
+    const manifest = testManifest("zz-demo", { demos: [demo] });
 
-    const bound = (binding: SampleServerBinding) =>
+    const bound = (template: DemoServerBinding["template"]) =>
       registryWith([
         {
           manifest,
-          server: definePluginServer(manifest, { samples: { sales: binding } }),
+          server: definePluginServer(manifest, { demos: { sales: { sql: "", template } } }),
         },
       ]);
 
-    assert.doesNotThrow(() => bound({ fields: { "deals.amount": { type: "currency" } }, sql: "" }));
-    refuses("bad_sample", () => {
-      bound({ fields: { "people.email": { type: "email" } }, sql: "" });
+    const page = {
+      body: {
+        kind: "spec",
+        spec: {
+          data: { deals: { input: { object: { $object: "deal" } }, procedure: "records.list" } },
+          root: { columns: [{ $field: "deal.amount" }], data: "deals", type: "recordTable" },
+        },
+      },
+      icon: "layers",
+      id: "pipeline",
+      title: "Pipeline",
+    };
+
+    const template = (extra: JsonObject = {}) => ({
+      bindings: { deal: "deals", "deal.amount": "amount" },
+      manifest: {
+        description: "Deals",
+        icon: "layers",
+        id: "ws-deals",
+        name: "Deals",
+        pages: [page],
+        ...extra,
+      },
     });
-    refuses("bad_sample", () => {
-      bound({ objects: { people: { icon: "user" } }, sql: "" });
+
+    assert.doesNotThrow(() => {
+      bound(
+        template({
+          fields: [
+            { field: { $field: "deal.amount" }, object: { $object: "deal" }, type: "currency" },
+          ],
+        }),
+      );
     });
-    refuses("bad_sample", () => {
-      bound({ sql: "", views: [{ name: "Gantt", table: "deals", type: "zz-sample/gantt" }] });
+    refuses("bad_demo", () => {
+      bound({ ...template(), bindings: { deal: "people", "deal.amount": "amount" } });
+    });
+    refuses("bad_demo", () => {
+      bound({ ...template(), bindings: { deal: "deals" } });
+    });
+    refuses("bad_demo", () => {
+      bound(
+        template({
+          views: [{ name: "Gantt", object: { $object: "deal" }, type: "zz-demo/gantt" }],
+        }),
+      );
     });
   });
 

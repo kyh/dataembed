@@ -27,7 +27,7 @@ import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
   setMemberRole,
 } from "../testing/workspace.fixture.ts";
@@ -263,7 +263,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
   });
 
   test("only a thread shows things on a screen: screen_show checks what it names and writes nothing", async () => {
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
     const thread = await createAgentSession(fixture.workspaceId, fixture.userId);
     const job = await createAgentSession(fixture.workspaceId, fixture.userId, "fill");
     assert.equal(await sessionHasScreen(authOf(thread)), true);

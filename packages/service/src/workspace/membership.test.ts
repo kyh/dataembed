@@ -18,7 +18,7 @@ import { sourceAdmin } from "../testing/source-database.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
   membershipOf,
   salesSchemaOf,
@@ -46,7 +46,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
   before(async () => {
     alice = await createTestWorkspace("Alice");
     bob = await createTestWorkspace("Bob");
-    await connectSalesSample(alice.workspaceId);
+    await connectSalesDemo(alice.workspaceId);
     await db.insert(members).values({
       createdAt: new Date(),
       id: randomUUID(),
@@ -101,7 +101,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
     await db
       .delete(members)
       .where(and(eq(members.workspaceId, alice.workspaceId), eq(members.userId, bob.userId)));
-    await connectSalesSample(bob.workspaceId);
+    await connectSalesDemo(bob.workspaceId);
     const session = fakeSession({ lastWorkspaceId: alice.workspaceId, userId: bob.userId });
     const tab = routerClientFor({ kind: "user", session });
     const [bobs, alices] = [await companiesOf(bob.workspace), await companiesOf(alice.workspace)];
@@ -130,7 +130,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
 
   test("deleting a workspace leaves the databases it connected as they are", async () => {
     const doomed = await createTestWorkspace("Doomed");
-    await connectSalesSample(doomed.workspaceId);
+    await connectSalesDemo(doomed.workspaceId);
     const schema = salesSchemaOf(doomed.workspaceId);
     assert.equal(await schemaExists(schema), true);
     assert.deepEqual(await deleteWorkspace(doomed.workspace, "Doomed's workspace"), {

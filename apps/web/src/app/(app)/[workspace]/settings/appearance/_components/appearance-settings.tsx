@@ -1,11 +1,6 @@
 "use client";
 
-import type {
-  Frame,
-  LayoutOp,
-  ResolvedTemplate,
-  ResolvedTheme,
-} from "@repo/contract/layout/layout-schema";
+import type { LayoutOp, ResolvedTheme } from "@repo/contract/layout/layout-schema";
 import type { ThemeSummary } from "@repo/contract/theme/theme-schema";
 import { themePreviewStyleOf } from "@repo/contract/theme/theme-style";
 import { useMayCall } from "@repo/plugin-sdk/app";
@@ -22,36 +17,17 @@ import { useLayout } from "#/components/layout/layout-editor.tsx";
 import { SettingsCard, SettingsPage } from "#/components/settings/settings-page.tsx";
 import { orpc } from "#/orpc/client.ts";
 
-const EMPTY_THEME = { theme: {} } as const;
-
-const Preview = ({
-  frame,
-  id,
-  theme,
-}: {
-  frame: Frame;
-  id: string;
-  theme: Pick<ThemeSummary, "theme">;
-}) => (
+const Preview = ({ id, theme }: { id: string; theme: Pick<ThemeSummary, "theme"> }) => (
   <div
     data-theme-preview={id}
     aria-hidden="true"
     className="flex h-[112px] overflow-hidden rounded-lg border bg-background font-sans text-foreground"
   >
     <style>{themePreviewStyleOf(theme.theme, id)}</style>
-    {frame === "sidebar" ? (
-      <div className="flex w-[52px] shrink-0 bg-sidebar">
-        <div className="w-[14px] bg-fill-hover" />
-      </div>
-    ) : null}
+    <div className="flex w-[52px] shrink-0 bg-sidebar">
+      <div className="w-[14px] bg-fill-hover" />
+    </div>
     <div className="flex min-w-0 flex-1 flex-col gap-[8px] p-[12px]">
-      {frame === "tabs" ? (
-        <div className="flex justify-center gap-1">
-          <span className="h-2 w-6 rounded-full bg-foreground/70" />
-          <span className="h-2 w-6 rounded-full bg-muted" />
-          <span className="h-2 w-6 rounded-full bg-muted" />
-        </div>
-      ) : null}
       <span className="font-heading text-lg leading-none">Aa</span>
       <div className="flex gap-1.5">
         <span className="h-4 w-10 rounded-md bg-primary" />
@@ -66,14 +42,9 @@ const Preview = ({
 );
 
 const SOURCE_LABELS = {
-  default: "Workspace default",
+  default: "The app's default",
   everyone: "Set for everyone",
   me: "Your pick",
-} as const satisfies Record<ResolvedTemplate["setBy"], string>;
-
-const THEME_SOURCE_LABELS = {
-  ...SOURCE_LABELS,
-  default: "Comes with the template",
 } as const satisfies Record<ResolvedTheme["setBy"], string>;
 
 const Choice = ({
@@ -141,9 +112,7 @@ const usePick = () => {
     );
   };
 
-  const chipFor = (
-    picked: { id: string; setBy: ResolvedTemplate["setBy"]; title: string } | null,
-  ) =>
+  const chipFor = (picked: { id: string; setBy: ResolvedTheme["setBy"]; title: string } | null) =>
     picked?.setBy === "me" ? (
       <JustMeChip
         pending={pick.isPending || share.isPending}
@@ -173,46 +142,13 @@ const usePick = () => {
 export const AppearanceSettings = () => {
   const layout = useLayout(SHELL);
   const { chipFor, pending, write } = usePick();
-  const themeOf = (id: string | null) => layout.themes.find((theme) => theme.id === id);
-  const frame = layout.template?.frame ?? "sidebar";
 
   return (
     <SettingsPage
       title="Appearance"
-      description="Choose how the app is laid out and how it looks. Your choice applies only to you. Plugins can add more templates and themes."
+      description="Choose how the app looks: colors, fonts and sizes. Your choice applies only to you. Plugins can add more themes."
     >
-      <SettingsCard
-        title="Template"
-        actions={chipFor(layout.template)}
-        description="A template sets the layout, the theme, and what's in the sidebar and on the home page. Changes you make later are kept on top of it."
-      >
-        <ul className={GRID}>
-          {layout.templates.map((template) => (
-            <Choice
-              key={template.id}
-              title={template.title}
-              description={template.description}
-              disabled={pending}
-              note={layout.template === null ? null : SOURCE_LABELS[layout.template.setBy]}
-              worn={template.id === layout.template?.id}
-              onPick={() => {
-                write({ id: template.id, op: "template" }, `Template changed to ${template.title}`);
-              }}
-            >
-              <Preview
-                frame={template.frame}
-                id={template.id}
-                theme={themeOf(template.theme) ?? EMPTY_THEME}
-              />
-            </Choice>
-          ))}
-        </ul>
-      </SettingsCard>
-      <SettingsCard
-        title="Theme"
-        actions={chipFor(layout.theme)}
-        description="Colors, fonts and sizes. Each template has its own theme. Pick a different one to use it instead."
-      >
+      <SettingsCard title="Theme" actions={chipFor(layout.theme)}>
         <ul className={GRID}>
           {layout.themes.map((theme) => (
             <Choice
@@ -220,13 +156,13 @@ export const AppearanceSettings = () => {
               title={theme.title}
               description={theme.description}
               disabled={pending}
-              note={layout.theme === null ? null : THEME_SOURCE_LABELS[layout.theme.setBy]}
+              note={layout.theme === null ? null : SOURCE_LABELS[layout.theme.setBy]}
               worn={theme.id === layout.theme?.id}
               onPick={() => {
                 write({ id: theme.id, op: "theme" }, `Theme set to ${theme.title}`);
               }}
             >
-              <Preview frame={frame} id={theme.id} theme={theme} />
+              <Preview id={theme.id} theme={theme} />
             </Choice>
           ))}
         </ul>

@@ -16,7 +16,7 @@ import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 
 /** What `records.aggregate` answered, with the fields of its object that label and format it. */
-export interface AggregateAnswer {
+interface AggregateAnswer {
   fields: readonly Field[];
   input: AggregateRecordsInput;
   result: AggregateResult;

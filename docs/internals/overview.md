@@ -8,7 +8,7 @@ choices a change could quietly undo; module headers hold the detail. A bare path
 
 ## Three layers
 
-1. **A database client.** A workspace connects Postgres databases (or uses the sample). Every
+1. **A database client.** A workspace connects Postgres databases (or builds a demo). Every
    table is an object, every column a field, every row a record, read and written live. Our
    database holds config, credentials, the activity log and agent bookkeeping, never a copy of a
    row.
@@ -68,7 +68,7 @@ the workspace, never from input. A column naming a row by its role says the tabl
 - `data_sources`: `connection` (never a secret), sealed `secrets`, `connection_version`,
   `access_mode` (`read_only`, `read_write`; neither reaches the schema), `schemas[]`, health evidence (the
   last check, sync, claim and failure, written only by `data-source/source-health.ts`), and
-  `sample_built_at`, set only on the workspace's sample.
+  `sample_built_at` (`demoBuiltAt`), set only on a demo.
 - `objects`, `fields`: a table and its columns, with the key (`key_columns`), the writes the
   database grants (`insert_granted`…), `missing`, `hidden`, a field `type` and `config`.
 - `views` (a name and a place) and `layers` (everything layered); `view_links`, a view published
@@ -297,17 +297,12 @@ and each answers what it changed, for undo.
   (`@repo/contract/plugin/places.ts`); plugins declare the panels. `resolveLayout`
   (`@repo/contract/layout`) places them, then applies both layers. `layouts.update` applies ops
   (hide, show, move, configure, reset) to Just-me; `layouts.saveForEveryone` is admin.
-- **Templates and themes.** Both are data a workspace plugin contributes. A theme
+- **Themes.** Data a workspace plugin contributes. A theme
   (`@repo/contract/theme`) is only the look: colors per mode, fonts from a closed catalog, radius,
   the spacing unit and the UI text size, each over the base tokens in `@repo/ui/globals.css`. Every
   value parses to a closed type before `themeStyleOf` writes it into a stylesheet, so a theme can't
-  inject CSS. A template is a frame (`sidebar` or `tabs`), a theme and a layout doc for the shell and
-  for home: the worn template's docs are the Defaults layer those surfaces resolve under Everyone and
-  Just-me, so picking one changes what everyone's and each person's changes apply over, not the
-  changes. The shell layout's `template` and `theme` paths pick them (`resolveTemplate`, `resolveTheme`); a
-  theme pick wears over the template's own. Query and Today are built-in workspace plugins, JSON
-  in `packages/bundled-plugins/src/workspace-plugins`, held to the same manifest check, so a template
-  a person builds has nothing they lack.
+  inject CSS. The shell layout's `theme` path picks one (`resolveTheme`); with none picked, the
+  app wears `BASE_THEME`, which lives in code. There is one frame: the rail and sidebar.
 - **In the app** a click saves to Just-me, best effort; a chip
   (`apps/web/src/components/layout/just-me-chip.tsx`) marks where the viewer differs from
   everyone, with Reset and Save for everyone.
@@ -329,9 +324,9 @@ types lives in `packages/field-types` and the host reads its bindings directly.
 
 - `manifest.ts`, client-safe data: id, tier (`core` always on, `default` on until an admin turns
   it off), settings, `requiresAi`, and `contributes`: view types, panels, data source types,
-  samples.
+  demos.
 - `server.ts` (`definePluginServer`): data typed against the manifest: a binding for each
-  declared sample (a missing or extra one doesn't compile), and actions keyed by id.
+  declared demo (a missing or extra one doesn't compile), and actions keyed by id.
   One rule, `actionOfferProblem` (`@repo/contract/action/action-offer`), says where an action
   is offered and runs. The host fixes the workspace and checks
   procedure access before calling `ctx.records.list`, `.get` or `.aggregate` with validated inputs.
@@ -353,15 +348,13 @@ panel, in an additive place, and each page (`/<ws>/pages/<plugin>/<page>`, its d
 read from the query string) is a spec or a frame. A spec link may name a page the plugin lacks
 (`build`): clicking it asks the copilot to build it, so a plugin grows where people click. The runtime's `workspace-plugins.ts` checks a
 manifest when written and again before everyone gets it; agents read the catalog with
-`plugins.manifestSchema`.
-Built-ins (version `built_in`) are listed first in every workspace and refuse every write; a
-person changes one by copying its manifest under an id of their own (**Duplicate**).
+`plugins.manifestSchema`. Every workspace plugin is the workspace's own: none ships built in, and
+a copy is a plain export and install, with no link back to the original.
 
 - **Spec** (`@repo/contract/plugin/ui-spec.ts`, drawn by `apps/web/src/plugin-host/ui-spec`): a tree
   of nodes from a closed catalog, drawn with the app's components. No code: named bindings read
   procedures and buttons call them, through the viewer's client (`procedureUtilsAt`), only those a
-  frame may call. The catalog only grows (stored specs carry no version); a node this build can't
-  draw is salvaged in place. A node joins it with its example (`UI_SPEC_EXAMPLES`, keyed by node
+  frame may call. A node this build can't draw is salvaged in place. A node joins it with its example (`UI_SPEC_EXAMPLES`, keyed by node
   type so a missing one doesn't compile): agents get every example with `plugins.manifestSchema`,
   and Settings → Plugins → Components draws each live, the same spec agents start from.
 - **Frame** (`@repo/contract/plugin/frame-bridge.ts`, `apps/web/src/plugin-host/frame`): author HTML
@@ -622,14 +615,25 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   or to the releases page when it names none. A release is `pnpm release`
   ([desktop-release.md](../operations/desktop-release.md)).
 
-## The sample
+## Demos
 
-A sample server is a Postgres the deployment runs (`SAMPLE_DATABASE_URL`, local for now; unset,
-there is none). `dataSources.connectSample` (admin) builds the workspace's schema and login role
-there, both `sample_<hash>`, from sales-sample's Sales SQL (20 companies, 40 people, 30 deals), with
-a password derived from the workspace id so racing builds agree (`sample/sample-database.ts`,
-`sample/sample-sql.ts`). It is then an ordinary `read_write` source with `sample_built_at` set,
-one per workspace, kept after the workspace connects its own; nothing rebuilds it.
+A demo server is a Postgres the deployment runs (`SAMPLE_DATABASE_URL`, local for now; unset,
+there is none). The `demos` plugin declares four (support desk, order ops, sales, dealflow), each
+its SQL and its **template**: a workspace plugin with slots plus `bindings` from its roles to the
+demo's tables and columns (`plugins/demos/src/<id>/template.json`). `dataSources.connectDemo`
+(admin) builds the workspace's schema and login role there, both `demo_<hash>_<id>`, with a
+password derived from the workspace id so racing builds agree (`demo/demo-database.ts`,
+`demo/demo-sql.ts`). It is then an ordinary `read_write` source with `sample_built_at` set. The
+sync that creates its first objects installs the template in that transaction
+(`demo/demo-template.ts`): bindings resolved to the new objects and fields, then the same
+`installDemoTemplate` path as `plugins.install`. The registry checks every template at load:
+each slot filled, the bound manifest valid, its views' types declared.
+
+A template reads only through slot-bound records reads, never SQL, so it installs on any
+workspace whose objects fit. Its `objects`, `fields` and `views` (`plugin/template-setup.ts`)
+apply once at install, for everyone, without activity of their own; `plugins.create` and `update`
+refuse them. Aggregate rows carry `group1…` and `measure1…` beside the slug-named columns, so a
+template never names a column it can't know.
 
 ## Tests and checks
 

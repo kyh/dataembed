@@ -47,7 +47,7 @@ describe("REST endpoint with a workspace API key", { skip: dbSuiteSkip }, async 
 
   before(async () => {
     fixture = await fixtures.createTestWorkspace();
-    await fixtures.connectSalesSample(fixture.workspaceId);
+    await fixtures.connectSalesDemo(fixture.workspaceId);
   });
 
   after(async () => {

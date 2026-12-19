@@ -42,7 +42,7 @@ import {
 } from "../errors.ts";
 import type { FieldRow } from "../field/field-dto.ts";
 import { toField } from "../field/field-dto.ts";
-import { parseFieldValue, registeredFieldType } from "../field/field-types.ts";
+import { definitionOf, parseFieldValue } from "../field/field-types.ts";
 import type { WriteMode } from "../object/capabilities.ts";
 import { assertCan, isSortable, tableName, valueWriteRefusal } from "../object/capabilities.ts";
 import type { ObjectSchemaRows } from "../object/metadata.ts";
@@ -157,16 +157,6 @@ const checkRecordId = (opened: OpenedObject, recordId: string) => {
   } catch (error) {
     throw toClientError(error);
   }
-};
-
-export const definitionOf = (row: FieldRow) => {
-  const definition = registeredFieldType(row.type);
-
-  if (!definition) {
-    throw badRequest(`${row.label} has an unknown type "${row.type}".`);
-  }
-
-  return definition;
 };
 
 const liveFields = (rows: readonly FieldRow[]) => rows.filter(hasLiveColumn);

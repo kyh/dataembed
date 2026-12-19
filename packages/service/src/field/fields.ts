@@ -1,6 +1,5 @@
 import type { ConfigActivityBody, FieldSnapshot } from "@repo/contract/activity/activity-schema";
 import { findRef } from "@repo/contract/field/field-ref";
-import type { FieldConfig } from "@repo/contract/field/field-schema";
 import { fieldDeleteProblem } from "@repo/contract/field/field-schema";
 import type {
   FieldRefInput,
@@ -17,7 +16,6 @@ import { insertActivity } from "../activity/activity-log.ts";
 import { badRequest, conflict, notFound } from "../errors.ts";
 import type { ConfigChanges } from "../layer/config-changes.ts";
 import { changedKeys, undoneKeys } from "../layer/config-changes.ts";
-import { mergeConfigPatch } from "../layer/config-patch.ts";
 import { fieldLabelTaken, storableLabel, withNameIndex } from "../names.ts";
 import { fieldLabelColumns } from "../object/metadata-store.ts";
 import {
@@ -27,14 +25,12 @@ import {
   resolveField,
 } from "../object/metadata.ts";
 import { toCrmObject } from "../object/object-dto.ts";
-import { bindColumn } from "../postgres/type-map.ts";
-import { definitionOf } from "../record/records.ts";
 import type { Move } from "../reorder.ts";
 import { planReorder, undoOrder, writeOrder } from "../reorder.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import { nextFieldConfig } from "./field-config.ts";
 import type { FieldRow } from "./field-dto.ts";
 import { toField } from "./field-dto.ts";
-import { parseFieldConfig } from "./field-types.ts";
 
 const requireFieldOf = async (workspaceId: string, input: FieldRefInput) => {
   const { fields, dataSource, object } = await loadObjectSchema(db, workspaceId, input.object);
@@ -44,43 +40,6 @@ const requireFieldOf = async (workspaceId: string, input: FieldRefInput) => {
     object,
     row: resolveField(object.labelPlural, fields, input.field),
   };
-};
-
-const optionValues = (config: FieldConfig) =>
-  (config.options ?? [])
-    .map((option) => option.value)
-    .toSorted()
-    .join("\u0000");
-
-const optionsFromDatabase = (row: FieldRow) =>
-  row.type === "select" ||
-  bindColumn({
-    isArray: row.isArray,
-    name: row.sourceColumn,
-    sourceType: row.sourceType,
-  }).kind === "enum";
-
-const nextConfig = (row: FieldRow, patch: UpdateFieldInput["config"] = {}) => {
-  const definition = definitionOf(row);
-
-  if (!optionsFromDatabase(row)) {
-    return parseFieldConfig(definition, mergeConfigPatch(row.config, patch));
-  }
-
-  const options = patch.options ?? row.config.options ?? [];
-
-  if (optionValues({ options }) !== optionValues(row.config)) {
-    throw badRequest(
-      "This column's options come from the database: rename or recolor them, but keep the same values.",
-    );
-  }
-
-  const parsed = parseFieldConfig(
-    definition,
-    mergeConfigPatch({ ...row.config, options: undefined }, { ...patch, options: undefined }),
-  );
-
-  return { ...parsed, options };
 };
 
 const FIELD_SNAPSHOT_KEYS = ["config", "description", "hidden", "label", "position"] as const;
@@ -136,7 +95,7 @@ export const updateField = async (workspace: WorkspaceContext, input: UpdateFiel
         const [updated] = await tx
           .update(fieldTable)
           .set({
-            config: locked && input.config && nextConfig(locked, input.config),
+            config: locked && input.config && nextFieldConfig(locked, input.config),
             description: input.description,
             hidden: input.hidden,
             updatedAt: sql`now()`,

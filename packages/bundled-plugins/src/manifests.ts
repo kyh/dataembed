@@ -6,7 +6,7 @@ const order: readonly string[] = [
   "core-home",
   "core-nav",
   "postgres-source",
-  "sales-sample",
+  "demos",
   "kanban",
   "calendar",
   "copilot",

@@ -4,6 +4,7 @@ import { ORPCError } from "@orpc/server";
 import type {
   AccessMode,
   ConnectDataSourceInput,
+  DemoSummary,
   TestConnectionInput,
   TestConnectionResult,
   UpdateConnectionInput,
@@ -15,18 +16,19 @@ import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, count, eq, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { dataSources, NAME_INDEXES, objects, SAMPLE_INDEX } from "@repo/db/drizzle-schema";
+import { dataSources, DEMO_INDEX, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
 
 import { scheduleBackground } from "../background.ts";
 import type { BridgeRoute } from "../bridge/bridge-session.ts";
 import { keepPasswordOnBridge } from "../bridge/bridged-source.ts";
 import { bridgeRoute, requireBridgeRef, sourceBridgesOf } from "../bridge/bridges.ts";
+import { buildDemo, demoAvailable, dropDemo } from "../demo/demo-database.ts";
+import { demoOfSource } from "../demo/demo-template.ts";
 import { badRequest, conflict, toClientError } from "../errors.ts";
 import { dataSourceNameTaken, freeName, violatesIndex, withNameIndex } from "../names.ts";
 import { loadFieldRowsByObject, requireDataSourceRef } from "../object/metadata.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
 import { testConnectionDetails } from "../postgres/open.ts";
-import { buildSample, dropSample, sampleAvailable } from "../sample/sample-database.ts";
 import { hasScope } from "../workspace/procedure-access.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import type { DataSourceRow } from "./data-source-dto.ts";
@@ -98,7 +100,7 @@ export const listDataSources = async (workspace: WorkspaceContext) => {
           ),
       ),
     ),
-    sample: { available: sampleAvailable() },
+    demos: demosOffered(),
   };
 };
 
@@ -111,9 +113,9 @@ export const getDataSource = async (workspace: WorkspaceContext, ref: string) =>
 const requireConnected = async (workspace: WorkspaceContext, ref: string) => {
   const row = await requireDataSourceRef(db, workspace.workspaceId, ref);
 
-  if (row.sampleBuiltAt !== null) {
+  if (row.demoBuiltAt !== null) {
     throw badRequest(
-      "The sample database is managed by dataembed: its connection and settings can't be changed.",
+      "A demo database is managed by dataembed: its connection and settings can't be changed.",
     );
   }
 
@@ -168,7 +170,7 @@ interface NewSource {
   bridgeId: string | null;
   connection: ConnectionInput;
   name: string;
-  sampleBuiltAt?: Date;
+  demoBuiltAt?: Date;
   schemas: string[];
 }
 
@@ -191,7 +193,7 @@ const insertSource = async (workspaceId: string, source: NewSource) => {
       id,
       name: source.name,
       nameKey: nameKey(source.name),
-      sampleBuiltAt: source.sampleBuiltAt,
+      demoBuiltAt: source.demoBuiltAt,
       schemas: source.schemas,
       secrets: await sealSecrets(credentials, workspaceId, id),
       workspaceId,
@@ -218,7 +220,7 @@ const browse = async (row: DataSourceRow) => {
 };
 
 const defaultSchemaOf = (source: DataSourceRow) =>
-  source.sampleBuiltAt === null ? "public" : (source.schemas[0] ?? "public");
+  source.demoBuiltAt === null ? "public" : (source.schemas[0] ?? "public");
 
 /** Hidden tables and columns too, since SQL reads them; not one that's gone. */
 export const listSourceTables = async (workspace: WorkspaceContext, ref: string) => {
@@ -269,42 +271,72 @@ export const connectDataSource = async (
   return { dataSource: await dto(await browse(row), workspace) };
 };
 
-const sampleRowOf = (workspaceId: string) =>
+const demoRowOf = (workspaceId: string) =>
   db.query.dataSources.findFirst({
-    where: { sampleBuiltAt: { isNotNull: true }, workspaceId },
+    where: { demoBuiltAt: { isNotNull: true }, workspaceId },
   });
 
 const coverRebuild = async (workspaceId: string, builtAt: Date) => {
   const [raced] = await db
     .update(dataSources)
-    .set({ sampleBuiltAt: sql`greatest(${dataSources.sampleBuiltAt}, ${builtAt})` })
-    .where(and(eq(dataSources.workspaceId, workspaceId), isNotNull(dataSources.sampleBuiltAt)))
+    .set({ demoBuiltAt: sql`greatest(${dataSources.demoBuiltAt}, ${builtAt})` })
+    .where(and(eq(dataSources.workspaceId, workspaceId), isNotNull(dataSources.demoBuiltAt)))
     .returning();
 
   return raced ?? null;
 };
 
+const demosOffered = () =>
+  demoAvailable()
+    ? getPluginRegistry().demos.map(
+        ({ declaration, id }) =>
+          ({
+            description: declaration.description,
+            icon: declaration.icon,
+            id,
+            title: declaration.title,
+          }) satisfies DemoSummary,
+      )
+    : [];
+
 /**
- * One per workspace: asking again, or racing another call, returns the one it has. Its presets
- * come with the sync that creates its objects (`prepareFirstObjects`), whichever sync that is.
+ * One per workspace: asking again for the same demo, or racing another call, returns the one it has;
+ * asking for another is refused until it is disconnected. Its template
+ * comes with the sync that creates its objects (`prepareFirstObjects`), whichever sync that is.
  */
-export const connectSample = async (workspace: WorkspaceContext) => {
+export const connectDemo = async (workspace: WorkspaceContext, demoId: string) => {
   const { workspaceId } = workspace;
-  const existing = await sampleRowOf(workspaceId);
+  const existing = await demoRowOf(workspaceId);
 
   if (existing) {
+    const held = demoOfSource(existing);
+
+    if (held && held.id !== demoId) {
+      throw conflict(
+        `This workspace already has the ${held.declaration.title} demo, and holds one at a time: disconnect it to try another.`,
+      );
+    }
+
     return { dataSource: await dto(existing, workspace) };
   }
 
-  const [sample] = getPluginRegistry().samples;
+  const demo = getPluginRegistry().demos.find(({ id }) => id === demoId);
 
-  if (!sample || !sampleAvailable()) {
+  if (!demoAvailable()) {
     throw new ORPCError("PRECONDITION_FAILED", {
-      message: "This server has no sample database.",
+      message: "This server has no demo database.",
     });
   }
 
-  const built = await buildSample(workspaceId, sample.binding.sql);
+  if (!demo) {
+    throw badRequest(
+      `There is no demo "${demoId}". The demos: ${demosOffered()
+        .map(({ id }) => id)
+        .join(", ")}.`,
+    );
+  }
+
+  const built = await buildDemo(workspaceId, demo.declaration.id, demo.binding.sql);
 
   const names = await db.query.dataSources.findMany({
     columns: { nameKey: true },
@@ -312,7 +344,7 @@ export const connectSample = async (workspace: WorkspaceContext) => {
   });
 
   const taken = new Set(names.map((row) => row.nameKey));
-  const { name } = freeName(`${sample.declaration.title} sample`, taken, []);
+  const { name } = freeName(`${demo.declaration.title} demo`, taken, []);
   let row: DataSourceRow;
 
   try {
@@ -324,16 +356,20 @@ export const connectSample = async (workspace: WorkspaceContext) => {
           bridgeId: null,
           connection: { ...built.connection, password: built.password },
           name,
-          sampleBuiltAt: built.builtAt,
+          demoBuiltAt: built.builtAt,
           schemas: [built.schema],
         }),
     );
   } catch (error) {
-    const raced = violatesIndex(error, SAMPLE_INDEX)
+    const raced = violatesIndex(error, DEMO_INDEX)
       ? await coverRebuild(workspaceId, built.builtAt)
       : null;
 
     if (raced) {
+      if (raced.schemas[0] !== built.schema) {
+        await dropDemo(built.schema, built.builtAt);
+      }
+
       return { dataSource: await dto(raced, workspace) };
     }
 
@@ -438,19 +474,20 @@ export const updateConnection = async (
   return { dataSource: await dto(await browse(updated), workspace) };
 };
 
-/** A failed drop leaves the sample's schema and role for the next build, which replaces them. */
+/** A failed drop leaves the demo's schema and role for the next build, which replaces them. */
 export const releaseSource = (row: DataSourceRow) => {
   evictSource(row);
-  const builtBy = row.sampleBuiltAt;
+  const builtBy = row.demoBuiltAt;
+  const [schema] = row.schemas;
 
-  if (builtBy !== null) {
+  if (builtBy !== null && schema !== undefined) {
     scheduleBackground(async () => {
-      await dropSample(row.workspaceId, builtBy);
-    }, `drop the sample of workspace ${row.workspaceId}`);
+      await dropDemo(schema, builtBy);
+    }, `drop the demo of workspace ${row.workspaceId}`);
   }
 };
 
-/** A database people connected is untouched; the sample is dropped. */
+/** A database people connected is untouched; a demo is dropped. */
 export const disconnectDataSource = async (workspace: WorkspaceContext, ref: string) => {
   const row = await requireDataSourceRef(db, workspace.workspaceId, ref);
   await db

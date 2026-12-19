@@ -90,7 +90,7 @@ export const DeleteWorkspaceDialog = ({
         await form.handleSubmit();
       }}
       title={`Delete ${workspace.name}?`}
-      description="Everyone loses access. Its members, invitations, objects, views, layouts, plugins, API keys, activity and sample database are deleted; connected databases aren't touched. This can't be undone."
+      description="Everyone loses access. Its members, invitations, objects, views, layouts, plugins, API keys, activity and demo databases are deleted; connected databases aren't touched. This can't be undone."
       submit={
         <Button type="submit" variant="destructive" disabled={!confirmed} loading={busy}>
           Delete workspace

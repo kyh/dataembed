@@ -248,7 +248,7 @@ const SourceHealthBanner = ({
     return null;
   }
 
-  const sampleUnreadable = source.sample !== null && health.state === "credentials_unreadable";
+  const demoUnreadable = source.demo !== null && health.state === "credentials_unreadable";
 
   return (
     <div
@@ -262,7 +262,7 @@ const SourceHealthBanner = ({
     >
       <p className="min-w-0 flex-1">
         {problem}
-        {sampleUnreadable ? " Disconnect the sample and use it again." : null}
+        {demoUnreadable ? " Disconnect the demo and try it again." : null}
       </p>
       <HealthFixes actions={actions} health={health} offered={offered} sourceId={source.id} />
     </div>
@@ -303,9 +303,9 @@ const SourceActions = ({ actions, offered, onDisconnected, source }: SourceActio
           variant: "destructive",
         },
         description:
-          source.sample === null
+          source.demo === null
             ? "Its objects, views and activity in dataembed are removed. Your database isn't touched."
-            : "The sample database is deleted, with its objects, views and activity. This can't be undone.",
+            : "The demo database is deleted, with its objects, views and activity. This can't be undone.",
       }),
     );
   };
@@ -342,11 +342,11 @@ const SourceDetail = ({
   const actions = useSourceActions(dataSource);
 
   const ownObjects = objects.data.objects.filter((object) => object.dataSourceId === dataSource.id);
-  const sample = dataSource.sample !== null;
+  const demo = dataSource.demo !== null;
 
   const offered: OfferedActions = {
     disconnect: useMayCall(["dataSources", "disconnect"]),
-    edit: useMayCall(["dataSources", "updateConnection"]) && !sample,
+    edit: useMayCall(["dataSources", "updateConnection"]) && !demo,
     sync: useMayCall(["dataSources", "sync"]),
     test: useMayCall(["dataSources", "test"]),
   };
@@ -368,8 +368,8 @@ const SourceDetail = ({
         </span>
       }
       description={
-        sample
-          ? "dataembed's sample database: companies, people and deals of this workspace's own, to edit as you like. It stays until you disconnect it."
+        demo
+          ? "A dataembed demo database of this workspace's own, to edit as you like. It stays until you disconnect it."
           : "A Postgres database: each of its tables is an object, its rows read live, never copied."
       }
       actions={

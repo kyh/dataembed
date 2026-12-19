@@ -14,7 +14,7 @@ import { ChevronDownIcon, UserRoundCogIcon } from "lucide-react";
 
 const NONE = "none";
 
-/** Which profile a new thread starts with: the template's until the person picks another, or none. */
+/** Which profile a new thread starts with: none until the person picks one. */
 export const ProfilePicker = ({
   onPick,
   picked,

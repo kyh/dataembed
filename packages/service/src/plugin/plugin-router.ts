@@ -7,6 +7,7 @@ import {
   createWorkspacePlugin,
   deleteWorkspacePlugin,
   getWorkspacePlugin,
+  installWorkspacePlugin,
   listWorkspacePlugins,
   previewWorkspacePlugin,
   resetWorkspacePlugin,
@@ -37,6 +38,9 @@ export const pluginRouter = {
 
     return { plugins: [...bundled, ...workspace] };
   }),
+  install: plugins.install.handler(
+    async ({ context, input }) => await installWorkspacePlugin(context.workspace, input),
+  ),
   manifestSchema: plugins.manifestSchema.handler(() => ({
     dashboardRules: [...DASHBOARD_RULES],
     examples: uiSpecExamplesOf(),

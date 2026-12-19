@@ -8,7 +8,7 @@ import { BUNDLED_MANIFESTS } from "./manifests.ts";
 
 const MANIFESTS: readonly PluginManifest[] = BUNDLED_MANIFESTS;
 
-const fullIds = (kind: "dataSourceTypes" | "panels" | "samples" | "viewTypes") =>
+const fullIds = (kind: "dataSourceTypes" | "demos" | "panels" | "viewTypes") =>
   MANIFESTS.flatMap((manifest) =>
     (manifest.contributes[kind] ?? []).map((declared) =>
       contributionId(manifest, kind, declared.id),
@@ -26,7 +26,7 @@ describe("bundled plugins", () => {
     );
     assert.deepEqual(
       BUNDLED_MANIFESTS.filter((manifest) => manifest.tier === "core").map(({ id }) => id),
-      ["core-views", "core-record", "core-home", "core-nav", "postgres-source", "sales-sample"],
+      ["core-views", "core-record", "core-home", "core-nav", "postgres-source", "demos"],
     );
   });
 
@@ -53,6 +53,11 @@ describe("bundled plugins", () => {
       "core-nav/settings",
       "copilot/dock",
     ]);
-    assert.deepEqual(fullIds("samples"), ["sales-sample/sales"]);
+    assert.deepEqual(fullIds("demos"), [
+      "demos/support-desk",
+      "demos/order-ops",
+      "demos/sales",
+      "demos/dealflow",
+    ]);
   });
 });

@@ -14,7 +14,7 @@ import { eveAuthOf } from "../testing/fake-agent-platform.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
 } from "../testing/workspace.fixture.ts";
 import { mintEveToken } from "./eve-token.ts";
@@ -74,7 +74,7 @@ describe("subscribing to a job's end", { skip: dbSuiteSkip }, () => {
   before(async () => {
     fixture = await createTestWorkspace("Jo");
     other = await createTestWorkspace("Ot");
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
   });
 
   beforeEach(() => {

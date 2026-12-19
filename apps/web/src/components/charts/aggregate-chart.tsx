@@ -46,16 +46,7 @@ interface AggregateResultChartProps {
   kind: ChartKind;
 }
 
-/**
- * What `records.aggregate` answered, as a chart: a skeleton or the reason until it's ready, `empty`
- * when no group matched, and a note when more groups matched than it read.
- */
-export const AggregateResultChart = ({
-  aggregate,
-  className,
-  empty,
-  kind,
-}: AggregateResultChartProps) => {
+const AggregateResultChart = ({ aggregate, className, empty, kind }: AggregateResultChartProps) => {
   const { format } = useHost().fields;
 
   if (aggregate.kind !== "ready") {

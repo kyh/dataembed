@@ -9,7 +9,7 @@ const Rendered = async ({ render }: { render: () => ReactNode }) => {
 };
 
 /**
- * Renders what the server's environment decides (the sign-up gate, the sample database, its own
+ * Renders what the server's environment decides (the sign-up gate, the demo databases, its own
  * URL) at request time. A build prerenders the static shell with the build's environment, which
  * needn't be the server's, and a shell that disagrees with the request fails hydration.
  */

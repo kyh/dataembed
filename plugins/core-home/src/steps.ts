@@ -18,7 +18,7 @@ export interface Step {
 
 /** What the setup steps read to say they're done; false while it isn't known. */
 export interface SetupFacts {
-  /** A database people connected (not the sample) is a source of the workspace. */
+  /** A database people connected (not a demo) is a source of the workspace. */
   ownDatabase: boolean;
 }
 

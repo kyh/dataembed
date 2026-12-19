@@ -11,7 +11,7 @@ import { mintSignInCode } from "../auth/sign-in-code.ts";
 import { createORPCContext } from "../orpc-context.ts";
 import { appRouter } from "../root-router.ts";
 import { fromTestClient } from "./test-client.ts";
-import { dropSalesSample } from "./workspace.fixture.ts";
+import { dropSalesDemo } from "./workspace.fixture.ts";
 
 export interface SignedUpPerson {
   email: string;
@@ -110,7 +110,7 @@ export const removePeople = async (userIds: readonly string[]) => {
   const workspaceIds = [...new Set(memberships.map((row) => row.workspaceId))];
 
   await runInOrder(workspaceIds, async (id) => {
-    await dropSalesSample(id);
+    await dropSalesDemo(id);
   });
 
   if (workspaceIds.length > 0) {

@@ -41,7 +41,7 @@ const rowOf = (overrides: Partial<DataSourceRow> = {}) =>
     introspectedAt: null,
     name: "Warehouse",
     nameKey: "warehouse",
-    sampleBuiltAt: null,
+    demoBuiltAt: null,
     schemas: ["public"],
     connectionVersion: 1,
     secrets: null,
