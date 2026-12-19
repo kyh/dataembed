@@ -145,7 +145,7 @@ for (const [whose, url = ""] of databases) {
 
       try {
         const statement = "SELECT pg_sleep(5)";
-        const lost = sql.begin((tx) => tx.unsafe(statement));
+        const lost = sql.begin(async (tx) => await tx.unsafe(statement));
         const failed = assert.rejects(lost);
         let pid = 0;
         await until(async () => {

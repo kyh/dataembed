@@ -108,7 +108,7 @@ const workspacePanelSchema = recordPanelDeclarationSchema
     place: placeIdSchema.extract(["home", "sidebar", "record.side", "record.tabs"]),
   })
   .refine((panel) => panel.when === undefined || isRecordPlace(panel.place), {
-    message: WHEN_NEEDS_RECORD_PLACE,
+    error: WHEN_NEEDS_RECORD_PLACE,
     path: ["when"],
   });
 
@@ -128,7 +128,7 @@ const workspacePageSchema = z
     title: z.string().trim().min(1).max(60),
   })
   .refine((page) => page.shortcut === undefined || isListedPage({ params: page.params ?? {} }), {
-    message: "A shortcut needs a page without required params",
+    error: "A shortcut needs a page without required params",
     path: ["shortcut"],
   })
   .refine(
@@ -136,7 +136,7 @@ const workspacePageSchema = z
       page.body.kind === "spec" ||
       page.params === undefined ||
       Object.keys(page.params).length === 0,
-    { message: "A frame page takes no params: only a spec reads them", path: ["params"] },
+    { error: "A frame page takes no params: only a spec reads them", path: ["params"] },
   );
 
 const contributions = ["panels", "pages", "themes", "actions", "skills", "profiles"] as const;

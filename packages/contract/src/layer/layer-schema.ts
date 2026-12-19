@@ -44,7 +44,7 @@ export type LayerEntry = z.infer<typeof layerEntrySchema>;
 export const layerEntriesSchema = z
   .record(layerPathSchema, layerEntrySchema)
   .refine((entries) => Object.keys(entries).length <= MAX_LAYER_PATHS, {
-    message: `A layer sets at most ${MAX_LAYER_PATHS} paths`,
+    error: `A layer sets at most ${MAX_LAYER_PATHS} paths`,
   });
 
 export type LayerEntries = z.infer<typeof layerEntriesSchema>;

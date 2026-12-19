@@ -3,6 +3,7 @@
 import { consumeAsyncIterator } from "@orpc/client";
 import { screenShowHref } from "@repo/contract/agent/screen-show";
 import { failureOf } from "@repo/contract/failure";
+import type { ThreadStreamEvent } from "@repo/contract/thread/thread-event-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 import { useMutation } from "@tanstack/react-query";
@@ -67,7 +68,7 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
       onError: live((cause: unknown) => {
         dispatch({ failure: failureOf(cause), kind: "streamEnded" });
       }),
-      onEvent: live((event) => {
+      onEvent: live((event: ThreadStreamEvent) => {
         dispatch(event);
 
         if (event.kind === "caughtUp") {

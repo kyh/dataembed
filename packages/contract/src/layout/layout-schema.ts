@@ -164,7 +164,7 @@ export const saveLayoutForEveryoneInput = z
   })
   .refine(namesItsPage, TARGET_MESSAGE)
   .refine((input) => input.ops !== undefined || input.promote !== undefined, {
-    message: "Give ops, promote, or both",
+    error: "Give ops, promote, or both",
   });
 
 export type SaveLayoutForEveryoneInput = z.infer<typeof saveLayoutForEveryoneInput>;

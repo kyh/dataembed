@@ -90,7 +90,7 @@ describe("workspace MCP servers", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(server.headerNames, ["Authorization"]);
     assert.doesNotMatch(JSON.stringify(await listMcpServers(fixture.workspace)), /sk_live_123/u);
     const stored = await db.query.mcpServers.findFirst({ where: { id: server.id } });
-    assert.ok(stored?.secrets);
+    assert.ok(stored !== undefined && stored.secrets !== null);
     assert.doesNotMatch(stored.secrets, /sk_live_123/u);
 
     const auth = await sessionOf("thread");

@@ -24,7 +24,7 @@ export const frameBodySchema = z.strictObject({
     .string()
     .min(1)
     .refine((html) => utf8Length(html) <= FRAME_HTML_MAX_BYTES, {
-      message: `At most ${FRAME_HTML_MAX_BYTES / 1024} KB of HTML`,
+      error: `At most ${FRAME_HTML_MAX_BYTES / 1024} KB of HTML`,
     })
     .describe(
       `The frame's HTML, scripts and styles inline; window.dataembed reaches the app. Style it as the app with these classes, on the app's theme: ${Object.entries(
