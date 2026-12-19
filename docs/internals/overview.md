@@ -8,7 +8,7 @@ choices a change could quietly undo; module headers hold the detail. A bare path
 
 ## Three layers
 
-1. **A database client.** A workspace connects Postgres databases (or uses the sample). Every
+1. **A database client.** A workspace connects Postgres databases (or builds a demo). Every
    table is an object, every column a field, every row a record, read and written live. Our
    database holds config, credentials, the activity log and agent bookkeeping, never a copy of a
    row.
@@ -68,7 +68,7 @@ the workspace, never from input. A column naming a row by its role says the tabl
 - `data_sources`: `connection` (never a secret), sealed `secrets`, `connection_version`,
   `access_mode` (`read_only`, `read_write`; neither reaches the schema), `schemas[]`, health evidence (the
   last check, sync, claim and failure, written only by `data-source/source-health.ts`), and
-  `sample_built_at`, set only on the workspace's sample.
+  `sample_built_at` (`demoBuiltAt`), set only on a demo.
 - `objects`, `fields`: a table and its columns, with the key (`key_columns`), the writes the
   database grants (`insert_granted`…), `missing`, `hidden`, a field `type` and `config`.
 - `views` (a name and a place) and `layers` (everything layered); `view_links`, a view published
@@ -324,9 +324,9 @@ types lives in `packages/field-types` and the host reads its bindings directly.
 
 - `manifest.ts`, client-safe data: id, tier (`core` always on, `default` on until an admin turns
   it off), settings, `requiresAi`, and `contributes`: view types, panels, data source types,
-  samples.
+  demos.
 - `server.ts` (`definePluginServer`): data typed against the manifest: a binding for each
-  declared sample (a missing or extra one doesn't compile), and actions keyed by id.
+  declared demo (a missing or extra one doesn't compile), and actions keyed by id.
   One rule, `actionOfferProblem` (`@repo/contract/action/action-offer`), says where an action
   is offered and runs. The host fixes the workspace and checks
   procedure access before calling `ctx.records.list`, `.get` or `.aggregate` with validated inputs.
@@ -615,14 +615,25 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   or to the releases page when it names none. A release is `pnpm release`
   ([desktop-release.md](../operations/desktop-release.md)).
 
-## The sample
+## Demos
 
-A sample server is a Postgres the deployment runs (`SAMPLE_DATABASE_URL`, local for now; unset,
-there is none). `dataSources.connectSample` (admin) builds the workspace's schema and login role
-there, both `sample_<hash>`, from sales-sample's Sales SQL (20 companies, 40 people, 30 deals), with
-a password derived from the workspace id so racing builds agree (`sample/sample-database.ts`,
-`sample/sample-sql.ts`). It is then an ordinary `read_write` source with `sample_built_at` set,
-one per workspace, kept after the workspace connects its own; nothing rebuilds it.
+A demo server is a Postgres the deployment runs (`SAMPLE_DATABASE_URL`, local for now; unset,
+there is none). The `demos` plugin declares four (support desk, order ops, sales, dealflow), each
+its SQL and its **template**: a workspace plugin with slots plus `bindings` from its roles to the
+demo's tables and columns (`plugins/demos/src/<id>/template.json`). `dataSources.connectDemo`
+(admin) builds the workspace's schema and login role there, both `demo_<hash>_<id>`, with a
+password derived from the workspace id so racing builds agree (`demo/demo-database.ts`,
+`demo/demo-sql.ts`). It is then an ordinary `read_write` source with `sample_built_at` set. The
+sync that creates its first objects installs the template in that transaction
+(`demo/demo-template.ts`): bindings resolved to the new objects and fields, then the same
+`installDemoTemplate` path as `plugins.install`. The registry checks every template at load:
+each slot filled, the bound manifest valid, its views' types declared.
+
+A template reads only through slot-bound records reads, never SQL, so it installs on any
+workspace whose objects fit. Its `objects`, `fields` and `views` (`plugin/template-setup.ts`)
+apply once at install, for everyone, without activity of their own; `plugins.create` and `update`
+refuse them. Aggregate rows carry `group1…` and `measure1…` beside the slug-named columns, so a
+template never names a column it can't know.
 
 ## Tests and checks
 

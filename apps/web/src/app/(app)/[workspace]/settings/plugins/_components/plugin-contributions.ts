@@ -12,7 +12,7 @@ type ContributionKind = PluginContributionSummary["kind"];
 
 const KIND_LABELS = {
   dataSourceTypes: "Data source type",
-  samples: "Sample database",
+  demos: "Demo database",
   viewTypes: "View",
 } as const satisfies Record<Exclude<ContributionKind, "panels">, string>;
 

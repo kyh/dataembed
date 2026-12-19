@@ -172,7 +172,7 @@ export const getWorkspaceSummary = async (workspace: WorkspaceContext) => {
     db.query.workspaces.findFirst({ where: { id: workspaceId } }),
     db.$count(objects, eq(objects.workspaceId, workspaceId)),
     db.$count(dataSources, ofWorkspace),
-    db.$count(dataSources, and(ofWorkspace, isNull(dataSources.sampleBuiltAt))),
+    db.$count(dataSources, and(ofWorkspace, isNull(dataSources.demoBuiltAt))),
     loadPluginAvailability(workspaceId),
   ]);
 

@@ -88,7 +88,7 @@ const describedDataSourceSchema = z.object({
   health: sourceHealthSchema,
   name: z.string(),
   objects: z.array(z.string()),
-  sample: z.literal(true).optional(),
+  demo: z.literal(true).optional(),
 });
 
 export type DescribedDataSource = z.infer<typeof describedDataSourceSchema>;

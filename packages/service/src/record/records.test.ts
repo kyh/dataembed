@@ -18,9 +18,9 @@ import { createRecord, fieldId, recordTimeline } from "../testing/records.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addSalesColumn,
-  alterSalesSample,
+  alterSalesDemo,
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
   testKeyWorkspace,
 } from "../testing/workspace.fixture.ts";
@@ -36,7 +36,7 @@ import {
   updateRecords,
 } from "./records.ts";
 
-describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
+describe("record service on the Sales demo", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let companies: ObjectDetail;
   let people: ObjectDetail;
@@ -49,7 +49,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
     companies = await getObject(fixture.workspace, "companies");
     people = await getObject(fixture.workspace, "people");
   });
@@ -495,7 +495,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
   });
 
   test("related records include an object's references to itself", async () => {
-    await alterSalesSample(
+    await alterSalesDemo(
       fixture.workspaceId,
       "CREATE TABLE teams (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL, parent uuid REFERENCES teams)",
     );
@@ -550,7 +550,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
 
     before(async () => {
       samples = await createTestWorkspace();
-      await connectSalesSample(samples.workspaceId);
+      await connectSalesDemo(samples.workspaceId);
       deals = await getObject(samples.workspace, "deals");
     });
 
@@ -590,7 +590,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
         object: "deals",
         values: { [deal("name")]: "Gone", [deal("stage")]: "lost" },
       });
-      await alterSalesSample(
+      await alterSalesDemo(
         samples.workspaceId,
         `ALTER TABLE deals DROP CONSTRAINT deals_stage_check;
 ALTER TABLE deals ADD CONSTRAINT deals_stage_check

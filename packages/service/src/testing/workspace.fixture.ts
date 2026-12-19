@@ -2,21 +2,22 @@ import { createHash, randomUUID } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/member/member-schema";
+import type { TemplateSetup } from "@repo/contract/plugin/template-setup";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKeyIssuances, fields as fieldTable } from "@repo/db/drizzle-schema";
 import { members, users, workspaces } from "@repo/db/drizzle-schema-auth";
-import type { SampleFieldDisplay } from "@repo/plugin-sdk/contributions/samples";
 
 import { createWorkspaceApiKey } from "../auth/api-key-plugin.ts";
 import { connectDataSource } from "../data-source/data-sources.ts";
 import { syncRecorded } from "../data-source/table-sync.ts";
+import { dropDemo } from "../demo/demo-database.ts";
+import { installDemoOn } from "../demo/demo-template.ts";
 import type { CredentialPrincipal } from "../orpc-context.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
+import { applyTemplateSetup } from "../plugin/template-setup.ts";
 import { closeSourcePools } from "../postgres/pool-cache.ts";
 import { quoteIdent } from "../postgres/sql.ts";
-import { dropSample } from "../sample/sample-database.ts";
-import { applyFieldDisplays, applySamplePresets } from "../sample/sample-presets.ts";
 import { membershipIdOf } from "../workspace/membership.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context.ts";
@@ -32,10 +33,12 @@ export interface TestWorkspace {
   workspace: WorkspaceContext;
 }
 
+type FieldDisplay = Omit<NonNullable<TemplateSetup["fields"]>[number], "field" | "object">;
+
 export const salesSchemaOf = (workspaceId: string) =>
   `sales_it_${createHash("sha256").update(workspaceId).digest("hex").slice(0, 16)}`;
 
-export const dropSalesSample = async (workspaceId: string) => {
+export const dropSalesDemo = async (workspaceId: string) => {
   await sourceAdmin().unsafe(
     `DROP SCHEMA IF EXISTS ${quoteIdent(salesSchemaOf(workspaceId))} CASCADE`,
   );
@@ -59,14 +62,16 @@ export const createTestWorkspace = async (name = "Test User") => {
   return {
     memberId,
     remove: async () => {
-      await dropSalesSample(workspaceId);
+      await dropSalesDemo(workspaceId);
 
-      const sample = await db.query.dataSources.findFirst({
-        where: { sampleBuiltAt: { isNotNull: true }, workspaceId },
+      const demo = await db.query.dataSources.findFirst({
+        where: { demoBuiltAt: { isNotNull: true }, workspaceId },
       });
 
-      if (sample) {
-        await dropSample(workspaceId);
+      const [schema] = demo?.schemas ?? [];
+
+      if (schema !== undefined) {
+        await dropDemo(schema);
       }
 
       await db.delete(workspaces).where(eq(workspaces.id, workspaceId));
@@ -90,25 +95,25 @@ const ownerSession = async (workspaceId: string) => {
   const owner = roster.find((row) => row.role === "owner");
 
   if (!owner) {
-    throw new Error(`${workspaceId} has no owner to connect the Sales sample as.`);
+    throw new Error(`${workspaceId} has no owner to connect the Sales demo as.`);
   }
 
   return sessionWorkspace(owner, workspaceId, "owner");
 };
 
-/** Like `connectSample`, but on a plain read-write source in the customer database: no sample server. */
-export const connectSalesSample = async (workspaceId: string) => {
-  const sample = getPluginRegistry().samples.find(({ id }) => id === "sales-sample/sales");
+/** Like `connectDemo`, but on a plain read-write source in the customer database: no demo server. */
+export const connectSalesDemo = async (workspaceId: string) => {
+  const demo = getPluginRegistry().demos.find(({ id }) => id === "demos/sales");
 
-  if (!sample) {
-    throw new Error("No Sales sample is registered.");
+  if (!demo) {
+    throw new Error("No Sales demo is registered.");
   }
 
   const schema = salesSchemaOf(workspaceId);
   await sourceAdmin().begin(async (sql) => {
     await sql.unsafe(`CREATE SCHEMA ${quoteIdent(schema)}`);
     await sql.unsafe(`SET LOCAL search_path = ${quoteIdent(schema)}`);
-    await sql.unsafe(sample.binding.sql);
+    await sql.unsafe(demo.binding.sql);
   });
 
   const { dataSource } = await connectDataSource(await ownerSession(workspaceId), {
@@ -118,27 +123,27 @@ export const connectSalesSample = async (workspaceId: string) => {
 
   if (dataSource.health.state !== "ok") {
     throw new Error(
-      `The Sales sample's tables couldn't be read: ${JSON.stringify(dataSource.health)}`,
+      `The Sales demo's tables couldn't be read: ${JSON.stringify(dataSource.health)}`,
     );
   }
 
   const row = await db.query.dataSources.findFirst({ where: { id: dataSource.id } });
 
   if (!row) {
-    throw new Error("The Sales sample's data source is gone.");
+    throw new Error("The Sales demo's data source is gone.");
   }
 
   await db.transaction(async (tx) => {
-    await applySamplePresets(tx, row, sample);
+    await installDemoOn(tx, row, demo);
   });
 
   return row;
 };
 
-export const alterSalesSample = async (
+export const alterSalesDemo = async (
   workspaceId: string,
   ddl: string,
-  fields: Readonly<Record<string, SampleFieldDisplay>> = {},
+  fields: Readonly<Record<string, FieldDisplay>> = {},
 ) => {
   await sourceAdmin().begin(async (sql) => {
     await sql.unsafe(`SET LOCAL search_path = ${quoteIdent(salesSchemaOf(workspaceId))}`);
@@ -147,11 +152,25 @@ export const alterSalesSample = async (
   const source = await db.query.dataSources.findFirst({ where: { name: "Sales", workspaceId } });
 
   if (!source) {
-    throw new Error("The workspace has no Sales sample: connectSalesSample first.");
+    throw new Error("The workspace has no Sales demo: connectSalesDemo first.");
   }
 
   const synced = await syncRecorded(source);
-  await applyFieldDisplays(db, source, fields);
+
+  const displays = await Promise.all(
+    Object.entries(fields).map(async ([key, display]) => {
+      const [table = "", column = ""] = key.split(".");
+      const field = await salesField(workspaceId, table, column);
+
+      const object = await db.query.objects.findFirst({
+        where: { sourceTable: table, workspaceId },
+      });
+
+      return { ...display, field: field.id, object: object?.id ?? table };
+    }),
+  );
+
+  await applyTemplateSetup(db, workspaceId, { fields: displays });
 
   return synced;
 };
@@ -166,7 +185,7 @@ export const salesField = async (workspaceId: string, table: string, column: str
     (await db.query.fields.findFirst({ where: { objectId: object.id, sourceColumn: column } }));
 
   if (!field) {
-    throw new Error(`No field for ${table}.${column} in the Sales sample.`);
+    throw new Error(`No field for ${table}.${column} in the Sales demo.`);
   }
 
   return { id: field.id, label: field.label, slug: field.slug };
@@ -176,16 +195,16 @@ export const addSalesColumn = async (
   workspaceId: string,
   table: string,
   definition: string,
-  display?: SampleFieldDisplay,
+  display?: FieldDisplay,
 ) => {
   const [column = ""] = definition.split(" ");
-  const fields: Record<string, SampleFieldDisplay> = {};
+  const fields: Record<string, FieldDisplay> = {};
 
   if (display) {
     fields[`${table}.${column}`] = display;
   }
 
-  await alterSalesSample(workspaceId, `ALTER TABLE ${table} ADD COLUMN ${definition}`, fields);
+  await alterSalesDemo(workspaceId, `ALTER TABLE ${table} ADD COLUMN ${definition}`, fields);
 
   return await salesField(workspaceId, table, column);
 };
@@ -193,7 +212,7 @@ export const addSalesColumn = async (
 export const dropSalesColumn = async (workspaceId: string, table: string, column: string) => {
   const { id } = await salesField(workspaceId, table, column);
   await db.delete(fieldTable).where(eq(fieldTable.id, id));
-  await alterSalesSample(workspaceId, `ALTER TABLE ${table} DROP COLUMN ${column}`);
+  await alterSalesDemo(workspaceId, `ALTER TABLE ${table} DROP COLUMN ${column}`);
 };
 
 /** A key `creator` made, acting with `role` (capped by it): no stored row. */

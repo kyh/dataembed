@@ -23,7 +23,7 @@ export const workspaceSummarySchema = z.object({
   objectCount: z.number(),
   /** Bundled plugins beyond core that are on. */
   optionalPluginsOn: z.number(),
-  /** Data sources people connected: the sample is not one. */
+  /** Data sources people connected: a demo is not one. */
   ownDataSourceCount: z.number(),
   workspace: workspaceSchema,
 });

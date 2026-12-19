@@ -114,11 +114,11 @@ export const RATE_LIMITS = {
     per: "person",
     windowMs: MINUTE_MS,
   },
-  /** Each can rebuild a schema on the sample server every workspace shares. */
-  sample: {
-    id: "data-sources.sample",
+  /** Each can rebuild a schema on the demo server every workspace shares. */
+  demo: {
+    id: "data-sources.demo",
     max: 10,
-    message: "Too many sample databases made in the last hour. Try again later.",
+    message: "Too many demo databases made in the last hour. Try again later.",
     per: "person",
     windowMs: HOUR_MS,
   },

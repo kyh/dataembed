@@ -22,7 +22,6 @@ import { joinReads, readStateOf, unreadable } from "@repo/plugin-sdk/read-state"
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 
-import type { Aggregate } from "#/components/charts/use-aggregate.ts";
 import { orpc } from "#/orpc/client.ts";
 
 import type { BindingState } from "./use-spec-data.ts";
@@ -46,30 +45,6 @@ const useBoundObject = (key: string, binding: BindingState) => {
   return object === null
     ? unreadable(`${key} names its object (a slug, or { "$context": "object" })`)
     : read;
-};
-
-/** A records.aggregate binding's answer with the input it was read with and its object's fields. */
-export const useBoundAggregate = (key: string) => {
-  const binding = useBindings()(key);
-  const object = useBoundObject(key, binding);
-
-  if (binding.status === "unavailable") {
-    return unreadable(binding.reason);
-  }
-
-  if (binding.status === "off") {
-    return unreadable(offReason(key));
-  }
-
-  const input = aggregateRecordsInput.safeParse(binding.input);
-
-  return joinReads(binding.read, object, (answer, { fields }) => {
-    const result = aggregateResultSchema.safeParse(answer);
-
-    return input.success && result.success
-      ? { data: { fields, input: input.data, result: result.data }, kind: "ready" }
-      : unreadable(`${key} isn't an aggregate of records`);
-  }) satisfies Aggregate;
 };
 
 const recordPageSchema = z.object({

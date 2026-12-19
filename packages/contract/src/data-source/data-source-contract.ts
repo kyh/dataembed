@@ -6,9 +6,11 @@ import { workspaceProcedure } from "../base.ts";
 import { SCHEMA_READS } from "../object/object-contract.ts";
 import {
   connectDataSourceInput,
+  connectDemoInput,
   dataSourceRefInput,
   dataSourceSchema,
   dataSourceSyncSchema,
+  demoSummarySchema,
   setPasswordInput,
   sourceTablesSchema,
   testConnectionInput,
@@ -34,17 +36,19 @@ export const dataSourceContract = {
     .input(connectDataSourceInput)
     .output(z.object({ dataSource: dataSourceSchema })),
 
-  connectSample: workspaceProcedure({
-    summary: "Use the sample database",
+  connectDemo: workspaceProcedure({
+    summary: "Use a demo database",
     description:
-      "Gives the workspace the sample database: its own Sales schema (companies, people, deals, with a Pipeline board) on dataembed's sample server, its rows writable. It stays after the workspace connects its own database, until disconnected. Calling it again returns the same one. It fails with no sample server here (data_sources_list says). If its first sync failed (no objects), data_sources_sync sets it up.",
-    access: agentWrite("admin", SOURCE_READS, { idempotent: true }),
-  }).output(z.object({ dataSource: dataSourceSchema })),
+      "Gives the workspace a demo (data_sources_list lists them: a support desk, order ops, a sales pipeline, a VC's dealflow): its own schema on dataembed's demo server, its rows writable, with the demo's template installed over it. One demo per workspace: it stays after the workspace connects its own database, until disconnected, and calling again returns the one it has. It fails with no demo server here. If its first sync failed (no objects), data_sources_sync sets it up.",
+    access: agentWrite("admin", [...SOURCE_READS, "plugins"], { idempotent: true }),
+  })
+    .input(connectDemoInput)
+    .output(z.object({ dataSource: dataSourceSchema })),
 
   disconnect: workspaceProcedure({
     summary: "Disconnect a data source",
     description:
-      "Disconnects a data source: its objects, views and activity in dataembed are deleted; a database people connected is not touched, while the sample database is dropped. It can't be undone: confirm with the user first.",
+      "Disconnects a data source: its objects, views and activity in dataembed are deleted; a database people connected is not touched, while a demo database is dropped. It can't be undone: confirm with the user first.",
     access: agentWrite("admin", [...SOURCE_READS, "activity"], {
       destructive: true,
       idempotent: true,
@@ -65,12 +69,12 @@ export const dataSourceContract = {
   list: workspaceProcedure({
     summary: "List data sources",
     description:
-      "The workspace's data sources (the sample too, if used): access mode, schemas, object count and health (ok; syncing; sync_failed: sync it; connection_failed: test it, or update its connection; credentials_unreadable: update its connection), and whether the sample is offered. Connection details need the admin scope.",
+      "The workspace's data sources (a demo too, if used): access mode, schemas, object count and health (ok; syncing; sync_failed: sync it; connection_failed: test it, or update its connection; credentials_unreadable: update its connection), and the demos offered, if a demo server is set up. Connection details need the admin scope.",
     access: AGENT_READ,
   }).output(
     z.object({
       dataSources: z.array(dataSourceSchema),
-      sample: z.object({ available: z.boolean() }),
+      demos: z.array(demoSummarySchema).describe("None when this server has no demo database"),
     }),
   ),
 
@@ -89,7 +93,7 @@ export const dataSourceContract = {
   sync: workspaceProcedure({
     summary: "Sync a data source",
     description:
-      "Reads a data source's tables again: new tables become objects, new columns fields, and removed tables and columns are flagged missing (nothing is deleted). Tables are also read again on their own when last read over 5 minutes ago or a query found one changed. Its outcome is recorded in the source's health. A sample's first objects also get its icons, field formats and views.",
+      "Reads a data source's tables again: new tables become objects, new columns fields, and removed tables and columns are flagged missing (nothing is deleted). Tables are also read again on their own when last read over 5 minutes ago or a query found one changed. Its outcome is recorded in the source's health. A demo's first objects also get its template: icons, field formats, views and pages.",
     access: agentWrite("admin", SOURCE_READS, { openWorld: true }),
   })
     .input(dataSourceRefInput)
@@ -135,7 +139,7 @@ export const dataSourceContract = {
   update: workspaceProcedure({
     summary: "Update a data source",
     description:
-      "Renames a connected data source or changes the schemas its tables come from (the tables of a new schema become objects). Its access mode changes with data_sources_update_connection. The sample database can't be changed.",
+      "Renames a connected data source or changes the schemas its tables come from (the tables of a new schema become objects). Its access mode changes with data_sources_update_connection. A demo database can't be changed.",
     access: agentWrite("admin", SOURCE_READS, { idempotent: true }),
   })
     .input(updateDataSourceInput)
@@ -144,7 +148,7 @@ export const dataSourceContract = {
   updateConnection: workspaceProcedure({
     summary: "Update a data source's connection",
     description:
-      "Points a connected data source at another host, database or user, or changes its TLS or access mode (read_only: no row changes; read_write: rows), and renames it or changes its schemas in the same save if given. The password is always required, even for the access mode alone; the connection is tested before anything is saved. The sample database can't be changed.",
+      "Points a connected data source at another host, database or user, or changes its TLS or access mode (read_only: no row changes; read_write: rows), and renames it or changes its schemas in the same save if given. The password is always required, even for the access mode alone; the connection is tested before anything is saved. A demo database can't be changed.",
     access: agentWrite("admin", SOURCE_READS, {
       destructive: true,
       idempotent: true,

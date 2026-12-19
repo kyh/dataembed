@@ -1,7 +1,7 @@
 ---
 title: Agents
 description: The copilot and the model it runs on, automations that run on their own, approvals for what can't be undone, MCP servers your agents use, and connecting your own agent over MCP.
-modified: 2026-12-09
+modified: 2026-12-19
 ---
 
 Every agent works on a workspace the same way: through Dataembed's **MCP server**, with the tools its scope and its person's role allow, logged under its name, undoable where the change is. That includes the copilot.
@@ -140,11 +140,10 @@ For a task with several steps, an agent loads a skill: the procedure dataembed r
 
 - `importing-records`: map columns, dry-run each batch, then write.
 - `building-plugins`: a section on a page that shows records, charts or totals.
-- `pipeline-review`: deals by stage, the forecast by month, the deals that are stuck.
 - `dedupe-records`: find duplicates, merge them into one, delete the rest.
 - `enrich-records`: fill empty fields from the web (the copilot only, since it needs web search).
 
-Your team can add its own: [skills](./plugins.mdx#skills) in a workspace plugin, edited in **Settings → AI & agents → Skills**. The copilot and every connected agent get them beside these.
+Your team can add its own: [skills](./plugins.mdx#skills) in a workspace plugin, edited in **Settings → AI & agents → Skills**. A template brings the ones for its job: the Sales demo's `pipeline-review`, the Support desk's `triage-tickets`, Dealflow's `dealflow-review`. The copilot and every connected agent get them beside these.
 
 <AgentTools />
 

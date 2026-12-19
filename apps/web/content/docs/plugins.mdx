@@ -1,7 +1,7 @@
 ---
 title: Plugins
 description: The plugins Dataembed ships, and building your own by asking — pages and panels as a UI spec or a sandboxed frame.
-modified: 2026-12-14
+modified: 2026-12-19
 ---
 
 The [field types](./objects-and-fields.mdx#field-types) are built in; every other feature ships as a plugin: view types, the sections of each page, actions, agent instructions and skills, data source types. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
@@ -10,14 +10,14 @@ The [field types](./objects-and-fields.mdx#field-types) are built in; every othe
 
 **Core plugins**, always on:
 
-| Plugin                           | Adds                                                                         |
-| -------------------------------- | ---------------------------------------------------------------------------- |
-| Table, chart and documents views | The table, chart and documents [views](./objects-and-fields.mdx#views)       |
-| Record page                      | Fields, Related records and Activity on a record's page                      |
-| Home                             | Objects, Get started and Recent activity on home                             |
-| Sidebar                          | Home, Objects, Pages, SQL console and Settings in the sidebar                |
-| PostgreSQL                       | The form that connects a [data source](./data-sources.mdx)                   |
-| Sales sample                     | The [sample database](./data-sources.mdx#the-sample-database), and its pages |
+| Plugin                           | Adds                                                                            |
+| -------------------------------- | ------------------------------------------------------------------------------- |
+| Table, chart and documents views | The table, chart and documents [views](./objects-and-fields.mdx#views)          |
+| Record page                      | Fields, Related records and Activity on a record's page                         |
+| Home                             | Objects, Get started and Recent activity on home                                |
+| Sidebar                          | Home, Objects, Pages, SQL console and Settings in the sidebar                   |
+| PostgreSQL                       | The form that connects a [data source](./data-sources.mdx)                      |
+| Demos                            | The [demo databases](./data-sources.mdx#demo-databases), each with its template |
 
 The other bundled plugins are on by default; owners and admins can turn each off:
 
@@ -37,7 +37,7 @@ Copilot, AI fields and Web search need AI on the deployment; without it they sho
 
 ## Import and adapt a plugin
 
-Open **Settings → Plugins → Import plugin**. Try the Sales example with the Sales sample, or paste JSON containing a `manifest` and optional `bindings`. The example adds Pipeline and Companies pages to the sidebar and command menu. Change the bindings to match your objects and fields. For example, if your pipeline lives in `opportunities` and customers live in `accounts`, use these bindings.
+Open **Settings → Plugins → Import plugin**. Try the Sales example with the Sales demo, or paste JSON containing a `manifest` and optional `bindings`. The example adds Pipeline and Companies pages to the sidebar and command menu. Change the bindings to match your objects and fields. For example, if your pipeline lives in `opportunities` and customers live in `accounts`, use these bindings.
 
 ```json
 {
@@ -73,7 +73,7 @@ A workspace plugin can add up to 10 **pages**, each a whole page of the app at `
 - **Links** to a page give its params: literal text, or `{ "$param": "…" }` to pass one on. A record list or table's `open` opens each record on a page instead of its own, its id in a param: `"open": { "page": "account", "param": "company" }`.
 - **Pages not built yet:** a link or `open` naming a page the plugin lacks says what it shows in `build`. The first click asks the copilot to build it; once it exists, clicks go straight there.
 
-The sample database comes with **Sales pages**: a **Pipeline review** dashboard (period and owner filters, numbers with their change, charts, a map), whose accounts each open an **Account overview**.
+Each demo database comes with its **template**: the Sales demo's has a **Pipeline review** dashboard (a period filter, numbers with their change, charts), whose accounts each open an **Account overview**.
 
 ### Panels and places
 
@@ -145,7 +145,7 @@ A panel's body is a **spec** (prefer it) or a **frame**. A spec is JSON: `data` 
 
 <UiSpecCatalog />
 
-**Settings → Plugins → Components** draws every node live from the example agents are given, over your workspace's records (the examples use the sample's companies, people and deals), with its spec beside it.
+**Settings → Plugins → Components** draws every node live from the example agents are given, over your workspace's records (the examples use the Sales demo's companies, people and deals), with its spec beside it.
 
 - **Bindings** (`data`, up to 20): a read the agent tools offer, by its procedure (`records.list`, `records.get`, `records.aggregate`, `objects.get`, `sql.query`, `savedQueries.run`) and its input without `workspace`. A node shows one with `"data": "<key>"`, or a value of it with `{ "$data": "<key>", "path": "total.count" }` (a query's first row: `rows.0.won`).
 - **On a record page**, `{ "$context": "recordId" }` and `{ "$context": "object" }` stand for the record shown and its object's slug, anywhere in an input.
@@ -223,9 +223,10 @@ Charts are drawn with [TanStack Charts](https://tanstack.com/charts), in the app
             "type": "stack",
             "children": [
               {
-                "type": "aggregateStat",
-                "data": "value",
-                "label": "Total value"
+                "type": "kpi",
+                "label": "Total value",
+                "value": { "$data": "value", "path": "rows.0.measure1" },
+                "format": "currency"
               },
               { "type": "recordList", "data": "deals", "empty": "No deals yet" }
             ]

@@ -217,7 +217,7 @@ describe("the agent surface", () => {
     }
 
     assert.equal(excluded.size, 28);
-    assert.equal(AGENT_TOOLS.length, 101);
+    assert.equal(AGENT_TOOLS.length, 102);
 
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));

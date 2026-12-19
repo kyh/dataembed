@@ -16,9 +16,9 @@ import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
 import { sourceAdmin } from "../testing/source-database.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
-  alterSalesSample,
+  alterSalesDemo,
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
   salesSchemaOf,
 } from "../testing/workspace.fixture.ts";
@@ -61,8 +61,8 @@ describe("objects.structure and objects.diagram", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     owner = await createTestWorkspace("Structure");
-    await connectSalesSample(owner.workspaceId);
-    await alterSalesSample(owner.workspaceId, EXTRAS);
+    await connectSalesDemo(owner.workspaceId);
+    await alterSalesDemo(owner.workspaceId, EXTRAS);
   });
 
   after(async () => {
@@ -235,13 +235,13 @@ describe("objects.structure and objects.diagram", { skip: dbSuiteSkip }, () => {
     await sourceAdmin().unsafe(
       `CREATE TABLE "${salesSchemaOf(owner.workspaceId)}".notes (id int PRIMARY KEY)`,
     );
-    await alterSalesSample(owner.workspaceId, "SELECT 1");
+    await alterSalesDemo(owner.workspaceId, "SELECT 1");
     const notes = await structureOf("notes");
     assert.equal(notes.table, "notes");
 
     await sourceAdmin().unsafe(`DROP TABLE "${salesSchemaOf(owner.workspaceId)}".notes`);
     await assert.rejects(structureOf("notes"), tableChanged(/notes is gone/u));
-    await alterSalesSample(owner.workspaceId, "SELECT 1");
+    await alterSalesDemo(owner.workspaceId, "SELECT 1");
 
     const [synced] = await db
       .select({ missing: objects.missing })

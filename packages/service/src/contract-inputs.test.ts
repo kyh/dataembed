@@ -14,7 +14,7 @@ import type { TestWorkspace } from "./testing/workspace.fixture.ts";
 import {
   addSalesColumn,
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
   testKeyPrincipal,
 } from "./testing/workspace.fixture.ts";
@@ -64,7 +64,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
 
   before(async () => {
     fixture = await createTestWorkspace("Owner");
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
     client = routerClientFor(testKeyPrincipal(fixture, "admin"));
   });
 
@@ -264,10 +264,12 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
 
   test("a field's config update merges: a new prompt keeps the options", async () => {
     await addSalesColumn(fixture.workspaceId, "companies", "segment text", {
-      options: [
-        { color: "blue", label: "SMB", value: "smb" },
-        { color: "green", label: "Enterprise", value: "enterprise" },
-      ],
+      config: {
+        options: [
+          { color: "blue", label: "SMB", value: "smb" },
+          { color: "green", label: "Enterprise", value: "enterprise" },
+        ],
+      },
       type: "select",
     });
 

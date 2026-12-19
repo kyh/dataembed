@@ -12,9 +12,9 @@ import { sessionClientFor } from "../testing/router-client.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
-  alterSalesSample,
+  alterSalesDemo,
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
 } from "../testing/workspace.fixture.ts";
 
@@ -22,8 +22,8 @@ describe("portable workspace plugins", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   before(async () => {
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.workspaceId);
-    await alterSalesSample(
+    await connectSalesDemo(fixture.workspaceId);
+    await alterSalesDemo(
       fixture.workspaceId,
       "CREATE TABLE opportunities (id serial PRIMARY KEY, value numeric, note text); CREATE TABLE accounts (id serial PRIMARY KEY, account_name text); INSERT INTO opportunities (value) VALUES (900)",
     );

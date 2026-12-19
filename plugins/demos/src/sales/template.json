@@ -1,0 +1,1128 @@
+{
+  "bindings": {
+    "company": "companies",
+    "company.name": "name",
+    "company.domain": "domain",
+    "company.industry": "industry",
+    "company.employees": "employees",
+    "company.annual_revenue": "annual_revenue",
+    "company.description": "description",
+    "company.country": "country",
+    "person": "people",
+    "person.company": "company",
+    "person.email": "email",
+    "person.phone": "phone",
+    "person.linkedin": "linkedin",
+    "deal": "deals",
+    "deal.stage": "stage",
+    "deal.amount": "amount",
+    "deal.close_date": "close_date",
+    "deal.created_at": "created_at",
+    "deal.owner": "owner",
+    "deal.company": "company"
+  },
+  "manifest": {
+    "id": "ws-sales",
+    "name": "Sales",
+    "icon": "chart-line",
+    "description": "A sales pipeline: a review of what's won and coming in, an overview of each account, and a board of deals by stage.",
+    "objects": [
+      {
+        "object": {
+          "$object": "company"
+        },
+        "icon": "building-2"
+      },
+      {
+        "object": {
+          "$object": "person"
+        },
+        "icon": "user"
+      },
+      {
+        "object": {
+          "$object": "deal"
+        },
+        "icon": "handshake"
+      }
+    ],
+    "fields": [
+      {
+        "field": {
+          "$field": "company.annual_revenue"
+        },
+        "object": {
+          "$object": "company"
+        },
+        "type": "currency"
+      },
+      {
+        "field": {
+          "$field": "company.description"
+        },
+        "object": {
+          "$object": "company"
+        },
+        "type": "long_text"
+      },
+      {
+        "field": {
+          "$field": "company.domain"
+        },
+        "object": {
+          "$object": "company"
+        },
+        "type": "url"
+      },
+      {
+        "config": {
+          "options": [
+            {
+              "color": "blue",
+              "label": "United States",
+              "value": "US"
+            },
+            {
+              "color": "red",
+              "label": "Canada",
+              "value": "CA"
+            },
+            {
+              "color": "purple",
+              "label": "United Kingdom",
+              "value": "GB"
+            },
+            {
+              "color": "green",
+              "label": "Ireland",
+              "value": "IE"
+            },
+            {
+              "color": "orange",
+              "label": "Germany",
+              "value": "DE"
+            },
+            {
+              "color": "indigo",
+              "label": "France",
+              "value": "FR"
+            },
+            {
+              "color": "teal",
+              "label": "Netherlands",
+              "value": "NL"
+            },
+            {
+              "color": "red",
+              "label": "Switzerland",
+              "value": "CH"
+            },
+            {
+              "color": "green",
+              "label": "Brazil",
+              "value": "BR"
+            },
+            {
+              "color": "amber",
+              "label": "Australia",
+              "value": "AU"
+            },
+            {
+              "color": "pink",
+              "label": "Singapore",
+              "value": "SG"
+            },
+            {
+              "color": "gray",
+              "label": "Japan",
+              "value": "JP"
+            }
+          ]
+        },
+        "field": {
+          "$field": "company.country"
+        },
+        "object": {
+          "$object": "company"
+        },
+        "type": "select"
+      },
+      {
+        "config": {
+          "options": [
+            {
+              "color": "blue",
+              "label": "Software",
+              "value": "software"
+            },
+            {
+              "color": "green",
+              "label": "Financial services",
+              "value": "financial_services"
+            },
+            {
+              "color": "orange",
+              "label": "Manufacturing",
+              "value": "manufacturing"
+            },
+            {
+              "color": "red",
+              "label": "Healthcare",
+              "value": "healthcare"
+            },
+            {
+              "color": "purple",
+              "label": "Retail",
+              "value": "retail"
+            }
+          ]
+        },
+        "field": {
+          "$field": "company.industry"
+        },
+        "object": {
+          "$object": "company"
+        },
+        "type": "select"
+      },
+      {
+        "field": {
+          "$field": "deal.amount"
+        },
+        "object": {
+          "$object": "deal"
+        },
+        "type": "currency"
+      },
+      {
+        "config": {
+          "options": [
+            {
+              "color": "gray",
+              "label": "Lead",
+              "value": "lead"
+            },
+            {
+              "color": "blue",
+              "label": "Qualified",
+              "value": "qualified"
+            },
+            {
+              "color": "amber",
+              "label": "Proposal",
+              "value": "proposal"
+            },
+            {
+              "color": "green",
+              "label": "Won",
+              "value": "won"
+            },
+            {
+              "color": "red",
+              "label": "Lost",
+              "value": "lost"
+            }
+          ]
+        },
+        "field": {
+          "$field": "deal.stage"
+        },
+        "object": {
+          "$object": "deal"
+        },
+        "type": "select"
+      },
+      {
+        "field": {
+          "$field": "person.email"
+        },
+        "object": {
+          "$object": "person"
+        },
+        "type": "email"
+      },
+      {
+        "field": {
+          "$field": "person.linkedin"
+        },
+        "object": {
+          "$object": "person"
+        },
+        "type": "url"
+      },
+      {
+        "field": {
+          "$field": "person.phone"
+        },
+        "object": {
+          "$object": "person"
+        },
+        "type": "phone"
+      }
+    ],
+    "views": [
+      {
+        "name": "Pipeline",
+        "object": {
+          "$object": "deal"
+        },
+        "type": "kanban/board",
+        "options": {
+          "groupBy": {
+            "$field": "deal.stage"
+          }
+        }
+      }
+    ],
+    "pages": [
+      {
+        "id": "pipeline",
+        "title": "Pipeline review",
+        "icon": "chart-line",
+        "description": "What's won, what's coming in, and where the open pipeline sits.",
+        "body": {
+          "kind": "spec",
+          "spec": {
+            "data": {
+              "won": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "deal"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "deal.stage"
+                        },
+                        "operator": "eq",
+                        "value": "won"
+                      },
+                      {
+                        "field": {
+                          "$field": "deal.close_date"
+                        },
+                        "operator": "isBetween",
+                        "value": [
+                          {
+                            "$filter": "period",
+                            "at": "start"
+                          },
+                          {
+                            "$filter": "period",
+                            "at": "end"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "measures": [
+                    {
+                      "fn": "sum",
+                      "field": {
+                        "$field": "deal.amount"
+                      }
+                    },
+                    {
+                      "fn": "count"
+                    }
+                  ]
+                }
+              },
+              "wonBefore": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "deal"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "deal.stage"
+                        },
+                        "operator": "eq",
+                        "value": "won"
+                      },
+                      {
+                        "field": {
+                          "$field": "deal.close_date"
+                        },
+                        "operator": "isBetween",
+                        "value": [
+                          {
+                            "$filter": "period",
+                            "at": "previousStart"
+                          },
+                          {
+                            "$filter": "period",
+                            "at": "previousEnd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "measures": [
+                    {
+                      "fn": "sum",
+                      "field": {
+                        "$field": "deal.amount"
+                      }
+                    },
+                    {
+                      "fn": "count"
+                    }
+                  ]
+                }
+              },
+              "created": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "deal"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "deal.created_at"
+                        },
+                        "operator": "isBetween",
+                        "value": [
+                          {
+                            "$filter": "period",
+                            "at": "start"
+                          },
+                          {
+                            "$filter": "period",
+                            "at": "end"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "measures": [
+                    {
+                      "fn": "sum",
+                      "field": {
+                        "$field": "deal.amount"
+                      }
+                    }
+                  ]
+                }
+              },
+              "createdBefore": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "deal"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "deal.created_at"
+                        },
+                        "operator": "isBetween",
+                        "value": [
+                          {
+                            "$filter": "period",
+                            "at": "previousStart"
+                          },
+                          {
+                            "$filter": "period",
+                            "at": "previousEnd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "measures": [
+                    {
+                      "fn": "sum",
+                      "field": {
+                        "$field": "deal.amount"
+                      }
+                    }
+                  ]
+                }
+              },
+              "open": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "deal"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "deal.stage"
+                        },
+                        "operator": "inArray",
+                        "value": ["lead", "qualified", "proposal"]
+                      }
+                    ]
+                  },
+                  "measures": [
+                    {
+                      "fn": "sum",
+                      "field": {
+                        "$field": "deal.amount"
+                      }
+                    },
+                    {
+                      "fn": "count"
+                    }
+                  ]
+                }
+              },
+              "byMonth": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "deal"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "deal.created_at"
+                        },
+                        "operator": "isBetween",
+                        "value": [
+                          {
+                            "$filter": "period",
+                            "at": "start"
+                          },
+                          {
+                            "$filter": "period",
+                            "at": "end"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "groupBy": [
+                    {
+                      "field": {
+                        "$field": "deal.created_at"
+                      },
+                      "bucket": "month"
+                    }
+                  ],
+                  "measures": [
+                    {
+                      "fn": "sum",
+                      "field": {
+                        "$field": "deal.amount"
+                      }
+                    }
+                  ]
+                }
+              },
+              "byStage": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "deal"
+                  },
+                  "groupBy": [
+                    {
+                      "field": {
+                        "$field": "deal.stage"
+                      }
+                    }
+                  ],
+                  "measures": [
+                    {
+                      "fn": "count"
+                    },
+                    {
+                      "fn": "sum",
+                      "field": {
+                        "$field": "deal.amount"
+                      }
+                    }
+                  ]
+                }
+              },
+              "wonByOwner": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "deal"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "deal.stage"
+                        },
+                        "operator": "eq",
+                        "value": "won"
+                      },
+                      {
+                        "field": {
+                          "$field": "deal.close_date"
+                        },
+                        "operator": "isBetween",
+                        "value": [
+                          {
+                            "$filter": "period",
+                            "at": "start"
+                          },
+                          {
+                            "$filter": "period",
+                            "at": "end"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "groupBy": [
+                    {
+                      "field": {
+                        "$field": "deal.owner"
+                      }
+                    }
+                  ],
+                  "measures": [
+                    {
+                      "fn": "sum",
+                      "field": {
+                        "$field": "deal.amount"
+                      }
+                    },
+                    {
+                      "fn": "count"
+                    }
+                  ],
+                  "sort": {
+                    "by": "measure",
+                    "direction": "desc"
+                  }
+                }
+              },
+              "closing": {
+                "procedure": "records.list",
+                "input": {
+                  "object": {
+                    "$object": "deal"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "deal.stage"
+                        },
+                        "operator": "inArray",
+                        "value": ["lead", "qualified", "proposal"]
+                      }
+                    ]
+                  },
+                  "sorts": [
+                    {
+                      "field": {
+                        "$field": "deal.close_date"
+                      },
+                      "direction": "asc"
+                    }
+                  ],
+                  "limit": 6
+                }
+              },
+              "companies": {
+                "procedure": "records.list",
+                "input": {
+                  "object": {
+                    "$object": "company"
+                  },
+                  "sorts": [
+                    {
+                      "field": {
+                        "$field": "company.annual_revenue"
+                      },
+                      "direction": "desc"
+                    }
+                  ],
+                  "limit": 8
+                }
+              }
+            },
+            "root": {
+              "type": "stack",
+              "gap": "lg",
+              "children": [
+                {
+                  "type": "stack",
+                  "direction": "horizontal",
+                  "gap": "sm",
+                  "children": [
+                    {
+                      "type": "periodFilter",
+                      "name": "period",
+                      "label": "Period",
+                      "default": "90d",
+                      "presets": ["30d", "90d", "qtd", "ytd", "12m"]
+                    }
+                  ]
+                },
+                {
+                  "type": "kpis",
+                  "items": [
+                    {
+                      "label": "Won",
+                      "value": {
+                        "$data": "won",
+                        "path": "rows.0.measure1"
+                      },
+                      "previous": {
+                        "$data": "wonBefore",
+                        "path": "rows.0.measure1"
+                      },
+                      "format": "currencyCompact"
+                    },
+                    {
+                      "label": "New pipeline",
+                      "value": {
+                        "$data": "created",
+                        "path": "rows.0.measure1"
+                      },
+                      "previous": {
+                        "$data": "createdBefore",
+                        "path": "rows.0.measure1"
+                      },
+                      "format": "currencyCompact",
+                      "trend": {
+                        "data": "byMonth",
+                        "x": "group1",
+                        "y": "measure1"
+                      }
+                    },
+                    {
+                      "label": "Deals won",
+                      "value": {
+                        "$data": "won",
+                        "path": "rows.0.measure2"
+                      },
+                      "previous": {
+                        "$data": "wonBefore",
+                        "path": "rows.0.measure2"
+                      }
+                    },
+                    {
+                      "label": "Open pipeline",
+                      "value": {
+                        "$data": "open",
+                        "path": "rows.0.measure1"
+                      },
+                      "format": "currencyCompact"
+                    }
+                  ]
+                },
+                {
+                  "type": "grid",
+                  "columns": 2,
+                  "children": [
+                    {
+                      "type": "card",
+                      "title": "New pipeline by month",
+                      "children": [
+                        {
+                          "type": "timeSeries",
+                          "data": "byMonth",
+                          "x": "group1",
+                          "kind": "bar",
+                          "format": "currencyCompact",
+                          "series": [
+                            {
+                              "column": "measure1",
+                              "label": "New pipeline"
+                            }
+                          ]
+                        }
+                      ],
+                      "description": "The current month is still in progress"
+                    },
+                    {
+                      "type": "card",
+                      "title": "Deals by stage",
+                      "children": [
+                        {
+                          "type": "funnel",
+                          "data": "byStage",
+                          "stage": "group1",
+                          "value": "measure1"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "grid",
+                  "columns": 2,
+                  "children": [
+                    {
+                      "type": "card",
+                      "title": "Value by stage",
+                      "children": [
+                        {
+                          "type": "bars",
+                          "data": "byStage",
+                          "category": "group1",
+                          "format": "currencyCompact",
+                          "series": [
+                            {
+                              "column": "measure2",
+                              "label": "Value"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "card",
+                      "title": "Won by owner",
+                      "children": [
+                        {
+                          "type": "leaderboard",
+                          "data": "wonByOwner",
+                          "label": "group1",
+                          "value": "measure1",
+                          "format": "currencyCompact",
+                          "empty": "Nothing won in this period"
+                        }
+                      ],
+                      "description": "In the period"
+                    }
+                  ]
+                },
+                {
+                  "type": "card",
+                  "title": "Closing next",
+                  "children": [
+                    {
+                      "type": "recordTable",
+                      "data": "closing",
+                      "columns": [
+                        {
+                          "$field": "deal.stage"
+                        },
+                        {
+                          "$field": "deal.amount"
+                        },
+                        {
+                          "$field": "deal.close_date"
+                        },
+                        {
+                          "$field": "deal.owner"
+                        }
+                      ]
+                    }
+                  ],
+                  "description": "Open deals, soonest first"
+                },
+                {
+                  "type": "card",
+                  "title": "Accounts",
+                  "children": [
+                    {
+                      "type": "recordTable",
+                      "data": "companies",
+                      "columns": [
+                        {
+                          "$field": "company.industry"
+                        },
+                        {
+                          "$field": "company.employees"
+                        },
+                        {
+                          "$field": "company.annual_revenue"
+                        }
+                      ],
+                      "open": {
+                        "page": "company",
+                        "param": "company"
+                      }
+                    }
+                  ],
+                  "description": "Each opens on its own overview"
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": "company",
+        "title": "Account overview",
+        "icon": "building-2",
+        "description": "One account: its deals, its people and what they're worth.",
+        "params": {
+          "company": {
+            "description": "A company's record id"
+          }
+        },
+        "body": {
+          "kind": "spec",
+          "spec": {
+            "data": {
+              "company": {
+                "procedure": "records.get",
+                "input": {
+                  "object": {
+                    "$object": "company"
+                  },
+                  "recordId": {
+                    "$param": "company"
+                  }
+                }
+              },
+              "openValue": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "deal"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "deal.company"
+                        },
+                        "operator": "eq",
+                        "value": {
+                          "$param": "company"
+                        }
+                      },
+                      {
+                        "field": {
+                          "$field": "deal.stage"
+                        },
+                        "operator": "inArray",
+                        "value": ["lead", "qualified", "proposal"]
+                      }
+                    ]
+                  },
+                  "measures": [
+                    {
+                      "fn": "sum",
+                      "field": {
+                        "$field": "deal.amount"
+                      }
+                    }
+                  ]
+                }
+              },
+              "wonValue": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "deal"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "deal.company"
+                        },
+                        "operator": "eq",
+                        "value": {
+                          "$param": "company"
+                        }
+                      },
+                      {
+                        "field": {
+                          "$field": "deal.stage"
+                        },
+                        "operator": "eq",
+                        "value": "won"
+                      }
+                    ]
+                  },
+                  "measures": [
+                    {
+                      "fn": "sum",
+                      "field": {
+                        "$field": "deal.amount"
+                      }
+                    }
+                  ]
+                }
+              },
+              "deals": {
+                "procedure": "records.list",
+                "input": {
+                  "object": {
+                    "$object": "deal"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "deal.company"
+                        },
+                        "operator": "eq",
+                        "value": {
+                          "$param": "company"
+                        }
+                      }
+                    ]
+                  },
+                  "sorts": [
+                    {
+                      "field": {
+                        "$field": "deal.close_date"
+                      },
+                      "direction": "desc"
+                    }
+                  ],
+                  "limit": 20
+                }
+              },
+              "people": {
+                "procedure": "records.list",
+                "input": {
+                  "object": {
+                    "$object": "person"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "person.company"
+                        },
+                        "operator": "eq",
+                        "value": {
+                          "$param": "company"
+                        }
+                      }
+                    ]
+                  },
+                  "limit": 20
+                }
+              }
+            },
+            "root": {
+              "type": "stack",
+              "gap": "lg",
+              "children": [
+                {
+                  "type": "link",
+                  "label": "← Pipeline review",
+                  "to": {
+                    "page": "pipeline"
+                  }
+                },
+                {
+                  "type": "kpis",
+                  "items": [
+                    {
+                      "label": "Open pipeline",
+                      "value": {
+                        "$data": "openValue",
+                        "path": "rows.0.measure1"
+                      },
+                      "format": "currencyCompact"
+                    },
+                    {
+                      "label": "Won",
+                      "value": {
+                        "$data": "wonValue",
+                        "path": "rows.0.measure1"
+                      },
+                      "format": "currencyCompact"
+                    },
+                    {
+                      "label": "Deals",
+                      "value": {
+                        "$data": "deals",
+                        "path": "total.count"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "grid",
+                  "columns": 2,
+                  "children": [
+                    {
+                      "type": "card",
+                      "title": "Account",
+                      "children": [
+                        {
+                          "type": "recordFields",
+                          "data": "company",
+                          "fields": [
+                            {
+                              "$field": "company.name"
+                            },
+                            {
+                              "$field": "company.industry"
+                            },
+                            {
+                              "$field": "company.employees"
+                            },
+                            {
+                              "$field": "company.annual_revenue"
+                            },
+                            {
+                              "$field": "company.domain"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "card",
+                      "title": "People",
+                      "children": [
+                        {
+                          "type": "recordList",
+                          "data": "people",
+                          "empty": "No one at this account yet"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "card",
+                  "title": "Deals",
+                  "children": [
+                    {
+                      "type": "recordTable",
+                      "data": "deals",
+                      "columns": [
+                        {
+                          "$field": "deal.stage"
+                        },
+                        {
+                          "$field": "deal.amount"
+                        },
+                        {
+                          "$field": "deal.close_date"
+                        }
+                      ],
+                      "empty": "No deals with this account yet"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "skills": [
+      {
+        "id": "pipeline-review",
+        "description": "Review a sales pipeline: deals by stage with counts and amounts, the forecast by month, and the deals that are stuck. Use when someone asks how the pipeline, the quarter or the deals look.",
+        "scope": "read",
+        "body": "# Reviewing a pipeline\n\n1. Find the pipeline with workspaces_describe: the object of deals, its stage field (a select, whose options are the stages in order), its amount and owner fields, and its date fields.\n2. Size each stage with records_aggregate: groupBy the stage, count and sum the amount. Group by the close date's month for the forecast.\n3. Find what is stuck with records_list: open stages whose close date has passed, or that were created longer ago than the person's cutoff (ask, or take 30 days). A filter's isRelativeToToday operator takes a date relative to today.\n4. For a stuck deal worth reading, activity_list on it shows what changed last and who changed it; records_related shows its people and company.\n5. Report a compact table: stage, count, amount, and the stuck deals linked by their url, with what makes each stuck. Say when a total is an estimate or at_least.\n\nChange nothing unless asked. When asked, records_update moves a stage or an owner and activity_add_note records why, both on the deal; say what changed and that it can be undone."
+      }
+    ]
+  }
+}

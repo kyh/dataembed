@@ -5,7 +5,7 @@ import { z } from "zod";
 import { connectAgent } from "./smoke/agent.ts";
 import { runFetch } from "./smoke/client-address.ts";
 import { mcpConformance } from "./smoke/mcp-conformance.ts";
-import { api, browserFetch, firstWorkspace, giveSample, signIn } from "./smoke/people.ts";
+import { api, browserFetch, firstWorkspace, giveDemo, signIn } from "./smoke/people.ts";
 
 const keyTokenOf = z.object({ token: z.string().startsWith("de_") });
 
@@ -50,10 +50,10 @@ await step("the app and the agent answer, the app with its security headers", as
 const owner = await signIn(origin, `smoke-${started.toString(36)}@dataembed.local`, "Sam Smoke");
 const { slug } = await firstWorkspace(owner);
 
-await step("a new person connects the sample and reads its records", async () => {
-  await giveSample(owner, slug);
+await step("a new person connects the Sales demo and reads its records", async () => {
+  await giveDemo(owner, slug);
   const { records } = await api(owner).records.list({ object: "companies", workspace: slug });
-  assert.ok(records.length > 0, "the sample has companies");
+  assert.ok(records.length > 0, "the demo has companies");
 });
 
 await step("the workspace page renders signed in", async () => {

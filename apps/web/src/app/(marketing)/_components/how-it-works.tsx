@@ -1,4 +1,4 @@
-import { sampleAvailable } from "@repo/service/sample/sample-database";
+import { demoAvailable } from "@repo/service/demo/demo-database";
 import { ArrowDownIcon } from "lucide-react";
 
 import { ShaderPanel } from "#/components/site/shader-panel.tsx";
@@ -16,8 +16,8 @@ const STEPS = [
     detail: (
       <AtRequestTime fallback={CONNECT_DETAIL}>
         {() =>
-          sampleAvailable()
-            ? "Your Postgres over verified TLS, or the sample database to start."
+          demoAvailable()
+            ? "Your Postgres over verified TLS, or a demo database to start."
             : CONNECT_DETAIL
         }
       </AtRequestTime>
@@ -84,7 +84,7 @@ export const HowItWorks = () => (
           <Text variant="textSM" className="text-muted-foreground mt-6 text-pretty">
             Connect your Postgres and every table is browsable at once
             <AtRequestTime>
-              {() => (sampleAvailable() ? ", or try it on a sample sales database" : "")}
+              {() => (demoAvailable() ? ", or try it on a demo database" : "")}
             </AtRequestTime>
             . Dataembed keeps your dashboards, views and an activity log, never a copy of your rows,
             and never changes your schema.

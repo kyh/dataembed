@@ -149,7 +149,7 @@ export const ComponentGallery = () => {
           Components
         </span>
       }
-      description="What the copilot and agents build sections from. Each is drawn from the example they're given, over the sample's companies, people and deals."
+      description="What the copilot and agents build sections from. Each is drawn from the example they're given, over the Sales demo's companies, people and deals."
     >
       <ul aria-label="Components" className="grid gap-3 md:grid-cols-2">
         {UI_NODE_TYPES.map((type) => (

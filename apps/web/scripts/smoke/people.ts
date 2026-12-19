@@ -115,7 +115,11 @@ export const firstWorkspace = async (person: Person) => {
   return first;
 };
 
-export const giveSample = async (person: Person, workspace: string) => {
-  const { dataSource } = await api(person).dataSources.connectSample({ workspace });
-  assert.ok(dataSource.sample, `${dataSource.name} is the sample`);
+export const giveDemo = async (person: Person, workspace: string) => {
+  const { dataSource } = await api(person).dataSources.connectDemo({
+    demo: "demos/sales",
+    workspace,
+  });
+
+  assert.ok(dataSource.demo, `${dataSource.name} is the Sales demo`);
 };

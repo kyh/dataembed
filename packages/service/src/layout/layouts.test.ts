@@ -36,9 +36,9 @@ import { routerClientFor } from "../testing/router-client.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
-  alterSalesSample,
+  alterSalesDemo,
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
   testKeyPrincipal,
 } from "../testing/workspace.fixture.ts";
@@ -165,9 +165,9 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Owner");
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
     other = await createTestWorkspace("Stranger");
-    await connectSalesSample(other.workspaceId);
+    await connectSalesDemo(other.workspaceId);
     memberId = await addMember(fixture.workspaceId, "member", "Mia");
     member = sessionWorkspace({ id: memberId, name: "Mia" }, fixture.workspaceId, "member");
   });
@@ -482,7 +482,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     });
     const { fields } = await getObject(fixture.workspace, "companies");
     const name = fields.find((field) => field.slug === "name");
-    await alterSalesSample(fixture.workspaceId, "ALTER TABLE companies DROP COLUMN industry");
+    await alterSalesDemo(fixture.workspaceId, "ALTER TABLE companies DROP COLUMN industry");
     await deleteField(fixture.workspace, { field: "industry", object: "companies" });
     const afterDelete = await read(fixture.workspace);
     assert.deepEqual(sectionOf(afterDelete, FIELDS).options, { fields: [name?.id] });
@@ -533,7 +533,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
   test("another workspace's object is NOT_FOUND; a keyless object has no record page", async () => {
     const { object } = await getObject(other.workspace, "companies");
     await assert.rejects(read(fixture.workspace, object.id), hasCode("NOT_FOUND"));
-    await alterSalesSample(
+    await alterSalesDemo(
       fixture.workspaceId,
       "CREATE TABLE notes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text)",
     );
@@ -574,7 +574,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     await leaveWorkspace(leaver);
     assert.equal(await layersOf(leaverId), 0);
 
-    await alterSalesSample(
+    await alterSalesDemo(
       fixture.workspaceId,
       "CREATE TABLE projects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text)",
     );

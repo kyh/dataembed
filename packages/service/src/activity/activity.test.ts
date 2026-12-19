@@ -25,7 +25,7 @@ import {
   addMember,
   addSalesColumn,
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
   dropSalesColumn,
   salesField,
@@ -103,7 +103,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
     memberId = await addMember(fixture.workspaceId, "member", "Mia");
 
     const [name, domain] = await Promise.all([
@@ -125,7 +125,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     const summary = await getWorkspaceSummary(key);
     assert.equal(summary.workspace.role, "owner");
     assert.equal(summary.objectCount, 3);
-    assert.equal(summary.ownDataSourceCount, 1, "the Sales tables were connected, not a sample");
+    assert.equal(summary.ownDataSourceCount, 1, "the Sales tables were connected, not a demo");
 
     const optional = [...getPluginRegistry().plugins.values()].filter(
       ({ manifest }) => manifest.tier !== "core",

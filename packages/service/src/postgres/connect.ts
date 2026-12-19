@@ -35,7 +35,7 @@ type HostLookup = (hostname: string) => Promise<string[]>;
 
 /**
  * How far a host is trusted. public: one people entered. private: one people entered on a server
- * run with DATA_SOURCE_ALLOW_PRIVATE_HOSTS. deployment: the deployment's own sample server, whose
+ * run with DATA_SOURCE_ALLOW_PRIVATE_HOSTS. deployment: the deployment's own demo server, whose
  * address and TLS are its operator's call, in production too.
  */
 export type HostTrust = "deployment" | "private" | "public";

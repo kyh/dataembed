@@ -7,8 +7,8 @@ import { z } from "zod";
 
 import type { ContributionBase } from "./contributions/base.ts";
 import type { DataSourceTypeContribution } from "./contributions/data-source-types.ts";
+import type { DemoContribution } from "./contributions/demos.ts";
 import type { PanelContribution } from "./contributions/panels.ts";
-import type { SampleContribution } from "./contributions/samples.ts";
 import { PluginLoadError } from "./errors.ts";
 
 export interface ViewTypeContribution<
@@ -23,8 +23,8 @@ export interface ViewTypeContribution<
 /** What a plugin adds, by kind; each kind's local ids are unique within the plugin. */
 export interface Contributes {
   dataSourceTypes?: readonly DataSourceTypeContribution[];
+  demos?: readonly DemoContribution[];
   panels?: readonly PanelContribution[];
-  samples?: readonly SampleContribution[];
   viewTypes?: readonly ViewTypeContribution[];
 }
 

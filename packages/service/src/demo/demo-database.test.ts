@@ -4,13 +4,15 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, describe, test } from "node:test";
 
+import { runInOrder } from "@repo/contract/run-in-order";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { objects } from "@repo/db/drizzle-schema";
 import postgres from "postgres";
+import { z } from "zod";
 
 import {
-  connectSample,
+  connectDemo,
   disconnectDataSource,
   getDataSource,
   listDataSources,
@@ -21,28 +23,35 @@ import {
 } from "../data-source/data-sources.ts";
 import { env } from "../env.ts";
 import { getObject, listObjects } from "../object/objects.ts";
+import { getPluginRegistry } from "../plugin/registry.ts";
+import { listWorkspacePlugins } from "../plugin/workspace-plugins.ts";
 import { listRecords } from "../record/records.ts";
-import { sampleSuiteSkip } from "../testing/db-suite.ts";
+import { demoSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode } from "../testing/errors.ts";
 import { until } from "../testing/timing.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
 import { deleteWorkspace } from "../workspace/workspaces.ts";
-import { buildSample, dropSample, sampleName, sampleServerOf } from "./sample-database.ts";
-import { buildSampleStatements, dropSampleStatements } from "./sample-sql.ts";
+import { buildDemo, demoName, demoServerOf, dropDemo } from "./demo-database.ts";
+import { buildDemoStatements, dropDemoStatements } from "./demo-sql.ts";
 
-describe("the sample server's URL", () => {
+const demoTemplate = z.object({
+  id: z.string(),
+  views: z.array(z.object({ name: z.string() })).optional(),
+});
+
+describe("the demo server's URL", () => {
   const url = "postgresql://postgres.abc:pw@db.example.com:6543/postgres";
 
   test("TLS is as its sslmode says, else verify-full with a CA and off without one", () => {
-    assert.equal(sampleServerOf(url, null).connection.sslMode, "disable");
-    assert.equal(sampleServerOf(url, "CA").connection.sslMode, "verify-full");
-    assert.equal(sampleServerOf(`${url}?sslmode=require`, null).connection.sslMode, "verify-full");
-    assert.equal(sampleServerOf(`${url}?sslmode=disable`, "CA").connection.sslMode, "disable");
+    assert.equal(demoServerOf(url, null).connection.sslMode, "disable");
+    assert.equal(demoServerOf(url, "CA").connection.sslMode, "verify-full");
+    assert.equal(demoServerOf(`${url}?sslmode=require`, null).connection.sslMode, "verify-full");
+    assert.equal(demoServerOf(`${url}?sslmode=disable`, "CA").connection.sslMode, "disable");
   });
 
   test("the admin logs in as written, to the server's postgres database by default", () => {
-    const server = sampleServerOf("postgresql://ops.admin:p%40ss@[::1]/", null);
+    const server = demoServerOf("postgresql://ops.admin:p%40ss@[::1]/", null);
     assert.deepEqual(
       [server.admin, server.connection.host, server.connection.port, server.connection.database],
       [{ password: "p@ss", username: "ops.admin" }, "::1", 5432, "postgres"],
@@ -50,24 +59,24 @@ describe("the sample server's URL", () => {
   });
 });
 
-describe("a sample's statements", () => {
-  const name = sampleName("workspace");
-  const build = { builtAt: new Date(0), database: "samples", name, password: "a".repeat(43) };
+describe("a demo's statements", () => {
+  const name = demoName("workspace", "sales");
+  const build = { builtAt: new Date(0), database: "demos", name, password: "a".repeat(43) };
 
-  test("inline only a sample's name and a base64url password", () => {
+  test("inline only a demo's name and a base64url password", () => {
     assert.throws(
-      () => buildSampleStatements({ ...build, name: 'sample_"; DROP', sql: "" }),
-      /not a sample name/u,
+      () => buildDemoStatements({ ...build, name: 'demo_"; DROP', sql: "" }),
+      /not a demo name/u,
     );
     assert.throws(
-      () => buildSampleStatements({ ...build, password: "x' OR '1", sql: "" }),
+      () => buildDemoStatements({ ...build, password: "x' OR '1", sql: "" }),
       /base64url/u,
     );
-    assert.throws(() => dropSampleStatements("public", new Date()), /not a sample name/u);
+    assert.throws(() => dropDemoStatements("public", new Date()), /not a demo name/u);
   });
 
-  test("wait for the sample's lock, then run its SQL as its role on its schema, and analyze it", () => {
-    const statements = buildSampleStatements({ ...build, sql: "SELECT 1" });
+  test("wait for the demo's lock, then run its SQL as its role on its schema, and analyze it", () => {
+    const statements = buildDemoStatements({ ...build, sql: "SELECT 1" });
     assert.match(statements[1] ?? "", /pg_advisory_xact_lock/u);
     assert.deepEqual(statements.slice(-5, -2), [
       `SET LOCAL ROLE "${name}"`,
@@ -78,7 +87,7 @@ describe("a sample's statements", () => {
     assert.match(analyze ?? "", /EXECUTE format\('ANALYZE %I\.%I'/u);
     assert.ok(
       analyze?.includes(`WHERE schemaname = E'${name}'`) === true,
-      "only the sample's own tables",
+      "only the demo's own tables",
     );
     assert.equal(reset, "RESET ROLE");
   });
@@ -91,7 +100,7 @@ const dropped = async (admin: postgres.Sql, name: string) => {
   return left?.schema === null && left.roles === 0;
 };
 
-const assertPresets = async (workspace: TestWorkspace["workspace"]) => {
+const assertTemplate = async (workspace: TestWorkspace["workspace"]) => {
   const { objects: listed } = await listObjects(workspace);
   assert.deepEqual(
     listed.map((object) => [object.slug, object.icon]),
@@ -113,8 +122,8 @@ const assertPresets = async (workspace: TestWorkspace["workspace"]) => {
   );
 };
 
-describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
-  const server = sampleServerOf(env.SAMPLE_DATABASE_URL ?? "postgresql://unset", null);
+describe("demos on the demo server", { skip: demoSuiteSkip }, () => {
+  const server = demoServerOf(env.SAMPLE_DATABASE_URL ?? "postgresql://unset", null);
 
   const loginAs = (username: string, password: string) =>
     postgres({
@@ -129,18 +138,18 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
 
   after(closeTestPools);
 
-  test("connectSample gives a workspace its own Sales sample, with its presets, once", async () => {
+  test("connectDemo gives a workspace its own Sales demo, with its template, once", async () => {
     const owner = await createTestWorkspace();
 
     try {
-      const { dataSource } = await connectSample(owner.workspace);
+      const { dataSource } = await connectDemo(owner.workspace, "demos/sales");
       assert.equal(dataSource.health.state, "ok", JSON.stringify(dataSource.health));
       assert.deepEqual(
         [dataSource.name, dataSource.accessMode, dataSource.schemas],
-        ["Sales sample", "read_write", [sampleName(owner.workspaceId)]],
+        ["Sales demo", "read_write", [demoName(owner.workspaceId, "sales")]],
       );
-      assert.ok(dataSource.sample);
-      await assertPresets(owner.workspace);
+      assert.ok(dataSource.demo);
+      await assertTemplate(owner.workspace);
       const { objects: listedObjects } = await listObjects(owner.workspace);
       assert.deepEqual(
         listedObjects.map((object) => object.approxRecords),
@@ -161,13 +170,16 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       const completed = await listSourceTables(owner.workspace, dataSource.id);
       assert.deepEqual(
         [completed.defaultSchema, completed.tables.map((table) => table.name)],
-        [sampleName(owner.workspaceId), ["companies", "deals", "people"]],
+        [demoName(owner.workspaceId, "sales"), ["companies", "deals", "people"]],
         "the SQL console names its tables unqualified, as its role reads them",
       );
-      const again = await connectSample(owner.workspace);
+      const again = await connectDemo(owner.workspace, "demos/sales");
       assert.equal(again.dataSource.id, dataSource.id);
       const listed = await listDataSources(owner.workspace);
-      assert.deepEqual(listed.sample, { available: true });
+      assert.deepEqual(
+        listed.demos.map(({ id }) => id),
+        ["demos/support-desk", "demos/order-ops", "demos/sales", "demos/dealflow"],
+      );
       const inList = listed.dataSources.find((source) => source.id === dataSource.id);
       const got = await getDataSource(owner.workspace, dataSource.id);
       assert.deepEqual(
@@ -179,58 +191,97 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
     }
   });
 
-  test("a sample whose tables weren't read is set up by the first sync that reads them, once", async () => {
+  test("every demo builds, and its template installs over its own tables", async () => {
+    const others = getPluginRegistry().demos.filter(({ id }) => id !== "demos/sales");
+
+    await runInOrder(others, async ({ binding, declaration, id }) => {
+      const owner = await createTestWorkspace();
+
+      try {
+        const { dataSource } = await connectDemo(owner.workspace, id);
+        assert.equal(dataSource.health.state, "ok", `${id}: ${JSON.stringify(dataSource.health)}`);
+        const { objects: listed } = await listObjects(owner.workspace);
+        assert.deepEqual(
+          listed.map((object) => object.sourceTable).toSorted(),
+          declaration.tables.toSorted(),
+          id,
+        );
+        const setup = demoTemplate.parse(binding.template.manifest);
+
+        const shown = await Promise.all(
+          listed.map(async (object) => await getObject(owner.workspace, object.slug)),
+        );
+
+        const names = new Set(shown.flatMap((object) => object.views.map((view) => view.name)));
+
+        assert.ok(
+          (setup.views ?? []).every((view) => names.has(view.name)),
+          `${id}: its views are there`,
+        );
+        const plugins = await listWorkspacePlugins(owner.workspace);
+
+        assert.ok(
+          plugins.some((plugin) => plugin.id === setup.id),
+          `${id}: its plugin is installed`,
+        );
+      } finally {
+        await owner.remove();
+      }
+    });
+  });
+
+  test("a demo whose tables weren't read is set up by the first sync that reads them, once", async () => {
     const owner = await createTestWorkspace();
 
     try {
-      const { dataSource } = await connectSample(owner.workspace);
+      const { dataSource } = await connectDemo(owner.workspace, "demos/sales");
       await db.delete(objects).where(eq(objects.dataSourceId, dataSource.id));
       await Promise.all([
         syncDataSourceRef(owner.workspace, dataSource.id),
         syncDataSourceRef(owner.workspace, dataSource.id),
       ]);
       await syncDataSourceRef(owner.workspace, dataSource.id);
-      await assertPresets(owner.workspace);
+      await assertTemplate(owner.workspace);
     } finally {
       await owner.remove();
     }
   });
 
-  test("a sample's role reaches its own schema alone, and a rebuild brings it back as built", async () => {
+  test("a demo's role reaches its own schema alone, and a rebuild brings it back as built", async () => {
     const [mine, theirs] = [randomUUID(), randomUUID()];
     const sql = "CREATE TABLE notes (id int PRIMARY KEY)";
-    const own = await buildSample(mine, sql);
-    await buildSample(theirs, sql);
+    const own = await buildDemo(mine, "notes", sql);
+    await buildDemo(theirs, "notes", sql);
     const session = loginAs(own.connection.username, own.password);
 
     try {
       const [schemas] = await session`SELECT current_schemas(false) AS names`;
       assert.deepEqual(schemas?.names, [own.schema]);
       await session.unsafe("INSERT INTO notes VALUES (1)");
-      await assert.rejects(session.unsafe(`SELECT * FROM "${sampleName(theirs)}".notes`), {
+      await assert.rejects(session.unsafe(`SELECT * FROM "${demoName(theirs, "notes")}".notes`), {
         code: "42501",
       });
       await assert.rejects(session.unsafe("CREATE TABLE public.mine (id int)"), { code: "42501" });
       await assert.rejects(session.unsafe("CREATE TEMP TABLE mine (id int)"), { code: "42501" });
       const [role] = await session`SELECT rolconnlimit FROM pg_roles WHERE rolname = current_user`;
       assert.equal(role?.rolconnlimit, 4);
-      await buildSample(mine, sql);
+      await buildDemo(mine, "notes", sql);
       const [count] = await session`SELECT count(*)::int AS n FROM notes`;
       assert.equal(count?.n, 0);
     } finally {
       await session.end({ timeout: 1 });
-      await dropSample(mine);
-      await dropSample(theirs);
+      await dropDemo(demoName(mine, "notes"));
+      await dropDemo(demoName(theirs, "notes"));
     }
   });
 
-  test("a sample's settings can't be changed; deleting it drops its schema and role", async () => {
+  test("a demo's settings can't be changed; deleting it drops its schema and role", async () => {
     const owner = await createTestWorkspace();
-    const name = sampleName(owner.workspaceId);
+    const name = demoName(owner.workspaceId, "sales");
     const admin = loginAs(server.admin.username, server.admin.password);
 
     try {
-      const { dataSource } = await connectSample(owner.workspace);
+      const { dataSource } = await connectDemo(owner.workspace, "demos/sales");
       const refused = hasCode("BAD_REQUEST", /managed by dataembed/u);
       await assert.rejects(
         updateDataSource(owner.workspace, { dataSource: dataSource.id, name: "Mine" }),
@@ -254,9 +305,23 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
         refused,
       );
       await disconnectDataSource(owner.workspace, dataSource.id);
+      await until(async () => await dropped(admin, name), "the demo's schema and role are dropped");
+    } finally {
+      await admin.end({ timeout: 1 });
+      await owner.remove();
+    }
+  });
+
+  test("deleting the workspace drops its demo's schema and role", async () => {
+    const owner = await createTestWorkspace("Demod");
+    const admin = loginAs(server.admin.username, server.admin.password);
+
+    try {
+      await connectDemo(owner.workspace, "demos/sales");
+      await deleteWorkspace(owner.workspace, "Demod's workspace");
       await until(
-        async () => await dropped(admin, name),
-        "the sample's schema and role are dropped",
+        async () => await dropped(admin, demoName(owner.workspaceId, "sales")),
+        "the demo's schema and role are dropped",
       );
     } finally {
       await admin.end({ timeout: 1 });
@@ -264,40 +329,23 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
     }
   });
 
-  test("deleting the workspace drops its sample's schema and role", async () => {
-    const owner = await createTestWorkspace("Sampled");
-    const admin = loginAs(server.admin.username, server.admin.password);
-
-    try {
-      await connectSample(owner.workspace);
-      await deleteWorkspace(owner.workspace, "Sampled's workspace");
-      await until(
-        async () => await dropped(admin, sampleName(owner.workspaceId)),
-        "the sample's schema and role are dropped",
-      );
-    } finally {
-      await admin.end({ timeout: 1 });
-      await owner.remove();
-    }
-  });
-
-  test("a test workspace's remove drops its sample's schema and role, as deleting it does", async () => {
+  test("a test workspace's remove drops its demo's schema and role, as deleting it does", async () => {
     const owner = await createTestWorkspace();
     const admin = loginAs(server.admin.username, server.admin.password);
 
     try {
-      await connectSample(owner.workspace);
+      await connectDemo(owner.workspace, "demos/sales");
       await owner.remove();
-      assert.equal(await dropped(admin, sampleName(owner.workspaceId)), true);
+      assert.equal(await dropped(admin, demoName(owner.workspaceId, "sales")), true);
     } finally {
       await admin.end({ timeout: 1 });
-      await dropSample(owner.workspaceId);
+      await dropDemo(demoName(owner.workspaceId, "sales"));
     }
   });
 
-  test("two racing connectSample calls leave one sample that deleting drops, though both built it", async () => {
+  test("two racing connectDemo calls leave one demo that deleting drops, though both built it", async () => {
     const owner = await createTestWorkspace();
-    const name = sampleName(owner.workspaceId);
+    const name = demoName(owner.workspaceId, "sales");
     const admin = loginAs(server.admin.username, server.admin.password);
     const holder = loginAs(server.admin.username, server.admin.password);
 
@@ -312,10 +360,10 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
           return locks?.n === count;
         };
 
-        const first = connectSample(owner.workspace);
-        await until(waiting(1), "the first build waits for the sample's lock");
-        const second = connectSample(owner.workspace);
-        await until(waiting(2), "the second build, which found no sample, waits too");
+        const first = connectDemo(owner.workspace, "demos/sales");
+        await until(waiting(1), "the first build waits for the demo's lock");
+        const second = connectDemo(owner.workspace, "demos/sales");
+        await until(waiting(2), "the second build, which found no demo, waits too");
 
         return { first, second };
       });
@@ -325,31 +373,31 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       await disconnectDataSource(owner.workspace, first.dataSource.id);
       await until(
         async () => await dropped(admin, name),
-        "the rebuilt sample's schema and role are dropped",
+        "the rebuilt demo's schema and role are dropped",
       );
     } finally {
       await holder.end({ timeout: 1 });
       await admin.end({ timeout: 1 });
-      await dropSample(owner.workspaceId);
+      await dropDemo(demoName(owner.workspaceId, "sales"));
       await owner.remove();
     }
   });
 
-  test("a drop for a deleted sample leaves the one built since", async () => {
+  test("a drop for a deleted demo leaves the one built since", async () => {
     const workspaceId = randomUUID();
-    const name = sampleName(workspaceId);
+    const name = demoName(workspaceId, "sales");
     const admin = loginAs(server.admin.username, server.admin.password);
 
     try {
       const deletedAt = new Date(Date.now() - 1000);
-      await buildSample(workspaceId, "CREATE TABLE notes (id int PRIMARY KEY)");
-      await dropSample(workspaceId, deletedAt);
+      await buildDemo(workspaceId, "sales", "CREATE TABLE notes (id int PRIMARY KEY)");
+      await dropDemo(name, deletedAt);
       assert.equal(await dropped(admin, name), false);
-      await dropSample(workspaceId);
+      await dropDemo(name);
       assert.equal(await dropped(admin, name), true);
     } finally {
       await admin.end({ timeout: 1 });
-      await dropSample(workspaceId);
+      await dropDemo(name);
     }
   });
 });

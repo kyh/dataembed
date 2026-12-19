@@ -1,0 +1,739 @@
+{
+  "bindings": {
+    "customer": "customers",
+    "customer.plan": "plan",
+    "customer.email": "email",
+    "customer.country": "country",
+    "ticket": "tickets",
+    "ticket.status": "status",
+    "ticket.priority": "priority",
+    "ticket.channel": "channel",
+    "ticket.assignee": "assignee",
+    "ticket.created_at": "created_at",
+    "ticket.resolved_at": "resolved_at",
+    "ticket.satisfaction": "satisfaction"
+  },
+  "manifest": {
+    "id": "ws-support-desk",
+    "name": "Support desk",
+    "icon": "inbox",
+    "description": "A support queue: tickets by status on a board, the oldest waiting first, and a page on the queue's health.",
+    "objects": [
+      {
+        "object": {
+          "$object": "ticket"
+        },
+        "icon": "ticket"
+      },
+      {
+        "object": {
+          "$object": "customer"
+        },
+        "icon": "building-2"
+      }
+    ],
+    "fields": [
+      {
+        "config": {
+          "options": [
+            {
+              "color": "blue",
+              "label": "New",
+              "value": "new"
+            },
+            {
+              "color": "amber",
+              "label": "Open",
+              "value": "open"
+            },
+            {
+              "color": "purple",
+              "label": "Pending",
+              "value": "pending"
+            },
+            {
+              "color": "green",
+              "label": "Solved",
+              "value": "solved"
+            },
+            {
+              "color": "gray",
+              "label": "Closed",
+              "value": "closed"
+            }
+          ]
+        },
+        "field": {
+          "$field": "ticket.status"
+        },
+        "object": {
+          "$object": "ticket"
+        },
+        "type": "select"
+      },
+      {
+        "config": {
+          "options": [
+            {
+              "color": "gray",
+              "label": "Low",
+              "value": "low"
+            },
+            {
+              "color": "blue",
+              "label": "Normal",
+              "value": "normal"
+            },
+            {
+              "color": "amber",
+              "label": "High",
+              "value": "high"
+            },
+            {
+              "color": "red",
+              "label": "Urgent",
+              "value": "urgent"
+            }
+          ]
+        },
+        "field": {
+          "$field": "ticket.priority"
+        },
+        "object": {
+          "$object": "ticket"
+        },
+        "type": "select"
+      },
+      {
+        "config": {
+          "options": [
+            {
+              "color": "blue",
+              "label": "Email",
+              "value": "email"
+            },
+            {
+              "color": "teal",
+              "label": "Chat",
+              "value": "chat"
+            },
+            {
+              "color": "purple",
+              "label": "Phone",
+              "value": "phone"
+            },
+            {
+              "color": "gray",
+              "label": "Web form",
+              "value": "web"
+            }
+          ]
+        },
+        "field": {
+          "$field": "ticket.channel"
+        },
+        "object": {
+          "$object": "ticket"
+        },
+        "type": "select"
+      },
+      {
+        "config": {
+          "options": [
+            {
+              "color": "gray",
+              "label": "Starter",
+              "value": "starter"
+            },
+            {
+              "color": "blue",
+              "label": "Business",
+              "value": "business"
+            },
+            {
+              "color": "purple",
+              "label": "Enterprise",
+              "value": "enterprise"
+            }
+          ]
+        },
+        "field": {
+          "$field": "customer.plan"
+        },
+        "object": {
+          "$object": "customer"
+        },
+        "type": "select"
+      },
+      {
+        "field": {
+          "$field": "customer.email"
+        },
+        "object": {
+          "$object": "customer"
+        },
+        "type": "email"
+      }
+    ],
+    "views": [
+      {
+        "name": "Queue",
+        "object": {
+          "$object": "ticket"
+        },
+        "type": "kanban/board",
+        "options": {
+          "groupBy": {
+            "$field": "ticket.status"
+          }
+        }
+      }
+    ],
+    "pages": [
+      {
+        "id": "queue",
+        "title": "Queue health",
+        "icon": "inbox",
+        "description": "How many tickets wait, who holds them, and how happy people were.",
+        "body": {
+          "kind": "spec",
+          "spec": {
+            "data": {
+              "active": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "ticket"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "ticket.status"
+                        },
+                        "operator": "inArray",
+                        "value": ["new", "open", "pending"]
+                      }
+                    ]
+                  },
+                  "measures": [
+                    {
+                      "fn": "count"
+                    }
+                  ]
+                }
+              },
+              "urgent": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "ticket"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "ticket.status"
+                        },
+                        "operator": "inArray",
+                        "value": ["new", "open", "pending"]
+                      },
+                      {
+                        "field": {
+                          "$field": "ticket.priority"
+                        },
+                        "operator": "eq",
+                        "value": "urgent"
+                      }
+                    ]
+                  },
+                  "measures": [
+                    {
+                      "fn": "count"
+                    }
+                  ]
+                }
+              },
+              "created": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "ticket"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "ticket.created_at"
+                        },
+                        "operator": "isBetween",
+                        "value": [
+                          {
+                            "$filter": "period",
+                            "at": "start"
+                          },
+                          {
+                            "$filter": "period",
+                            "at": "end"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "measures": [
+                    {
+                      "fn": "count"
+                    }
+                  ]
+                }
+              },
+              "createdBefore": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "ticket"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "ticket.created_at"
+                        },
+                        "operator": "isBetween",
+                        "value": [
+                          {
+                            "$filter": "period",
+                            "at": "previousStart"
+                          },
+                          {
+                            "$filter": "period",
+                            "at": "previousEnd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "measures": [
+                    {
+                      "fn": "count"
+                    }
+                  ]
+                }
+              },
+              "satisfaction": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "ticket"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "ticket.resolved_at"
+                        },
+                        "operator": "isBetween",
+                        "value": [
+                          {
+                            "$filter": "period",
+                            "at": "start"
+                          },
+                          {
+                            "$filter": "period",
+                            "at": "end"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "measures": [
+                    {
+                      "fn": "avg",
+                      "field": {
+                        "$field": "ticket.satisfaction"
+                      }
+                    }
+                  ]
+                }
+              },
+              "satisfactionBefore": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "ticket"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "ticket.resolved_at"
+                        },
+                        "operator": "isBetween",
+                        "value": [
+                          {
+                            "$filter": "period",
+                            "at": "previousStart"
+                          },
+                          {
+                            "$filter": "period",
+                            "at": "previousEnd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "measures": [
+                    {
+                      "fn": "avg",
+                      "field": {
+                        "$field": "ticket.satisfaction"
+                      }
+                    }
+                  ]
+                }
+              },
+              "byWeek": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "ticket"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "ticket.created_at"
+                        },
+                        "operator": "isBetween",
+                        "value": [
+                          {
+                            "$filter": "period",
+                            "at": "start"
+                          },
+                          {
+                            "$filter": "period",
+                            "at": "end"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "groupBy": [
+                    {
+                      "field": {
+                        "$field": "ticket.created_at"
+                      },
+                      "bucket": "week"
+                    }
+                  ],
+                  "measures": [
+                    {
+                      "fn": "count"
+                    }
+                  ]
+                }
+              },
+              "byStatus": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "ticket"
+                  },
+                  "groupBy": [
+                    {
+                      "field": {
+                        "$field": "ticket.status"
+                      }
+                    }
+                  ],
+                  "measures": [
+                    {
+                      "fn": "count"
+                    }
+                  ]
+                }
+              },
+              "byChannel": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "ticket"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "ticket.created_at"
+                        },
+                        "operator": "isBetween",
+                        "value": [
+                          {
+                            "$filter": "period",
+                            "at": "start"
+                          },
+                          {
+                            "$filter": "period",
+                            "at": "end"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "groupBy": [
+                    {
+                      "field": {
+                        "$field": "ticket.channel"
+                      }
+                    }
+                  ],
+                  "measures": [
+                    {
+                      "fn": "count"
+                    }
+                  ]
+                }
+              },
+              "byAssignee": {
+                "procedure": "records.aggregate",
+                "input": {
+                  "object": {
+                    "$object": "ticket"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "ticket.status"
+                        },
+                        "operator": "inArray",
+                        "value": ["new", "open", "pending"]
+                      }
+                    ]
+                  },
+                  "groupBy": [
+                    {
+                      "field": {
+                        "$field": "ticket.assignee"
+                      }
+                    }
+                  ],
+                  "measures": [
+                    {
+                      "fn": "count"
+                    }
+                  ],
+                  "sort": {
+                    "by": "measure",
+                    "direction": "desc"
+                  }
+                }
+              },
+              "oldest": {
+                "procedure": "records.list",
+                "input": {
+                  "object": {
+                    "$object": "ticket"
+                  },
+                  "filter": {
+                    "conditions": [
+                      {
+                        "field": {
+                          "$field": "ticket.status"
+                        },
+                        "operator": "inArray",
+                        "value": ["new", "open", "pending"]
+                      }
+                    ]
+                  },
+                  "sorts": [
+                    {
+                      "field": {
+                        "$field": "ticket.created_at"
+                      },
+                      "direction": "asc"
+                    }
+                  ],
+                  "limit": 8
+                }
+              }
+            },
+            "root": {
+              "type": "stack",
+              "gap": "lg",
+              "children": [
+                {
+                  "type": "stack",
+                  "direction": "horizontal",
+                  "gap": "sm",
+                  "children": [
+                    {
+                      "type": "periodFilter",
+                      "name": "period",
+                      "label": "Period",
+                      "default": "30d",
+                      "presets": ["30d", "90d", "qtd", "ytd", "12m"]
+                    }
+                  ]
+                },
+                {
+                  "type": "kpis",
+                  "items": [
+                    {
+                      "label": "Waiting",
+                      "value": {
+                        "$data": "active",
+                        "path": "rows.0.measure1"
+                      },
+                      "goodWhen": "down"
+                    },
+                    {
+                      "label": "Urgent",
+                      "value": {
+                        "$data": "urgent",
+                        "path": "rows.0.measure1"
+                      },
+                      "goodWhen": "down"
+                    },
+                    {
+                      "label": "New tickets",
+                      "value": {
+                        "$data": "created",
+                        "path": "rows.0.measure1"
+                      },
+                      "previous": {
+                        "$data": "createdBefore",
+                        "path": "rows.0.measure1"
+                      },
+                      "trend": {
+                        "data": "byWeek",
+                        "x": "group1",
+                        "y": "measure1"
+                      }
+                    },
+                    {
+                      "label": "Satisfaction",
+                      "value": {
+                        "$data": "satisfaction",
+                        "path": "rows.0.measure1"
+                      },
+                      "previous": {
+                        "$data": "satisfactionBefore",
+                        "path": "rows.0.measure1"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "grid",
+                  "columns": 2,
+                  "children": [
+                    {
+                      "type": "card",
+                      "title": "New tickets by week",
+                      "children": [
+                        {
+                          "type": "timeSeries",
+                          "data": "byWeek",
+                          "x": "group1",
+                          "kind": "bar",
+                          "series": [
+                            {
+                              "column": "measure1",
+                              "label": "Tickets"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "card",
+                      "title": "Every ticket by status",
+                      "children": [
+                        {
+                          "type": "donut",
+                          "data": "byStatus",
+                          "category": "group1",
+                          "value": "measure1"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "grid",
+                  "columns": 2,
+                  "children": [
+                    {
+                      "type": "card",
+                      "title": "Waiting, by who holds them",
+                      "children": [
+                        {
+                          "type": "leaderboard",
+                          "data": "byAssignee",
+                          "label": "group1",
+                          "value": "measure1",
+                          "empty": "Nothing waiting"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "card",
+                      "title": "Where tickets came from",
+                      "children": [
+                        {
+                          "type": "bars",
+                          "data": "byChannel",
+                          "category": "group1",
+                          "series": [
+                            {
+                              "column": "measure1",
+                              "label": "Tickets"
+                            }
+                          ]
+                        }
+                      ],
+                      "description": "In the period"
+                    }
+                  ]
+                },
+                {
+                  "type": "card",
+                  "title": "Waiting longest",
+                  "children": [
+                    {
+                      "type": "recordTable",
+                      "data": "oldest",
+                      "columns": [
+                        {
+                          "$field": "ticket.status"
+                        },
+                        {
+                          "$field": "ticket.priority"
+                        },
+                        {
+                          "$field": "ticket.assignee"
+                        },
+                        {
+                          "$field": "ticket.created_at"
+                        }
+                      ],
+                      "empty": "Nothing waiting"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "skills": [
+      {
+        "id": "triage-tickets",
+        "description": "Triage the support queue: find new and unassigned tickets, set their priority, and hand each to someone. Use when someone asks to triage, sort or assign tickets.",
+        "scope": "write",
+        "body": "# Triaging tickets\n\n1. List what needs triage with records_list on tickets: status new, or no assignee, oldest first.\n2. For each, read the subject and the customer (records_get on the customer shows their plan). Enterprise customers and anything about billing, sign-in or data loss come first.\n3. Set priority with records_update: urgent when someone can't work or was charged wrongly, high for an enterprise customer, normal otherwise, low for requests.\n4. Assign to whoever holds the fewest waiting tickets: records_aggregate on tickets, waiting statuses, grouped by assignee.\n5. Move each to open and report a table: ticket, priority, assignee and why. Every change can be undone with activity_undo."
+      }
+    ]
+  }
+}

@@ -24,7 +24,7 @@ import { jsonRows, sourceConnection, sourceDatabaseUrl } from "../testing/source
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
 } from "../testing/workspace.fixture.ts";
 import { describeWorkspace } from "../workspace/describe.ts";
@@ -89,7 +89,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
   before(async () => {
     await customer.unsafe(FIXTURE);
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
   });
 
   after(async () => {

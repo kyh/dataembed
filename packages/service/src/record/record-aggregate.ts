@@ -10,15 +10,10 @@ import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { liveColumnOf } from "../data-source/drift.ts";
 import { badRequest } from "../errors.ts";
 import type { FieldRow } from "../field/field-dto.ts";
+import { definitionOf } from "../field/field-types.ts";
 import type { ActingContext } from "../workspace/workspace-context.ts";
 import type { OpenedObject } from "./records.ts";
-import {
-  definitionOf,
-  referenceLabelsOf,
-  requireField,
-  selectRecords,
-  withRecordErrors,
-} from "./records.ts";
+import { referenceLabelsOf, requireField, selectRecords, withRecordErrors } from "./records.ts";
 
 const aggregatedOf = (target: FieldRow) => ({
   ...target,

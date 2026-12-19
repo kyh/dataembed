@@ -1,7 +1,7 @@
 ---
 title: Team and workspaces
 description: Roles, invitations, switching workspaces, leaving and deleting.
-modified: 2026-12-06
+modified: 2026-12-19
 ---
 
 A **workspace** is what a team shares: its data sources and objects, views, page layouts, plugins, API keys and activity. You can belong to several; nothing is shared between them. Every page of one sits below its short name: `https://<your-dataembed>/<workspace>/…` (say `acme-k3x9q0`). Renaming the workspace keeps it, so links and scripts keep working.
@@ -50,7 +50,7 @@ The link opens `/invite/<id>`. Sign in or sign up with the invited address (wher
 
 When someone leaves or is removed, everything acting for them there stops at once: their API keys and connected apps are revoked, their copilot threads and jobs end, their **Just me** changes go, and invitations to their address are revoked. Records they changed keep the changes.
 
-An owner deletes the workspace in **Settings → General**, typing its name. Its members, views, layouts, plugins, keys, activity and its sample database go with it. Connected databases aren't touched. It can't be undone. If some of its copilot threads or jobs can't be stopped yet, the delete is refused: try again in a few minutes. On a deployment whose AI has been turned off since they ran, nothing can stop them, so the workspace is deleted and they're left to time out.
+An owner deletes the workspace in **Settings → General**, typing its name. Its members, views, layouts, plugins, keys, activity and its demo databases go with it. Connected databases aren't touched. It can't be undone. If some of its copilot threads or jobs can't be stopped yet, the delete is refused: try again in a few minutes. On a deployment whose AI has been turned off since they ran, nothing can stop them, so the workspace is deleted and they're left to time out.
 
 ## Agents and the team
 

@@ -23,7 +23,7 @@ import { createRecord } from "../testing/records.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
   testKeyWorkspace,
 } from "../testing/workspace.fixture.ts";
@@ -210,7 +210,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
     companies = await getObject(fixture.workspace, "companies");
   });
 

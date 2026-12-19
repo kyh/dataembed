@@ -3,6 +3,8 @@ import { accessAt } from "@repo/contract";
 import { storedIconSchema } from "@repo/contract/icon";
 import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
 import { changeLayer } from "@repo/contract/layer/layers";
+import type { TemplateSetup } from "@repo/contract/plugin/template-setup";
+import { SETUP_KEYS } from "@repo/contract/plugin/template-setup";
 import { workspaceActionSchema } from "@repo/contract/plugin/workspace-action";
 import type {
   previewPluginInput,
@@ -41,11 +43,13 @@ import {
   saveForEveryoneIn,
   undoLayerChange,
   writeLayers,
+  writeLayersIn,
 } from "../layer/layers.ts";
 import { SKILLS } from "../skill/skills.ts";
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
 import { bindManifest } from "./bind-manifest.ts";
 import { inputJsonSchema } from "./json-schema.ts";
+import { applyTemplateSetup } from "./template-setup.ts";
 
 const targetOf = (pluginId: string) => ({ kind: "plugin", pluginId }) satisfies LayerTarget;
 
@@ -385,18 +389,37 @@ const workableManifest = (manifest: JsonObject) => {
     throw unworkable(checked.manifest.name, taken);
   }
 
-  return { id: checked.manifest.id, value: jsonObjectSchema.parse(checked.manifest) };
+  const { fields, objects, views, ...plugin } = checked.manifest;
+
+  return {
+    id: checked.manifest.id,
+    setup: { fields, objects, views } satisfies TemplateSetup,
+    value: jsonObjectSchema.parse(plugin),
+    whole: jsonObjectSchema.parse(checked.manifest),
+  };
+};
+
+const withoutSetup = (manifest: JsonObject) => {
+  const checked = workableManifest(manifest);
+
+  if (SETUP_KEYS.some((key) => checked.setup[key] !== undefined)) {
+    throw badRequest(
+      "objects, fields and views are set up when a template is installed for everyone: plugins_install installs it.",
+    );
+  }
+
+  return checked;
 };
 
 export const previewWorkspacePlugin = async (
   workspace: WorkspaceContext,
   { manifest, bindings }: z.infer<typeof previewPluginInput>,
 ) => {
-  const { value } = workableManifest(
-    await bindManifest(workspace.workspaceId, manifest, bindings ?? {}),
+  const { whole } = workableManifest(
+    await bindManifest(db, workspace.workspaceId, manifest, bindings ?? {}),
   );
 
-  return { manifest: value };
+  return { manifest: whole };
 };
 
 const writeMine = async (
@@ -404,7 +427,7 @@ const writeMine = async (
   manifest: JsonObject,
   expect: "absent" | "present",
 ) => {
-  const { id, value } = workableManifest(manifest);
+  const { id, value } = withoutSetup(manifest);
 
   const { activityIds } = await writeLayers(workspace, targetOf(id), ["me"], (layers) => {
     const shown = shownWorkspacePlugin(layers) !== null;
@@ -435,18 +458,46 @@ export const updateWorkspacePlugin = async (
 ) => await writeMine(workspace, input.manifest, "present");
 
 /**
- * A sample's plugin, saved for everyone in the transaction that builds the sample: its manifest was
- * checked when the registry loaded. A workspace that has one by its id already keeps its own.
+ * A template saved for everyone, its setup applied in the same transaction: the one way a template
+ * becomes a workspace's, whether a person installs it or a demo is built.
  */
-export const installSamplePlugin = async (
+export const installWorkspacePlugin = async (
+  workspace: WorkspaceContext,
+  { manifest, bindings }: z.infer<typeof previewPluginInput>,
+) => {
+  const { id, setup, value } = workableManifest(
+    await bindManifest(db, workspace.workspaceId, manifest, bindings ?? {}),
+  );
+
+  const { activityIds } = await db.transaction(async (tx) => {
+    await applyTemplateSetup(tx, workspace.workspaceId, setup);
+
+    return await writeLayersIn(tx, workspace, targetOf(id), ["everyone"], (layers) => {
+      if (shownWorkspacePlugin(layers) !== null) {
+        throw conflict(`There is a plugin ${id} already: install the template under another id.`);
+      }
+
+      return changeLayer(layers, "everyone", { set: { [WORKSPACE_PLUGIN_LAYER_PATH]: value } });
+    });
+  });
+
+  return { activityIds, plugin: toWorkspacePluginSummary(await requireResolved(workspace, id)) };
+};
+
+/** A demo's template, in the transaction that creates the demo's objects; their ids are its bindings. */
+export const installDemoTemplate = async (
   executor: DbExecutor,
   workspaceId: string,
-  manifest: JsonObject,
+  template: { bindings: Record<string, string>; manifest: JsonObject },
 ) => {
-  const parsed = workspacePluginManifestSchema.parse(manifest);
+  const { id, setup, value } = workableManifest(
+    await bindManifest(executor, workspaceId, template.manifest, template.bindings),
+  );
 
-  await insertEveryoneLayer(executor, workspaceId, targetOf(parsed.id), {
-    [WORKSPACE_PLUGIN_LAYER_PATH]: jsonObjectSchema.parse(parsed),
+  await applyTemplateSetup(executor, workspaceId, setup);
+
+  await insertEveryoneLayer(executor, workspaceId, targetOf(id), {
+    [WORKSPACE_PLUGIN_LAYER_PATH]: value,
   });
 };
 

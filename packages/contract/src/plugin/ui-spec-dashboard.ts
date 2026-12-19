@@ -21,7 +21,7 @@ const DASHBOARD_LIMITS = {
 } as const;
 
 const rowsKeySchema = bindingKeySchema.describe(
-  "A rows binding: sql.query or savedQueries.run (its columns), records.aggregate (each group's fields and measures: count, sum_amount, avg_amount) or records.list (each record's fields by slug)",
+  "A rows binding: sql.query or savedQueries.run (its columns), records.aggregate (groups by field slug and as group1, group2…; measures by function, e.g. sum_amount, and as measure1, measure2…, in order) or records.list (each record's fields by slug)",
 );
 
 const labelSchema = z.string().trim().min(1).max(60);

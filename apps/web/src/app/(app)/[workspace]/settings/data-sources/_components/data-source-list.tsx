@@ -21,7 +21,7 @@ import { appRegistry } from "#/plugin-host/registry.ts";
 import { STORED_SOURCE_TYPE } from "#/plugin-host/source-forms.ts";
 
 import { BridgeList } from "./bridge-list.tsx";
-import { ConnectChoice, useOpenConnectedSource, UseSampleButton } from "./connect-choice.tsx";
+import { ConnectChoice, TryDemoMenu, useOpenConnectedSource } from "./connect-choice.tsx";
 import { ConnectSourceDialog, useSourceForms } from "./connect-source-dialog.tsx";
 import { AccessPill, SourcePill, StatusPill } from "./data-source-badges.tsx";
 
@@ -49,26 +49,26 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
   const openConnected = useOpenConnectedSource();
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const mayConnect = useMayCall(["dataSources", "connect"]);
-  const mayUseSample = useMayCall(["dataSources", "connectSample"]);
+  const mayUseDemo = useMayCall(["dataSources", "connectDemo"]);
   const maySeeBridges = useMayCall(["bridges", "list"]);
   const { choices, resolve } = useSourceForms();
   const empty = sources.data.dataSources.length === 0;
   const connectsMore = mayConnect && choices.length > 0 && !empty;
 
-  const offersSample =
+  const offersDemo =
     !empty &&
-    mayUseSample &&
-    sources.data.sample.available &&
-    sources.data.dataSources.every((source) => source.sample === null);
+    mayUseDemo &&
+    sources.data.demos.length > 0 &&
+    sources.data.dataSources.every((source) => source.demo === null);
 
   return (
     <SettingsPage
       title="Data sources"
       description="Where your records live: connect your own database to work on its tables in place — rows are read live, never copied."
       actions={
-        offersSample || connectsMore ? (
+        offersDemo || connectsMore ? (
           <>
-            {offersSample ? <UseSampleButton size="sm" /> : null}
+            {offersDemo ? <TryDemoMenu demos={sources.data.demos} size="sm" /> : null}
             {connectsMore ? (
               <Button
                 size="sm"
@@ -101,7 +101,7 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
               >
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40">
                   <Icon
-                    name={source.sample === null ? "database" : "layout-template"}
+                    name={source.demo === null ? "database" : "layout-template"}
                     className="size-4 text-muted-foreground"
                   />
                 </span>

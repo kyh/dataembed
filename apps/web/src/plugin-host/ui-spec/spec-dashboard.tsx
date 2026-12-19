@@ -124,8 +124,7 @@ const TONES = {
 
 const ARROWS = { down: ArrowDownRightIcon, flat: MinusIcon, up: ArrowUpRightIcon } as const;
 
-/** A number's change from the period before, colored by whether it went the good way. */
-export const ChangeBadge = ({
+const ChangeBadge = ({
   format,
   goodWhen,
   previous,
@@ -1105,8 +1104,7 @@ export const SpecPointMap = chartWithRows<UiNodeOf<"pointMap">>((props) => (
   </Suspense>
 ));
 
-/** A stat's or a kpi's number with its change: `previous` a literal or a ref, read alike. */
-export const useShownChange = (value: number | DataRef, previous: number | DataRef | undefined) => {
+const useShownChange = (value: number | DataRef, previous: number | DataRef | undefined) => {
   const shown = useShown(value);
   const before = useShown(previous ?? Number.NaN);
 

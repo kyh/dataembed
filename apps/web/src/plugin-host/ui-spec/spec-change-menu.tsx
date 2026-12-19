@@ -20,14 +20,12 @@ import { SpecSourceDialog } from "./spec-source-dialog.tsx";
 import type { SpecSource } from "./use-spec-data.ts";
 
 const NODE_LABELS = {
-  aggregateStat: "number",
   ask: "ask box",
   badge: "badge",
   bars: "bar chart",
   button: "button",
   callout: "note",
   card: "card",
-  chart: "chart",
   cohorts: "cohort table",
   distribution: "distribution",
   donut: "donut",
@@ -57,7 +55,6 @@ const NODE_LABELS = {
   separator: "line",
   smallMultiples: "set of small charts",
   stack: "group",
-  stat: "number",
   table: "table",
   tabs: "set of tabs",
   tag: "tag",

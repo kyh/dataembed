@@ -14,6 +14,7 @@ import { frameBodySchema, panelCallVerdict } from "./frame-bridge.ts";
 import { pluginIdentitySchema, recordPanelDeclarationSchema } from "./manifest-schema.ts";
 import type { PlaceId } from "./places.ts";
 import { isRecordPlace, placeIdSchema, WHEN_NEEDS_RECORD_PLACE } from "./places.ts";
+import { templateSetupFields } from "./template-setup.ts";
 import { localIdSchema, workspacePluginIdSchema } from "./type-id.ts";
 import type { PageIndex, PageParams, SpecHome, UiSpec } from "./ui-spec.ts";
 import { pageParamsSchema, uiSpecSchema, validateUiSpec } from "./ui-spec.ts";
@@ -185,6 +186,7 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       .describe(
         "Its skills: step-by-step procedures for one task each, which every agent session of whoever sees this plugin can load",
       ),
+    ...templateSetupFields,
   })
   .superRefine((manifest, context) => {
     const ids = contributions.flatMap((kind) =>

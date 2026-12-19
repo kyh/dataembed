@@ -1,5 +1,5 @@
 import { SIGN_UP_GATE } from "@repo/service/auth/sign-up-gate";
-import { sampleAvailable } from "@repo/service/sample/sample-database";
+import { demoAvailable } from "@repo/service/demo/demo-database";
 import Link from "next/link";
 
 import { ShaderPanel } from "#/components/site/shader-panel.tsx";
@@ -18,8 +18,8 @@ const DocsLink = () => (
   </Link>
 );
 
-const firstDataOf = (sample: boolean) =>
-  sample ? "connect your Postgres or start on the sample database" : "connect your Postgres";
+const firstDataOf = (demo: boolean) =>
+  demo ? "connect your Postgres or start on a demo database" : "connect your Postgres";
 
 const WaitlistClosing = ({ firstData }: { firstData: string }) => (
   <>
@@ -60,7 +60,7 @@ const SignUpClosing = ({ firstData }: { firstData: string }) => (
 );
 
 const Closing = () => {
-  const firstData = firstDataOf(sampleAvailable());
+  const firstData = firstDataOf(demoAvailable());
 
   return SIGN_UP_GATE.kind === "invite-only" ? (
     <WaitlistClosing firstData={firstData} />

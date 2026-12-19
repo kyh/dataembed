@@ -28,9 +28,9 @@ import { fakeSession } from "../testing/session.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addSalesColumn,
-  alterSalesSample,
+  alterSalesDemo,
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
   dropSalesColumn,
   testKeyPrincipal,
@@ -139,17 +139,17 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
   };
 
   const checkIndustries = async (options: readonly SelectOption[]) =>
-    await alterSalesSample(
+    await alterSalesDemo(
       fixture.workspaceId,
       `ALTER TABLE companies DROP CONSTRAINT companies_industry_check;
 ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   CHECK (industry IN (${options.map(({ value }) => `'${value}'`).join(", ")})) NOT VALID`,
-      { "companies.industry": { options, type: "select" } },
+      { "companies.industry": { config: { options: [...options] }, type: "select" } },
     );
 
   before(async () => {
     fixture = await createTestWorkspace("Dana");
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
     copilot = await agentPrincipal(fixture.workspaceId, fixture.userId, "owner");
   });
 
@@ -680,7 +680,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
   test("a read too large to return is a tool error asking for less, never cut JSON", async () => {
     const slugs = Array.from({ length: 35 }, (_, index) => `part_${index}`);
-    await alterSalesSample(
+    await alterSalesDemo(
       fixture.workspaceId,
       `CREATE TABLE essays (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, ${slugs.map((slug) => `${slug} text`).join(", ")})`,
       Object.fromEntries(slugs.map((slug) => [`essays.${slug}`, { type: "long_text" as const }])),
@@ -1288,7 +1288,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       fixture.workspaceId,
       "deals",
       `pipeline_step text CHECK (pipeline_step IN (${options.map(({ value }) => `'${value}'`).join(", ")}))`,
-      { options, type: "select" },
+      { config: { options }, type: "select" },
     );
 
     const fieldSchema = z.object({

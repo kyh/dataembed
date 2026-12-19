@@ -76,10 +76,19 @@ export const pluginContract = {
     }),
   ),
 
+  install: workspaceProcedure({
+    summary: "Install a template",
+    description:
+      "Installs a template (a workspace plugin with slots) for everyone: binds its slots as plugins_preview does, sets its objects' icons and order, its field displays and its views, then saves the plugin for everyone. A copy: nothing links it back. Refused when the workspace has a plugin by its id. Preview it first.",
+    access: agentWrite("admin", [...WORKSPACE_PLUGIN_READS, "objects", "records"]),
+  })
+    .input(previewPluginInput)
+    .output(writtenPluginSchema),
+
   preview: workspaceProcedure({
     summary: "Preview a workspace plugin",
     description:
-      'Check a manifest without installing it. Bind {"$object":"deal"} and {"$field":"deal.amount","types":["number"]} with bindings {"deal":"opportunities","deal.amount":"value"} (types optional). Review the result before plugins_create or plugins_update.',
+      'Check a manifest without installing it. Bind {"$object":"deal"} and {"$field":"deal.amount","types":["number"]} with bindings {"deal":"opportunities","deal.amount":"value"} (types optional). Review the result before plugins_install, plugins_create or plugins_update.',
     access: AGENT_READ,
   })
     .input(previewPluginInput)

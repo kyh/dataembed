@@ -9,7 +9,7 @@ import { asKey } from "../testing/people.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
   insertTestKey,
 } from "../testing/workspace.fixture.ts";
@@ -20,7 +20,7 @@ describe("record writes through the router", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
     const companies = await getObject(fixture.workspace, "companies");
     nameId = companies.fields.find((row) => row.slug === "name")?.id ?? "";
   });

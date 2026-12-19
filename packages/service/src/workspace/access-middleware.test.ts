@@ -40,7 +40,7 @@ import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
   insertTestKey,
   membershipOf,
@@ -329,7 +329,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Owner");
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
     people.owner = fixture.userId;
     people.admin = await join("admin");
     people.member = await join("member");

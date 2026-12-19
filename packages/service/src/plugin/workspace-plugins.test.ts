@@ -633,9 +633,9 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     await assert.rejects(
       member().plugins.create({
         ...workspace(),
-        manifest: skilled([{ id: "pipeline-review" }], "ws-mine"),
+        manifest: skilled([{ id: "dedupe-records" }], "ws-mine"),
       }),
-      { message: /skills\[0\]\.id: The app has a skill named pipeline-review: pick another id/u },
+      { message: /skills\[0\]\.id: The app has a skill named dedupe-records: pick another id/u },
     );
 
     await member().plugins.create({

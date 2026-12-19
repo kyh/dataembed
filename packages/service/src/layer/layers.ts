@@ -327,7 +327,7 @@ export const lockLayers = async (
   };
 };
 
-const writeLayersIn = async (
+export const writeLayersIn = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
   target: LayerTarget,

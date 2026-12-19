@@ -27,7 +27,7 @@ describe("definePluginManifest", () => {
       definePluginManifest({
         ...base,
         contributes: {
-          samples: [{ description: "", icon: "database", id: "Sales", tables: [], title: "Sales" }],
+          demos: [{ description: "", icon: "database", id: "Sales", tables: [], title: "Sales" }],
         },
         id: "test",
       });

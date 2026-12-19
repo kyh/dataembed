@@ -25,7 +25,7 @@ import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
 } from "../testing/workspace.fixture.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
@@ -134,7 +134,7 @@ describe("automations", { skip: dbSuiteSkip }, () => {
   before(async () => {
     fixture = await createTestWorkspace("Jo");
     memberId = await addMember(fixture.workspaceId, "member", "Mo");
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
     const { fields, object } = await getObject(fixture.workspace, "companies");
     companies = object.id;
     nameId = fields.find((field) => field.slug === "name")?.id ?? "";

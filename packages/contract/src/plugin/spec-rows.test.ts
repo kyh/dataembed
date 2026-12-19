@@ -76,8 +76,22 @@ describe("rowsOfAggregate", () => {
 
     assert.deepEqual(rows.columns, ["stage", "count", "sum_amount"]);
     assert.deepEqual(rows.rows, [
-      { count: 5, stage: "Lead", sum_amount: 100 },
-      { count: 2, stage: "Won", sum_amount: 300 },
+      {
+        count: 5,
+        group1: "Lead",
+        measure1: 5,
+        measure2: 100,
+        stage: "Lead",
+        sum_amount: 100,
+      },
+      {
+        count: 2,
+        group1: "Won",
+        measure1: 2,
+        measure2: 300,
+        stage: "Won",
+        sum_amount: 300,
+      },
     ]);
     assert.equal(optionAt(rows, "stage", "won")?.color, "green");
   });

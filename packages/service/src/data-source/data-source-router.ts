@@ -4,7 +4,7 @@ import { RATE_LIMITS, takeRateLimit } from "../rate-limit.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import {
   connectDataSource,
-  connectSample,
+  connectDemo,
   disconnectDataSource,
   getDataSource,
   listDataSources,
@@ -29,10 +29,10 @@ export const dataSourceRouter = {
 
     return await connectDataSource(context.workspace, input);
   }),
-  connectSample: dataSources.connectSample.handler(async ({ context }) => {
-    await takeRateLimit(RATE_LIMITS.sample, { person: context.workspace.userId });
+  connectDemo: dataSources.connectDemo.handler(async ({ context, input }) => {
+    await takeRateLimit(RATE_LIMITS.demo, { person: context.workspace.userId });
 
-    return await connectSample(context.workspace);
+    return await connectDemo(context.workspace, input.demo);
   }),
   disconnect: dataSources.disconnect.handler(
     async ({ context, input }) => await disconnectDataSource(context.workspace, input.dataSource),
