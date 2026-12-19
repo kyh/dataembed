@@ -5,6 +5,7 @@ import { access, AGENT_READ, agentWrite } from "../access.ts";
 import type { InvalidationTarget } from "../access.ts";
 import { sessionBase, workspaceProcedure } from "../base.ts";
 import { describeWorkspaceInput, workspaceDescriptionSchema } from "./describe-schema.ts";
+import { installDocumentInput, workspaceDocumentSchema } from "./workspace-document.ts";
 import {
   deleteWorkspaceInput,
   workspaceListSchema,
@@ -20,6 +21,15 @@ export const MEMBERSHIP_READS = [
   "members.list",
   "invitations.list",
   "workspaces.list",
+] as const satisfies readonly InvalidationTarget[];
+
+const DOCUMENT_WRITES = [
+  "objects",
+  "records",
+  "layouts",
+  "plugins",
+  "actions",
+  "activity",
 ] as const satisfies readonly InvalidationTarget[];
 
 export const workspaceContract = {
@@ -64,12 +74,28 @@ export const workspaceContract = {
     .input(describeWorkspaceInput)
     .output(workspaceDescriptionSchema),
 
+  export: workspaceProcedure({
+    summary: "Export the workspace",
+    description:
+      "Everyone's config as one workspace document: object names, icons and order, field names and displays, views, page arrangements, the theme and workspace plugins, objects and fields by slug. Nobody's own (Just me) changes are in it, and no records. workspaces_install applies one to this workspace or another whose objects fit.",
+    access: AGENT_READ,
+  }).output(workspaceDocumentSchema),
+
   get: workspaceProcedure({
     summary: "Get the workspace",
     description:
       "Returns the workspace: its name, your role and how many objects and data sources it has (not the schema: workspaces_describe; not its activity: activity_list).",
     access: AGENT_READ,
   }).output(workspaceSummarySchema),
+
+  install: workspaceProcedure({
+    summary: "Install a workspace document",
+    description:
+      'Applies a workspace document (as workspaces_export writes it, or a template written over slots: {"$object":"deal"} and {"$field":"deal.amount"} bound with bindings {"deal":"opportunities","deal.amount":"value"}) for everyone: object and field settings, views (one of the same name on the same object is replaced), workspace plugins (one of the same id is replaced), page arrangements and the theme. What it leaves out is kept. It checks every object, field, view and plugin before changing anything; undoing its activityIds reverts all but the views it created.',
+    access: agentWrite("admin", DOCUMENT_WRITES),
+  })
+    .input(installDocumentInput)
+    .output(z.object({ activityIds: z.array(z.string()) })),
 
   leave: workspaceProcedure({
     summary: "Leave the workspace",

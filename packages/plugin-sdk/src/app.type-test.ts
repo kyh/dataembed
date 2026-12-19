@@ -139,7 +139,7 @@ export const panelsOnBare: AppBindings<typeof bare> = {
   panels: {},
 };
 
-const sales = { sql: "", template: { bindings: {}, manifest: {} } };
+const sales = { sql: "", template: { bindings: {}, document: {} } };
 
 export const server = definePluginServer(manifest, {
   actions: {

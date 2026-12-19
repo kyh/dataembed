@@ -16,7 +16,7 @@ export const MAX_SECTION_OPTIONS_CHARS = 16_000;
 
 const sectionIdSchema = qualifiedIdSchema.describe("A section id, <pluginId>/<id>");
 
-const themeIdSchema = qualifiedIdSchema.describe(
+export const themeIdSchema = qualifiedIdSchema.describe(
   "A theme's id, <pluginId>/<id>, as layouts_get's themes give it",
 );
 
@@ -48,6 +48,11 @@ const SECTIONS_LIMIT = {
 
 const withinSections = (doc: { items: Readonly<Record<string, LayoutItem>> }) =>
   Object.keys(doc.items).length <= MAX_LAYOUT_SECTIONS;
+
+/** A page's sections as a workspace document holds them: where each goes, hidden, its options. */
+export const layoutSectionsSchema = z
+  .strictObject(sectionFields)
+  .refine(withinSections, SECTIONS_LIMIT);
 
 export const layoutDocSchema = z
   .strictObject({

@@ -4,10 +4,11 @@ import { objects } from "@repo/db/drizzle-schema";
 
 import type { DataSourceRow } from "../data-source/data-source-dto.ts";
 import { loadFieldRowsByObject } from "../object/metadata.ts";
+import { bindSlots } from "../plugin/bind-slots.ts";
 import type { RegisteredDemo } from "../plugin/registry.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
-import { installDemoTemplate } from "../plugin/workspace-plugins.ts";
 import { demoName } from "./demo-database.ts";
+import { applyDemoDocument, demoDocumentOf } from "./demo-setup.ts";
 
 export const demoOfSource = (source: Pick<DataSourceRow, "schemas" | "workspaceId">) =>
   getPluginRegistry().demos.find(
@@ -52,10 +53,14 @@ export const installDemoOn = async (
   source: DataSourceRow,
   demo: RegisteredDemo,
 ) => {
-  await installDemoTemplate(tx, source.workspaceId, {
-    bindings: await boundToSource(tx, source, demo),
-    manifest: demo.binding.template.manifest,
-  });
+  const bound = await bindSlots(
+    tx,
+    source.workspaceId,
+    demo.binding.template.document,
+    await boundToSource(tx, source, demo),
+  );
+
+  await applyDemoDocument(tx, source.workspaceId, demoDocumentOf(bound));
 };
 
 /**

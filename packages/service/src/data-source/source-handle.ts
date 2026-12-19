@@ -19,12 +19,12 @@ import { evictSourcePool } from "../postgres/pool-cache.ts";
 import type { DataSourceRow } from "./data-source-dto.ts";
 import { credentialsOf } from "./secrets.ts";
 
-const SAMPLE_MAX_CONNECTIONS = 2;
+const DEMO_MAX_CONNECTIONS = 2;
 
 const poolOf = (row: DataSourceRow) =>
   (row.demoBuiltAt === null
     ? { maxConnections: MAX_CONNECTIONS, trust: enteredHostTrust() }
-    : { maxConnections: SAMPLE_MAX_CONNECTIONS, trust: "deployment" }) satisfies Pick<
+    : { maxConnections: DEMO_MAX_CONNECTIONS, trust: "deployment" }) satisfies Pick<
     SourceConnection,
     "maxConnections" | "trust"
   >;

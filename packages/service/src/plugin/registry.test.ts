@@ -196,12 +196,11 @@ describe("plugin load errors", () => {
 
     const template = (extra: JsonObject = {}) => ({
       bindings: { deal: "deals", "deal.amount": "amount" },
-      manifest: {
-        description: "Deals",
-        icon: "layers",
-        id: "ws-deals",
-        name: "Deals",
-        pages: [page],
+      document: {
+        format: 1,
+        plugins: [
+          { description: "Deals", icon: "layers", id: "ws-deals", name: "Deals", pages: [page] },
+        ],
         ...extra,
       },
     });

@@ -103,6 +103,7 @@ describe("describeToolCall", () => {
     const told = new Set<string>([
       ...SUBJECT_KEYS,
       "activityIds",
+      "document",
       "objects",
       "ops",
       "records",

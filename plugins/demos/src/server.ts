@@ -15,7 +15,7 @@ import supportDeskTemplate from "./support-desk/template.json" with { type: "jso
 
 const demoTemplateSchema = z.strictObject({
   bindings: z.record(z.string(), z.string()),
-  manifest: jsonObjectSchema,
+  document: jsonObjectSchema,
 });
 
 export default definePluginServer(manifest, {

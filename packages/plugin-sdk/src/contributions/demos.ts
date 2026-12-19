@@ -15,9 +15,9 @@ export interface DemoServerBinding {
    */
   sql: string;
   /**
-   * Its template, as a person would import it: a workspace plugin with slots, and the demo's tables
-   * and columns for them (`deal` to `deals`, `deal.amount` to `amount`). Installed for everyone when
-   * the demo is built.
+   * Its template, as a person would import it: a workspace document written over slots, and the
+   * demo's tables and columns for them (`deal` to `deals`, `deal.amount` to `amount`). Installed
+   * for everyone when the demo is built.
    */
-  template: { bindings: Readonly<Record<string, string>>; manifest: JsonObject };
+  template: { bindings: Readonly<Record<string, string>>; document: JsonObject };
 }

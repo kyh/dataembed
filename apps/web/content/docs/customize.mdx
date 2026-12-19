@@ -1,7 +1,7 @@
 ---
 title: Customize
 description: Change views, page layouts, the theme, and plugins for yourself or for everyone, by hand or by asking, and undo any of it.
-modified: 2026-12-09
+modified: 2026-12-19
 ---
 
 Four things are yours to change: an object's **views**, the **layout** of a page (the sidebar, home, a record page), the **theme** and the **workspace plugins**. Each has layers:
@@ -70,6 +70,12 @@ Clicking one wears it for you at once, with **Undo**; **Just me · Save for ever
 ## Plugins
 
 A workspace plugin ([how](./plugins.mdx#build-a-plugin-by-asking)) starts as its maker's own: only they see its sections. **Save for everyone** (owners and admins) gives it to the workspace; **Reset** puts back everyone's version, or removes it if only you have it. Its card says which version you see: everyone's, only yours, or yours over everyone's, which the others still see. Its sections are then placed like any other, per layout.
+
+## Copy a workspace's setup
+
+**Settings → General → Workspace setup → Export** downloads everyone's setup as one JSON file: object names and icons, field names and how each shows, views, page layouts, the theme and workspace plugins. It holds no records and nobody's Just me changes.
+
+**Import** (owners and admins) applies such a file to this workspace for everyone: a view or plugin of the same name is replaced, and anything the file leaves out is kept. Every object and field it names must exist here, or nothing changes. A **template** is the same file written over slots (`{"$object":"deal"}`), with `bindings` naming your objects and fields; each [demo database](./data-sources.mdx#demo-databases) installs its own. **Undo** reverts the import, except views it created, which you delete like any view. Agents do the same with `workspaces_export` and `workspaces_install`.
 
 ## Undo
 

@@ -50,7 +50,7 @@ export const pluginContract = {
   get: workspaceProcedure({
     summary: "Get a plugin",
     description:
-      "One plugin. A bundled one (origin bundled): its tier (core: always on; default: on until an admin turns it off), its status (state enabled, disabled or needs_configuration: on but lacking setup, reason says why; byDefault: following its tier), settings (JSON Schema and values), actions, and contributions (view types, page sections, data source types, sample databases) with their option schemas. A workspace plugin (origin workspace, id ws-…): its panels' bodies, which version the person sees (version: mine, only theirs; mine_over_everyone, theirs over everyone's; or everyone), and diagnostics: what of it doesn't work now.",
+      "One plugin. A bundled one (origin bundled): its tier (core: always on; default: on until an admin turns it off), its status (state enabled, disabled or needs_configuration: on but lacking setup, reason says why; byDefault: following its tier), settings (JSON Schema and values), actions, and contributions (view types, page sections, data source types, demo databases) with their option schemas. A workspace plugin (origin workspace, id ws-…): its panels' bodies, which version the person sees (version: mine, only theirs; mine_over_everyone, theirs over everyone's; or everyone), and diagnostics: what of it doesn't work now.",
     access: AGENT_READ,
   })
     .input(pluginRefInput)
@@ -76,19 +76,10 @@ export const pluginContract = {
     }),
   ),
 
-  install: workspaceProcedure({
-    summary: "Install a template",
-    description:
-      "Installs a template (a workspace plugin with slots) for everyone: binds its slots as plugins_preview does, sets its objects' icons and order, its field displays and its views, then saves the plugin for everyone. A copy: nothing links it back. Refused when the workspace has a plugin by its id. Preview it first.",
-    access: agentWrite("admin", [...WORKSPACE_PLUGIN_READS, "objects", "records"]),
-  })
-    .input(previewPluginInput)
-    .output(writtenPluginSchema),
-
   preview: workspaceProcedure({
     summary: "Preview a workspace plugin",
     description:
-      'Check a manifest without installing it. Bind {"$object":"deal"} and {"$field":"deal.amount","types":["number"]} with bindings {"deal":"opportunities","deal.amount":"value"} (types optional). Review the result before plugins_install, plugins_create or plugins_update.',
+      'Check a manifest without installing it. Bind {"$object":"deal"} and {"$field":"deal.amount","types":["number"]} with bindings {"deal":"opportunities","deal.amount":"value"} (types optional). Review the result before plugins_create or plugins_update; a template is a workspace document, installed with workspaces_install.',
     access: AGENT_READ,
   })
     .input(previewPluginInput)

@@ -5,7 +5,7 @@ export const UI_SPEC_FIXTURE = {
   data: {
     byMonth: {
       input: {
-        dataSource: "Sales sample",
+        dataSource: "Sales demo",
         params: [
           { $filter: "period", at: "start" },
           { $filter: "period", at: "end" },
@@ -17,7 +17,7 @@ export const UI_SPEC_FIXTURE = {
     },
     byMonthBefore: {
       input: {
-        dataSource: "Sales sample",
+        dataSource: "Sales demo",
         params: [
           { $filter: "period", at: "previousStart" },
           { $filter: "period", at: "previousEnd" },

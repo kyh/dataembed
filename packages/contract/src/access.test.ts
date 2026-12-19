@@ -49,6 +49,8 @@ const DELETE_VERBS = new Set(["delete", "disconnect"]);
 
 const UNDONE_DELETES = new Set(["views.delete", "savedQueries.delete"]);
 
+const UNDONE_INSTALLS = new Set(["workspaces.install"]);
+
 const KEY_CHANGES = new Set(["objects.setKey"]);
 
 const FOR_ONESELF = [
@@ -83,6 +85,7 @@ const irreversibleByRule = ({ access, path, takesSecret }: Declared) => {
 
   return (
     access.kind === "write" &&
+    !UNDONE_INSTALLS.has(path) &&
     (IRREVERSIBLE_NAMESPACES.has(namespace) ||
       (DELETE_VERBS.has(name) && !UNDONE_DELETES.has(path)) ||
       KEY_CHANGES.has(path) ||
@@ -187,6 +190,7 @@ describe("access", () => {
 
     for (const path of [
       ...UNDONE_DELETES,
+      ...UNDONE_INSTALLS,
       ...KEY_CHANGES,
       ...ACCESS_GRANTS,
       ...APPROVALS,

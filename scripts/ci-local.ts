@@ -81,11 +81,11 @@ const databasesFor = async ({ job }: Runner) => {
   const name = `${run}_${job.replaceAll("-", "_")}`;
 
   await createDatabase(name);
-  await createDatabase(`${name}_samples`);
+  await createDatabase(`${name}_demos`);
 
   return {
     database: databaseUrl(name),
-    samples: databaseUrl(`${name}_samples`, "?sslmode=disable"),
+    demos: databaseUrl(`${name}_demos`, "?sslmode=disable"),
   };
 };
 
@@ -228,12 +228,12 @@ const BASE_ENV = {
 };
 
 const ciJob = async (runner: Runner) => {
-  const { database, samples } = await databasesFor(runner);
+  const { database, demos } = await databasesFor(runner);
 
   const env = {
     ...BASE_ENV,
     POSTGRES_URL: "postgresql://placeholder@127.0.0.1:5432/placeholder",
-    SAMPLE_DATABASE_URL: samples,
+    DEMO_DATABASE_URL: demos,
     TEST_POSTGRES_URL: database,
   };
 
@@ -251,7 +251,7 @@ const ciJob = async (runner: Runner) => {
 };
 
 const smokeEnv = async (runner: Runner) => {
-  const { database, samples } = await databasesFor(runner);
+  const { database, demos } = await databasesFor(runner);
 
   return {
     ...BASE_ENV,
@@ -259,7 +259,7 @@ const smokeEnv = async (runner: Runner) => {
     PORT: runner.port,
     POSTGRES_URL: database,
     RUNTIME_ORIGIN: runner.origin,
-    SAMPLE_DATABASE_URL: samples,
+    DEMO_DATABASE_URL: demos,
   };
 };
 

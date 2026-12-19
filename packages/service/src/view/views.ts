@@ -335,6 +335,25 @@ interface InsertViewOptions {
 
 type ViewFromInput = Pick<CreateViewInput, "config" | "name" | "options" | "type">;
 
+/** A view's stored config and type from what a person or agent writes: fields by slug or id. */
+export const viewFromInput = (
+  object: Pick<ObjectRow, "labelPlural">,
+  fields: readonly FieldRow[],
+  input: Omit<ViewFromInput, "name">,
+) => {
+  const viewType = requireViewType(input.type);
+  const common = withFieldIds(object, fields, input.config ?? commonConfigOf(emptyViewConfig()));
+  const typeOptions = resolveViewOptions(object, fields, viewType, input.options ?? {});
+
+  return {
+    config: sanitized(
+      { ...common, options: withTypeOptions({}, viewType.id, typeOptions) },
+      fields,
+    ),
+    type: viewType.id,
+  };
+};
+
 /** Whether the type's plugin is on is the caller's to check. */
 export const insertViewFromInput = async (
   executor: DbExecutor,
@@ -342,14 +361,7 @@ export const insertViewFromInput = async (
   input: ViewFromInput,
 ) => {
   const { fields, object, workspaceId } = options;
-  const viewType = requireViewType(input.type);
-  const common = withFieldIds(object, fields, input.config ?? commonConfigOf(emptyViewConfig()));
-  const typeOptions = resolveViewOptions(object, fields, viewType, input.options ?? {});
-
-  const config = sanitized(
-    { ...common, options: withTypeOptions({}, viewType.id, typeOptions) },
-    fields,
-  );
+  const { config, type } = viewFromInput(object, fields, input);
 
   const [row] = await executor
     .insert(views)
@@ -370,10 +382,10 @@ export const insertViewFromInput = async (
     executor,
     workspaceId,
     viewTarget(row.id),
-    viewValuesOf({ config, type: viewType.id }),
+    viewValuesOf({ config, type }),
   );
 
-  return { config, row, type: viewType.id };
+  return { config, row, type };
 };
 
 const requireViewRow = async (workspaceId: string, id: string) => {

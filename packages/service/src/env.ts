@@ -86,8 +86,8 @@ const configSchema = z.object({
 
   RESEND_API_KEY: optionalText,
 
-  SAMPLE_DATABASE_CA: optionalText,
-  SAMPLE_DATABASE_URL: postgresUrl,
+  DEMO_DATABASE_CA: optionalText,
+  DEMO_DATABASE_URL: postgresUrl,
 });
 
 const platformSchema = z.object({

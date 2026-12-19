@@ -1,6 +1,6 @@
 import { quoteIdent, quoteLiteral } from "../postgres/sql.ts";
 
-const DEMO_NAME = /^(?:demo_[0-9a-f]{16}_[a-z0-9_]{1,30}|sample_[0-9a-f]{16})$/u;
+const DEMO_NAME = /^demo_[0-9a-f]{16}_[a-z0-9_]{1,30}$/u;
 const PASSWORD = /^[\w-]{32,}$/u;
 
 const DEMO_COMMENT_PREFIX = "dataembed demo";

@@ -39,7 +39,7 @@ describe("portable workspace plugins", { skip: dbSuiteSkip }, () => {
     const preview = async (bindings: Record<string, string>) =>
       await plugins.preview({ workspace, manifest: sales, bindings });
 
-    const sample = await preview({
+    const other = await preview({
       deal: "deals",
       "deal.amount": "amount",
       company: "companies",
@@ -57,7 +57,7 @@ describe("portable workspace plugins", { skip: dbSuiteSkip }, () => {
     await assert.rejects(preview({ ...custom, "company.name": "value" }), hasCode("BAD_REQUEST"));
     await assert.rejects(preview({}), hasCode("BAD_REQUEST"));
     const { manifest } = await preview(custom);
-    assert.notDeepEqual(manifest, sample.manifest);
+    assert.notDeepEqual(manifest, other.manifest);
     await assert.rejects(plugins.get({ workspace, pluginId: sales.id }), hasCode("NOT_FOUND"));
     const { plugin, activityIds } = await plugins.create({ workspace, manifest });
     assert.equal(plugin.version, "mine");

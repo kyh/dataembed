@@ -1,16 +1,16 @@
 import { call } from "@orpc/server";
 import { presentFieldRefs } from "@repo/contract/field/field-ref";
-import { isSqlCondition } from "@repo/contract/filter/sql-condition";
 import { keyOf } from "@repo/contract/layer/layers";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
-import type { View, ViewConfig } from "@repo/contract/view/view-schema";
+import type { View } from "@repo/contract/view/view-schema";
 import {
   createViewInput,
   saveViewForEveryoneInput,
   updateViewInput,
 } from "@repo/contract/view/view-schema";
+import { viewConfigWithSlugs } from "@repo/contract/view/view-slugs";
 import { viewHref } from "@repo/contract/workspace/workspace-paths";
 
 import { getPluginRegistry } from "../../plugin/registry.ts";
@@ -26,31 +26,6 @@ const presentLayerPaths = (paths: readonly string[], slugs: ReadonlyMap<string, 
     return column === null ? path : columnPath(slugs.get(column) ?? column);
   });
 
-const presentViewConfig = (config: ViewConfig, slugs: ReadonlyMap<string, string>) => {
-  const slug = (fieldId: string) => slugs.get(fieldId) ?? fieldId;
-
-  return toJson({
-    columns: config.columns.map((column) => ({ ...column, field: slug(column.field) })),
-    filter: {
-      conditions: config.filter.conditions.map((condition) =>
-        isSqlCondition(condition)
-          ? condition
-          : {
-              field: slug(condition.field),
-              operator: condition.operator,
-              value: condition.value,
-            },
-      ),
-      join: config.filter.join,
-    },
-    rowHeight: config.rowHeight,
-    sorts: config.sorts.map((sort) => ({
-      field: slug(sort.field),
-      direction: sort.direction,
-    })),
-  });
-};
-
 export const presentView = (
   view: View,
   {
@@ -62,7 +37,7 @@ export const presentView = (
   const refs = getPluginRegistry().viewTypes.get(view.type)?.fieldRefs ?? new Map();
 
   const presented: JsonObject = {
-    config: presentViewConfig(view.config, slugs),
+    config: toJson(viewConfigWithSlugs(view.config, slugs)),
     id: view.id,
     name: view.name,
     options: presentFieldRefs(view.config.options[view.type] ?? {}, refs, (id) => slugs.get(id)),

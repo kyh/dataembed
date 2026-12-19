@@ -9,7 +9,7 @@ import type { DataBinding, UiNodeType, UiSpec } from "./ui-spec.ts";
 import { uiNodeSchema } from "./ui-spec.ts";
 
 /**
- * A spec that shows one node of the catalog at work, over the sample database's companies,
+ * A spec that shows one node of the catalog at work, over the Sales demo's companies,
  * people and deals. A record page's example shows on a record of `object`.
  */
 export type UiSpecExample =
@@ -35,13 +35,13 @@ const thisRecord = {
   procedure: "records.get",
 } satisfies DataBinding;
 
-const SAMPLE = "Sales sample";
+const DEMO = "Sales demo";
 
 const sql = (text: string, params?: JsonValue[]) => {
   const input: JsonObject =
     params === undefined
-      ? { dataSource: SAMPLE, sql: text }
-      : { dataSource: SAMPLE, params, sql: text };
+      ? { dataSource: DEMO, sql: text }
+      : { dataSource: DEMO, params, sql: text };
 
   return { input, procedure: "sql.query" } satisfies DataBinding;
 };

@@ -1,7 +1,6 @@
 "use client";
 
 import { salesWorkspace } from "@repo/contract/plugin/sales-workspace";
-import { SETUP_KEYS } from "@repo/contract/plugin/template-setup";
 import type { WorkspacePluginDetail } from "@repo/contract/plugin/workspace-plugin-schema";
 import {
   previewPluginInput,
@@ -46,18 +45,10 @@ const parseDraft = (text: string) => {
   }
 };
 
-const isTemplateDraft = (draft: ReturnType<typeof parseDraft>) =>
-  draft !== null && draft !== undefined && SETUP_KEYS.some((key) => key in draft.manifest);
-
-const descriptionOf = (reviewed: boolean, isTemplate: boolean) => {
-  if (!reviewed) {
-    return "Copy this JSON to share it, or paste a manifest and its bindings here. Preview checks the configuration without running it.";
-  }
-
-  return isTemplate
-    ? "A template: installing it sets up the icons, fields and views it lists, and shows its pages to everyone."
-    : "Check the data, actions, scripts and agent instructions before saving. Only you will see this version.";
-};
+const descriptionOf = (reviewed: boolean) =>
+  reviewed
+    ? "Check the data, actions, scripts and agent instructions before saving. Only you will see this version."
+    : "Copy this JSON to share it, or paste a manifest and its bindings here. Preview checks the configuration without running it. A whole workspace's setup imports from Settings, General.";
 
 const titleOf = (reviewed: boolean, plugin?: WorkspacePluginDetail) =>
   reviewed ? "Review resolved manifest" : (plugin?.name ?? "Import a plugin");
@@ -70,16 +61,6 @@ const usePluginWrites = (plugin: WorkspacePluginDetail | undefined, close: () =>
   const router = useRouter();
   const offerUndo = useUndo();
   const method = plugin ? "update" : "create";
-
-  const install = useMutation(
-    orpc.plugins.install.mutationOptions({
-      onSuccess: ({ activityIds, plugin: saved }) => {
-        close();
-        offerUndo(`${saved.name} installed for everyone`, activityIds);
-        router.push(pluginSettingsHref(workspace, saved.id));
-      },
-    }),
-  );
 
   const save = useMutation(
     orpc.plugins[method].mutationOptions({
@@ -94,27 +75,25 @@ const usePluginWrites = (plugin: WorkspacePluginDetail | undefined, close: () =>
     }),
   );
 
-  return { install, maySave: useMayCall(["plugins", method]), save };
+  return { maySave: useMayCall(["plugins", method]), save };
 };
 
 export const PluginEditor = ({ plugin }: { plugin?: WorkspacePluginDetail }) => {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const workspace = useWorkspaceSlug();
-  const mayInstall = useMayCall(["plugins", "install"]);
   const preview = useMutation(orpc.plugins.preview.mutationOptions());
 
-  const { install, maySave, save } = usePluginWrites(plugin, () => {
+  const { maySave, save } = usePluginWrites(plugin, () => {
     setOpen(false);
   });
 
   const draft = parseDraft(text);
   const reviewed = preview.data;
   const shown = reviewed ? JSON.stringify(reviewed, null, 2) : text;
-  const pending = preview.isPending || save.isPending || install.isPending;
-  const error = preview.error ?? save.error ?? install.error;
+  const pending = preview.isPending || save.isPending;
+  const error = preview.error ?? save.error;
   const valid = !!draft && (!plugin || draft.manifest.id === plugin.id);
-  const isTemplate = !plugin && isTemplateDraft(draft);
 
   return (
     <>
@@ -125,7 +104,6 @@ export const PluginEditor = ({ plugin }: { plugin?: WorkspacePluginDetail }) => 
           setText(sourceOf(plugin));
           preview.reset();
           save.reset();
-          install.reset();
           setOpen(true);
         }}
       >
@@ -135,7 +113,7 @@ export const PluginEditor = ({ plugin }: { plugin?: WorkspacePluginDetail }) => 
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{titleOf(!!reviewed, plugin)}</DialogTitle>
-            <DialogDescription>{descriptionOf(!!reviewed, isTemplate)}</DialogDescription>
+            <DialogDescription>{descriptionOf(!!reviewed)}</DialogDescription>
           </DialogHeader>
           <Textarea
             aria-label="Plugin JSON"
@@ -174,16 +152,12 @@ export const PluginEditor = ({ plugin }: { plugin?: WorkspacePluginDetail }) => 
                   Back
                 </Button>
                 <Button
-                  disabled={pending || (isTemplate && !mayInstall)}
+                  disabled={pending}
                   onClick={() => {
-                    if (!isTemplate) {
-                      save.mutate({ ...reviewed, workspace });
-                    } else if (draft) {
-                      install.mutate({ ...draft, workspace });
-                    }
+                    save.mutate({ ...reviewed, workspace });
                   }}
                 >
-                  {isTemplate ? "Install for everyone" : "Save just for me"}
+                  Save just for me
                 </Button>
               </>
             ) : (

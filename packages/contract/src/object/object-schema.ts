@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { fieldRefSchema } from "../field/field-ref.ts";
-import { fieldConfigPatchSchema, fieldSchema } from "../field/field-schema.ts";
+import { fieldConfigPatchSchema, fieldSchema, fieldTypeSchema } from "../field/field-schema.ts";
 import { objectIconSchema } from "../icon.ts";
 import { formatCount } from "../text.ts";
 import { viewSchema } from "../view/view-schema.ts";
@@ -235,6 +235,11 @@ export const updateFieldInput = fieldRefInput.extend({
     .optional()
     .describe("What the field holds; null clears it"),
   hidden: z.boolean().optional().describe("Hidden fields are left out everywhere in the app"),
+  type: fieldTypeSchema
+    .optional()
+    .describe(
+      "How to show it, from its column's own family: text as long_text, email, phone, url or select; a number as currency",
+    ),
   label: z
     .string()
     .trim()

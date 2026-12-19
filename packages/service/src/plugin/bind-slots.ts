@@ -50,10 +50,10 @@ const resolveSlot = (
   return field.slug;
 };
 
-export const bindManifest = async (
+export const bindSlots = async (
   executor: DbExecutor,
   workspaceId: string,
-  manifest: JsonObject,
+  value: JsonObject,
   bindings: Readonly<Record<string, string>>,
 ) => {
   const objects = new Map<string, ObjectSchema>();
@@ -61,7 +61,7 @@ export const bindManifest = async (
   const roles = [...refs.keys()].filter((key) => !key.includes("."));
 
   if (roles.length > 20) {
-    throw badRequest("Map at most 20 objects per plugin.");
+    throw badRequest("Map at most 20 objects.");
   }
 
   await Promise.all(
@@ -76,5 +76,5 @@ export const bindManifest = async (
     }),
   );
 
-  return jsonObjectSchema.parse(mapSlots(manifest, (slot) => resolveSlot(slot, objects, refs)));
+  return jsonObjectSchema.parse(mapSlots(value, (slot) => resolveSlot(slot, objects, refs)));
 };

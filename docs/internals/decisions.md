@@ -15,10 +15,11 @@ the [glossary](./glossary.md)'s.
   tables, so it can't move to someone else's.
 - **Installing a template is a copy.** A template is serialized plugin JSON; there is no fork
   button, no link back and no update from where it came from, so no read-only built-in status.
-- **One workspace document.** A workspace's config (views, layouts, field displays, pages, actions,
-  what agents are told, the theme) is one JSON shape that agents, export and install read and
-  write, stored as path-keyed layers. It folds in step by step. Built so far: a template carries
-  `objects`, `fields` and `views`, and a manifest names its `format`, upgraded as it's read
+- **One workspace document.** Everyone's config (object and field settings, views, page
+  arrangements, the theme, workspace plugins) is one JSON shape, by slug, that
+  `workspaces.export` writes and `workspaces.install` applies; a template is one written over
+  slots. Storage stays as today's rows and path-keyed layers, so the document is a view of them,
+  not a second copy. The document and each plugin name their `format`, upgraded as they're read
   (`plugin/workspace-plugin-format.ts`), so a copy outlives a change of format.
 - **Theme is one key of that document**; a template may set it and Just me may override it. One
   frame, `sidebar`: the `tabs` frame and the Today template go.

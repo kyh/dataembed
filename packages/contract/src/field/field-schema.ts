@@ -227,3 +227,12 @@ export const fieldDeleteProblem = (field: Pick<Field, "isPrimaryKey" | "label" |
 };
 
 export const isVisibleField = (field: Pick<Field, "hidden">) => !field.hidden;
+
+const FAMILIES: readonly (readonly FieldType[])[] = [
+  ["text", "long_text", "email", "phone", "url", "select"],
+  ["number", "currency"],
+];
+
+/** The types a field may be shown as: its own family's, so the column's values still read. */
+export const displayTypesOf = (type: FieldType) =>
+  FAMILIES.find((family) => family.includes(type)) ?? [type];

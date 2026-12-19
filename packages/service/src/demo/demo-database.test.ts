@@ -36,7 +36,7 @@ import { buildDemo, demoName, demoServerOf, dropDemo } from "./demo-database.ts"
 import { buildDemoStatements, dropDemoStatements } from "./demo-sql.ts";
 
 const demoTemplate = z.object({
-  id: z.string(),
+  plugins: z.array(z.object({ id: z.string() })),
   views: z.array(z.object({ name: z.string() })).optional(),
 });
 
@@ -123,7 +123,7 @@ const assertTemplate = async (workspace: TestWorkspace["workspace"]) => {
 };
 
 describe("demos on the demo server", { skip: demoSuiteSkip }, () => {
-  const server = demoServerOf(env.SAMPLE_DATABASE_URL ?? "postgresql://unset", null);
+  const server = demoServerOf(env.DEMO_DATABASE_URL ?? "postgresql://unset", null);
 
   const loginAs = (username: string, password: string) =>
     postgres({
@@ -210,7 +210,7 @@ describe("demos on the demo server", { skip: demoSuiteSkip }, () => {
           declaration.tables.toSorted(),
           id,
         );
-        const setup = demoTemplate.parse(binding.template.manifest);
+        const setup = demoTemplate.parse(binding.template.document);
 
         const shown = await Promise.all(
           listed.map(async (object) => await getObject(owner.workspace, object.slug)),
@@ -225,7 +225,9 @@ describe("demos on the demo server", { skip: demoSuiteSkip }, () => {
         const plugins = await listWorkspacePlugins(owner.workspace);
 
         assert.ok(
-          plugins.some((plugin) => plugin.id === setup.id),
+          setup.plugins.every(({ id: pluginId }) =>
+            plugins.some((plugin) => plugin.id === pluginId),
+          ),
           `${id}: its plugin is installed`,
         );
       } finally {
