@@ -160,9 +160,10 @@ another page closes it; a reload opens the full page.
 _Avoid_: peek, preview, drawer
 
 **Workspace document**:
-A workspace's whole config as one JSON document: views, layouts, field displays, pages, actions,
-what agents are told and the theme. A template is one written over slots. Decided on 19 Dec 2026;
-today the same config is spread over several tables.
+Everyone's setup of a workspace as one JSON file: object names and icons, field names and
+displays, views, page arrangements, the theme and workspace plugins. Settings, General exports and
+imports it; a template is one written over slots. It holds no records and nobody's Just me
+changes.
 _Avoid_: workspace config, settings file, manifest (for the whole)
 
 **Theme**:

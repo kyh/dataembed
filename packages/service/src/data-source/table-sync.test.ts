@@ -175,7 +175,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(
       contacts.views.map((view) => view.name),
       ["All contacts"],
-      "a connected source's first sync applies no sample presets",
+      "a connected source's first sync applies no demo template",
     );
     assert.deepEqual(contacts.object.keyColumns, ["id"]);
     assert.equal(contacts.object.labelFieldId, fieldOf(contacts, "full_name").id);

@@ -37,11 +37,11 @@ export const demoServerOf = (url: string, ca: string | null) => {
 };
 
 const configuredServer = () =>
-  env.SAMPLE_DATABASE_URL === undefined
+  env.DEMO_DATABASE_URL === undefined
     ? null
-    : demoServerOf(env.SAMPLE_DATABASE_URL, env.SAMPLE_DATABASE_CA ?? null);
+    : demoServerOf(env.DEMO_DATABASE_URL, env.DEMO_DATABASE_CA ?? null);
 
-export const demoAvailable = () => env.SAMPLE_DATABASE_URL !== undefined;
+export const demoAvailable = () => env.DEMO_DATABASE_URL !== undefined;
 
 /** The demo's schema and role: one per workspace and demo. */
 export const demoName = (workspaceId: string, demoId: string) =>
@@ -64,13 +64,13 @@ const adminOf = (server: DemoServer) =>
 
 const unavailable = () =>
   new ORPCError("PRECONDITION_FAILED", {
-    message: "This server has no demo database (SAMPLE_DATABASE_URL isn't set).",
+    message: "This server has no demo database (DEMO_DATABASE_URL isn't set).",
   });
 
 const runAll = async (server: DemoServer, statements: readonly string[]) => {
   if (server.connection.sslMode === "disable" && env.NODE_ENV === "production") {
     console.warn(
-      "[demo] The demo server is reached without TLS: set SAMPLE_DATABASE_CA, or sslmode in SAMPLE_DATABASE_URL, unless it is local.",
+      "[demo] The demo server is reached without TLS: set DEMO_DATABASE_CA, or sslmode in DEMO_DATABASE_URL, unless it is local.",
     );
   }
 

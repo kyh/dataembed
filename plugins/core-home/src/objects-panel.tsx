@@ -45,7 +45,7 @@ export const ObjectsPanel = () => {
     return (
       <NoObjects
         href={settingsHref(slug, "data-sources")}
-        text="No tables yet: connect your database, or try the sample."
+        text="No tables yet: connect your database, or try a demo."
       />
     );
   }

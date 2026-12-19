@@ -217,7 +217,7 @@ describe("the agent surface", () => {
     }
 
     assert.equal(excluded.size, 28);
-    assert.equal(AGENT_TOOLS.length, 102);
+    assert.equal(AGENT_TOOLS.length, 103);
 
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
@@ -237,7 +237,7 @@ describe("the agent surface", () => {
     }
 
     assert.equal(toolNameOf(["views", "saveForEveryone"]), "views_save_for_everyone");
-    assert.equal(toolNameOf(["dataSources", "connectSample"]), "data_sources_connect_sample");
+    assert.equal(toolNameOf(["dataSources", "connectDemo"]), "data_sources_connect_demo");
   });
 
   test("plugin tools point at status.reason for why a plugin isn't ready", () => {
@@ -481,7 +481,7 @@ describe("the agent surface", () => {
     const everything = agentToolsFor(caller("owner", "admin"));
     assert.ok(tokensOf(everything) <= 42_000, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
-    assert.equal(defaults.length, 61);
+    assert.equal(defaults.length, 62);
     assert.ok(tokensOf(defaults) <= 24_000, `default key: ${tokensOf(defaults)} tokens`);
 
     for (const tool of everything) {
@@ -516,7 +516,7 @@ describe("the agent surface", () => {
     assert.ok(owner.has("workspaces_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 61);
+    assert.equal(member.size, 62);
     assert.ok(toolNames("viewer", "read").has("plugins_preview"));
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     assert.deepEqual(member, toolNames("member", "write"));

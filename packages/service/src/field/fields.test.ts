@@ -9,6 +9,7 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { fields as fieldTable } from "@repo/db/drizzle-schema";
 
+import { undoActivity } from "../activity/activity.ts";
 import { getObject } from "../object/objects.ts";
 import type { ConnectedFixture } from "../testing/connected-source.ts";
 import { createConnectedFixture } from "../testing/connected-source.ts";
@@ -40,7 +41,7 @@ const VIP: SelectOption = { color: "blue", label: "VIP", value: "vip" };
 const relabelled = (options: readonly SelectOption[]) =>
   options.map((option) => ({ ...option, label: option.label.toUpperCase() }));
 
-describe("select options", { skip: dbSuiteSkip }, () => {
+describe("field settings", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
 
   const fieldOf = async (column: string) => {
@@ -139,5 +140,27 @@ describe("select options", { skip: dbSuiteSkip }, () => {
       logged.map((entry) => ("after" in entry.payload ? Object.keys(entry.payload.after) : [])),
       [["config"]],
     );
+  });
+
+  test("a field shows as another type of its column's own family, and undo shows it as before", async () => {
+    const { activityIds } = await updateField(fixture.owner.workspace, {
+      field: "name",
+      object: "customers",
+      type: "email",
+    });
+
+    const shown = await fieldOf("name");
+
+    assert.equal(shown.type, "email");
+
+    await assert.rejects(
+      updateField(fixture.owner.workspace, { field: "name", object: "customers", type: "number" }),
+      hasCode("BAD_REQUEST"),
+    );
+
+    await undoActivity(fixture.owner.workspace, { activityIds });
+    const undone = await fieldOf("name");
+
+    assert.equal(undone.type, "text");
   });
 });

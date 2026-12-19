@@ -2,6 +2,7 @@ import { leaveWorkspace } from "../member/members.ts";
 import { os, requireSession, requireWorkspace } from "../orpc.ts";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit.ts";
 import { describeWorkspace } from "./describe.ts";
+import { exportWorkspaceDocument, installWorkspaceDocument } from "./workspace-document.ts";
 import {
   createOwnWorkspace,
   deleteWorkspace,
@@ -25,7 +26,13 @@ export const workspaceRouter = {
   describe: inWorkspace.describe.handler(
     async ({ context, input }) => await describeWorkspace(context.workspace, input),
   ),
+  export: inWorkspace.export.handler(
+    async ({ context }) => await exportWorkspaceDocument(context.workspace),
+  ),
   get: inWorkspace.get.handler(async ({ context }) => await getWorkspaceSummary(context.workspace)),
+  install: inWorkspace.install.handler(
+    async ({ context, input }) => await installWorkspaceDocument(context.workspace, input),
+  ),
   leave: inWorkspace.leave.handler(async ({ context }) => await leaveWorkspace(context.workspace)),
   list: signedIn.list.handler(async ({ context }) => await listWorkspaces(context.session.user.id)),
   setName: inWorkspace.setName.handler(

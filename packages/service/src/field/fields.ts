@@ -28,7 +28,7 @@ import { toCrmObject } from "../object/object-dto.ts";
 import type { Move } from "../reorder.ts";
 import { planReorder, undoOrder, writeOrder } from "../reorder.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
-import { nextFieldConfig } from "./field-config.ts";
+import { shownField } from "./field-config.ts";
 import type { FieldRow } from "./field-dto.ts";
 import { toField } from "./field-dto.ts";
 
@@ -42,7 +42,14 @@ const requireFieldOf = async (workspaceId: string, input: FieldRefInput) => {
   };
 };
 
-const FIELD_SNAPSHOT_KEYS = ["config", "description", "hidden", "label", "position"] as const;
+const FIELD_SNAPSHOT_KEYS = [
+  "config",
+  "description",
+  "hidden",
+  "label",
+  "position",
+  "type",
+] as const;
 
 const fieldSnapshotOf = (row: FieldRow) => ({
   config: row.config,
@@ -50,6 +57,7 @@ const fieldSnapshotOf = (row: FieldRow) => ({
   hidden: row.hidden,
   label: row.label,
   position: row.position,
+  type: row.type,
 });
 
 const lockField = async (executor: DbExecutor, workspaceId: string, id: string) => {
@@ -92,10 +100,13 @@ export const updateField = async (workspace: WorkspaceContext, input: UpdateFiel
       await db.transaction(async (tx) => {
         const locked = await lockField(tx, workspace.workspaceId, row.id);
 
+        const shown = locked && shownField(locked, input);
+
         const [updated] = await tx
           .update(fieldTable)
           .set({
-            config: locked && input.config && nextFieldConfig(locked, input.config),
+            config: shown?.config,
+            type: shown?.type,
             description: input.description,
             hidden: input.hidden,
             updatedAt: sql`now()`,

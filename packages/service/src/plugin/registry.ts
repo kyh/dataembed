@@ -16,6 +16,7 @@ import { contributionId } from "@repo/contract/plugin/type-id";
 import { checkWorkspacePluginManifest } from "@repo/contract/plugin/workspace-plugin-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { isJsonObject, jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
+import { checkDemoDocument } from "@repo/contract/workspace/workspace-document";
 import type { DemoContribution, DemoServerBinding } from "@repo/plugin-sdk/contributions/demos";
 import type { PanelContribution } from "@repo/plugin-sdk/contributions/panels";
 import type { PluginLoadErrorCode } from "@repo/plugin-sdk/errors";
@@ -401,7 +402,7 @@ class RegistryBuilder {
         loadError("bad_demo", pluginId, `demo "${declaration.id}" ${detail}`);
 
       const tables = new Set(declaration.tables);
-      const { bindings, manifest } = binding.template;
+      const { bindings, document } = binding.template;
 
       const unknown = Object.entries(bindings).find(
         ([role, table]) => !role.includes(".") && !tables.has(table),
@@ -411,8 +412,8 @@ class RegistryBuilder {
         throw fail(`binds ${unknown[0]} to "${unknown[1]}", a table it doesn't declare`);
       }
 
-      const bound = jsonObjectSchema.safeParse(
-        mapSlots(manifest, (slot) => {
+      const bound = jsonObjectSchema.parse(
+        mapSlots(document, (slot) => {
           const role = slot === null ? undefined : slotRoleOf(slot);
 
           const ref =
@@ -426,15 +427,23 @@ class RegistryBuilder {
         }),
       );
 
-      const checked = bound.success ? checkWorkspacePluginManifest(bound.data, accessAt) : null;
+      const checked = checkDemoDocument(bound);
 
-      if (checked === null || !checked.ok) {
+      if (!checked.ok) {
+        throw fail(`has a document that doesn't check: ${checked.message}`);
+      }
+
+      const plugin = (checked.document.plugins ?? [])
+        .map((manifest) => checkWorkspacePluginManifest(manifest, accessAt))
+        .find((result) => !result.ok);
+
+      if (plugin && !plugin.ok) {
         throw fail(
-          `has a template that doesn't check: ${(checked?.diagnostics ?? []).map(({ message, path }) => `${path}: ${message}`).join("; ")}`,
+          `has a plugin that doesn't check: ${plugin.diagnostics.map(({ message, path }) => `${path}: ${message}`).join("; ")}`,
         );
       }
 
-      const view = (checked.manifest.views ?? []).find(({ type }) => !this.viewTypes.has(type));
+      const view = (checked.document.views ?? []).find(({ type }) => !this.viewTypes.has(type));
 
       if (view) {
         throw fail(

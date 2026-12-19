@@ -1,10 +1,15 @@
-import { resolveFieldRefs, sanitizeFieldRefs } from "@repo/contract/field/field-ref";
+import {
+  presentFieldRefs,
+  resolveFieldRefs,
+  sanitizeFieldRefs,
+} from "@repo/contract/field/field-ref";
 import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
 import { changeLayer, liveMine, valuesOf } from "@repo/contract/layer/layers";
 import { applyLayoutOps } from "@repo/contract/layout/apply-layout-ops";
 import { layoutDocOf, layoutValuesOf, promotablePaths } from "@repo/contract/layout/layout-layer";
 import type {
   LayoutContributionSummary,
+  LayoutDoc,
   LayoutOp,
   LayoutTarget,
   SaveLayoutForEveryoneInput,
@@ -364,3 +369,113 @@ export const saveLayoutForEveryone = async (
   input: SaveLayoutForEveryoneInput,
   options: LayoutOptions = {},
 ) => await editLayout(workspace, input, "everyone", options);
+
+/** Everyone's arrangement of a page as a workspace document holds it: options' fields by slug. */
+export const everyoneLayoutOf = async (workspace: WorkspaceContext, input: LayoutTarget) => {
+  const page = await pageOf(workspace, input);
+
+  const [opened, layers] = await Promise.all([
+    openPage(workspace, page, {}),
+    readLayers(db, { userId: null, workspaceId: workspace.workspaceId }, layerTargetOf(page)),
+  ]);
+
+  const doc = layoutDocOf(valuesOf(layers.everyone));
+  const slugs = new Map(opened.target.fields.map((field) => [field.id, field.slug]));
+
+  const items = Object.fromEntries(
+    Object.entries(doc.items).map(([id, item]) => {
+      const panel = opened.registry.panels.get(id);
+
+      return [
+        id,
+        item.options === undefined || !panel
+          ? item
+          : {
+              ...item,
+              options: presentFieldRefs(item.options, panel.fieldRefs, (fieldId) =>
+                slugs.get(fieldId),
+              ),
+            },
+      ];
+    }),
+  );
+
+  return { ...doc, items };
+};
+
+const checkedItems = (opened: OpenTarget, items: LayoutDoc["items"]) => {
+  const known = new Set(opened.contributions.map((contribution) => contribution.id));
+
+  return Object.fromEntries(
+    Object.entries(items).map(([id, item]) => {
+      if (!known.has(id)) {
+        throw badRequest(`This page has no section ${id}.`);
+      }
+
+      if (item.options === undefined) {
+        return [id, item];
+      }
+
+      const panel = opened.registry.panels.get(id);
+
+      const resolved = panel
+        ? resolveFieldRefs(item.options, panel.fieldRefs, opened.target.fields)
+        : { ok: true as const, options: item.options };
+
+      if (!resolved.ok) {
+        const owner = opened.target.object?.labelPlural ?? "This page";
+        throw badRequest(
+          `${id}: ${fieldRefRefusal(resolved, panel?.fieldRefs.get(resolved.key), owner)}`,
+        );
+      }
+
+      const parsed = opened.parseOptions(id, resolved.options);
+
+      if (!parsed.ok) {
+        throw badRequest(`${id}: ${parsed.message}`);
+      }
+
+      return [id, { ...item, options: parsed.options }];
+    }),
+  );
+};
+
+/**
+ * Sets everyone's arrangement of a page to a document's. Given sections replace everyone's whole
+ * arrangement, theme included; a theme alone changes only the theme.
+ */
+export const replaceEveryoneLayout = async (
+  workspace: WorkspaceContext,
+  input: LayoutTarget,
+  { sections, theme }: { sections?: Pick<LayoutDoc, "items" | "order">; theme?: string },
+) => {
+  const page = await pageOf(workspace, input);
+  const opened = await openPage(workspace, page, {});
+
+  if (theme !== undefined && !opened.themes.some((offered) => offered.id === theme)) {
+    throw badRequest(
+      `There is no theme ${theme}: a workspace plugin's themes are <pluginId>/<id>.`,
+    );
+  }
+
+  const values = {
+    ...(sections !== undefined &&
+      layoutValuesOf({ items: checkedItems(opened, sections.items), order: sections.order })),
+    ...(theme !== undefined && layoutValuesOf({ items: {}, order: {}, theme })),
+  };
+
+  return await db.transaction(
+    async (tx) =>
+      await saveForEveryoneIn(tx, workspace, layerTargetOf(page), {
+        paths: () => [],
+        edit: (layers) =>
+          changeLayer(layers, "everyone", {
+            reset:
+              sections === undefined
+                ? []
+                : Object.keys(layers.everyone).filter((path) => !Object.hasOwn(values, path)),
+            set: values,
+          }),
+      }),
+  );
+};

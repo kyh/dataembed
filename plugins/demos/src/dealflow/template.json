@@ -19,12 +19,8 @@
     "deal.first_contact": "first_contact",
     "deal.decided_at": "decided_at"
   },
-  "manifest": {
+  "document": {
     "format": 1,
-    "id": "ws-dealflow",
-    "name": "Dealflow",
-    "icon": "target",
-    "description": "A venture fund's dealflow: deals on a board from sourced to invested, the companies and founders behind them, and a page on where deals stand.",
     "objects": [
       {
         "object": {
@@ -295,544 +291,553 @@
         }
       }
     ],
-    "pages": [
+    "plugins": [
       {
-        "id": "dealflow",
-        "title": "Dealflow",
+        "format": 1,
+        "id": "ws-dealflow",
+        "name": "Dealflow",
         "icon": "target",
-        "description": "What came in, where it stands, and what's in diligence now.",
-        "body": {
-          "kind": "spec",
-          "spec": {
-            "data": {
-              "active": {
-                "procedure": "records.aggregate",
-                "input": {
-                  "object": {
-                    "$object": "deal"
-                  },
-                  "filter": {
-                    "conditions": [
-                      {
-                        "field": {
-                          "$field": "deal.status"
-                        },
-                        "operator": "inArray",
-                        "value": ["sourced", "first_meeting", "diligence", "ic"]
-                      }
-                    ]
-                  },
-                  "measures": [
-                    {
-                      "fn": "count"
-                    }
-                  ]
-                }
-              },
-              "sourced": {
-                "procedure": "records.aggregate",
-                "input": {
-                  "object": {
-                    "$object": "deal"
-                  },
-                  "filter": {
-                    "conditions": [
-                      {
-                        "field": {
-                          "$field": "deal.first_contact"
-                        },
-                        "operator": "isBetween",
-                        "value": [
-                          {
-                            "$filter": "period",
-                            "at": "start"
-                          },
-                          {
-                            "$filter": "period",
-                            "at": "end"
-                          }
-                        ]
-                      }
-                    ]
-                  },
-                  "measures": [
-                    {
-                      "fn": "count"
-                    }
-                  ]
-                }
-              },
-              "sourcedBefore": {
-                "procedure": "records.aggregate",
-                "input": {
-                  "object": {
-                    "$object": "deal"
-                  },
-                  "filter": {
-                    "conditions": [
-                      {
-                        "field": {
-                          "$field": "deal.first_contact"
-                        },
-                        "operator": "isBetween",
-                        "value": [
-                          {
-                            "$filter": "period",
-                            "at": "previousStart"
-                          },
-                          {
-                            "$filter": "period",
-                            "at": "previousEnd"
-                          }
-                        ]
-                      }
-                    ]
-                  },
-                  "measures": [
-                    {
-                      "fn": "count"
-                    }
-                  ]
-                }
-              },
-              "invested": {
-                "procedure": "records.aggregate",
-                "input": {
-                  "object": {
-                    "$object": "deal"
-                  },
-                  "filter": {
-                    "conditions": [
-                      {
-                        "field": {
-                          "$field": "deal.status"
-                        },
-                        "operator": "eq",
-                        "value": "invested"
+        "description": "A venture fund's dealflow: deals on a board from sourced to invested, the companies and founders behind them, and a page on where deals stand.",
+        "pages": [
+          {
+            "id": "dealflow",
+            "title": "Dealflow",
+            "icon": "target",
+            "description": "What came in, where it stands, and what's in diligence now.",
+            "body": {
+              "kind": "spec",
+              "spec": {
+                "data": {
+                  "active": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "deal"
                       },
-                      {
-                        "field": {
-                          "$field": "deal.decided_at"
-                        },
-                        "operator": "isBetween",
-                        "value": [
+                      "filter": {
+                        "conditions": [
                           {
-                            "$filter": "period",
-                            "at": "start"
-                          },
-                          {
-                            "$filter": "period",
-                            "at": "end"
+                            "field": {
+                              "$field": "deal.status"
+                            },
+                            "operator": "inArray",
+                            "value": ["sourced", "first_meeting", "diligence", "ic"]
                           }
                         ]
-                      }
-                    ]
-                  },
-                  "measures": [
-                    {
-                      "fn": "sum",
-                      "field": {
-                        "$field": "deal.check_size"
-                      }
-                    },
-                    {
-                      "fn": "count"
-                    }
-                  ]
-                }
-              },
-              "investedBefore": {
-                "procedure": "records.aggregate",
-                "input": {
-                  "object": {
-                    "$object": "deal"
-                  },
-                  "filter": {
-                    "conditions": [
-                      {
-                        "field": {
-                          "$field": "deal.status"
-                        },
-                        "operator": "eq",
-                        "value": "invested"
                       },
-                      {
-                        "field": {
-                          "$field": "deal.decided_at"
-                        },
-                        "operator": "isBetween",
-                        "value": [
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "sourced": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "deal"
+                      },
+                      "filter": {
+                        "conditions": [
                           {
-                            "$filter": "period",
-                            "at": "previousStart"
-                          },
-                          {
-                            "$filter": "period",
-                            "at": "previousEnd"
+                            "field": {
+                              "$field": "deal.first_contact"
+                            },
+                            "operator": "isBetween",
+                            "value": [
+                              {
+                                "$filter": "period",
+                                "at": "start"
+                              },
+                              {
+                                "$filter": "period",
+                                "at": "end"
+                              }
+                            ]
                           }
                         ]
-                      }
-                    ]
-                  },
-                  "measures": [
-                    {
-                      "fn": "sum",
-                      "field": {
-                        "$field": "deal.check_size"
-                      }
-                    },
-                    {
-                      "fn": "count"
+                      },
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
                     }
-                  ]
-                }
-              },
-              "byStatus": {
-                "procedure": "records.aggregate",
-                "input": {
-                  "object": {
-                    "$object": "deal"
                   },
-                  "groupBy": [
-                    {
-                      "field": {
-                        "$field": "deal.status"
-                      }
-                    }
-                  ],
-                  "measures": [
-                    {
-                      "fn": "count"
-                    }
-                  ]
-                }
-              },
-              "bySource": {
-                "procedure": "records.aggregate",
-                "input": {
-                  "object": {
-                    "$object": "deal"
-                  },
-                  "filter": {
-                    "conditions": [
-                      {
-                        "field": {
-                          "$field": "deal.first_contact"
-                        },
-                        "operator": "isBetween",
-                        "value": [
+                  "sourcedBefore": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "deal"
+                      },
+                      "filter": {
+                        "conditions": [
                           {
-                            "$filter": "period",
-                            "at": "start"
-                          },
-                          {
-                            "$filter": "period",
-                            "at": "end"
+                            "field": {
+                              "$field": "deal.first_contact"
+                            },
+                            "operator": "isBetween",
+                            "value": [
+                              {
+                                "$filter": "period",
+                                "at": "previousStart"
+                              },
+                              {
+                                "$filter": "period",
+                                "at": "previousEnd"
+                              }
+                            ]
                           }
                         ]
-                      }
-                    ]
-                  },
-                  "groupBy": [
-                    {
-                      "field": {
-                        "$field": "deal.source"
-                      }
+                      },
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
                     }
-                  ],
-                  "measures": [
-                    {
-                      "fn": "count"
-                    }
-                  ]
-                }
-              },
-              "byPartner": {
-                "procedure": "records.aggregate",
-                "input": {
-                  "object": {
-                    "$object": "deal"
                   },
-                  "filter": {
-                    "conditions": [
-                      {
-                        "field": {
-                          "$field": "deal.status"
+                  "invested": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "deal"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "deal.status"
+                            },
+                            "operator": "eq",
+                            "value": "invested"
+                          },
+                          {
+                            "field": {
+                              "$field": "deal.decided_at"
+                            },
+                            "operator": "isBetween",
+                            "value": [
+                              {
+                                "$filter": "period",
+                                "at": "start"
+                              },
+                              {
+                                "$filter": "period",
+                                "at": "end"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "deal.check_size"
+                          }
                         },
-                        "operator": "inArray",
-                        "value": ["sourced", "first_meeting", "diligence", "ic"]
-                      }
-                    ]
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
                   },
-                  "groupBy": [
-                    {
-                      "field": {
-                        "$field": "deal.partner"
+                  "investedBefore": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "deal"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "deal.status"
+                            },
+                            "operator": "eq",
+                            "value": "invested"
+                          },
+                          {
+                            "field": {
+                              "$field": "deal.decided_at"
+                            },
+                            "operator": "isBetween",
+                            "value": [
+                              {
+                                "$filter": "period",
+                                "at": "previousStart"
+                              },
+                              {
+                                "$filter": "period",
+                                "at": "previousEnd"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "deal.check_size"
+                          }
+                        },
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "byStatus": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "deal"
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "deal.status"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "bySource": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "deal"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "deal.first_contact"
+                            },
+                            "operator": "isBetween",
+                            "value": [
+                              {
+                                "$filter": "period",
+                                "at": "start"
+                              },
+                              {
+                                "$filter": "period",
+                                "at": "end"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "deal.source"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "byPartner": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "deal"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "deal.status"
+                            },
+                            "operator": "inArray",
+                            "value": ["sourced", "first_meeting", "diligence", "ic"]
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "deal.partner"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ],
+                      "sort": {
+                        "by": "measure",
+                        "direction": "desc"
                       }
                     }
-                  ],
-                  "measures": [
-                    {
-                      "fn": "count"
+                  },
+                  "byMonth": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "deal"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "deal.first_contact"
+                            },
+                            "operator": "isBetween",
+                            "value": [
+                              {
+                                "$filter": "period",
+                                "at": "start"
+                              },
+                              {
+                                "$filter": "period",
+                                "at": "end"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "deal.first_contact"
+                          },
+                          "bucket": "month"
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
                     }
-                  ],
-                  "sort": {
-                    "by": "measure",
-                    "direction": "desc"
+                  },
+                  "late": {
+                    "procedure": "records.list",
+                    "input": {
+                      "object": {
+                        "$object": "deal"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "deal.status"
+                            },
+                            "operator": "inArray",
+                            "value": ["diligence", "ic"]
+                          }
+                        ]
+                      },
+                      "sorts": [
+                        {
+                          "field": {
+                            "$field": "deal.first_contact"
+                          },
+                          "direction": "asc"
+                        }
+                      ],
+                      "limit": 8
+                    }
                   }
-                }
-              },
-              "byMonth": {
-                "procedure": "records.aggregate",
-                "input": {
-                  "object": {
-                    "$object": "deal"
-                  },
-                  "filter": {
-                    "conditions": [
-                      {
-                        "field": {
-                          "$field": "deal.first_contact"
-                        },
-                        "operator": "isBetween",
-                        "value": [
-                          {
-                            "$filter": "period",
-                            "at": "start"
-                          },
-                          {
-                            "$filter": "period",
-                            "at": "end"
+                },
+                "root": {
+                  "type": "stack",
+                  "gap": "lg",
+                  "children": [
+                    {
+                      "type": "stack",
+                      "direction": "horizontal",
+                      "gap": "sm",
+                      "children": [
+                        {
+                          "type": "periodFilter",
+                          "name": "period",
+                          "label": "Period",
+                          "default": "12m",
+                          "presets": ["30d", "90d", "qtd", "ytd", "12m"]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "kpis",
+                      "items": [
+                        {
+                          "label": "In play",
+                          "value": {
+                            "$data": "active",
+                            "path": "rows.0.measure1"
                           }
-                        ]
-                      }
-                    ]
-                  },
-                  "groupBy": [
+                        },
+                        {
+                          "label": "New deals",
+                          "value": {
+                            "$data": "sourced",
+                            "path": "rows.0.measure1"
+                          },
+                          "previous": {
+                            "$data": "sourcedBefore",
+                            "path": "rows.0.measure1"
+                          },
+                          "trend": {
+                            "data": "byMonth",
+                            "x": "group1",
+                            "y": "measure1"
+                          }
+                        },
+                        {
+                          "label": "Invested",
+                          "value": {
+                            "$data": "invested",
+                            "path": "rows.0.measure1"
+                          },
+                          "previous": {
+                            "$data": "investedBefore",
+                            "path": "rows.0.measure1"
+                          },
+                          "format": "currencyCompact"
+                        },
+                        {
+                          "label": "Investments",
+                          "value": {
+                            "$data": "invested",
+                            "path": "rows.0.measure2"
+                          },
+                          "previous": {
+                            "$data": "investedBefore",
+                            "path": "rows.0.measure2"
+                          }
+                        }
+                      ]
+                    },
                     {
-                      "field": {
-                        "$field": "deal.first_contact"
-                      },
-                      "bucket": "month"
-                    }
-                  ],
-                  "measures": [
+                      "type": "grid",
+                      "columns": 2,
+                      "children": [
+                        {
+                          "type": "card",
+                          "title": "Deals by status",
+                          "children": [
+                            {
+                              "type": "bars",
+                              "data": "byStatus",
+                              "category": "group1",
+                              "series": [
+                                {
+                                  "column": "measure1",
+                                  "label": "Deals"
+                                }
+                              ]
+                            }
+                          ],
+                          "description": "Every deal, by where it is now"
+                        },
+                        {
+                          "type": "card",
+                          "title": "Where deals come from",
+                          "children": [
+                            {
+                              "type": "donut",
+                              "data": "bySource",
+                              "category": "group1",
+                              "value": "measure1"
+                            }
+                          ],
+                          "description": "In the period"
+                        }
+                      ]
+                    },
                     {
-                      "fn": "count"
+                      "type": "grid",
+                      "columns": 2,
+                      "children": [
+                        {
+                          "type": "card",
+                          "title": "In play, by partner",
+                          "children": [
+                            {
+                              "type": "leaderboard",
+                              "data": "byPartner",
+                              "label": "group1",
+                              "value": "measure1",
+                              "empty": "Nothing in play"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "card",
+                          "title": "New deals by month",
+                          "children": [
+                            {
+                              "type": "timeSeries",
+                              "data": "byMonth",
+                              "x": "group1",
+                              "kind": "bar",
+                              "series": [
+                                {
+                                  "column": "measure1",
+                                  "label": "Deals"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "card",
+                      "title": "In diligence and at IC",
+                      "children": [
+                        {
+                          "type": "recordTable",
+                          "data": "late",
+                          "columns": [
+                            {
+                              "$field": "deal.status"
+                            },
+                            {
+                              "$field": "deal.company"
+                            },
+                            {
+                              "$field": "deal.check_size"
+                            },
+                            {
+                              "$field": "deal.partner"
+                            }
+                          ],
+                          "empty": "Nothing in diligence"
+                        }
+                      ],
+                      "description": "Longest in the pipe first"
                     }
                   ]
-                }
-              },
-              "late": {
-                "procedure": "records.list",
-                "input": {
-                  "object": {
-                    "$object": "deal"
-                  },
-                  "filter": {
-                    "conditions": [
-                      {
-                        "field": {
-                          "$field": "deal.status"
-                        },
-                        "operator": "inArray",
-                        "value": ["diligence", "ic"]
-                      }
-                    ]
-                  },
-                  "sorts": [
-                    {
-                      "field": {
-                        "$field": "deal.first_contact"
-                      },
-                      "direction": "asc"
-                    }
-                  ],
-                  "limit": 8
                 }
               }
-            },
-            "root": {
-              "type": "stack",
-              "gap": "lg",
-              "children": [
-                {
-                  "type": "stack",
-                  "direction": "horizontal",
-                  "gap": "sm",
-                  "children": [
-                    {
-                      "type": "periodFilter",
-                      "name": "period",
-                      "label": "Period",
-                      "default": "12m",
-                      "presets": ["30d", "90d", "qtd", "ytd", "12m"]
-                    }
-                  ]
-                },
-                {
-                  "type": "kpis",
-                  "items": [
-                    {
-                      "label": "In play",
-                      "value": {
-                        "$data": "active",
-                        "path": "rows.0.measure1"
-                      }
-                    },
-                    {
-                      "label": "New deals",
-                      "value": {
-                        "$data": "sourced",
-                        "path": "rows.0.measure1"
-                      },
-                      "previous": {
-                        "$data": "sourcedBefore",
-                        "path": "rows.0.measure1"
-                      },
-                      "trend": {
-                        "data": "byMonth",
-                        "x": "group1",
-                        "y": "measure1"
-                      }
-                    },
-                    {
-                      "label": "Invested",
-                      "value": {
-                        "$data": "invested",
-                        "path": "rows.0.measure1"
-                      },
-                      "previous": {
-                        "$data": "investedBefore",
-                        "path": "rows.0.measure1"
-                      },
-                      "format": "currencyCompact"
-                    },
-                    {
-                      "label": "Investments",
-                      "value": {
-                        "$data": "invested",
-                        "path": "rows.0.measure2"
-                      },
-                      "previous": {
-                        "$data": "investedBefore",
-                        "path": "rows.0.measure2"
-                      }
-                    }
-                  ]
-                },
-                {
-                  "type": "grid",
-                  "columns": 2,
-                  "children": [
-                    {
-                      "type": "card",
-                      "title": "Deals by status",
-                      "children": [
-                        {
-                          "type": "bars",
-                          "data": "byStatus",
-                          "category": "group1",
-                          "series": [
-                            {
-                              "column": "measure1",
-                              "label": "Deals"
-                            }
-                          ]
-                        }
-                      ],
-                      "description": "Every deal, by where it is now"
-                    },
-                    {
-                      "type": "card",
-                      "title": "Where deals come from",
-                      "children": [
-                        {
-                          "type": "donut",
-                          "data": "bySource",
-                          "category": "group1",
-                          "value": "measure1"
-                        }
-                      ],
-                      "description": "In the period"
-                    }
-                  ]
-                },
-                {
-                  "type": "grid",
-                  "columns": 2,
-                  "children": [
-                    {
-                      "type": "card",
-                      "title": "In play, by partner",
-                      "children": [
-                        {
-                          "type": "leaderboard",
-                          "data": "byPartner",
-                          "label": "group1",
-                          "value": "measure1",
-                          "empty": "Nothing in play"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "card",
-                      "title": "New deals by month",
-                      "children": [
-                        {
-                          "type": "timeSeries",
-                          "data": "byMonth",
-                          "x": "group1",
-                          "kind": "bar",
-                          "series": [
-                            {
-                              "column": "measure1",
-                              "label": "Deals"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "card",
-                  "title": "In diligence and at IC",
-                  "children": [
-                    {
-                      "type": "recordTable",
-                      "data": "late",
-                      "columns": [
-                        {
-                          "$field": "deal.status"
-                        },
-                        {
-                          "$field": "deal.company"
-                        },
-                        {
-                          "$field": "deal.check_size"
-                        },
-                        {
-                          "$field": "deal.partner"
-                        }
-                      ],
-                      "empty": "Nothing in diligence"
-                    }
-                  ],
-                  "description": "Longest in the pipe first"
-                }
-              ]
             }
           }
-        }
-      }
-    ],
-    "skills": [
-      {
-        "id": "dealflow-review",
-        "description": "Review a fund's dealflow: what came in, how far each deal got, which partner holds what, and what has sat in diligence too long. Use when someone asks how dealflow or the pipeline looks.",
-        "scope": "read",
-        "body": "# Reviewing dealflow\n\n1. Find the deals object with workspaces_describe: its status field (a select, in pipeline order), partner, source, check size and dates.\n2. Count deals by status with records_aggregate, and new deals by first contact's month.\n3. Find what sits too long with records_list: diligence or IC with a first contact older than 45 days, oldest first.\n4. For each, records_related shows the company and its founders; activity_list shows the last change.\n5. Report: the funnel as a table, then the stuck deals linked by url, each with its partner and how long it has been open.\n\nChange nothing unless asked."
+        ],
+        "skills": [
+          {
+            "id": "dealflow-review",
+            "description": "Review a fund's dealflow: what came in, how far each deal got, which partner holds what, and what has sat in diligence too long. Use when someone asks how dealflow or the pipeline looks.",
+            "scope": "read",
+            "body": "# Reviewing dealflow\n\n1. Find the deals object with workspaces_describe: its status field (a select, in pipeline order), partner, source, check size and dates.\n2. Count deals by status with records_aggregate, and new deals by first contact's month.\n3. Find what sits too long with records_list: diligence or IC with a first contact older than 45 days, oldest first.\n4. For each, records_related shows the company and its founders; activity_list shows the last change.\n5. Report: the funnel as a table, then the stuck deals linked by url, each with its partner and how long it has been open.\n\nChange nothing unless asked."
+          }
+        ]
       }
     ]
   }

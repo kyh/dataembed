@@ -1,0 +1,140 @@
+import "../testing/test-env.ts";
+
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+
+import { createViewInput } from "@repo/contract/view/view-schema";
+import type { WorkspaceDocument } from "@repo/contract/workspace/workspace-document";
+
+import { undoActivity } from "../activity/activity.ts";
+import { updateField } from "../field/fields.ts";
+import { getObject, updateObject } from "../object/objects.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { hasCode } from "../testing/errors.ts";
+import type { TestWorkspace } from "../testing/workspace.fixture.ts";
+import {
+  closeTestPools,
+  connectSalesDemo,
+  createTestWorkspace,
+} from "../testing/workspace.fixture.ts";
+import { createView } from "../view/views.ts";
+import { exportWorkspaceDocument, installWorkspaceDocument } from "./workspace-document.ts";
+
+const domainOf = async (workspace: TestWorkspace) => {
+  const { fields, object, views } = await getObject(workspace.workspace, "companies");
+  const domain = fields.find(({ slug }) => slug === "domain");
+  assert.ok(domain !== undefined, "companies has a domain field");
+
+  return {
+    biggest: views.filter(({ name }) => name === "Biggest").length,
+    shown: { icon: object.icon, label: domain.label, type: domain.type },
+  };
+};
+
+describe("the workspace document", { skip: dbSuiteSkip }, () => {
+  let from: TestWorkspace;
+  let to: TestWorkspace;
+  let document: WorkspaceDocument;
+
+  before(async () => {
+    from = await createTestWorkspace("Ana");
+    to = await createTestWorkspace("Bo");
+    await connectSalesDemo(from.workspaceId);
+    await connectSalesDemo(to.workspaceId);
+
+    await updateObject(from.workspace, { icon: "store", object: "companies" });
+    await updateField(from.workspace, {
+      field: "domain",
+      label: "Website",
+      object: "companies",
+      type: "text",
+    });
+    await createView(
+      from.workspace,
+      createViewInput.parse({
+        config: { sorts: [{ direction: "desc", field: "employees" }] },
+        name: "Biggest",
+        object: "companies",
+      }),
+    );
+
+    document = await exportWorkspaceDocument(from.workspace);
+  });
+
+  after(async () => {
+    await from.remove();
+    await to.remove();
+    await closeTestPools();
+  });
+
+  test("exports everyone's setup by slug, in the current format", () => {
+    assert.equal(document.format, 1);
+    assert.equal(document.objects?.find(({ object }) => object === "companies")?.icon, "store");
+
+    const domain = document.fields?.find(
+      ({ field, object }) => object === "companies" && field === "domain",
+    );
+
+    assert.equal(domain?.label, "Website");
+    assert.equal(domain?.type, "text");
+
+    const biggest = document.views?.find(({ name }) => name === "Biggest");
+    assert.deepEqual(biggest?.config?.sorts, [{ direction: "desc", field: "employees" }]);
+    assert.ok(
+      document.views?.some(({ name, object }) => object === "deals" && name === "Pipeline") ===
+        true,
+      "the demo's own view comes along",
+    );
+  });
+
+  test("installs on another workspace, twice without duplicates; undo keeps only the new view", async () => {
+    const original = await domainOf(to);
+    assert.equal(original.shown.type, "url");
+
+    const { activityIds } = await installWorkspaceDocument(to.workspace, { document });
+    assert.ok(activityIds.length > 0);
+    assert.deepEqual(await domainOf(to), {
+      biggest: 1,
+      shown: { icon: "store", label: "Website", type: "text" },
+    });
+
+    await installWorkspaceDocument(to.workspace, { document });
+    const again = await domainOf(to);
+    assert.equal(again.biggest, 1);
+
+    await undoActivity(to.workspace, { activityIds });
+    assert.deepEqual(await domainOf(to), { biggest: 1, shown: original.shown });
+  });
+
+  test("a field the workspace lacks refuses the whole document before any change", async () => {
+    const original = await domainOf(to);
+
+    await assert.rejects(
+      installWorkspaceDocument(to.workspace, {
+        document: {
+          fields: [{ field: "nope", label: "Nope", object: "companies" }],
+          format: 1,
+          objects: [{ icon: "briefcase", object: "companies" }],
+        },
+      }),
+      hasCode("BAD_REQUEST"),
+    );
+
+    assert.deepEqual(await domainOf(to), original);
+  });
+
+  test("a template's slots bind to the workspace's own names", async () => {
+    await installWorkspaceDocument(to.workspace, {
+      bindings: { company: "companies", "company.domain": "domain" },
+      document: {
+        fields: [
+          { field: { $field: "company.domain" }, label: "Site", object: { $object: "company" } },
+        ],
+        format: 1,
+      },
+    });
+
+    const { shown } = await domainOf(to);
+    assert.equal(shown.label, "Site");
+  });
+});

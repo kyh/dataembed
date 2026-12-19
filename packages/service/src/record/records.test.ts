@@ -530,13 +530,13 @@ describe("record service on the Sales demo", { skip: dbSuiteSkip }, () => {
   });
 
   describe("one column of a board (group)", () => {
-    let samples: TestWorkspace;
+    let demo: TestWorkspace;
     let deals: ObjectDetail;
 
     const deal = (slug: string) => fieldId(deals, slug);
 
     const column = async (value: string | null, filter?: FilterGroup) => {
-      const page = await listRecords(samples.workspace, {
+      const page = await listRecords(demo.workspace, {
         filter,
         group: { field: "stage", value },
         object: "deals",
@@ -549,13 +549,13 @@ describe("record service on the Sales demo", { skip: dbSuiteSkip }, () => {
     };
 
     before(async () => {
-      samples = await createTestWorkspace();
-      await connectSalesDemo(samples.workspaceId);
-      deals = await getObject(samples.workspace, "deals");
+      demo = await createTestWorkspace();
+      await connectSalesDemo(demo.workspaceId);
+      deals = await getObject(demo.workspace, "deals");
     });
 
     after(async () => {
-      await samples.remove();
+      await demo.remove();
     });
 
     test("an option's column holds its records, each column with its own total", async () => {
@@ -582,16 +582,16 @@ describe("record service on the Sales demo", { skip: dbSuiteSkip }, () => {
     });
 
     test("the column of no option holds empty values and options since removed", async () => {
-      await createRecord(samples.workspace, {
+      await createRecord(demo.workspace, {
         object: "deals",
         values: { [deal("name")]: "Loose" },
       });
-      await createRecord(samples.workspace, {
+      await createRecord(demo.workspace, {
         object: "deals",
         values: { [deal("name")]: "Gone", [deal("stage")]: "lost" },
       });
       await alterSalesDemo(
-        samples.workspaceId,
+        demo.workspaceId,
         `ALTER TABLE deals DROP CONSTRAINT deals_stage_check;
 ALTER TABLE deals ADD CONSTRAINT deals_stage_check
   CHECK (stage IN ('lead', 'qualified', 'proposal', 'won')) NOT VALID`,
@@ -632,14 +632,14 @@ ALTER TABLE deals ADD CONSTRAINT deals_stage_check
 
     test("only a select field groups, by one of its options", async () => {
       await assert.rejects(
-        listRecords(samples.workspace, {
+        listRecords(demo.workspace, {
           group: { field: "name", value: "x" },
           object: "deals",
         }),
         hasCode("BAD_REQUEST", "group takes a select field; Name isn't one."),
       );
       await assert.rejects(
-        listRecords(samples.workspace, {
+        listRecords(demo.workspace, {
           group: { field: "stage", value: "nope" },
           object: "deals",
         }),

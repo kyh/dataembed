@@ -3,8 +3,6 @@ import { accessAt } from "@repo/contract";
 import { storedIconSchema } from "@repo/contract/icon";
 import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
 import { changeLayer } from "@repo/contract/layer/layers";
-import type { TemplateSetup } from "@repo/contract/plugin/template-setup";
-import { SETUP_KEYS } from "@repo/contract/plugin/template-setup";
 import { workspaceActionSchema } from "@repo/contract/plugin/workspace-action";
 import { inCurrentFormat } from "@repo/contract/plugin/workspace-plugin-format";
 import type {
@@ -38,21 +36,19 @@ import { badRequest, conflict, notFound, warnUnreadableOnce } from "../errors.ts
 import type { LayerChangeEntry, PluginLayers } from "../layer/layers.ts";
 import {
   deletePluginLayers,
-  insertEveryoneLayer,
   lockLayers,
   readPluginLayers,
   saveForEveryoneIn,
   undoLayerChange,
   writeLayers,
-  writeLayersIn,
 } from "../layer/layers.ts";
 import { SKILLS } from "../skill/skills.ts";
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
-import { bindManifest } from "./bind-manifest.ts";
+import { bindSlots } from "./bind-slots.ts";
 import { inputJsonSchema } from "./json-schema.ts";
-import { applyTemplateSetup } from "./template-setup.ts";
 
-const targetOf = (pluginId: string) => ({ kind: "plugin", pluginId }) satisfies LayerTarget;
+export const pluginLayerTarget = (pluginId: string) =>
+  ({ kind: "plugin", pluginId }) satisfies LayerTarget;
 
 const storedIdentitySchema = z.object({
   actions: z.array(jsonValueSchema).default([]),
@@ -367,7 +363,7 @@ const ownManifest = (pluginId: string, layers: Layers, verb: "reset" | "save for
   return shown.manifest;
 };
 
-const workableManifest = (manifest: JsonObject) => {
+export const workableManifest = (manifest: JsonObject) => {
   const checked = checkWorkspacePluginManifest(manifest, accessAt);
 
   if (!checked.ok) {
@@ -390,37 +386,18 @@ const workableManifest = (manifest: JsonObject) => {
     throw unworkable(checked.manifest.name, taken);
   }
 
-  const { fields, objects, views, ...plugin } = checked.manifest;
-
-  return {
-    id: checked.manifest.id,
-    setup: { fields, objects, views } satisfies TemplateSetup,
-    value: jsonObjectSchema.parse(plugin),
-    whole: jsonObjectSchema.parse(checked.manifest),
-  };
-};
-
-const withoutSetup = (manifest: JsonObject) => {
-  const checked = workableManifest(manifest);
-
-  if (SETUP_KEYS.some((key) => checked.setup[key] !== undefined)) {
-    throw badRequest(
-      "objects, fields and views are set up when a template is installed for everyone: plugins_install installs it.",
-    );
-  }
-
-  return checked;
+  return { id: checked.manifest.id, value: jsonObjectSchema.parse(checked.manifest) };
 };
 
 export const previewWorkspacePlugin = async (
   workspace: WorkspaceContext,
   { manifest, bindings }: z.infer<typeof previewPluginInput>,
 ) => {
-  const { whole } = workableManifest(
-    await bindManifest(db, workspace.workspaceId, manifest, bindings ?? {}),
+  const { value } = workableManifest(
+    await bindSlots(db, workspace.workspaceId, manifest, bindings ?? {}),
   );
 
-  return { manifest: whole };
+  return { manifest: value };
 };
 
 const writeMine = async (
@@ -428,9 +405,9 @@ const writeMine = async (
   manifest: JsonObject,
   expect: "absent" | "present",
 ) => {
-  const { id, value } = withoutSetup(manifest);
+  const { id, value } = workableManifest(manifest);
 
-  const { activityIds } = await writeLayers(workspace, targetOf(id), ["me"], (layers) => {
+  const { activityIds } = await writeLayers(workspace, pluginLayerTarget(id), ["me"], (layers) => {
     const shown = shownWorkspacePlugin(layers) !== null;
 
     if (expect === "absent" && shown) {
@@ -458,50 +435,6 @@ export const updateWorkspacePlugin = async (
   input: { manifest: JsonObject },
 ) => await writeMine(workspace, input.manifest, "present");
 
-/**
- * A template saved for everyone, its setup applied in the same transaction: the one way a template
- * becomes a workspace's, whether a person installs it or a demo is built.
- */
-export const installWorkspacePlugin = async (
-  workspace: WorkspaceContext,
-  { manifest, bindings }: z.infer<typeof previewPluginInput>,
-) => {
-  const { id, setup, value } = workableManifest(
-    await bindManifest(db, workspace.workspaceId, manifest, bindings ?? {}),
-  );
-
-  const { activityIds } = await db.transaction(async (tx) => {
-    await applyTemplateSetup(tx, workspace.workspaceId, setup);
-
-    return await writeLayersIn(tx, workspace, targetOf(id), ["everyone"], (layers) => {
-      if (shownWorkspacePlugin(layers) !== null) {
-        throw conflict(`There is a plugin ${id} already: install the template under another id.`);
-      }
-
-      return changeLayer(layers, "everyone", { set: { [WORKSPACE_PLUGIN_LAYER_PATH]: value } });
-    });
-  });
-
-  return { activityIds, plugin: toWorkspacePluginSummary(await requireResolved(workspace, id)) };
-};
-
-/** A demo's template, in the transaction that creates the demo's objects; their ids are its bindings. */
-export const installDemoTemplate = async (
-  executor: DbExecutor,
-  workspaceId: string,
-  template: { bindings: Record<string, string>; manifest: JsonObject },
-) => {
-  const { id, setup, value } = workableManifest(
-    await bindManifest(executor, workspaceId, template.manifest, template.bindings),
-  );
-
-  await applyTemplateSetup(executor, workspaceId, setup);
-
-  await insertEveryoneLayer(executor, workspaceId, targetOf(id), {
-    [WORKSPACE_PLUGIN_LAYER_PATH]: value,
-  });
-};
-
 export const WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA: JsonObject = inputJsonSchema(
   workspacePluginManifestSchema,
 );
@@ -512,7 +445,7 @@ export const saveWorkspacePluginForEveryone = async (
 ) => {
   const { activityIds } = await db.transaction(
     async (tx) =>
-      await saveForEveryoneIn(tx, workspace, targetOf(pluginId), {
+      await saveForEveryoneIn(tx, workspace, pluginLayerTarget(pluginId), {
         promote: [WORKSPACE_PLUGIN_LAYER_PATH],
         paths: (layers, selected) => {
           assertStillWorkable(pluginId, ownManifest(pluginId, layers, "save for everyone"));
@@ -532,11 +465,16 @@ export const resetWorkspacePlugin = async (
   workspace: WorkspaceContext,
   { pluginId }: { pluginId: string },
 ) => {
-  const { activityIds } = await writeLayers(workspace, targetOf(pluginId), ["me"], (layers) => {
-    ownManifest(pluginId, layers, "reset");
+  const { activityIds } = await writeLayers(
+    workspace,
+    pluginLayerTarget(pluginId),
+    ["me"],
+    (layers) => {
+      ownManifest(pluginId, layers, "reset");
 
-    return changeLayer(layers, "me", { reset: [WORKSPACE_PLUGIN_LAYER_PATH] });
-  });
+      return changeLayer(layers, "me", { reset: [WORKSPACE_PLUGIN_LAYER_PATH] });
+    },
+  );
 
   const resolved = await resolveOne(workspace, pluginId);
 
@@ -572,7 +510,11 @@ export const deleteWorkspacePlugin = async (
   { pluginId }: { pluginId: string },
 ) => {
   await db.transaction(async (tx) => {
-    const { layers } = await lockLayers(tx, workspace, targetOf(pluginId), ["everyone", "me"]);
+    const { layers } = await lockLayers(tx, workspace, pluginLayerTarget(pluginId), [
+      "everyone",
+      "me",
+    ]);
+
     const shown = shownWorkspacePlugin(layers);
     const manifest = shown === null ? null : storedManifestOf(pluginId, shown.manifest);
 

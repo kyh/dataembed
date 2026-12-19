@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/member/member-schema";
-import type { TemplateSetup } from "@repo/contract/plugin/template-setup";
+import type { WorkspaceDocument } from "@repo/contract/workspace/workspace-document";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKeyIssuances, fields as fieldTable } from "@repo/db/drizzle-schema";
@@ -12,10 +12,10 @@ import { createWorkspaceApiKey } from "../auth/api-key-plugin.ts";
 import { connectDataSource } from "../data-source/data-sources.ts";
 import { syncRecorded } from "../data-source/table-sync.ts";
 import { dropDemo } from "../demo/demo-database.ts";
+import { applyDemoDocument } from "../demo/demo-setup.ts";
 import { installDemoOn } from "../demo/demo-template.ts";
 import type { CredentialPrincipal } from "../orpc-context.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
-import { applyTemplateSetup } from "../plugin/template-setup.ts";
 import { closeSourcePools } from "../postgres/pool-cache.ts";
 import { quoteIdent } from "../postgres/sql.ts";
 import { membershipIdOf } from "../workspace/membership.ts";
@@ -33,7 +33,7 @@ export interface TestWorkspace {
   workspace: WorkspaceContext;
 }
 
-type FieldDisplay = Omit<NonNullable<TemplateSetup["fields"]>[number], "field" | "object">;
+type FieldDisplay = Omit<NonNullable<WorkspaceDocument["fields"]>[number], "field" | "object">;
 
 export const salesSchemaOf = (workspaceId: string) =>
   `sales_it_${createHash("sha256").update(workspaceId).digest("hex").slice(0, 16)}`;
@@ -170,7 +170,7 @@ export const alterSalesDemo = async (
     }),
   );
 
-  await applyTemplateSetup(db, workspaceId, { fields: displays });
+  await applyDemoDocument(db, workspaceId, { fields: displays });
 
   return synced;
 };

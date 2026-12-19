@@ -257,16 +257,19 @@ export const SUBJECT_KEYS = [
 
 const COUNTED_KEYS = {
   activityIds: "change",
+  fields: "field",
+  layouts: "layout",
   objects: "object",
   ops: "change",
   panels: "section",
+  plugins: "plugin",
   recordIds: "record",
   records: "record",
   tables: "table",
   views: "view",
 };
 
-const NESTED_SUBJECTS = ["target", "manifest"] as const;
+const NESTED_SUBJECTS = ["target", "manifest", "document"] as const;
 
 const MAX_SUBJECT_PART = 80;
 

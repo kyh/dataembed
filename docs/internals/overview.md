@@ -617,23 +617,34 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
 
 ## Demos
 
-A demo server is a Postgres the deployment runs (`SAMPLE_DATABASE_URL`, local for now; unset,
+A demo server is a Postgres the deployment runs (`DEMO_DATABASE_URL`, local for now; unset,
 there is none). The `demos` plugin declares four (support desk, order ops, sales, dealflow), each
-its SQL and its **template**: a workspace plugin with slots plus `bindings` from its roles to the
-demo's tables and columns (`plugins/demos/src/<id>/template.json`). `dataSources.connectDemo`
+its SQL and its **template**: a workspace document written over slots plus `bindings` from its
+roles to the demo's tables and columns (`plugins/demos/src/<id>/template.json`). `dataSources.connectDemo`
 (admin) builds the workspace's schema and login role there, both `demo_<hash>_<id>`, with a
 password derived from the workspace id so racing builds agree (`demo/demo-database.ts`,
 `demo/demo-sql.ts`). It is then an ordinary `read_write` source with `sample_built_at` set. The
 sync that creates its first objects installs the template in that transaction
-(`demo/demo-template.ts`): bindings resolved to the new objects and fields, then the same
-`installDemoTemplate` path as `plugins.install`. The registry checks every template at load:
-each slot filled, the bound manifest valid, its views' types declared.
+(`demo/demo-template.ts`): bindings resolved to the new objects and fields, then the document's
+objects, fields, views and plugins written for everyone without activity of their own
+(`demo/demo-setup.ts`). The registry checks every template at load: each slot filled, the bound
+document valid, its plugins' manifests valid, its views' types declared.
 
 A template reads only through slot-bound records reads, never SQL, so it installs on any
-workspace whose objects fit. Its `objects`, `fields` and `views` (`plugin/template-setup.ts`)
-apply once at install, for everyone, without activity of their own; `plugins.create` and `update`
-refuse them. Aggregate rows carry `group1…` and `measure1…` beside the slug-named columns, so a
-template never names a column it can't know.
+workspace whose objects fit. Aggregate rows carry `group1…` and `measure1…` beside the slug-named
+columns, so a template never names a column it can't know.
+
+## The workspace document
+
+`workspaces.export` (`workspace/workspace-document.ts`) reads Everyone's config into one document
+by slug: objects, fields, views (layers resolved, options' fields as slugs), the shell's, home's
+and keyed record pages' arrangements, the theme and workspace plugins. `workspaces.install`
+(admin) binds slots, upgrades the format, then resolves every object, field, view and plugin
+before its first write, so a bad document changes nothing. Each part then goes through the
+procedure a person uses (`updateObject`, `updateField`, `saveViewForEveryone` or `createView`,
+the plugin and layout layers), so every change logs activity and undoes, except a view it
+created, which stays until deleted, as any created view does. A view or plugin of the same name or
+id is replaced; anything the document leaves out is kept.
 
 ## Tests and checks
 
@@ -641,7 +652,7 @@ template never names a column it can't know.
   or kept that nothing uses), and `node:test` in every package, `apps/desktop`'s too.
 - Suites needing Postgres run on `TEST_POSTGRES_URL`, which `pnpm db:start` writes, and skip
   without it; with `CI` set they throw instead (`testing/db-suite.ts`). Connected
-  sources use `TEST_DATASOURCE_URL`, sample suites `SAMPLE_DATABASE_URL`. Fixtures are in
+  sources use `TEST_DATASOURCE_URL`, demo suites `DEMO_DATABASE_URL`. Fixtures are in
   `testing/`: a throwaway workspace with the Sales tables (`testing/workspace.fixture.ts`), the
   router as a principal (`testing/router-client.ts`), the fake platform.
 - Contract tests pin access meta, invalidation targets, procedure names and outputs

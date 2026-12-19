@@ -96,6 +96,7 @@ const fieldSnapshotSchema = z.object({
   hidden: z.boolean().optional(),
   label: z.string().optional(),
   position: z.number().int().optional(),
+  type: z.string().optional(),
 });
 
 export type FieldSnapshot = z.infer<typeof fieldSnapshotSchema>;

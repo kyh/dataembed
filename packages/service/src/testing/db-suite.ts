@@ -17,9 +17,9 @@ if (!isUnset && process.env.POSTGRES_URL !== testPostgresUrl) {
 export const dbSuiteSkip = isUnset ? "TEST_POSTGRES_URL is unset" : false;
 
 const demoUnset =
-  process.env.SAMPLE_DATABASE_URL !== undefined && process.env.SAMPLE_DATABASE_URL !== ""
+  process.env.DEMO_DATABASE_URL !== undefined && process.env.DEMO_DATABASE_URL !== ""
     ? false
-    : "SAMPLE_DATABASE_URL is unset";
+    : "DEMO_DATABASE_URL is unset";
 
 /** A database of their own: a build revokes what PUBLIC may do in it. */
 export const demoSuiteSkip = dbSuiteSkip === false ? demoUnset : dbSuiteSkip;

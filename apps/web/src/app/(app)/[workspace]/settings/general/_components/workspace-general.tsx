@@ -22,6 +22,7 @@ import type { HeadingRef } from "#/hooks/use-focus-heading-when-controls-go.ts";
 import { orpc } from "#/orpc/client.ts";
 
 import { DeleteWorkspaceDialog } from "./delete-workspace-dialog.tsx";
+import { WorkspaceDocumentSection } from "./workspace-document-section.tsx";
 
 const RenameForm = ({
   headingRef,
@@ -168,13 +169,18 @@ export const WorkspaceGeneral = () => {
     <SettingsPage
       headingRef={headingRef}
       title="General"
-      description={mayDelete ? "Rename the workspace or delete it." : "The workspace's name."}
+      description={
+        mayDelete
+          ? "Rename the workspace, copy its setup, or delete it."
+          : "The workspace's name and its setup."
+      }
     >
       {mayRename ? (
         <RenameForm headingRef={headingRef} workspace={workspace} />
       ) : (
         <ReadOnlyName workspace={workspace} />
       )}
+      <WorkspaceDocumentSection workspace={workspace} />
       {mayDelete ? <DangerZone headingRef={headingRef} workspace={workspace} /> : null}
     </SettingsPage>
   );

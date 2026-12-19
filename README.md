@@ -125,7 +125,7 @@ Each session gets a [Vercel Sandbox](https://vercel.com/docs/vercel-sandbox) onc
 
 ### The demo databases
 
-Local only for now: `pnpm db:start` makes it. Leave `SAMPLE_DATABASE_URL` unset in production;
+Local only for now: `pnpm db:start` makes it. Leave `DEMO_DATABASE_URL` unset in production;
 workspaces there connect their own Postgres.
 
 ### The production schema

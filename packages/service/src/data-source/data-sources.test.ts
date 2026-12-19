@@ -156,7 +156,7 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
     assert.equal(saved.name, "Renamed meanwhile");
   });
 
-  test("the store refuses a password on a source a bridge reaches, and a bridge for the sample", async () => {
+  test("the store refuses a password on a source a bridge reaches, and a bridge for a demo", async () => {
     const ofFixture = eq(dataSources.id, fixture.dataSourceId);
 
     await assert.rejects(

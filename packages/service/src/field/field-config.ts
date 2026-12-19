@@ -1,4 +1,5 @@
 import type { FieldConfig, FieldType } from "@repo/contract/field/field-schema";
+import { displayTypesOf, fieldTypeSchema } from "@repo/contract/field/field-schema";
 import type { UpdateFieldInput } from "@repo/contract/object/object-schema";
 
 import { badRequest } from "../errors.ts";
@@ -21,7 +22,7 @@ const optionsFromDatabase = (row: FieldRow) =>
     sourceType: row.sourceType,
   }).kind === "enum";
 
-export const nextFieldConfig = (row: FieldRow, patch: UpdateFieldInput["config"] = {}) => {
+const nextFieldConfig = (row: FieldRow, patch: UpdateFieldInput["config"] = {}) => {
   const definition = definitionOf(row);
 
   if (!optionsFromDatabase(row)) {
@@ -44,12 +45,31 @@ export const nextFieldConfig = (row: FieldRow, patch: UpdateFieldInput["config"]
   return { ...parsed, options };
 };
 
-/**
- * A field's config once shown as another type of its column's family: the patch over that type's
- * defaults. A column that isn't an enum has no options of the database's to keep.
- */
-export const retypedFieldConfig = (
+const retypedFieldConfig = (
   row: FieldRow,
   type: FieldType,
   patch: UpdateFieldInput["config"] = {},
 ) => parseFieldConfig(definitionOf({ ...row, type }), mergeConfigPatch({}, patch));
+
+/**
+ * A field's config and type after an update: shown as another type of its column's family, its
+ * config starts from that type's defaults. Neither changes when the update sets neither.
+ */
+export const shownField = (row: FieldRow, input: Pick<UpdateFieldInput, "config" | "type">) => {
+  const current = fieldTypeSchema.parse(row.type);
+  const type = input.type ?? current;
+
+  if (!displayTypesOf(current).includes(type)) {
+    throw badRequest(
+      `${row.label} is ${current}: show it as ${displayTypesOf(current).join(" or ")}.`,
+    );
+  }
+
+  if (type !== current) {
+    return { config: retypedFieldConfig(row, type, input.config), type };
+  }
+
+  return input.config === undefined
+    ? { config: undefined, type: undefined }
+    : { config: nextFieldConfig(row, input.config), type: undefined };
+};

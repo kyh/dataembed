@@ -118,15 +118,17 @@ const blobOf = (table: ExportTable, format: ExportFormat) => {
   }
 };
 
-export const downloadTable = (table: ExportTable, format: ExportFormat, name: string) => {
-  const blob = blobOf(table, format);
-
+export const downloadBlob = (blob: Blob, fileName: string) => {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = exportFileName(name, format, new Date());
+  link.download = fileName;
   link.click();
   setTimeout(() => {
     URL.revokeObjectURL(url);
   }, 0);
+};
+
+export const downloadTable = (table: ExportTable, format: ExportFormat, name: string) => {
+  downloadBlob(blobOf(table, format), exportFileName(name, format, new Date()));
 };
