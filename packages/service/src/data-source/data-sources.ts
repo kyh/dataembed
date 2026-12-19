@@ -300,7 +300,8 @@ const demosOffered = () =>
     : [];
 
 /**
- * One per workspace: asking again, or racing another call, returns the one it has. Its template
+ * One per workspace: asking again for the same demo, or racing another call, returns the one it has;
+ * asking for another is refused until it is disconnected. Its template
  * comes with the sync that creates its objects (`prepareFirstObjects`), whichever sync that is.
  */
 export const connectDemo = async (workspace: WorkspaceContext, demoId: string) => {
