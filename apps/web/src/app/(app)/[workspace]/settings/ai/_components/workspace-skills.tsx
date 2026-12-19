@@ -195,7 +195,6 @@ const SkillDialog = ({ editing, onOpenChange, onSave, open, taken }: SkillDialog
 };
 
 const VERSION_NOTES = {
-  built_in: null,
   everyone: "Everyone's: every member's agents get these.",
   mine: "Only your agents get these until an owner or admin saves them for everyone.",
   mine_over_everyone: "Your agents get your version; everyone else's get everyone's.",

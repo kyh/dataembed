@@ -11,6 +11,7 @@ import type {
 } from "@repo/contract/layout/layout-schema";
 import { LAYOUT_SURFACES } from "@repo/contract/plugin/places";
 import { runInOrder } from "@repo/contract/run-in-order";
+import { BASE_THEME } from "@repo/contract/theme/resolve-theme";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -23,7 +24,12 @@ import { leaveWorkspace, removeMember } from "../member/members.ts";
 import { getObject } from "../object/objects.ts";
 import { setPluginEnabled } from "../plugin/plugins.ts";
 import { createPluginRegistry } from "../plugin/registry.ts";
-import { createWorkspacePlugin, resetWorkspacePlugin } from "../plugin/workspace-plugins.ts";
+import {
+  createWorkspacePlugin,
+  deleteWorkspacePlugin,
+  resetWorkspacePlugin,
+  saveWorkspacePluginForEveryone,
+} from "../plugin/workspace-plugins.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode } from "../testing/errors.ts";
 import { routerClientFor } from "../testing/router-client.ts";
@@ -256,111 +262,72 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     assert.equal(idsIn(await read(member), "record.side").includes(GLANCE), false);
   });
 
-  test("the shell wears a template and a theme: the built-in default, a person's pick, everyone's, a workspace plugin's", async () => {
+  test("the shell wears a theme: the base, a person's pick, everyone's, a workspace plugin's", async () => {
     const shell = { surface: "shell" } as const;
     const home = { surface: "home" } as const;
-    const OBJECTS = "test-pages/objects";
 
     const wornBy = async (workspace: WorkspaceContext) => {
       const { layout } = await getLayout(workspace, shell, options);
 
-      return [layout.template?.id, layout.template?.setBy, layout.theme?.id, layout.theme?.setBy];
-    };
-
-    const homeOf = async (workspace: WorkspaceContext) => {
-      const { layout } = await getLayout(workspace, home, options);
-
-      return layout.places.flatMap((place) =>
-        place.sections.filter(({ shown }) => shown).map(({ id }) => id),
-      );
+      return [layout.theme?.id, layout.theme?.setBy];
     };
 
     const first = await getLayout(fixture.workspace, shell, options);
     assert.deepEqual(
-      first.layout.templates.map((template) => template.id),
-      ["ws-query/template", "ws-today/template"],
-    );
-    assert.deepEqual(
       first.layout.themes.map((theme) => theme.id),
-      ["ws-query/theme", "ws-today/theme"],
+      [BASE_THEME.id],
     );
-    const wornQuery = ["ws-query/template", "default", "ws-query/theme", "default"];
-    assert.deepEqual(await wornBy(fixture.workspace), wornQuery);
-    assert.deepEqual(await homeOf(fixture.workspace), [OBJECTS]);
+    const wornBase = [BASE_THEME.id, "default"];
+    assert.deepEqual(await wornBy(fixture.workspace), wornBase);
     const recordPage = await read(fixture.workspace);
-    assert.deepEqual(
-      [recordPage.template, recordPage.templates, recordPage.themes],
-      [null, [], []],
-    );
+    assert.deepEqual([recordPage.theme, recordPage.themes], [null, []]);
 
-    await update(member, { ...shell, ops: [{ id: "ws-today/template", op: "template" }] });
-    assert.deepEqual(await wornBy(member), [
-      "ws-today/template",
-      "me",
-      "ws-today/theme",
-      "default",
-    ]);
-    const worn = await getLayout(member, shell, options);
-    assert.equal(worn.layout.template?.frame, "tabs");
-    assert.deepEqual(await homeOf(member), ["ws-today/ask", OBJECTS]);
-    assert.deepEqual(await wornBy(fixture.workspace), wornQuery);
-    assert.deepEqual(await homeOf(fixture.workspace), [OBJECTS]);
-
-    await update(member, { ...home, ops: [{ id: "ws-today/ask", op: "hide" }] });
-    assert.deepEqual(await homeOf(member), [OBJECTS]);
-    await update(member, { ...home, ops: [{ op: "reset" }] });
-
-    await update(fixture.workspace, { ...shell, ops: [{ id: "ws-today/theme", op: "theme" }] });
-    await saveForEveryone(fixture.workspace, { ...shell, promote: ["ws-today/theme"] });
-    assert.deepEqual(await wornBy(fixture.workspace), [
-      "ws-query/template",
-      "default",
-      "ws-today/theme",
-      "everyone",
-    ]);
-
-    await createWorkspacePlugin(member, {
+    await createWorkspacePlugin(fixture.workspace, {
       manifest: {
-        description: "A dusky template.",
+        description: "A dusky look.",
         icon: "palette",
         id: "ws-dusk",
         name: "Dusk",
-        templates: [{ frame: "tabs", id: "template", theme: "ws-dusk/dusk", title: "Dusk" }],
         themes: [
           { id: "dusk", theme: { colors: { light: { primary: "#336699" } } }, title: "Dusk" },
         ],
       },
     });
+    await saveWorkspacePluginForEveryone(fixture.workspace, { pluginId: "ws-dusk" });
 
-    await update(member, { ...shell, ops: [{ id: "ws-dusk/template", op: "template" }] });
-    assert.deepEqual(await wornBy(member), [
-      "ws-dusk/template",
-      "me",
-      "ws-today/theme",
-      "everyone",
-    ]);
+    await update(member, { ...shell, ops: [{ id: "ws-dusk/dusk", op: "theme" }] });
+    assert.deepEqual(await wornBy(member), ["ws-dusk/dusk", "me"]);
+    assert.deepEqual(await wornBy(fixture.workspace), wornBase);
+
+    await update(fixture.workspace, { ...shell, ops: [{ id: "ws-dusk/dusk", op: "theme" }] });
+    await saveForEveryone(fixture.workspace, { ...shell, promote: ["ws-dusk/dusk"] });
+    await update(member, { ...shell, ops: [{ op: "reset" }] });
+    assert.deepEqual(await wornBy(member), ["ws-dusk/dusk", "everyone"]);
+
+    await update(member, { ...shell, ops: [{ id: BASE_THEME.id, op: "theme" }] });
+    assert.deepEqual(await wornBy(member), [BASE_THEME.id, "me"]);
 
     await assert.rejects(
-      update(fixture.workspace, { ...shell, ops: [{ id: "ws-dusk/template", op: "template" }] }),
-      hasCode("BAD_REQUEST", /"ws-dusk\/template" isn't a template here/u),
+      update(fixture.workspace, { ...shell, ops: [{ id: "ws-neon/neon", op: "theme" }] }),
+      hasCode("BAD_REQUEST", /"ws-neon\/neon" isn't a theme here/u),
     );
 
     await assert.rejects(
-      update(fixture.workspace, { ...home, ops: [{ id: "ws-today/template", op: "template" }] }),
+      update(fixture.workspace, { ...home, ops: [{ id: "ws-dusk/dusk", op: "theme" }] }),
       hasCode("BAD_REQUEST", /pick it on the shell/u),
     );
 
-    await resetWorkspacePlugin(member, { pluginId: "ws-dusk" });
-    const fallen = await getLayout(member, shell, options);
-    assert.deepEqual(await wornBy(member), wornQuery.with(2, "ws-today/theme").with(3, "everyone"));
+    await deleteWorkspacePlugin(fixture.workspace, { pluginId: "ws-dusk" });
+    const fallen = await getLayout(fixture.workspace, shell, options);
+    assert.deepEqual(await wornBy(fixture.workspace), wornBase);
     assert.deepEqual(
       fallen.layout.diagnostics.map(({ code, layer }) => [code, layer]),
-      [["UNKNOWN_TEMPLATE", "me"]],
+      [["UNKNOWN_THEME", "everyone"]],
     );
 
     await update(member, { ...shell, ops: [{ op: "reset" }] });
     await saveForEveryone(fixture.workspace, { ...shell, ops: [{ op: "reset" }] });
-    assert.deepEqual(await wornBy(member), wornQuery);
+    assert.deepEqual(await wornBy(member), wornBase);
   });
 
   test("a record layout is the same read by slug or id, and names its object's slug", async () => {
@@ -536,7 +503,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       }),
       hasCode(
         "BAD_REQUEST",
-        `ops[0] (hide): "test-pages/nowhere" isn't a section of the home page. Its sections: test-pages/objects, ws-today/ask.`,
+        `ops[0] (hide): "test-pages/nowhere" isn't a section of the home page. Its sections: test-pages/objects.`,
       ),
     );
   });

@@ -31,9 +31,6 @@ export const SidebarSectionsSkeleton = () => (
   </div>
 );
 
-const SIDEBAR_COLUMN =
-  "hidden w-60 shrink-0 flex-col overflow-hidden text-sidebar-foreground md:mb-2 md:flex";
-
 const besideCandidates = (layout: Layout) =>
   layout.contributions
     .filter(
@@ -92,14 +89,3 @@ export const SidebarEditor = () => (
     <BesideSwitch />
   </div>
 );
-
-/** In the `tabs` frame, while the shell's editor edits: the rail, the sidebars and beside, left of the page. */
-export const ShellEditorColumn = () => {
-  const { mode } = useLayoutEditorContext();
-
-  return mode.kind === "editing" ? (
-    <aside data-sidebar="" className={SIDEBAR_COLUMN}>
-      <SidebarEditor />
-    </aside>
-  ) : null;
-};

@@ -1,10 +1,8 @@
 import { ORPCError } from "@orpc/server";
-import { BUILT_IN_WORKSPACE_PLUGINS } from "@repo/bundled-plugins/built-in-workspace-plugins";
 import { accessAt } from "@repo/contract";
 import { storedIconSchema } from "@repo/contract/icon";
 import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
 import { changeLayer } from "@repo/contract/layer/layers";
-import { templateContributionSchema } from "@repo/contract/layout/layout-schema";
 import { workspaceActionSchema } from "@repo/contract/plugin/workspace-action";
 import type {
   previewPluginInput,
@@ -61,7 +59,6 @@ const storedIdentitySchema = z.object({
   panels: z.array(jsonValueSchema),
   profiles: z.array(jsonValueSchema).default([]),
   skills: z.array(jsonValueSchema).default([]),
-  templates: z.array(jsonValueSchema).default([]),
   themes: z.array(jsonValueSchema).default([]),
 });
 
@@ -75,7 +72,7 @@ const storedManifestOf = (pluginId: string, value: JsonValue) => {
   }
 
   const read = <T>(
-    key: "actions" | "pages" | "panels" | "profiles" | "skills" | "templates" | "themes",
+    key: "actions" | "pages" | "panels" | "profiles" | "skills" | "themes",
     schema: z.ZodType<T>,
   ) =>
     identity.data[key].flatMap((item, index) => {
@@ -97,7 +94,6 @@ const storedManifestOf = (pluginId: string, value: JsonValue) => {
     panels: read("panels", storedPanelSchema),
     profiles: read("profiles", workspaceProfileSchema),
     skills: read("skills", workspaceSkillSchema),
-    templates: read("templates", templateContributionSchema),
     themes: read("themes", themeContributionSchema),
   };
 };
@@ -110,67 +106,17 @@ export interface ResolvedWorkspacePlugin {
   version: WorkspacePluginVersion;
 }
 
-type StoredVersion = Exclude<WorkspacePluginVersion, "built_in">;
-
 const UPDATED_IN = {
   everyone: "everyone",
   mine: "me",
   mine_over_everyone: "me",
-} as const satisfies Record<StoredVersion, Audience>;
+} as const satisfies Record<WorkspacePluginVersion, Audience>;
 
 const DELETION_SEEN_BY = {
   everyone: "everyone",
   mine: "me",
   mine_over_everyone: "everyone",
-} as const satisfies Record<StoredVersion, Audience>;
-
-const SHIPPED_AT = new Date(0);
-
-const builtInOf = (value: JsonValue) => {
-  const checked = checkWorkspacePluginManifest(value, accessAt);
-
-  if (!checked.ok) {
-    throw new Error(
-      `A built-in workspace plugin doesn't check: ${checked.diagnostics.map(({ message, path }) => `${path}: ${message}`).join("; ")}`,
-    );
-  }
-
-  const { id } = checked.manifest;
-  const manifest = storedManifestOf(id, jsonObjectSchema.parse(checked.manifest));
-
-  if (manifest === null) {
-    throw new Error(`The built-in workspace plugin ${id} doesn't read back`);
-  }
-
-  return {
-    createdAt: SHIPPED_AT,
-    id,
-    manifest,
-    updatedAt: SHIPPED_AT,
-    version: "built_in",
-  } satisfies ResolvedWorkspacePlugin;
-};
-
-const BUILT_IN = new Map(
-  BUILT_IN_WORKSPACE_PLUGINS.map((value) => {
-    const plugin = builtInOf(jsonValueSchema.parse(value));
-
-    return [plugin.id, plugin] as const;
-  }),
-);
-
-const builtInRefusal = ({ id, manifest }: ResolvedWorkspacePlugin, verb: string) =>
-  badRequest(
-    `${manifest.name} (${id}) is built in, the same in every workspace: nothing can ${verb} it. Copy its manifest under an id of your own (plugins_create) and change the copy.`,
-  );
-
-const refuseBuiltIn = (pluginId: string, verb: string) => {
-  const builtIn = BUILT_IN.get(pluginId);
-
-  if (builtIn !== undefined) {
-    throw builtInRefusal(builtIn, verb);
-  }
-};
+} as const satisfies Record<WorkspacePluginVersion, Audience>;
 
 const resolvedOf = (id: string, { createdAt, layers, updatedAt }: PluginLayers) => {
   const shown = shownWorkspacePlugin(layers);
@@ -194,27 +140,18 @@ export const resolveWorkspacePlugins = async (
 ) => {
   const stored = await readPluginLayers(db, reader);
 
-  const own = [...stored]
-    .filter(([id]) => !BUILT_IN.has(id))
+  return [...stored]
     .flatMap(([id, layers]) => resolvedOf(id, layers) ?? [])
     .toSorted(
       (a, b) =>
         a.createdAt.getTime() - b.createdAt.getTime() || Number(a.id > b.id) - Number(a.id < b.id),
     );
-
-  return [...BUILT_IN.values(), ...own];
 };
 
 const resolveOne = async (
   reader: Pick<ActingContext, "workspaceId" | "userId">,
   pluginId: string,
 ) => {
-  const builtIn = BUILT_IN.get(pluginId);
-
-  if (builtIn !== undefined) {
-    return builtIn;
-  }
-
   const read = await readPluginLayers(db, reader, pluginId);
   const stored = read.get(pluginId);
 
@@ -455,11 +392,9 @@ export const previewWorkspacePlugin = async (
   workspace: WorkspaceContext,
   { manifest, bindings }: z.infer<typeof previewPluginInput>,
 ) => {
-  const { id, value } = workableManifest(
+  const { value } = workableManifest(
     await bindManifest(workspace.workspaceId, manifest, bindings ?? {}),
   );
-
-  refuseBuiltIn(id, "take its id");
 
   return { manifest: value };
 };
@@ -470,7 +405,6 @@ const writeMine = async (
   expect: "absent" | "present",
 ) => {
   const { id, value } = workableManifest(manifest);
-  refuseBuiltIn(id, expect === "absent" ? "take its id" : "change");
 
   const { activityIds } = await writeLayers(workspace, targetOf(id), ["me"], (layers) => {
     const shown = shownWorkspacePlugin(layers) !== null;
@@ -524,8 +458,6 @@ export const saveWorkspacePluginForEveryone = async (
   workspace: WorkspaceContext,
   { pluginId }: { pluginId: string },
 ) => {
-  refuseBuiltIn(pluginId, "save for everyone");
-
   const { activityIds } = await db.transaction(
     async (tx) =>
       await saveForEveryoneIn(tx, workspace, targetOf(pluginId), {
@@ -548,8 +480,6 @@ export const resetWorkspacePlugin = async (
   workspace: WorkspaceContext,
   { pluginId }: { pluginId: string },
 ) => {
-  refuseBuiltIn(pluginId, "reset");
-
   const { activityIds } = await writeLayers(workspace, targetOf(pluginId), ["me"], (layers) => {
     ownManifest(pluginId, layers, "reset");
 
@@ -589,8 +519,6 @@ export const deleteWorkspacePlugin = async (
   workspace: WorkspaceContext,
   { pluginId }: { pluginId: string },
 ) => {
-  refuseBuiltIn(pluginId, "delete");
-
   await db.transaction(async (tx) => {
     const { layers } = await lockLayers(tx, workspace, targetOf(pluginId), ["everyone", "me"]);
     const shown = shownWorkspacePlugin(layers);

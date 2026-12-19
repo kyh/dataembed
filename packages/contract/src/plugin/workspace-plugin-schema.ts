@@ -5,7 +5,6 @@ import { activityIdsSchema } from "../activity/activity-schema.ts";
 import { iconNameSchema, storedIconSchema } from "../icon.ts";
 import type { LayerEntries, Layers } from "../layer/layer-schema.ts";
 import { liveMine } from "../layer/layers.ts";
-import { templateContributionSchema } from "../layout/layout-schema.ts";
 import { utf8Length } from "../text.ts";
 import { themeContributionSchema } from "../theme/theme-schema.ts";
 import type { JsonObject, JsonValue } from "../value/value-schema.ts";
@@ -26,7 +25,6 @@ export const MAX_WORKSPACE_PLUGIN_PANELS = 10;
 const MAX_WORKSPACE_PLUGIN_PAGES = 10;
 const MAX_WORKSPACE_PLUGIN_THEMES = 5;
 export const MAX_WORKSPACE_PLUGIN_INSTRUCTIONS = 2000;
-const MAX_WORKSPACE_PLUGIN_TEMPLATES = 5;
 const MAX_WORKSPACE_PLUGIN_SKILLS = 10;
 const MAX_WORKSPACE_PLUGIN_ACTIONS = 10;
 const MAX_WORKSPACE_PLUGIN_PROFILES = 5;
@@ -139,15 +137,7 @@ const workspacePageSchema = z
     { message: "A frame page takes no params: only a spec reads them", path: ["params"] },
   );
 
-const contributions = [
-  "panels",
-  "pages",
-  "themes",
-  "templates",
-  "actions",
-  "skills",
-  "profiles",
-] as const;
+const contributions = ["panels", "pages", "themes", "actions", "skills", "profiles"] as const;
 
 export const workspacePluginManifestSchema = pluginIdentitySchema
   .extend({
@@ -171,14 +161,7 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       .max(MAX_WORKSPACE_PLUGIN_THEMES)
       .default([])
       .describe(
-        "Its themes: colors, fonts and sizes, each over the base theme. One applies once a template wears it or a layout's theme op picks it (surface shell)",
-      ),
-    templates: z
-      .array(templateContributionSchema)
-      .max(MAX_WORKSPACE_PLUGIN_TEMPLATES)
-      .default([])
-      .describe(
-        "Its templates: a frame, a theme, and the shell and home page as it lays them out, with any panels. A layout's template op picks one (surface shell)",
+        "Its themes: colors, fonts and sizes, each over the base theme. One applies once a layout's theme op picks it (surface shell)",
       ),
     instructions: instructionsSchema.optional(),
     actions: z
@@ -193,7 +176,7 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       .max(MAX_WORKSPACE_PLUGIN_PROFILES)
       .default([])
       .describe(
-        "Its agent profiles: what a copilot thread, an automation, an MCP connection (/mcp?profile=) or a template picks to tell its agent more. A profile never changes which tools an agent has",
+        "Its agent profiles: what a copilot thread, an automation or an MCP connection (/mcp?profile=) picks to tell its agent more. A profile never changes which tools an agent has",
       ),
     skills: z
       .array(workspaceSkillSchema)
@@ -212,7 +195,7 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       context.addIssue({
         code: "custom",
         message:
-          "A plugin adds at least one panel, page, theme, template, action, skill, profile or instructions",
+          "A plugin adds at least one panel, page, theme, action, skill, profile or instructions",
         path: ["panels"],
       });
     }
@@ -221,7 +204,7 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       if (ids.findIndex((entry) => entry.id === id) !== at) {
         context.addIssue({
           code: "custom",
-          message: `Ids are unique across panels, pages, themes, templates, actions, skills and profiles: ${id} is used twice`,
+          message: `Ids are unique across panels, pages, themes, actions, skills and profiles: ${id} is used twice`,
           path: [kind, index, "id"],
         });
       }
@@ -286,7 +269,6 @@ export const isListedPage = (page: { params: PageParams }) =>
 
 const manifestSummarySchema = z.object({
   name: z.string(),
-  templates: z.array(z.object({ id: z.string(), title: z.string() })).default([]),
   themes: z.array(z.object({ id: z.string(), title: z.string() })).default([]),
   panels: z.array(
     z
@@ -322,9 +304,9 @@ export const changedPluginName = (change: { after: LayerEntries; before: LayerEn
 };
 
 const workspacePluginVersionSchema = z
-  .enum(["built_in", "everyone", "mine", "mine_over_everyone"])
+  .enum(["everyone", "mine", "mine_over_everyone"])
   .describe(
-    "Which version the reader sees: built in, the same everywhere; everyone's; their own, which only they have; or their own over everyone's, which everyone else still sees",
+    "Which version the reader sees: everyone's; their own, which only they have; or their own over everyone's, which everyone else still sees",
   );
 
 export type WorkspacePluginVersion = z.infer<typeof workspacePluginVersionSchema>;
@@ -373,7 +355,6 @@ export const workspacePluginSummarySchema = z.object({
   instructions: z.string().nullable(),
   profiles: z.array(workspaceProfileSchema),
   skills: z.array(workspaceSkillSchema.omit({ body: true })),
-  templates: z.array(templateContributionSchema),
   themes: z.array(themeContributionSchema),
   updatedAt: z.string(),
   version: workspacePluginVersionSchema,
@@ -546,17 +527,9 @@ export const checkWorkspacePluginManifest = (value: JsonValue, accessAt: PanelAc
   ) satisfies CheckedManifest;
 };
 
-/** The first of `<id>-copy`, `<id>-copy-2`, … that no plugin here has. */
-export const freeCopyIdOf = (pluginId: string, taken: ReadonlySet<string>) => {
-  const base = `${pluginId.slice(0, 50)}-copy`;
-  const candidates = [base, ...Array.from({ length: 98 }, (_, index) => `${base}-${index + 2}`)];
-
-  return candidates.find((candidate) => !taken.has(candidate)) ?? `${base}-${taken.size + 2}`;
-};
-
 /**
- * What Duplicate creates: the plugin's manifest under another id and name, each reference its
- * templates and themes make to its own contributions moved to the copy's.
+ * A plugin's manifest under another id and name, each reference it
+ * makes to its own contributions moved to the copy's.
  */
 export const workspacePluginCopyOf = (
   plugin: Pick<

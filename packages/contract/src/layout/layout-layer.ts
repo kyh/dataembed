@@ -9,16 +9,9 @@ import { compactItem, layoutDocSchema } from "./layout-schema.ts";
 
 export const sectionPath = (sectionId: string) => keyedPath("section", sectionId);
 export const orderPath = (place: PlaceId) => keyedPath("order", place);
-const PICKS = ["template", "theme"] as const;
+const THEME_PATH = "theme";
 
-const isPick = (path: string) => PICKS.some((pick) => pick === path);
-
-const {
-  items: itemsSchema,
-  order: orderSchema,
-  template: templateSchema,
-  theme: themeSchema,
-} = layoutDocSchema.shape;
+const { items: itemsSchema, order: orderSchema, theme: themeSchema } = layoutDocSchema.shape;
 
 export const layoutValuesOf = (doc: LayoutDoc) => {
   const values: [string, JsonValue][] = Object.entries(doc.items).map(([id, item]) => [
@@ -34,12 +27,8 @@ export const layoutValuesOf = (doc: LayoutDoc) => {
     }
   }
 
-  for (const pick of PICKS) {
-    const id = doc[pick];
-
-    if (id !== undefined) {
-      values.push([pick, id]);
-    }
+  if (doc.theme !== undefined) {
+    values.push([THEME_PATH, doc.theme]);
   }
 
   return Object.fromEntries(values);
@@ -50,13 +39,8 @@ export const layoutDocOf = (values: Readonly<LayerValues>) => {
   const doc: LayoutDoc = { items: {}, order: {} };
 
   for (const [path, value] of Object.entries(values)) {
-    if (path === "theme") {
+    if (path === THEME_PATH) {
       doc.theme = themeSchema.safeParse(value).data;
-      continue;
-    }
-
-    if (path === "template") {
-      doc.template = templateSchema.safeParse(value).data;
       continue;
     }
 
@@ -83,13 +67,13 @@ export const layoutDocOf = (values: Readonly<LayerValues>) => {
   return doc;
 };
 
-/** A pinned order that names one of them is promoted whole; a template's or theme's id promotes its pick. */
+/** A pinned order that names one of them is promoted whole; a theme's id promotes its pick. */
 export const promotablePaths = (me: LayerEntries, sectionIds: readonly string[]) => {
   const ids = new Set(sectionIds);
 
   return Object.entries(me)
     .filter(([path, { value }]) => {
-      if (isPick(path)) {
+      if (path === THEME_PATH) {
         return isText(value) && ids.has(value);
       }
 

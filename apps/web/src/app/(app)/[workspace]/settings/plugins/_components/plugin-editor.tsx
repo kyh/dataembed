@@ -57,7 +57,7 @@ export const PluginEditor = ({ plugin }: { plugin?: WorkspacePluginDetail }) => 
   const router = useRouter();
   const offerUndo = useUndo();
   const method = plugin ? "update" : "create";
-  const maySave = useMayCall(["plugins", method]) && plugin?.version !== "built_in";
+  const maySave = useMayCall(["plugins", method]);
   const preview = useMutation(orpc.plugins.preview.mutationOptions());
 
   const save = useMutation(

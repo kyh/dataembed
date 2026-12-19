@@ -1,7 +1,7 @@
 import type { Audience, LayerSource } from "../layer/layer-schema.ts";
 import type { LayoutSurface, PlaceId } from "../plugin/places.ts";
 import { isAdditivePlace, PLACES, placesOf } from "../plugin/places.ts";
-import { resolveTheme } from "../theme/resolve-theme.ts";
+import { layersThrough, resolveTheme } from "../theme/resolve-theme.ts";
 import type { ThemeSummary } from "../theme/theme-schema.ts";
 import type { JsonObject } from "../value/value-schema.ts";
 import type {
@@ -10,10 +10,7 @@ import type {
   LayoutDiagnosticCode,
   LayoutDoc,
   LayoutItem,
-  ResolvedTemplate,
-  TemplateSummary,
 } from "./layout-schema.ts";
-import { layersThrough, resolveTemplate } from "./resolve-template.ts";
 
 export type OptionsParser = (
   id: string,
@@ -24,9 +21,6 @@ export interface ResolveLayoutInput {
   contributions: readonly LayoutContributionSummary[];
   layers: Readonly<Record<Audience, LayoutDoc>>;
   parseOptions: OptionsParser;
-  /** The template the home page follows, as the shell resolves it; the shell resolves its own. */
-  template?: ResolvedTemplate | null;
-  templates?: readonly TemplateSummary[];
   surface: LayoutSurface;
   themes?: readonly ThemeSummary[];
   through?: Audience;
@@ -54,20 +48,6 @@ export const SURFACE_NAMES: Record<LayoutSurface, string> = {
   home: "the home page",
   record: "the record page",
   shell: "the rail, the sidebars and the column beside the page",
-};
-
-const wornTemplate = (
-  input: Pick<ResolveLayoutInput, "layers" | "template" | "templates" | "surface" | "through">,
-) => {
-  if (input.surface === "shell") {
-    return resolveTemplate({
-      picks: input.layers,
-      templates: input.templates,
-      through: input.through,
-    });
-  }
-
-  return { diagnostics: [], template: input.surface === "home" ? (input.template ?? null) : null };
 };
 
 const defaultOrderOf = (contribution: LayoutContributionSummary) =>
@@ -258,11 +238,6 @@ const arranger = (input: ResolveLayoutInput) => {
 
 export const arrangeSections = (input: ResolveLayoutInput) => {
   const { applyLayer, arrangement } = arranger(input);
-  const { template } = wornTemplate(input);
-
-  if (template !== null && input.surface !== "record") {
-    applyLayer("default", template.layouts[input.surface]);
-  }
 
   for (const layer of layersThrough(input.through)) {
     applyLayer(layer, input.layers[layer]);
@@ -297,18 +272,11 @@ const toResolvedSection = (placement: Readonly<Placement>) => ({
 export const resolveLayout = (input: ResolveLayoutInput) => {
   const arrangement = arrangeSections(input);
   const placeIds = placesOf(input.surface);
-  const worn = wornTemplate(input);
-  const theme = resolveTheme({ ...input, template: worn.template });
+  const theme = resolveTheme(input);
   const shell = input.surface === "shell";
 
   return {
-    diagnostics: [
-      ...arrangement.diagnostics,
-      ...(shell ? worn.diagnostics : []),
-      ...theme.diagnostics,
-    ],
-    template: worn.template,
-    templates: shell ? [...(input.templates ?? [])] : [],
+    diagnostics: [...arrangement.diagnostics, ...theme.diagnostics],
     theme: theme.theme,
     themes: shell ? [...(input.themes ?? [])] : [],
     offered: placeIds.flatMap((place) =>
