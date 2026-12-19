@@ -132,6 +132,21 @@ _Avoid_: built-in plugin, required plugin
 A plugin made inside a workspace, by a person or an agent, with no server code of its own.
 _Avoid_: custom plugin, user plugin
 
+**Slot**:
+An object or field a workspace plugin names by role rather than by table, mapped onto a
+workspace's own objects and fields when it is installed.
+_Avoid_: placeholder, variable, binding (for the declaration)
+
+**Template**:
+A workspace plugin that ships with a sample, written over slots, that a team forks onto its own
+tables. It is never a frame, a theme or a shell layout.
+_Avoid_: preset, starter, kit, set
+
+**Sample**:
+A made-up database dataembed builds for a workspace to try a template on, one schema per
+workspace.
+_Avoid_: demo data, seed (for the whole), fixture
+
 **Contribution**:
 What a plugin's manifest adds, by kind: view types, panels, data source types and samples.
 _Avoid_: extension, feature
