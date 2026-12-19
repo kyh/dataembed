@@ -123,8 +123,19 @@ export const rowsOfAggregate = (
             keyLabel(grouping, group.keys[at] ?? null, result.referenceLabels, format),
           ] satisfies [string, RowCell],
       ),
+      ...groupings.map(
+        (grouping, at) =>
+          [
+            `group${String(at + 1)}`,
+            keyLabel(grouping, group.keys[at] ?? null, result.referenceLabels, format),
+          ] satisfies [string, RowCell],
+      ),
       ...measureColumns.map(
         (column, at) => [column, plotted(group.values[at])] satisfies [string, RowCell],
+      ),
+      ...measureColumns.map(
+        (_, at) =>
+          [`measure${String(at + 1)}`, plotted(group.values[at])] satisfies [string, RowCell],
       ),
     ]),
   );

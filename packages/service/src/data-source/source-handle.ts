@@ -22,7 +22,7 @@ import { credentialsOf } from "./secrets.ts";
 const SAMPLE_MAX_CONNECTIONS = 2;
 
 const poolOf = (row: DataSourceRow) =>
-  (row.sampleBuiltAt === null
+  (row.demoBuiltAt === null
     ? { maxConnections: MAX_CONNECTIONS, trust: enteredHostTrust() }
     : { maxConnections: SAMPLE_MAX_CONNECTIONS, trust: "deployment" }) satisfies Pick<
     SourceConnection,

@@ -30,15 +30,6 @@ const dealsOfThisCompany = {
   procedure: "records.list",
 } satisfies DataBinding;
 
-const wonValue = {
-  input: {
-    filter: { conditions: [{ field: "stage", operator: "eq", value: "won" }] },
-    measures: [{ field: "amount", fn: "sum" }],
-    object: "deals",
-  },
-  procedure: "records.aggregate",
-} satisfies DataBinding;
-
 const thisRecord = {
   input: { object: { $context: "object" }, recordId: { $context: "recordId" } },
   procedure: "records.get",
@@ -108,10 +99,6 @@ const boundExample = (
 
 /** One for every node, or this doesn't compile: a node joins the catalog with its example. */
 export const UI_SPEC_EXAMPLES = {
-  aggregateStat: boundExample(
-    { data: "wonValue", label: "Won this far", type: "aggregateStat" },
-    wonValue,
-  ),
   ask: home({
     placeholder: "Ask about the pipeline",
     prompts: ["Which deals are stuck?", "Who should I call this week?"],
@@ -123,7 +110,7 @@ export const UI_SPEC_EXAMPLES = {
       category: "stage",
       data: "valueByStage",
       format: "currencyCompact",
-      series: [{ column: "sum_amount", label: "Value" }],
+      series: [{ column: "measure1", label: "Value" }],
       type: "bars",
     },
     amountByStage,
@@ -161,7 +148,6 @@ export const UI_SPEC_EXAMPLES = {
     },
     { deals },
   ),
-  chart: boundExample({ data: "byStage", kind: "bar", type: "chart" }, amountByStage),
   cohorts: boundExample(
     {
       cohort: "cohort",
@@ -234,7 +220,7 @@ export const UI_SPEC_EXAMPLES = {
   grid: home(
     {
       children: [
-        { label: "Deals", type: "stat", value: { $data: "deals", path: "total.count" } },
+        { label: "Deals", type: "kpi", value: { $data: "deals", path: "total.count" } },
         { label: "Quota", type: "progress", value: 64 },
       ],
       columns: 2,
@@ -347,10 +333,11 @@ export const UI_SPEC_EXAMPLES = {
           type: "periodFilter",
         },
         {
-          data: "closed",
+          format: "currencyCompact",
           label: "Value closing",
-          previous: "closedBefore",
-          type: "aggregateStat",
+          previous: { $data: "closedBefore", path: "rows.0.measure1" },
+          type: "kpi",
+          value: { $data: "closed", path: "rows.0.measure1" },
         },
       ],
       type: "stack",
@@ -500,13 +487,6 @@ export const UI_SPEC_EXAMPLES = {
     direction: "horizontal",
     gap: "sm",
     type: "stack",
-  }),
-  stat: home({
-    currency: "USD",
-    format: "currency",
-    label: "Target",
-    type: "stat",
-    value: 250_000,
   }),
   table: boundExample(
     {

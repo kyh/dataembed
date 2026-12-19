@@ -10,16 +10,14 @@ import {
   fieldRefOptionsOfJsonSchema,
 } from "@repo/contract/field/field-ref";
 import type { PluginContributionSummary } from "@repo/contract/plugin/plugin-schema";
+import { mapSlots, slotRoleOf } from "@repo/contract/plugin/template-slots";
 import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import { checkWorkspacePluginManifest } from "@repo/contract/plugin/workspace-plugin-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { isJsonObject, jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
+import type { DemoContribution, DemoServerBinding } from "@repo/plugin-sdk/contributions/demos";
 import type { PanelContribution } from "@repo/plugin-sdk/contributions/panels";
-import type {
-  SampleContribution,
-  SampleServerBinding,
-} from "@repo/plugin-sdk/contributions/samples";
 import type { PluginLoadErrorCode } from "@repo/plugin-sdk/errors";
 import { PluginLoadError } from "@repo/plugin-sdk/errors";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
@@ -50,9 +48,9 @@ export interface RegisteredPanel extends RegisteredContributionBase {
   optionsSchema: JsonObject | null;
 }
 
-export interface RegisteredSample extends RegisteredContributionBase {
-  binding: SampleServerBinding;
-  declaration: SampleContribution;
+export interface RegisteredDemo extends RegisteredContributionBase {
+  binding: DemoServerBinding;
+  declaration: DemoContribution;
 }
 
 interface RegisteredAction {
@@ -72,7 +70,7 @@ export interface LoadedPlugin {
 export interface PluginRegistry {
   panels: ReadonlyMap<string, RegisteredPanel>;
   plugins: ReadonlyMap<string, LoadedPlugin>;
-  samples: readonly RegisteredSample[];
+  demos: readonly RegisteredDemo[];
   viewTypes: ReadonlyMap<string, RegisteredViewType>;
 }
 
@@ -272,7 +270,7 @@ const checkListed = (
 class RegistryBuilder {
   readonly panels = new Map<string, RegisteredPanel>();
   readonly plugins = new Map<string, LoadedPlugin>();
-  readonly samples: RegisteredSample[] = [];
+  readonly demos: RegisteredDemo[] = [];
   readonly viewTypes = new Map<string, RegisteredViewType>();
   private readonly fullIds = new Map<ContributionKind, Set<string>>();
 
@@ -336,28 +334,28 @@ class RegistryBuilder {
       });
     }
 
-    this.addSamples(plugin, definition);
+    this.addDemos(plugin, definition);
     this.addViews(plugin);
   }
 
-  addSamples(plugin: LoadedPlugin, definition: PluginServerDefinition | null) {
+  addDemos(plugin: LoadedPlugin, definition: PluginServerDefinition | null) {
     const { manifest, contributions } = plugin;
 
-    for (const declaration of manifest.contributes.samples ?? []) {
-      const base = this.claim(plugin, "samples", declaration.id);
-      const binding = definition?.samples?.[declaration.id];
+    for (const declaration of manifest.contributes.demos ?? []) {
+      const base = this.claim(plugin, "demos", declaration.id);
+      const binding = definition?.demos?.[declaration.id];
 
       if (!binding) {
         throw loadError(
           "unbound_contribution",
           manifest.id,
-          `sample "${declaration.id}" is never bound`,
+          `demo "${declaration.id}" is never bound`,
         );
       }
 
-      this.samples.push({ ...base, binding, declaration });
+      this.demos.push({ ...base, binding, declaration });
       contributions.push({
-        kind: "samples",
+        kind: "demos",
         id: base.id,
         title: declaration.title,
         icon: declaration.icon,
@@ -397,41 +395,50 @@ class RegistryBuilder {
     }
   }
 
-  checkSamples() {
-    for (const { binding, declaration, pluginId } of this.samples) {
+  checkDemos() {
+    for (const { binding, declaration, pluginId } of this.demos) {
       const fail = (detail: string) =>
-        loadError("bad_sample", pluginId, `sample "${declaration.id}" ${detail}`);
+        loadError("bad_demo", pluginId, `demo "${declaration.id}" ${detail}`);
 
       const tables = new Set(declaration.tables);
+      const { bindings, manifest } = binding.template;
 
-      const named = [
-        ...Object.keys(binding.objects ?? {}),
-        ...Object.keys(binding.fields ?? {}).map((key) => key.split(".")[0] ?? key),
-        ...(binding.views ?? []).map((view) => view.table),
-      ];
+      const unknown = Object.entries(bindings).find(
+        ([role, table]) => !role.includes(".") && !tables.has(table),
+      );
 
-      const unknown = named.find((table) => !tables.has(table));
-
-      if (unknown !== undefined) {
-        throw fail(`names the table "${unknown}", which it doesn't declare`);
+      if (unknown) {
+        throw fail(`binds ${unknown[0]} to "${unknown[1]}", a table it doesn't declare`);
       }
 
-      const view = (binding.views ?? []).find(({ type }) => !this.viewTypes.has(type));
+      const bound = jsonObjectSchema.safeParse(
+        mapSlots(manifest, (slot) => {
+          const role = slot === null ? undefined : slotRoleOf(slot);
+
+          const ref =
+            slot === null ? undefined : bindings["$object" in slot ? (role ?? "") : slot.$field];
+
+          if (ref === undefined) {
+            throw fail(`has a slot its bindings don't fill: ${JSON.stringify(slot)}`);
+          }
+
+          return ref;
+        }),
+      );
+
+      const checked = bound.success ? checkWorkspacePluginManifest(bound.data, accessAt) : null;
+
+      if (checked === null || !checked.ok) {
+        throw fail(
+          `has a template that doesn't check: ${(checked?.diagnostics ?? []).map(({ message, path }) => `${path}: ${message}`).join("; ")}`,
+        );
+      }
+
+      const view = (checked.manifest.views ?? []).find(({ type }) => !this.viewTypes.has(type));
 
       if (view) {
         throw fail(
           `has the view "${view.name}" of the type "${view.type}", which no plugin declares`,
-        );
-      }
-
-      const plugin =
-        binding.plugin === undefined
-          ? null
-          : checkWorkspacePluginManifest(binding.plugin, accessAt);
-
-      if (plugin !== null && !plugin.ok) {
-        throw fail(
-          `brings a plugin that doesn't check: ${plugin.diagnostics.map(({ message, path }) => `${path}: ${message}`).join("; ")}`,
         );
       }
     }
@@ -453,7 +460,7 @@ class RegistryBuilder {
     return Object.freeze({
       panels: this.panels,
       plugins: this.plugins,
-      samples: Object.freeze(this.samples),
+      demos: Object.freeze(this.demos),
       viewTypes: this.viewTypes,
     });
   }
@@ -473,7 +480,7 @@ export const createPluginRegistry = (
   }
 
   builder.checkFieldTypeNames();
-  builder.checkSamples();
+  builder.checkDemos();
 
   return builder.build();
 };

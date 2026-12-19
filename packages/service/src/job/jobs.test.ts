@@ -36,7 +36,7 @@ import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
   testKeyWorkspace,
 } from "../testing/workspace.fixture.ts";
@@ -138,7 +138,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     fixture = await createTestWorkspace("Jo");
     memberId = await addMember(fixture.workspaceId, "member", "Mo");
     adminId = await addMember(fixture.workspaceId, "admin", "Al");
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
 
     const object = await db.query.objects.findFirst({
       where: { slug: "companies", workspaceId: fixture.workspaceId },

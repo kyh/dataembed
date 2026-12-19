@@ -50,7 +50,7 @@ const STORED: DataSource = {
   introspectedAt: null,
   name: "Production",
   objectCount: 3,
-  sample: null,
+  demo: null,
   schemas: ["public", "sales"],
   secretsSet: true,
 };

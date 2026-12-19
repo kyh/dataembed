@@ -1,15 +1,15 @@
 import { quoteIdent, quoteLiteral } from "../postgres/sql.ts";
 
-const SAMPLE_NAME = /^sample_[0-9a-f]{16}$/u;
+const DEMO_NAME = /^(?:demo_[0-9a-f]{16}_[a-z0-9_]{1,30}|sample_[0-9a-f]{16})$/u;
 const PASSWORD = /^[\w-]{32,}$/u;
 
-const SAMPLE_COMMENT_PREFIX = "dataembed sample";
+const DEMO_COMMENT_PREFIX = "dataembed demo";
 
-const SAMPLE_CONNECTION_LIMIT = 4;
+const DEMO_CONNECTION_LIMIT = 4;
 
 const checkedName = (name: string) => {
-  if (!SAMPLE_NAME.test(name)) {
-    throw new Error(`"${name}" is not a sample name.`);
+  if (!DEMO_NAME.test(name)) {
+    throw new Error(`"${name}" is not a demo name.`);
   }
 
   return name;
@@ -22,16 +22,16 @@ const lockStatements = (name: string) => [
 
 const analyzeStatement = (name: string) => `DO $$
 DECLARE
-  sample_table record;
+  demo_table record;
 BEGIN
-  FOR sample_table IN
+  FOR demo_table IN
     SELECT schemaname, tablename FROM pg_catalog.pg_tables WHERE schemaname = ${quoteLiteral(name)}
   LOOP
-    EXECUTE format('ANALYZE %I.%I', sample_table.schemaname, sample_table.tablename);
+    EXECUTE format('ANALYZE %I.%I', demo_table.schemaname, demo_table.tablename);
   END LOOP;
 END $$`;
 
-export interface SampleBuild {
+export interface DemoBuild {
   database: string;
   builtAt: Date;
   name: string;
@@ -40,18 +40,18 @@ export interface SampleBuild {
 }
 
 /**
- * The role owns the schema and runs the sample's SQL in it, so its tables are its own. The admin is
+ * The role owns the schema and runs the demo's SQL in it, so its tables are its own. The admin is
  * granted the role, which Postgres 16 requires of a non-superuser to create a schema for it.
  */
-export const buildSampleStatements = (build: SampleBuild) => {
+export const buildDemoStatements = (build: DemoBuild) => {
   const name = checkedName(build.name);
 
   if (!PASSWORD.test(build.password)) {
-    throw new Error("A sample password is a base64url HMAC.");
+    throw new Error("A demo password is a base64url HMAC.");
   }
 
   const role = quoteIdent(name);
-  const options = `LOGIN NOINHERIT CONNECTION LIMIT ${String(SAMPLE_CONNECTION_LIMIT)} PASSWORD ${quoteLiteral(build.password)}`;
+  const options = `LOGIN NOINHERIT CONNECTION LIMIT ${String(DEMO_CONNECTION_LIMIT)} PASSWORD ${quoteLiteral(build.password)}`;
 
   return [
     ...lockStatements(name),
@@ -71,7 +71,7 @@ END $$`,
     `GRANT CONNECT ON DATABASE ${quoteIdent(build.database)} TO ${role}`,
     `DROP SCHEMA IF EXISTS ${role} CASCADE`,
     `CREATE SCHEMA ${role} AUTHORIZATION ${role}`,
-    `COMMENT ON SCHEMA ${role} IS ${quoteLiteral(`${SAMPLE_COMMENT_PREFIX} ${String(build.builtAt.getTime())}`)}`,
+    `COMMENT ON SCHEMA ${role} IS ${quoteLiteral(`${DEMO_COMMENT_PREFIX} ${String(build.builtAt.getTime())}`)}`,
     `SET LOCAL ROLE ${role}`,
     `SET LOCAL search_path = ${role}`,
     build.sql,
@@ -80,11 +80,11 @@ END $$`,
   ];
 };
 
-/** Unless built after `builtBy`: a late drop must not take a sample built since. */
-export const dropSampleStatements = (sampleName: string, builtBy: Date) => {
-  const name = checkedName(sampleName);
+/** Unless built after `builtBy`: a late drop must not take a demo built since. */
+export const dropDemoStatements = (demoName: string, builtBy: Date) => {
+  const name = checkedName(demoName);
   const role = quoteIdent(name);
-  const builtAt = `substring(obj_description(oid, 'pg_namespace') FROM ${quoteLiteral(`^${SAMPLE_COMMENT_PREFIX} ([0-9]+)$`)})::int8`;
+  const builtAt = `substring(obj_description(oid, 'pg_namespace') FROM ${quoteLiteral(`^${DEMO_COMMENT_PREFIX} ([0-9]+)$`)})::int8`;
 
   return [
     ...lockStatements(name),

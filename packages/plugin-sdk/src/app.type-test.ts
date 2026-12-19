@@ -28,7 +28,7 @@ const manifest = definePluginManifest({
         title: "Fields",
       },
     ],
-    samples: [{ description: "Sales.", icon: "database", id: "sales", tables: [], title: "Sales" }],
+    demos: [{ description: "Sales.", icon: "database", id: "sales", tables: [], title: "Sales" }],
     viewTypes: [
       {
         description: "A board.",
@@ -139,7 +139,7 @@ export const panelsOnBare: AppBindings<typeof bare> = {
   panels: {},
 };
 
-const sales = { sql: "" };
+const sales = { sql: "", template: { bindings: {}, manifest: {} } };
 
 export const server = definePluginServer(manifest, {
   actions: {
@@ -202,19 +202,19 @@ export const server = definePluginServer(manifest, {
       title: "Workspace",
     },
   },
-  samples: { sales },
+  demos: { sales },
 });
 
-// @ts-expect-error -- the declared sample "sales" has no binding
-export const missingSample = definePluginServer(manifest, { samples: {} });
+// @ts-expect-error -- the declared demo "sales" has no binding
+export const missingDemo = definePluginServer(manifest, { demos: {} });
 
-export const undeclaredSample = definePluginServer(manifest, {
-  // @ts-expect-error -- "pipeline" isn't a declared sample
-  samples: { pipeline: sales, sales },
+export const undeclaredDemo = definePluginServer(manifest, {
+  // @ts-expect-error -- "pipeline" isn't a declared demo
+  demos: { pipeline: sales, sales },
 });
 
-// @ts-expect-error -- it declares no samples, so it binds none
-export const samplesOnBare = definePluginServer(bare, { samples: {} });
+// @ts-expect-error -- it declares no demos, so it binds none
+export const demosOnBare = definePluginServer(bare, { demos: {} });
 
 const noop = {
   description: "Does nothing.",

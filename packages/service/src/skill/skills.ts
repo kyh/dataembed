@@ -1,5 +1,4 @@
 import type { Scope } from "@repo/contract/access";
-import { RELATIVE_DATE_HELP } from "@repo/contract/filter/filter-schema";
 import { MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
 
 /** A procedure an agent loads when its task needs it: the copilot through eve, outside agents over MCP. */
@@ -60,25 +59,6 @@ const buildingPlugins: Skill = {
   scope: "write",
 };
 
-const pipelineReview: Skill = {
-  body: lines(
-    "# Reviewing a pipeline",
-    "",
-    "1. Find the pipeline with workspaces_describe: the object of deals or opportunities, its stage field (a select, whose options are the stages in order), its amount and owner fields, and its date fields.",
-    "2. Size each stage with records_aggregate: groupBy the stage, count and sum the amount. Group by a close date's month for the forecast.",
-    `3. Find what is stuck with records_list: open stages whose last change or next step is older than the person's cutoff (ask, or take 30 days). ${RELATIVE_DATE_HELP}`,
-    "4. For a stuck deal worth reading, activity_list on it shows what changed last and who changed it; records_related shows its people and company.",
-    "5. Report a compact table: stage, count, amount, and the stuck deals linked by their url, with what makes each stuck. Say when a total is an estimate or at_least.",
-    "",
-    "Change nothing unless asked. When asked, records_update moves a stage or an owner and activity_add_note records why, both on the deal; say what changed and that it can be undone.",
-  ),
-  copilotOnly: false,
-  description:
-    "Review a sales pipeline: deals by stage with counts and amounts, the forecast by month, and the deals that are stuck. Use when someone asks how the pipeline, the quarter or the deals look.",
-  name: "pipeline-review",
-  scope: "read",
-};
-
 const dedupeRecords: Skill = {
   body: lines(
     "# Finding and merging duplicate records",
@@ -121,7 +101,6 @@ const enrichRecords: Skill = {
 export const SKILLS: readonly Skill[] = [
   importingRecords,
   buildingPlugins,
-  pipelineReview,
   dedupeRecords,
   enrichRecords,
 ];

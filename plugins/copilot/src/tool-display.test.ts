@@ -121,10 +121,7 @@ describe("describeToolCall", () => {
       const fields = Object.keys(ownInputOf(procedureAt(tool.path)).shape);
 
       if (fields.length === 0) {
-        assert.ok(
-          ["data_sources_connect_sample", "workspaces_leave"].includes(tool.name),
-          tool.name,
-        );
+        assert.ok(["workspaces_leave"].includes(tool.name), tool.name);
         continue;
       }
 

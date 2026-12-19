@@ -6,7 +6,7 @@ import { layoutDocOf, layoutValuesOf } from "../layout/layout-layer.ts";
 import { EMPTY_LAYOUT_DOC } from "../layout/layout-schema.ts";
 import { parseOptions, SHELL_SECTIONS } from "../layout/layout.fixture.ts";
 import type { ResolveLayoutInput } from "../layout/resolve-layout.ts";
-import { DEFAULT_THEME_ID, resolveTheme } from "./resolve-theme.ts";
+import { BASE_THEME, resolveTheme } from "./resolve-theme.ts";
 import type { ThemeSummary } from "./theme-schema.ts";
 
 const themeOf = (id: string, title: string) =>
@@ -18,10 +18,9 @@ const themeOf = (id: string, title: string) =>
     title,
   }) satisfies ThemeSummary;
 
-const BASE = themeOf(DEFAULT_THEME_ID, "Query");
-const SPOT = themeOf("ws-today/theme", "Today");
+const SPOT = themeOf("ws-spot/theme", "Spot");
 const MINE = themeOf("ws-dusk/dusk", "Dusk");
-const THEMES = [BASE, SPOT, MINE];
+const THEMES = [BASE_THEME, SPOT, MINE];
 
 const input = (overrides: Partial<ResolveLayoutInput> = {}) =>
   ({
@@ -33,15 +32,14 @@ const input = (overrides: Partial<ResolveLayoutInput> = {}) =>
     ...overrides,
   }) satisfies ResolveLayoutInput;
 
-const theme = (overrides: Partial<ResolveLayoutInput> = {}) =>
-  resolveTheme({ ...input(overrides), template: null });
+const theme = (overrides: Partial<ResolveLayoutInput> = {}) => resolveTheme(input(overrides));
 
 const apply = (ops: Parameters<typeof applyLayoutOps>[0]["ops"]) =>
   applyLayoutOps({ ...input(), audience: "me", ops });
 
 describe("a layout's theme", () => {
-  test("is the default until a layer picks one, and the nearer layer wins", () => {
-    assert.equal(theme().theme?.id, DEFAULT_THEME_ID);
+  test("is the base until a layer picks one, and the nearer layer wins", () => {
+    assert.equal(theme().theme?.id, BASE_THEME.id);
     assert.equal(theme().theme?.setBy, "default");
 
     const everyone = { ...EMPTY_LAYOUT_DOC, theme: SPOT.id };
@@ -66,7 +64,7 @@ describe("a layout's theme", () => {
     const gone = { ...EMPTY_LAYOUT_DOC, theme: "ws-gone/night" };
     const resolved = theme({ layers: { everyone: EMPTY_LAYOUT_DOC, me: gone } });
 
-    assert.equal(resolved.theme?.id, DEFAULT_THEME_ID);
+    assert.equal(resolved.theme?.id, BASE_THEME.id);
     assert.deepEqual(
       resolved.diagnostics.map(({ code, layer }) => [code, layer]),
       [["UNKNOWN_THEME", "me"]],
@@ -96,7 +94,7 @@ describe("a layout's theme", () => {
     assert.ok(!unknown.ok);
     assert.match(
       unknown.message,
-      /"ws-neon\/theme" isn't a theme here\. The themes: ws-query\/theme/u,
+      /"ws-neon\/theme" isn't a theme here\. The themes: dataembed\/base/u,
     );
   });
 

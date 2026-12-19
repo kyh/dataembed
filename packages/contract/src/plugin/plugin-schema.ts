@@ -73,7 +73,7 @@ const pluginContributionSummarySchema = z.discriminatedUnion("kind", [
     place: placeIdSchema,
   }),
   z.object({ ...contributionSummaryBase, kind: z.literal("dataSourceTypes") }),
-  z.object({ ...contributionSummaryBase, kind: z.literal("samples"), tables: z.array(z.string()) }),
+  z.object({ ...contributionSummaryBase, kind: z.literal("demos"), tables: z.array(z.string()) }),
 ]);
 
 export type PluginContributionSummary = z.infer<typeof pluginContributionSummarySchema>;

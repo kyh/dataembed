@@ -13,7 +13,7 @@ Dataembed is a hosted, AI-native app on your own Postgres, built in three layers
    that you (or the agent, when you ask it) change live, for yourself or for everyone.
 
 **Status:** this is the spec [#48](https://github.com/kyh/dataembed/pull/48) builds. All of it is
-built except a hosted sample server: the sample database runs locally for now.
+built except a hosted demo server: the demo databases run locally for now.
 
 ## What we're building
 
@@ -25,14 +25,15 @@ built except a hosted sample server: the sample database runs locally for now.
 - **Postgres only.** Connect any database reachable over the internet, with verified TLS.
   Data sources are read-write by default, read-only on request. Dataembed queries and writes
   rows; it never runs DDL: the schema is yours to change with your own tools, and a sync picks it up.
-- **A sample database** for anyone who hasn't connected one: each workspace gets its own schema
-  and role on the sample server, seeded with a sales sample.
+- **Demo databases** for anyone who hasn't connected one: a support desk, order ops, a sales
+  pipeline or a fund's dealflow, each in a schema and role of the workspace's own on the demo
+  server, set up with its template.
 - **Every table is browsable on connect.** Anyone hides the tables they don't need, instead of
   picking which to import.
 - **Edit like a database client:** inline cell edits, a record sheet that opens a linked record
   over the page and stacks as you follow references, CSV/JSON export, CSV import with mapping and a
   dry run.
-- **Query it:** a SQL console that reads, and writes rows on purpose (never the schema), typed
+- **Query it:** a SQL console that only reads, typed
   aggregates (count, sum, group by), and charts and metrics built on them.
 - **An activity log** of writes made through dataembed (who, what, before and after), for data and
   the config people shape (views, layouts, plugins, fields and objects). It powers the activity feed
@@ -49,7 +50,7 @@ built except a hosted sample server: the sample database runs locally for now.
   (Claude Code, Cursor, claude.ai) use over `/mcp`, built from the API contract and run in
   process as its person, in its workspace.
 - **Undo first, approve what can't be undone.** Reversible writes (record edits, view, layout and
-  plugin changes) run at once and show Undo. Irreversible ones (deletes, SQL that writes,
+  plugin changes) run at once and show Undo. Irreversible ones (deletes,
   credentials, members, the workspace) wait as pending approvals in dataembed, the same for every
   agent.
 - **Scopes:** read, write and admin, for API keys and connected apps alike.
@@ -85,7 +86,7 @@ Sign in as `dev@dataembed.local` with the code `pnpm sign-in-code` prints (devel
 emailed one too). `pnpm bootstrap` is safe to re-run: it copies
 `.env.example` to `.env` with a fresh `BETTER_AUTH_SECRET`, then `pnpm db:start` runs local
 Supabase as a native process (no Docker; macOS 14+ on Apple silicon or Linux with glibc 2.35+),
-with a database for the tests and one for the sample, and writes their URLs into `.env.database`. Elsewhere, point `POSTGRES_URL` at a
+with a database for the tests and one for the demos, and writes their URLs into `.env.database`. Elsewhere, point `POSTGRES_URL` at a
 Postgres 15+ of your own and run `pnpm db:push && pnpm db:seed`. Locally, sign-up is open while
 `OPERATOR_EMAILS` is unset. [`.env.example`](.env.example) lists every key; [AGENTS.md](AGENTS.md)
 is the guide for whoever changes the code, and [docs/internals](docs/internals/overview.md) the
@@ -122,7 +123,7 @@ Gateway AI is off, and the rest of the app works.
 
 Each session gets a [Vercel Sandbox](https://vercel.com/docs/vercel-sandbox) once deployed.
 
-### The sample database
+### The demo databases
 
 Local only for now: `pnpm db:start` makes it. Leave `SAMPLE_DATABASE_URL` unset in production;
 workspaces there connect their own Postgres.

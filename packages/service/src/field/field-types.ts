@@ -12,6 +12,7 @@ import type { z } from "zod";
 import { badRequest, badValue, firstIssueText, parseOrBadRequest } from "../errors.ts";
 import type { ConfigValue } from "../layer/config-patch.ts";
 import { findUnstorableText } from "../record/storable-text.ts";
+import type { FieldRow } from "./field-dto.ts";
 
 export interface RegisteredFieldType {
   /** A written "" is a value (text types), not a clear. */
@@ -48,6 +49,16 @@ const FIELD_TYPE_OF = new Map<string, RegisteredFieldType>(
 
 /** Null for a type a stored field names that this build doesn't have. */
 export const registeredFieldType = (type: string) => FIELD_TYPE_OF.get(type) ?? null;
+
+export const definitionOf = (row: FieldRow) => {
+  const definition = registeredFieldType(row.type);
+
+  if (!definition) {
+    throw badRequest(`${row.label} has an unknown type "${row.type}".`);
+  }
+
+  return definition;
+};
 
 /** Its AI fill prompt (`ai`) is every type's, so no type's rules drop it. */
 export const parseFieldConfig = (definition: RegisteredFieldType, config: ConfigValue) => {

@@ -170,7 +170,7 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
     await assert.rejects(
       db
         .update(dataSources)
-        .set({ bridgeId: randomUUID(), sampleBuiltAt: new Date(), secrets: null })
+        .set({ bridgeId: randomUUID(), demoBuiltAt: new Date(), secrets: null })
         .where(ofFixture),
       violatesCheck(checkNameOf(dataSources, "sample_direct")),
     );

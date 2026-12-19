@@ -1,5 +1,6 @@
 import type { Audience } from "../layer/layer-schema.ts";
 import { PLACE_IDS, PLACES } from "../plugin/places.ts";
+import { BASE_THEME } from "../theme/resolve-theme.ts";
 import type {
   LayoutContributionSummary,
   LayoutDoc,
@@ -49,7 +50,6 @@ const normalized = (doc: LayoutDoc) => {
   return {
     items,
     order,
-    ...(doc.template !== undefined && { template: doc.template }),
     ...(doc.theme !== undefined && { theme: doc.theme }),
   };
 };
@@ -64,7 +64,6 @@ const withoutSection = (doc: LayoutDoc, id: string) => {
   return normalized({
     items: Object.fromEntries(Object.entries(doc.items).filter(([key]) => key !== id)),
     order,
-    template: doc.template,
     theme: doc.theme,
   });
 };
@@ -180,37 +179,30 @@ const sectionIdsOf = (contributions: readonly LayoutContributionSummary[]) =>
     )
     .map((contribution) => contribution.id);
 
-const PICK_NOUNS = { template: "template", theme: "theme" } as const;
-
-const pick = (
+const pickTheme = (
   input: ApplyLayoutOpsInput,
   doc: LayoutDoc,
-  op: Extract<LayoutOp, { op: "template" | "theme" }>,
+  op: Extract<LayoutOp, { op: "theme" }>,
 ) => {
-  const noun = PICK_NOUNS[op.op];
-
   if (input.surface !== "shell") {
     return refused(
-      `A ${noun} is the whole app's: pick it on the shell, not ${SURFACE_NAMES[input.surface]}.`,
+      `A theme is the whole app's: pick it on the shell, not ${SURFACE_NAMES[input.surface]}.`,
     );
   }
 
-  const offered = (op.op === "template" ? input.templates : input.themes) ?? [];
+  const offered = [
+    BASE_THEME,
+    ...(input.themes ?? []).filter((theme) => theme.id !== BASE_THEME.id),
+  ];
 
   return offered.some((candidate) => candidate.id === op.id)
-    ? ({ doc: { ...doc, [op.op]: op.id }, ok: true } satisfies AppliedOps)
+    ? ({ doc: { ...doc, theme: op.id }, ok: true } satisfies AppliedOps)
     : refused(
-        `"${op.id}" isn't a ${noun} here. The ${noun}s: ${offered.map((candidate) => candidate.id).join(", ") || "none"}.`,
+        `"${op.id}" isn't a theme here. The themes: ${offered.map((candidate) => candidate.id).join(", ")}.`,
       );
 };
 
 const withoutPick = (doc: LayoutDoc, id: string) => {
-  if (doc.template === id) {
-    const { template: _dropped, ...rest } = doc;
-
-    return rest;
-  }
-
   if (doc.theme === id) {
     const { theme: _dropped, ...rest } = doc;
 
@@ -221,8 +213,8 @@ const withoutPick = (doc: LayoutDoc, id: string) => {
 };
 
 const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp) => {
-  if (op.op === "theme" || op.op === "template") {
-    return pick(input, doc, op);
+  if (op.op === "theme") {
+    return pickTheme(input, doc, op);
   }
 
   if (op.op === "reset") {

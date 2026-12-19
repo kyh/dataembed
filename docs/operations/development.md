@@ -74,7 +74,7 @@ sign-up `/auth/register`; there is no `/sign-in` or `/login`.
 
 `pnpm db:seed` (`packages/service/src/seed.ts`) lets the address in from the waitlist and signs it
 in by code, so the sign-up hook makes its workspace as it makes anyone's, then gives that workspace the
-sample (companies, people and deals). Locally, sign-up is open while `OPERATOR_EMAILS` is unset.
+Sales demo (companies, people and deals). Locally, sign-up is open while `OPERATOR_EMAILS` is unset.
 With it set, sign in as an operator (the code verifies the address) and approve
 people on `/operator`, or invite them from Settings → Members.
 
@@ -138,7 +138,7 @@ pnpm release          # sign, notarize and publish a Mac release to GitHub (only
 pnpm db:start         # local Supabase as a native process (no Docker); db:stop keeps the data
 pnpm db:reset         # rebuild it empty, push, seed
 pnpm db:push          # push Drizzle schema to the dev database and the test one
-pnpm db:seed          # the dev user (dev@dataembed.local) and its sample
+pnpm db:seed          # the dev user (dev@dataembed.local) and its Sales demo
 pnpm sign-in-code     # a fresh sign-in code for dev@dataembed.local (or the email given)
 pnpm db:studio        # drizzle studio
 pnpm db:push-remote   # push prod's missing additions (from .env.production.local); --dry-run plans,

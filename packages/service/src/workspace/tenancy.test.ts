@@ -18,7 +18,7 @@ import { sourceConnection } from "../testing/source-database.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
   salesSchemaOf,
 } from "../testing/workspace.fixture.ts";
@@ -142,8 +142,8 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
   before(async () => {
     mine = await createTestWorkspace("Mine");
     theirs = await createTestWorkspace("Theirs");
-    await connectSalesSample(mine.workspaceId);
-    const dataSource = await connectSalesSample(theirs.workspaceId);
+    await connectSalesDemo(mine.workspaceId);
+    const dataSource = await connectSalesDemo(theirs.workspaceId);
     const workspace = theirs.slug;
 
     const companies = await getObject(theirs.workspace, "companies");

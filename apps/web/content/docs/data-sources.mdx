@@ -1,10 +1,10 @@
 ---
 title: Data sources
-description: Connect your Postgres or use the sample. What Dataembed does to your database (rows, never the schema), and what it stores.
-modified: 2026-12-09
+description: Connect your Postgres or try a demo. What Dataembed does to your database (rows, never the schema), and what it stores.
+modified: 2026-12-19
 ---
 
-A data source is a **Postgres** database a workspace works on: your own, or the **sample**. Yours is **in the cloud**, where Dataembed connects to it, or **on a computer**: a local source, whose statements run on that computer. Every table of it is an object, its rows records and its columns fields. Connecting, changing and disconnecting are for owners and admins, in **Settings → Data sources**.
+A data source is a **Postgres** database a workspace works on: your own, or a **demo**. Yours is **in the cloud**, where Dataembed connects to it, or **on a computer**: a local source, whose statements run on that computer. Every table of it is an object, its rows records and its columns fields. Connecting, changing and disconnecting are for owners and admins, in **Settings → Data sources**.
 
 ## What happens to your database
 
@@ -82,15 +82,22 @@ Dataembed doesn't change your schema, but notices when you do. It re-reads a sou
 
 ## Health
 
-A source shows its state, each failure with its fix: **Connected**, **Syncing**, **Sync failed** (**Sync**), **Can't connect** (**Test again** or **Edit**), **Bridge offline** (start its bridge, then **Test again**) or **Password unreadable**, when the server's encryption key changed (**Edit** and enter it again; disconnect the sample and use it again). Agents read it from `data_sources_list` as `health.state`: `ok`, `syncing`, `sync_failed`, `connection_failed` (with a `kind`, such as `auth` or `tls`), `bridge_offline` or `credentials_unreadable`.
+A source shows its state, each failure with its fix: **Connected**, **Syncing**, **Sync failed** (**Sync**), **Can't connect** (**Test again** or **Edit**), **Bridge offline** (start its bridge, then **Test again**) or **Password unreadable**, when the server's encryption key changed (**Edit** and enter it again; disconnect the demo and try it again). Agents read it from `data_sources_list` as `health.state`: `ok`, `syncing`, `sync_failed`, `connection_failed` (with a `kind`, such as `auth` or `tls`), `bridge_offline` or `credentials_unreadable`.
 
-## The sample database
+## Demo databases
 
-**Use the sample database** gives the workspace companies, people and deals, with a **Pipeline** board and two pages (**Pipeline review**, and an **Account overview** each account opens), in a schema and role of its own on the deployment's sample server (not on dataembed.com yet), with **Read and write** access. Edit its rows as you like. It stays when you connect your own database; disconnecting it drops it. A server without a sample database says it has none.
+**Try a demo** builds one of four databases in a schema and role of the workspace's own on the deployment's demo server (not on dataembed.com yet), with **Read and write** access, and installs its [template](./plugins.mdx#import-and-adapt-a-plugin) for everyone:
+
+- **Support desk**: customers and tickets, a **Queue** board and a **Queue health** page.
+- **Order ops**: an online shop's customers, products and orders, a **Fulfilment** board and page.
+- **Sales**: companies, people and deals, a **Pipeline** board, a **Pipeline review** page and an **Account overview** each account opens.
+- **Dealflow**: a fund's startups, founders and deals, a **Pipeline** board and a **Dealflow** page.
+
+A workspace holds one demo at a time. Edit its rows as you like. It stays when you connect your own database; disconnecting it drops it, and then you can try another. A server without demo databases offers none.
 
 ## Disconnect
 
-**Disconnect** removes the source's objects, views and activity from Dataembed. Your database isn't touched (the sample's is dropped). It can't be undone, so when an agent disconnects one, it waits for an [approval](./agents.mdx#approvals).
+**Disconnect** removes the source's objects, views and activity from Dataembed. Your database isn't touched (a demo's is dropped). It can't be undone, so when an agent disconnects one, it waits for an [approval](./agents.mdx#approvals).
 
 ## What Dataembed stores
 

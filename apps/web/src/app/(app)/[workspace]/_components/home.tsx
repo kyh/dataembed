@@ -109,7 +109,7 @@ export const Home = () => {
           </p>
           {dataSourceCount === 0 && !mayConnect ? (
             <AdminOnlyNote className="mt-3">
-              No data here yet. Ask an owner or admin to connect a database or the sample.
+              No data here yet. Ask an owner or admin to connect a database or a demo.
             </AdminOnlyNote>
           ) : null}
         </div>

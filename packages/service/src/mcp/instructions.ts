@@ -15,13 +15,13 @@ import { CALL_TOOL, SEARCH_TOOL } from "./tool-search.ts";
 
 const GUIDE_INTRO = [
   "# Dataembed's tools",
-  "dataembed is an app over Postgres: each table of a connected database is an object, its rows records. A workspace without one can take the sample database (data_sources_connect_sample): companies, people and deals in a schema of its own, its rows safe to change.",
+  "dataembed is an app over Postgres: each table of a connected database is an object, its rows records. A workspace without one can take a demo database (data_sources_connect_demo, one of data_sources_list's demos), its rows safe to change.",
   "Start with workspaces_describe: the objects with their fields (slug, type, select options, the object a reference points at), views, data sources, the plugin actions you can run and each field's filter operators. Name objects and fields by its slugs.",
 ].join("\n");
 
 const GUIDE_RULES = [
   "Approvals: a change that can't be undone (deleting records, fields, plugins, data sources or the workspace, SQL that writes, an object's key, a connection, credentials, the team, the workspace's name) doesn't run when called: it fails saying it hasn't run and waits for an owner or admin to approve it in the app, naming the approval id. Tell the person; don't call it again, and don't reach the same end another way. approvals_get says whether it ran, and what it answered.",
-  "Just me or everyone: views_update and layouts_update change a view or a page's sections (the sidebar and the column beside the page, the home page, a record page; on the shell, the app's template and theme too) for the person you act for only, the default. views_save_for_everyone and layouts_save_for_everyone change them for everyone: only when asked to.",
+  "Just me or everyone: views_update and layouts_update change a view or a page's sections (the sidebar and the column beside the page, the home page, a record page; on the shell, the app's theme too) for the person you act for only, the default. views_save_for_everyone and layouts_save_for_everyone change them for everyone: only when asked to.",
 ].join("\n");
 
 const GUIDE_REFERENCE = [

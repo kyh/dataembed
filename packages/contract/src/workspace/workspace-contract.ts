@@ -44,7 +44,7 @@ export const workspaceContract = {
   delete: workspaceProcedure({
     summary: "Delete the workspace",
     description:
-      "Deletes the workspace for everyone, with its members, invitations, API keys, objects, views and settings, and drops its sample database; connected databases aren't touched. confirmName must be its name as workspaces_get shows it, or nothing happens. The calling credential stops working with it.",
+      "Deletes the workspace for everyone, with its members, invitations, API keys, objects, views and settings, and drops its demo database; connected databases aren't touched. confirmName must be its name as workspaces_get shows it, or nothing happens. The calling credential stops working with it.",
     access: agentWrite("admin", MEMBERSHIP_READS, {
       destructive: true,
       irreversible: true,

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { sourceBridgeSchema } from "../bridge/bridge-schema.ts";
 import type { FieldType } from "../field/field-schema.ts";
+import { iconNameSchema } from "../icon.ts";
 import type { KeyColumns } from "../object/object-schema.ts";
 import {
   connectionInput,
@@ -152,7 +153,7 @@ export const dataSourceSchema = z.object({
   checkedAt: z.string(),
   /**
    * For callers whose call may manage credentials, on a source people connected; else null, and
-   * always for the sample, whose connection is dataembed's.
+   * always for a demo, whose connection is dataembed's.
    */
   connection: postgresConnection.nullable(),
   createdAt: z.string(),
@@ -162,7 +163,7 @@ export const dataSourceSchema = z.object({
   introspectedAt: z.string().nullable(),
   name: z.string(),
   objectCount: z.number(),
-  sample: z.object({ builtAt: z.string() }).nullable(),
+  demo: z.object({ builtAt: z.string() }).nullable(),
   schemas: z.array(z.string()),
   secretsSet: z.boolean(),
 });
@@ -251,3 +252,16 @@ export const sourceTablesSchema = z.object({
 });
 
 export type SourceTables = z.infer<typeof sourceTablesSchema>;
+
+export const demoSummarySchema = z.object({
+  description: z.string(),
+  icon: iconNameSchema,
+  id: z.string().describe("Its id, for data_sources_connect_demo"),
+  title: z.string(),
+});
+
+export type DemoSummary = z.infer<typeof demoSummarySchema>;
+
+export const connectDemoInput = z.object({
+  demo: z.string().trim().min(1).max(100).describe("The demo's id, as data_sources_list lists it"),
+});

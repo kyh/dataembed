@@ -50,13 +50,18 @@ const specOf = (nodes: JsonObject[], data: JsonObject = {}) =>
   }) satisfies JsonObject;
 
 const openDeals = { input: { object: "deals" }, procedure: "records.list" };
+
 const listOf = (data: string) => ({ data, type: "recordList" }) satisfies JsonObject;
-const chartOf = (data: string) => ({ data, type: "chart" }) satisfies JsonObject;
+
+const barsOf = (data: string) =>
+  ({
+    category: "stage",
+    data,
+    series: [{ column: "measure1" }],
+    type: "bars",
+  }) satisfies JsonObject;
 
 const fieldsOf = (data: string) => ({ data, type: "recordFields" }) satisfies JsonObject;
-
-const statOf = (data: string) =>
-  ({ data, label: "Deals", type: "aggregateStat" }) satisfies JsonObject;
 
 const buttonOf = (call: string, input?: JsonObject) => {
   const action: JsonObject = input ? { call, input } : { call };
@@ -132,6 +137,10 @@ describe("the fixture", () => {
 describe("the spec's shape", () => {
   test("an unknown node, a stray prop or a missing one is refused", () => {
     assert.notDeepEqual(issuesOf(specOf([{ type: "chart" }])), []);
+    assert.notDeepEqual(
+      issuesOf(specOf([{ data: "x", label: "Deals", type: "aggregateStat" }])),
+      [],
+    );
     assert.notDeepEqual(issuesOf(specOf([{ onClick: "alert(1)", text: "Hi", type: "text" }])), []);
     assert.notDeepEqual(issuesOf(specOf([{ type: "heading" }])), []);
     assert.notDeepEqual(issuesOf({ root: { children: [], type: "stack" } }), []);
@@ -161,7 +170,7 @@ describe("the spec's shape", () => {
   test("a value is shown only where a node takes a $data ref", () => {
     const ref = { $data: "openDeals", path: "total.count" };
     assert.deepEqual(issuesOf(specOf([{ text: ref, type: "text" }], { openDeals })), []);
-    assert.notDeepEqual(issuesOf(specOf([{ label: ref, type: "stat", value: 1 }])), []);
+    assert.notDeepEqual(issuesOf(specOf([{ label: ref, type: "kpi", value: 1 }])), []);
     assert.notDeepEqual(
       issuesOf(specOf([{ text: { $data: "a", path: "x[0]" }, type: "text" }])),
       [],
@@ -262,27 +271,19 @@ describe("validateUiSpec", () => {
     assert.deepEqual(diagnosticsOf(specOf([listOf("contextual")], { contextual })), []);
   });
 
-  test("a chart or aggregate stat shows a records.aggregate binding; a stat's doesn't group", () => {
-    assert.deepEqual(diagnosticsOf(specOf([chartOf("openDeals")], { openDeals })), [
-      { message: "openDeals must be a records.aggregate binding", path: "root.children[0].data" },
-    ]);
-
+  test("a rows node reads an aggregate, a list or a query, which names its object", () => {
     const byStage = {
       input: { groupBy: [{ field: "stage" }], object: "deals" },
       procedure: "records.aggregate",
     };
 
-    assert.deepEqual(diagnosticsOf(specOf([chartOf("byStage")], { byStage })), []);
-    assert.deepEqual(diagnosticsOf(specOf([statOf("byStage")], { byStage })), [
-      {
-        message: "byStage shows one number: drop its groupBy",
-        path: "data.byStage.input.groupBy",
-      },
-    ]);
-    const total = { input: { groupBy: [], object: "deals" }, procedure: "records.aggregate" };
-    assert.deepEqual(diagnosticsOf(specOf([statOf("total")], { total })), []);
+    assert.deepEqual(diagnosticsOf(specOf([barsOf("byStage")], { byStage })), []);
+    assert.deepEqual(diagnosticsOf(specOf([barsOf("openDeals")], { openDeals })), []);
+    const deal = { input: { object: "deals", recordId: "42" }, procedure: "records.get" };
+    const [refused] = diagnosticsOf(specOf([barsOf("deal")], { deal }));
+    assert.match(refused?.message ?? "", /^deal must be a rows binding/u);
     const nameless = { input: {}, procedure: "records.aggregate" };
-    assert.deepEqual(diagnosticsOf(specOf([statOf("nameless")], { nameless })), [
+    assert.deepEqual(diagnosticsOf(specOf([barsOf("nameless")], { nameless })), [
       {
         message: 'nameless names its object (a slug, or { "$context": "object" })',
         path: "data.nameless.input.object",

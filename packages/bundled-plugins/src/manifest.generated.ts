@@ -5,7 +5,7 @@ export { manifest as plugin_core_home } from "@repo/plugin-core-home/manifest";
 export { manifest as plugin_core_nav } from "@repo/plugin-core-nav/manifest";
 export { manifest as plugin_core_record } from "@repo/plugin-core-record/manifest";
 export { manifest as plugin_core_views } from "@repo/plugin-core-views/manifest";
+export { manifest as plugin_demos } from "@repo/plugin-demos/manifest";
 export { manifest as plugin_kanban } from "@repo/plugin-kanban/manifest";
 export { manifest as plugin_postgres_source } from "@repo/plugin-postgres-source/manifest";
-export { manifest as plugin_sales_sample } from "@repo/plugin-sales-sample/manifest";
 export { manifest as plugin_web_search } from "@repo/plugin-web-search/manifest";

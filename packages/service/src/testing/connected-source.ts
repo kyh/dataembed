@@ -7,7 +7,7 @@ import { connectDataSource } from "../data-source/data-sources.ts";
 import { syncRecorded } from "../data-source/table-sync.ts";
 import { sourceConnection, sourceDatabaseUrl } from "./source-database.ts";
 import type { TestWorkspace } from "./workspace.fixture.ts";
-import { connectSalesSample, createTestWorkspace } from "./workspace.fixture.ts";
+import { connectSalesDemo, createTestWorkspace } from "./workspace.fixture.ts";
 
 export interface ConnectedFixture {
   customer: postgres.Sql;
@@ -58,7 +58,7 @@ export const holdReads = async (customer: postgres.Sql, S: string) => {
 };
 
 /**
- * `sales` gives the workspace the Sales sample first, so its names are taken before the fixture's
+ * `sales` gives the workspace the Sales demo first, so its names are taken before the fixture's
  * tables are named. `via` connects through a proxy. A failed setup undoes what it did.
  */
 export const createConnectedFixture = async (
@@ -94,7 +94,7 @@ export const createConnectedFixture = async (
     owner = created;
 
     if (sales) {
-      await connectSalesSample(created.workspaceId);
+      await connectSalesDemo(created.workspaceId);
     }
 
     const { dataSource } = await connectDataSource(created.workspace, {

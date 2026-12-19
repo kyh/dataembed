@@ -1,7 +1,7 @@
 ---
 title: Plugins
 description: The plugins Dataembed ships, and building your own by asking — pages and panels as a UI spec or a sandboxed frame.
-modified: 2026-12-14
+modified: 2026-12-19
 ---
 
 The [field types](./objects-and-fields.mdx#field-types) are built in; every other feature ships as a plugin: view types, the sections of each page, actions, agent instructions and skills, data source types. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
@@ -10,14 +10,14 @@ The [field types](./objects-and-fields.mdx#field-types) are built in; every othe
 
 **Core plugins**, always on:
 
-| Plugin                           | Adds                                                                         |
-| -------------------------------- | ---------------------------------------------------------------------------- |
-| Table, chart and documents views | The table, chart and documents [views](./objects-and-fields.mdx#views)       |
-| Record page                      | Fields, Related records and Activity on a record's page                      |
-| Home                             | Objects, Get started and Recent activity on home                             |
-| Sidebar                          | Home, Objects, Pages, SQL console and Settings in the sidebar                |
-| PostgreSQL                       | The form that connects a [data source](./data-sources.mdx)                   |
-| Sales sample                     | The [sample database](./data-sources.mdx#the-sample-database), and its pages |
+| Plugin                           | Adds                                                                            |
+| -------------------------------- | ------------------------------------------------------------------------------- |
+| Table, chart and documents views | The table, chart and documents [views](./objects-and-fields.mdx#views)          |
+| Record page                      | Fields, Related records and Activity on a record's page                         |
+| Home                             | Objects, Get started and Recent activity on home                                |
+| Sidebar                          | Home, Objects, Pages, SQL console and Settings in the sidebar                   |
+| PostgreSQL                       | The form that connects a [data source](./data-sources.mdx)                      |
+| Demos                            | The [demo databases](./data-sources.mdx#demo-databases), each with its template |
 
 The other bundled plugins are on by default; owners and admins can turn each off:
 
@@ -37,7 +37,7 @@ Copilot, AI fields and Web search need AI on the deployment; without it they sho
 
 ## Import and adapt a plugin
 
-Open **Settings → Plugins → Import plugin**. Try the Sales example with the Sales sample, or paste JSON containing a `manifest` and optional `bindings`. The example adds Pipeline and Companies pages to the sidebar and command menu. Change the bindings to match your objects and fields. For example, if your pipeline lives in `opportunities` and customers live in `accounts`, use these bindings.
+Open **Settings → Plugins → Import plugin**. Try the Sales example with the Sales demo, or paste JSON containing a `manifest` and optional `bindings`. A manifest with `objects`, `fields` or `views` is a **template**: an owner or admin installs it for everyone, setting up the icons, field displays and views it lists. A copy names its `format`, and one written in an older format is upgraded as it's read. The example adds Pipeline and Companies pages to the sidebar and command menu. Change the bindings to match your objects and fields. For example, if your pipeline lives in `opportunities` and customers live in `accounts`, use these bindings.
 
 ```json
 {
@@ -73,7 +73,7 @@ A workspace plugin can add up to 10 **pages**, each a whole page of the app at `
 - **Links** to a page give its params: literal text, or `{ "$param": "…" }` to pass one on. A record list or table's `open` opens each record on a page instead of its own, its id in a param: `"open": { "page": "account", "param": "company" }`.
 - **Pages not built yet:** a link or `open` naming a page the plugin lacks says what it shows in `build`. The first click asks the copilot to build it; once it exists, clicks go straight there.
 
-The sample database comes with **Sales pages**: a **Pipeline review** dashboard (period and owner filters, numbers with their change, charts, a map), whose accounts each open an **Account overview**.
+Each demo database comes with its **template**: the Sales demo's has a **Pipeline review** dashboard (a period filter, numbers with their change, charts), whose accounts each open an **Account overview**.
 
 ### Panels and places
 
@@ -115,7 +115,7 @@ In the call's input, `{ "$input": "<param>" }` stands for what the runner filled
 
 A workspace plugin can carry **instructions** (up to 2,000 characters of markdown): standing notes every copilot thread, AI job, automation run and connected agent of whoever sees the plugin gets, such as _"Deals are in USD. Call companies by their legal name."_ A session gets every plugin's instructions under its name, up to 4,000 characters in all. They are layered like the rest of the plugin: your own version reaches only your agents until an owner or admin saves it for everyone.
 
-**Settings → AI & agents → Instructions** edits the workspace's own (the `ws-instructions` plugin) and names the other plugins that add some.
+**Settings → AI & agents → Instructions** shows the workspace's own (the `ws-instructions` plugin) and names the other plugins that add some. To change them, ask the copilot (**Ask the copilot to change them**): it writes the plugin, with Undo.
 
 ### Skills
 
@@ -123,24 +123,21 @@ A workspace plugin can carry up to 10 **skills**: procedures your team repeats, 
 
 A name belongs to the first that takes it: dataembed's own skills, then plugins in the order they were made. A plugin whose skill loses its name says so on its page. Skills are layered like the rest of the plugin.
 
-**Settings → AI & agents → Skills** adds, edits and removes the workspace's own (the `ws-skills` plugin) and names the other plugins that add some.
+**Settings → AI & agents → Skills** lists the workspace's own (the `ws-skills` plugin), each with **Remove**, and names the other plugins that add some. To add or change one, ask the copilot (**Ask the copilot for a skill**).
 
 ### Profiles
 
 A workspace plugin can carry up to 5 agent **profiles**: a title, a description, and optionally instructions, skills to load first and the MCP servers its copilot sessions use. A profile tells an agent more about how to work; it never changes which tools the agent has. Pick one:
 
-- for a **copilot thread**, from the menu under the message box. New threads start with the template's profile.
+- for a **copilot thread**, from the menu under the message box. New threads start with none.
 - for an **automation**, in its dialog. Its MCP servers narrow further to the automation's own list.
 - for a **connected agent**, on its MCP URL: `https://…/mcp?profile=ws-sales/sdr`.
-- for a **template**, with its `profile` field, as Query (Analyst) and Today (Briefing) do.
 
 Its full id is `<pluginId>/<id>`. **Settings → AI & agents → Profiles** lists the profiles you can pick, each with its MCP URL.
 
-### Templates and themes
+### Themes
 
-A workspace plugin can also add up to 5 **themes** (colors per mode, fonts, radius, spacing, text size) and up to 5 **templates**: a `frame` (`sidebar` or `tabs`), a `theme` by its full id (`"my-plugin/dusk"`), a `profile` new copilot threads start with and `layouts` for `shell` and `home`, each `items` (hide, show, options) and `order` per place, as a layout's changes are written. People pick them in [Appearance](./customize.mdx#templates-and-themes); agents with the `template` and `theme` ops of `layouts_update` on the shell.
-
-**Query** and **Today** are built this way: built-in workspace plugins, listed first under **Made in this workspace** with a **Built in** badge. Nothing can change or delete them; **Duplicate** copies one under a new id, yours to change.
+A workspace plugin can also add up to 5 **themes** (colors per mode, fonts, radius, spacing, text size). People pick them in [Appearance](./customize.mdx#themes); agents with the `theme` op of `layouts_update` on the shell, by full id (`"my-plugin/dusk"`).
 
 ### Specs
 
@@ -148,7 +145,7 @@ A panel's body is a **spec** (prefer it) or a **frame**. A spec is JSON: `data` 
 
 <UiSpecCatalog />
 
-**Settings → Plugins → Components** draws every node live from the example agents are given, over your workspace's records (the examples use the sample's companies, people and deals), with its spec beside it.
+**Settings → Plugins → Components** draws every node live from the example agents are given, over your workspace's records (the examples use the Sales demo's companies, people and deals), with its spec beside it.
 
 - **Bindings** (`data`, up to 20): a read the agent tools offer, by its procedure (`records.list`, `records.get`, `records.aggregate`, `objects.get`, `sql.query`, `savedQueries.run`) and its input without `workspace`. A node shows one with `"data": "<key>"`, or a value of it with `{ "$data": "<key>", "path": "total.count" }` (a query's first row: `rows.0.won`).
 - **On a record page**, `{ "$context": "recordId" }` and `{ "$context": "object" }` stand for the record shown and its object's slug, anywhere in an input.
@@ -226,9 +223,10 @@ Charts are drawn with [TanStack Charts](https://tanstack.com/charts), in the app
             "type": "stack",
             "children": [
               {
-                "type": "aggregateStat",
-                "data": "value",
-                "label": "Total value"
+                "type": "kpi",
+                "label": "Total value",
+                "value": { "$data": "value", "path": "rows.0.measure1" },
+                "format": "currency"
               },
               { "type": "recordList", "data": "deals", "empty": "No deals yet" }
             ]

@@ -89,16 +89,8 @@ const NewThread = ({
   const [picked, setPicked] = useState<{ profile: string | null } | null>(null);
   const plugins = useQuery(orpc.plugins.list.queryOptions({ input: { workspace: slug } }));
 
-  const shell = useQuery(
-    orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace: slug } }),
-  );
-
   const profiles = pickableProfiles(plugins.data?.plugins ?? []);
-  const templateProfile = shell.data?.layout.template?.profile ?? null;
-
-  const templateHolds = !plugins.isSuccess || profiles.some(({ id }) => id === templateProfile);
-  const startingProfile = templateHolds ? templateProfile : null;
-  const profile = picked === null ? startingProfile : picked.profile;
+  const profile = picked?.profile ?? null;
 
   const starting = useMutation(
     orpc.threads.start.mutationOptions({

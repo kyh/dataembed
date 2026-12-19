@@ -5,7 +5,6 @@ import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PageOpen, UiNode, UiNodeOf } from "@repo/contract/plugin/ui-spec";
 import { bindingKeysOf } from "@repo/contract/plugin/ui-spec";
-import { plotted } from "@repo/contract/record/aggregate-series";
 import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { referenceIdOf, referenceLabelOf } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
@@ -27,16 +26,12 @@ import { CircleAlertIcon, InfoIcon, SparklesIcon, TriangleAlertIcon } from "luci
 import type { ReactNode } from "react";
 
 import { ReadFallback } from "#/components/app/read-fallback.tsx";
-import { AggregateResultChart } from "#/components/charts/aggregate-chart.tsx";
-import { measureShown, NO_VALUE } from "#/components/charts/measure-text.ts";
-import { StatCard } from "#/components/charts/stat-card.tsx";
-import type { AggregateAnswer } from "#/components/charts/use-aggregate.ts";
+import { NO_VALUE } from "#/components/charts/measure-text.ts";
 
-import { isNumber, numberOf, ShownText, textOf, useShown } from "./shown-value.tsx";
+import { isNumber, ShownText, useShown } from "./shown-value.tsx";
 import { SpecAsk } from "./spec-ask.tsx";
 import { SpecButton } from "./spec-button.tsx";
 import {
-  ChangeBadge,
   SpecBars,
   SpecCohorts,
   SpecDistribution,
@@ -59,11 +54,9 @@ import {
   SpecTimeSeries,
   SpecTreemap,
   SpecWaterfall,
-  useShownChange,
 } from "./spec-dashboard.tsx";
 import { PeriodFilter, SelectFilter } from "./spec-filters.tsx";
-import { formatsOf } from "./spec-format.ts";
-import { useBoundAggregate, useBoundRecord, useBoundRecords } from "./use-bound-rows.ts";
+import { useBoundRecord, useBoundRecords } from "./use-bound-rows.ts";
 import type { SpecSource } from "./use-spec-data.ts";
 import { useSpecScope } from "./use-spec-data.ts";
 
@@ -125,35 +118,6 @@ const SpecBadge = ({ node }: { node: UiNodeOf<"badge"> }) => (
     <ShownText value={node.text} />
   </Badge>
 );
-
-const Stat = ({ node }: { node: UiNodeOf<"stat"> }) => {
-  const read = useShownChange(node.value, node.previous);
-  const { format } = formatsOf(node.format, node.currency);
-
-  return (
-    <StatCard
-      renderChange={({ before, shown }) => {
-        const value = numberOf(shown);
-
-        return value === null ? null : (
-          <ChangeBadge
-            format={node.format}
-            goodWhen={node.goodWhen}
-            previous={before}
-            value={value}
-          />
-        );
-      }}
-      label={node.label}
-      show={({ shown }) => {
-        const value = numberOf(shown);
-
-        return value === null ? textOf(shown) : format(value);
-      }}
-      state={read}
-    />
-  );
-};
 
 const optionsOf = (value: JsonValue | undefined) => {
   if (value === undefined) {
@@ -355,44 +319,6 @@ const SpecRecords = ({ node }: { node: UiNodeOf<"recordList"> | UiNodeOf<"record
         </tbody>
       </table>
     </div>
-  );
-};
-
-const SpecChart = ({ node }: { node: UiNodeOf<"chart"> }) => (
-  <AggregateResultChart
-    aggregate={useBoundAggregate(node.data)}
-    className="flex-1"
-    empty={node.empty}
-    kind={node.kind ?? "bar"}
-  />
-);
-
-const measuredOf = (answer: AggregateAnswer, index: number) =>
-  plotted(answer.result.groups[0]?.values[index]) ??
-  (answer.input.measures[index]?.fn === "sum" ? 0 : null);
-
-const SpecAggregateStat = ({ node }: { node: UiNodeOf<"aggregateStat"> }) => {
-  const aggregate = useBoundAggregate(node.data);
-  const before = useBoundAggregate(node.previous ?? node.data);
-  const { fields } = useHost();
-  const index = node.measure ?? 0;
-
-  const previous =
-    node.previous !== undefined && before.kind === "ready" ? measuredOf(before.data, index) : null;
-
-  return (
-    <StatCard
-      renderChange={(answer) => {
-        const value = measuredOf(answer, index);
-
-        return value === null ? null : (
-          <ChangeBadge format={undefined} goodWhen={undefined} previous={previous} value={value} />
-        );
-      }}
-      label={node.label}
-      show={(answer) => measureShown(answer, fields.format, node.measure)}
-      state={aggregate}
-    />
   );
 };
 
@@ -622,13 +548,11 @@ type Leaves = { [N in LeafNode as N["type"]]: N };
 type Renderers = { [K in keyof Leaves]: (props: { node: Leaves[K] }) => ReactNode };
 
 const leaves: Renderers = {
-  aggregateStat: SpecAggregateStat,
   ask: SpecAsk,
   badge: SpecBadge,
   bars: SpecBars,
   button: SpecButton,
   callout: SpecCallout,
-  chart: SpecChart,
   cohorts: SpecCohorts,
   distribution: SpecDistribution,
   donut: SpecDonut,
@@ -655,7 +579,6 @@ const leaves: Renderers = {
   selectFilter: SelectFilter,
   separator: () => <Separator />,
   smallMultiples: SpecSmallMultiples,
-  stat: Stat,
   table: SpecTable,
   tag: SpecTag,
   text: Text,
@@ -723,10 +646,6 @@ const nameOf = (node: UiNode) => {
 
     case "kpis": {
       return node.items.map((item) => item.label).join(", ");
-    }
-
-    case "aggregateStat": {
-      return node.label;
     }
 
     case "distribution":

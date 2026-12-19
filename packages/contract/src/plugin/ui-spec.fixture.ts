@@ -61,9 +61,14 @@ export const UI_SPEC_FIXTURE = {
       { text: "Open deals with this company.", tone: "muted", type: "text" },
       {
         children: [
-          { label: "Open deals", type: "stat", value: { $data: "openDeals", path: "total.count" } },
-          { currency: "EUR", format: "currency", label: "Target", type: "stat", value: 250_000 },
-          { data: "allDealsValue", label: "All deals' value", type: "aggregateStat" },
+          { label: "Open deals", type: "kpi", value: { $data: "openDeals", path: "total.count" } },
+          { currency: "EUR", format: "currency", label: "Target", type: "kpi", value: 250_000 },
+          {
+            format: "currencyCompact",
+            label: "All deals' value",
+            type: "kpi",
+            value: { $data: "allDealsValue", path: "rows.0.measure1" },
+          },
         ],
         columns: 3,
         type: "grid",
@@ -93,7 +98,13 @@ export const UI_SPEC_FIXTURE = {
         gap: "sm",
         type: "stack",
       },
-      { data: "dealsByStage", empty: "No deals yet", kind: "pie", type: "chart" },
+      {
+        category: "stage",
+        data: "dealsByStage",
+        empty: "No deals yet",
+        type: "donut",
+        value: "count",
+      },
       { placeholder: "Ask about this company", prompts: ["What's stalling?"], type: "ask" },
       {
         children: [

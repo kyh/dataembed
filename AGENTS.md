@@ -97,8 +97,7 @@ calling work done, walk this list and say which entries applied.
   sign-in and its redirect back through `https://dataembed.com`. Anything else is refused in place, and reaches the browser (or Mail) only as a
   new-window request, so an off-site link opens in a new tab. The web app reaches the shell only through
   `apps/web/src/lib/desktop-bridge.ts`, its ten commands, events and shapes in
-  `@repo/contract/bridge/desktop-shell(-schema)`, which the shell imports too. Never drop or rename
-  one a copy still installed speaks.
+  `@repo/contract/bridge/desktop-shell(-schema)`, which the shell imports too.
 - **Docs.** User docs in `apps/web/content/docs` (bump `modified`), and whatever here or in
   `docs/` the change makes untrue.
 

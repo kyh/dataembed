@@ -40,7 +40,7 @@ import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
   setMemberRole,
 } from "../testing/workspace.fixture.ts";
@@ -212,7 +212,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Mira");
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
     adminId = await addMember(fixture.workspaceId, "admin", "Ari");
   });
 
@@ -469,7 +469,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.deepEqual(
         resources.map((resource) => resource.uri),
         ["skill://pipeline-review/SKILL.md"],
-        era,
+        `${era}: the Sales template's read skill; the app's all take a write scope`,
       );
 
       const { resourceTemplates } = await reader.listResourceTemplates();
@@ -495,7 +495,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
       assert.deepEqual(
         listed.skills.map((skill) => skill.frontmatter.name),
-        ["importing-records", "building-plugins", "pipeline-review", "dedupe-records"],
+        ["importing-records", "building-plugins", "dedupe-records", "pipeline-review"],
         "the copilot's own stays out",
       );
       assert.match(listed.skills[0]?.resources[0]?.digest ?? "", /^sha256:[0-9a-f]{64}$/u);
@@ -508,12 +508,12 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         { message: /No skill at skill:\/\/enrich-records/u },
       );
 
-      const viaCall = await reader.callTool({
-        arguments: { input: { name: "pipeline-review" }, name: "skills_get" },
+      const viaCall = await writer.callTool({
+        arguments: { input: { name: "dedupe-records" }, name: "skills_get" },
         name: "tools_call",
       });
 
-      assert.match(textOf(viaCall), /# Reviewing a pipeline/u);
+      assert.match(textOf(viaCall), /# Finding and merging duplicate records/u);
       assert.match(
         await callError(reader, "skills_get", { name: "dedupe-records" }),
         /^There is no skill named dedupe-records for this credential\./u,
@@ -571,7 +571,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
             description: "Prospecting.",
             id: "sdr",
             instructions: "Book the meeting before anything else.",
-            skills: ["pipeline-review", "no-such-skill"],
+            skills: ["dedupe-records", "no-such-skill"],
             title: "SDR",
           },
         ],
@@ -594,7 +594,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     assert.match(told, /^Book the meeting before anything else\.$/mu);
     assert.match(
       told,
-      /^Load these skills before your first task: pipeline-review\.$/mu,
+      /^Load these skills before your first task: dedupe-records\.$/mu,
       "only the skills it gets",
     );
 

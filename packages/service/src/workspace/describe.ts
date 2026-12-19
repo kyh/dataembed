@@ -336,8 +336,8 @@ export const describeWorkspace = async (
           .map((object) => object.slug),
       };
 
-      if (source.sample) {
-        entry.sample = true;
+      if (source.demo) {
+        entry.demo = true;
       }
 
       return entry;

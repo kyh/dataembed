@@ -37,7 +37,7 @@ import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
   setMemberRole,
 } from "../testing/workspace.fixture.ts";
@@ -493,7 +493,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
   });
 
   test("a held record delete names its records, and its run says what it came to", async () => {
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
     const companies = await getObject(fixture.workspace, "companies");
 
     const { record } = await createRecord(fixture.workspace, {

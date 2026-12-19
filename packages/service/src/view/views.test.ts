@@ -28,9 +28,9 @@ import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
   addSalesColumn,
-  alterSalesSample,
+  alterSalesDemo,
   closeTestPools,
-  connectSalesSample,
+  connectSalesDemo,
   createTestWorkspace,
 } from "../testing/workspace.fixture.ts";
 import { describeWorkspace } from "../workspace/describe.ts";
@@ -113,7 +113,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
     await createView(fixture.workspace, { object: "deals", type: "table", ...parts });
 
   const newObject = async (table: string, columns = "") => {
-    await alterSalesSample(
+    await alterSalesDemo(
       fixture.workspaceId,
       `CREATE TABLE ${table} (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text${columns})`,
     );
@@ -144,7 +144,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Owen");
-    await connectSalesSample(fixture.workspaceId);
+    await connectSalesDemo(fixture.workspaceId);
     memberId = await addMember(fixture.workspaceId, "member", "Mia");
     deals = await getObject(fixture.workspace, "deals");
   });
@@ -288,7 +288,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       type: BOARD,
     });
 
-    await alterSalesSample(fixture.workspaceId, "ALTER TABLE tasks DROP COLUMN status");
+    await alterSalesDemo(fixture.workspaceId, "ALTER TABLE tasks DROP COLUMN status");
     await deleteField(fixture.workspace, { field: "status", object: "tasks" });
     const tasks = await getObject(fixture.workspace, "tasks");
     assert.deepEqual(viewNamed(tasks, "Board").config.options[BOARD], {
@@ -560,7 +560,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
     const [priority] = view.config.columns;
     assert.ok(priority, "the view lists the field");
-    await alterSalesSample(fixture.workspaceId, "ALTER TABLE tickets DROP COLUMN priority");
+    await alterSalesDemo(fixture.workspaceId, "ALTER TABLE tickets DROP COLUMN priority");
     await deleteField(fixture.workspace, { field: "priority", object: "tickets" });
     await saveViewForEveryone(fixture.workspace, {
       config: { rowHeight: "tall" },
@@ -722,7 +722,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
     const doomed = await createTestWorkspace("Dee");
 
     try {
-      await connectSalesSample(doomed.workspaceId);
+      await connectSalesDemo(doomed.workspaceId);
 
       const { view } = await createView(doomed.workspace, {
         name: "Going",

@@ -60,8 +60,8 @@ export const NAME_INDEXES = {
   object: "objects_name_index",
 } as const;
 
-/** One sample per workspace: an insert that breaks it lost a race to another build. */
-export const SAMPLE_INDEX = "data_sources_sample_index";
+/** One demo per workspace: an insert that breaks it lost a race to another build. */
+export const DEMO_INDEX = "data_sources_sample_index";
 
 /** One pending pairing per key: a write that breaks it reuses a key whose pairing is confirmed already. */
 export const BRIDGE_PAIRING_INDEX = "bridges_pairing_code_hash_index";
@@ -172,8 +172,8 @@ export const dataSources = snakeCase.table.withRLS(
     introspectedAt: timestamp({ withTimezone: true }),
     name: text().notNull(),
     nameKey: text().notNull(),
-    /** When the sample was built; null for a database people connected. */
-    sampleBuiltAt: timestamp({ withTimezone: true }),
+    /** When the demo was built; null for a database people connected. */
+    demoBuiltAt: timestamp("sample_built_at", { withTimezone: true }),
     schemas: text()
       .array()
       .default(sql`'{public}'::text[]`)
@@ -190,9 +190,9 @@ export const dataSources = snakeCase.table.withRLS(
   (table) => [
     uniqueIndex(NAME_INDEXES.dataSource).on(table.workspaceId, table.nameKey),
     uniqueIndex().on(table.workspaceId, table.id),
-    uniqueIndex(SAMPLE_INDEX)
+    uniqueIndex(DEMO_INDEX)
       .on(table.workspaceId)
-      .where(sql`${table.sampleBuiltAt} IS NOT NULL`),
+      .where(sql`${table.demoBuiltAt} IS NOT NULL`),
     check(
       "data_sources_connection_error_check",
       sql`(${table.connectionError} is null) = (${table.connectionErrorKind} is null)`,
@@ -207,7 +207,7 @@ export const dataSources = snakeCase.table.withRLS(
     ),
     check(
       "data_sources_sample_direct_check",
-      sql`${table.sampleBuiltAt} is null or ${table.bridgeId} is null`,
+      sql`${table.demoBuiltAt} is null or ${table.bridgeId} is null`,
     ),
     index().on(table.workspaceId, table.bridgeId),
     foreignKey({
