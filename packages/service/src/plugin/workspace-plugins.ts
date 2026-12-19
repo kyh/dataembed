@@ -6,6 +6,7 @@ import { changeLayer } from "@repo/contract/layer/layers";
 import type { TemplateSetup } from "@repo/contract/plugin/template-setup";
 import { SETUP_KEYS } from "@repo/contract/plugin/template-setup";
 import { workspaceActionSchema } from "@repo/contract/plugin/workspace-action";
+import { inCurrentFormat } from "@repo/contract/plugin/workspace-plugin-format";
 import type {
   previewPluginInput,
   WorkspacePluginDiagnostic,
@@ -67,7 +68,7 @@ const storedIdentitySchema = z.object({
 });
 
 const storedManifestOf = (pluginId: string, value: JsonValue) => {
-  const identity = storedIdentitySchema.safeParse(value);
+  const identity = storedIdentitySchema.safeParse(inCurrentFormat(value));
 
   if (!identity.success) {
     warnUnreadableOnce("workspace-plugins", pluginId, identity.error);

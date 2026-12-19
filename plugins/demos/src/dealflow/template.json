@@ -20,6 +20,7 @@
     "deal.decided_at": "decided_at"
   },
   "manifest": {
+    "format": 1,
     "id": "ws-dealflow",
     "name": "Dealflow",
     "icon": "target",

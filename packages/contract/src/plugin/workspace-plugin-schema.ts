@@ -21,16 +21,17 @@ import { pageParamsSchema, uiSpecSchema, validateUiSpec } from "./ui-spec.ts";
 import { storedWhenSchema } from "./when.ts";
 import type { WorkspaceAction } from "./workspace-action.ts";
 import { workspaceActionDiagnostics, workspaceActionSchema } from "./workspace-action.ts";
+import { inCurrentFormat, WORKSPACE_PLUGIN_FORMAT } from "./workspace-plugin-format.ts";
 
 export const MAX_WORKSPACE_PLUGIN_PANELS = 10;
 const MAX_WORKSPACE_PLUGIN_PAGES = 10;
 const MAX_WORKSPACE_PLUGIN_THEMES = 5;
-export const MAX_WORKSPACE_PLUGIN_INSTRUCTIONS = 2000;
+const MAX_WORKSPACE_PLUGIN_INSTRUCTIONS = 2000;
 const MAX_WORKSPACE_PLUGIN_SKILLS = 10;
 const MAX_WORKSPACE_PLUGIN_ACTIONS = 10;
 const MAX_WORKSPACE_PLUGIN_PROFILES = 5;
-export const MAX_WORKSPACE_SKILL_DESCRIPTION = 280;
-export const MAX_WORKSPACE_SKILL_BODY = 8000;
+const MAX_WORKSPACE_SKILL_DESCRIPTION = 280;
+const MAX_WORKSPACE_SKILL_BODY = 8000;
 const WORKSPACE_PLUGIN_MAX_BYTES = 512 * 1024;
 
 export const isWorkspacePluginId = (id: string | null) => id?.startsWith("ws-") === true;
@@ -163,6 +164,12 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       .default([])
       .describe(
         "Its themes: colors, fonts and sizes, each over the base theme. One applies once a layout's theme op picks it (surface shell)",
+      ),
+    format: z
+      .literal(WORKSPACE_PLUGIN_FORMAT)
+      .optional()
+      .describe(
+        `The format it was written in; this build reads up to ${String(WORKSPACE_PLUGIN_FORMAT)} and upgrades older ones`,
       ),
     instructions: instructionsSchema.optional(),
     actions: z
@@ -511,7 +518,7 @@ type CheckedManifest =
 
 /** Whether a manifest as written works: it parses, then each panel's spec and calls are checked. */
 export const checkWorkspacePluginManifest = (value: JsonValue, accessAt: PanelAccessAt) => {
-  const parsed = workspacePluginManifestSchema.safeParse(value);
+  const parsed = workspacePluginManifestSchema.safeParse(inCurrentFormat(value));
 
   if (!parsed.success) {
     const diagnostics = issueDiagnostics(parsed.error, "").map(({ message, path }) => ({
@@ -547,6 +554,7 @@ export const workspacePluginCopyOf = (
   const manifest: JsonObject = {
     ...jsonObjectSchema.parse(JSON.parse(own)),
     description: plugin.description,
+    format: WORKSPACE_PLUGIN_FORMAT,
     icon: plugin.icon,
     id: copy.id,
     name: copy.name,

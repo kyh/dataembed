@@ -22,6 +22,7 @@
     "deal.company": "company"
   },
   "manifest": {
+    "format": 1,
     "id": "ws-sales",
     "name": "Sales",
     "icon": "chart-line",

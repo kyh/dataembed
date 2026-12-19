@@ -17,6 +17,7 @@
     "order.carrier": "carrier"
   },
   "manifest": {
+    "format": 1,
     "id": "ws-order-ops",
     "name": "Order ops",
     "icon": "package",

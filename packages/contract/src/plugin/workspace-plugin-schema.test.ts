@@ -6,6 +6,7 @@ import type { Layers } from "../layer/layer-schema.ts";
 import type { JsonObject } from "../value/value-schema.ts";
 import { jsonValueSchema } from "../value/value-schema.ts";
 import { UI_SPEC_FIXTURE } from "./ui-spec.fixture.ts";
+import { WORKSPACE_PLUGIN_FORMAT } from "./workspace-plugin-format.ts";
 import type { ShownWorkspacePlugin } from "./workspace-plugin-schema.ts";
 import {
   changedPluginName,
@@ -458,9 +459,10 @@ describe("a workspace plugin's pages", () => {
         accessAt,
       ),
       {
-        manifest: workspacePluginManifestSchema.parse(
-          manifestOf([], { pages: [review, overview] }),
-        ),
+        manifest: workspacePluginManifestSchema.parse({
+          ...manifestOf([], { pages: [review, overview] }),
+          format: WORKSPACE_PLUGIN_FORMAT,
+        }),
         ok: true,
       },
     );

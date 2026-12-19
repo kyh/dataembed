@@ -37,7 +37,7 @@ Copilot, AI fields and Web search need AI on the deployment; without it they sho
 
 ## Import and adapt a plugin
 
-Open **Settings → Plugins → Import plugin**. Try the Sales example with the Sales demo, or paste JSON containing a `manifest` and optional `bindings`. The example adds Pipeline and Companies pages to the sidebar and command menu. Change the bindings to match your objects and fields. For example, if your pipeline lives in `opportunities` and customers live in `accounts`, use these bindings.
+Open **Settings → Plugins → Import plugin**. Try the Sales example with the Sales demo, or paste JSON containing a `manifest` and optional `bindings`. A manifest with `objects`, `fields` or `views` is a **template**: an owner or admin installs it for everyone, setting up the icons, field displays and views it lists. A copy names its `format`, and one written in an older format is upgraded as it's read. The example adds Pipeline and Companies pages to the sidebar and command menu. Change the bindings to match your objects and fields. For example, if your pipeline lives in `opportunities` and customers live in `accounts`, use these bindings.
 
 ```json
 {
@@ -115,7 +115,7 @@ In the call's input, `{ "$input": "<param>" }` stands for what the runner filled
 
 A workspace plugin can carry **instructions** (up to 2,000 characters of markdown): standing notes every copilot thread, AI job, automation run and connected agent of whoever sees the plugin gets, such as _"Deals are in USD. Call companies by their legal name."_ A session gets every plugin's instructions under its name, up to 4,000 characters in all. They are layered like the rest of the plugin: your own version reaches only your agents until an owner or admin saves it for everyone.
 
-**Settings → AI & agents → Instructions** edits the workspace's own (the `ws-instructions` plugin) and names the other plugins that add some.
+**Settings → AI & agents → Instructions** shows the workspace's own (the `ws-instructions` plugin) and names the other plugins that add some. To change them, ask the copilot (**Ask the copilot to change them**): it writes the plugin, with Undo.
 
 ### Skills
 
@@ -123,7 +123,7 @@ A workspace plugin can carry up to 10 **skills**: procedures your team repeats, 
 
 A name belongs to the first that takes it: dataembed's own skills, then plugins in the order they were made. A plugin whose skill loses its name says so on its page. Skills are layered like the rest of the plugin.
 
-**Settings → AI & agents → Skills** adds, edits and removes the workspace's own (the `ws-skills` plugin) and names the other plugins that add some.
+**Settings → AI & agents → Skills** lists the workspace's own (the `ws-skills` plugin), each with **Remove**, and names the other plugins that add some. To add or change one, ask the copilot (**Ask the copilot for a skill**).
 
 ### Profiles
 

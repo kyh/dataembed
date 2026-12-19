@@ -4,7 +4,7 @@ Each is a choice a change could quietly undo, then why it stands. Changing one i
 the owner: say so before you do. How each works is in [overview.md](./overview.md); the words are
 the [glossary](./glossary.md)'s.
 
-## Direction (owner, 19 Dec 2026; not built yet)
+## Direction (owner, 19 Dec 2026)
 
 - **A flexible app on your own data, as an editor is on your own code.** The first users are ops
   and support teams working records all day; dashboards are one feature, not the pitch.
@@ -17,12 +17,14 @@ the [glossary](./glossary.md)'s.
   button, no link back and no update from where it came from, so no read-only built-in status.
 - **One workspace document.** A workspace's config (views, layouts, field displays, pages, actions,
   what agents are told, the theme) is one JSON shape that agents, export and install read and
-  write, stored as path-keyed layers. It folds in step by step, and gains a `version` key with
-  migrate-on-read before the first outside user.
+  write, stored as path-keyed layers. It folds in step by step. Built so far: a template carries
+  `objects`, `fields` and `views`, and a manifest names its `format`, upgraded as it's read
+  (`plugin/workspace-plugin-format.ts`), so a copy outlives a change of format.
 - **Theme is one key of that document**; a template may set it and Just me may override it. One
   frame, `sidebar`: the `tabs` frame and the Today template go.
-- **Power concepts are changed by asking the agent** (profiles, skills, instructions, allowances,
-  MCP servers), as herdr's agent edits its config; Settings lists them with Reset and Delete.
+- **Power concepts are changed by asking the agent** (profiles, skills, instructions), as herdr's
+  agent edits its config; Settings lists them with Reset and Remove. Allowances and MCP servers
+  keep their forms: an agent can't widen its own access, so those tools are excluded.
 - **Cloud first.** Multiplayer, background agents, automations and approvals need a server. A
   database only a tailnet reaches is a local source behind a bridge, best on an always-on machine
   in that network; statements aren't routed through each viewer's own computer.
