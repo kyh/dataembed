@@ -151,9 +151,6 @@ the owner: say so before you do.
   No socket or LISTEN: serverless functions hold no connection, and one small read is enough.
 - **Workspace plugins are data**: a UI spec of our catalog or a sandboxed frame, with no server
   code, so a workspace never runs code on our servers; bundled plugins are compiled in.
-- **The UI spec catalog only grows** (`uiNodeSchema`): a node or a prop is never renamed, removed
-  or tightened, since a stored spec carries no version and must keep parsing; a node a build can't
-  draw is salvaged in place.
 - **The workspace slug is in the input**, never a header: one resolution path for sessions, keys,
   apps and agents, and every URL and call names its workspace.
 - **Outputs are zod schemas**: oRPC strips undeclared keys, so a secret can't leak through a spread.
@@ -191,14 +188,6 @@ the owner: say so before you do.
   scope or approval rule of their own. Its bridge is the exception, and only a bridge: a bridge
   credential, as `pnpm bridge` holds, which runs the statements of the local sources routed to it
   and nothing else.
-- **The Mac app's bridge never drops a shape a shipped shell speaks**: an installed copy answers
-  the commands and sends the events and `UpdateState` it was built with for as long as it is
-  installed, while the web app it loads is always the latest, so the web side renaming or dropping
-  one breaks every older copy.
-- **The URLs a shipped Mac app calls never change**: the origin `https://www.dataembed.com`, the
-  page it opens on `/workspaces`, the download `/download/mac`, and its feed, the latest GitHub
-  release of kyh/dataembed, which must stay public and keep its name. A build calls them for as
-  long as it is installed, and a copy that loses its feed never updates again.
 - **A Mac release happens only when the owner asks** (`pnpm release`). Publishing it offers the
   version to every installed copy, and the updater installs only a newer one, so a bad release
   can't be taken back, only followed by a higher version. It is built, signed and notarized on the

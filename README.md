@@ -32,7 +32,7 @@ built except a hosted sample server: the sample database runs locally for now.
 - **Edit like a database client:** inline cell edits, a record sheet that opens a linked record
   over the page and stacks as you follow references, CSV/JSON export, CSV import with mapping and a
   dry run.
-- **Query it:** a SQL console that reads, and writes rows on purpose (never the schema), typed
+- **Query it:** a SQL console that only reads, typed
   aggregates (count, sum, group by), and charts and metrics built on them.
 - **An activity log** of writes made through dataembed (who, what, before and after), for data and
   the config people shape (views, layouts, plugins, fields and objects). It powers the activity feed
@@ -49,7 +49,7 @@ built except a hosted sample server: the sample database runs locally for now.
   (Claude Code, Cursor, claude.ai) use over `/mcp`, built from the API contract and run in
   process as its person, in its workspace.
 - **Undo first, approve what can't be undone.** Reversible writes (record edits, view, layout and
-  plugin changes) run at once and show Undo. Irreversible ones (deletes, SQL that writes,
+  plugin changes) run at once and show Undo. Irreversible ones (deletes,
   credentials, members, the workspace) wait as pending approvals in dataembed, the same for every
   agent.
 - **Scopes:** read, write and admin, for API keys and connected apps alike.

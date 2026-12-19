@@ -138,9 +138,10 @@ workspace's own objects and fields when it is installed.
 _Avoid_: placeholder, variable, binding (for the declaration)
 
 **Template**:
-A workspace plugin that ships with a sample, written over slots, that a team forks onto its own
-tables. It is never a frame, a theme or a shell layout.
-_Avoid_: preset, starter, kit, set
+A workspace plugin that ships with a sample, written over slots, so its JSON installs onto any
+workspace's tables. An installed one is a copy, linked to nothing. It is never a frame, a theme or
+a shell layout.
+_Avoid_: preset, starter, kit, set, fork
 
 **Sample**:
 A made-up database dataembed builds for a workspace to try a template on, one schema per
