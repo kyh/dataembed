@@ -1,7 +1,7 @@
 ---
 title: Data sources
 description: Connect your Postgres or try a demo. What Dataembed does to your database (rows, never the schema), and what it stores.
-modified: 2026-12-19
+modified: 2026-12-20
 ---
 
 A data source is a **Postgres** database a workspace works on: your own, or a **demo**. Yours is **in the cloud**, where Dataembed connects to it, or **on a computer**: a local source, whose statements run on that computer. Every table of it is an object, its rows records and its columns fields. Connecting, changing and disconnecting are for owners and admins, in **Settings → Data sources**.
@@ -86,14 +86,14 @@ A source shows its state, each failure with its fix: **Connected**, **Syncing**,
 
 ## Demo databases
 
-**Try a demo** builds one of four databases in a schema and role of the workspace's own on the deployment's demo server (not on dataembed.com yet), with **Read and write** access, and installs its [template](./customize.mdx#copy-a-workspaces-setup) for everyone:
+**Try a demo** builds one of four databases in a schema and role of the workspace's own on Dataembed's server, with **Read and write** access, and installs its [template](./customize.mdx#copy-a-workspaces-setup) for everyone:
 
 - **Support desk**: customers and tickets, a **Queue** board and a **Queue health** page.
 - **Order ops**: an online shop's customers, products and orders, a **Fulfilment** board and page.
 - **Sales**: companies, people and deals, a **Pipeline** board, a **Pipeline review** page and an **Account overview** each account opens.
 - **Dealflow**: a fund's startups, founders and deals, a **Pipeline** board and a **Dealflow** page.
 
-A workspace holds one demo at a time. Edit its rows as you like. It stays when you connect your own database; disconnecting it drops it, and then you can try another. A server without demo databases offers none.
+A workspace holds one demo at a time. Edit its rows as you like. It stays when you connect your own database; disconnecting it drops it, and then you can try another.
 
 ## Disconnect
 

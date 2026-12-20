@@ -14,15 +14,14 @@ pnpm dev:web          # → http://localhost:3000
 `pnpm bootstrap` is safe to re-run. When there is no `.env`, it copies `.env.example` (the local
 defaults) with a fresh `BETTER_AUTH_SECRET`. `pnpm db:start` runs local Supabase as a native process, Postgres alone
 (`packages/db/supabase/config.toml`), and writes `POSTGRES_URL`, `TEST_POSTGRES_URL` (a `test`
-database on the same server, which only the test suites use) and `DEMO_DATABASE_URL` (a `demo`
-database there) into the gitignored `.env.database`, which wins over `.env`. Then `pnpm db:push`
+database on the same server, which only the test suites use) into the gitignored `.env.database`, which wins over `.env`. Then `pnpm db:push`
 pushes the schema to the dev database and to `test`, creating it when missing, and `pnpm db:seed`
 seeds. `pnpm db:stop` keeps the data; `pnpm db:reset` rebuilds it empty, pushes and seeds. The CLI
 keeps one stack per checkout and git branch, each on a port of its own, so a new branch or worktree
 starts with an empty database (`pnpm bootstrap` there) and never fights another over a port: never
 pin a `port` in `config.toml`. The native runtime needs macOS 14+ on Apple silicon or Linux with glibc
 2.35+. Elsewhere, set `POSTGRES_URL` to a Postgres 15+ of your own and run
-`pnpm db:push && pnpm db:seed` (no demo without `DEMO_DATABASE_URL`).
+`pnpm db:push && pnpm db:seed`; its login needs `CREATEROLE` for the seeded demo.
 
 Liveness: `curl -s -o /dev/null -w '%{http_code}\n' localhost:3000/auth/login` → `200`.
 
@@ -134,7 +133,7 @@ pnpm knip             # exports, files and dependencies nothing uses
 pnpm agent:smoke      # one real agent thread (owner only: real tokens, never CI or an agent)
 pnpm release          # sign, notarize and publish a Mac release to GitHub (only when the owner asks; --check any time)
 
-# DB (local: db:start writes POSTGRES_URL, TEST_POSTGRES_URL and DEMO_DATABASE_URL into .env.database)
+# DB (local: db:start writes POSTGRES_URL and TEST_POSTGRES_URL into .env.database)
 pnpm db:start         # local Supabase as a native process (no Docker); db:stop keeps the data
 pnpm db:reset         # rebuild it empty, push, seed
 pnpm db:push          # push Drizzle schema to the dev database and the test one

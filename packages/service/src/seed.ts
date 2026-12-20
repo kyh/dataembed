@@ -3,7 +3,6 @@ import { db } from "@repo/db/drizzle-client";
 import { getAuth } from "./auth/auth.ts";
 import { mintSignInCode } from "./auth/sign-in-code.ts";
 import { connectDemo } from "./data-source/data-sources.ts";
-import { demoAvailable } from "./demo/demo-database.ts";
 import { approveAddress } from "./waitlist/waitlist.ts";
 import { sessionWorkspace } from "./workspace/workspace-context.ts";
 
@@ -41,14 +40,12 @@ const seed = async () => {
 
   console.log(`  ✓ workspace /${workspace.slug}`);
 
-  if (demoAvailable()) {
-    const { dataSource } = await connectDemo(
-      sessionWorkspace({ id: userId, name: DEV_NAME }, workspace.id, "owner"),
-      "demos/sales",
-    );
+  const { dataSource } = await connectDemo(
+    sessionWorkspace({ id: userId, name: DEV_NAME }, workspace.id, "owner"),
+    "demos/sales",
+  );
 
-    console.log(`  ✓ demo database "${dataSource.name}"`);
-  }
+  console.log(`  ✓ demo database "${dataSource.name}"`);
 };
 
 try {

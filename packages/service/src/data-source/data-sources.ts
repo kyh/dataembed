@@ -22,7 +22,7 @@ import { scheduleBackground } from "../background.ts";
 import type { BridgeRoute } from "../bridge/bridge-session.ts";
 import { keepPasswordOnBridge } from "../bridge/bridged-source.ts";
 import { bridgeRoute, requireBridgeRef, sourceBridgesOf } from "../bridge/bridges.ts";
-import { buildDemo, demoAvailable, dropDemo } from "../demo/demo-database.ts";
+import { buildDemo, dropDemo } from "../demo/demo-database.ts";
 import { demoOfSource } from "../demo/demo-template.ts";
 import { badRequest, conflict, toClientError } from "../errors.ts";
 import { dataSourceNameTaken, freeName, violatesIndex, withNameIndex } from "../names.ts";
@@ -287,17 +287,15 @@ const coverRebuild = async (workspaceId: string, builtAt: Date) => {
 };
 
 const demosOffered = () =>
-  demoAvailable()
-    ? getPluginRegistry().demos.map(
-        ({ declaration, id }) =>
-          ({
-            description: declaration.description,
-            icon: declaration.icon,
-            id,
-            title: declaration.title,
-          }) satisfies DemoSummary,
-      )
-    : [];
+  getPluginRegistry().demos.map(
+    ({ declaration, id }) =>
+      ({
+        description: declaration.description,
+        icon: declaration.icon,
+        id,
+        title: declaration.title,
+      }) satisfies DemoSummary,
+  );
 
 /**
  * One per workspace: asking again for the same demo, or racing another call, returns the one it has;
@@ -321,12 +319,6 @@ export const connectDemo = async (workspace: WorkspaceContext, demoId: string) =
   }
 
   const demo = getPluginRegistry().demos.find(({ id }) => id === demoId);
-
-  if (!demoAvailable()) {
-    throw new ORPCError("PRECONDITION_FAILED", {
-      message: "This server has no demo database.",
-    });
-  }
 
   if (!demo) {
     throw badRequest(

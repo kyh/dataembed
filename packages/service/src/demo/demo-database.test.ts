@@ -26,7 +26,7 @@ import { getObject, listObjects } from "../object/objects.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
 import { listWorkspacePlugins } from "../plugin/workspace-plugins.ts";
 import { listRecords } from "../record/records.ts";
-import { demoSuiteSkip } from "../testing/db-suite.ts";
+import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode } from "../testing/errors.ts";
 import { until } from "../testing/timing.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
@@ -40,21 +40,22 @@ const demoTemplate = z.object({
   views: z.array(z.object({ name: z.string() })).optional(),
 });
 
-describe("the demo server's URL", () => {
-  const url = "postgresql://postgres.abc:pw@db.example.com:6543/postgres";
+describe("where a demo's role signs in", () => {
+  const url = "postgresql://postgres.abc:pw@pooler.example.com:6543/postgres";
 
-  test("TLS is as its sslmode says, else verify-full with a CA and off without one", () => {
-    assert.equal(demoServerOf(url, null).connection.sslMode, "disable");
-    assert.equal(demoServerOf(url, "CA").connection.sslMode, "verify-full");
-    assert.equal(demoServerOf(`${url}?sslmode=require`, null).connection.sslMode, "verify-full");
-    assert.equal(demoServerOf(`${url}?sslmode=disable`, "CA").connection.sslMode, "disable");
+  test("TLS as postgres.js reads sslmode: none unless asked, checked only for verify-full", () => {
+    assert.equal(demoServerOf(url).sslMode, "disable");
+    assert.equal(demoServerOf(`${url}?sslmode=disable`).sslMode, "disable");
+    assert.equal(demoServerOf(`${url}?sslmode=require`).sslMode, "require");
+    assert.equal(demoServerOf(`${url}?sslmode=verify-full`).sslMode, "verify-full");
   });
 
-  test("the admin logs in as written, to the server's postgres database by default", () => {
-    const server = demoServerOf("postgresql://ops.admin:p%40ss@[::1]/", null);
+  test("a pooler's tenant suffix carries over to the role; the database defaults to postgres", () => {
+    assert.equal(demoServerOf(url).tenant, ".abc");
+    const server = demoServerOf("postgresql://app:p%40ss@[::1]/");
     assert.deepEqual(
-      [server.admin, server.connection.host, server.connection.port, server.connection.database],
-      [{ password: "p@ss", username: "ops.admin" }, "::1", 5432, "postgres"],
+      [server.tenant, server.host, server.port, server.database],
+      ["", "::1", 5432, "postgres"],
     );
   });
 });
@@ -122,17 +123,24 @@ const assertTemplate = async (workspace: TestWorkspace["workspace"]) => {
   );
 };
 
-describe("demos on the demo server", { skip: demoSuiteSkip }, () => {
-  const server = demoServerOf(env.DEMO_DATABASE_URL ?? "postgresql://unset", null);
+describe("demos in our own database", { skip: dbSuiteSkip }, () => {
+  const ownUrl = env.POSTGRES_URL ?? "postgresql://unset";
+  const server = demoServerOf(ownUrl);
+  const ownLogin = new URL(ownUrl);
+
+  const ownAdmin = {
+    password: decodeURIComponent(ownLogin.password),
+    username: decodeURIComponent(ownLogin.username),
+  };
 
   const loginAs = (username: string, password: string) =>
     postgres({
-      database: server.connection.database,
-      host: server.connection.host,
+      database: server.database,
+      host: server.host,
       max: 1,
       onnotice: () => {},
       password,
-      port: server.connection.port,
+      port: server.port,
       username,
     });
 
@@ -253,7 +261,7 @@ describe("demos on the demo server", { skip: demoSuiteSkip }, () => {
     }
   });
 
-  test("a demo's role reaches its own schema alone, and a rebuild brings it back as built", async () => {
+  test("a demo's role reaches its own schema alone, not our tables, and a rebuild brings it back as built", async () => {
     const [mine, theirs] = [randomUUID(), randomUUID()];
     const sql = "CREATE TABLE notes (id int PRIMARY KEY)";
     const own = await buildDemo(mine, "notes", sql);
@@ -267,6 +275,7 @@ describe("demos on the demo server", { skip: demoSuiteSkip }, () => {
       await assert.rejects(session.unsafe(`SELECT * FROM "${demoName(theirs, "notes")}".notes`), {
         code: "42501",
       });
+      await assert.rejects(session.unsafe("SELECT * FROM public.users"), { code: "42501" });
       await assert.rejects(session.unsafe("CREATE TABLE public.mine (id int)"), { code: "42501" });
       await assert.rejects(session.unsafe("CREATE TEMP TABLE mine (id int)"), { code: "42501" });
       const [role] = await session`SELECT rolconnlimit FROM pg_roles WHERE rolname = current_user`;
@@ -284,7 +293,7 @@ describe("demos on the demo server", { skip: demoSuiteSkip }, () => {
   test("a demo's settings can't be changed; deleting it drops its schema and role", async () => {
     const owner = await createTestWorkspace();
     const name = demoName(owner.workspaceId, "sales");
-    const admin = loginAs(server.admin.username, server.admin.password);
+    const admin = loginAs(ownAdmin.username, ownAdmin.password);
 
     try {
       const { dataSource } = await connectDemo(owner.workspace, "demos/sales");
@@ -299,10 +308,10 @@ describe("demos on the demo server", { skip: demoSuiteSkip }, () => {
           bridge: null,
           connection: {
             ca: null,
-            database: server.connection.database,
-            host: server.connection.host,
+            database: server.database,
+            host: server.host,
             password: "elsewhere",
-            port: server.connection.port,
+            port: server.port,
             sslMode: "disable",
             username: "someone",
           },
@@ -320,7 +329,7 @@ describe("demos on the demo server", { skip: demoSuiteSkip }, () => {
 
   test("deleting the workspace drops its demo's schema and role", async () => {
     const owner = await createTestWorkspace("Demod");
-    const admin = loginAs(server.admin.username, server.admin.password);
+    const admin = loginAs(ownAdmin.username, ownAdmin.password);
 
     try {
       await connectDemo(owner.workspace, "demos/sales");
@@ -337,7 +346,7 @@ describe("demos on the demo server", { skip: demoSuiteSkip }, () => {
 
   test("a test workspace's remove drops its demo's schema and role, as deleting it does", async () => {
     const owner = await createTestWorkspace();
-    const admin = loginAs(server.admin.username, server.admin.password);
+    const admin = loginAs(ownAdmin.username, ownAdmin.password);
 
     try {
       await connectDemo(owner.workspace, "demos/sales");
@@ -352,8 +361,8 @@ describe("demos on the demo server", { skip: demoSuiteSkip }, () => {
   test("two racing connectDemo calls leave one demo that deleting drops, though both built it", async () => {
     const owner = await createTestWorkspace();
     const name = demoName(owner.workspaceId, "sales");
-    const admin = loginAs(server.admin.username, server.admin.password);
-    const holder = loginAs(server.admin.username, server.admin.password);
+    const admin = loginAs(ownAdmin.username, ownAdmin.password);
+    const holder = loginAs(ownAdmin.username, ownAdmin.password);
 
     try {
       const raced = await holder.begin(async (tx) => {
@@ -392,7 +401,7 @@ describe("demos on the demo server", { skip: demoSuiteSkip }, () => {
   test("a drop for a deleted demo leaves the one built since", async () => {
     const workspaceId = randomUUID();
     const name = demoName(workspaceId, "sales");
-    const admin = loginAs(server.admin.username, server.admin.password);
+    const admin = loginAs(ownAdmin.username, ownAdmin.password);
 
     try {
       const deletedAt = new Date(Date.now() - 1000);

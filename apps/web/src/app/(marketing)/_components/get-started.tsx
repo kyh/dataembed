@@ -1,5 +1,4 @@
 import { SIGN_UP_GATE } from "@repo/service/auth/sign-up-gate";
-import { demoAvailable } from "@repo/service/demo/demo-database";
 import Link from "next/link";
 
 import { ShaderPanel } from "#/components/site/shader-panel.tsx";
@@ -18,18 +17,15 @@ const DocsLink = () => (
   </Link>
 );
 
-const firstDataOf = (demo: boolean) =>
-  demo ? "connect your Postgres or start on a demo database" : "connect your Postgres";
-
-const WaitlistClosing = ({ firstData }: { firstData: string }) => (
+const WaitlistClosing = () => (
   <>
     <Text tag="h2" variant="displaySM" className="font-medium tracking-tight text-balance">
       <TwoTone lead="Join the waitlist." rest="Dataembed is invite-only for now." />
     </Text>
     <div>
       <Text className="text-muted-foreground max-w-sm text-pretty">
-        Leave your email and we&apos;ll write once you&apos;re in; then {firstData} and ask for a
-        dashboard.
+        Leave your email and we&apos;ll write once you&apos;re in; then connect your Postgres or
+        start on a demo database and ask for a dashboard.
       </Text>
       <div className="mt-8 flex max-w-md flex-col items-start gap-2">
         <WaitlistCta className="w-full" />
@@ -39,15 +35,15 @@ const WaitlistClosing = ({ firstData }: { firstData: string }) => (
   </>
 );
 
-const SignUpClosing = ({ firstData }: { firstData: string }) => (
+const SignUpClosing = () => (
   <>
     <Text tag="h2" variant="displaySM" className="font-medium tracking-tight text-balance">
       <TwoTone lead="Ask your first question." rest="Your data stays where it is." />
     </Text>
     <div>
       <Text className="text-muted-foreground max-w-sm text-pretty">
-        Create a workspace, then {firstData} and ask for a dashboard. Hand your own agent a key when
-        you&apos;re ready.
+        Create a workspace, then connect your Postgres or start on a demo database and ask for a
+        dashboard. Hand your own agent a key when you&apos;re ready.
       </Text>
       <div className="mt-8 flex flex-wrap items-center gap-2">
         <Link href="/auth/register" className={siteButtonVariants()}>
@@ -59,19 +55,12 @@ const SignUpClosing = ({ firstData }: { firstData: string }) => (
   </>
 );
 
-const Closing = () => {
-  const firstData = firstDataOf(demoAvailable());
-
-  return SIGN_UP_GATE.kind === "invite-only" ? (
-    <WaitlistClosing firstData={firstData} />
-  ) : (
-    <SignUpClosing firstData={firstData} />
-  );
-};
+const Closing = () =>
+  SIGN_UP_GATE.kind === "invite-only" ? <WaitlistClosing /> : <SignUpClosing />;
 
 const CLOSING_SHELL = (
   <div className="invisible contents">
-    <WaitlistClosing firstData={firstDataOf(false)} />
+    <WaitlistClosing />
   </div>
 );
 

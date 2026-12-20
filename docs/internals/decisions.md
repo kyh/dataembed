@@ -53,8 +53,9 @@ the [glossary](./glossary.md)'s.
   `updateConnection`. Neither reaches the schema.
 - **Verified TLS in production**: credentials and rows cross the internet. A local source may turn
   it off, since its hop is the bridge's computer's own network.
-- **The demo is a schema and a role per workspace** on a server of its own, `read_write`, built
-  with that server's admin login, kept after a workspace connects its own, never rebuilt.
+- **The demo is a schema and a role per workspace in our own database**, `read_write`, built with
+  the app's own login, kept after a workspace connects its own, never rebuilt. No second server or
+  env var to run; the role reaches only its schema, and its TLS is `POSTGRES_URL`'s.
 
 ## Local sources and bridges
 

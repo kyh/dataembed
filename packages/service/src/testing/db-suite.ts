@@ -15,11 +15,3 @@ if (!isUnset && process.env.POSTGRES_URL !== testPostgresUrl) {
  * pushed, and the default customer database. CI must set it, so there an unset one throws.
  */
 export const dbSuiteSkip = isUnset ? "TEST_POSTGRES_URL is unset" : false;
-
-const demoUnset =
-  process.env.DEMO_DATABASE_URL !== undefined && process.env.DEMO_DATABASE_URL !== ""
-    ? false
-    : "DEMO_DATABASE_URL is unset";
-
-/** A database of their own: a build revokes what PUBLIC may do in it. */
-export const demoSuiteSkip = dbSuiteSkip === false ? demoUnset : dbSuiteSkip;

@@ -12,7 +12,7 @@ import type {
 import type { BridgeRoute } from "../bridge/bridge-session.ts";
 import { createBridgedSource, keepPasswordOnBridge } from "../bridge/bridged-source.ts";
 import { env } from "../env.ts";
-import type { HostTrust } from "./connect.ts";
+import type { HostTrust, SourceSslMode } from "./connect.ts";
 import { connectionKindOf, validationError } from "./errors.ts";
 import type { SourceHandle } from "./handle.ts";
 import { STATEMENT_TIMEOUT_MS } from "./limits.ts";
@@ -97,7 +97,7 @@ const assertReadableCa = (ca: string | null) => {
 };
 
 export const sourceConnectionOf = (
-  settings: PostgresConnection,
+  settings: Omit<PostgresConnection, "sslMode"> & { sslMode: SourceSslMode },
   password: string,
   rest: Pick<SourceConnection, "accessMode" | "cacheKey" | "maxConnections" | "trust">,
 ) => ({

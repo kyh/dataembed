@@ -42,9 +42,6 @@ jobs:
       # its resource row) starts on its first request, and no page queries during
       # the build. Same placeholder the package test scripts use.
       POSTGRES_URL: postgresql://placeholder@127.0.0.1:5432/placeholder
-      # The sample server: a database of its own on the same Postgres (each sample is a schema
-      # and a role there).
-      DEMO_DATABASE_URL: &demo-url postgresql://postgres:postgres@127.0.0.1:5432/demos
     steps:
       - uses: actions/checkout@v6.1.0
         with:
@@ -83,9 +80,6 @@ jobs:
         env:
           POSTGRES_URL: ${{ env.TEST_POSTGRES_URL }}
 
-      - name: Create the sample database
-        run: psql "$TEST_POSTGRES_URL" -c 'CREATE DATABASE demos'
-
       - name: Test
         run: pnpm test
 
@@ -93,7 +87,7 @@ jobs:
         run: pnpm build
 
   # The smoke a deployment must pass, against `next start`: the app and the agent answer, a new
-  # person connects the sample and reads it, a signed-in page renders, an API key reads records
+  # person connects the Sales demo and reads it, a signed-in page renders, an API key reads records
   # over MCP, and /mcp passes MCPJam's conformance suites on both protocol eras
   # (apps/web/scripts/smoke.ts).
   smoke:
@@ -103,7 +97,6 @@ jobs:
     env:
       POSTGRES_URL: *postgres-url
       DATA_SOURCE_ALLOW_PRIVATE_HOSTS: "true"
-      DEMO_DATABASE_URL: *demo-url
       # Not the default, which would still answer if it never reached the build.
       PORT: 3100
       RUNTIME_ORIGIN: http://localhost:3100
@@ -119,9 +112,6 @@ jobs:
 
       - name: Push schema
         run: pnpm db:push
-
-      - name: Create the sample database
-        run: psql "$POSTGRES_URL" -c 'CREATE DATABASE demos'
 
       # Only the web app: the Mac app builds in `ci`.
       - name: Build

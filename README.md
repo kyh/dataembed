@@ -12,8 +12,8 @@ Dataembed is a hosted, AI-native app on your own Postgres, built in three layers
 3. **A view layer you shape.** Tables, boards, record pages, the sidebar and plugins are config
    that you (or the agent, when you ask it) change live, for yourself or for everyone.
 
-**Status:** this is the spec [#48](https://github.com/kyh/dataembed/pull/48) builds. All of it is
-built except a hosted demo server: the demo databases run locally for now.
+**Status:** this is the spec [#48](https://github.com/kyh/dataembed/pull/48) builds, and all of it
+is built.
 
 ## What we're building
 
@@ -125,8 +125,9 @@ Each session gets a [Vercel Sandbox](https://vercel.com/docs/vercel-sandbox) onc
 
 ### The demo databases
 
-Local only for now: `pnpm db:start` makes it. Leave `DEMO_DATABASE_URL` unset in production;
-workspaces there connect their own Postgres.
+Each demo is a schema and a login role in our own database (`POSTGRES_URL`), so there is nothing
+to set. The app's login needs `CREATEROLE` and to own `public` and the database: the first build
+revokes what `PUBLIC` may do in them, so a demo's role reads only its own schema.
 
 ### The production schema
 

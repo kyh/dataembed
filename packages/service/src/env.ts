@@ -46,8 +46,6 @@ const emailSet = commaList((entry) => entry.toLowerCase())
   .pipe(z.array(z.email()))
   .transform<ReadonlySet<string>>((emails) => new Set(emails));
 
-const postgresUrl = optionalText.pipe(z.url({ protocol: /^postgres(?:ql)?$/u }).optional());
-
 const port = optionalText.pipe(
   z
     .string()
@@ -85,9 +83,6 @@ const configSchema = z.object({
   POSTGRES_URL_NON_POOLING: optionalText,
 
   RESEND_API_KEY: optionalText,
-
-  DEMO_DATABASE_CA: optionalText,
-  DEMO_DATABASE_URL: postgresUrl,
 });
 
 const platformSchema = z.object({

@@ -64,10 +64,10 @@ const runnerFor = (job: Job) => {
   } satisfies Runner;
 };
 
-const databaseUrl = (name: string, query = "") => {
+const databaseUrl = (name: string) => {
   const url = new URL(server);
   url.pathname = `/${name}`;
-  url.search = query;
+  url.search = "";
 
   return url.toString();
 };
@@ -77,16 +77,12 @@ const createDatabase = async (database: string) => {
   created.push(database);
 };
 
-const databasesFor = async ({ job }: Runner) => {
+const databaseFor = async ({ job }: Runner) => {
   const name = `${run}_${job.replaceAll("-", "_")}`;
 
   await createDatabase(name);
-  await createDatabase(`${name}_demos`);
 
-  return {
-    database: databaseUrl(name),
-    demos: databaseUrl(`${name}_demos`, "?sslmode=disable"),
-  };
+  return databaseUrl(name);
 };
 
 const running = new Set<ChildProcess>();
@@ -228,12 +224,11 @@ const BASE_ENV = {
 };
 
 const ciJob = async (runner: Runner) => {
-  const { database, demos } = await databasesFor(runner);
+  const database = await databaseFor(runner);
 
   const env = {
     ...BASE_ENV,
     POSTGRES_URL: "postgresql://placeholder@127.0.0.1:5432/placeholder",
-    DEMO_DATABASE_URL: demos,
     TEST_POSTGRES_URL: database,
   };
 
@@ -251,7 +246,7 @@ const ciJob = async (runner: Runner) => {
 };
 
 const smokeEnv = async (runner: Runner) => {
-  const { database, demos } = await databasesFor(runner);
+  const database = await databaseFor(runner);
 
   return {
     ...BASE_ENV,
@@ -259,7 +254,6 @@ const smokeEnv = async (runner: Runner) => {
     PORT: runner.port,
     POSTGRES_URL: database,
     RUNTIME_ORIGIN: runner.origin,
-    DEMO_DATABASE_URL: demos,
   };
 };
 

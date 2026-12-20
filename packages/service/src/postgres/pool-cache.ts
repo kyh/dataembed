@@ -1,11 +1,10 @@
 import { debuglog } from "node:util";
 
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
-import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import { LRUCache } from "lru-cache";
 import postgres from "postgres";
 
-import type { HostTrust, ResolvedHost } from "./connect.ts";
+import type { HostTrust, ResolvedHost, SourceSslMode } from "./connect.ts";
 import { resolveHost, tlsOptionsFor } from "./connect.ts";
 import { assertBetween, connectionKindOf, timeoutError, validationError } from "./errors.ts";
 import { DEADLINE_GRACE_MS } from "./limits.ts";
@@ -21,7 +20,7 @@ export interface SourceConnection {
   maxConnections: number;
   password: () => string;
   port: number;
-  sslMode: PostgresSslMode;
+  sslMode: SourceSslMode;
   statementTimeoutMs: number;
   trust: HostTrust;
   username: string;
