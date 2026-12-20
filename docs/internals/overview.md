@@ -617,13 +617,15 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
 
 ## Demos
 
-A demo server is a Postgres the deployment runs (`DEMO_DATABASE_URL`, local for now; unset,
-there is none). The `demos` plugin declares four (support desk, order ops, sales, dealflow), each
+Demos live in our own database, as schemas beside `public`. The `demos` plugin declares four (support desk, order ops, sales, dealflow), each
 its SQL and its **template**: a workspace document written over slots plus `bindings` from its
 roles to the demo's tables and columns (`plugins/demos/src/<id>/template.json`). `dataSources.connectDemo`
-(admin) builds the workspace's schema and login role there, both `demo_<hash>_<id>`, with a
-password derived from the workspace id so racing builds agree (`demo/demo-database.ts`,
-`demo/demo-sql.ts`). It is then an ordinary `read_write` source with `sample_built_at` set. The
+(admin) builds the workspace's schema and login role there through the app's own connection, both
+`demo_<hash>_<id>`, with a password derived from the workspace id so racing builds agree
+(`demo/demo-database.ts`, `demo/demo-sql.ts`). A build revokes what `PUBLIC` may do in `public`
+and the database, so the role reads its own schema and nothing of ours. It is then an ordinary
+`read_write` source with `sample_built_at` set, which opens from `POSTGRES_URL` as it is now (host,
+port, `sslmode`, a pooler's `.tenant` suffix), never from what it stored. The
 sync that creates its first objects installs the template in that transaction
 (`demo/demo-template.ts`): bindings resolved to the new objects and fields, then the document's
 objects, fields, views and plugins written for everyone without activity of their own
@@ -652,7 +654,7 @@ id is replaced; anything the document leaves out is kept.
   or kept that nothing uses), and `node:test` in every package, `apps/desktop`'s too.
 - Suites needing Postgres run on `TEST_POSTGRES_URL`, which `pnpm db:start` writes, and skip
   without it; with `CI` set they throw instead (`testing/db-suite.ts`). Connected
-  sources use `TEST_DATASOURCE_URL`, demo suites `DEMO_DATABASE_URL`. Fixtures are in
+  sources use `TEST_DATASOURCE_URL`; demos build in the test database itself. Fixtures are in
   `testing/`: a throwaway workspace with the Sales tables (`testing/workspace.fixture.ts`), the
   router as a principal (`testing/router-client.ts`), the fake platform.
 - Contract tests pin access meta, invalidation targets, procedure names and outputs

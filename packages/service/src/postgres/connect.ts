@@ -35,10 +35,13 @@ type HostLookup = (hostname: string) => Promise<string[]>;
 
 /**
  * How far a host is trusted. public: one people entered. private: one people entered on a server
- * run with DATA_SOURCE_ALLOW_PRIVATE_HOSTS. deployment: the deployment's own demo server, whose
- * address and TLS are its operator's call, in production too.
+ * run with DATA_SOURCE_ALLOW_PRIVATE_HOSTS. deployment: our own database, which hosts the demos,
+ * whose address and TLS are POSTGRES_URL's, in production too.
  */
 export type HostTrust = "deployment" | "private" | "public";
+
+/** A source's TLS: a contract mode, or `require` (TLS, the certificate unchecked), only for our own database as POSTGRES_URL asks. */
+export type SourceSslMode = PostgresSslMode | "require";
 
 type DeploymentEnv = Pick<typeof env, "NODE_ENV" | "POSTGRES_URL">;
 
@@ -50,6 +53,7 @@ interface ResolveHostOptions {
 
 type TlsOptions =
   | false
+  | { rejectUnauthorized: false }
   | { ca?: string; host: string; rejectUnauthorized: true }
   | { ca?: string; rejectUnauthorized: true; servername: string };
 
@@ -151,7 +155,7 @@ export const resolveHost = async (login: HostLogin, options: ResolveHostOptions)
 };
 
 export const tlsOptionsFor = (
-  sslMode: PostgresSslMode,
+  sslMode: SourceSslMode,
   target: Pick<ResolvedHost, "address" | "servername">,
   ca: string | null,
   trust: HostTrust,
@@ -177,6 +181,17 @@ export const tlsOptionsFor = (
       }
 
       return false satisfies TlsOptions;
+    }
+
+    case "require": {
+      if (trust !== "deployment") {
+        throw connectionError(
+          "tls",
+          "Only our own database is reached without checking its certificate.",
+        );
+      }
+
+      return { rejectUnauthorized: false } satisfies TlsOptions;
     }
 
     default: {

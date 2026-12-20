@@ -2,46 +2,41 @@ import { createHash, createHmac } from "node:crypto";
 
 import { ORPCError } from "@orpc/server";
 import type { PostgresConnection } from "@repo/contract/data-source/postgres-connection";
+import { runInOrder } from "@repo/contract/run-in-order";
+import { sql } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
 
 import { deriveSecret } from "../crypto/derive-secret.ts";
 import { env } from "../env.ts";
+import type { SourceSslMode } from "../postgres/connect.ts";
 import { DDL_STATEMENT_TIMEOUT_MS } from "../postgres/limits.ts";
-import type { SourceConnection } from "../postgres/pool-cache.ts";
-import { getSourcePool } from "../postgres/pool-cache.ts";
 import { buildDemoStatements, dropDemoStatements } from "./demo-sql.ts";
 
-export interface DemoServer {
-  admin: { password: string; username: string };
-  connection: Omit<PostgresConnection, "username">;
-}
+const SSL_MODES = new Map<string | null, SourceSslMode>([
+  [null, "disable"],
+  ["disable", "disable"],
+  ["verify-full", "verify-full"],
+]);
 
-/** TLS as `sslmode` says; when it says nothing, verify-full with a CA and off without one. */
-export const demoServerOf = (url: string, ca: string | null) => {
+/**
+ * Where a demo's role signs in: our own database, as POSTGRES_URL reaches it. A pooler that names
+ * its tenant after a dot in the user name (Supabase's) gets the same suffix on the role's.
+ */
+export const demoServerOf = (url: string) => {
   const parsed = new URL(url);
-  const sslmode = parsed.searchParams.get("sslmode");
-  const tlsOff = sslmode === null ? ca === null : sslmode === "disable";
+  const admin = decodeURIComponent(parsed.username);
+  const dot = admin.indexOf(".");
 
   return {
-    admin: {
-      password: decodeURIComponent(parsed.password),
-      username: decodeURIComponent(parsed.username),
-    },
-    connection: {
-      ca,
-      database: decodeURIComponent(parsed.pathname.slice(1)) || "postgres",
-      host: parsed.hostname.replaceAll(/^\[|\]$/gu, ""),
-      port: Number(parsed.port || "5432"),
-      sslMode: tlsOff ? "disable" : "verify-full",
-    },
-  } satisfies DemoServer;
+    database: decodeURIComponent(parsed.pathname.slice(1)) || "postgres",
+    host: parsed.hostname.replaceAll(/^\[|\]$/gu, ""),
+    port: Number(parsed.port || "5432"),
+    sslMode: SSL_MODES.get(parsed.searchParams.get("sslmode")) ?? "require",
+    tenant: dot === -1 ? "" : admin.slice(dot),
+  };
 };
 
-const configuredServer = () =>
-  env.DEMO_DATABASE_URL === undefined
-    ? null
-    : demoServerOf(env.DEMO_DATABASE_URL, env.DEMO_DATABASE_CA ?? null);
-
-export const demoAvailable = () => env.DEMO_DATABASE_URL !== undefined;
+const ownServer = () => demoServerOf(env.POSTGRES_URL ?? "");
 
 /** The demo's schema and role: one per workspace and demo. */
 export const demoName = (workspaceId: string, demoId: string) =>
@@ -50,33 +45,23 @@ export const demoName = (workspaceId: string, demoId: string) =>
 const demoPassword = (workspaceId: string) =>
   createHmac("sha256", deriveSecret("demo-role")).update(workspaceId).digest("base64url");
 
-const adminOf = (server: DemoServer) =>
-  ({
-    ...server.connection,
-    accessMode: "read_write",
-    cacheKey: "demo-admin",
-    maxConnections: 2,
-    password: () => server.admin.password,
-    statementTimeoutMs: DDL_STATEMENT_TIMEOUT_MS,
-    trust: "deployment",
-    username: server.admin.username,
-  }) satisfies SourceConnection;
+/** The connection a demo's source opens with: its role on our database, as POSTGRES_URL is now. */
+export const demoConnectionOf = (role: string) => {
+  const { tenant, ...server } = ownServer();
 
-const unavailable = () =>
-  new ORPCError("PRECONDITION_FAILED", {
-    message: "This server has no demo database (DEMO_DATABASE_URL isn't set).",
-  });
+  return { ...server, ca: null, username: `${role}${tenant}` };
+};
 
-const runAll = async (server: DemoServer, statements: readonly string[]) => {
-  if (server.connection.sslMode === "disable" && env.NODE_ENV === "production") {
-    console.warn(
-      "[demo] The demo server is reached without TLS: set DEMO_DATABASE_CA, or sslmode in DEMO_DATABASE_URL, unless it is local.",
-    );
-  }
-
+const runAll = async (statements: readonly string[]) => {
   try {
-    const admin = await getSourcePool(adminOf(server));
-    await admin.begin((tx) => statements.map(async (statement) => await tx.unsafe(statement)));
+    await db.transaction(async (tx) => {
+      await tx.execute(sql.raw("SET LOCAL client_min_messages = warning"));
+      await tx.execute(
+        sql.raw(`SET LOCAL statement_timeout = ${String(DDL_STATEMENT_TIMEOUT_MS)}`),
+      );
+
+      await runInOrder(statements, async (statement) => await tx.execute(sql.raw(statement)));
+    });
   } catch (error) {
     throw new ORPCError("SERVICE_UNAVAILABLE", {
       cause: error,
@@ -85,28 +70,25 @@ const runAll = async (server: DemoServer, statements: readonly string[]) => {
   }
 };
 
-export const buildDemo = async (workspaceId: string, demoId: string, sql: string) => {
-  const server = configuredServer();
-
-  if (server === null) {
-    throw unavailable();
-  }
-
-  const { database } = server.connection;
+export const buildDemo = async (workspaceId: string, demoId: string, demoSql: string) => {
+  const { database } = ownServer();
   const name = demoName(workspaceId, demoId);
   const password = demoPassword(workspaceId);
   const builtAt = new Date();
-  await runAll(server, buildDemoStatements({ builtAt, database, name, password, sql }));
-  const connection: PostgresConnection = { ...server.connection, username: name };
+
+  await runAll(buildDemoStatements({ builtAt, database, name, password, sql: demoSql }));
+
+  const { sslMode, ...rest } = demoConnectionOf(name);
+
+  const connection: PostgresConnection = {
+    ...rest,
+    sslMode: sslMode === "disable" ? "disable" : "verify-full",
+  };
 
   return { builtAt, connection, password, schema: name };
 };
 
 /** `name` is the demo's schema, as its data source holds it. */
 export const dropDemo = async (name: string, builtBy = new Date()) => {
-  const server = configuredServer();
-
-  if (server !== null) {
-    await runAll(server, dropDemoStatements(name, builtBy));
-  }
+  await runAll(dropDemoStatements(name, builtBy));
 };

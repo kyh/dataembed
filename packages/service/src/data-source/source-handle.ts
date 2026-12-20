@@ -7,6 +7,7 @@ import type { JsonObject } from "@repo/contract/value/value-schema";
 import { scheduleBackground } from "../background.ts";
 import { createBridgedSource } from "../bridge/bridged-source.ts";
 import { bridgeFor, bridgeRoute } from "../bridge/bridges.ts";
+import { demoConnectionOf } from "../demo/demo-database.ts";
 import { toClientError } from "../errors.ts";
 import {
   createSourceHandle,
@@ -33,17 +34,17 @@ const cacheKeyOf = (row: DataSourceRow) => `${row.id}:${row.connectionVersion}`;
 
 /** A local source signs in on its bridge's computer, so the server holds no password for it. */
 export const openSource = async (row: DataSourceRow) => {
-  const settings = connectionOfStored(row.connection);
+  const stored = connectionOfStored(row.connection);
 
   if (row.bridgeId !== null) {
     const bridge = bridgeRoute(await bridgeFor(row.workspaceId, row.bridgeId), {
-      host: settings.host,
+      host: stored.host,
       id: row.id,
       name: row.name,
-      port: settings.port,
+      port: stored.port,
     });
 
-    return createBridgedSource(bridge, settings, row.accessMode);
+    return createBridgedSource(bridge, stored, row.accessMode);
   }
 
   let credentials: JsonObject;
@@ -55,6 +56,10 @@ export const openSource = async (row: DataSourceRow) => {
   }
 
   const { password = "" } = postgresCredentials.partial().parse(credentials);
+  const [demoRole] = row.schemas;
+
+  const settings =
+    row.demoBuiltAt === null || demoRole === undefined ? stored : demoConnectionOf(demoRole);
 
   return createSourceHandle(
     sourceConnectionOf(settings, password, {
