@@ -24,7 +24,7 @@ import {
   requireObjectRow,
   resolveField,
 } from "../object/metadata.ts";
-import { toCrmObject } from "../object/object-dto.ts";
+import { toDataObject } from "../object/object-dto.ts";
 import type { Move } from "../reorder.ts";
 import { planReorder, undoOrder, writeOrder } from "../reorder.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
@@ -146,7 +146,7 @@ export const updateField = async (
 
   return {
     activityIds: written.activityIds,
-    field: toField(written.updated, toCrmObject(object, dataSource)),
+    field: toField(written.updated, toDataObject(object, dataSource)),
   };
 };
 

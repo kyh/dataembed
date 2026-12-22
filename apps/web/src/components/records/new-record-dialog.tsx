@@ -2,7 +2,7 @@
 
 import type { Field } from "@repo/contract/field/field-schema";
 import { isRequiredOnCreate } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { FieldInput, useHost } from "@repo/plugin-sdk/app";
 import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";
@@ -84,7 +84,7 @@ export const NewRecordDialog = ({
   onCreate,
 }: {
   fields: readonly Field[];
-  object: CrmObject;
+  object: DataObject;
   onClose: () => void;
   onCreate: (values: Draft) => Promise<void>;
 }) => {

@@ -9,7 +9,7 @@ import {
   RELATIVE_DATE_HELP,
 } from "@repo/contract/filter/filter-schema";
 import { SQL_CONDITION_HELP } from "@repo/contract/filter/sql-condition";
-import type { CrmObject, ObjectDetail } from "@repo/contract/object/object-schema";
+import type { DataObject, ObjectDetail } from "@repo/contract/object/object-schema";
 import { allowedWritesOf, writeRefusalOf } from "@repo/contract/object/object-schema";
 import { truncate } from "@repo/contract/text";
 import type { View } from "@repo/contract/view/view-schema";
@@ -291,7 +291,7 @@ const runnableActions = async (
   );
 };
 
-const loadDetails = async (workspace: WorkspaceContext, objects: readonly CrmObject[]) => {
+const loadDetails = async (workspace: WorkspaceContext, objects: readonly DataObject[]) => {
   const fields = await loadFieldRowsByObject(
     db,
     workspace.workspaceId,

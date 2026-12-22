@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { DataRecord } from "@repo/contract/record/record-schema";
 
 import type { ColumnPages } from "./move.ts";
 import { cardsOf, compareRows, moveCardInPages, undoCardMove, withCard } from "./move.ts";
 
-const card: (id: string, values?: CrmRecord["values"]) => CrmRecord = (id, values = {}) => ({
+const card: (id: string, values?: DataRecord["values"]) => DataRecord = (id, values = {}) => ({
   id,
   values: { name: id, ...values },
 });
 
-const column: (pages: CrmRecord[][], total: number | null, more?: boolean) => ColumnPages = (
-  pages: CrmRecord[][],
+const column: (pages: DataRecord[][], total: number | null, more?: boolean) => ColumnPages = (
+  pages: DataRecord[][],
   total: number | null,
   more = false,
 ) => ({
@@ -27,7 +27,7 @@ const column: (pages: CrmRecord[][], total: number | null, more?: boolean) => Co
 
 const withNextPage: (
   data: ColumnPages | undefined,
-  records: CrmRecord[],
+  records: DataRecord[],
 ) => ColumnPages | undefined = (data, records) =>
   data && {
     pageParams: [...data.pageParams, `cursor-${data.pages.length}`],

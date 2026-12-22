@@ -3,7 +3,7 @@ import type { ActionTargetKind } from "@repo/contract/action/action-schema";
 import type { Field } from "@repo/contract/field/field-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { Job, JobKind } from "@repo/contract/job/job-schema";
-import type { CrmObject, RecordWrite } from "@repo/contract/object/object-schema";
+import type { DataObject, RecordWrite } from "@repo/contract/object/object-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { z } from "zod";
 
@@ -21,7 +21,7 @@ type RecordsApi = {
 
 interface ObjectSchema {
   fields: Field[];
-  object: CrmObject;
+  object: DataObject;
 }
 
 /** A job a plugin asks our agent to do, unattended, for the person who ran its action. */

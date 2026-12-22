@@ -1,6 +1,6 @@
 "use client";
 
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import type {
   ForeignKeyAction,
   TableConstraint,
@@ -295,7 +295,7 @@ const StructureSkeleton = () => (
   </div>
 );
 
-const ChangeElsewhere = ({ object }: { object: CrmObject }) => {
+const ChangeElsewhere = ({ object }: { object: DataObject }) => {
   const workspace = useWorkspaceSlug();
   const maySync = useMayCall(["dataSources", "sync"]);
 
@@ -331,7 +331,7 @@ const ChangeElsewhere = ({ object }: { object: CrmObject }) => {
 };
 
 /** The table as its database defines it, read live: never for a table already known gone. */
-export const ObjectStructure = ({ object }: { object: CrmObject }) => {
+export const ObjectStructure = ({ object }: { object: DataObject }) => {
   const workspace = useWorkspaceSlug();
 
   const structure = readStateOf(

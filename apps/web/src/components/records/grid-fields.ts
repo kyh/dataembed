@@ -5,7 +5,7 @@ import {
   JSON_PATH_TYPE,
   REFERENCE_OPERATORS,
 } from "@repo/contract/filter/filter-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import type { SortField } from "@repo/datagrid/components/data-grid/data-grid-sort-menu";
 import type { CellUpdate, SvgIcon } from "@repo/datagrid/lib/data-grid-types";
 import type { FilterField } from "@repo/datagrid/lib/filter-utils";
@@ -25,7 +25,7 @@ export interface GridFieldTypes {
 /** The object a reference points to, with its fields: what the filter menu offers through it. */
 export interface RelatedSchema {
   fields: readonly Field[];
-  object: Pick<CrmObject, "dataSourceId" | "id">;
+  object: Pick<DataObject, "dataSourceId" | "id">;
 }
 
 const REFERENCE_FILTER_OPERATORS = REFERENCE_OPERATORS.filter(

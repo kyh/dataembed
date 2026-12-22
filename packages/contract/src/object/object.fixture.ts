@@ -1,7 +1,7 @@
-import type { CrmObject } from "./object-schema.ts";
+import type { DataObject } from "./object-schema.ts";
 
 /** `object-1` (Companies), labelled by `makeField({ slug: "name" })`; override what the test needs. */
-export const makeObject = (overrides: Partial<CrmObject> = {}) =>
+export const makeObject = (overrides: Partial<DataObject> = {}) =>
   ({
     approxRecords: null,
     dataSourceId: "source-1",
@@ -24,4 +24,4 @@ export const makeObject = (overrides: Partial<CrmObject> = {}) =>
       update: { allowed: true },
     },
     ...overrides,
-  }) satisfies CrmObject;
+  }) satisfies DataObject;

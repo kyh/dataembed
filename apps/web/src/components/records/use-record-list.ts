@@ -2,7 +2,7 @@
 
 import type { RecordNouns } from "@repo/contract/object/object-schema";
 import { recordsChanged } from "@repo/contract/object/object-schema";
-import type { CrmRecord, ListRecordsInput, RecordPage } from "@repo/contract/record/record-schema";
+import type { DataRecord, ListRecordsInput, RecordPage } from "@repo/contract/record/record-schema";
 import { mergeReferenceLabels, withTotal } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
@@ -34,7 +34,7 @@ import type { NewRowsAt } from "./written-records.ts";
 import { withCreatedRows } from "./written-records.ts";
 
 const PAGE_SIZE = 100;
-const NO_ROWS: CrmRecord[] = [];
+const NO_ROWS: DataRecord[] = [];
 
 type ListData = InfiniteData<RecordPage, string | undefined>;
 

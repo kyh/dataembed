@@ -1,8 +1,8 @@
 import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { Field } from "@repo/contract/field/field-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/filter/filter-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
+import type { DataRecord } from "@repo/contract/record/record-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { View, ViewCommonConfig, ViewConfig } from "@repo/contract/view/view-schema";
 import type { DataGridProps } from "@repo/datagrid/components/data-grid/data-grid";
@@ -21,7 +21,7 @@ export interface ViewQuery {
 /** Binds a grid to this view's records, edits, menus, selection and Undo. */
 export interface RecordGridProps {
   children: (model: {
-    grid: DataGridProps<CrmRecord>;
+    grid: DataGridProps<DataRecord>;
     count: ReactNode;
     exportMenu: ReactNode;
     rowHeightMarker: ReactNode;
@@ -42,7 +42,7 @@ export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject<Record<string
   config: ViewConfig;
   /** The page header: the object, the host's search, filter and sort, then the children. */
   Header: ComponentType<ViewHeaderProps>;
-  object: CrmObject;
+  object: DataObject;
   /**
    * Shows at once; saved, best effort, to the viewer's own (Just me) layer after a short pause; one
    * that fails shows Not saved, with Retry and Discard, in the host's `Header`.

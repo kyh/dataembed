@@ -1,5 +1,5 @@
 import type { Field, FieldConfigInput } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { CellOpts } from "@repo/datagrid/lib/data-grid-types";
 import type { ComponentType } from "react";
@@ -9,7 +9,7 @@ import type { FieldSaveResult } from "./panels.ts";
 /** Built with `useFieldValueContext` (`@repo/plugin-sdk/app`), which reads and remembers the labels. */
 export interface FieldValueContext {
   labelOf: (targetObjectId: string, recordId: string) => string;
-  objects: ReadonlyMap<string, CrmObject>;
+  objects: ReadonlyMap<string, DataObject>;
   /** Names a record a picker found, so a newly linked one shows its name before the refetch. */
   remember: (targetObjectId: string, recordId: string, label: string) => void;
 }
@@ -39,7 +39,7 @@ export interface FieldConfigFormProps {
   field: Field;
   fields: readonly Field[];
   disabled: boolean;
-  object: CrmObject;
+  object: DataObject;
   onChange: (next: FieldConfigInput) => void;
   value: FieldConfigInput;
 }

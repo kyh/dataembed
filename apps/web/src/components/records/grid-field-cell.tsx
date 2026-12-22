@@ -1,7 +1,7 @@
 "use client";
 
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { DataRecord } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { CANCEL } from "@repo/datagrid/lib/data-grid-edit";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
@@ -24,7 +24,7 @@ export const GridFieldCell = ({
 }: {
   field: Field;
   Cell: ComponentType<FieldCellProps>;
-  cell: CellContext<DataGridFeatures, CrmRecord>;
+  cell: CellContext<DataGridFeatures, DataRecord>;
 }) => {
   const { fieldContext } = useRecordsGrid();
   const { cell, row } = context;

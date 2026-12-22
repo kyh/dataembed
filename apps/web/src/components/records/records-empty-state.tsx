@@ -1,11 +1,11 @@
 "use client";
 
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { Button } from "@repo/ui/components/button";
 
 interface RecordsEmptyStateProps {
   filtered: boolean;
-  object: CrmObject;
+  object: DataObject;
   onClearFilters: () => void;
 }
 

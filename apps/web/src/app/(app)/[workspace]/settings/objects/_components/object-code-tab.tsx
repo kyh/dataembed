@@ -1,7 +1,7 @@
 "use client";
 
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -40,7 +40,7 @@ export const ObjectCodeTab = ({
   object,
 }: {
   fields: readonly Field[];
-  object: CrmObject;
+  object: DataObject;
 }) => {
   const workspace = useWorkspaceSlug();
   const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace } }));

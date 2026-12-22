@@ -6,7 +6,7 @@ import { screenSelectionOf } from "@repo/contract/agent/screen-show";
 import { isVisibleField } from "@repo/contract/field/field-schema";
 import type { Field } from "@repo/contract/field/field-schema";
 import { deleteRecordsPrompt } from "@repo/contract/object/object-schema";
-import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { DataRecord } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { SCREEN_SELECT_PARAM } from "@repo/contract/workspace/workspace-paths";
 import { DataGridRowCount } from "@repo/datagrid/components/data-grid/data-grid-row-count";
@@ -144,7 +144,7 @@ export const RecordGrid = ({ children }: RecordGridProps) => {
     ) satisfies RowsDeleteOutcome;
   };
 
-  const grid = useDataGrid<CrmRecord>({
+  const grid = useDataGrid<DataRecord>({
     columns,
     data: list.rows,
     getRowId: (row) => row.id,

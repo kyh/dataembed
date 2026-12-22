@@ -35,7 +35,7 @@ import { forCaller } from "./capabilities.ts";
 import { objectNameColumns } from "./metadata-store.ts";
 import { bindingOf, loadObjectSchema, noObjectNamed, resolveField } from "./metadata.ts";
 import type { ObjectRow } from "./object-dto.ts";
-import { toCallerObjectSchema, toCrmObject } from "./object-dto.ts";
+import { toCallerObjectSchema, toDataObject } from "./object-dto.ts";
 import { designateKey, keyText } from "./object-key.ts";
 
 const reachableNow = async <T extends { bridgeId: string | null }>(
@@ -101,7 +101,7 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       }
 
       const listed: ObjectSummary = {
-        ...forCaller(workspace, toCrmObject(row, source)),
+        ...forCaller(workspace, toDataObject(row, source)),
         visibleFieldCount: visibleFields.get(row.id) ?? 0,
       };
 
@@ -309,7 +309,7 @@ export const updateObject = async (
     throw notFound("No such object in this workspace.");
   }
 
-  return { activityIds: written.activityIds, object: toCrmObject(written.row, source) };
+  return { activityIds: written.activityIds, object: toDataObject(written.row, source) };
 };
 
 export const setObjectKey = async (workspace: WorkspaceContext, input: SetObjectKeyInput) => {
@@ -329,7 +329,7 @@ export const setObjectKey = async (workspace: WorkspaceContext, input: SetObject
     await verifyKey(source, object, fields, keyFields(fields, columns));
   }
 
-  return { object: toCrmObject(await designateKey(db, object, columns), source) };
+  return { object: toDataObject(await designateKey(db, object, columns), source) };
 };
 
 export const undoObjectChange = async (

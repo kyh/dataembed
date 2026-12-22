@@ -1,4 +1,4 @@
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 
 import { Flag } from "#/components/settings/flag.tsx";
 
@@ -9,7 +9,7 @@ import { Flag } from "#/components/settings/flag.tsx";
 export const ObjectFlags = ({
   object,
 }: {
-  object: Pick<CrmObject, "hidden" | "missing" | "keyColumns">;
+  object: Pick<DataObject, "hidden" | "missing" | "keyColumns">;
 }) => (
   <>
     {object.hidden ? <Flag>Hidden</Flag> : null}

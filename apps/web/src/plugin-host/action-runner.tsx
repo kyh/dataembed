@@ -2,7 +2,7 @@
 
 import type { ActionTarget, PluginActionSummary } from "@repo/contract/action/action-schema";
 import { invalidationsOf } from "@repo/contract/agent-catalog";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { procedurePathOf } from "@repo/contract/procedure-path";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import {
@@ -41,7 +41,7 @@ export interface ActionRunner {
  * runs the dialog stays put; a failure leaves it open with its input, and it closes once what the
  * run changed is read again. Render `dialog`.
  */
-export const useActionRunner = (object: CrmObject | null) => {
+export const useActionRunner = (object: DataObject | null) => {
   const [request, setRequest] = useState<ActionRequest | null>(null);
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();

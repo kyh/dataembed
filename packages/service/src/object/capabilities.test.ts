@@ -5,8 +5,8 @@ import { after, before, describe, test } from "node:test";
 
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import { RELATION_KINDS } from "@repo/contract/data-source/data-source-schema";
-import type { CrmObject, RecordWrite } from "@repo/contract/object/object-schema";
-import { crmObjectSchema, writeRefusalOf } from "@repo/contract/object/object-schema";
+import type { DataObject, RecordWrite } from "@repo/contract/object/object-schema";
+import { dataObjectSchema, writeRefusalOf } from "@repo/contract/object/object-schema";
 
 import type { FieldRow } from "../field/field-dto.ts";
 import { toField } from "../field/field-dto.ts";
@@ -65,7 +65,7 @@ const facts = (patch: Partial<ObjectFacts> = {}) =>
 const accessOf = (patch: Partial<ObjectFacts> = {}, accessMode: AccessMode = "read_write") =>
   writeAccessOf(facts(patch), { accessMode });
 
-type ObjectAccess = Pick<CrmObject, "keyColumns" | "writeAccess">;
+type ObjectAccess = Pick<DataObject, "keyColumns" | "writeAccess">;
 
 const writable: ObjectAccess = { keyColumns: ["id"], writeAccess: accessOf() };
 
@@ -81,7 +81,7 @@ const writes = (field: FieldRow, object: ObjectAccess) => capabilitiesOf(field, 
 const WRITES: readonly RecordWrite[] = ["create", "update", "delete"];
 const NO_GRANTS = { deleteGranted: false, insertGranted: false, updateGranted: false };
 
-const reasonsOf = (access: CrmObject["writeAccess"]) =>
+const reasonsOf = (access: DataObject["writeAccess"]) =>
   WRITES.map((write) => {
     const answer = access[write];
 
@@ -126,7 +126,7 @@ const assertCoherent = (object: ObjectFacts, accessMode: AccessMode) => {
     }
   }
 
-  assert.deepEqual(crmObjectSchema.shape.writeAccess.parse(access), access);
+  assert.deepEqual(dataObjectSchema.shape.writeAccess.parse(access), access);
 };
 
 describe("writeAccessOf", () => {
@@ -328,7 +328,7 @@ describe("sortable and filterVariant", () => {
 });
 
 describe("what agents are told", () => {
-  const object: CrmObject = {
+  const object: DataObject = {
     approxRecords: null,
     dataSourceId: "00000000-0000-4000-8000-000000000003",
     description: null,

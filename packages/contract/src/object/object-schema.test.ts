@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   allowedWritesOf,
-  crmObjectSchema,
+  dataObjectSchema,
   deleteRecordsPrompt,
   recordCount,
   recordsChanged,
@@ -44,8 +44,8 @@ describe("allowedWritesOf", () => {
 
 describe("an object's key", () => {
   test("is never empty: null is the only way to have none", () => {
-    assert.equal(crmObjectSchema.shape.keyColumns.safeParse([]).success, false);
-    assert.equal(crmObjectSchema.shape.keyColumns.safeParse(null).success, true);
+    assert.equal(dataObjectSchema.shape.keyColumns.safeParse([]).success, false);
+    assert.equal(dataObjectSchema.shape.keyColumns.safeParse(null).success, true);
     assert.equal(toKeyColumns([]), null);
     assert.deepEqual(toKeyColumns(["a", "b"]), ["a", "b"]);
   });

@@ -8,7 +8,7 @@ import pTimeout from "p-timeout";
 
 import { badRequest, notFound, preconditionFailed } from "../errors.ts";
 import { loadObjectSchema } from "../object/metadata.ts";
-import { toCrmObject } from "../object/object-dto.ts";
+import { toDataObject } from "../object/object-dto.ts";
 import { hasScope } from "../workspace/procedure-access.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { pluginWorkspace } from "../workspace/workspace-context.ts";
@@ -114,7 +114,7 @@ export const listPluginActions = async (
       ? await loadObjectSchema(db, workspace.workspaceId, input.object)
       : null;
 
-  const on = schema && { object: toCrmObject(schema.object, schema.dataSource) };
+  const on = schema && { object: toDataObject(schema.object, schema.dataSource) };
   const [actions = []] = await listPluginActionsByTarget(workspace, [on], options);
 
   return actions;

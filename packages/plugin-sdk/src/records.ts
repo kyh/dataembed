@@ -1,5 +1,5 @@
 import type {
-  CrmRecord,
+  DataRecord,
   ListRecordsInput,
   RecordPage,
   ReferenceLabels,
@@ -45,7 +45,7 @@ type Values = Readonly<Record<string, JsonValue>>;
 export type PendingValues = ReadonlyMap<string, Values>;
 
 /** How a read holds records: every record it shows, rewritten by `map`. */
-export type RecordsIn<TData> = (data: TData, map: (record: CrmRecord) => CrmRecord) => TData;
+export type RecordsIn<TData> = (data: TData, map: (record: DataRecord) => DataRecord) => TData;
 
 /** `records.list`, a page at a time: the grid's records. */
 export const inRecordPages: RecordsIn<InfiniteData<RecordPage, string | undefined>> = (
@@ -57,7 +57,7 @@ export const inRecordPages: RecordsIn<InfiniteData<RecordPage, string | undefine
 });
 
 /** `records.get`: the one record a record page or the record sheet shows. */
-export const inOneRecord: RecordsIn<{ record: CrmRecord; referenceLabels: ReferenceLabels }> = (
+export const inOneRecord: RecordsIn<{ record: DataRecord; referenceLabels: ReferenceLabels }> = (
   data,
   map,
 ) => ({ ...data, record: map(data.record) });
@@ -117,7 +117,7 @@ export const usePendingValues = (orpc: RecordsApi, { object, workspace }: SaveSc
 };
 
 /** The record as a person sees it: its read's values, under what pending saves show on it. */
-export const withPendingValues = (record: CrmRecord, pending: PendingValues) => {
+export const withPendingValues = (record: DataRecord, pending: PendingValues) => {
   const shown = pending.get(record.id);
 
   return shown === undefined ? record : { ...record, values: { ...record.values, ...shown } };
@@ -133,7 +133,7 @@ export const storeRecords = <TData, TError>(
   queryClient: QueryClient,
   queryKey: DataTag<QueryKey, TData, TError>,
   recordsIn: RecordsIn<TData>,
-  records: readonly CrmRecord[],
+  records: readonly DataRecord[],
 ) => {
   const byId = new Map(records.map((record) => [record.id, record] as const));
   queryClient.setQueryData<TData>(queryKey, (data) =>

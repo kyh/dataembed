@@ -1,7 +1,7 @@
 "use client";
 
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { deleteRecordsPrompt, recordsChanged } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
@@ -30,7 +30,7 @@ export const useRecordEditor = ({
   onDeleted,
   recordId,
 }: {
-  object: CrmObject;
+  object: DataObject;
   /** After the delete answered, the record's own reads gone: leave what showed it. */
   onDeleted: () => void;
   recordId: string;

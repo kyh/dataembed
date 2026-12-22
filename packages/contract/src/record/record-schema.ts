@@ -4,7 +4,7 @@ import { fieldRefSchema } from "../field/field-ref.ts";
 import { fieldSchema } from "../field/field-schema.ts";
 import { filterGroupSchema, sortListSchema } from "../filter/filter-schema.ts";
 import { objectRefSchema } from "../object/object-ref.ts";
-import { crmObjectSchema } from "../object/object-schema.ts";
+import { dataObjectSchema } from "../object/object-schema.ts";
 import { formatCount } from "../text.ts";
 import type { JsonValue } from "../value/value-schema.ts";
 import {
@@ -37,12 +37,12 @@ export const isKnownTimeZone = (timeZone: string) => {
 };
 
 /** `id` is the primary key's canonical text: a JSON array for a composite key. */
-export const crmRecordSchema = z.object({
+export const dataRecordSchema = z.object({
   id: z.string(),
   values: z.record(z.string(), jsonValueSchema),
 });
 
-export type CrmRecord = z.infer<typeof crmRecordSchema>;
+export type DataRecord = z.infer<typeof dataRecordSchema>;
 
 export const listRecordsInput = z.object({
   fields,
@@ -204,7 +204,7 @@ export const countLabel = ({ count, kind }: RecordTotal) => COUNT_MARKS[kind](fo
 export const recordPageSchema = z.object({
   nextCursor: z.string().nullable(),
   referenceLabels: referenceLabelsSchema,
-  records: z.array(crmRecordSchema),
+  records: z.array(dataRecordSchema),
   /** First page only; null on the pages a cursor continues. */
   total: recordTotalSchema.nullable(),
 });
@@ -223,8 +223,8 @@ export const RELATED_RECORD_LIMIT = 20;
 export const relatedRecordsSchema = z.object({
   field: fieldSchema,
   fields: z.array(fieldSchema),
-  object: crmObjectSchema,
-  records: z.array(crmRecordSchema),
+  object: dataObjectSchema,
+  records: z.array(dataRecordSchema),
   total: recordTotalSchema,
 });
 

@@ -7,7 +7,7 @@ import { aggregateRecordsInput, aggregateResultSchema } from "./aggregate-schema
 import { importRecordsInput, importResultSchema, MAX_IMPORT_ROWS } from "./import-schema.ts";
 import {
   createRecordsInput,
-  crmRecordSchema,
+  dataRecordSchema,
   deleteRecordsInput,
   getRecordInput,
   listRecordsInput,
@@ -29,7 +29,7 @@ import {
 
 const writtenRecords = z.object({
   activityIds: activityIdsSchema,
-  records: z.array(crmRecordSchema),
+  records: z.array(dataRecordSchema),
 });
 
 export const recordContract = {
@@ -69,7 +69,7 @@ export const recordContract = {
     access: AGENT_READ,
   })
     .input(getRecordInput)
-    .output(z.object({ record: crmRecordSchema, referenceLabels: referenceLabelsSchema })),
+    .output(z.object({ record: dataRecordSchema, referenceLabels: referenceLabelsSchema })),
 
   import: workspaceProcedure({
     summary: "Import records",

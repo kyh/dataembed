@@ -1,6 +1,6 @@
 "use client";
 
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
 import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
 import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
@@ -110,7 +110,7 @@ const SearchOutcome = ({
   objects,
   read,
 }: {
-  listed: readonly CrmObject[];
+  listed: readonly DataObject[];
   objects: ReadState<unknown>;
   read: ReadState<{ skipped?: string[] }> | null;
 }) => {
@@ -140,7 +140,7 @@ const SearchOutcome = ({
   );
 };
 
-const listedObjectsOf = (objects: ReadState<{ objects: readonly CrmObject[] }>) =>
+const listedObjectsOf = (objects: ReadState<{ objects: readonly DataObject[] }>) =>
   objects.kind === "ready" ? objects.data.objects.filter(isListed) : [];
 
 const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {

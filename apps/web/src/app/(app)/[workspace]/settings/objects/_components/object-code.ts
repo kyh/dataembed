@@ -1,13 +1,13 @@
 import type { Field } from "@repo/contract/field/field-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 
 type CodeObject = Pick<
-  CrmObject,
+  DataObject,
   "id" | "keyColumns" | "labelSingular" | "sourceSchema" | "sourceTable"
 >;
 
-type TableRef = Pick<CrmObject, "id" | "sourceSchema" | "sourceTable">;
+type TableRef = Pick<DataObject, "id" | "sourceSchema" | "sourceTable">;
 
 interface CodeColumn {
   hasDefault: boolean;
