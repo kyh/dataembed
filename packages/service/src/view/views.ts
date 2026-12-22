@@ -145,7 +145,6 @@ const withFieldIds = (
   };
 };
 
-/** `config` with each field a condition reaches through a reference by its id. */
 const relatedIdsIn = async <TConfig extends { filter?: { conditions?: FilterEntry[] } }>(
   executor: DbExecutor,
   object: Pick<ObjectRow, "labelPlural" | "workspaceId">,
@@ -356,7 +355,6 @@ interface InsertViewOptions {
 
 type ViewFromInput = Pick<CreateViewInput, "config" | "name" | "options" | "type">;
 
-/** A view's stored config and type from what a person or agent writes: fields by slug or id. */
 const viewFromInput = async (
   executor: DbExecutor,
   { fields, object }: InsertViewOptions,

@@ -87,11 +87,7 @@ const LastSynced = ({ source }: { source: DataSource }) => {
     return "Syncing…";
   }
 
-  return source.introspectedAt !== null && source.introspectedAt !== "" ? (
-    <TimeAgo value={source.introspectedAt} />
-  ) : (
-    "Never"
-  );
+  return source.introspectedAt === null ? "Never" : <TimeAgo value={source.introspectedAt} />;
 };
 
 const SourceFacts = ({ source }: { source: DataSource }) => (

@@ -61,9 +61,7 @@ interface ParsedSchema {
   unsupported: string[];
 }
 
-const primaryType: (type: PropertySchema["type"]) => string | null = (
-  type: PropertySchema["type"],
-) => {
+const primaryType = (type: PropertySchema["type"]) => {
   if (type === undefined) {
     return null;
   }
@@ -78,9 +76,9 @@ const primaryType: (type: PropertySchema["type"]) => string | null = (
 const placeholderSchema = z.union([z.string(), z.number()]);
 
 const baseOf: (key: string, property: PropertySchema, required: boolean) => ItemBase = (
-  key: string,
-  property: PropertySchema,
-  required: boolean,
+  key,
+  property,
+  required,
 ) => {
   const example = placeholderSchema.safeParse(property.examples?.[0]);
 
@@ -95,8 +93,8 @@ const baseOf: (key: string, property: PropertySchema, required: boolean) => Item
 };
 
 const toItem: (base: ItemBase, property: PropertySchema) => SchemaFormItem | null = (
-  base: ItemBase,
-  property: PropertySchema,
+  base,
+  property,
 ) => {
   if (property.enum && property.enum.length > 0) {
     return { ...base, kind: "enum", options: property.enum };
@@ -135,7 +133,7 @@ const toItem: (base: ItemBase, property: PropertySchema) => SchemaFormItem | nul
 };
 
 /** An invalid schema yields no items. */
-export const parseObjectSchema: (schema: JsonObject) => ParsedSchema = (schema: JsonObject) => {
+export const parseObjectSchema: (schema: JsonObject) => ParsedSchema = (schema) => {
   const parsed = objectSchema.safeParse(schema);
 
   if (!parsed.success) {
@@ -163,7 +161,7 @@ export const parseObjectSchema: (schema: JsonObject) => ParsedSchema = (schema: 
 };
 
 /** A zod object as the server sends one: its input side, so a key with a default is optional. */
-export const itemsOfZodSchema: (schema: z.ZodObject) => ParsedSchema = (schema: z.ZodObject) =>
+export const itemsOfZodSchema: (schema: z.ZodObject) => ParsedSchema = (schema) =>
   parseObjectSchema(jsonObjectSchema.parse(z.toJSONSchema(schema, { io: "input" })));
 
 /**
@@ -178,8 +176,8 @@ const textSchema = z.union([z.string(), z.number()]).transform(String);
 const idsSchema = z.array(z.string());
 
 const formValueOf: (item: SchemaFormItem, value: JsonValue | undefined) => FormValue = (
-  item: SchemaFormItem,
-  value: JsonValue | undefined,
+  item,
+  value,
 ) => {
   switch (item.kind) {
     case "field": {
@@ -219,16 +217,16 @@ const formValueOf: (item: SchemaFormItem, value: JsonValue | undefined) => FormV
 
 /** Each item's stored value, else its `default`, else blank (a boolean starts false). */
 export const initialValuesOf: (items: SchemaFormItem[], values?: JsonObject) => FormValues = (
-  items: SchemaFormItem[],
-  values: JsonObject = {},
+  items,
+  values = {},
 ) =>
   Object.fromEntries(
     items.map((item) => [item.key, formValueOf(item, values[item.key] ?? item.defaultValue)]),
   );
 
 const jsonValueOf: (item: SchemaFormItem, value: FormValue | undefined) => JsonValue | undefined = (
-  item: SchemaFormItem,
-  value: FormValue | undefined,
+  item,
+  value,
 ) => {
   const filled = value === undefined || value === null || value === "" ? null : value;
 
@@ -244,7 +242,7 @@ export const submittableValues: (
   items: SchemaFormItem[],
   values: FormValues,
   blank?: BlankValues,
-) => JsonObject = (items: SchemaFormItem[], values: FormValues, blank: BlankValues = "omit") =>
+) => JsonObject = (items, values, blank = "omit") =>
   Object.fromEntries(
     items.flatMap((item) => {
       const value = jsonValueOf(item, values[item.key]);
@@ -262,7 +260,7 @@ export const submittableValues: (
  * `fromJSONSchema` semi-experimental, and it throws on keywords zod can't express (`not`, `if`):
  * the server's check is then the only one.
  */
-export const zodOfJsonSchema: (schema: JsonObject) => z.ZodType = (schema: JsonObject) => {
+export const zodOfJsonSchema = (schema: JsonObject) => {
   try {
     return z.fromJSONSchema(schema);
   } catch {
@@ -270,10 +268,7 @@ export const zodOfJsonSchema: (schema: JsonObject) => z.ZodType = (schema: JsonO
   }
 };
 
-const messageOf: (label: string, issue: z.core.$ZodRawIssue) => string | null = (
-  label: string,
-  issue: z.core.$ZodRawIssue,
-) => {
+const messageOf = (label: string, issue: z.core.$ZodRawIssue) => {
   if (issue.input === undefined) {
     return `${label} is required.`;
   }
@@ -317,7 +312,7 @@ export const itemProblems: (
   schema: z.ZodType,
   items: SchemaFormItem[],
   values: FormValues,
-) => Record<string, string> = (schema: z.ZodType, items: SchemaFormItem[], values: FormValues) => {
+) => Record<string, string> = (schema, items, values) => {
   const labels = new Map<PropertyKey, string>(items.map((item) => [item.key, item.label]));
 
   const result = schema.safeParse(submittableValues(items, values), {

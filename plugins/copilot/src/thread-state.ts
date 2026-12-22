@@ -124,9 +124,7 @@ export interface SentMessage {
 }
 
 /** A thread opened right after its start shows that message until its history brings it. */
-export const threadStartedWith: (first: SentMessage | null) => ThreadState = (
-  first: SentMessage | null,
-) =>
+export const threadStartedWith: (first: SentMessage | null) => ThreadState = (first) =>
   first === null
     ? EMPTY_THREAD
     : {
@@ -167,21 +165,14 @@ const withCall: (
   state: ThreadState,
   toolUseId: string,
   update: (call: ToolCall) => ToolCall,
-) => ThreadState = (
-  state: ThreadState,
-  toolUseId: string,
-  update: (call: ToolCall) => ToolCall,
-) => ({
+) => ThreadState = (state, toolUseId, update) => ({
   ...state,
   items: replaced(state.items, toolUseId, (item) =>
     item.kind === "tool" ? { ...item, call: update(item.call) } : item,
   ),
 });
 
-const withStart: (state: ThreadState, messageId: string) => ThreadState = (
-  state: ThreadState,
-  messageId: string,
-) => {
+const withStart = (state: ThreadState, messageId: string) => {
   if (state.items.some((item) => item.id === messageId)) {
     return state;
   }
@@ -197,10 +188,7 @@ const withStart: (state: ThreadState, messageId: string) => ThreadState = (
   return { ...state, items: [...state.items, message] };
 };
 
-const withDelta: (
-  state: ThreadState,
-  arg1: Extract<ThreadEvent, { kind: "textDelta" }>,
-) => ThreadState = (
+const withDelta = (
   state: ThreadState,
   { messageId, text }: Extract<ThreadEvent, { kind: "textDelta" }>,
 ) => {
@@ -222,7 +210,7 @@ const withDelta: (
 const stepAfter: (
   step: ToolCallStep,
   result: Extract<ThreadEvent, { kind: "toolResult" }>,
-) => ToolCallStep = (step: ToolCallStep, result: Extract<ThreadEvent, { kind: "toolResult" }>) => {
+) => ToolCallStep = (step, result) => {
   if (step.kind !== "running") {
     return step;
   }
@@ -253,10 +241,7 @@ const settled = (items: readonly ThreadItem[]) =>
     item.kind === "message" && item.streaming ? { ...item, streaming: false, text: "" } : item,
   );
 
-const afterDrop: (state: ThreadState, stream: Stream) => ThreadState = (
-  state: ThreadState,
-  stream: Stream,
-) => ({
+const afterDrop: (state: ThreadState, stream: Stream) => ThreadState = (state, stream) => ({
   ...state,
   held: state.held.filter((event) => event.kind !== "textStart" && event.kind !== "textDelta"),
   items: settled(state.items),
@@ -265,10 +250,7 @@ const afterDrop: (state: ThreadState, stream: Stream) => ThreadState = (
 
 const UNREAD = "The copilot stopped before it read this.";
 
-const withUnread: (state: ThreadState, messageId: string) => ThreadState = (
-  state: ThreadState,
-  messageId: string,
-) => ({
+const withUnread: (state: ThreadState, messageId: string) => ThreadState = (state, messageId) => ({
   ...state,
   outbox: state.outbox.map((outgoing) =>
     outgoing.kind === "accepted" && outgoing.messageId === messageId
@@ -280,7 +262,7 @@ const withUnread: (state: ThreadState, messageId: string) => ThreadState = (
 const withStatus: (
   state: ThreadState,
   event: Extract<ThreadEvent, { kind: "status" }>,
-) => ThreadState = (state: ThreadState, event: Extract<ThreadEvent, { kind: "status" }>) => {
+) => ThreadState = (state, event) => {
   switch (event.status) {
     case "running": {
       return { ...state, error: null, turn: { kind: "running" } };
@@ -304,7 +286,7 @@ const withStatus: (
 const withMessage: (
   state: ThreadState,
   event: Extract<ThreadEvent, { kind: "message" }>,
-) => ThreadState = (state: ThreadState, event: Extract<ThreadEvent, { kind: "message" }>) => {
+) => ThreadState = (state, event) => {
   const message: ThreadItem = {
     id: event.id,
     kind: "message",
@@ -327,7 +309,7 @@ const withMessage: (
 const withToolUse: (
   state: ThreadState,
   event: Extract<ThreadEvent, { kind: "toolUse" }>,
-) => ThreadState = (state: ThreadState, event: Extract<ThreadEvent, { kind: "toolUse" }>) => {
+) => ThreadState = (state, event) => {
   if (state.items.some((item) => item.id === event.id)) {
     return state;
   }
@@ -346,10 +328,7 @@ const withToolUse: (
   };
 };
 
-const withEvent: (state: ThreadState, event: ThreadEvent) => ThreadState = (
-  state: ThreadState,
-  event: ThreadEvent,
-) => {
+const withEvent: (state: ThreadState, event: ThreadEvent) => ThreadState = (state, event) => {
   switch (event.kind) {
     case "message": {
       return withMessage(state, event);
@@ -412,15 +391,12 @@ const mayBeOnItsWay = ({ items, outbox }: ThreadState, event: ThreadEvent) => {
   );
 };
 
-const withStreamed: (state: ThreadState, event: ThreadEvent) => ThreadState = (
-  state: ThreadState,
-  event: ThreadEvent,
-) =>
+const withStreamed: (state: ThreadState, event: ThreadEvent) => ThreadState = (state, event) =>
   state.held.length > 0 || mayBeOnItsWay(state, event)
     ? { ...state, held: [...state.held, event] }
     : withEvent(state, event);
 
-const released: (state: ThreadState) => ThreadState = (state: ThreadState) => {
+const released: (state: ThreadState) => ThreadState = (state) => {
   const [next, ...rest] = state.held;
 
   return next === undefined || mayBeOnItsWay(state, next)
@@ -432,11 +408,7 @@ const withAnswer: (
   state: ThreadState,
   key: string,
   answered: (sending: Extract<Outgoing, { kind: "sending" }>) => Outgoing,
-) => ThreadState = (
-  state: ThreadState,
-  key: string,
-  answered: (sending: Extract<Outgoing, { kind: "sending" }>) => Outgoing,
-) =>
+) => ThreadState = (state, key, answered) =>
   released({
     ...state,
     outbox: state.outbox.map((outgoing) =>
@@ -445,8 +417,8 @@ const withAnswer: (
   });
 
 export const threadReducer: (state: ThreadState, action: ThreadAction) => ThreadState = (
-  state: ThreadState,
-  action: ThreadAction,
+  state,
+  action,
 ) => {
   switch (action.kind) {
     case "caughtUp": {
@@ -543,10 +515,7 @@ const showingWhileWorking = ({ items, stream }: ThreadState) => {
  * An ended or opening stream wins, then the turn. A thread that spent its budget takes no message,
  * however its last turn settled.
  */
-export const threadPhase: (state: ThreadState, spent: boolean) => ThreadPhase = (
-  state: ThreadState,
-  spent: boolean,
-) => {
+export const threadPhase: (state: ThreadState, spent: boolean) => ThreadPhase = (state, spent) => {
   const { error, stream, turn } = state;
 
   if (stream.kind === "ended") {

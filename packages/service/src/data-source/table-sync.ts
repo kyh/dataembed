@@ -310,7 +310,7 @@ const syncedConfig = (row: FieldRow, column: ImportColumn, type: FieldType) => {
     };
   }
 
-  if (type === "currency" && row.config.currency !== undefined && row.config.currency !== "") {
+  if (type === "currency" && row.config.currency !== undefined) {
     return { currency: row.config.currency };
   }
 

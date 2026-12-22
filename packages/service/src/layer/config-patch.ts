@@ -15,8 +15,8 @@ const isConfigObject = (value: ConfigValue): value is ConfigObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 export const mergeConfigPatch: (stored: ConfigValue, patch: ConfigValue) => ConfigValue = (
-  stored: ConfigValue,
-  patch: ConfigValue,
+  stored,
+  patch,
 ) => {
   if (patch === undefined) {
     return stored;

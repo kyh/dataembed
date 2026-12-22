@@ -100,11 +100,8 @@ export interface OpenedObject {
 
 const openFromRows: (
   workspace: ActingContext,
-  arg1: ObjectSchemaRows,
-) => Promise<OpenedObject> = async (
-  workspace: ActingContext,
-  { fields, dataSource: source, object }: ObjectSchemaRows,
-) => {
+  rows: ObjectSchemaRows,
+) => Promise<OpenedObject> = async (workspace, { fields, dataSource: source, object }) => {
   const byColumn = new Map(fields.map((row) => [row.sourceColumn, row]));
   const byId = new Map(fields.map((row) => [row.id, row]));
 
@@ -115,10 +112,7 @@ const openFromRows: (
     byId,
     dto: toCrmObject(object, source),
     handle: await openSource(source),
-    label:
-      object.labelFieldId !== null && object.labelFieldId !== ""
-        ? (byId.get(object.labelFieldId) ?? null)
-        : null,
+    label: object.labelFieldId === null ? null : (byId.get(object.labelFieldId) ?? null),
     object,
     workspace,
   };
@@ -139,7 +133,7 @@ const loadObject = async (workspace: ActingContext, ref: string) =>
 
 type OpenReached = (objectId: string) => Promise<OpenedObject>;
 
-export const reachedObjects: (opened: OpenedObject) => OpenReached = (opened: OpenedObject) => {
+export const reachedObjects: (opened: OpenedObject) => OpenReached = (opened) => {
   const openings = new Map([[opened.object.id, Promise.resolve(opened)]]);
 
   return async (objectId) => {
@@ -271,7 +265,7 @@ const labelsOf = async (target: OpenedObject, recordIds: readonly string[]) => {
   for (const row of rows) {
     const text = labelText(row.values[label.sourceColumn]);
 
-    if (row.id !== null && row.id !== "" && text !== null && text !== "") {
+    if (row.id !== null && text !== null && text !== "") {
       labels[row.id] = text;
     }
   }
@@ -544,9 +538,9 @@ export const selectRecords = async (workspace: ActingContext, input: Selection) 
   const opened = await openObject(workspace, input.object);
 
   const view =
-    input.viewId !== undefined && input.viewId !== ""
-      ? await viewConfigFor(workspace, input.viewId, opened.object.id, opened.fields)
-      : null;
+    input.viewId === undefined
+      ? null
+      : await viewConfigFor(workspace, input.viewId, opened.object.id, opened.fields);
 
   let filter: SourceFilter | null = await sourceFilterOf(
     opened,
@@ -611,7 +605,7 @@ type StoredRow = SourceRow & { id: string };
 
 const addMatches = (rows: Map<string, StoredRow>, matches: readonly MatchedId[]) => {
   for (const { requested, row } of matches) {
-    if (row.id !== null && row.id !== "" && !rows.has(requested)) {
+    if (row.id !== null && !rows.has(requested)) {
       rows.set(requested, { ...row, id: row.id });
     }
   }
@@ -638,9 +632,7 @@ export const lookUpRows = async (
     async () => await opened.handle.reader.getMany(opened.binding, unique, [...select]),
   );
 
-  const byCanonical = new Map(
-    rows.flatMap((row) => (row.id !== null && row.id !== "" ? [[row.id, row]] : [])),
-  );
+  const byCanonical = new Map(rows.flatMap((row) => (row.id === null ? [] : [[row.id, row]])));
 
   const unmatched: string[] = [];
 
@@ -718,11 +710,7 @@ export const recordsNamed = async (
   const { label } = opened;
   const labelColumn = label && hasLiveColumn(label) ? label.sourceColumn : null;
 
-  const rows = await lookUpRows(
-    opened,
-    input.recordIds,
-    labelColumn !== null && labelColumn !== "" ? [labelColumn] : [],
-  );
+  const rows = await lookUpRows(opened, input.recordIds, labelColumn === null ? [] : [labelColumn]);
 
   const unique = [...new Set(input.recordIds)];
 
@@ -1140,8 +1128,7 @@ const searchObject = async (opened: OpenedObject, query: string, limit: number) 
 
   const search = query
     ? {
-        columns:
-          labelColumn !== null && labelColumn !== "" ? [labelColumn] : searchColumnsOf(opened),
+        columns: labelColumn === null ? searchColumnsOf(opened) : [labelColumn],
         text: query,
       }
     : null;
@@ -1153,20 +1140,16 @@ const searchObject = async (opened: OpenedObject, query: string, limit: number) 
       cursor: null,
       limit,
       select: selectColumns(opened, label ? [label] : []),
-      sorts:
-        labelColumn !== null && labelColumn !== ""
-          ? [{ column: labelColumn, direction: "asc" }]
-          : [],
+      sorts: labelColumn === null ? [] : [{ column: labelColumn, direction: "asc" }],
     },
   );
 
   return page.rows.flatMap((row) => {
-    if (row.id === null || row.id === "") {
+    if (row.id === null) {
       return [];
     }
 
-    const text =
-      labelColumn !== null && labelColumn !== "" ? labelText(row.values[labelColumn]) : null;
+    const text = labelColumn === null ? null : labelText(row.values[labelColumn]);
 
     return [
       {

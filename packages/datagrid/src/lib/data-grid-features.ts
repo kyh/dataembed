@@ -678,9 +678,7 @@ const getDeleteFocusTarget = (table: DataGridTable, rows: DataGridRow[], rowIds:
       ? getDataColumnIds(table)[0]
       : focusedColumn?.id;
 
-  return nextRow && columnId !== undefined && columnId !== ""
-    ? { columnId, rowId: nextRow.id }
-    : null;
+  return nextRow && columnId !== undefined ? { columnId, rowId: nextRow.id } : null;
 };
 
 const getCanDeleteRows = (table: DataGridTable) => Boolean(table.options.onRowsDelete);
@@ -798,7 +796,7 @@ const addRow = async (table: DataGridTable, options: { columnId?: string } = {})
 
   const columnId = options.columnId ?? added.columnId ?? getDataColumnIds(table)[0];
 
-  if (columnId === undefined || columnId === "") {
+  if (columnId === undefined) {
     return;
   }
 
@@ -1270,9 +1268,7 @@ const planFill = (
 };
 
 const cellAt = (rowId: string | undefined, columnId: string | undefined) =>
-  rowId === undefined || rowId === "" || columnId === undefined || columnId === ""
-    ? null
-    : { columnId, rowId };
+  rowId === undefined || columnId === undefined ? null : { columnId, rowId };
 
 const planBlock = (
   table: DataGridTable,
@@ -1293,7 +1289,7 @@ const planBlock = (
     const rowIndex = target.rowIndex + pasteRowIndex;
     const rowId = rows[rowIndex]?.id;
 
-    if (rowId === undefined || rowId === "") {
+    if (rowId === undefined) {
       unplacedCount += countFields(target.values.slice(pasteRowIndex));
       break;
     }
@@ -1302,7 +1298,7 @@ const planBlock = (
       const columnIndex = target.columnIndex + pasteColumnIndex;
       const columnId = dataColumnIds[columnIndex];
 
-      if (columnId === undefined || columnId === "") {
+      if (columnId === undefined) {
         unplacedCount += pasteRow.length - pasteColumnIndex;
         break;
       }

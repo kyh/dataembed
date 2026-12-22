@@ -80,9 +80,7 @@ export const isSameDecimal = (a: string, b: string) => {
 export const valueRefusalText = (label: string, problem: string | undefined) =>
   `${label}: ${problem ?? "Invalid value"}`;
 
-export const valueText: (value: JsonValue | undefined) => string = (
-  value: JsonValue | undefined,
-) => {
+export const valueText: (value: JsonValue | undefined) => string = (value) => {
   if (value === undefined || value === null) {
     return "";
   }
@@ -99,7 +97,7 @@ export const jsonText = (value: JsonValue | undefined, indent?: number) =>
 
 export const byCodeUnit = (a: string, b: string) => Number(a > b) - Number(a < b);
 
-const sortedKeys: (value: JsonValue) => JsonValue = (value: JsonValue) => {
+const sortedKeys: (value: JsonValue) => JsonValue = (value) => {
   if (Array.isArray(value)) {
     return value.map(sortedKeys);
   }

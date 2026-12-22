@@ -149,9 +149,7 @@ const standingOf = (row: GrantRow | undefined) => {
     connectedApp === null ||
     connectedApp.workspaceId === undefined ||
     connectedApp.workspaceId === null ||
-    connectedApp.workspaceId === "" ||
-    connectedApp.userId === null ||
-    connectedApp.userId === ""
+    connectedApp.userId === null
   ) {
     return refuse(CONNECTED_APP_REVOKED);
   }

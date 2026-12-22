@@ -59,11 +59,7 @@ const getFocusableHeaderColumnIds = <TData extends RowData>(
   for (const cell of controller.headerRef.current?.querySelectorAll<HTMLElement>(
     HEADER_CELL_SELECTOR,
   ) ?? []) {
-    if (
-      cell.dataset.columnId !== undefined &&
-      cell.dataset.columnId !== "" &&
-      cell.querySelector(HEADER_TRIGGER_SELECTOR)
-    ) {
+    if (cell.dataset.columnId !== undefined && cell.querySelector(HEADER_TRIGGER_SELECTOR)) {
       focusable.add(cell.dataset.columnId);
     }
   }
@@ -129,7 +125,7 @@ const enterBodyFromHeader = <TData extends RowData>(
 ) => {
   const firstRowId = controller.getTable().getRowModel().rows[0]?.id;
 
-  if (firstRowId === undefined || firstRowId === "" || columnId === undefined || columnId === "") {
+  if (firstRowId === undefined || columnId === undefined) {
     return;
   }
 
@@ -496,11 +492,7 @@ const onDataGridKeyDown = <TData extends RowData>(
 
   const headerColumnId = getHeaderColumnId(event.target);
 
-  if (
-    headerColumnId !== undefined &&
-    headerColumnId !== "" &&
-    handleHeaderKeyDown(controller, event, headerColumnId)
-  ) {
+  if (headerColumnId !== undefined && handleHeaderKeyDown(controller, event, headerColumnId)) {
     return;
   }
 
@@ -510,7 +502,7 @@ const onDataGridKeyDown = <TData extends RowData>(
 
   const focusedCell = table.getSelection().focus;
 
-  if (!focusedCell || (headerColumnId !== undefined && headerColumnId !== "")) {
+  if (!focusedCell || headerColumnId !== undefined) {
     return;
   }
 

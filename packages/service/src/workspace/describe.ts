@@ -154,7 +154,7 @@ export const describeField = (
     described.references = slugsById.get(reference.targetObjectId) ?? reference.targetObjectId;
   }
 
-  if (currency !== undefined && currency !== "") {
+  if (currency !== undefined) {
     described.currency = currency;
   }
 

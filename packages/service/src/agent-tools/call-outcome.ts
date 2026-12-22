@@ -103,7 +103,7 @@ const isOutputSlip = (cause: ORPCError<string, unknown>) =>
 export const outcomeOfError: (
   toolName: string,
   cause: unknown,
-) => Exclude<AgentCallOutcome, { kind: "ran" }> = (toolName: string, cause: unknown) => {
+) => Exclude<AgentCallOutcome, { kind: "ran" }> = (toolName, cause) => {
   if (isORPCError(cause) && !isOutputSlip(cause)) {
     const pending = pendingApprovalData.safeParse(cause.data);
 

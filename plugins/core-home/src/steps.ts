@@ -22,10 +22,7 @@ export interface SetupFacts {
   ownDatabase: boolean;
 }
 
-export const setupSteps: (slug: string, facts: SetupFacts) => Step[] = (
-  slug: string,
-  facts: SetupFacts,
-) => [
+export const setupSteps: (slug: string, facts: SetupFacts) => Step[] = (slug, facts) => [
   {
     action: "Connect a database",
     description: "Work on records that live in your own Postgres, right where they are.",
@@ -60,7 +57,7 @@ export const setupSteps: (slug: string, facts: SetupFacts) => Step[] = (
 export const memberSteps: (
   slug: string,
   firstObject?: { labelPlural: string; slug: string },
-) => Step[] = (slug: string, firstObject?: { labelPlural: string; slug: string }) => [
+) => Step[] = (slug, firstObject) => [
   ...(firstObject === undefined
     ? []
     : [

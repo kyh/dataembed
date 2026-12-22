@@ -38,9 +38,7 @@ const requested = (name: string, input: JsonValue, kind: "control" | "tool" = "t
     type: "call.requested",
   }) satisfies Fact;
 
-const settled: (data: Omit<CallSettledData, "callId">) => Fact = (
-  data: Omit<CallSettledData, "callId">,
-) => ({
+const settled: (data: Omit<CallSettledData, "callId">) => Fact = (data) => ({
   data: { ...data, callId: "call_1" },
   type: "call.settled",
 });
@@ -177,7 +175,7 @@ describe("a thread's events as the panel sees them", () => {
   test("every secret of every dataembed tool stays masked, however deep it sits", () => {
     const secret = "sk-live-do-not-show";
 
-    const withSecret: (path: string) => JsonObject = (path: string) => {
+    const withSecret: (path: string) => JsonObject = (path) => {
       const [field = "", ...rest] = path.split(".");
 
       return { [field]: rest.length > 0 ? withSecret(rest.join(".")) : secret };

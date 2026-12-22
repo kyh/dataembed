@@ -216,9 +216,7 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
     }
   };
 
-  const settle: (retryRefused: boolean) => Promise<ViewSaveOutcome> = async (
-    retryRefused: boolean,
-  ) => {
+  const settle: (retryRefused: boolean) => Promise<ViewSaveOutcome> = async (retryRefused) => {
     clearTimeout(timer);
 
     switch (phase.kind) {

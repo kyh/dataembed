@@ -24,10 +24,7 @@ export const useRelatedSchemas = (fields: readonly Field[]) => {
       fields.flatMap((field) => {
         const targetId = field.config.reference?.targetObjectId;
 
-        return field.type === "record_reference" &&
-          hasLiveColumn(field) &&
-          targetId !== undefined &&
-          targetId !== ""
+        return field.type === "record_reference" && hasLiveColumn(field) && targetId !== undefined
           ? [targetId]
           : [];
       }),

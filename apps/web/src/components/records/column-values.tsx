@@ -45,7 +45,7 @@ const keyLabel = (
   const text = String(key);
   const targetObjectId = field.config.reference?.targetObjectId;
 
-  if (targetObjectId !== undefined && targetObjectId !== "") {
+  if (targetObjectId !== undefined) {
     return referenceLabelOf(labels, targetObjectId, text);
   }
 

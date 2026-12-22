@@ -34,7 +34,7 @@ const salvageNode = (value: JsonValue) => {
   return rebuilt.success ? rebuilt.data : UNDRAWABLE_NODE;
 };
 
-const salvageTab: (value: JsonValue) => JsonValue = (value: JsonValue) => {
+const salvageTab: (value: JsonValue) => JsonValue = (value) => {
   const tab = jsonObjectSchema.safeParse(value).data;
 
   return tab?.content === undefined ? value : { ...tab, content: salvageNode(tab.content) };

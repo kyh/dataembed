@@ -13,9 +13,7 @@ const textProblem = (text: string) => {
   return (text.isWellFormed() ? null : "malformed") satisfies UnstorableText | null;
 };
 
-export const findUnstorableText: (value: JsonValue) => UnstorableText | null = (
-  value: JsonValue,
-) => {
+export const findUnstorableText: (value: JsonValue) => UnstorableText | null = (value) => {
   if (isText(value)) {
     return textProblem(value);
   }
@@ -48,7 +46,7 @@ export const findUnstorableText: (value: JsonValue) => UnstorableText | null = (
 export const toStorableText = (text: string) => text.replaceAll(NUL, "").toWellFormed();
 
 /** For values read from a source, which nothing validated (a `json` column can hold `\u0000`). */
-export const toStorableJson: (value: JsonValue) => JsonValue = (value: JsonValue) => {
+export const toStorableJson: (value: JsonValue) => JsonValue = (value) => {
   if (isText(value)) {
     return toStorableText(value);
   }

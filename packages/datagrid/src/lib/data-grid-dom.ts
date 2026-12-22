@@ -81,11 +81,7 @@ export const scrollCellIntoView = <TData extends RowData>({
 }: ScrollCellIntoViewParams<TData>) => {
   const { columnId } = targetCell.dataset;
 
-  if (
-    columnId !== undefined &&
-    columnId !== "" &&
-    (table.getColumn(columnId)?.getIsPinned() ?? false) !== false
-  ) {
+  if (columnId !== undefined && (table.getColumn(columnId)?.getIsPinned() ?? false) !== false) {
     return;
   }
 

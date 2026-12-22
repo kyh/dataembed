@@ -285,23 +285,23 @@ const presentEntry = (
     undo: toJson(entry.undo),
   };
 
-  if (entry.objectId !== null && entry.objectId !== "") {
+  if (entry.objectId !== null) {
     presented.object = objects.get(entry.objectId) ?? entry.objectId;
   }
 
-  if (entry.recordId !== null && entry.recordId !== "") {
+  if (entry.recordId !== null) {
     presented.recordId = entry.recordId;
   }
 
-  if (entry.viewName !== null && entry.viewName !== "") {
+  if (entry.viewName !== null) {
     presented.view = entry.viewName;
   }
 
-  if (entry.revertsActivityId !== null && entry.revertsActivityId !== "") {
+  if (entry.revertsActivityId !== null) {
     presented.reverts = entry.revertsActivityId;
   }
 
-  if (entry.agentSessionId !== null && entry.agentSessionId !== "") {
+  if (entry.agentSessionId !== null) {
     presented.agentSession = entry.agentSessionId;
   }
 
@@ -317,8 +317,7 @@ const presentActivity = async (
   const changed = new Set(
     page.entries.flatMap((entry) =>
       (entry.kind === "record_created" || entry.kind === "record_updated") &&
-      entry.objectId !== null &&
-      entry.objectId !== ""
+      entry.objectId !== null
         ? [entry.objectId]
         : [],
     ),
