@@ -249,6 +249,13 @@ const applyFields = async (
   schemaOf: DocumentSchemas,
   entries: NonNullable<WorkspaceDocument["fields"]>,
 ) => {
+  const orders = [...Map.groupBy(entries, ({ object }) => object)].map(([ref, listed]) => {
+    const { fields, object } = schemaOf(ref);
+    const ids = listed.map(({ field }) => resolveField(object.labelPlural, fields, field).id);
+
+    return { fields: orderWith(fields, ids), listed: ids.length, object: object.id };
+  });
+
   const changed = await runInOrder(
     entries.filter((entry) => setsMoreThan(Object.keys(entry), ["field", "object"])),
     async (entry) => {
@@ -258,20 +265,10 @@ const applyFields = async (
     },
   );
 
-  const byObject = Map.groupBy(entries, ({ object }) => object);
-
   const reordered = await runInOrder(
-    [...byObject].filter(([, listed]) => listed.length > 1),
-    async ([ref, listed]) => {
-      const { fields, object } = schemaOf(ref);
-      const ids = listed.map(({ field }) => resolveField(object.labelPlural, fields, field).id);
-      const order = orderWith(fields, ids);
-
-      const { activityIds } = await reorderFields(
-        workspace,
-        { fields: order, object: object.id },
-        tx,
-      );
+    orders.filter(({ listed }) => listed > 1),
+    async ({ fields, object }) => {
+      const { activityIds } = await reorderFields(workspace, { fields, object }, tx);
 
       return activityIds;
     },

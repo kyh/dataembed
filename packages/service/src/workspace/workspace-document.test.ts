@@ -3,6 +3,8 @@ import "../testing/test-env.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import { runInOrder } from "@repo/contract/run-in-order";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { createViewInput } from "@repo/contract/view/view-schema";
 import type { WorkspaceDocument } from "@repo/contract/workspace/workspace-document";
 
@@ -26,6 +28,11 @@ const SOFTWARE_PEOPLE = {
   related: "industry",
   value: "software",
 };
+
+const MISSING_FIELDS: readonly JsonObject[] = [
+  { field: "nope", label: "Nope", object: "companies" },
+  { field: "nope", object: "companies" },
+];
 
 const domainOf = async (workspace: TestWorkspace) => {
   const { fields, object, views } = await getObject(workspace.workspace, "companies");
@@ -155,19 +162,21 @@ describe("the workspace document", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await domainOf(to), original);
   });
 
-  test("a field the workspace lacks refuses the whole document before any change", async () => {
+  test("a field the workspace lacks refuses the whole document, even one only listed", async () => {
     const original = await domainOf(to);
 
-    await assert.rejects(
-      installWorkspaceDocument(to.workspace, {
-        document: {
-          fields: [{ field: "nope", label: "Nope", object: "companies" }],
-          format: 1,
-          objects: [{ icon: "briefcase", object: "companies" }],
-        },
-      }),
-      hasCode("BAD_REQUEST"),
-    );
+    await runInOrder(MISSING_FIELDS, async (missing) => {
+      await assert.rejects(
+        installWorkspaceDocument(to.workspace, {
+          document: {
+            fields: [missing],
+            format: 1,
+            objects: [{ icon: "briefcase", object: "companies" }],
+          },
+        }),
+        hasCode("BAD_REQUEST"),
+      );
+    });
 
     assert.deepEqual(await domainOf(to), original);
   });
