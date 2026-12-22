@@ -6,25 +6,22 @@ import { pairingSchema } from "@repo/bridge/config";
 import type { PasswordVault } from "@repo/bridge/passwords";
 import type { RelayLog, RelayOptions } from "@repo/bridge/relay";
 
+import { errorMessage } from "../error-message.ts";
 import { nothingSchema, passwordSchema, RELAY_METHODS } from "./protocol.ts";
 import type { RelayMethod } from "./protocol.ts";
 import type { Peer } from "./rpc.ts";
 
 const STOP_WAIT_MS = 3000;
 const REVOKED = "This app's pairing was revoked: use this Mac again from Settings → Data sources.";
-const OUTDATED = "This app's bridge is older than the server: update the app.";
-
-// oxlint-disable-next-line anti-slop/no-unknown-parameters -- a caught error is whatever was thrown
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** What a refusal while relaying tells the person: the pairing is gone, or the app is too old. */
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a caught error is whatever was thrown
 export const refusalMessage = (error: unknown) => {
   if (!(error instanceof BridgeRefusedError)) {
-    return messageOf(error);
+    return errorMessage(error);
   }
 
-  return error.status === 426 ? error.message || OUTDATED : REVOKED;
+  return error.status === 426 ? error.message : REVOKED;
 };
 
 type Relay = (

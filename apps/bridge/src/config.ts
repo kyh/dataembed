@@ -1,9 +1,10 @@
-import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 
 import type { LoginKey } from "@repo/contract/bridge/bridge-protocol";
 import { z } from "zod";
+
+import { readPrivate, removePrivate, writePrivate } from "./private-file.ts";
 
 /** A pairing as a computer keeps it: the credential its bridge relays with, and whose it is. */
 export const pairingSchema = z.object({
@@ -68,35 +69,23 @@ export const configPath = ({ env, home, platform }: Places = here) => {
   return path.join(env.XDG_CONFIG_HOME ?? path.join(home, ".config"), "dataembed", "bridge.json");
 };
 
-const missingFile = z.object({ code: z.literal("ENOENT") });
-
 export const readStore = async (file = configPath()) => {
-  let text: string;
+  const bytes = await readPrivate(file);
 
-  try {
-    text = await readFile(file, "utf-8");
-  } catch (error) {
-    if (missingFile.safeParse(error).success) {
-      return { pairings: [], passwords: [] } satisfies Store;
-    }
-
-    throw error;
-  }
-
-  return storeSchema.parse(JSON.parse(text));
+  return bytes === null
+    ? ({ pairings: [], passwords: [] } satisfies Store)
+    : storeSchema.parse(JSON.parse(bytes.toString("utf-8")));
 };
 
 /** Gone once it holds nothing. */
 export const writeStore = async (store: Store, file = configPath()) => {
   if (store.pairings.length === 0 && store.passwords.length === 0) {
-    await rm(file, { force: true });
+    await removePrivate(file);
 
     return;
   }
 
-  await mkdir(path.dirname(file), { mode: 0o700, recursive: true });
-  await writeFile(file, `${JSON.stringify(store, null, 2)}\n`, { mode: 0o600 });
-  await chmod(file, 0o600);
+  await writePrivate(file, `${JSON.stringify(store, null, 2)}\n`);
 };
 
 const sameLogin = (a: LoginKey, b: LoginKey) =>

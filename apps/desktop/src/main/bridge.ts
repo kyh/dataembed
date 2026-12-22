@@ -7,37 +7,25 @@ import { BridgeRefusedError, claim, unpair } from "@repo/bridge/client";
 import type { Pairing } from "@repo/bridge/config";
 import { pairingSchema } from "@repo/bridge/config";
 import { discover } from "@repo/bridge/discover";
+import { readPrivate, removePrivate, writePrivate } from "@repo/bridge/private-file";
 import type { RelayStatus } from "@repo/bridge/relay";
 import type {
   DesktopBridgeState,
   DesktopDiscovered,
 } from "@repo/contract/bridge/desktop-shell-schema";
 
+import { errorMessage } from "../error-message.ts";
 import type { Sealer } from "./passwords.ts";
 import { sealedVault } from "./passwords.ts";
-import { readPrivate, removePrivate, writePrivate } from "./private-file.ts";
 import type { RunRelay } from "./relay-process.ts";
 
 const STOP_WAIT_MS = 3000;
 const BAD_CODE = "This code isn't valid or has expired: make a new one.";
-const OUTDATED = "This app's bridge is older than the server: update the app.";
 
+/** What a failed claim tells the person: that the code is bad, else what the server or network said. */
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a caught error is whatever was thrown
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-/** What a refused claim tells the person: the server's word on an old app, else a bad code. */
-// oxlint-disable-next-line anti-slop/no-unknown-parameters -- a caught error is whatever was thrown
-export const claimMessage = (error: unknown) => {
-  if (!(error instanceof BridgeRefusedError)) {
-    return messageOf(error);
-  }
-
-  if (error.status === 426) {
-    return error.message || OUTDATED;
-  }
-
-  return error.status === 400 ? BAD_CODE : error.message || BAD_CODE;
-};
+export const claimMessage = (error: unknown) =>
+  error instanceof BridgeRefusedError && error.status === 400 ? BAD_CODE : errorMessage(error);
 
 /** The state a relay's status shows, for the pairing it relays. */
 export const stateOf = (pairing: Pairing, status: RelayStatus) =>
@@ -155,7 +143,7 @@ export const createBridge = ({ folder, publish, relay, sealer }: BridgeOptions) 
         });
       } catch (error) {
         if (!controller.signal.aborted) {
-          show({ bridge: pairing.bridge.id, message: messageOf(error), status: "error" });
+          show({ bridge: pairing.bridge.id, message: errorMessage(error), status: "error" });
         }
       }
     })();

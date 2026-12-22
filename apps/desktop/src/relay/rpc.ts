@@ -2,12 +2,11 @@ import type { JsonValue } from "@repo/contract/value/value-schema";
 import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
+import { errorMessage } from "../error-message.ts";
+
 const VERSION = "2.0";
 const METHOD_NOT_FOUND = -32_601;
 const HANDLER_FAILED = -32_000;
-
-// oxlint-disable-next-line anti-slop/no-unknown-parameters -- a caught error is whatever was thrown
-const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const lineSchema = z.object({
   error: z.object({ code: z.number(), message: z.string() }).optional(),
