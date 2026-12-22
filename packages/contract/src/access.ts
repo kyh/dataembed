@@ -73,7 +73,7 @@ const SCOPE_INFO: Record<Scope, Omit<ScopeInfo, "id">> = {
   },
   write: {
     description:
-      "Everything Read allows, plus create, import, change and delete records and add notes to them; run SQL that changes rows; undo your own changes; change objects and fields and their order; change views and page layouts, save queries, and make and change workspace plugins, for yourself; run plugin actions and cancel the jobs you started; see and disconnect your own connected apps; leave the workspace.",
+      "Everything Read allows, plus create, import, change and delete records and add notes to them; undo your own changes; change objects and fields and their order; change views and page layouts, save queries, and make and change workspace plugins, for yourself; run plugin actions and cancel the jobs you started; see and disconnect your own connected apps; leave the workspace.",
     label: "Write",
   },
 };
