@@ -19,9 +19,9 @@ import {
 } from "../../lib/data-grid-layout.ts";
 import type { ColumnWindow, DataGridCellProps } from "../../lib/data-grid-types.ts";
 import { memoGeneric } from "../../lib/memo-generic.ts";
+import { ColumnSpacer } from "./column-spacer.tsx";
 import { DataGridCellPreview } from "./data-grid-cell-preview.tsx";
 import { DataGridCell } from "./data-grid-cell.tsx";
-import { ColumnSpacer } from "./data-grid-column-cell.tsx";
 
 const NO_FOCUS: CellFocus = { kind: "none" };
 const FOCUSED: CellFocus = { kind: "focused" };

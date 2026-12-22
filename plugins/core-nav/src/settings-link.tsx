@@ -1,28 +1,11 @@
 "use client";
 
-import { roleReaches } from "@repo/contract/access";
 import { SETTINGS_SECTIONS, settingsHref } from "@repo/contract/workspace/workspace-paths";
-import { NavLink, useHost, useWorkspaceRole } from "@repo/plugin-sdk/app";
+import { NavLink, useHost, useWaitingApprovals } from "@repo/plugin-sdk/app";
 import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
-import { useQuery } from "@tanstack/react-query";
 
 import { SectionLabel } from "./section-label.tsx";
-
-const APPROVALS_POLL_MS = 30_000;
-
-const useWaitingApprovals = (enabled: boolean) => {
-  const { orpc, slug } = useHost();
-
-  const { data } = useQuery({
-    ...orpc.approvals.pendingCount.queryOptions({ input: { workspace: slug } }),
-    enabled,
-    refetchInterval: APPROVALS_POLL_MS,
-    select: ({ count }) => count,
-  });
-
-  return enabled ? (data ?? 0) : 0;
-};
 
 const GROUPS = [
   { id: "workspace", label: "Workspace" },
@@ -32,7 +15,7 @@ const GROUPS = [
 /** The Settings sidebar: the workspace's pages, then yours; AI & agents counts the approvals waiting. */
 export const SettingsLink = () => {
   const { slug } = useHost();
-  const waiting = useWaitingApprovals(roleReaches(useWorkspaceRole(), "admin"));
+  const waiting = useWaitingApprovals();
 
   return (
     <div className="flex flex-col">

@@ -5,6 +5,7 @@ import { useModLabel } from "@repo/ui/hooks/use-hotkey-label";
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
+import { getIsModifierPressed } from "../../../lib/data-grid-dom.ts";
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types.ts";
 import { getTextCellValue } from "../../../lib/data-grid-values.ts";
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper.tsx";
@@ -46,7 +47,7 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const isOpenShortcut = event.key === "Enter" && (event.ctrlKey || event.metaKey);
+    const isOpenShortcut = event.key === "Enter" && getIsModifierPressed(event);
 
     if (!isFocused || !isOpenShortcut) {
       return;
@@ -54,7 +55,7 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
 
     event.preventDefault();
 
-    if (href !== undefined && href !== "") {
+    if (href !== undefined) {
       window.open(href, "_blank", "noopener,noreferrer");
     } else if (isBlocked) {
       notifyBlocked();
@@ -72,7 +73,7 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
     pointerTypeRef.current = null;
     const isTap = pointerType !== null && TAP_POINTER_TYPES.has(pointerType);
 
-    if (!(isTap || event.ctrlKey || event.metaKey)) {
+    if (!(isTap || getIsModifierPressed(event))) {
       event.preventDefault();
 
       return;

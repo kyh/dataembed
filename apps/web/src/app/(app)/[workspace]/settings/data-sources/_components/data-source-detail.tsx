@@ -25,7 +25,7 @@ import { TimeAgo } from "#/components/app/time-ago.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
 import { SettingsBackLink, SettingsPage } from "#/components/settings/settings-page.tsx";
-import { syncSummary } from "#/lib/sync-summary.ts";
+import { useSyncDataSource } from "#/hooks/use-sync-data-source.ts";
 import { orpc } from "#/orpc/client.ts";
 import { ContributionBoundary, UnknownContribution } from "#/plugin-host/contribution-boundary.tsx";
 import { appRegistry } from "#/plugin-host/registry.ts";
@@ -127,13 +127,7 @@ const useSourceActions = (source: DataSource) => {
   const workspace = useWorkspaceSlug();
   const [editing, setEditing] = useState(false);
 
-  const sync = useMutation(
-    orpc.dataSources.sync.mutationOptions({
-      onSuccess: (found) => {
-        toast.success(syncSummary(found));
-      },
-    }),
-  );
+  const sync = useSyncDataSource();
 
   const test = useMutation(
     orpc.dataSources.test.mutationOptions({

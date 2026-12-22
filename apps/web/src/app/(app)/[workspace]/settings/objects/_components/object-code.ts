@@ -296,8 +296,6 @@ const drizzleColumnOf = (column: CodeColumn, plan: DrizzlePlan) => {
 
     if (isPublic(named.schema)) {
       plan.imports.add("pgEnum");
-    } else {
-      plan.imports.add("pgSchema");
     }
 
     return `${variable}()`;
@@ -525,12 +523,14 @@ const enumBlock = (declared: PrismaEnum, multiSchema: boolean) => [
   "}",
 ];
 
-/** A model as `prisma db pull` names it: after the table and its columns, mapped where Prisma can't spell them. */
+/**
+ * A model as `prisma db pull` names it: after the table and its columns, mapped where Prisma can't
+ * spell them. Once it reaches a schema other than public, every block names its own.
+ */
 export const prismaCode = (table: CodeTable) => {
   const enums = new Map<string, PrismaEnum>();
   const model = prismaName(table.table, "Model");
   const single = table.primaryKey.length === 1 ? table.primaryKey[0] : undefined;
-  const multiSchema = !isPublic(table.schema);
   const taken = new Set(table.columns.map((column) => prismaName(column.name, "column")));
 
   const fields = table.columns.flatMap((column) => {
@@ -562,6 +562,12 @@ export const prismaCode = (table: CodeTable) => {
   });
 
   const keyFields = table.primaryKey.map((column) => prismaName(column, "column"));
+
+  const multiSchema = [
+    table.schema,
+    ...[...enums.values()].map(({ source }) => source.schema),
+    ...table.columns.flatMap(({ reference }) => (reference ? [reference.schema] : [])),
+  ].some((schema) => !isPublic(schema));
 
   return [
     `model ${model} {`,

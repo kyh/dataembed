@@ -3,13 +3,11 @@ import type {
   CellSelectionState,
   RowData,
   RowSelectionState,
-  Table,
 } from "@tanstack/react-table";
 
 import { getDataColumnIds, getDisplayColumns, getIsDataColumn } from "./data-grid-columns.ts";
-import type { DataGridFeatures } from "./data-grid-features.ts";
 import { getCellRange, getFocusedCellPosition, getIsSameCell } from "./data-grid-layout.ts";
-import type { CellPosition } from "./data-grid-types.ts";
+import type { CellPosition, GridTable } from "./data-grid-types.ts";
 
 /**
  * The grid's selection as data: what it can be, the gestures that change it, and what commands
@@ -65,8 +63,6 @@ interface SelectionContext {
   /** Loaded rows, in display order. */
   readonly rowIds: readonly string[];
 }
-
-type GridTable<TData extends RowData> = Table<DataGridFeatures, TData>;
 
 const NONE: GridSelection = { focus: null, kind: "none" };
 

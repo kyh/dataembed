@@ -13,6 +13,9 @@ const GRID_POPOVER_SELECTOR = [
   "[data-slot='faceted-content']",
 ].join(", ");
 
+export const getIsModifierPressed = (event: Pick<KeyboardEvent, "ctrlKey" | "metaKey">) =>
+  event.ctrlKey || event.metaKey;
+
 export const getCellElement = (container: HTMLElement, rowId: string, columnId: string) =>
   container.querySelector<HTMLElement>(
     `[data-row-id="${CSS.escape(rowId)}"][data-column-id="${CSS.escape(columnId)}"]`,

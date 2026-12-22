@@ -3,14 +3,8 @@
 import { mayCall } from "@repo/contract/procedure-access";
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import { Button, buttonVariants } from "@repo/ui/components/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@repo/ui/components/dialog";
+import { FieldError } from "@repo/ui/components/field";
+import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { Textarea } from "@repo/ui/components/textarea";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { UploadIcon } from "lucide-react";
@@ -47,84 +41,83 @@ const ImportDialog = ({
 
   const install = useMutation(
     orpc.workspaces.install.mutationOptions({
+      meta: { errorToast: false },
       onSuccess: ({ activityIds }) => {
         onOpenChange(false);
+        setText("");
         offerUndo("Workspace setup installed for everyone", activityIds);
       },
     }),
   );
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Import a workspace setup</DialogTitle>
-          <DialogDescription>
-            Paste an exported setup, or a template with its bindings. Installing applies it for
-            everyone: what it names is replaced and the rest is kept. Undo takes back all but the
-            views it adds.
-          </DialogDescription>
-        </DialogHeader>
-        <label
-          className={buttonVariants({
-            className: "justify-self-start",
-            size: "sm",
-            variant: "outline",
-          })}
-          data-disabled={read.isPending ? "" : undefined}
-        >
-          <UploadIcon />
-          Choose a file
-          <input
-            type="file"
-            accept="application/json,.json"
-            className="sr-only"
-            disabled={read.isPending}
-            onChange={(event) => {
-              const [file] = event.currentTarget.files ?? [];
-              event.currentTarget.value = "";
+  const error = read.error ?? install.error;
 
-              if (file) {
-                read.mutate(file);
-              }
-            }}
-          />
-        </label>
-        <Textarea
-          aria-label="Setup JSON"
-          className="h-[40vh] resize-none font-mono text-xs"
-          spellCheck={false}
-          readOnly={install.isPending}
-          value={text}
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      busy={install.isPending}
+      className="sm:max-w-2xl"
+      onClose={() => {
+        setText("");
+        read.reset();
+        install.reset();
+      }}
+      onSubmit={() => {
+        if (input !== null) {
+          install.mutate({ ...input, workspace });
+        }
+      }}
+      title="Import a workspace setup"
+      description="Paste an exported setup, or a template with its bindings. Installing applies it for everyone: what it names is replaced and the rest is kept. Undo takes back all but the views it adds."
+      submit={
+        <Button type="submit" disabled={input === null} loading={install.isPending}>
+          Install for everyone
+        </Button>
+      }
+    >
+      <label
+        className={buttonVariants({
+          className: "justify-self-start",
+          size: "sm",
+          variant: "outline",
+        })}
+        data-disabled={read.isPending || install.isPending ? "" : undefined}
+      >
+        <UploadIcon />
+        Choose a file
+        <input
+          type="file"
+          accept="application/json,.json"
+          className="sr-only"
+          disabled={read.isPending || install.isPending}
           onChange={(event) => {
-            setText(event.target.value);
-            install.reset();
+            const [file] = event.currentTarget.files ?? [];
+            event.currentTarget.value = "";
+
+            if (file) {
+              read.mutate(file);
+            }
           }}
         />
-        {text !== "" && input === null && (
-          <p role="alert">Use the JSON an export wrote, or {"{ document, bindings }"}.</p>
-        )}
-        {read.error && <p role="alert">{read.error.message}</p>}
-        {install.error && (
-          <p role="alert" className="text-destructive">
-            {install.error.message}
-          </p>
-        )}
-        <DialogFooter>
-          <Button
-            disabled={input === null}
-            loading={install.isPending}
-            onClick={() => {
-              if (input !== null) {
-                install.mutate({ ...input, workspace });
-              }
-            }}
-          >
-            Install for everyone
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      </label>
+      <Textarea
+        aria-label="Setup JSON"
+        className="h-[40vh] resize-none font-mono text-xs"
+        spellCheck={false}
+        readOnly={install.isPending}
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          read.reset();
+          install.reset();
+        }}
+      />
+      {text !== "" && input === null ? (
+        <FieldError>Use the JSON an export wrote, or {"{ document, bindings }"}.</FieldError>
+      ) : null}
+      {error ? <FieldError>{error.message}</FieldError> : null}
+    </FormDialog>
   );
 };
 
@@ -160,11 +153,6 @@ export const WorkspaceDocumentSection = ({ workspace }: { workspace: Workspace }
           Everyone&apos;s object and field settings, views, page arrangements, theme and workspace
           plugins as one JSON file, to copy this setup to another workspace. No records.
         </p>
-        {exported.error && (
-          <p role="alert" className="mt-1 text-xs text-destructive">
-            {exported.error.message}
-          </p>
-        )}
       </div>
       <div className="flex gap-2">
         <Button
@@ -177,7 +165,7 @@ export const WorkspaceDocumentSection = ({ workspace }: { workspace: Workspace }
         >
           Export
         </Button>
-        {mayInstall && (
+        {mayInstall ? (
           <Button
             size="sm"
             variant="outline"
@@ -187,9 +175,9 @@ export const WorkspaceDocumentSection = ({ workspace }: { workspace: Workspace }
           >
             Import
           </Button>
-        )}
+        ) : null}
       </div>
-      {mayInstall && <ImportDialog open={importing} onOpenChange={setImporting} />}
+      {mayInstall ? <ImportDialog open={importing} onOpenChange={setImporting} /> : null}
     </section>
   );
 };

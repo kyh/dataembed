@@ -34,7 +34,11 @@ export const DonutChart = ({
   parts: readonly ChartPart[];
   total?: string;
 }) => {
-  const colored = parts.map((part, index) => ({ ...part, color: part.color ?? colorAt(index) }));
+  const colored = useMemo(
+    () => parts.map((part, index) => ({ ...part, color: part.color ?? colorAt(index) })),
+    [parts],
+  );
+
   const sum = colored.reduce((all, part) => all + Math.max(part.value, 0), 0);
 
   const definition = useMemo(

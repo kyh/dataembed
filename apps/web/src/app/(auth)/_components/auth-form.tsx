@@ -3,8 +3,7 @@
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import { hasVisibleText, PERSON_NAME_MAX_LENGTH } from "@repo/contract/workspace/display-name";
 import { Button } from "@repo/ui/components/button";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
-import { OTPInput } from "@repo/ui/components/otp-input";
+import { FieldGroup } from "@repo/ui/components/field";
 import { useAppForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
 import { useRef, useState } from "react";
@@ -14,6 +13,7 @@ import { z } from "zod";
 import { authClient } from "#/auth/auth-client.ts";
 import { safeNextPath } from "#/auth/next-path.ts";
 import { codeErrorMessage, SIGN_IN_CODE_LENGTH, UNREACHABLE_MESSAGE } from "#/auth/sign-in-code.ts";
+import { CodeField } from "#/components/forms/code-field.tsx";
 import { WaitlistForm } from "#/components/waitlist/waitlist-form.tsx";
 import { usePageRestored } from "#/hooks/use-page-restored.ts";
 
@@ -39,8 +39,6 @@ const AUTH_INPUT_PROPS = {
 };
 
 const IDLE: SettledAttempt = { kind: "idle" };
-
-const CODE_ERROR_ID = "code-error";
 
 const leaveFor = (nextPath: string) => {
   window.location.replace(safeNextPath(nextPath));
@@ -176,27 +174,16 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
         We sent a {SIGN_IN_CODE_LENGTH}-digit code to{" "}
         <span className="text-foreground">{email}</span>. Enter it to continue.
       </p>
-      <Field className="items-start" data-invalid={error !== null}>
-        <FieldLabel className="sr-only" htmlFor="code">
-          Sign-in code
-        </FieldLabel>
-        <OTPInput
-          id="code"
-          data-test="code-input"
-          length={SIGN_IN_CODE_LENGTH}
-          group
-          autoFocus
-          className="items-start"
-          aria-invalid={error !== null || undefined}
-          aria-describedby={error === null ? undefined : CODE_ERROR_ID}
-          verify={verify}
-          onValueChange={() => {
-            setError(null);
-          }}
-          onSuccess={onAnswer}
-        />
-        <FieldError id={CODE_ERROR_ID}>{error}</FieldError>
-      </Field>
+      <CodeField
+        id="code"
+        label="Sign-in code"
+        error={error}
+        verify={verify}
+        onValueChange={() => {
+          setError(null);
+        }}
+        onSuccess={onAnswer}
+      />
       <div className="flex justify-between">
         <Button
           variant="link"

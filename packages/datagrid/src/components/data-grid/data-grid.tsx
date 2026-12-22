@@ -9,7 +9,7 @@ import { pluralize } from "@repo/contract/text";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Spinner } from "@repo/ui/components/spinner";
-import type { RowData, Table } from "@tanstack/react-table";
+import type { RowData } from "@tanstack/react-table";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import type { Range, Virtualizer } from "@tanstack/react-virtual";
 import { cn } from "cn";
@@ -19,7 +19,6 @@ import * as React from "react";
 import type { UseDataGridReturn } from "../../hooks/use-data-grid.ts";
 import { getBodyColumnLayouts, getColumnLayoutKey } from "../../lib/data-grid-column-layout.ts";
 import { getDisplayColumns, getRowIndexById } from "../../lib/data-grid-columns.ts";
-import type { DataGridFeatures } from "../../lib/data-grid-features.ts";
 import {
   getColumnWindowKey,
   getRowApartIndex,
@@ -28,7 +27,7 @@ import {
 } from "../../lib/data-grid-layout.ts";
 import { endReached } from "../../lib/data-grid-rows-status.ts";
 import type { EndLatch, GridRowsStatus } from "../../lib/data-grid-rows-status.ts";
-import type { ColumnWindow, RowAdd } from "../../lib/data-grid-types.ts";
+import type { ColumnWindow, GridTable, RowAdd } from "../../lib/data-grid-types.ts";
 import type { ColumnMenuItemsRenderer } from "./data-grid-column-header.tsx";
 import type { ContextMenuItemsRenderer } from "./data-grid-context-menu.tsx";
 import { DataGridContextMenu } from "./data-grid-context-menu.tsx";
@@ -40,8 +39,6 @@ const VIEWPORT_OFFSET = 1;
 const ROW_OVERSCAN = 6;
 const COLUMN_OVERSCAN = 2;
 const SKELETON_ROW_COUNT = 8;
-
-type GridTable<TData extends RowData> = Table<DataGridFeatures, TData>;
 
 type GridVirtualizer = Virtualizer<HTMLDivElement, Element>;
 

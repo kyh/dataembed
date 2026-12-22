@@ -1,3 +1,4 @@
+import type { ActionTargetKind } from "@repo/contract/action/action-schema";
 import type { PluginCategory } from "@repo/contract/plugin/plugin-schema";
 import type { WorkspacePluginVersion } from "@repo/contract/plugin/workspace-plugin-schema";
 import { Badge } from "@repo/ui/components/badge";
@@ -21,6 +22,14 @@ export const CATEGORY_LABELS = {
   data: "Data",
   views: "Views",
 } as const satisfies Record<PluginCategory, string>;
+
+/** Where an action of each target kind is offered. */
+export const ACTION_TARGET_LABELS = {
+  field: "Field menu",
+  object: "Object toolbar",
+  records: "Selected records",
+  workspace: "Workspace",
+} as const satisfies Record<ActionTargetKind, string>;
 
 /** Off, ready, on but still needing configuration, or on its way while a change saves. */
 export const PluginStateBadge = ({ shown }: { shown: ShownStatus }) => {
