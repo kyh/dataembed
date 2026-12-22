@@ -62,8 +62,8 @@ How a thing is spelled, from a table to a component. The words are the
 ## Code
 
 18. **Types.** `<Noun>` is the entity, `<Noun>Summary` a list item, `<Noun>Detail` a single read:
-    `ObjectSummary`, `ObjectDetail`. `Crm` prefixes only a noun a JS global owns (`CrmObject`,
-    `CrmRecord`). No component takes an entity's or a DTO's name.
+    `ObjectSummary`, `ObjectDetail`. `Data` prefixes only a noun a JS global owns (`DataObject`,
+    `DataRecord`). No component takes an entity's or a DTO's name.
 19. **Schemas** are `<verb><Noun>Input`, `<noun>RefInput` and `<noun>Schema`, each type its
     `z.infer`: `createInvitationInput`. PascalCase `<X>Input` is only ever a procedure input's type.
 20. **Folders.** A namespace is `<singular>/` in contract and service, holding

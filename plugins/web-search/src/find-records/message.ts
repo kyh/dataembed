@@ -1,8 +1,8 @@
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 
 export interface FindRecordsRequest {
   limit: number;
-  object: Pick<CrmObject, "labelPlural" | "labelSingular" | "slug">;
+  object: Pick<DataObject, "labelPlural" | "labelSingular" | "slug">;
   query: string;
 }
 

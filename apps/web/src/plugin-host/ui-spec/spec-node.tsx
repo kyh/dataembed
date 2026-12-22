@@ -2,10 +2,10 @@
 
 import { findRef } from "@repo/contract/field/field-ref";
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import type { PageOpen, UiNode, UiNodeOf } from "@repo/contract/plugin/ui-spec";
 import { bindingKeysOf } from "@repo/contract/plugin/ui-spec";
-import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
+import type { DataRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { referenceIdOf, referenceLabelOf } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import type { JsonValue } from "@repo/contract/value/value-schema";
@@ -166,7 +166,7 @@ const buildPrompt = (
   source: SpecSource,
   page: string,
   build: string,
-  param: { name: string; object: CrmObject } | null,
+  param: { name: string; object: DataObject } | null,
 ) => {
   const takes =
     param === null ? "" : ` It shows one ${param.object.labelSingular.toLowerCase()} at a time.`;
@@ -188,7 +188,7 @@ const PageLinkOrBuild = ({
   children: ReactNode;
   className?: string;
   page: string;
-  param: { name: string; object: CrmObject } | null;
+  param: { name: string; object: DataObject } | null;
   params: Readonly<Record<string, string>>;
 }) => {
   const { askCopilot, slug } = useHost();
@@ -228,7 +228,7 @@ const RecordOpen = ({
   recordId,
 }: {
   children: ReactNode;
-  object: CrmObject;
+  object: DataObject;
   open: PageOpen | undefined;
   recordId: string;
 }) =>
@@ -262,7 +262,7 @@ const SpecRecords = ({ node }: { node: UiNodeOf<"recordList"> | UiNodeOf<"record
     return <Notice>{node.empty ?? `No ${object.labelPlural.toLowerCase()}`}</Notice>;
   }
 
-  const link = (record: CrmRecord) => (
+  const link = (record: DataRecord) => (
     <RecordOpen object={object} open={node.open} recordId={record.id}>
       {recordTitle(object, fields, record.values, host.fields.format)}
     </RecordOpen>

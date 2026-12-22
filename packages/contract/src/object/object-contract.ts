@@ -5,7 +5,7 @@ import type { InvalidationTarget } from "../access.ts";
 import { activityIdsSchema } from "../activity/activity-schema.ts";
 import { workspaceProcedure } from "../base.ts";
 import {
-  crmObjectSchema,
+  dataObjectSchema,
   objectDetailSchema,
   objectRefInput,
   objectSummarySchema,
@@ -71,7 +71,7 @@ export const objectContract = {
     }),
   })
     .input(setObjectKeyInput)
-    .output(z.object({ object: crmObjectSchema })),
+    .output(z.object({ object: dataObjectSchema })),
 
   structure: workspaceProcedure({
     summary: "Get an object's table structure",
@@ -88,5 +88,5 @@ export const objectContract = {
     access: agentWrite("write", [...SCHEMA_READS, "activity"], { idempotent: true }),
   })
     .input(updateObjectInput)
-    .output(z.object({ activityIds: activityIdsSchema, object: crmObjectSchema })),
+    .output(z.object({ activityIds: activityIdsSchema, object: dataObjectSchema })),
 };

@@ -1,8 +1,8 @@
 "use client";
 
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
+import type { DataRecord } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { valueText } from "@repo/contract/value/value-text";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
@@ -18,13 +18,13 @@ import { appRegistry } from "#/plugin-host/registry.ts";
 
 import { GridFieldCell } from "./grid-field-cell.tsx";
 
-type RecordColumn = ColumnDef<DataGridFeatures, CrmRecord>;
+type RecordColumn = ColumnDef<DataGridFeatures, DataRecord>;
 
 const OPEN_COLUMN_ID = "open";
 
 const UNKNOWN_TYPE_WIDTH = 180;
 
-const OpenRecordLink = ({ object, recordId }: { object: CrmObject; recordId: string }) => {
+const OpenRecordLink = ({ object, recordId }: { object: DataObject; recordId: string }) => {
   const workspace = useWorkspaceSlug();
 
   return (
@@ -38,7 +38,7 @@ const OpenRecordLink = ({ object, recordId }: { object: CrmObject; recordId: str
   );
 };
 
-const openColumn = (object: CrmObject) =>
+const openColumn = (object: DataObject) =>
   ({
     cell: ({ row }) =>
       object.keyColumns === null ? null : <OpenRecordLink object={object} recordId={row.id} />,
@@ -103,11 +103,11 @@ const fieldColumn = (field: Field) => {
 
 interface RecordColumnsOptions {
   fields: readonly Field[];
-  object: CrmObject;
+  object: DataObject;
 }
 
 export const buildRecordColumns = ({ fields, object }: RecordColumnsOptions) => [
-  getDataGridSelectColumn<CrmRecord>(),
+  getDataGridSelectColumn<DataRecord>(),
   openColumn(object),
   ...fields.map((field) => fieldColumn(field)),
 ];

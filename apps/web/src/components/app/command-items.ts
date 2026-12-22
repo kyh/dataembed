@@ -1,5 +1,5 @@
 import type { PluginActionSummary } from "@repo/contract/action/action-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import type { RecordSearchResult } from "@repo/contract/record/record-schema";
 import type { SettingsSectionLink } from "@repo/contract/workspace/workspace-paths";
 import {
@@ -33,7 +33,7 @@ export interface CommandMenuGroup {
   items: CommandMenuItem[];
 }
 
-type CommandObject = Pick<CrmObject, "icon" | "id" | "labelPlural" | "labelSingular" | "slug">;
+type CommandObject = Pick<DataObject, "icon" | "id" | "labelPlural" | "labelSingular" | "slug">;
 
 /** A workspace plugin's page the sidebar lists. */
 interface CommandPage {

@@ -2,7 +2,7 @@
 
 import type { DataSource, DemoSummary } from "@repo/contract/data-source/data-source-schema";
 import type { IconName } from "@repo/contract/icon";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
 import { dataSourceSettingsHref, objectHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
@@ -25,7 +25,7 @@ import { orpc } from "#/orpc/client.ts";
 
 import { useSourceForms } from "./connect-source-dialog.tsx";
 
-const sourceHref = (workspace: string, objects: readonly CrmObject[], source: DataSource) => {
+const sourceHref = (workspace: string, objects: readonly DataObject[], source: DataSource) => {
   const first = objects.find((object) => object.dataSourceId === source.id && isListed(object));
 
   return first ? objectHref(workspace, first.slug) : dataSourceSettingsHref(workspace, source.id);
@@ -42,7 +42,7 @@ export const useOpenConnectedSource = () => {
       .query(orpc.objects.list.queryOptions({ input: { workspace } }))
       .catch(() => null);
 
-    const objects: CrmObject[] = listed?.objects ?? [];
+    const objects: DataObject[] = listed?.objects ?? [];
 
     router.push(sourceHref(workspace, objects, source));
   };

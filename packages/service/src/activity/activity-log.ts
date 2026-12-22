@@ -14,7 +14,11 @@ import pTimeout from "p-timeout";
 import type { LoggedRecordChange } from "../automation/automation-runs.ts";
 import { automateAfterWrite } from "../automation/automation-runs.ts";
 import { causeOf, objectLogName } from "../record/write-failures.ts";
-import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
+import type {
+  ActingContext,
+  SetupWorkspace,
+  WorkspaceContext,
+} from "../workspace/workspace-context.ts";
 
 const BEST_EFFORT_DEADLINE_MS = 3000;
 
@@ -76,14 +80,15 @@ const rowOf: (
  */
 export const insertActivity: (
   executor: DbExecutor,
-  workspace: ActingContext,
+  workspace: ActingContext | SetupWorkspace,
   entries: readonly NewActivity[],
 ) => Promise<string[]> = async (executor, workspace, entries) => {
-  if (entries.length === 0) {
+  if (workspace.actor === null || entries.length === 0) {
     return [];
   }
 
-  const rows = entries.map((entry) => rowOf(stampOf(workspace), entry));
+  const stamp = stampOf(workspace);
+  const rows = entries.map((entry) => rowOf(stamp, entry));
   await executor.insert(activity).values(rows);
 
   return rows.map((row) => row.id);

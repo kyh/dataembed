@@ -35,7 +35,7 @@ import { pluginLayerTarget, workableManifest } from "../plugin/workspace-plugins
 import { createView, saveViewForEveryone } from "../view/views.ts";
 import type { DocumentSchemas } from "./document-schemas.ts";
 import { loadDocumentSchemas } from "./document-schemas.ts";
-import type { WorkspaceContext } from "./workspace-context.ts";
+import type { ConfigWriter, WorkspaceContext } from "./workspace-context.ts";
 
 type Schema = Awaited<ReturnType<typeof loadObjectSchema>>;
 
@@ -214,7 +214,7 @@ const orderWith = (rows: readonly { id: string }[], listed: readonly string[]) =
 
 const applyObjects = async (
   tx: DbTransaction,
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   schemaOf: DocumentSchemas,
   entries: NonNullable<WorkspaceDocument["objects"]>,
 ) => {
@@ -245,7 +245,7 @@ const applyObjects = async (
 
 const applyFields = async (
   tx: DbTransaction,
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   schemaOf: DocumentSchemas,
   entries: NonNullable<WorkspaceDocument["fields"]>,
 ) => {
@@ -279,7 +279,7 @@ const applyFields = async (
 
 const applyViews = async (
   tx: DbTransaction,
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   entries: NonNullable<WorkspaceDocument["views"]>,
 ) => {
   const written = await runInOrder(entries, async (entry) => {
@@ -324,7 +324,7 @@ const applyViews = async (
 
 const applyPlugins = async (
   tx: DbTransaction,
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   manifests: readonly JsonObject[],
 ) => {
   const written = await runInOrder(manifests, async (manifest) => {
@@ -347,7 +347,7 @@ const applyPlugins = async (
 
 const applyLayouts = async (
   tx: DbTransaction,
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   document: WorkspaceDocument,
 ) => {
   const layouts = document.layouts ?? [];
@@ -383,28 +383,34 @@ const applyLayouts = async (
 };
 
 /**
- * Applies a document for everyone, whole or not at all, its slots bound first: object and field
+ * Applies a document for everyone, in `tx`, its slots bound first: object and field
  * settings, views (one of the same name on the same object replaced), plugins (one of the same id
  * replaced), then page arrangements and the theme. Each change is the workspace's own afterwards.
  * `activityIds` undo it all but the views it created, which stay until deleted, as a created view
  * does.
  */
+export const applyWorkspaceDocument = async (
+  tx: DbTransaction,
+  workspace: ConfigWriter,
+  input: InstallDocumentInput,
+) => {
+  const { workspaceId } = workspace;
+  const document = await parsedDocument(tx, workspaceId, input);
+  const schemaOf = await loadDocumentSchemas(tx, workspaceId, document);
+
+  const activityIds = [
+    ...(await applyObjects(tx, workspace, schemaOf, document.objects ?? [])),
+    ...(await applyFields(tx, workspace, schemaOf, document.fields ?? [])),
+    ...(await applyViews(tx, workspace, document.views ?? [])),
+    ...(await applyPlugins(tx, workspace, document.plugins ?? [])),
+    ...(await applyLayouts(tx, workspace, document)),
+  ];
+
+  return { activityIds };
+};
+
+/** Whole or not at all. */
 export const installWorkspaceDocument = async (
   workspace: WorkspaceContext,
   input: InstallDocumentInput,
-) =>
-  await db.transaction(async (tx) => {
-    const { workspaceId } = workspace;
-    const document = await parsedDocument(tx, workspaceId, input);
-    const schemaOf = await loadDocumentSchemas(tx, workspaceId, document);
-
-    const activityIds = [
-      ...(await applyObjects(tx, workspace, schemaOf, document.objects ?? [])),
-      ...(await applyFields(tx, workspace, schemaOf, document.fields ?? [])),
-      ...(await applyViews(tx, workspace, document.views ?? [])),
-      ...(await applyPlugins(tx, workspace, document.plugins ?? [])),
-      ...(await applyLayouts(tx, workspace, document)),
-    ];
-
-    return { activityIds };
-  });
+) => await db.transaction(async (tx) => await applyWorkspaceDocument(tx, workspace, input));

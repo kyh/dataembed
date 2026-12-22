@@ -1,6 +1,6 @@
 import { findRef } from "@repo/contract/field/field-ref";
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { countLabel } from "@repo/contract/record/record-schema";
 import { listSome } from "@repo/contract/text";
 import type { ActionOutcome, PluginContext } from "@repo/plugin-sdk/server";
@@ -23,7 +23,7 @@ const promptFor = (field: Field, given: string | undefined) => {
 
 const LISTED_FIELDS = 40;
 
-const noSuchField = (object: CrmObject, fields: readonly Field[], ref: string) => {
+const noSuchField = (object: DataObject, fields: readonly Field[], ref: string) => {
   const fillable = fields.flatMap((field) =>
     !field.hidden && field.writable.update ? [field.slug] : [],
   );
@@ -45,7 +45,7 @@ const startFill = async (
     selection,
   }: {
     field: Field;
-    object: CrmObject;
+    object: DataObject;
     prompt: string;
     selection: FillSelection;
   },

@@ -14,7 +14,8 @@ import postgres from "postgres";
 import { z } from "zod";
 
 import { updateField } from "../field/fields.ts";
-import { getObject, listObjects, setObjectKey } from "../object/objects.ts";
+import { listObjects } from "../object/object-list.ts";
+import { getObject, setObjectKey } from "../object/objects.ts";
 import { getRecord, listRecords } from "../record/record-reads.ts";
 import { updateRecords } from "../record/record-writes.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";

@@ -3,23 +3,20 @@ import type { ConfigActivityBody, ObjectSnapshot } from "@repo/contract/activity
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type {
   KeyColumns,
-  ObjectSummary,
   ReorderObjectsInput,
   SetObjectKeyInput,
   UpdateObjectInput,
 } from "@repo/contract/object/object-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { pluralize } from "@repo/contract/text";
-import { and, asc, count, eq, sql } from "@repo/db";
+import { and, asc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import type { DbExecutor, DbTransaction } from "@repo/db/drizzle-client";
-import { dataSources, fields as fieldTable, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
+import { fields as fieldTable, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
 
 import { insertActivity } from "../activity/activity-log.ts";
-import { sourceBridgesOf } from "../bridge/bridges.ts";
 import type { DataSourceRow } from "../data-source/data-source-dto.ts";
 import { openSource } from "../data-source/source-handle.ts";
-import { syncSoon } from "../data-source/table-sync.ts";
 import { badRequest, conflict, notFound } from "../errors.ts";
 import type { FieldRow } from "../field/field-dto.ts";
 import type { ConfigChanges } from "../layer/config-changes.ts";
@@ -30,86 +27,12 @@ import type { ObjectBinding } from "../postgres/source.ts";
 import type { Move } from "../reorder.ts";
 import { planReorder, undoOrder, writeOrder } from "../reorder.ts";
 import { listViewsByObject } from "../view/views.ts";
-import type { WorkspaceContext } from "../workspace/workspace-context.ts";
-import { forCaller } from "./capabilities.ts";
+import type { ConfigWriter, WorkspaceContext } from "../workspace/workspace-context.ts";
 import { objectNameColumns } from "./metadata-store.ts";
 import { bindingOf, loadObjectSchema, noObjectNamed, resolveField } from "./metadata.ts";
 import type { ObjectRow } from "./object-dto.ts";
-import { toCallerObjectSchema, toCrmObject } from "./object-dto.ts";
+import { toCallerObjectSchema, toDataObject } from "./object-dto.ts";
 import { designateKey, keyText } from "./object-key.ts";
-
-const reachableNow = async <T extends { bridgeId: string | null }>(
-  workspaceId: string,
-  sources: readonly T[],
-) => {
-  if (sources.every((source) => source.bridgeId === null)) {
-    return sources;
-  }
-
-  const bridges = await sourceBridgesOf(workspaceId);
-
-  return sources.filter(
-    ({ bridgeId }) => bridgeId === null || bridges.get(bridgeId)?.status.state === "online",
-  );
-};
-
-/** Lists the objects, syncing as it lists each source due, but one whose bridge isn't online. */
-export const listObjects = async (workspace: WorkspaceContext) => {
-  const sources = await db
-    .select({
-      accessMode: dataSources.accessMode,
-      bridgeId: dataSources.bridgeId,
-      id: dataSources.id,
-      introspectedAt: dataSources.introspectedAt,
-      syncClaimedAt: dataSources.syncClaimedAt,
-      syncFailedAt: dataSources.syncFailedAt,
-      workspaceId: dataSources.workspaceId,
-    })
-    .from(dataSources)
-    .where(eq(dataSources.workspaceId, workspace.workspaceId));
-
-  const reachable = await reachableNow(workspace.workspaceId, sources);
-
-  const underWay = await Promise.all(
-    reachable.map(async (source) => await syncSoon(source, "listed")),
-  );
-
-  const syncing = underWay.some(Boolean);
-
-  const [rows, fieldCounts] = await Promise.all([
-    db
-      .select()
-      .from(objects)
-      .where(eq(objects.workspaceId, workspace.workspaceId))
-      .orderBy(asc(objects.position), asc(objects.createdAt)),
-    db
-      .select({ count: count(), objectId: fieldTable.objectId })
-      .from(fieldTable)
-      .where(and(eq(fieldTable.workspaceId, workspace.workspaceId), eq(fieldTable.hidden, false)))
-      .groupBy(fieldTable.objectId),
-  ]);
-
-  const accessModes = new Map(sources.map((source) => [source.id, source]));
-  const visibleFields = new Map(fieldCounts.map((row) => [row.objectId, row.count]));
-
-  return {
-    objects: rows.flatMap((row) => {
-      const source = accessModes.get(row.dataSourceId);
-
-      if (!source) {
-        return [];
-      }
-
-      const listed: ObjectSummary = {
-        ...forCaller(workspace, toCrmObject(row, source)),
-        visibleFieldCount: visibleFields.get(row.id) ?? 0,
-      };
-
-      return [listed];
-    }),
-    syncing,
-  };
-};
 
 export const getObject = async (workspace: WorkspaceContext, ref: string) => {
   const schema = await loadObjectSchema(db, workspace.workspaceId, ref);
@@ -221,7 +144,7 @@ const lockObject = async (executor: DbExecutor, workspaceId: string, id: string)
 
 const logObjectChanges = async (
   executor: DbExecutor,
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   changed: readonly {
     changes: ConfigChanges<ObjectSnapshot>;
     row: Pick<ObjectRow, "id" | "labelPlural">;
@@ -241,7 +164,7 @@ const logObjectChanges = async (
 
 /** Hiding only changes what everyone's sidebar lists: a hidden table is read and written as before. */
 export const updateObject = async (
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   input: UpdateObjectInput,
   executor: DbExecutor = db,
 ) => {
@@ -309,7 +232,7 @@ export const updateObject = async (
     throw notFound("No such object in this workspace.");
   }
 
-  return { activityIds: written.activityIds, object: toCrmObject(written.row, source) };
+  return { activityIds: written.activityIds, object: toDataObject(written.row, source) };
 };
 
 export const setObjectKey = async (workspace: WorkspaceContext, input: SetObjectKeyInput) => {
@@ -329,7 +252,7 @@ export const setObjectKey = async (workspace: WorkspaceContext, input: SetObject
     await verifyKey(source, object, fields, keyFields(fields, columns));
   }
 
-  return { object: toCrmObject(await designateKey(db, object, columns), source) };
+  return { object: toDataObject(await designateKey(db, object, columns), source) };
 };
 
 export const undoObjectChange = async (
@@ -393,7 +316,7 @@ const lockObjectOrder = (executor: DbExecutor, workspaceId: string) =>
     .for("update");
 
 export const reorderObjects = async (
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   input: ReorderObjectsInput,
   executor: DbExecutor = db,
 ) => {

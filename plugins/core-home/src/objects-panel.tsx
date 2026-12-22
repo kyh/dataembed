@@ -1,6 +1,6 @@
 "use client";
 
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
 import { countLabel } from "@repo/contract/record/record-schema";
 import { pluralNoun } from "@repo/contract/text";
@@ -10,7 +10,7 @@ import { Icon } from "@repo/ui/components/icon";
 import { tileVariants } from "@repo/ui/components/tile";
 import { ArrowRightIcon } from "lucide-react";
 
-const ObjectCount = ({ object }: { object: CrmObject }) =>
+const ObjectCount = ({ object }: { object: DataObject }) =>
   object.approxRecords === null ? (
     <span className="text-(length:--ui-text) text-muted-foreground">Connected database</span>
   ) : (

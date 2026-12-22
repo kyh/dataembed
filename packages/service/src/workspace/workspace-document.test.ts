@@ -4,11 +4,13 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import { runInOrder } from "@repo/contract/run-in-order";
+import { BASE_THEME } from "@repo/contract/theme/resolve-theme";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { createViewInput } from "@repo/contract/view/view-schema";
 import type { WorkspaceDocument } from "@repo/contract/workspace/workspace-document";
+import { db } from "@repo/db/drizzle-client";
 
-import { undoActivity } from "../activity/activity.ts";
+import { listActivity, undoActivity } from "../activity/activity.ts";
 import { updateField } from "../field/fields.ts";
 import { getObject, updateObject } from "../object/objects.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
@@ -20,7 +22,12 @@ import {
   createTestWorkspace,
 } from "../testing/workspace.fixture.ts";
 import { createView } from "../view/views.ts";
-import { exportWorkspaceDocument, installWorkspaceDocument } from "./workspace-document.ts";
+import { setupWorkspace } from "./workspace-context.ts";
+import {
+  applyWorkspaceDocument,
+  exportWorkspaceDocument,
+  installWorkspaceDocument,
+} from "./workspace-document.ts";
 
 const SOFTWARE_PEOPLE = {
   field: "company",
@@ -194,5 +201,62 @@ describe("the workspace document", { skip: dbSuiteSkip }, () => {
 
     const { shown } = await domainOf(to);
     assert.equal(shown.label, "Site");
+  });
+
+  test("setup nobody asked for by name applies the whole document, and logs none of it", async () => {
+    const setUp = await createTestWorkspace("Cy");
+
+    try {
+      await connectSalesDemo(setUp.workspaceId);
+      const { entries: logged } = await listActivity(setUp.workspace, { limit: 50 });
+
+      const { activityIds } = await db.transaction(
+        async (tx) =>
+          await applyWorkspaceDocument(tx, setupWorkspace(setUp.workspaceId), {
+            document: { ...document, theme: BASE_THEME.id },
+          }),
+      );
+
+      assert.deepEqual(activityIds, []);
+      const { entries: still } = await listActivity(setUp.workspace, { limit: 50 });
+      assert.deepEqual(still, logged);
+
+      assert.deepEqual(await exportWorkspaceDocument(setUp.workspace), {
+        ...document,
+        theme: BASE_THEME.id,
+      });
+    } finally {
+      await setUp.remove();
+    }
+  });
+
+  test("setup keeps what everyone already has, since nothing would undo it", async () => {
+    const manifest = {
+      description: "A look.",
+      icon: "palette",
+      id: "ws-kept",
+      name: "Theirs",
+      themes: [{ id: "dusk", theme: { radius: 0 }, title: "Dusk" }],
+    };
+
+    await installWorkspaceDocument(to.workspace, {
+      document: { format: 1, plugins: [manifest], theme: "ws-kept/dusk" },
+    });
+
+    const theirs = await exportWorkspaceDocument(to.workspace);
+    assert.equal(theirs.theme, "ws-kept/dusk");
+
+    await db.transaction(
+      async (tx) =>
+        await applyWorkspaceDocument(tx, setupWorkspace(to.workspaceId), {
+          document: {
+            format: 1,
+            plugins: [{ ...manifest, name: "Ours" }],
+            theme: BASE_THEME.id,
+          },
+        }),
+    );
+
+    assert.deepEqual(await exportWorkspaceDocument(to.workspace), theirs);
   });
 });

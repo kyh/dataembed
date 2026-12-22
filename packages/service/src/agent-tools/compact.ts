@@ -1,6 +1,6 @@
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
+import type { DataRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { referenceIdOf } from "@repo/contract/record/record-schema";
 import { truncate } from "@repo/contract/text";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
@@ -79,7 +79,7 @@ const isEmpty = (value: JsonValue | undefined) =>
   (Array.isArray(value) && value.length === 0);
 
 /** Any field can be the label: a list or JSON one reads as the grid shows it. */
-export const recordLabel = (labelFieldId: string | null, record: Pick<CrmRecord, "values">) =>
+export const recordLabel = (labelFieldId: string | null, record: Pick<DataRecord, "values">) =>
   labelFieldId === null ? null : valueText(record.values[labelFieldId]) || null;
 
 export interface RecordLinks {
@@ -90,7 +90,7 @@ export interface RecordLinks {
 /** Null for rows that can't be opened (keyless tables). */
 export const recordUrl = (
   links: RecordLinks,
-  object: Pick<CrmObject, "keyColumns" | "slug">,
+  object: Pick<DataObject, "keyColumns" | "slug">,
   recordId: string,
 ) =>
   object.keyColumns === null
@@ -120,7 +120,7 @@ interface CompactRecordOptions {
 
 export const compactRecord = (
   index: ObjectIndex,
-  record: CrmRecord,
+  record: DataRecord,
   options: CompactRecordOptions,
 ) => {
   const visible = options.fields ?? index.fields.filter((field) => !field.hidden);

@@ -14,7 +14,7 @@ import {
   RECORD_ACTIVITY_KINDS,
 } from "@repo/contract/activity/activity-schema";
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { sameJson, valueText } from "@repo/contract/value/value-text";
 import { ActivityUndo, LoadMore, ReadFallback, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
@@ -149,7 +149,7 @@ const ChangeLine = ({ field, change }: { field: Field | undefined; change: Recor
   );
 };
 
-const summaryOf = (entry: ActivityEntry, object: CrmObject) => {
+const summaryOf = (entry: ActivityEntry, object: DataObject) => {
   const noun = object.labelSingular.toLowerCase();
 
   switch (entry.kind) {
@@ -216,7 +216,7 @@ const EntryItem = ({
 }: {
   fieldsById: ReadonlyMap<string, Field>;
   entry: ActivityEntry;
-  object: CrmObject;
+  object: DataObject;
 }) => {
   const KindIcon = isRecordKind(entry.kind) ? KIND_ICONS[entry.kind] : PencilIcon;
 
@@ -245,7 +245,7 @@ const EntryItem = ({
   );
 };
 
-const NoteForm = ({ object, recordId }: { object: CrmObject; recordId: string }) => {
+const NoteForm = ({ object, recordId }: { object: DataObject; recordId: string }) => {
   const { orpc, slug } = useHost();
   const addNote = useMutation(orpc.activity.addNote.mutationOptions());
   const postHint = useHotkeyLabel("Mod+Enter");
@@ -310,7 +310,7 @@ const Timeline = ({
   recordId,
 }: {
   fieldsById: ReadonlyMap<string, Field>;
-  object: CrmObject;
+  object: DataObject;
   recordId: string;
 }) => {
   const { orpc, slug } = useHost();

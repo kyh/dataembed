@@ -4,7 +4,7 @@ import "./testing/test-env.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { DataRecord } from "@repo/contract/record/record-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
 import { valueText } from "@repo/contract/value/value-text";
 
@@ -26,7 +26,7 @@ const idOf = (ids: Map<string, string>, slug: string) => {
   return id;
 };
 
-const nameOf = (row: CrmRecord, ids: Map<string, string>) =>
+const nameOf = (row: DataRecord, ids: Map<string, string>) =>
   valueText(row.values[idOf(ids, "name")]);
 
 describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () => {

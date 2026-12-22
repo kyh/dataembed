@@ -13,7 +13,8 @@ import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
 import { reorderFields, updateField } from "../field/fields.ts";
-import { getObject, listObjects, reorderObjects, updateObject } from "../object/objects.ts";
+import { listObjects } from "../object/object-list.ts";
+import { getObject, reorderObjects, updateObject } from "../object/objects.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
 import { getRecord } from "../record/record-reads.ts";
 import { createRecords, deleteRecords, updateRecords } from "../record/record-writes.ts";

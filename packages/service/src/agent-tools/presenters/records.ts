@@ -4,7 +4,7 @@ import { fieldErrorData } from "@repo/contract/error-data";
 import type { Field } from "@repo/contract/field/field-schema";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
 import { importRecordsInput, importRefusedData } from "@repo/contract/record/import-schema";
-import type { CrmRecord, ListRecordsInput } from "@repo/contract/record/record-schema";
+import type { DataRecord, ListRecordsInput } from "@repo/contract/record/record-schema";
 import {
   createRecordsInput,
   getRecordInput,
@@ -35,7 +35,7 @@ const MAX_WRITE_ENTRIES = 100;
 
 const writtenRecords = (
   index: ObjectIndex,
-  records: readonly CrmRecord[],
+  records: readonly DataRecord[],
   links: PresenterLinks,
 ) => {
   const [only] = records;
@@ -253,7 +253,7 @@ const presentWrite = async (
   { context, links }: PresenterCall,
   write: (
     context: ORPCContext,
-  ) => Promise<{ activityIds: readonly string[]; records: readonly CrmRecord[] }>,
+  ) => Promise<{ activityIds: readonly string[]; records: readonly DataRecord[] }>,
 ) => {
   const {
     index,

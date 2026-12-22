@@ -9,7 +9,7 @@ import {
   RELATIVE_DATE_HELP,
 } from "@repo/contract/filter/filter-schema";
 import { SQL_CONDITION_HELP } from "@repo/contract/filter/sql-condition";
-import type { CrmObject, ObjectDetail } from "@repo/contract/object/object-schema";
+import type { DataObject, ObjectDetail } from "@repo/contract/object/object-schema";
 import { allowedWritesOf, writeRefusalOf } from "@repo/contract/object/object-schema";
 import { truncate } from "@repo/contract/text";
 import type { View } from "@repo/contract/view/view-schema";
@@ -28,7 +28,8 @@ import { db } from "@repo/db/drizzle-client";
 import { listDataSources } from "../data-source/data-sources.ts";
 import { toField } from "../field/field-dto.ts";
 import { loadFieldRowsByObject } from "../object/metadata.ts";
-import { getObject, listObjects } from "../object/objects.ts";
+import { listObjects } from "../object/object-list.ts";
+import { getObject } from "../object/objects.ts";
 import { loadPluginAvailability } from "../plugin/availability.ts";
 import { listPluginActionsByTarget } from "../plugin/plugins.ts";
 import type { RegistryOptions } from "../plugin/registry.ts";
@@ -291,7 +292,7 @@ const runnableActions = async (
   );
 };
 
-const loadDetails = async (workspace: WorkspaceContext, objects: readonly CrmObject[]) => {
+const loadDetails = async (workspace: WorkspaceContext, objects: readonly DataObject[]) => {
   const fields = await loadFieldRowsByObject(
     db,
     workspace.workspaceId,

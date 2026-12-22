@@ -2,7 +2,7 @@
 
 import type { Job } from "@repo/contract/job/job-schema";
 import { isJobActive } from "@repo/contract/job/job-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { formatCount } from "@repo/contract/text";
 import { Button } from "@repo/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
@@ -122,7 +122,7 @@ const runningProgress = (jobs: readonly Job[]) =>
  * again here: the object's as a running job moves on, and every object's once it stops running,
  * since its agent may have written others too.
  */
-export const ActiveJobs = ({ object }: { object: CrmObject }) => {
+export const ActiveJobs = ({ object }: { object: DataObject }) => {
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   const { dismiss, dismissed } = useDismissedJobs(workspace, object.id);

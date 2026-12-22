@@ -1,7 +1,7 @@
 "use client";
 
 import type { DataSource, SourceHealth } from "@repo/contract/data-source/data-source-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
@@ -42,7 +42,7 @@ const Detail = ({ label, children }: { children: ReactNode; label: string }) => 
   </div>
 );
 
-const SourceObjects = ({ mayHide, objects }: { mayHide: boolean; objects: CrmObject[] }) => {
+const SourceObjects = ({ mayHide, objects }: { mayHide: boolean; objects: DataObject[] }) => {
   const workspace = useWorkspaceSlug();
 
   return (

@@ -1,4 +1,4 @@
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
 import type { fields } from "@repo/db/drizzle-schema";
 
@@ -6,7 +6,7 @@ import { capabilitiesOf } from "../object/capabilities.ts";
 
 export type FieldRow = typeof fields.$inferSelect;
 
-export const toField = (row: FieldRow, object: CrmObject) => ({
+export const toField = (row: FieldRow, object: DataObject) => ({
   ...capabilitiesOf(row, object),
   config: row.config,
   description: row.description,

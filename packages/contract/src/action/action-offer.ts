@@ -1,4 +1,4 @@
-import type { CrmObject, RecordWrite } from "../object/object-schema.ts";
+import type { DataObject, RecordWrite } from "../object/object-schema.ts";
 import { refusedWriteMessage } from "../object/object-schema.ts";
 import type { ActionTargetKind } from "./action-schema.ts";
 
@@ -11,7 +11,7 @@ export interface OfferedAction {
 export interface ActionPlace {
   /** The field, for a `field` action. */
   field?: { label: string; writable: { update: boolean } };
-  object: Pick<CrmObject, "labelPlural" | "writeAccess">;
+  object: Pick<DataObject, "labelPlural" | "writeAccess">;
 }
 
 /** Why the action isn't offered at this place, or null when it is. */

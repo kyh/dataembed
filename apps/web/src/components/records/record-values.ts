@@ -1,6 +1,6 @@
 import type { Field } from "@repo/contract/field/field-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
-import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { DataRecord } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { isJsonObject } from "@repo/contract/value/value-schema";
 import { valueText } from "@repo/contract/value/value-text";
@@ -19,7 +19,7 @@ export const peekText = (field: Pick<Field, "type">, value: JsonValue | undefine
 };
 
 /** What a copy of the record starts with: every value a create takes, but its key's. */
-export const duplicateValuesOf = (fields: readonly Field[], row: CrmRecord) => {
+export const duplicateValuesOf = (fields: readonly Field[], row: DataRecord) => {
   const values: Record<string, JsonValue> = {};
 
   for (const field of fields) {

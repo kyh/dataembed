@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type { CrmRecord, ListRecordsInput } from "@repo/contract/record/record-schema";
+import type { DataRecord, ListRecordsInput } from "@repo/contract/record/record-schema";
 
 import type { FieldRow } from "../field/field-dto.ts";
 import { requireKey } from "../object/object-key.ts";
@@ -47,7 +47,7 @@ const keylessIds = (rows: readonly SourceRow[], offset: number) => {
   });
 };
 
-export const toCrmRecords = (
+export const toDataRecords = (
   opened: OpenedObject,
   rows: readonly SourceRow[],
   requested: readonly FieldRow[],
@@ -63,7 +63,7 @@ export const toCrmRecords = (
     values: Object.fromEntries(
       live.map((target) => [target.id, row.values[target.sourceColumn] ?? null]),
     ),
-  })) satisfies CrmRecord[];
+  })) satisfies DataRecord[];
 };
 
 type ListRecordsOptions = Omit<ListRecordsInput, "limit"> & { limit?: number };
@@ -92,7 +92,7 @@ export const listRecords = async (workspace: ActingContext, input: ListRecordsOp
       ? await pageAndCount(opened, query, pageQuery)
       : [await pageOf(opened, query, pageQuery), null];
 
-  const records = toCrmRecords(opened, page.rows, requested, page.offset);
+  const records = toDataRecords(opened, page.rows, requested, page.offset);
 
   return {
     nextCursor: page.nextCursor,
@@ -185,7 +185,7 @@ export const getRecord = async (
   const requested = requestedFields(opened, input.fields);
   const targets = openReferenceTargets(opened, requested);
   const rows = await lookUpRows(opened, [input.recordId], selectColumns(opened, requested));
-  const [record] = toCrmRecords(opened, [...rows.values()], requested);
+  const [record] = toDataRecords(opened, [...rows.values()], requested);
 
   if (!record) {
     throw missingRecord(opened, input.recordId);

@@ -1,5 +1,5 @@
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
-import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
+import type { DataRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { referenceIdOf } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { valueText } from "@repo/contract/value/value-text";
@@ -72,7 +72,7 @@ export const openReferenceTargets = (opened: OpenedObject, requested: readonly F
 /** One batched lookup per target object; references not to its key are skipped. */
 export const referenceLabelsOf = async (
   opened: OpenedObject,
-  records: readonly CrmRecord[],
+  records: readonly DataRecord[],
   requested: readonly FieldRow[],
   open: OpenReached = reachedObjects(opened),
 ) => {

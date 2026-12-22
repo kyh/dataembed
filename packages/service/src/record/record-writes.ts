@@ -24,7 +24,7 @@ import type { UpdatedRows } from "../postgres/writer.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import type { OpenedObject } from "./open-object.ts";
 import { checkRecordId, openObject, selectColumns, withRecordErrors } from "./open-object.ts";
-import { requireRows, toCrmRecords } from "./record-reads.ts";
+import { requireRows, toDataRecords } from "./record-reads.ts";
 import { toStorableJson, toStorableProvenance } from "./storable-text.ts";
 import type { WriteLogEntry } from "./write-failures.ts";
 import { logWriteFailure, objectLogName } from "./write-failures.ts";
@@ -147,7 +147,7 @@ export const createRecords = async (
       })),
     );
 
-    return { activityIds, records: toCrmRecords(opened, inserted, opened.fields) };
+    return { activityIds, records: toDataRecords(opened, inserted, opened.fields) };
   });
 
 interface RecordUpdate {
@@ -221,7 +221,7 @@ const lastRowsOf = (
     }
   }
 
-  return toCrmRecords(
+  return toDataRecords(
     opened,
     updates.flatMap((update) => {
       const row = last.get(update.recordId);
@@ -257,7 +257,7 @@ export const updateRecords = async (
 
       return {
         activityIds: [],
-        records: toCrmRecords(
+        records: toDataRecords(
           opened,
           planned.map((update) => rowOf(update.recordId)),
           opened.fields,

@@ -1,7 +1,7 @@
 "use client";
 
 import type { Field, FieldConfigInput } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { updateFieldInput } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { Button } from "@repo/ui/components/button";
@@ -63,7 +63,7 @@ const TypeConfig = ({
   fields: Field[];
   disabled: boolean;
   fieldType: ClientFieldType | null;
-  object: CrmObject;
+  object: DataObject;
   onChange: (next: FieldConfigInput) => void;
   value: FieldConfigInput;
 }) => {
@@ -77,7 +77,7 @@ const TypeConfig = ({
 const fieldLabel = updateFieldInput.shape.label;
 
 const takenNameError = (
-  object: CrmObject,
+  object: DataObject,
   fields: readonly Field[],
   field: Field,
   label: string,
@@ -103,7 +103,7 @@ const useSaveField = () =>
 interface FieldSettingsFormProps {
   editing: Field;
   fields: Field[];
-  object: CrmObject;
+  object: DataObject;
   onDone: () => void;
   save: ReturnType<typeof useSaveField>;
 }
@@ -278,7 +278,7 @@ const FieldSettingsForm = ({ editing, fields, object, onDone, save }: FieldSetti
 interface FieldEditorSheetProps {
   fieldId: string | null;
   fields: Field[];
-  object: CrmObject;
+  object: DataObject;
   onClose: () => void;
 }
 

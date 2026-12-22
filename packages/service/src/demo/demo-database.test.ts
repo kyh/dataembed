@@ -22,7 +22,9 @@ import {
   updateDataSource,
 } from "../data-source/data-sources.ts";
 import { env } from "../env.ts";
-import { getObject, listObjects } from "../object/objects.ts";
+import { listObjects } from "../object/object-list.ts";
+import { getObject } from "../object/objects.ts";
+import { setPluginEnabled } from "../plugin/plugins.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
 import { listWorkspacePlugins } from "../plugin/workspace-plugins.ts";
 import { listRecords } from "../record/record-reads.ts";
@@ -198,6 +200,24 @@ describe("demos in our own database", { skip: dbSuiteSkip }, () => {
         [dataSource.connection, inList?.connection, got.dataSource.connection],
         [null, null, null],
       );
+    } finally {
+      await owner.remove();
+    }
+  });
+
+  test("a demo whose board is turned off says so, and is set up once it's on", async () => {
+    const owner = await createTestWorkspace();
+    const kanban = { pluginId: "kanban" };
+
+    try {
+      await setPluginEnabled(owner.workspace, { ...kanban, enabled: false });
+      const { dataSource } = await connectDemo(owner.workspace, "demos/sales");
+      assert.ok(dataSource.health.state === "sync_failed", JSON.stringify(dataSource.health));
+      assert.match(dataSource.health.message, /\(kanban\) is turned off/u);
+
+      await setPluginEnabled(owner.workspace, { ...kanban, enabled: true });
+      await syncDataSourceRef(owner.workspace, dataSource.id);
+      await assertTemplate(owner.workspace);
     } finally {
       await owner.remove();
     }

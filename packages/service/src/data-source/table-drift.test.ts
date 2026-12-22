@@ -14,7 +14,8 @@ import { z } from "zod";
 
 import { isORPCError } from "../error-status.ts";
 import { deleteField, updateField } from "../field/fields.ts";
-import { getObject, listObjects } from "../object/objects.ts";
+import { listObjects } from "../object/object-list.ts";
+import { getObject } from "../object/objects.ts";
 import { resolveActionTarget } from "../plugin/action-target.ts";
 import { aggregateRecords } from "../record/record-aggregate.ts";
 import { importRecords } from "../record/record-import.ts";

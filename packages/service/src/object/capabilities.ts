@@ -3,7 +3,7 @@ import { scopeReaches } from "@repo/contract/access";
 import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type {
-  CrmObject,
+  DataObject,
   RecordWrite,
   WriteAccess,
   WriteRefusal,
@@ -83,7 +83,7 @@ const READ_SCOPE: WriteRefusal = {
 };
 
 /** As the caller may write it: a read-scope caller's projection refuses every record write. */
-export const forCaller = (caller: { scope: Scope }, object: CrmObject) =>
+export const forCaller = (caller: { scope: Scope }, object: DataObject) =>
   scopeReaches(caller.scope, "write") ? object : { ...object, writeAccess: refuseAll(READ_SCOPE) };
 
 /** Whether the object's rows take each write, and why not; recomputed on every projection. */
@@ -140,7 +140,7 @@ export const writeAccessOf = (object: ObjectFacts, source: Pick<DataSourceRow, "
 };
 
 export const assertCan = (
-  object: Pick<CrmObject, "labelPlural" | "writeAccess">,
+  object: Pick<DataObject, "labelPlural" | "writeAccess">,
   write: RecordWrite,
 ) => {
   const access = object.writeAccess[write];
@@ -193,7 +193,7 @@ export const valueWriteRefusal = (
   return null;
 };
 
-type ObjectWrites = Pick<CrmObject, "keyColumns" | "writeAccess">;
+type ObjectWrites = Pick<DataObject, "keyColumns" | "writeAccess">;
 
 const isWritable = (row: FieldRow, object: ObjectWrites, mode: WriteMode) =>
   hasLiveColumn(row) &&
