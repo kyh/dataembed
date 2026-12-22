@@ -9,6 +9,22 @@ better-auth, Drizzle, Postgres, the agent on eve), and a Mac app that is only a 
 
 This file is the guide for whoever changes the code. It is meant to be run, not only read.
 
+## How we work
+
+The same text in every kyh repo: change it in `kyh/init` first, then copy it out. A stricter rule
+elsewhere in this repo wins.
+
+- **Test what you changed, once, as you go.** Run the full `pnpm verify` once, before you push, not
+  before each commit. Re-run a passing check only when a later change could affect it. Don't
+  benchmark or compare old and new unless asked.
+- **Go deeper where a mistake is costly**: a schema change or migration, auth, payments, a release,
+  or a bug that is hard to reproduce. Check those as much as they need.
+- **Do what was asked.** List other problems you notice at the end, and leave them alone.
+- **When a request is unclear, pick a sensible default, say which, and keep going.** Ask first only
+  when a wrong guess would be hard to undo.
+- **Visual work gets a fresh reviewer.** Before you call it done, have a subagent that hasn't seen
+  the work critique screenshots of it. Fix what it finds, in two rounds at most.
+
 ## What we don't compromise on
 
 1. **The customer's Postgres is the one truth.** Values live only in source columns. Our database
@@ -115,12 +131,13 @@ calling work done, walk this list and say which entries applied.
   instead. For one database file, set both variables to that URL.
 - **`pnpm build` catches what `verify` doesn't** (request data outside `<Suspense>`): build after
   changing a page or a layout.
-- **Then prove it.** With the app running and seeded, `pnpm prove <flow>` drives the real UI, the
-  web app or the Mac app's shell, and writes what it saw to `.evidence/<flow>/`; `pnpm prove --list`
-  is the map. Touched a feature: run its flow and cite the evidence in the PR. No flow covers it: add
-  one to `scripts/prove/flows.ts`. It is evidence, not a gate, so CI doesn't run it. A change to a
-  procedure agents call is checked over MCP with a key, as the smoke's last step does. What each
-  check proves is in the `practices-development` skill.
+- **Then prove it.** With `pnpm dev:web` running on the seeded database, `pnpm prove <flow>` drives a
+  feature in Chromium, or in the Mac app's shell, and writes `.evidence/<flow>/`: `before.png`,
+  `after.png`, `a11y.txt`, `result.json`. `--list` maps each flow to its files. Look at `after.png`
+  and cite it in the PR; no flow covers the change? Add one to `scripts/prove/flows.ts`. It is
+  evidence, not a gate, so CI doesn't run it. Setup and variables are in
+  [testing.md](docs/internals/testing.md#the-gate-and-the-suites). A change to a procedure agents
+  call is checked over MCP with a key, as the smoke's last step does.
 - **Before a push to main**, commit and run `pnpm ci:local`: CI's two jobs on this machine, at
   once, each in a worktree of HEAD on throwaway databases. A push to main deploys; `pnpm deploy:check` waits for it and asks production whether
   it answers.
@@ -197,7 +214,7 @@ apps/web/agent/          the eve agent: model, instructions, channel, hooks, too
 apps/web/src/components/ what more than one route uses; a route's own pieces sit in its _components
 apps/web/src/plugin-host/ the registry, the in-app views, plugin actions, workspace plugins (ui-spec, frame)
 apps/web/scripts/        smoke · agent-smoke
-scripts/prove/           the flows `pnpm prove` drives, and the surfaces they open
+scripts/prove/           pnpm prove: the flows, and the surfaces they run on
 apps/desktop/            the Mac app: an Electron shell (windows, navigation, menu, updater; the bridge's relay in a utility process)
 apps/bridge/             the command-line bridge (`pnpm bridge`): relays a database only its computer reaches
 packages/contract/       the oRPC contract: schemas, access meta, the agent catalog, layers, layouts
@@ -252,8 +269,8 @@ which ships to the browser.
   long as a connection does; never an `await` in a loop body. Inferred over annotated: never
   write a function's return type; pin a contract with `satisfies`, a typed variable or a generic
   argument (`.map<T>`, `new Map<K, V>`). Kebab-case filenames.
-- **Env is read only in `env.ts` files** (lint), one per runtime; each turns a blank value into
-  unset. The server's is `packages/service/src/env.ts`: a new key goes in the schema, `turbo.json` (`globalEnv`, or
+- **Env is read only in `env.ts` files** (`node/no-process-env`), one per runtime; a blank value
+  reads as unset. The server's is `packages/service/src/env.ts`: a new key goes in the schema, `turbo.json` (`globalEnv`, or
   `globalPassThroughEnv` for one the platform sets) and `.env.example` together, or `env.test.ts`
   fails.
 - **Node runs the TypeScript.** Every script and every `*.test.ts` runs on plain `node`

@@ -1,5 +1,5 @@
 import "./test-env.ts";
 
-import { setTestEnv } from "./env.ts";
+import { setEnv } from "./env.ts";
 
-setTestEnv({ AUTH_TRUSTED_PROXIES: "10.0.0.0/8" });
+setEnv({ AUTH_TRUSTED_PROXIES: "10.0.0.0/8" });

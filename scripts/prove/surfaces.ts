@@ -5,20 +5,20 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { _electron, chromium } from "playwright-core";
-import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { z } from "zod";
 
 import { chromiumPath, inheritedEnv } from "../env.ts";
 
-const ROOT = path.resolve(import.meta.dirname, "../..");
-const DESKTOP_DIR = path.join(ROOT, "apps/desktop");
+const ROOT_DIR = path.resolve(import.meta.dirname, "../..");
+const DESKTOP_DIR = path.join(ROOT_DIR, "apps/desktop");
 
 const COLD_COMPILE_MS = 90_000;
 
 const VIEWPORT = { height: 900, width: 1280 };
 
-/** Where a flow runs: the site in Chromium, or the Mac app's shell in Electron. */
-export type SurfaceName = "web" | "desktop";
+/** Where a flow runs: the web app in Chromium, or the Mac app's shell in Electron. */
+export type SurfaceName = "desktop" | "web";
 
 interface Surface {
   readonly page: Page;
@@ -35,13 +35,15 @@ interface Cookie {
 interface OpenOptions {
   readonly baseUrl: string;
   readonly clientIp: string;
-  readonly cookies: readonly Cookie[] | null;
+  readonly cookies: readonly Cookie[];
   readonly route: string;
 }
 
-const launchChromium = async <T>(launcher: (executablePath: string | undefined) => Promise<T>) => {
+const launchChromium = async () => {
+  const executablePath = chromiumPath();
+
   try {
-    return await launcher(chromiumPath());
+    return await chromium.launch(executablePath === undefined ? {} : { executablePath });
   } catch (error) {
     const reason = error instanceof Error ? error.message.split("\n")[0] : String(error);
 
@@ -54,28 +56,6 @@ const launchChromium = async <T>(launcher: (executablePath: string | undefined) 
   }
 };
 
-const build = (filter: string) => {
-  try {
-    execFileSync("pnpm", ["--silent", "-F", filter, "build"], { encoding: "utf-8", stdio: "pipe" });
-  } catch (error) {
-    const reason = error instanceof Error ? error.message.split("\n")[0] : String(error);
-
-    throw new Error(`pnpm -F ${filter} build failed: ${reason}`, { cause: error });
-  }
-};
-
-const visit = async (page: Page, url: string) => {
-  await page.goto(url);
-};
-
-const prepare = async (context: BrowserContext, cookies: readonly Cookie[] | null) => {
-  context.setDefaultNavigationTimeout(COLD_COMPILE_MS);
-
-  if (cookies !== null) {
-    await context.addCookies([...cookies]);
-  }
-};
-
 const headersFor = (clientIp: string) => ({ "x-forwarded-for": clientIp });
 
 const openWeb = async (browser: Browser, { baseUrl, clientIp, cookies, route }: OpenOptions) => {
@@ -84,11 +64,10 @@ const openWeb = async (browser: Browser, { baseUrl, clientIp, cookies, route }: 
     viewport: VIEWPORT,
   });
 
-  await prepare(context, cookies);
-
+  context.setDefaultNavigationTimeout(COLD_COMPILE_MS);
+  await context.addCookies([...cookies]);
   const page = await context.newPage();
-
-  await visit(page, `${baseUrl}${route}`);
+  await page.goto(`${baseUrl}${route}`);
 
   return {
     close: async () => {
@@ -98,13 +77,19 @@ const openWeb = async (browser: Browser, { baseUrl, clientIp, cookies, route }: 
   } satisfies Surface;
 };
 
-const electronBinary = () =>
-  z.string().parse(createRequire(path.join(DESKTOP_DIR, "package.json"))("electron"));
+const buildDesktop = () => {
+  try {
+    execFileSync("pnpm", ["--silent", "-F", "@repo/desktop", "build"], { stdio: "pipe" });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.split("\n")[0] : String(error);
+
+    throw new Error(`pnpm -F @repo/desktop build failed: ${reason}`, { cause: error });
+  }
+};
 
 const NOBODY = 65_534;
 
-const unprivilegedElectron = async (binary: string) => {
-  const home = await mkdtemp(path.join(tmpdir(), "prove-desktop-"));
+const unprivileged = async (binary: string, home: string) => {
   const executablePath = path.join(home, "electron");
 
   await chown(home, NOBODY, NOBODY);
@@ -120,52 +105,53 @@ const unprivilegedElectron = async (binary: string) => {
     { mode: 0o755 },
   );
 
-  return { executablePath, home };
-};
-
-const forget = async (home: string | null) => {
-  if (home !== null) {
-    await rm(home, { force: true, recursive: true });
-  }
-};
-
-const electronLauncher = async () => {
-  const binary = electronBinary();
-
-  if (process.getuid?.() === 0) {
-    return await unprivilegedElectron(binary);
-  }
-
-  return { executablePath: binary, home: null };
+  return executablePath;
 };
 
 const openDesktop = async ({ baseUrl, clientIp, cookies, route }: OpenOptions) => {
   const { hostname, port, protocol } = new URL(baseUrl);
 
   if (protocol !== "http:" || hostname !== "localhost") {
-    throw new Error(`the shell loads http://localhost:$PORT in development, not ${baseUrl}`);
+    throw new Error(`the shell opens http://localhost in development, not ${baseUrl}`);
   }
 
-  const launcher = await electronLauncher();
+  const binary = z
+    .string()
+    .parse(createRequire(path.join(DESKTOP_DIR, "package.json"))("electron"));
+
+  const home = await mkdtemp(path.join(tmpdir(), "prove-desktop-"));
+
+  const forget = async () => {
+    await rm(home, { force: true, recursive: true });
+  };
 
   const launch = async () => {
+    const root = process.getuid?.() === 0;
+
     try {
       return await _electron.launch({
-        args: ["--ozone-platform=headless", "--ozone-override-screen-size=1280,900", DESKTOP_DIR],
+        args: [
+          `--user-data-dir=${path.join(home, "profile")}`,
+          ...(process.platform === "linux"
+            ? ["--ozone-platform=headless", "--ozone-override-screen-size=1280,900"]
+            : []),
+          DESKTOP_DIR,
+        ],
         env: { ...inheritedEnv(), PORT: port === "" ? "80" : port },
-        executablePath: launcher.executablePath,
+        executablePath: root ? await unprivileged(binary, home) : binary,
       });
     } catch (error) {
-      await forget(launcher.home);
+      await forget();
 
       const reason = error instanceof Error ? error.message.split("\n")[0] : String(error);
 
-      const asNobody =
-        launcher.home === null
-          ? ""
-          : ` (as root, prove runs Electron as nobody through setpriv, so setpriv must be installed and uid ${NOBODY} must be able to read ${ROOT})`;
+      const asNobody = root
+        ? ` (as root, prove runs Electron as nobody through setpriv, so uid ${NOBODY} must be able to read ${ROOT_DIR})`
+        : "";
 
-      throw new Error(`could not launch the desktop shell${asNobody}: ${reason}`, { cause: error });
+      throw new Error(`could not launch the Mac app's shell${asNobody}: ${reason}`, {
+        cause: error,
+      });
     }
   };
 
@@ -173,86 +159,55 @@ const openDesktop = async ({ baseUrl, clientIp, cookies, route }: OpenOptions) =
 
   const close = async () => {
     await app.close();
-    await forget(launcher.home);
+    await forget();
   };
 
   try {
     const page = await app.firstWindow({ timeout: COLD_COMPILE_MS });
-
     await page.waitForLoadState("load", { timeout: COLD_COMPILE_MS });
     await app.context().setExtraHTTPHeaders(headersFor(clientIp));
-    await prepare(app.context(), cookies);
-
-    if (new URL(page.url()).pathname !== route) {
-      await visit(page, `${baseUrl}${route}`);
-    }
+    app.context().setDefaultNavigationTimeout(COLD_COMPILE_MS);
+    await app.context().addCookies([...cookies]);
+    await page.goto(`${baseUrl}${route}`);
 
     return { close, page } satisfies Surface;
   } catch (error) {
     await close();
-
     throw error;
   }
 };
 
-/**
- * Opens flows' surfaces for one run: one Chromium shared by the web flows, and each app built
- * once before its first flow.
- */
-export const surfaces = (baseUrl: string) => {
+/** Opens flows' surfaces for one run: one Chromium for the web flows, one build of the shell. */
+export const surfaces = () => {
   let browser: Promise<Browser> | null = null;
-  const builds = new Map<string, true>();
+  let built = false;
 
-  const buildOnce = (filter: string) => {
-    if (!builds.has(filter)) {
-      build(filter);
-      builds.set(filter, true);
-    }
-  };
+  return {
+    close: async () => {
+      const open = await browser;
+      await open?.close();
+    },
+    open: async (surface: SurfaceName, options: OpenOptions) => {
+      switch (surface) {
+        case "web": {
+          browser ??= launchChromium();
 
-  const sharedBrowser = async () => {
-    browser ??= launchChromium(
-      async (executablePath) =>
-        await chromium.launch(executablePath === undefined ? {} : { executablePath }),
-    );
+          return await openWeb(await browser, options);
+        }
 
-    return await browser;
-  };
+        case "desktop": {
+          if (!built) {
+            buildDesktop();
+            built = true;
+          }
 
-  const open = async (
-    surface: SurfaceName,
-    route: string,
-    cookies: readonly Cookie[] | null,
-    clientIp: string,
-  ) => {
-    const options = { baseUrl, clientIp, cookies, route };
+          return await openDesktop(options);
+        }
 
-    switch (surface) {
-      case "web": {
-        const shared = await sharedBrowser();
-
-        return await openWeb(shared, options);
+        default: {
+          return surface satisfies never;
+        }
       }
-
-      case "desktop": {
-        buildOnce("@repo/desktop");
-
-        return await openDesktop(options);
-      }
-
-      default: {
-        return surface satisfies never;
-      }
-    }
+    },
   };
-
-  const close = async () => {
-    if (browser !== null) {
-      const shared = await browser;
-
-      await shared.close();
-    }
-  };
-
-  return { close, open };
 };

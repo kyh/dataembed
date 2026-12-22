@@ -44,6 +44,7 @@ const prepareDatabase = async ({ rebuild }: { rebuild: boolean }) => {
 
 await prepareDatabase({ rebuild: false });
 
+// WARNING: drizzle.config.ts prefers POSTGRES_URL_NON_POOLING, which names the app's database, never this one.
 pointDrizzleKitAt(url);
 
 const config = fileURLToPath(new URL("../drizzle.config.ts", import.meta.url));

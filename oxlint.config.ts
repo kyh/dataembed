@@ -105,10 +105,10 @@ export default defineConfig({
   jsPlugins: [...landmines.jsPlugins, "./packages/lint/src/index.ts"],
   options: { denyWarnings: true, reportUnusedDisableDirectives: "error", typeAware: true },
   overrides: [
+    { files: ["**/env.ts"], rules: { "node/no-process-env": "off" } },
     pluginApiBoundary,
     ...packageWalls,
     eveToolSlots,
-    { files: ["**/env.ts"], rules: { "node/no-process-env": "off" } },
     { files: ["packages/db/src/**"], rules: { "dataembed/rls-tables": "error" } },
     { files: nextPackages, plugins: next.plugins, rules: next.rules },
   ],

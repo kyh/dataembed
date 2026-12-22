@@ -425,6 +425,9 @@ importers:
       '@kyh/tsconfig':
         specifier: 'catalog:'
         version: 1.4.0(typescript@7.1.2)
+      '@repo/contract':
+        specifier: workspace:^
+        version: link:packages/contract
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -447,7 +450,7 @@ importers:
         specifier: ^7.1.2000
         version: 7.1.2000
       playwright-core:
-        specifier: 1.66.1
+        specifier: ^1.66.1
         version: 1.66.1
       postgres:
         specifier: 'catalog:'

@@ -4,10 +4,9 @@ const text = (value: string | undefined) => {
   return trimmed === "" ? undefined : trimmed;
 };
 
-const LOCAL_ORIGIN = "http://localhost:3000";
+/** The server `smoke.ts` drives: RUNTIME_ORIGIN, else local dev. */
+export const smokeOrigin = () => text(process.env.RUNTIME_ORIGIN) ?? "http://localhost:3000";
 
-/** The running server the smoke drives. */
-export const runtimeOrigin = () => text(process.env.RUNTIME_ORIGIN) ?? LOCAL_ORIGIN;
-
-/** The running server the owner's agent smoke drives. */
-export const agentSmokeOrigin = () => text(process.env.AGENT_SMOKE_ORIGIN) ?? LOCAL_ORIGIN;
+/** The server `agent-smoke.ts` drives: AGENT_SMOKE_ORIGIN, else local dev. */
+export const agentSmokeOrigin = () =>
+  text(process.env.AGENT_SMOKE_ORIGIN) ?? "http://localhost:3000";

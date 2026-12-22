@@ -4,32 +4,32 @@ const text = (value: string | undefined) => {
   return trimmed === "" ? undefined : trimmed;
 };
 
-/** The test database, or undefined when unset or blank. */
+/** The app's own connection, which under test must be the test database. */
+export const postgresUrl = () => text(process.env.POSTGRES_URL);
+
+/** Our database the suites run on, or undefined when unset or blank. */
 export const testPostgresUrl = () => text(process.env.TEST_POSTGRES_URL);
 
-/** The customer database the suites connect: its own when set, else the test database. */
+/** The "customer" database the suites connect: TEST_DATASOURCE_URL, else the test database. */
 export const testDataSourceUrl = () => text(process.env.TEST_DATASOURCE_URL) ?? testPostgresUrl();
 
-/** The database the app's own connection opens in this process. */
-export const appPostgresUrl = () => text(process.env.POSTGRES_URL);
+/** Whether this run is CI's, where a skipped database suite would hide a failure. */
+export const runsInCi = () => text(process.env.CI) !== undefined;
 
-/** True where the database suites must run. */
-export const inCi = () => text(process.env.CI) !== undefined;
+/** A copy of this process's whole environment, for a child process to inherit. */
+export const inheritedEnv = () => ({ ...process.env });
 
-/** Sets variables for this test process, before anything loads the service's `env.ts`. */
-export const setTestEnv = (values: Readonly<Record<string, string>>) => {
+/** Sets what the service's `env` parses on import, so call it before anything loads `../env.ts`. */
+export const setEnv = (values: Readonly<Record<string, string>>) => {
   Object.assign(process.env, values);
 };
 
-/** Sets a variable this test process has no value for. */
-export const defaultTestEnv = (name: string, value: string) => {
-  process.env[name] ??= value;
+/** Sets `key` to `value` where it is unset or blank. */
+export const setEnvDefault = (key: string, value: string) => {
+  process.env[key] = text(process.env[key]) ?? value;
 };
 
-/** Removes a variable from this test process. */
-export const clearTestEnv = (name: string) => {
-  Reflect.deleteProperty(process.env, name);
+/** Removes `key`, so nothing loaded after this call sees it. */
+export const unsetEnv = (key: string) => {
+  Reflect.deleteProperty(process.env, key);
 };
-
-/** A copy of this process's variables, for a child process. */
-export const inheritedEnv = () => ({ ...process.env });

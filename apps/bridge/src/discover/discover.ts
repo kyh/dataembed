@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { z } from "zod";
 
+import { bridgeEnv } from "../env.ts";
 import type { Found } from "./found.ts";
 import { parsePgpass, parsePgService } from "./pgpass.ts";
 
@@ -19,7 +20,8 @@ interface Looked {
 }
 
 const home = homedir();
-const { env, platform } = process;
+const env = bridgeEnv();
+const { platform } = process;
 const appData = env.APPDATA ?? path.join(home, "AppData", "Roaming");
 
 const failure = z.object({ code: z.union([z.string(), z.number()]) });

@@ -4,5 +4,5 @@ const text = (value: string | undefined) => {
   return trimmed === "" ? undefined : trimmed;
 };
 
-/** The local web app's port, where a development window loads it. */
+/** The port `pnpm dev:web` serves on, which the shell opens under `pnpm dev:desktop`. */
 export const devPort = () => text(process.env.PORT) ?? "3000";

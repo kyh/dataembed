@@ -2,30 +2,32 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-import { firstWorkspaceSlug, signIn } from "../app-session.ts";
-import { appUrl } from "../env.ts";
-import { FLOWS } from "./flows.ts";
+import { runInOrder } from "@repo/contract/run-in-order";
+
+import type { Person } from "../../apps/web/scripts/smoke/people.ts";
+import { firstWorkspace, signIn } from "../../apps/web/scripts/smoke/people.ts";
+import { runtimeOrigin } from "../env.ts";
 import type { Flow, FlowName } from "./flows.ts";
+import { FLOWS, SEEDED_EMAIL } from "./flows.ts";
 import { surfaces } from "./surfaces.ts";
 
 const EVIDENCE_DIR = path.resolve(import.meta.dirname, "../../.evidence");
 
-const BASE_URL = appUrl().replace(/\/$/u, "");
+const BASE_URL = runtimeOrigin().replace(/\/$/u, "");
 
-const USAGE = `pnpm prove --list          the feature map: every flow, its route and its files
-pnpm prove <flow> [flow...]  drive those flows: the web app or the Mac app's shell
-pnpm prove --all            drive every flow
+const USAGE = `pnpm prove --list            the feature map: every flow, its route and its files
+pnpm prove <flow> [flow...]  drive those flows: the web app, or the Mac app's shell
+pnpm prove --all             drive every flow
 
 Evidence lands in .evidence/<flow>/: before.png, after.png, a11y.txt, result.json.
-Needs the dev server (pnpm dev:web) and a seeded database (pnpm db:seed).
-Desktop flows build the shell first.`;
+Needs the web app running (pnpm dev:web) on the seeded database (pnpm bootstrap).`;
 
 const isFlowName = (name: string): name is FlowName => Object.hasOwn(FLOWS, name);
 
 const printMap = () => {
   const rows = Object.entries(FLOWS).map(([name, flow]) =>
     [
-      `${name} — ${flow.summary}`,
+      `${name}: ${flow.summary}`,
       `  on:    ${flow.surface}`,
       `  route: ${flow.route}`,
       ...flow.files.map((file) => `  file:  ${file}`),
@@ -36,171 +38,115 @@ const printMap = () => {
 };
 
 interface Session {
-  readonly cookie: string;
+  readonly person: Person;
   readonly slug: string;
 }
 
-const openSession = async () => {
-  const cookie = await signIn(BASE_URL);
-
-  return { cookie, slug: await firstWorkspaceSlug(BASE_URL, cookie) } satisfies Session;
-};
-
-const cookiesFor = (cookie: string) => {
+const cookiesOf = ({ cookies }: Person) => {
   const { hostname } = new URL(BASE_URL);
 
-  return cookie.split("; ").map((pair) => {
-    const [name = "", ...rest] = pair.split("=");
-
-    return { domain: hostname, name, path: "/", value: rest.join("=") };
-  });
+  return [...cookies].map(([name, value]) => ({ domain: hostname, name, path: "/", value }));
 };
 
-interface Result {
-  readonly consoleErrors: readonly string[];
-  readonly durationMs: number;
-  readonly error: string | null;
-  readonly flow: FlowName;
-  readonly passed: boolean;
-  readonly seen: readonly string[];
-  readonly surface: Flow["surface"];
-  readonly url: string | null;
-}
+const errorFrom = async (work: () => Promise<void>) => {
+  try {
+    await work();
 
-type Surfaces = ReturnType<typeof surfaces>;
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+};
 
-const rateLimitAddressOfFlow = (index: number) => `198.51.100.${(index % 254) + 1}`;
-
-const proveOne = async (
-  opened: Surfaces,
+const drive = async (
   name: FlowName,
   flow: Flow,
-  session: Session,
+  { person, slug }: Session,
+  opened: ReturnType<typeof surfaces>,
   clientIp: string,
 ) => {
   const dir = path.join(EVIDENCE_DIR, name);
   const consoleErrors: string[] = [];
+  const undos: (() => Promise<void>)[] = [];
   const startedAt = performance.now();
+  let seen: readonly string[] = [];
+  let url: string | null = null;
 
   await rm(dir, { force: true, recursive: true });
   await mkdir(dir, { recursive: true });
 
-  const record = async (result: Result) => {
-    await writeFile(path.join(dir, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
-
-    return result;
-  };
-
-  const opening = async () => {
-    try {
-      const surface = await opened.open(
-        flow.surface,
-        flow.route.replaceAll("<slug>", session.slug).replace(/\?.*$/u, ""),
-        flow.signsInItself ? null : cookiesFor(session.cookie),
-        clientIp,
-      );
-
-      return { error: null, surface };
-    } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error), surface: null };
-    }
-  };
-
-  const { error: openError, surface } = await opening();
-
-  if (surface === null) {
-    return await record({
-      consoleErrors,
-      durationMs: Math.round(performance.now() - startedAt),
-      error: `could not open the ${flow.surface} surface: ${openError}`,
-      flow: name,
-      passed: false,
-      seen: [],
-      surface: flow.surface,
-      url: null,
+  const error = await errorFrom(async () => {
+    const { close, page } = await opened.open(flow.surface, {
+      baseUrl: BASE_URL,
+      clientIp,
+      cookies: flow.signsInItself ? [] : cookiesOf(person),
+      route: flow.route.replace(/<record id>$/u, "").replaceAll("<slug>", slug),
     });
-  }
 
-  const { page } = surface;
+    page.on("console", (message) => {
+      if (message.type() === "error") {
+        consoleErrors.push(message.text());
+      }
+    });
+    page.on("pageerror", (thrown) => consoleErrors.push(thrown.message));
 
-  page.on("console", (message) => {
-    if (message.type() === "error") {
-      consoleErrors.push(message.text());
-    }
-  });
-  page.on("pageerror", (error) => consoleErrors.push(error.message));
-
-  const settle = async () => {
     try {
-      const seen = await flow.run({
-        baseUrl: BASE_URL,
-        page,
-        slug: session.slug,
-        stamp: Date.now().toString(36),
+      await page.screenshot({ animations: "disabled", path: path.join(dir, "before.png") });
+
+      const failure = await errorFrom(async () => {
+        seen = await flow.run({
+          baseUrl: BASE_URL,
+          page,
+          person,
+          slug,
+          stamp: Date.now().toString(36),
+          tidy: (undo) => {
+            undos.push(undo);
+          },
+        });
       });
 
-      return { error: null, seen };
-    } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error), seen: [] };
+      url = page.url();
+      await page.screenshot({
+        animations: "disabled",
+        fullPage: true,
+        path: path.join(dir, "after.png"),
+      });
+      await writeFile(path.join(dir, "a11y.txt"), await page.locator("body").ariaSnapshot());
+
+      if (failure !== null) {
+        throw new Error(failure);
+      }
+    } finally {
+      await close();
     }
-  };
-
-  await page.screenshot({ caret: "initial", path: path.join(dir, "before.png") });
-
-  const outcome = await settle();
-
-  await page.screenshot({ caret: "initial", fullPage: true, path: path.join(dir, "after.png") });
-  await writeFile(path.join(dir, "a11y.txt"), await page.locator("body").ariaSnapshot());
-
-  const result = await record({
-    consoleErrors,
-    durationMs: Math.round(performance.now() - startedAt),
-    error: outcome.error,
-    flow: name,
-    passed: outcome.error === null,
-    seen: outcome.seen,
-    surface: flow.surface,
-    url: page.url(),
   });
 
-  await surface.close();
+  const leftBehind: string[] = [];
+
+  await runInOrder(undos.toReversed(), async (undo) => {
+    const problem = await errorFrom(undo);
+
+    if (problem !== null) {
+      leftBehind.push(problem);
+    }
+  });
+
+  const result = {
+    consoleErrors,
+    durationMs: Math.round(performance.now() - startedAt),
+    error,
+    flow: name,
+    passed: error === null,
+    seen,
+    surface: flow.surface,
+    untidied: leftBehind.length === 0 ? null : leftBehind.join("; "),
+    url,
+  };
+
+  await writeFile(path.join(dir, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
 
   return result;
-};
-
-const proveAll = async (
-  opened: Surfaces,
-  names: readonly FlowName[],
-  session: Session,
-  done: readonly Result[] = [],
-) => {
-  const [name, ...rest] = names;
-
-  if (name === undefined) {
-    return done;
-  }
-
-  const result = await proveOne(
-    opened,
-    name,
-    FLOWS[name],
-    session,
-    rateLimitAddressOfFlow(done.length),
-  );
-
-  const mark = result.passed ? "✓" : "✗";
-
-  process.stdout.write(`${mark} ${name} (${result.durationMs} ms) → .evidence/${name}/\n`);
-
-  if (!result.passed) {
-    process.stdout.write(`  ${String(result.error)}\n`);
-  }
-
-  if (result.consoleErrors.length > 0) {
-    process.stdout.write(`  console errors: ${result.consoleErrors.length} (see result.json)\n`);
-  }
-
-  return await proveAll(opened, rest, session, [...done, result]);
 };
 
 const main = async () => {
@@ -220,22 +166,43 @@ const main = async () => {
 
   if (values.help === true || names.length === 0 || unknown.length > 0) {
     const problem = unknown.length > 0 ? `unknown flow: ${unknown.join(", ")}\n\n` : "";
-
     process.stderr.write(`${problem}${USAGE}\n`);
 
     return values.help === true ? 0 : 2;
   }
 
-  const session = await openSession();
-  const opened = surfaces(BASE_URL);
+  const person = await signIn(BASE_URL, SEEDED_EMAIL, "Dev User");
+  const { slug } = await firstWorkspace(person);
+  const opened = surfaces();
+  let failed = 0;
 
   try {
-    const results = await proveAll(opened, names.filter(isFlowName), session);
+    await runInOrder([...names.filter(isFlowName).entries()], async ([index, name]) => {
+      const clientIp = `198.51.100.${(index % 254) + 1}`;
+      const result = await drive(name, FLOWS[name], { person, slug }, opened, clientIp);
 
-    return results.every((result) => result.passed) ? 0 : 1;
+      const notes = [
+        result.error,
+        result.untidied === null ? null : `left its records behind: ${result.untidied}`,
+        result.consoleErrors.length === 0
+          ? null
+          : `console errors: ${result.consoleErrors.length} (see result.json)`,
+      ].filter((note) => note !== null);
+
+      failed += result.passed ? 0 : 1;
+      process.stdout.write(
+        [
+          `${result.passed ? "✓" : "✗"} ${name} (${result.durationMs} ms) → .evidence/${name}/`,
+          ...notes.map((note) => `  ${note}`),
+          "",
+        ].join("\n"),
+      );
+    });
   } finally {
     await opened.close();
   }
+
+  return failed === 0 ? 0 : 1;
 };
 
-process.exitCode = await main();
+process.exit(await main());

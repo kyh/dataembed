@@ -5,8 +5,8 @@ import path from "node:path";
 import type { LoginKey } from "@repo/contract/bridge/bridge-protocol";
 import { z } from "zod";
 
-import type { BridgeEnv } from "./env.ts";
 import { bridgeEnv } from "./env.ts";
+import type { BridgeEnv } from "./env.ts";
 
 /** A pairing as a computer keeps it: the credential its bridge relays with, and whose it is. */
 export const pairingSchema = z.object({

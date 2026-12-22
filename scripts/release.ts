@@ -7,7 +7,7 @@ import { parseArgs, parseEnv } from "node:util";
 
 import { z } from "zod";
 
-import { inheritedEnv, signingIdentity } from "./env.ts";
+import { appleSigningIdentity, inheritedEnv } from "./env.ts";
 
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
 const DESKTOP_DIR = path.join(ROOT_DIR, "apps/desktop");
@@ -155,7 +155,7 @@ const treeCheck = () => {
 };
 
 const identityCheck = () => {
-  const named = signingIdentity();
+  const named = appleSigningIdentity();
 
   if (named !== undefined) {
     return named.startsWith("Developer ID Application:")

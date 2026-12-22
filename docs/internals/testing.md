@@ -39,24 +39,20 @@ pnpm verify           # typecheck · lint · format · knip · test
   worktree of HEAD with no `.env`, on throwaway databases on the local Postgres and a port of its
   own, counting up from `CI_LOCAL_PORT` (default 3100).
 
-Runtime: `pnpm prove <flow>` drives the running app and writes `.evidence/<flow>/`: `before.png`,
-`after.png`, `a11y.txt` and `result.json`, with the words it saw and any console errors. A flow's
-`surface` is the web app in Chromium or the Mac app's shell, which prove builds and opens through
-Playwright's Electron driver (`scripts/prove/surfaces.ts`). Don't stop at typecheck: run the flow
-and look at it. The shell's own logic (which navigations stay in the window, links, notices, the
-password vault, the bridge's states) is unit-tested beside it under node; what only macOS shows (the
-menu, notices, the keychain) stays for a person, with `pnpm dev:desktop`.
+**Prove.** Don't stop at typecheck: drive the feature and look at it. `pnpm prove <flow>`
+(`scripts/prove/flows.ts`; `--list`, `--all`) signs in as the seeded user, runs the flow against
+`pnpm dev:web` and writes `.evidence/<flow>/`; what a flow made it removes afterwards, though the
+activity, approvals and revoked keys stay listed. It drives `RUNTIME_ORIGIN`, else
+`localhost:$PORT`; the server's own `PORT` must match, since better-auth checks the origin. Where
+playwright-core's Chromium is missing, set `PROVE_CHROMIUM` to a Chromium binary. Never point it at
+production: it writes.
 
-```sh
-pnpm dev:web &
-pnpm prove --list    # each flow, its route and the files behind it
-pnpm prove sign-in   # or several names, or --all
-```
-
-`PROVE_URL` names another local server, `PROVE_CHROMIUM` a Chromium when playwright-core has not
-installed its own. As root, as in a cloud session, prove runs Electron as `nobody` through
-`setpriv`, since Chromium refuses its sandbox as root; the sandbox stays on. The first run on a
-cold `next dev` waits for each route to compile.
+A `desktop` flow builds the Mac app's shell and opens it on the same server through Playwright's
+Electron driver, with a throwaway profile. It needs Electron's binary
+(`node apps/desktop/node_modules/electron/install.js`). As root, which Chromium's sandbox refuses,
+it runs the shell as `nobody` with the sandbox on. The menu, updates, the keychain and packing are
+macOS's: the shell's own logic is unit-tested beside it under node, and `pnpm dev:desktop` opens it
+for a person to look at.
 
 **The smoke.** `apps/web/scripts/smoke.ts` is what every push runs past the gate, in CI's `smoke`
 job on `next start`, in seconds: the app and the agent answer, a new person connects the Sales demo
