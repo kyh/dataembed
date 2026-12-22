@@ -341,6 +341,11 @@ const writeLayersIn = async (
 ) => {
   const { workspaceId, userId } = workspace;
   const { layers: before, objectId } = await lockLayers(tx, workspace, target, writes);
+
+  if (workspace.actor === null && Object.keys(before.everyone).length > 0) {
+    return { activityIds: [], after: before, deltas: {} } satisfies LayersWritten;
+  }
+
   const edited = edit(before);
 
   const after: Layers = {

@@ -229,4 +229,34 @@ describe("the workspace document", { skip: dbSuiteSkip }, () => {
       await setUp.remove();
     }
   });
+
+  test("setup keeps what everyone already has, since nothing would undo it", async () => {
+    const manifest = {
+      description: "A look.",
+      icon: "palette",
+      id: "ws-kept",
+      name: "Theirs",
+      themes: [{ id: "dusk", theme: { radius: 0 }, title: "Dusk" }],
+    };
+
+    await installWorkspaceDocument(to.workspace, {
+      document: { format: 1, plugins: [manifest], theme: "ws-kept/dusk" },
+    });
+
+    const theirs = await exportWorkspaceDocument(to.workspace);
+    assert.equal(theirs.theme, "ws-kept/dusk");
+
+    await db.transaction(
+      async (tx) =>
+        await applyWorkspaceDocument(tx, setupWorkspace(to.workspaceId), {
+          document: {
+            format: 1,
+            plugins: [{ ...manifest, name: "Ours" }],
+            theme: BASE_THEME.id,
+          },
+        }),
+    );
+
+    assert.deepEqual(await exportWorkspaceDocument(to.workspace), theirs);
+  });
 });

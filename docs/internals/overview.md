@@ -628,7 +628,8 @@ and the database, so the role reads its own schema and nothing of ours. It is th
 port, `sslmode`, a pooler's `.tenant` suffix), never from what it stored. The
 sync that creates its first objects installs the template in that transaction
 (`demo/demo-template.ts`): bindings resolved to the new objects and fields, then the document
-applied as any other is (`applyWorkspaceDocument`), as `setupWorkspace`, which logs no activity.
+applied as any other is (`applyWorkspaceDocument`), as `setupWorkspace`, which logs no activity
+and so never replaces a plugin, arrangement or theme everyone already has.
 A template the workspace can't take (its board's plugin is off) fails that sync with the reason,
 and the next one tries again. The registry checks every template at load: each slot filled, the
 bound document valid, its plugins' manifests valid, its views' types declared.
