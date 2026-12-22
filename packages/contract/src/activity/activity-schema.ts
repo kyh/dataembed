@@ -25,7 +25,6 @@ export const ACTIVITY_KINDS = [
   "view_deleted",
   "view_published",
   "view_unpublished",
-  "schema_changed",
   "records_imported",
   "records_seeded",
   "records_unseeded",
@@ -33,7 +32,6 @@ export const ACTIVITY_KINDS = [
   "field_updated",
   "object_updated",
   "order_updated",
-  "sql_executed",
 ] as const;
 
 const activityKindSchema = z.enum(ACTIVITY_KINDS);
@@ -153,11 +151,6 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     { kind: z.literal("view_deleted"), view: deletedViewSchema },
   ),
   z.object({
-    kind: z.literal("schema_changed"),
-    statements: z.array(z.string()).min(1),
-    summary: z.string(),
-  }),
-  z.object({
     inserted: z.number().int(),
     kind: z.literal("records_imported"),
     skipped: z.number().int(),
@@ -205,14 +198,6 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     list: z.enum(REORDERED_LISTS),
     moves: z
       .array(z.object({ after: z.number().int(), before: z.number().int(), id: z.uuid() }))
-      .min(1),
-  }),
-  z.object({
-    dataSource: z.object({ id: z.string(), name: z.string() }),
-    kind: z.literal("sql_executed"),
-    sql: z.string(),
-    statements: z
-      .array(z.object({ command: z.string(), rowCount: z.number().int().nullable() }))
       .min(1),
   }),
 ]);

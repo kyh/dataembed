@@ -61,7 +61,7 @@ export const NAME_INDEXES = {
 } as const;
 
 /** One demo per workspace: an insert that breaks it lost a race to another build. */
-export const DEMO_INDEX = "data_sources_sample_index";
+export const DEMO_INDEX = "data_sources_demo_index";
 
 /** One pending pairing per key: a write that breaks it reuses a key whose pairing is confirmed already. */
 export const BRIDGE_PAIRING_INDEX = "bridges_pairing_code_hash_index";
@@ -173,7 +173,7 @@ export const dataSources = snakeCase.table.withRLS(
     name: text().notNull(),
     nameKey: text().notNull(),
     /** When the demo was built; null for a database people connected. */
-    demoBuiltAt: timestamp("sample_built_at", { withTimezone: true }),
+    demoBuiltAt: timestamp({ withTimezone: true }),
     schemas: text()
       .array()
       .default(sql`'{public}'::text[]`)
@@ -206,7 +206,7 @@ export const dataSources = snakeCase.table.withRLS(
       sql`${table.bridgeId} is null or ${table.secrets} is null`,
     ),
     check(
-      "data_sources_sample_direct_check",
+      "data_sources_demo_direct_check",
       sql`${table.demoBuiltAt} is null or ${table.bridgeId} is null`,
     ),
     index().on(table.workspaceId, table.bridgeId),
