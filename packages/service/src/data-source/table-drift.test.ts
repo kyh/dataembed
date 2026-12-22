@@ -18,17 +18,15 @@ import { getObject, listObjects } from "../object/objects.ts";
 import { resolveActionTarget } from "../plugin/action-target.ts";
 import { aggregateRecords } from "../record/record-aggregate.ts";
 import { importRecords } from "../record/record-import.ts";
+import { canonicalRecordIds, getRecord, listRecords } from "../record/record-reads.ts";
+import { searchRecords } from "../record/record-search.ts";
 import {
   addRecordNote,
-  canonicalRecordIds,
   createRecords,
   deleteRecords,
-  getRecord,
-  listRecords,
-  relatedRecords,
-  searchRecords,
   updateRecords,
-} from "../record/records.ts";
+} from "../record/record-writes.ts";
+import { relatedRecords } from "../record/related-records.ts";
 import type { ConnectedFixture } from "../testing/connected-source.ts";
 import { createConnectedFixture } from "../testing/connected-source.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";

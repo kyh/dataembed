@@ -42,7 +42,7 @@ import { requireObjectRow } from "../object/metadata.ts";
 import { undoObjectChange, undoObjectOrder } from "../object/objects.ts";
 import { undoWorkspacePluginChange } from "../plugin/workspace-plugins.ts";
 import { undoSeed } from "../record/record-seed.ts";
-import { addRecordNote, revertRecordUpdates } from "../record/records.ts";
+import { addRecordNote, revertRecordUpdates } from "../record/record-writes.ts";
 import { undoViewUnpublish } from "../view-link/view-links.ts";
 import { undoViewDelete, undoViewOrder, undoViewUpdate } from "../view/views.ts";
 import { adminRefusal, hasScope, scopeRefusal } from "../workspace/procedure-access.ts";

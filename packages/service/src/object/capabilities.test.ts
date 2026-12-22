@@ -10,7 +10,8 @@ import { crmObjectSchema, writeRefusalOf } from "@repo/contract/object/object-sc
 
 import type { FieldRow } from "../field/field-dto.ts";
 import { toField } from "../field/field-dto.ts";
-import { getRecord, listRecords, updateRecords } from "../record/records.ts";
+import { getRecord, listRecords } from "../record/record-reads.ts";
+import { updateRecords } from "../record/record-writes.ts";
 import type { ConnectedFixture } from "../testing/connected-source.ts";
 import { createConnectedFixture } from "../testing/connected-source.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";

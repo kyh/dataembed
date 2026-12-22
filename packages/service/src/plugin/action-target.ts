@@ -9,7 +9,7 @@ import { badRequest } from "../errors.ts";
 import { assertCan } from "../object/capabilities.ts";
 import { loadObjectSchema, resolveField } from "../object/metadata.ts";
 import { toObjectSchema } from "../object/object-dto.ts";
-import { canonicalRecordIds } from "../record/records.ts";
+import { canonicalRecordIds } from "../record/record-reads.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 type TargetField = keyof ActionTarget;

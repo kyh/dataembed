@@ -15,7 +15,8 @@ import { z } from "zod";
 
 import { updateField } from "../field/fields.ts";
 import { getObject, listObjects, setObjectKey } from "../object/objects.ts";
-import { getRecord, listRecords, updateRecords } from "../record/records.ts";
+import { getRecord, listRecords } from "../record/record-reads.ts";
+import { updateRecords } from "../record/record-writes.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode } from "../testing/errors.ts";
 import { createRecord, fieldOf, recordTimeline } from "../testing/records.ts";

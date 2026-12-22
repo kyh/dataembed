@@ -7,7 +7,7 @@ import { after, before, describe, test } from "node:test";
 import postgres from "postgres";
 
 import { connectDataSource } from "../data-source/data-sources.ts";
-import { listRecords } from "../record/records.ts";
+import { listRecords } from "../record/record-reads.ts";
 import { heldViewSql, holdReads } from "../testing/connected-source.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database.ts";

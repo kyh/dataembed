@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 
 import type { RunActionInput } from "@repo/contract/action/action-schema";
 
-import { getRecord } from "../record/records.ts";
+import { getRecord } from "../record/record-reads.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode } from "../testing/errors.ts";
 import { createRecord } from "../testing/records.ts";

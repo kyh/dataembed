@@ -18,7 +18,7 @@ import { deleteField } from "../field/fields.ts";
 import { insertEveryoneLayer } from "../layer/layers.ts";
 import { getObject } from "../object/objects.ts";
 import { setPluginEnabled } from "../plugin/plugins.ts";
-import { listRecords } from "../record/records.ts";
+import { listRecords } from "../record/record-reads.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode, listChanged } from "../testing/errors.ts";
 import { fieldId } from "../testing/records.ts";

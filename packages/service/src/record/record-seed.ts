@@ -17,16 +17,11 @@ import type { FieldRow } from "../field/field-dto.ts";
 import { assertCan, valueWriteRefusal } from "../object/capabilities.ts";
 import { requireKey } from "../object/object-key.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { OpenedObject } from "./open-object.ts";
+import { openObject, withRecordErrors } from "./open-object.ts";
 import { aggregateRecords } from "./record-aggregate.ts";
-import type { OpenedObject } from "./records.ts";
-import {
-  columnValues,
-  listRecords,
-  loggedWrite,
-  openObject,
-  parseValues,
-  withRecordErrors,
-} from "./records.ts";
+import { listRecords } from "./record-reads.ts";
+import { columnValues, loggedWrite, parseValues } from "./record-writes.ts";
 import type { SeedContext, SeedField } from "./seed-values.ts";
 import { seedValueFor } from "./seed-values.ts";
 

@@ -20,7 +20,7 @@ import { createRecord } from "../testing/records.ts";
 import { sourceDatabaseUrl } from "../testing/source-database.ts";
 import { timed } from "../testing/timing.ts";
 import { closeTestPools } from "../testing/workspace.fixture.ts";
-import { deleteRecords, updateRecords } from "./records.ts";
+import { deleteRecords, updateRecords } from "./record-writes.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (

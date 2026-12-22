@@ -9,7 +9,7 @@ import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { members } from "@repo/db/drizzle-schema-auth";
 
-import { listRecords } from "../record/records.ts";
+import { listRecords } from "../record/record-reads.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { checkNameOf, violatesCheck } from "../testing/errors.ts";
 import { routerClientFor } from "../testing/router-client.ts";

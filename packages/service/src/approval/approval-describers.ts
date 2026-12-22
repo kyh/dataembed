@@ -3,7 +3,7 @@ import { listSome, pluralize, truncate } from "@repo/contract/text";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
-import { recordsNamed } from "../record/records.ts";
+import { recordsNamed } from "../record/record-reads.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 const SHOWN = 3;

@@ -26,15 +26,10 @@ import {
 } from "../testing/workspace.fixture.ts";
 import { createView, deleteView, saveViewForEveryone } from "../view/views.ts";
 import { pluginWorkspace } from "../workspace/workspace-context.ts";
-import {
-  addRecordNote,
-  deleteRecords,
-  getRecord,
-  listRecords,
-  relatedRecords,
-  searchRecords,
-  updateRecords,
-} from "./records.ts";
+import { getRecord, listRecords } from "./record-reads.ts";
+import { searchRecords } from "./record-search.ts";
+import { addRecordNote, deleteRecords, updateRecords } from "./record-writes.ts";
+import { relatedRecords } from "./related-records.ts";
 
 describe("record service on the Sales demo", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
