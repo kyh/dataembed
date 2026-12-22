@@ -81,6 +81,7 @@ import {
 import { pickByIdOrName } from "../names.ts";
 import { isSortable } from "../object/capabilities.ts";
 import {
+  loadFieldRowsByObject,
   loadObjectSchema,
   nameList,
   requireObjectRow,
@@ -144,44 +145,65 @@ const withFieldIds = (
   };
 };
 
-const relates = (entry: FilterEntry) => !isSqlCondition(entry) && entry.related !== undefined;
-
+/** `config` with each field a condition reaches through a reference by its id. */
 const relatedIdsIn = async <TConfig extends { filter?: { conditions?: FilterEntry[] } }>(
-  object: Pick<ObjectRow, "labelPlural">,
+  executor: DbExecutor,
+  object: Pick<ObjectRow, "labelPlural" | "workspaceId">,
   fields: readonly FieldRow[],
   config: TConfig | undefined,
 ) => {
-  const conditions = config?.filter?.conditions;
+  const conditions = config?.filter?.conditions ?? [];
 
-  if (config === undefined || conditions?.some(relates) !== true) {
+  const references = conditions.flatMap((condition) => {
+    if (isSqlCondition(condition) || condition.related === undefined) {
+      return [];
+    }
+
+    const reference = resolveField(object.labelPlural, fields, condition.field);
+    const link = reference.type === "record_reference" ? reference.config.reference : undefined;
+
+    if (!link) {
+      throw badRequest(`${reference.label} isn't a reference, so it has no related fields.`);
+    }
+
+    return [
+      {
+        condition,
+        reference,
+        related: condition.related,
+        targetObjectId: link.targetObjectId,
+      },
+    ];
+  });
+
+  if (config === undefined || references.length === 0) {
     return config;
   }
 
-  const resolved = await Promise.all(
-    conditions.map(async (condition) => {
-      if (isSqlCondition(condition) || condition.related === undefined) {
-        return condition;
-      }
-
-      const reference = resolveField(object.labelPlural, fields, condition.field);
-      const link = reference.type === "record_reference" ? reference.config.reference : undefined;
-
-      if (!link) {
-        throw badRequest(`${reference.label} isn't a reference, so it has no related fields.`);
-      }
-
-      const targets = await db.query.fields.findMany({
-        where: { objectId: link.targetObjectId },
-      });
-
-      return {
-        ...condition,
-        related: resolveField(reference.label, targets, condition.related).id,
-      };
-    }),
+  const targets = await loadFieldRowsByObject(
+    executor,
+    object.workspaceId,
+    references.map(({ targetObjectId }) => targetObjectId),
   );
 
-  return { ...config, filter: { ...config.filter, conditions: resolved } };
+  const resolved = new Map(
+    references.map(({ condition, reference, related, targetObjectId }) => [
+      condition,
+      resolveField(reference.label, targets.get(targetObjectId) ?? [], related).id,
+    ]),
+  );
+
+  return {
+    ...config,
+    filter: {
+      ...config.filter,
+      conditions: conditions.map((condition) => {
+        const related = isSqlCondition(condition) ? undefined : resolved.get(condition);
+
+        return related === undefined ? condition : { ...condition, related };
+      }),
+    },
+  };
 };
 
 const resolvedView = (layers: Layers, fields: readonly FieldRow[]) => {
@@ -327,22 +349,22 @@ const withTypeOptions = (options: ViewConfig["options"], type: string, typeOptio
 };
 
 interface InsertViewOptions {
-  fields: readonly FieldRow[];
   createdByUserId: string | null;
-  object: Pick<ObjectRow, "id" | "labelPlural">;
-  workspaceId: string;
+  fields: readonly FieldRow[];
+  object: Pick<ObjectRow, "id" | "labelPlural" | "workspaceId">;
 }
 
 type ViewFromInput = Pick<CreateViewInput, "config" | "name" | "options" | "type">;
 
 /** A view's stored config and type from what a person or agent writes: fields by slug or id. */
-export const viewFromInput = (
-  object: Pick<ObjectRow, "labelPlural">,
-  fields: readonly FieldRow[],
-  input: Omit<ViewFromInput, "name">,
+const viewFromInput = async (
+  executor: DbExecutor,
+  { fields, object }: InsertViewOptions,
+  input: ViewFromInput,
 ) => {
   const viewType = requireViewType(input.type);
-  const common = withFieldIds(object, fields, input.config ?? commonConfigOf(emptyViewConfig()));
+  const written = await relatedIdsIn(executor, object, fields, input.config);
+  const common = withFieldIds(object, fields, written ?? commonConfigOf(emptyViewConfig()));
   const typeOptions = resolveViewOptions(object, fields, viewType, input.options ?? {});
 
   return {
@@ -360,13 +382,14 @@ export const insertViewFromInput = async (
   options: InsertViewOptions,
   input: ViewFromInput,
 ) => {
-  const { fields, object, workspaceId } = options;
-  const { config, type } = viewFromInput(object, fields, input);
+  const { createdByUserId, object } = options;
+  const { workspaceId } = object;
+  const { config, type } = await viewFromInput(executor, options, input);
 
   const [row] = await executor
     .insert(views)
     .values({
-      createdByUserId: options.createdByUserId,
+      createdByUserId,
       name: input.name,
       objectId: object.id,
       position: await nextPosition(executor, workspaceId, object.id),
@@ -434,9 +457,13 @@ const requireViewIn = (
   return row;
 };
 
-export const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
-  const { fields, object } = await loadObjectSchema(db, workspace.workspaceId, ref.object);
-  const rows = await loadViewRows(db, workspace.workspaceId, [object.id]);
+export const resolveViewRow = async (
+  workspace: WorkspaceContext,
+  ref: ViewRefInput,
+  executor: DbExecutor = db,
+) => {
+  const { fields, object } = await loadObjectSchema(executor, workspace.workspaceId, ref.object);
+  const rows = await loadViewRows(executor, workspace.workspaceId, [object.id]);
 
   return { fields, object, row: requireViewIn(object, rows, ref.view) };
 };
@@ -452,8 +479,17 @@ const lockObjectViews = async (tx: DbExecutor, workspaceId: string, objectId: st
   return await loadViewRows(tx, workspaceId, [objectId]);
 };
 
-const toViewOf = async (workspaceId: string, row: ViewRow, resolved: ResolvedView) =>
-  toView(row, resolved, viewTypeStateOf(await loadPluginAvailability(workspaceId), resolved.type));
+const toViewOf = async (
+  executor: DbExecutor,
+  workspaceId: string,
+  row: ViewRow,
+  resolved: ResolvedView,
+) =>
+  toView(
+    row,
+    resolved,
+    viewTypeStateOf(await loadPluginAvailability(workspaceId, { executor }), resolved.type),
+  );
 
 const logViewActivity = async (
   tx: DbExecutor,
@@ -463,21 +499,19 @@ const logViewActivity = async (
   revertsActivityId?: string,
 ) => await insertActivity(tx, workspace, [{ body, objectId, recordId: null, revertsActivityId }]);
 
-export const createView = async (workspace: WorkspaceContext, input: CreateViewInput) => {
-  const { fields, object } = await loadObjectSchema(db, workspace.workspaceId, input.object);
-  requireViewTypeOn(await loadPluginAvailability(workspace.workspaceId), input.type);
-  const linked = { ...input, config: await relatedIdsIn(object, fields, input.config) };
+export const createView = async (
+  workspace: WorkspaceContext,
+  input: CreateViewInput,
+  executor: DbExecutor = db,
+) => {
+  const { fields, object } = await loadObjectSchema(executor, workspace.workspaceId, input.object);
+  requireViewTypeOn(await loadPluginAvailability(workspace.workspaceId, { executor }), input.type);
 
-  const { activityIds, config, row, type } = await db.transaction(async (tx) => {
+  const { activityIds, config, row, type } = await executor.transaction(async (tx) => {
     const inserted = await insertViewFromInput(
       tx,
-      {
-        fields,
-        createdByUserId: workspace.userId,
-        object,
-        workspaceId: workspace.workspaceId,
-      },
-      linked,
+      { createdByUserId: workspace.userId, fields, object },
+      input,
     );
 
     const logged = await logViewActivity(tx, workspace, object.id, {
@@ -657,12 +691,13 @@ const withoutGoneColumns = (entries: LayerEntries, fields: readonly FieldRow[]) 
 };
 
 const assertSwitchable = async (
+  executor: DbExecutor,
   workspaceId: string,
   type: string | undefined,
   currentType: () => Promise<string>,
 ) => {
   if (type !== undefined && type !== (await currentType())) {
-    requireViewTypeOn(await loadPluginAvailability(workspaceId), type);
+    requireViewTypeOn(await loadPluginAvailability(workspaceId, { executor }), type);
   }
 };
 
@@ -682,9 +717,10 @@ const assertTypeWritten = async (
 
 export const updateView = async (workspace: WorkspaceContext, input: UpdateViewInput) => {
   const { fields, object, row } = await resolveViewRow(workspace, input);
-  const linked = { ...input, config: await relatedIdsIn(object, fields, input.config) };
+  const linked = { ...input, config: await relatedIdsIn(db, object, fields, input.config) };
   const target = viewTarget(row.id);
   await assertSwitchable(
+    db,
     workspace.workspaceId,
     input.type,
     async () => resolvedView(await readLayers(db, workspace, target), fields).type,
@@ -708,24 +744,25 @@ export const updateView = async (workspace: WorkspaceContext, input: UpdateViewI
 
   return {
     activityIds,
-    view: await toViewOf(workspace.workspaceId, row, resolvedView(after, fields)),
+    view: await toViewOf(db, workspace.workspaceId, row, resolvedView(after, fields)),
   };
 };
 
 export const saveViewForEveryone = async (
   workspace: WorkspaceContext,
   input: SaveViewForEveryoneInput,
+  executor: DbExecutor = db,
 ) => {
-  const { fields, object, row } = await resolveViewRow(workspace, input);
-  const linked = { ...input, config: await relatedIdsIn(object, fields, input.config) };
+  const { fields, object, row } = await resolveViewRow(workspace, input, executor);
+  const linked = { ...input, config: await relatedIdsIn(executor, object, fields, input.config) };
   const target = viewTarget(row.id);
-  await assertSwitchable(workspace.workspaceId, input.type, async () => {
-    const { everyone } = await readLayers(db, workspace, target);
+  await assertSwitchable(executor, workspace.workspaceId, input.type, async () => {
+    const { everyone } = await readLayers(executor, workspace, target);
 
     return everyonesView(everyone, fields).type;
   });
 
-  const { activityIds, after, renamed } = await db.transaction(async (tx) => {
+  const { activityIds, after, renamed } = await executor.transaction(async (tx) => {
     const written = await saveForEveryoneIn(tx, workspace, target, {
       promote: input.promote,
       paths: (layers, selected) => pathsOf(selected, liveMine(layers), object, fields),
@@ -786,7 +823,7 @@ export const saveViewForEveryone = async (
 
   return {
     activityIds,
-    view: await toViewOf(workspace.workspaceId, renamed, resolvedView(after, fields)),
+    view: await toViewOf(executor, workspace.workspaceId, renamed, resolvedView(after, fields)),
   };
 };
 

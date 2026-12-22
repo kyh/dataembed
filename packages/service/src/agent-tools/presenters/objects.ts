@@ -12,7 +12,7 @@ import { describeField } from "../../workspace/describe.ts";
 import { objectSlugs } from "../object-index.ts";
 import type { PresenterLinks, Presenters } from "./presenter.ts";
 import { NO_INPUT, presenter, toJson } from "./presenter.ts";
-import { presentView } from "./views.ts";
+import { presentView, withRelatedSlugs } from "./views.ts";
 
 const presentObject = async (
   { fields, object, views }: ObjectDetail,
@@ -20,7 +20,8 @@ const presentObject = async (
 ) => {
   const { workspaceId } = presentFor;
   const slugsById = await objectSlugs(workspaceId);
-  const fieldSlugs = new Map(fields.map((field) => [field.id, field.slug]));
+  const own = new Map(fields.map((field) => [field.id, field.slug]));
+  const slugs = await withRelatedSlugs(workspaceId, own, views);
   const label = fields.find((field) => field.id === object.labelFieldId);
 
   return {
@@ -40,7 +41,7 @@ const presentObject = async (
       writeRefusal: writeRefusalOf(object.writeAccess),
       writes: allowedWritesOf(object.writeAccess),
     },
-    views: views.map((view) => presentView(view, { links: presentFor, object, slugs: fieldSlugs })),
+    views: views.map((view) => presentView(view, { links: presentFor, object, slugs })),
   } satisfies JsonObject;
 };
 

@@ -20,6 +20,13 @@ import {
 import { createView } from "../view/views.ts";
 import { exportWorkspaceDocument, installWorkspaceDocument } from "./workspace-document.ts";
 
+const SOFTWARE_PEOPLE = {
+  field: "company",
+  operator: "eq",
+  related: "industry",
+  value: "software",
+};
+
 const domainOf = async (workspace: TestWorkspace) => {
   const { fields, object, views } = await getObject(workspace.workspace, "companies");
   const domain = fields.find(({ slug }) => slug === "domain");
@@ -55,6 +62,15 @@ describe("the workspace document", { skip: dbSuiteSkip }, () => {
         config: { sorts: [{ direction: "desc", field: "employees" }] },
         name: "Biggest",
         object: "companies",
+      }),
+    );
+
+    await createView(
+      from.workspace,
+      createViewInput.parse({
+        config: { filter: { conditions: [SOFTWARE_PEOPLE], join: "and" } },
+        name: "In software",
+        object: "people",
       }),
     );
 
@@ -104,6 +120,39 @@ describe("the workspace document", { skip: dbSuiteSkip }, () => {
 
     await undoActivity(to.workspace, { activityIds });
     assert.deepEqual(await domainOf(to), { biggest: 1, shown: original.shown });
+  });
+
+  test("a filter on a related field travels by slug and points at the other workspace's own field", async () => {
+    const exported = document.views?.find(({ name }) => name === "In software");
+    assert.deepEqual(exported?.config?.filter?.conditions, [SOFTWARE_PEOPLE]);
+
+    await installWorkspaceDocument(to.workspace, { document });
+    const companies = await getObject(to.workspace, "companies");
+    const people = await getObject(to.workspace, "people");
+    const industry = companies.fields.find(({ slug }) => slug === "industry");
+    const company = people.fields.find(({ slug }) => slug === "company");
+    const installed = people.views.find(({ name }) => name === "In software");
+
+    assert.deepEqual(installed?.config.filter.conditions, [
+      { ...SOFTWARE_PEOPLE, field: company?.id, related: industry?.id },
+    ]);
+  });
+
+  test("a step that fails leaves nothing of the document behind", async () => {
+    const original = await domainOf(to);
+
+    await assert.rejects(
+      installWorkspaceDocument(to.workspace, {
+        document: {
+          format: 1,
+          objects: [{ icon: "briefcase", object: "companies" }],
+          theme: "no-such-plugin/no-such-theme",
+        },
+      }),
+      hasCode("BAD_REQUEST"),
+    );
+
+    assert.deepEqual(await domainOf(to), original);
   });
 
   test("a field the workspace lacks refuses the whole document before any change", async () => {

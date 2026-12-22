@@ -240,12 +240,16 @@ const logObjectChanges = async (
   );
 
 /** Hiding only changes what everyone's sidebar lists: a hidden table is read and written as before. */
-export const updateObject = async (workspace: WorkspaceContext, input: UpdateObjectInput) => {
+export const updateObject = async (
+  workspace: WorkspaceContext,
+  input: UpdateObjectInput,
+  executor: DbExecutor = db,
+) => {
   const {
     fields,
     dataSource: source,
     object,
-  } = await loadObjectSchema(db, workspace.workspaceId, input.object);
+  } = await loadObjectSchema(executor, workspace.workspaceId, input.object);
 
   const labelFieldId =
     input.labelField === undefined || input.labelField === null
@@ -298,7 +302,7 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
   const written = await withNameIndex(
     NAME_INDEXES.object,
     () => objectNameTaken(labelPlural ?? object.labelPlural),
-    async () => await db.transaction(renamed),
+    async () => await executor.transaction(renamed),
   );
 
   if (!written) {
@@ -388,8 +392,12 @@ const lockObjectOrder = (executor: DbExecutor, workspaceId: string) =>
     .orderBy(asc(objects.position), asc(objects.createdAt))
     .for("update");
 
-export const reorderObjects = async (workspace: WorkspaceContext, input: ReorderObjectsInput) => {
-  const activityIds = await db.transaction(async (tx) => {
+export const reorderObjects = async (
+  workspace: WorkspaceContext,
+  input: ReorderObjectsInput,
+  executor: DbExecutor = db,
+) => {
+  const activityIds = await executor.transaction(async (tx) => {
     const rows = await lockObjectOrder(tx, workspace.workspaceId);
 
     const moves = planReorder(rows, input.objects, {

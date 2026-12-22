@@ -20,6 +20,7 @@ import {
 } from "@repo/contract/workspace/workspace-document";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import type { DbTransaction } from "@repo/db/drizzle-client";
 import { objects, views } from "@repo/db/drizzle-schema";
 
 import { badRequest, firstIssueText } from "../errors.ts";
@@ -31,7 +32,9 @@ import { reorderObjects, updateObject } from "../object/objects.ts";
 import { bindSlots } from "../plugin/bind-slots.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
 import { pluginLayerTarget, workableManifest } from "../plugin/workspace-plugins.ts";
-import { createView, saveViewForEveryone, viewFromInput } from "../view/views.ts";
+import { createView, saveViewForEveryone } from "../view/views.ts";
+import type { DocumentSchemas } from "./document-schemas.ts";
+import { loadDocumentSchemas } from "./document-schemas.ts";
 import type { WorkspaceContext } from "./workspace-context.ts";
 
 type Schema = Awaited<ReturnType<typeof loadObjectSchema>>;
@@ -67,6 +70,10 @@ const fieldEntriesOf = (schemas: readonly Schema[]) =>
 const viewEntriesOf = async (workspaceId: string, schemas: readonly Schema[]) => {
   const byObject = new Map(schemas.map((schema) => [schema.object.id, schema]));
 
+  const slugs = new Map(
+    schemas.flatMap(({ fields }) => fields.map((field) => [field.id, field.slug] as const)),
+  );
+
   const rows = await db
     .select()
     .from(views)
@@ -90,7 +97,6 @@ const viewEntriesOf = async (workspaceId: string, schemas: readonly Schema[]) =>
       return [];
     }
 
-    const slugs = new Map(schema.fields.map((field) => [field.id, field.slug]));
     const { config, type } = viewOf(valuesOf(stored.everyone));
     const refs = viewTypes.get(type)?.fieldRefs ?? new Map();
 
@@ -181,8 +187,12 @@ export const exportWorkspaceDocument = async (workspace: WorkspaceContext) => {
   });
 };
 
-const parsedDocument = async (workspace: WorkspaceContext, input: InstallDocumentInput) => {
-  const bound = await bindSlots(db, workspace.workspaceId, input.document, input.bindings ?? {});
+const parsedDocument = async (
+  tx: DbTransaction,
+  workspaceId: string,
+  { bindings = {}, document }: InstallDocumentInput,
+) => {
+  const bound = await bindSlots(tx, workspaceId, document, bindings);
   const parsed = workspaceDocumentSchema.safeParse(documentInCurrentFormat(bound));
 
   if (!parsed.success) {
@@ -190,49 +200,6 @@ const parsedDocument = async (workspace: WorkspaceContext, input: InstallDocumen
   }
 
   return parsed.data;
-};
-
-const schemasNamed = async (workspace: WorkspaceContext, document: WorkspaceDocument) => {
-  const refs = new Set([
-    ...(document.objects ?? []).map(({ object }) => object),
-    ...(document.fields ?? []).map(({ object }) => object),
-    ...(document.views ?? []).map(({ object }) => object),
-    ...(document.layouts ?? []).flatMap(({ object }) => (object === undefined ? [] : [object])),
-  ]);
-
-  const loaded = await Promise.all(
-    [...refs].map(
-      async (ref) => [ref, await loadObjectSchema(db, workspace.workspaceId, ref)] as const,
-    ),
-  );
-
-  return new Map<string, Schema>(loaded);
-};
-
-const schemaFor = (schemas: ReadonlyMap<string, Schema>, ref: string) => {
-  const schema = schemas.get(ref);
-
-  if (!schema) {
-    throw new Error(`The document's object ${ref} wasn't loaded.`);
-  }
-
-  return schema;
-};
-
-const checkRefs = (schemas: ReadonlyMap<string, Schema>, document: WorkspaceDocument) => {
-  for (const entry of document.fields ?? []) {
-    const { fields, object } = schemaFor(schemas, entry.object);
-    resolveField(object.labelPlural, fields, entry.field);
-  }
-
-  for (const entry of document.views ?? []) {
-    const { fields, object } = schemaFor(schemas, entry.object);
-    viewFromInput(object, fields, entry);
-  }
-
-  for (const manifest of document.plugins ?? []) {
-    workableManifest(manifest);
-  }
 };
 
 const setsMoreThan = (keys: readonly string[], named: readonly string[]) =>
@@ -246,14 +213,15 @@ const orderWith = (rows: readonly { id: string }[], listed: readonly string[]) =
 };
 
 const applyObjects = async (
+  tx: DbTransaction,
   workspace: WorkspaceContext,
-  schemas: ReadonlyMap<string, Schema>,
+  schemaOf: DocumentSchemas,
   entries: NonNullable<WorkspaceDocument["objects"]>,
 ) => {
   const changed = await runInOrder(
     entries.filter((entry) => setsMoreThan(Object.keys(entry), ["object"])),
     async (entry) => {
-      const { activityIds } = await updateObject(workspace, entry);
+      const { activityIds } = await updateObject(workspace, entry, tx);
 
       return activityIds;
     },
@@ -263,27 +231,28 @@ const applyObjects = async (
     return changed.flat();
   }
 
-  const all = await db
+  const all = await tx
     .select({ id: objects.id })
     .from(objects)
     .where(eq(objects.workspaceId, workspace.workspaceId))
     .orderBy(asc(objects.position), asc(objects.createdAt));
 
-  const listed = entries.map(({ object }) => schemaFor(schemas, object).object.id);
-  const { activityIds } = await reorderObjects(workspace, { objects: orderWith(all, listed) });
+  const listed = entries.map(({ object }) => schemaOf(object).object.id);
+  const { activityIds } = await reorderObjects(workspace, { objects: orderWith(all, listed) }, tx);
 
   return [...changed.flat(), ...activityIds];
 };
 
 const applyFields = async (
+  tx: DbTransaction,
   workspace: WorkspaceContext,
-  schemas: ReadonlyMap<string, Schema>,
+  schemaOf: DocumentSchemas,
   entries: NonNullable<WorkspaceDocument["fields"]>,
 ) => {
   const changed = await runInOrder(
     entries.filter((entry) => setsMoreThan(Object.keys(entry), ["field", "object"])),
     async (entry) => {
-      const { activityIds } = await updateField(workspace, entry);
+      const { activityIds } = await updateField(workspace, entry, tx);
 
       return activityIds;
     },
@@ -294,11 +263,15 @@ const applyFields = async (
   const reordered = await runInOrder(
     [...byObject].filter(([, listed]) => listed.length > 1),
     async ([ref, listed]) => {
-      const { fields, object } = schemaFor(schemas, ref);
+      const { fields, object } = schemaOf(ref);
       const ids = listed.map(({ field }) => resolveField(object.labelPlural, fields, field).id);
       const order = orderWith(fields, ids);
 
-      const { activityIds } = await reorderFields(workspace, { fields: order, object: object.id });
+      const { activityIds } = await reorderFields(
+        workspace,
+        { fields: order, object: object.id },
+        tx,
+      );
 
       return activityIds;
     },
@@ -308,13 +281,14 @@ const applyFields = async (
 };
 
 const applyViews = async (
+  tx: DbTransaction,
   workspace: WorkspaceContext,
   entries: NonNullable<WorkspaceDocument["views"]>,
 ) => {
   const written = await runInOrder(entries, async (entry) => {
-    const { object } = await loadObjectSchema(db, workspace.workspaceId, entry.object);
+    const { object } = await loadObjectSchema(tx, workspace.workspaceId, entry.object);
 
-    const [existing] = await db
+    const [existing] = await tx
       .select({ id: views.id })
       .from(views)
       .where(
@@ -327,36 +301,22 @@ const applyViews = async (
       .limit(1);
 
     if (!existing) {
-      await createView(workspace, entry);
+      await createView(workspace, entry, tx);
 
       return [];
     }
 
-    const { activityIds } = await saveViewForEveryone(workspace, {
-      config: entry.config,
-      object: object.id,
-      options: entry.options,
-      reset: true,
-      type: entry.type,
-      view: existing.id,
-    });
-
-    return activityIds;
-  });
-
-  return written.flat();
-};
-
-const applyPlugins = async (workspace: WorkspaceContext, manifests: readonly JsonObject[]) => {
-  const checked = manifests.map((manifest) => workableManifest(manifest));
-
-  const written = await runInOrder(checked, async ({ id, value }) => {
-    const { activityIds } = await writeLayers(
+    const { activityIds } = await saveViewForEveryone(
       workspace,
-      pluginLayerTarget(id),
-      ["everyone"],
-      (layers) =>
-        changeLayer(layers, "everyone", { set: { [WORKSPACE_PLUGIN_LAYER_PATH]: value } }),
+      {
+        config: entry.config,
+        object: object.id,
+        options: entry.options,
+        reset: true,
+        type: entry.type,
+        view: existing.id,
+      },
+      tx,
     );
 
     return activityIds;
@@ -365,7 +325,34 @@ const applyPlugins = async (workspace: WorkspaceContext, manifests: readonly Jso
   return written.flat();
 };
 
-const applyLayouts = async (workspace: WorkspaceContext, document: WorkspaceDocument) => {
+const applyPlugins = async (
+  tx: DbTransaction,
+  workspace: WorkspaceContext,
+  manifests: readonly JsonObject[],
+) => {
+  const written = await runInOrder(manifests, async (manifest) => {
+    const { id, value } = workableManifest(manifest);
+
+    const { activityIds } = await writeLayers(
+      workspace,
+      pluginLayerTarget(id),
+      ["everyone"],
+      (layers) =>
+        changeLayer(layers, "everyone", { set: { [WORKSPACE_PLUGIN_LAYER_PATH]: value } }),
+      tx,
+    );
+
+    return activityIds;
+  });
+
+  return written.flat();
+};
+
+const applyLayouts = async (
+  tx: DbTransaction,
+  workspace: WorkspaceContext,
+  document: WorkspaceDocument,
+) => {
   const layouts = document.layouts ?? [];
   const shell = layouts.some(({ surface }) => surface === "shell");
 
@@ -390,7 +377,7 @@ const applyLayouts = async (workspace: WorkspaceContext, document: WorkspaceDocu
   ];
 
   const written = await runInOrder(pages, async ({ sections, target, theme }) => {
-    const { activityIds } = await replaceEveryoneLayout(workspace, target, { sections, theme });
+    const { activityIds } = await replaceEveryoneLayout(workspace, target, { sections, theme }, tx);
 
     return activityIds;
   });
@@ -399,26 +386,28 @@ const applyLayouts = async (workspace: WorkspaceContext, document: WorkspaceDocu
 };
 
 /**
- * Applies a document for everyone, its slots bound first: object and field settings, views (one
- * of the same name on the same object replaced), plugins (one of the same id replaced), then page
- * arrangements and the theme. Each change is the workspace's own afterwards. `activityIds` undo it
- * all but the views it created, which stay until deleted, as a created view does.
+ * Applies a document for everyone, whole or not at all, its slots bound first: object and field
+ * settings, views (one of the same name on the same object replaced), plugins (one of the same id
+ * replaced), then page arrangements and the theme. Each change is the workspace's own afterwards.
+ * `activityIds` undo it all but the views it created, which stay until deleted, as a created view
+ * does.
  */
 export const installWorkspaceDocument = async (
   workspace: WorkspaceContext,
   input: InstallDocumentInput,
-) => {
-  const document = await parsedDocument(workspace, input);
-  const schemas = await schemasNamed(workspace, document);
-  checkRefs(schemas, document);
+) =>
+  await db.transaction(async (tx) => {
+    const { workspaceId } = workspace;
+    const document = await parsedDocument(tx, workspaceId, input);
+    const schemaOf = await loadDocumentSchemas(tx, workspaceId, document);
 
-  const activityIds = [
-    ...(await applyObjects(workspace, schemas, document.objects ?? [])),
-    ...(await applyFields(workspace, schemas, document.fields ?? [])),
-    ...(await applyViews(workspace, document.views ?? [])),
-    ...(await applyPlugins(workspace, document.plugins ?? [])),
-    ...(await applyLayouts(workspace, document)),
-  ];
+    const activityIds = [
+      ...(await applyObjects(tx, workspace, schemaOf, document.objects ?? [])),
+      ...(await applyFields(tx, workspace, schemaOf, document.fields ?? [])),
+      ...(await applyViews(tx, workspace, document.views ?? [])),
+      ...(await applyPlugins(tx, workspace, document.plugins ?? [])),
+      ...(await applyLayouts(tx, workspace, document)),
+    ];
 
-  return { activityIds };
-};
+    return { activityIds };
+  });

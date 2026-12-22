@@ -10,12 +10,13 @@ import {
   saveViewForEveryoneInput,
   updateViewInput,
 } from "@repo/contract/view/view-schema";
-import { viewConfigWithSlugs } from "@repo/contract/view/view-slugs";
+import { relatedFieldIds, viewConfigWithSlugs } from "@repo/contract/view/view-slugs";
 import { viewHref } from "@repo/contract/workspace/workspace-paths";
 
 import { getPluginRegistry } from "../../plugin/registry.ts";
 import { appRouter } from "../../root-router.ts";
 import type { RecordLinks } from "../compact.ts";
+import { fieldSlugs } from "../object-index.ts";
 import type { PresenterLinks, Presenters } from "./presenter.ts";
 import { answerWithIndex, presenter, toJson } from "./presenter.ts";
 
@@ -25,6 +26,19 @@ const presentLayerPaths = (paths: readonly string[], slugs: ReadonlyMap<string, 
 
     return column === null ? path : columnPath(slugs.get(column) ?? column);
   });
+
+/** `slugs`, an object's own, with those of the fields its views reach through a reference. */
+export const withRelatedSlugs = async (
+  workspaceId: string,
+  slugs: ReadonlyMap<string, string>,
+  shown: readonly View[],
+) => {
+  const related = shown.flatMap(({ config }) => relatedFieldIds(config));
+
+  return related.length === 0
+    ? slugs
+    : new Map([...slugs, ...(await fieldSlugs(workspaceId, related))]);
+};
 
 export const presentView = (
   view: View,
@@ -63,9 +77,12 @@ const presentAnsweredView = async (
 ) => {
   const { index, result } = await answerWithIndex(answer, presentFor, object);
 
+  const { activityIds, view } = result;
+  const slugs = await withRelatedSlugs(presentFor.workspaceId, index.slugs, [view]);
+
   return {
-    activityIds: result.activityIds,
-    view: presentView(result.view, { links: presentFor, object: index.object, slugs: index.slugs }),
+    activityIds,
+    view: presentView(view, { links: presentFor, object: index.object, slugs }),
   };
 };
 
