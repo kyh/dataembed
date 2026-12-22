@@ -131,11 +131,11 @@ calling work done, walk this list and say which entries applied.
   instead. For one database file, set both variables to that URL.
 - **`pnpm build` catches what `verify` doesn't** (request data outside `<Suspense>`): build after
   changing a page or a layout.
-- **Then prove it.** With `pnpm dev:web` running on the seeded database, `pnpm prove <flow>` drives a
+- **Then test it end to end.** With `pnpm dev:web` running on the seeded database, `pnpm e2e <flow>` drives a
   feature in Chromium, or in the Mac app's shell, and writes `.evidence/<flow>/`: `before.png`,
   `after.png`, `a11y.txt`, `result.json`. `--list` maps each flow to its files. Look at `after.png`
-  and cite it in the PR; no flow covers the change? Add one to `scripts/prove/flows.ts`. It is
-  evidence, not a gate, so CI doesn't run it. Setup and variables are in
+  and cite it in the PR; no flow covers the change? Add one to `scripts/e2e/flows.ts`. It runs
+  locally, not in CI. Setup and variables are in
   [testing.md](docs/internals/testing.md#the-gate-and-the-suites). A change to a procedure agents
   call is checked over MCP with a key, as the smoke's last step does.
 - **Before a push to main**, commit and run `pnpm ci:local`: CI's two jobs on this machine, at
@@ -214,7 +214,7 @@ apps/web/agent/          the eve agent: model, instructions, channel, hooks, too
 apps/web/src/components/ what more than one route uses; a route's own pieces sit in its _components
 apps/web/src/plugin-host/ the registry, the in-app views, plugin actions, workspace plugins (ui-spec, frame)
 apps/web/scripts/        smoke · agent-smoke
-scripts/prove/           pnpm prove: the flows, and the surfaces they run on
+scripts/e2e/           pnpm e2e: the flows, and the surfaces they run on
 apps/desktop/            the Mac app: an Electron shell (windows, navigation, menu, updater; the bridge's relay in a utility process)
 apps/bridge/             the command-line bridge (`pnpm bridge`): relays a database only its computer reaches
 packages/contract/       the oRPC contract: schemas, access meta, the agent catalog, layers, layouts

@@ -17,7 +17,7 @@
     "db:push": "pnpm -F db push",
     "db:push-remote": "pnpm -F db push:remote",
     "db:studio": "pnpm -F db studio",
-    "prove": "dotenv -e .env.database -e .env -- node scripts/prove/prove.ts",
+    "e2e": "dotenv -e .env.database -e .env -- node scripts/e2e/run.ts",
     "plugins:sync": "node scripts/sync-plugins.ts",
     "release": "node scripts/release.ts",
     "db:seed": "pnpm -F @repo/service seed",

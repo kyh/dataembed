@@ -98,7 +98,7 @@ const main = () => {
     `  Verify: ${styleText("cyan", "pnpm verify")}    (typecheck · lint · format · knip · test)`,
   );
   console.log(
-    `  Prove:  ${styleText("cyan", "pnpm prove --list")}   (the flows that drive the running app)`,
+    `  E2E:    ${styleText("cyan", "pnpm e2e --list")}   (the flows that drive the running app)`,
   );
   console.log(
     `  Login:  ${styleText("cyan", "dev@dataembed.local")}, code from ` +

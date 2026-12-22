@@ -4,12 +4,12 @@ const text = (value: string | undefined) => {
   return trimmed === "" ? undefined : trimmed;
 };
 
-/** The server `pnpm prove` drives: RUNTIME_ORIGIN, else local dev on PORT. */
+/** The server `pnpm e2e` drives: RUNTIME_ORIGIN, else local dev on PORT. */
 export const runtimeOrigin = () =>
   text(process.env.RUNTIME_ORIGIN) ?? `http://localhost:${text(process.env.PORT) ?? "3000"}`;
 
-/** A Chromium for `pnpm prove` other than the one playwright-core installed, such as a system one. */
-export const chromiumPath = () => text(process.env.PROVE_CHROMIUM);
+/** A Chromium for `pnpm e2e` other than the one playwright-core installed, such as a system one. */
+export const chromiumPath = () => text(process.env.E2E_CHROMIUM);
 
 /** The first port `pnpm ci:local` serves on. */
 export const ciLocalPort = () => Number(text(process.env.CI_LOCAL_PORT) ?? "3100");

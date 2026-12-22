@@ -39,12 +39,12 @@ pnpm verify           # typecheck · lint · format · knip · test
   worktree of HEAD with no `.env`, on throwaway databases on the local Postgres and a port of its
   own, counting up from `CI_LOCAL_PORT` (default 3100).
 
-**Prove.** Don't stop at typecheck: drive the feature and look at it. `pnpm prove <flow>`
-(`scripts/prove/flows.ts`; `--list`, `--all`) signs in as the seeded user, runs the flow against
+**End to end.** Don't stop at typecheck: drive the feature and look at it. `pnpm e2e <flow>`
+(`scripts/e2e/flows.ts`; `--list`, `--all`) signs in as the seeded user, runs the flow against
 `pnpm dev:web` and writes `.evidence/<flow>/`; what a flow made it removes afterwards, though the
 activity, approvals and revoked keys stay listed. It drives `RUNTIME_ORIGIN`, else
 `localhost:$PORT`; the server's own `PORT` must match, since better-auth checks the origin. Where
-playwright-core's Chromium is missing, set `PROVE_CHROMIUM` to a Chromium binary. Never point it at
+playwright-core's Chromium is missing, set `E2E_CHROMIUM` to a Chromium binary. Never point it at
 production: it writes.
 
 A `desktop` flow builds the Mac app's shell and opens it on the same server through Playwright's
