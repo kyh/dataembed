@@ -381,7 +381,7 @@ export const createFakeAgentPlatform = () => {
         state.followers.add(follower);
         signal?.addEventListener("abort", stop, { once: true });
 
-        const nextEvent: () => Promise<(typeof state.events)[number] | null> = async () => {
+        const nextEvent = async () => {
           const event = state.events[next];
 
           if (event !== undefined) {

@@ -60,8 +60,8 @@ const approvalColumns = {
   workspaceId: approvals.workspaceId,
 };
 
-const selectApprovals = () =>
-  db
+const selectApprovals = (executor: DbExecutor = db) =>
+  executor
     .select(approvalColumns)
     .from(approvals)
     .leftJoin(users, eq(users.id, approvals.decidedByUserId));
@@ -69,8 +69,10 @@ const selectApprovals = () =>
 const inWorkspace = (workspaceId: string, approvalId: string) =>
   and(eq(approvals.workspaceId, workspaceId), eq(approvals.id, approvalId));
 
-const loadApproval = async (workspaceId: string, approvalId: string) => {
-  const [row] = await selectApprovals().where(inWorkspace(workspaceId, approvalId)).limit(1);
+const loadApproval = async (workspaceId: string, approvalId: string, executor: DbExecutor = db) => {
+  const [row] = await selectApprovals(executor)
+    .where(inWorkspace(workspaceId, approvalId))
+    .limit(1);
 
   if (!row) {
     throw notFound("There's no such approval in this workspace.");
@@ -78,6 +80,8 @@ const loadApproval = async (workspaceId: string, approvalId: string) => {
 
   return row;
 };
+
+type RequesterNow = { ok: true; principal: CredentialPrincipal } | { message: string; ok: false };
 
 const requesterNow = async (row: StoredApproval) => {
   const requester = requesterOf(row);
@@ -88,7 +92,7 @@ const requesterNow = async (row: StoredApproval) => {
 
       return (
         found.ok ? { ok: true, principal: { key: found.key, kind: "api_key" } } : found
-      ) satisfies { ok: true; principal: CredentialPrincipal } | { message: string; ok: false };
+      ) satisfies RequesterNow;
     }
 
     case "agent_session": {
@@ -108,13 +112,11 @@ const requesterNow = async (row: StoredApproval) => {
 
       return (
         found.ok ? { ok: true, principal: { grant: found.grant, kind: "connected_app" } } : found
-      ) satisfies { ok: true; principal: CredentialPrincipal } | { message: string; ok: false };
+      ) satisfies RequesterNow;
     }
 
     case "gone": {
-      return { message: requester.reason, ok: false } satisfies
-        | { ok: true; principal: CredentialPrincipal }
-        | { message: string; ok: false };
+      return { message: requester.reason, ok: false } satisfies RequesterNow;
     }
 
     default: {
@@ -225,7 +227,7 @@ const claimOrRefuse = async (
     return;
   }
 
-  const state = approvalStateAt(await loadApproval(row.workspaceId, row.id), now);
+  const state = approvalStateAt(await loadApproval(row.workspaceId, row.id, executor), now);
 
   if (state.status === "pending") {
     throw new Error(`Approval ${row.id} still waits, yet it couldn't be decided.`);

@@ -31,40 +31,34 @@ import { NO_VALUE } from "#/components/charts/measure-text.ts";
 import { isNumber, ShownText, useShown } from "./shown-value.tsx";
 import { SpecAsk } from "./spec-ask.tsx";
 import { SpecButton } from "./spec-button.tsx";
+import { PeriodFilter, SelectFilter } from "./spec-filters.tsx";
+import { SpecKeyValues, SpecKpi, SpecKpis } from "./spec-kpi.tsx";
+import { SpecGeoMap, SpecPointMap } from "./spec-maps.tsx";
+import { Notice } from "./spec-rows-frame.tsx";
 import {
   SpecBars,
-  SpecCohorts,
   SpecDistribution,
+  SpecHeatmap,
+  SpecRanges,
+  SpecScatter,
+  SpecSmallMultiples,
+  SpecTimeline,
+  SpecTimeSeries,
+  SpecWaterfall,
+} from "./spec-series-charts.tsx";
+import {
   SpecDonut,
   SpecFlow,
   SpecFunnel,
-  SpecGeoMap,
-  SpecHeatmap,
-  SpecKeyValues,
-  SpecKpi,
-  SpecKpis,
-  SpecLeaderboard,
-  SpecPointMap,
-  SpecRanges,
-  SpecScatter,
   SpecSegmentedBar,
-  SpecSmallMultiples,
-  SpecTable,
-  SpecTimeline,
-  SpecTimeSeries,
   SpecTreemap,
-  SpecWaterfall,
-} from "./spec-dashboard.tsx";
-import { PeriodFilter, SelectFilter } from "./spec-filters.tsx";
+} from "./spec-share-charts.tsx";
+import { SpecCohorts, SpecLeaderboard, SpecTable } from "./spec-tables.tsx";
 import { useBoundRecord, useBoundRecords } from "./use-bound-rows.ts";
 import type { SpecSource } from "./use-spec-data.ts";
 import { useSpecScope } from "./use-spec-data.ts";
 
 type LeafNode = Exclude<UiNode, { type: "card" | "grid" | "section" | "stack" | "tabs" }>;
-
-const Notice = ({ children }: { children: ReactNode }) => (
-  <p className="text-sm text-muted-foreground">{children}</p>
-);
 
 const GAPS = { lg: "gap-6", md: "gap-4", sm: "gap-2" } as const;
 

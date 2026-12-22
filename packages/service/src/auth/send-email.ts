@@ -93,10 +93,7 @@ const sendThroughResend = async (
   }
 };
 
-export const deliverEmail: (
-  message: EmailMessage,
-  mode?: EmailMode,
-) => Promise<EmailDelivery> = async (message: EmailMessage, mode: EmailMode = EMAIL_MODE) => {
+export const deliverEmail = async (message: EmailMessage, mode: EmailMode = EMAIL_MODE) => {
   switch (mode.kind) {
     case "resend": {
       return await sendThroughResend(message, mode);

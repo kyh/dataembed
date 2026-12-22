@@ -37,11 +37,11 @@ const StatusNote = ({ badge, note }: { badge: string; note?: string }) => (
 const KeyStatus = ({ apiKey }: { apiKey: ApiKey }) => {
   switch (apiKey.status) {
     case "active": {
-      return apiKey.expiresAt !== null && apiKey.expiresAt !== "" ? (
+      return apiKey.expiresAt === null ? null : (
         <span className="text-xs text-muted-foreground">
           Expires {formatPinnedDate(apiKey.expiresAt)}
         </span>
-      ) : null;
+      );
     }
 
     case "dead": {
@@ -87,21 +87,17 @@ const KeyRow = ({
         <ScopeBadge scope={apiKey.scope} />
       </td>
       <td className="py-3 pr-3 align-top whitespace-nowrap">
-        {apiKey.lastUsedAt !== null && apiKey.lastUsedAt !== "" ? (
-          <TimeAgo value={apiKey.lastUsedAt} />
-        ) : (
-          "Never"
-        )}
+        {apiKey.lastUsedAt === null ? "Never" : <TimeAgo value={apiKey.lastUsedAt} />}
       </td>
       <td className="py-3 pr-3 align-top">
         <div className="flex flex-col">
           <TimeAgo value={apiKey.createdAt} className="whitespace-nowrap" />
-          {apiKey.createdByName !== null && apiKey.createdByName !== "" ? (
+          {apiKey.createdByName === null ? null : (
             <span className="text-xs text-muted-foreground">by {apiKey.createdByName}</span>
-          ) : null}
-          {apiKey.issuedByName !== null && apiKey.issuedByName !== "" ? (
+          )}
+          {apiKey.issuedByName === null ? null : (
             <span className="text-xs text-muted-foreground">issued by {apiKey.issuedByName}</span>
-          ) : null}
+          )}
         </div>
       </td>
       <td className="py-3 text-right align-top">

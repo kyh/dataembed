@@ -144,7 +144,7 @@ const approvalValue: (
   value: JsonValue,
   path: string | null,
   freeForm?: readonly string[],
-) => ApprovalValue = (value: JsonValue, path: string | null, freeForm: readonly string[] = []) => {
+) => ApprovalValue = (value, path, freeForm = []) => {
   if (value === null) {
     return (path === null ? { kind: "none", text: "(null)" } : CLEAR) satisfies ApprovalValue;
   }
@@ -228,7 +228,7 @@ interface HeldOutcome {
 }
 
 const byName = ({ decidedByName }: { decidedByName: string | null }) =>
-  decidedByName !== null && decidedByName !== "" ? ` by ${decidedByName}` : "";
+  decidedByName === null ? "" : ` by ${decidedByName}`;
 
 const ranOutcome = (approval: Extract<Approval, { status: "allowed" | "approved" }>) => {
   const { run } = approval;

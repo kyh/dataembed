@@ -12,8 +12,10 @@ import { badRequest } from "../errors.ts";
 import type { FieldRow } from "../field/field-dto.ts";
 import { definitionOf } from "../field/field-types.ts";
 import type { ActingContext } from "../workspace/workspace-context.ts";
-import type { OpenedObject } from "./records.ts";
-import { referenceLabelsOf, requireField, selectRecords, withRecordErrors } from "./records.ts";
+import type { OpenedObject } from "./open-object.ts";
+import { requireField, withRecordErrors } from "./open-object.ts";
+import { selectRecords } from "./record-query.ts";
+import { referenceLabelsOf } from "./reference-labels.ts";
 
 const aggregatedOf = (target: FieldRow) => ({
   ...target,

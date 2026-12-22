@@ -108,10 +108,7 @@ const invitedRole = (role: InvitedRole | null) => role ?? "member";
 
 type InvitationRow = typeof invitations.$inferSelect;
 
-const invitationTermOf: (
-  row: InvitationRow,
-  inviterName: string,
-) => SentInvitation["invitation"] = (row: InvitationRow, inviterName: string) => ({
+const invitationTermOf = (row: InvitationRow, inviterName: string) => ({
   createdAt: row.createdAt.toISOString(),
   email: row.email,
   expiresAt: row.expiresAt.toISOString(),
@@ -123,7 +120,7 @@ const invitationTermOf: (
 
 export const listPendingInvitations: (
   workspace: WorkspaceContext,
-) => Promise<PendingInvitations> = async (workspace: WorkspaceContext) => {
+) => Promise<PendingInvitations> = async (workspace) => {
   const rows = await db
     .select({ invitation: invitations, inviterName: users.name })
     .from(invitations)
@@ -158,10 +155,7 @@ const maskEmail = (email: string) => {
 export const getInvitation: (
   viewer: Pick<SignedInPerson, "email" | "id">,
   invitationId: string,
-) => Promise<InvitationDetail> = async (
-  viewer: Pick<SignedInPerson, "email" | "id">,
-  invitationId: string,
-) => {
+) => Promise<InvitationDetail> = async (viewer, invitationId) => {
   const [row] = await db
     .select({
       email: invitations.email,
@@ -248,10 +242,7 @@ const insertInvitation = async (
 export const inviteMember: (
   workspace: WorkspaceContext,
   input: CreateInvitationInput,
-) => Promise<SentInvitation> = async (
-  workspace: WorkspaceContext,
-  input: CreateInvitationInput,
-) => {
+) => Promise<SentInvitation> = async (workspace, input) => {
   const email = input.email.toLowerCase();
 
   const sent = await db.transaction(async (tx) => {

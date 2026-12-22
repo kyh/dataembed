@@ -406,7 +406,7 @@ export const updateAutomation = async (workspace: WorkspaceContext, input: Updat
   }
 
   if (input.name !== undefined) {
-    values.name = input.name;
+    values.name = displayName(input.name, input.name.length);
   }
 
   if (input.prompt !== undefined) {

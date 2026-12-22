@@ -25,15 +25,11 @@ import { requireKey } from "../object/object-key.ts";
 import { explicitIdOf } from "../postgres/compile.ts";
 import type { SourceRow } from "../postgres/source.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
-import type { CanonicalUpdate, OpenedObject, ValueWrite } from "./records.ts";
-import {
-  columnValues,
-  loggedWrite,
-  lookUpRows,
-  parseValues,
-  updatedEntries,
-  withRecordErrors,
-} from "./records.ts";
+import type { OpenedObject } from "./open-object.ts";
+import { withRecordErrors } from "./open-object.ts";
+import { lookUpRows } from "./record-reads.ts";
+import type { CanonicalUpdate, ValueWrite } from "./record-writes.ts";
+import { columnValues, loggedWrite, parseValues, updatedEntries } from "./record-writes.ts";
 import { referencesByName } from "./reference-names.ts";
 
 type Match = { fields: FieldRow[]; kind: "key" } | { field: FieldRow; kind: "value" };

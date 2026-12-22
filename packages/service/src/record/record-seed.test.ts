@@ -18,7 +18,7 @@ import { hasCode } from "../testing/errors.ts";
 import { fieldOf } from "../testing/records.ts";
 import { closeTestPools } from "../testing/workspace.fixture.ts";
 import { seedRecords } from "./record-seed.ts";
-import { updateRecords } from "./records.ts";
+import { updateRecords } from "./record-writes.ts";
 
 const seededPeopleSchema = z.array(
   z.object({

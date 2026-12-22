@@ -89,7 +89,7 @@ const invalidActionInput = (title: string, error: z.ZodError) =>
 const loadError = (code: PluginLoadErrorCode, pluginId: string, detail: string) =>
   new PluginLoadError(code, pluginId, detail);
 
-const refMarks: (value: JsonValue) => number = (value: JsonValue) => {
+const refMarks: (value: JsonValue) => number = (value) => {
   if (Array.isArray(value)) {
     return value.reduce<number>((count, item) => count + refMarks(item), 0);
   }

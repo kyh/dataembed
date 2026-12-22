@@ -299,7 +299,7 @@ which ships to the browser.
   registry, oRPC, better-auth (its crypto too), zod, papaparse and `Intl` already do. The theme is
   next-themes; the SQL editor is CodeMirror.
 - **One record service.** Routers, plugins, agent tools and MCP read and write records only
-  through `packages/service/src/record/records.ts`. Customer SQL runs only through `sql.query` and
+  through `packages/service/src/record/` (`record-reads.ts`, `record-writes.ts`). Customer SQL runs only through `sql.query` and
   `sql.explain`, in a `READ ONLY` transaction. Nothing runs DDL on a data source.
 - **Mutations go through oRPC or the better-auth client**, never Next Server Actions (lint), and
   never call `invalidateQueries`: a write declares what it changes on the contract. `authClient`

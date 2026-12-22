@@ -17,7 +17,8 @@ import { hasCode } from "../testing/errors.ts";
 import { createRecord } from "../testing/records.ts";
 import { routerClientFor } from "../testing/router-client.ts";
 import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture.ts";
-import { canonicalRecordIds, updateRecords } from "./records.ts";
+import { canonicalRecordIds } from "./record-reads.ts";
+import { updateRecords } from "./record-writes.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (

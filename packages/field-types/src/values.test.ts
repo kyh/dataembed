@@ -8,8 +8,7 @@ import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { FieldTypeServerBinding } from "./values.ts";
 import { SERVER_BINDINGS } from "./values.ts";
 
-const bindingOf: (type: FieldType) => FieldTypeServerBinding = (type: FieldType) =>
-  SERVER_BINDINGS[type];
+const bindingOf: (type: FieldType) => FieldTypeServerBinding = (type) => SERVER_BINDINGS[type];
 
 const parse = (type: FieldType, value: JsonValue, config: FieldConfig = {}) => {
   const parsed = bindingOf(type).value(config).safeParse(value);
@@ -31,7 +30,7 @@ const refused = (type: FieldType, value: JsonValue, config: FieldConfig = {}) =>
   return result.refused;
 };
 
-const options: (...values: string[]) => FieldConfig = (...values: string[]) => ({
+const options: (...values: string[]) => FieldConfig = (...values) => ({
   options: values.map((value) => ({ color: "gray", label: value, value })),
 });
 

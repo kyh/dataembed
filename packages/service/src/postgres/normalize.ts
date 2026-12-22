@@ -94,10 +94,7 @@ const scalarFromText = (column: PgColumn, text: string) => {
   }
 };
 
-const elementsFromJson: (column: PgColumn, value: JsonValue) => JsonValue = (
-  column: PgColumn,
-  value: JsonValue,
-) => {
+const elementsFromJson: (column: PgColumn, value: JsonValue) => JsonValue = (column, value) => {
   if (value === null) {
     return null;
   }

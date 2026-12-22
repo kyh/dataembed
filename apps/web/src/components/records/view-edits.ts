@@ -216,14 +216,12 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
     }
   };
 
-  const settle: (retryRefused: boolean) => Promise<ViewSaveOutcome> = async (
-    retryRefused: boolean,
-  ) => {
+  const settle: (retryRefused: boolean) => Promise<ViewSaveOutcome> = async (retryRefused) => {
     clearTimeout(timer);
 
     switch (phase.kind) {
       case "saved": {
-        return await Promise.resolve("saved");
+        return "saved";
       }
 
       case "waiting": {
@@ -242,7 +240,7 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
 
       case "failed": {
         if (!retryRefused) {
-          return await Promise.resolve("failed");
+          return "failed";
         }
 
         draining = drain(null, true);

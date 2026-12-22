@@ -708,7 +708,7 @@ const entryCondition = (
 export const compileFilter: (
   context: FilterContext,
   filter: SourceFilter | null,
-) => string | null = (context: FilterContext, filter: SourceFilter | null) => {
+) => string | null = (context, filter) => {
   if (!filter) {
     return null;
   }

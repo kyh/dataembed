@@ -52,11 +52,7 @@ export const sessionWorkspace: (
   person: { id: string; name: string },
   workspaceId: string,
   role: MemberRole,
-) => WorkspaceContext = (
-  person: { id: string; name: string },
-  workspaceId: string,
-  role: MemberRole,
-) => ({
+) => WorkspaceContext = (person, workspaceId, role) => ({
   actor: { id: person.id, name: person.name, kind: "user" },
   agentSession: null,
   role,

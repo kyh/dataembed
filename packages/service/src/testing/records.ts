@@ -4,7 +4,7 @@ import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 
 import { listActivity } from "../activity/activity.ts";
-import { createRecords } from "../record/records.ts";
+import { createRecords } from "../record/record-writes.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 export const fieldOf = (object: ObjectDetail, columnName: string) => {

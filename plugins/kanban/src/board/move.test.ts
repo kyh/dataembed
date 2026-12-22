@@ -6,10 +6,7 @@ import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { ColumnPages } from "./move.ts";
 import { cardsOf, compareRows, moveCardInPages, undoCardMove, withCard } from "./move.ts";
 
-const card: (id: string, values?: CrmRecord["values"]) => CrmRecord = (
-  id: string,
-  values: CrmRecord["values"] = {},
-) => ({
+const card: (id: string, values?: CrmRecord["values"]) => CrmRecord = (id, values = {}) => ({
   id,
   values: { name: id, ...values },
 });
@@ -31,7 +28,7 @@ const column: (pages: CrmRecord[][], total: number | null, more?: boolean) => Co
 const withNextPage: (
   data: ColumnPages | undefined,
   records: CrmRecord[],
-) => ColumnPages | undefined = (data: ColumnPages | undefined, records: CrmRecord[]) =>
+) => ColumnPages | undefined = (data, records) =>
   data && {
     pageParams: [...data.pageParams, `cursor-${data.pages.length}`],
     pages: [...data.pages, { nextCursor: null, records, referenceLabels: {}, total: null }],

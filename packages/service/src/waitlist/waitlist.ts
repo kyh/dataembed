@@ -115,8 +115,8 @@ Sign up with a password, or with GitHub if this is your GitHub account's address
   }) satisfies EmailMessage;
 
 const letIn: (operatorId: string, email: string) => Promise<WaitlistOutcome> = async (
-  operatorId: string,
-  email: string,
+  operatorId,
+  email,
 ) => {
   const kind = await approveAddress(email, operatorId);
 
@@ -140,7 +140,7 @@ const letIn: (operatorId: string, email: string) => Promise<WaitlistOutcome> = a
 export const approveForOperator: (
   operatorId: string,
   email: string,
-) => Promise<WaitlistApproved> = async (operatorId: string, email: string) => {
+) => Promise<WaitlistApproved> = async (operatorId, email) => {
   const outcome = await letIn(operatorId, email);
   const [entry] = await entries(byAddress(email));
 

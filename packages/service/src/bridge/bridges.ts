@@ -1,10 +1,10 @@
 import { ORPCError } from "@orpc/server";
 import type { Bridge, CreateBridgeInput } from "@repo/contract/bridge/bridge-schema";
-import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
 import type { RefusalData } from "@repo/contract/error-data";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import {
   BRIDGE_PAIRING_INDEX,
   bridges,
@@ -34,8 +34,8 @@ interface ReadBridge {
   row: BridgeRow;
 }
 
-const readBridges = async (workspaceId: string, only?: string) => {
-  const rows = await db
+const readBridges = async (workspaceId: string, only?: string, executor: DbExecutor = db) => {
+  const rows = await executor
     .select({ ownerName: users.name, row: bridges })
     .from(bridges)
     .leftJoin(
@@ -265,6 +265,18 @@ export interface RoutedSource {
   port: number;
 }
 
+const refusalThrough = async (
+  { id, name, workspaceId }: Pick<BridgeRow, "id" | "name" | "workspaceId">,
+  source: string,
+  executor: DbExecutor = db,
+) => {
+  const [read] = await readBridges(workspaceId, id, executor);
+
+  return read
+    ? bridgeRefusalOf({ computer: name, source }, statusOf(read))
+    : `${source} is on ${name}, whose bridge no longer exists: connect through another.`;
+};
+
 /**
  * How `source` reaches its database through the bridge `row`, on the computer it names, refusing
  * whenever that computer isn't online.
@@ -276,13 +288,7 @@ export const bridgeRoute = (
   ({
     bridge: { id: row.id, workspaceId: row.workspaceId },
     computer: row.name,
-    refusal: async () => {
-      const [read] = await readBridges(row.workspaceId, row.id);
-
-      return read
-        ? bridgeRefusalOf({ computer: row.name, source: source.name }, statusOf(read))
-        : `${source.name} is on ${row.name}, whose bridge no longer exists: connect through another.`;
-    },
+    refusal: async () => await refusalThrough(row, source.name),
     source: source.name,
     sourceId: source.id,
     target: { host: source.host, port: source.port },
@@ -292,14 +298,13 @@ export const bridgeRoute = (
  * Why an object's records can't be reached now: its data source is local and its computer is
  * away. Null for a cloud source, or one whose computer is online.
  */
-export const objectSourceRefusal = async (workspaceId: string, objectId: string) => {
-  const [row] = await db
-    .select({
-      bridgeId: dataSources.bridgeId,
-      connection: dataSources.connection,
-      id: dataSources.id,
-      name: dataSources.name,
-    })
+export const objectSourceRefusal = async (
+  executor: DbExecutor,
+  workspaceId: string,
+  objectId: string,
+) => {
+  const [row] = await executor
+    .select({ bridge: bridges, source: dataSources.name })
     .from(objects)
     .innerJoin(
       dataSources,
@@ -308,18 +313,11 @@ export const objectSourceRefusal = async (workspaceId: string, objectId: string)
         eq(dataSources.id, objects.dataSourceId),
       ),
     )
+    .innerJoin(
+      bridges,
+      and(eq(bridges.workspaceId, dataSources.workspaceId), eq(bridges.id, dataSources.bridgeId)),
+    )
     .where(and(eq(objects.workspaceId, workspaceId), eq(objects.id, objectId)));
 
-  if (row?.bridgeId === null || row === undefined) {
-    return null;
-  }
-
-  const { host, port } = connectionOfStored(row.connection);
-
-  return await bridgeRoute(await bridgeFor(workspaceId, row.bridgeId), {
-    host,
-    id: row.id,
-    name: row.name,
-    port,
-  }).refusal();
+  return row === undefined ? null : await refusalThrough(row.bridge, row.source, executor);
 };

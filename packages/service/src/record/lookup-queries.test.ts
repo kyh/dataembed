@@ -15,7 +15,8 @@ import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database.
 import { until } from "../testing/timing.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
-import { canonicalRecordIds, deleteRecords, updateRecords } from "./records.ts";
+import { canonicalRecordIds } from "./record-reads.ts";
+import { deleteRecords, updateRecords } from "./record-writes.ts";
 
 describe("record lookups by id", { skip: dbSuiteSkip }, () => {
   const database = `crm_it_${randomBytes(4).toString("hex")}`;

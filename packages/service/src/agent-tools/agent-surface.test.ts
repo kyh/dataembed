@@ -54,7 +54,7 @@ const propertiesOf = (schema: JsonValue | undefined) =>
     jsonObjectSchema.safeParse(jsonObjectSchema.safeParse(schema).data?.properties).data ?? {},
   );
 
-const fieldNames: (schema: JsonValue | undefined) => string[] = (schema: JsonValue | undefined) =>
+const fieldNames: (schema: JsonValue | undefined) => string[] = (schema) =>
   schema === undefined
     ? []
     : [
@@ -84,7 +84,7 @@ const writeOnlyPaths: (schema: JsonValue | undefined, prefix?: string) => string
   ]),
 ];
 
-const descriptionsOf: (schema: JsonValue) => string[] = (schema: JsonValue) => {
+const descriptionsOf: (schema: JsonValue) => string[] = (schema) => {
   if (Array.isArray(schema)) {
     return schema.flatMap(descriptionsOf);
   }

@@ -72,12 +72,7 @@ const useFocusOnEnter = <TData extends RowData>(controller: DataGridController<T
       const firstVisibleRowId =
         rows[getFirstVisibleRowIndex(controller, rows.length, table.getRowSize())]?.id;
 
-      if (
-        firstColumnId !== undefined &&
-        firstColumnId !== "" &&
-        firstVisibleRowId !== undefined &&
-        firstVisibleRowId !== ""
-      ) {
+      if (firstColumnId !== undefined && firstVisibleRowId !== undefined) {
         controller.focusCell(firstVisibleRowId, firstColumnId);
       }
     };

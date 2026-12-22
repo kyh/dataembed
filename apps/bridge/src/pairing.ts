@@ -62,7 +62,7 @@ export const waitForClaim = async <T>(
 ) => {
   const deadline = Date.now() + timing.waitMs;
 
-  const claimFrom: () => Promise<T> = async () => {
+  const claimFrom = async () => {
     if (Date.now() >= deadline) {
       throw new Error("No one confirmed the pairing in time: run pnpm bridge again.");
     }

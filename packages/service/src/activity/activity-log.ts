@@ -52,10 +52,10 @@ const stampOf = (workspace: ActingContext) =>
 
 const rowOf: (
   stamp: ActivityStamp,
-  arg1: NewActivity,
+  entry: NewActivity,
 ) => typeof activity.$inferInsert & { id: string } = (
-  stamp: ActivityStamp,
-  { body, objectId, recordId, revertsActivityId }: NewActivity,
+  stamp,
+  { body, objectId, recordId, revertsActivityId },
 ) => {
   const { kind, ...payload } = body;
 
@@ -78,11 +78,7 @@ export const insertActivity: (
   executor: DbExecutor,
   workspace: ActingContext,
   entries: readonly NewActivity[],
-) => Promise<string[]> = async (
-  executor: DbExecutor,
-  workspace: ActingContext,
-  entries: readonly NewActivity[],
-) => {
+) => Promise<string[]> = async (executor, workspace, entries) => {
   if (entries.length === 0) {
     return [];
   }
@@ -98,11 +94,7 @@ export const insertActivityRow: (
   executor: DbExecutor,
   workspace: WorkspaceContext,
   entry: NewActivity,
-) => Promise<ActivityRow> = async (
-  executor: DbExecutor,
-  workspace: WorkspaceContext,
-  entry: NewActivity,
-) => {
+) => Promise<ActivityRow> = async (executor, workspace, entry) => {
   const [row] = await executor
     .insert(activity)
     .values(rowOf(stampOf(workspace), entry))
@@ -120,11 +112,7 @@ export const logBestEffort: (
   workspace: ActingContext,
   entries: readonly NewActivity[],
   what: string,
-) => Promise<string[]> = async (
-  workspace: ActingContext,
-  entries: readonly NewActivity[],
-  what: string,
-) => {
+) => Promise<string[]> = async (workspace, entries, what) => {
   try {
     return await pTimeout(insertActivity(db, workspace, entries), {
       message: "Logging the activity took too long.",

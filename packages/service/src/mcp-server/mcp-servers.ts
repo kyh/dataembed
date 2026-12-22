@@ -188,7 +188,7 @@ const sealedHeaders = async (
   headers: Record<string, string>,
 ) =>
   Object.keys(headers).length === 0
-    ? await Promise.resolve(null)
+    ? null
     : await sealSecret(JSON.stringify(headers), mcpServerSecretAad(row));
 
 export const createMcpServer = async (workspace: WorkspaceContext, input: CreateInput) => {
@@ -303,7 +303,7 @@ export const deleteMcpServer = async (workspace: WorkspaceContext, ref: string) 
 /** The servers a session may use: all that are on, or for an automation's run only those it names. */
 export const sessionServers = async (workspaceId: string, only: readonly string[] | null) => {
   if (only !== null && only.length === 0) {
-    return await Promise.resolve([]);
+    return [];
   }
 
   return await db

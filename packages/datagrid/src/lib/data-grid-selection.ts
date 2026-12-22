@@ -158,12 +158,7 @@ const rowRuns = (
   const [firstColumnId] = dataColumnIds;
   const lastColumnId = dataColumnIds.at(-1);
 
-  if (
-    firstColumnId === undefined ||
-    firstColumnId === "" ||
-    lastColumnId === undefined ||
-    lastColumnId === ""
-  ) {
+  if (firstColumnId === undefined || lastColumnId === undefined) {
     return [];
   }
 
@@ -187,10 +182,7 @@ const rowRuns = (
     const [anchorRowId] = run;
     const focusRowId = run.at(-1);
 
-    return anchorRowId !== undefined &&
-      anchorRowId !== "" &&
-      focusRowId !== undefined &&
-      focusRowId !== ""
+    return anchorRowId !== undefined && focusRowId !== undefined
       ? [{ anchorColumnId: firstColumnId, anchorRowId, focusColumnId: lastColumnId, focusRowId }]
       : [];
   });
@@ -241,13 +233,9 @@ const getAllCellsRange = (context: SelectionContext) => {
   const focusColumnId = context.dataColumnIds.at(-1);
 
   return anchorRowId !== undefined &&
-    anchorRowId !== "" &&
     anchorColumnId !== undefined &&
-    anchorColumnId !== "" &&
     focusRowId !== undefined &&
-    focusRowId !== "" &&
-    focusColumnId !== undefined &&
-    focusColumnId !== ""
+    focusColumnId !== undefined
     ? { anchorColumnId, anchorRowId, focusColumnId, focusRowId }
     : null;
 };

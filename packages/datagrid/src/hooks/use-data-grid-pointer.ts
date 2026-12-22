@@ -48,7 +48,7 @@ const getEventCell = <TData extends RowData>(
     columnId = cellElement.parentElement?.dataset.columnId;
   }
 
-  if (rowId === undefined || rowId === "" || columnId === undefined || columnId === "") {
+  if (rowId === undefined || columnId === undefined) {
     return null;
   }
 
@@ -323,9 +323,7 @@ export const useDataGridDragSelection = <TData extends RowData>(
 
       if (
         rowId !== undefined &&
-        rowId !== "" &&
         columnId !== undefined &&
-        columnId !== "" &&
         !getIsSameCell(edge, { columnId, rowId })
       ) {
         table.select({ anchor, focus: { columnId, rowId }, type: "range" });

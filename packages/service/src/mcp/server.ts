@@ -352,7 +352,7 @@ const authenticate = async (request: Request, authorization: AccessTokenAuthoriz
 
 const readJsonRpcBody: (
   request: Request,
-) => Promise<{ body: JSONValue } | { refusal: Response }> = async (request: Request) => {
+) => Promise<{ body: JSONValue } | { refusal: Response }> = async (request) => {
   try {
     const read = await readRequestBody(request, DEFAULT_MAX_REQUEST_BODY_SIZE);
 
@@ -382,9 +382,7 @@ const opensConnection = (body: JSONValue) =>
         (message.method === "initialize" || message.method === "server/discover"),
     );
 
-export const handleMcpRequest: (request: Request) => Promise<Response> = async (
-  request: Request,
-) => {
+export const handleMcpRequest: (request: Request) => Promise<Response> = async (request) => {
   const authorization = parseAccessTokenAuthorization(request.headers.get("authorization"));
 
   if (!authorization || authorization.scheme === "Unknown") {

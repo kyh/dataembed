@@ -30,7 +30,10 @@ import { jsonRows, sourceEndpoint } from "../testing/source-database.ts";
 import { closeTestPools } from "../testing/workspace.fixture.ts";
 import { createView } from "../view/views.ts";
 import { aggregateRecords } from "./record-aggregate.ts";
-import { listRecords, relatedRecords, searchRecords, updateRecords } from "./records.ts";
+import { listRecords } from "./record-reads.ts";
+import { searchRecords } from "./record-search.ts";
+import { updateRecords } from "./record-writes.ts";
+import { relatedRecords } from "./related-records.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.accounts (

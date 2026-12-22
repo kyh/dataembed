@@ -31,6 +31,7 @@ import { BASE_THEME } from "@repo/contract/theme/resolve-theme";
 import type { ThemeSummary } from "@repo/contract/theme/theme-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 
 import { badRequest, firstIssueText } from "../errors.ts";
 import type { FieldRow } from "../field/field-dto.ts";
@@ -77,7 +78,11 @@ const panelOptionsParser = (registry: PluginRegistry, fields: readonly FieldRow[
     return { ok: true, options: jsonObjectSchema.parse(parsed.data) };
   }) satisfies OptionsParser;
 
-const pageOf = async (workspace: WorkspaceContext, input: LayoutTarget) => {
+const pageOf = async (
+  workspace: WorkspaceContext,
+  input: LayoutTarget,
+  executor: DbExecutor = db,
+) => {
   const page = layoutPageOf(input);
 
   if (page === null) {
@@ -88,7 +93,7 @@ const pageOf = async (workspace: WorkspaceContext, input: LayoutTarget) => {
     return { object: null, surface: page.surface };
   }
 
-  const row = await requireObjectRow(db, workspace.workspaceId, page.object);
+  const row = await requireObjectRow(executor, workspace.workspaceId, page.object);
   requireKey(row);
 
   return { object: row, surface: page.surface };
@@ -240,13 +245,18 @@ const toLayout = ({ contributions, parseOptions, target, themes }: OpenTarget, l
   };
 };
 
-const openPage = async (workspace: WorkspaceContext, page: Page, options: LayoutOptions) => {
+const openPage = async (
+  workspace: WorkspaceContext,
+  page: Page,
+  options: LayoutOptions,
+  executor: DbExecutor = db,
+) => {
   const registry = registryOf(options);
 
   const [fields, availability, plugins] = await Promise.all([
-    page.object === null ? [] : loadFieldRows(db, workspace.workspaceId, page.object.id),
-    loadPluginAvailability(workspace.workspaceId, { registry }),
-    resolveWorkspacePlugins(workspace),
+    page.object === null ? [] : loadFieldRows(executor, workspace.workspaceId, page.object.id),
+    loadPluginAvailability(workspace.workspaceId, { executor, registry }),
+    resolveWorkspacePlugins(workspace, executor),
   ]);
 
   const target: Target = { ...page, fields };
@@ -448,9 +458,10 @@ export const replaceEveryoneLayout = async (
   workspace: WorkspaceContext,
   input: LayoutTarget,
   { sections, theme }: { sections?: Pick<LayoutDoc, "items" | "order">; theme?: string },
+  executor: DbExecutor = db,
 ) => {
-  const page = await pageOf(workspace, input);
-  const opened = await openPage(workspace, page, {});
+  const page = await pageOf(workspace, input, executor);
+  const opened = await openPage(workspace, page, {}, executor);
 
   if (theme !== undefined && !opened.themes.some((offered) => offered.id === theme)) {
     throw badRequest(
@@ -464,7 +475,7 @@ export const replaceEveryoneLayout = async (
     ...(theme !== undefined && layoutValuesOf({ items: {}, order: {}, theme })),
   };
 
-  return await db.transaction(
+  return await executor.transaction(
     async (tx) =>
       await saveForEveryoneIn(tx, workspace, layerTargetOf(page), {
         paths: () => [],

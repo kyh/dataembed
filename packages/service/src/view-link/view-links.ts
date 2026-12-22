@@ -23,7 +23,7 @@ import { conflict, notFound } from "../errors.ts";
 import type { FieldRow } from "../field/field-dto.ts";
 import { requireObjectRow } from "../object/metadata.ts";
 import { countRateLimit, RATE_LIMITS } from "../rate-limit.ts";
-import { listRecords } from "../record/records.ts";
+import { listRecords } from "../record/record-reads.ts";
 import { everyonesViewConfig, resolveViewRow } from "../view/views.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { sessionWorkspace } from "../workspace/workspace-context.ts";

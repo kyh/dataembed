@@ -45,7 +45,7 @@ const OTHER = info("other", "text");
 
 const QUOTED_QUALIFIED_NAME = /^"(?:[^"\0]|"")+"\."(?:[^"\0]|"")+"$/u;
 
-export const pgTypeInfo: (sourceType: string) => PgTypeInfo = (sourceType: string) => {
+export const pgTypeInfo: (sourceType: string) => PgTypeInfo = (sourceType) => {
   if (QUOTED_QUALIFIED_NAME.test(sourceType)) {
     return info("enum", sourceType);
   }
