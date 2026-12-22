@@ -172,7 +172,7 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
         .update(dataSources)
         .set({ bridgeId: randomUUID(), demoBuiltAt: new Date(), secrets: null })
         .where(ofFixture),
-      violatesCheck(checkNameOf(dataSources, "sample_direct")),
+      violatesCheck(checkNameOf(dataSources, "demo_direct")),
     );
   });
 });

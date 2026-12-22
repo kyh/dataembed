@@ -294,7 +294,6 @@ const FINAL_REASONS = {
     "An import isn't undone as a whole: undo the edits it returned, delete the records it added.",
   note_added: "A note isn't a change to undo.",
   records_unseeded: "Seed again to bring test records back.",
-  schema_changed: "A schema change can't be undone.",
   view_created: "A created view isn't undone: delete it instead.",
   view_published: "A published link isn't undone: revoke it instead.",
 } as const;
@@ -336,10 +335,6 @@ const byKind = (body: ActivityBody) => {
       return body.recordIds.length === 0
         ? refused("no_change", "It added no records: there is nothing to undo.")
         : undoable(body);
-    }
-
-    case "sql_executed": {
-      return refused("final", "SQL the console ran can't be undone: run SQL that reverses it.");
     }
 
     default: {

@@ -6,10 +6,10 @@ the [glossary](./glossary.md)'s.
 
 ## Direction (owner, 19 and 22 Dec 2026)
 
-- **An agent version of Retool: a flexible app on your own data, as an editor is on your own
-  code.** Each person gets a UI that helps them work, and shapes it with the agent. The first users
-  are ops and support teams working records all day, so records come first; dashboards stay part of
-  what a person's UI can be.
+- **A flexible app on your own data, as an editor is on your own code.** Each person gets a UI
+  that helps them work, and shapes it with the agent. The first users are ops and support teams
+  working records all day, so records come first; dashboards stay part of what a person's UI can
+  be.
 - **A demo is SQL plus one template**, and installing a template on a demo or on your own tables
   is one path: map its slots, then install. Four demos: support desk, order ops, sales pipeline and
   Dealflow (a VC's deals). Demo-specific skills and instructions ship inside their template.

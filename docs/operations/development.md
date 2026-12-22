@@ -153,7 +153,9 @@ asks before it drops a table or when a CHECK took a new name; without a terminal
 prints the `--hints` to pass (`pnpm -F db with-env drizzle-kit push --hints '<json>'`), or
 `pnpm db:reset` rebuilds the local database from nothing. It runs one statement at a time, in no
 transaction, and warns of none of this: an enum that lost a value fails halfway, its column left
-as text, while a row still holds that value. Rewrite those rows first, right before the push. The
+as text, while a row still holds that value. Rewrite those rows first, right before the push. It
+can't change an enum at all while a partial index names its values (`activity_uncleared_index` does):
+change the type in SQL, the index dropped and made again around it, in one transaction. The
 test database never asks: when drizzle-kit has a question about its old schema, `pnpm db:push`
 drops it and pushes the schema to an empty one.
 
