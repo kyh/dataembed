@@ -303,6 +303,60 @@ describe("code from an object's fields", () => {
     );
   });
 
+  test("a public table that reaches another schema names every block's schema for Prisma", () => {
+    const orders = codeTableOf(
+      makeObject({ id: "o-orders", sourceSchema: "public", sourceTable: "orders" }),
+      [
+        makeField({
+          config: { options: [{ color: "gray", label: "Open", value: "open" }] },
+          nullable: false,
+          slug: "status",
+          sourceType: '"billing"."order_status"',
+          type: "select",
+        }),
+      ],
+      [],
+    );
+
+    assert.equal(
+      prismaCode(orders),
+      [
+        "model orders {",
+        "  status order_status",
+        "",
+        '  @@schema("public")',
+        "}",
+        "",
+        "enum order_status {",
+        "  open",
+        '  @@schema("billing")',
+        "}",
+      ].join("\n"),
+    );
+
+    const invoices = codeTableOf(
+      makeObject({ id: "o-invoices", sourceSchema: "public", sourceTable: "invoices" }),
+      [
+        makeField({
+          config: {
+            reference: {
+              columns: ["account"],
+              targetColumns: ["id"],
+              targetObjectId: "o-accounts",
+            },
+          },
+          nullable: false,
+          slug: "account",
+          sourceType: "int4",
+          type: "record_reference",
+        }),
+      ],
+      [makeObject({ id: "o-accounts", sourceSchema: "billing", sourceTable: "accounts" })],
+    );
+
+    assert.match(prismaCode(invoices), /@@schema\("public"\)/u);
+  });
+
   test("a reference whose target the page doesn't know is left out, and a keyless table has no key", () => {
     const orphan = codeTableOf(
       makeObject({ keyColumns: null, sourceSchema: "public" }),

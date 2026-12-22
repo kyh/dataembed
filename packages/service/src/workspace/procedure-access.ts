@@ -70,11 +70,11 @@ export const accessRefusal = (caller: ProcedureCaller, access: Access) => {
     return null;
   }
 
-  if (access.callers === "people") {
-    return caller.actor.kind === "user" ? null : access.reason;
+  if (access.callers === "people" && caller.actor.kind !== "user") {
+    return access.reason;
   }
 
-  if (caller.actor.kind === "user" && access.forOneself === true) {
+  if (caller.actor.kind === "user" && access.callers === "agents" && access.forOneself === true) {
     return null;
   }
 
@@ -84,7 +84,9 @@ export const accessRefusal = (caller: ProcedureCaller, access: Access) => {
     return ROLE_REFUSALS[role];
   }
 
-  return hasScope(caller, access.scope) ? null : scopeRefusal(caller, access.scope);
+  return access.callers === "people" || hasScope(caller, access.scope)
+    ? null
+    : scopeRefusal(caller, access.scope);
 };
 
 /** Why `workspace` can't `action` as an admin, or null. */

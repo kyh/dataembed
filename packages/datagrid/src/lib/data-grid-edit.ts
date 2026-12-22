@@ -1,5 +1,6 @@
 import type { JsonValue } from "@repo/contract/value/value-schema";
 
+import { getIsModifierPressed } from "./data-grid-dom.ts";
 import { getIsSameCell } from "./data-grid-layout.ts";
 import type { CellPosition, CellUpdate, NavigationDirection } from "./data-grid-types.ts";
 
@@ -88,7 +89,7 @@ const getEditEndForEnter = (event: EditKeyEvent, enter: EditorEnter) => {
     }
 
     case "mod-commit": {
-      return event.ctrlKey || event.metaKey ? COMMIT : null;
+      return getIsModifierPressed(event) ? COMMIT : null;
     }
 
     default: {
@@ -129,11 +130,11 @@ export const getEditEndForClose = (reason: string) => (reason === "escape-key" ?
 export const getIsSameCellFocus = (a: CellFocus, b: CellFocus) =>
   a.kind === "editing" ? b.kind === "editing" && a.seed === b.seed : a.kind === b.kind;
 
-/** Whether a cell can open an editor. For data-grid-features.ts only. */
+/** Whether a cell can open an editor. For the cell editing feature only. */
 export type EditAccess = "editable" | "no-editor" | "read-only";
 
 /**
- * What a caller asks of the session. For data-grid-features.ts only. A cell-scoped call names
+ * What a caller asks of the session. For the cell editing feature only. A cell-scoped call names
  * its cell; a table-scoped end (`cell: null`) ends whichever session is open.
  */
 export type EditEvent =
@@ -146,7 +147,7 @@ export type EditEvent =
   | { readonly cell: CellPosition; readonly draft: EditDraft; readonly kind: "draft" }
   | { readonly cell: CellPosition | null; readonly end: EditEnd; readonly kind: "end" };
 
-/** What the feature applies. For data-grid-features.ts only. */
+/** What the feature applies. For the cell editing feature only. */
 export type EditStep =
   | { readonly kind: "cancel" }
   | { readonly kind: "commit"; readonly move: EditMove | null; readonly write: CellUpdate | null }
@@ -212,7 +213,7 @@ const getEndStep = (session: EditSession, end: EditEnd) => {
 
 /**
  * The session's one transition function: who may open, which calls are refused, and what an end
- * writes (a pick, else the draft, else nothing). For data-grid-features.ts only, and tested
+ * writes (a pick, else the draft, else nothing). For the cell editing feature only, and tested
  * through the feature.
  */
 export const transitionEdit = (session: EditSession | null, event: EditEvent) => {

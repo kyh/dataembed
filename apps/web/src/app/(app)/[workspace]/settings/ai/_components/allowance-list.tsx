@@ -1,9 +1,8 @@
 "use client";
 
-import { roleReaches } from "@repo/contract/access";
 import { agentToolAt } from "@repo/contract/agent-catalog";
 import type { Allowance, AllowanceAgent } from "@repo/contract/allowance/allowance-schema";
-import { useWorkspaceRole } from "@repo/plugin-sdk/app";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -103,7 +102,7 @@ export const AllowanceList = ({
   agentName: string;
   allowances: readonly Allowance[];
 }) => {
-  const mayRevoke = roleReaches(useWorkspaceRole(), "admin");
+  const mayRevoke = useMayCall(["allowances", "revoke"]);
 
   if (allowances.length === 0) {
     return null;

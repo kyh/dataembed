@@ -21,7 +21,6 @@ import { openSecret, sealSecret } from "../crypto/secret-box.ts";
 import { env } from "../env.ts";
 import { badRequest, nameTaken, notFound } from "../errors.ts";
 import { isBlockedAddress } from "../postgres/ip-address.ts";
-import { assertAdmin } from "../workspace/procedure-access.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 type McpServerRow = typeof mcpServers.$inferSelect;
@@ -31,7 +30,6 @@ type CreateInput = z.infer<typeof createMcpServerInput>;
 type UpdateInput = z.infer<typeof updateMcpServerInput>;
 
 const CHECK_TIMEOUT_MS = 10_000;
-const MANAGE = "manage the workspace's MCP servers";
 
 const headersSchema = z.record(z.string(), z.string());
 
@@ -177,7 +175,6 @@ export const listMcpServers = async (workspace: WorkspaceContext) => {
 };
 
 export const checkMcpServer = async (workspace: WorkspaceContext, ref: string) => {
-  assertAdmin(workspace, MANAGE);
   const row = await requireServer(workspace, ref);
 
   return await checkStored(row);
@@ -192,7 +189,6 @@ const sealedHeaders = async (
     : await sealSecret(JSON.stringify(headers), mcpServerSecretAad(row));
 
 export const createMcpServer = async (workspace: WorkspaceContext, input: CreateInput) => {
-  assertAdmin(workspace, MANAGE);
   await assertReachableUrl(input.url);
 
   const [counted] = await db
@@ -238,7 +234,6 @@ export const createMcpServer = async (workspace: WorkspaceContext, input: Create
 };
 
 export const updateMcpServer = async (workspace: WorkspaceContext, input: UpdateInput) => {
-  assertAdmin(workspace, MANAGE);
   const row = await requireServer(workspace, input.mcpServer);
 
   if (input.url !== undefined) {
@@ -288,7 +283,6 @@ export const updateMcpServer = async (workspace: WorkspaceContext, input: Update
 };
 
 export const deleteMcpServer = async (workspace: WorkspaceContext, ref: string) => {
-  assertAdmin(workspace, MANAGE);
   const row = await findServer(workspace.workspaceId, ref.trim());
 
   if (!row) {

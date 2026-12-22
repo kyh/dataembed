@@ -302,12 +302,12 @@ const OTPInput = <TAccepted,>({
                 }
                 aria-hidden="true"
               >
-                {char !== undefined && char !== "" && (
+                {char !== undefined && (
                   <motion.span key={char} className="inline-block" {...glyphMotion(state, index)}>
                     {char}
                   </motion.span>
                 )}
-                {active && (char === undefined || char === "") && (
+                {active && char === undefined && (
                   <span className="h-5 w-[1.5px] animate-otp-caret rounded-[1px] bg-foreground" />
                 )}
               </div>

@@ -290,7 +290,7 @@ rows.
 ## Layout
 
 - `src/lib/` — the grid's logic outside components: types (`data-grid-types`), value coercion
-  and TSV (`data-grid-values`), the TanStack features (`data-grid-features`), the cell edit
+  and TSV (`data-grid-values`), the TanStack features (`data-grid-features`, one file each in `features/`), the cell edit
   session's states, transitions and editor keys (`data-grid-edit`), column helpers
   (`data-grid-columns`), selection and layout helpers (`data-grid-layout`), DOM focus, scroll and
   measuring helpers (`data-grid-dom`), filter AST helpers (`filter-utils`), view ⇄ grid state

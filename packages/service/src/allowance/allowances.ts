@@ -6,7 +6,6 @@ import { allowances } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 
 import { notFound } from "../errors.ts";
-import { assertAdmin } from "../workspace/procedure-access.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 const agentColumns = (agent: AllowanceAgent) => {
@@ -146,8 +145,6 @@ export const listAllowances = async (workspace: WorkspaceContext) => {
 
 /** Read, then deleted: one revoked meanwhile is NOT_FOUND, as if it never was. */
 export const revokeAllowance = async (workspace: WorkspaceContext, allowanceId: string) => {
-  assertAdmin(workspace, "revoke what agents are always allowed");
-
   const inWorkspace = and(
     eq(allowances.workspaceId, workspace.workspaceId),
     eq(allowances.id, allowanceId),

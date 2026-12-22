@@ -25,6 +25,7 @@ export const approvalContract = {
     description:
       "Approves a change an agent asked for and runs it at once, as the agent that asked, with that agent's access now; with always, that agent's later calls to the same tool run without asking. Owners and admins who could make the change themselves.",
     access: {
+      adminOnly: true,
       callers: "people",
       invalidates: ["approvals", "allowances"],
       irreversible: true,
@@ -68,6 +69,7 @@ export const approvalContract = {
     summary: "Reject a change",
     description: "Rejects a change an agent asked for: it never runs.",
     access: {
+      adminOnly: true,
       callers: "people",
       invalidates: ["approvals"],
       kind: "write",

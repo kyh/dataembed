@@ -91,7 +91,7 @@ export const RecordKeyForm = ({ fields, object }: { fields: Field[]; object: Crm
           return (
             <ul className="flex flex-col gap-1.5" aria-label="Key columns">
               {columns.map((column) => {
-                const columnName = column.sourceColumn ?? "";
+                const columnName = column.sourceColumn;
                 const position = picked.indexOf(columnName);
                 const checkboxId = `${id}-${column.id}`;
 

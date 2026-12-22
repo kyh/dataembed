@@ -12,14 +12,8 @@ import {
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { readStateOf, unreadable } from "@repo/plugin-sdk/read-state";
 import { Badge } from "@repo/ui/components/badge";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@repo/ui/components/collapsible";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { ChevronRightIcon } from "lucide-react";
 
 import { ReadFallback } from "#/components/app/read-fallback.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
@@ -32,6 +26,8 @@ import { orpc } from "#/orpc/client.ts";
 import { ContributionBoundary } from "#/plugin-host/contribution-boundary.tsx";
 import { FramePanel } from "#/plugin-host/frame/frame-panel.tsx";
 import { SpecPanel } from "#/plugin-host/ui-spec/spec-panel.tsx";
+
+import { SourceDisclosure } from "./source-disclosure.tsx";
 
 const useExampleContext = (example: UiSpecExample) => {
   const workspace = useWorkspaceSlug();
@@ -119,17 +115,7 @@ const ComponentCard = ({ type }: { type: UiNodeType }) => {
       <div className="rounded-lg bg-background p-3">
         <ExamplePreview example={example} title={type} />
       </div>
-      <Collapsible>
-        <CollapsibleTrigger className="group flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-          <ChevronRightIcon className="size-3.5 transition-transform group-data-panel-open:rotate-90" />
-          Spec
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <pre className="mt-2 max-h-80 overflow-auto rounded-lg bg-muted p-3 font-mono text-xs">
-            {JSON.stringify(example.spec, null, 2)}
-          </pre>
-        </CollapsibleContent>
-      </Collapsible>
+      <SourceDisclosure label="Spec" source={JSON.stringify(example.spec, null, 2)} />
     </li>
   );
 };
@@ -162,17 +148,7 @@ export const ComponentGallery = () => {
       >
         <div className="flex flex-col gap-3 rounded-card border bg-fill-hover p-4">
           <FramePanel body={FRAME_EXAMPLE} context={null} title="Frame styles" />
-          <Collapsible>
-            <CollapsibleTrigger className="group flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-              <ChevronRightIcon className="size-3.5 transition-transform group-data-panel-open:rotate-90" />
-              HTML
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <pre className="mt-2 max-h-80 overflow-auto rounded-lg bg-muted p-3 font-mono text-xs">
-                {FRAME_EXAMPLE.html}
-              </pre>
-            </CollapsibleContent>
-          </Collapsible>
+          <SourceDisclosure label="HTML" source={FRAME_EXAMPLE.html} />
         </div>
       </SettingsGroup>
     </SettingsPage>

@@ -226,11 +226,10 @@ const PEOPLE_ONLY: Expected = {
   reason: `A person decides what agents may do: owners and admins approve or reject held changes and revoke allowances in ${AI_SETTINGS_LOCATION}.`,
 };
 
-const adminsOnly = (verb: "approve" | "reject") =>
-  ({
-    code: "FORBIDDEN",
-    reason: `Only workspace owners and admins can ${verb} changes agents ask for. Ask an owner or admin.`,
-  }) satisfies Expected;
+const ADMINS_ONLY: Expected = {
+  code: "FORBIDDEN",
+  reason: "Only workspace owners and admins can do this. Ask an owner or admin.",
+};
 
 const shown = (expected: Expected) =>
   "ok" in expected ? expected : { ok: false, reason: expected.reason };
@@ -244,7 +243,7 @@ describe("deciding an approval", () => {
 
     const verdicts: [string, WorkspaceContext, StoredApproval, Expected, Expected][] = [
       ["an admin", admin, renamed, ok, ok],
-      ["a member", member, renamed, adminsOnly("approve"), adminsOnly("reject")],
+      ["a member", member, renamed, ADMINS_ONLY, ADMINS_ONLY],
       ["a key", ownersKey, renamed, PEOPLE_ONLY, PEOPLE_ONLY],
       [
         "an admin, on an owner's change",

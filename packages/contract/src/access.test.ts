@@ -53,6 +53,16 @@ const UNDONE_INSTALLS = new Set(["workspaces.install"]);
 
 const KEY_CHANGES = new Set(["objects.setKey"]);
 
+const PEOPLE_ADMIN_ONLY = [
+  "allowances.revoke",
+  "approvals.approve",
+  "approvals.reject",
+  "mcpServers.check",
+  "mcpServers.create",
+  "mcpServers.delete",
+  "mcpServers.update",
+];
+
 const FOR_ONESELF = [
   "activity.undo",
   "connectedApps.list",
@@ -126,10 +136,12 @@ describe("access", () => {
     assert.equal(roleRefusal(adminTool, "admin"), null);
     assert.equal(roleRefusal(ownersTool, "admin"), "owners");
     assert.equal(roleRefusal(ownersTool, "owner"), null);
-    assert.equal(
-      roleRefusal({ callers: "people", kind: "read", reason: "In Settings." }, null),
-      null,
-    );
+    const peopleOnly: Access = { callers: "people", kind: "read", reason: "In Settings." };
+    assert.equal(roleRefusal(peopleOnly, null), null);
+    assert.equal(roleRefusal(peopleOnly, "viewer"), null);
+    assert.equal(roleRefusal({ ...peopleOnly, adminOnly: true }, "member"), "admins");
+    assert.equal(roleRefusal({ ...peopleOnly, adminOnly: true }, null), "admins");
+    assert.equal(roleRefusal({ ...peopleOnly, adminOnly: true }, "admin"), null);
     assert.equal(roleRefusal({ callers: "anyone", kind: "read" }, "member"), null);
   });
 
@@ -145,6 +157,14 @@ describe("access", () => {
       assert.ok(access?.callers === "agents" && access.scope === "write", path);
       assert.equal(roleRefusal(access, "viewer"), "members", path);
     }
+  });
+
+  test("what only a person may do is an owner's or admin's where it decides for the workspace", () => {
+    const marked = declared.flatMap(({ access, path }) =>
+      access.callers === "people" && access.adminOnly === true ? [path] : [],
+    );
+
+    assert.deepEqual(marked.toSorted(), PEOPLE_ADMIN_ONLY);
   });
 
   test("an exclusion says why", () => {

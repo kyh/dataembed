@@ -15,9 +15,10 @@ import { createWorkspacePlugin, resetWorkspacePlugin } from "../plugin/workspace
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode } from "../testing/errors.ts";
 import { eveAuthOf } from "../testing/fake-agent-platform.ts";
+import { routerClientFor } from "../testing/router-client.ts";
+import { fakeSession } from "../testing/session.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
-import { sessionWorkspace } from "../workspace/workspace-context.ts";
 import {
   createMcpServer,
   deleteMcpServer,
@@ -99,16 +100,17 @@ describe("workspace MCP servers", { skip: dbSuiteSkip }, () => {
     });
 
     await assert.rejects(
-      createMcpServer(
-        sessionWorkspace({ id: memberId, name: "Mo" }, fixture.workspaceId, "member"),
-        {
-          allowedTools: [],
-          description: "Mine.",
-          headers: {},
-          name: "mine",
-          url: UNREACHABLE,
-        },
-      ),
+      routerClientFor({
+        kind: "user",
+        session: fakeSession({ name: "Mo", userId: memberId }),
+      }).mcpServers.create({
+        allowedTools: [],
+        description: "Mine.",
+        headers: {},
+        name: "mine",
+        url: UNREACHABLE,
+        workspace: fixture.slug,
+      }),
       hasCode("FORBIDDEN"),
     );
   });

@@ -27,7 +27,7 @@ import { API_KEY_GONE } from "../api-key/api-key-auth.ts";
 import { CONNECTED_APP_REVOKED } from "../connected-app/connected-app-auth.ts";
 import { openSecret } from "../crypto/secret-box.ts";
 import type { Refusal } from "../errors.ts";
-import { accessRefusal, adminRefusal, procedureAccess } from "../workspace/procedure-access.ts";
+import { accessRefusal, procedureAccess } from "../workspace/procedure-access.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 
 // WARNING: these labels are sealed into stored ciphertext, not table names: changing one leaves every sealed row unreadable.
@@ -267,20 +267,13 @@ const REJECT_ACCESS = procedureAccess("approvals", "reject");
 
 type Verdict<TOk extends object> = ({ ok: true } & TOk) | ({ ok: false } & Refusal);
 
-const deciderRefusal = (reader: WorkspaceContext, access: Access, action: string) => {
-  const people = accessRefusal(reader, access);
+const deciderRefusal = (reader: WorkspaceContext, access: Access) => {
+  const refusal = accessRefusal(reader, access);
 
-  if (people !== null) {
-    return forbidden(people);
-  }
-
-  const admin = adminRefusal(reader, action);
-
-  return admin === null ? null : forbidden(admin);
+  return refusal === null ? null : forbidden(refusal);
 };
 
-const approverRefusal = (reader: WorkspaceContext) =>
-  deciderRefusal(reader, APPROVE_ACCESS, "approve changes agents ask for");
+const approverRefusal = (reader: WorkspaceContext) => deciderRefusal(reader, APPROVE_ACCESS);
 
 /** Whether the reader may approve at all, before anything about one approval is read. */
 export const mayApprove = (reader: WorkspaceContext) => approverRefusal(reader) === null;
@@ -345,7 +338,7 @@ export const approvability = async (reader: WorkspaceContext, row: StoredApprova
   approvabilityOf(reader, row, await heldIn(row), null);
 
 export const rejectability = (reader: WorkspaceContext) => {
-  const decider = deciderRefusal(reader, REJECT_ACCESS, "reject changes agents ask for");
+  const decider = deciderRefusal(reader, REJECT_ACCESS);
 
   return (decider === null ? { ok: true } : { ok: false, ...decider }) satisfies Verdict<object>;
 };

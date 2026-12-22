@@ -19,7 +19,7 @@ export const mcpServerContract = {
   check: workspaceProcedure({
     summary: "Check an MCP server",
     description: "Connects to a workspace MCP server and lists its tools, or says why it can't.",
-    access: { callers: "people", kind: "read", reason: CREDENTIALS },
+    access: { adminOnly: true, callers: "people", kind: "read", reason: CREDENTIALS },
   })
     .input(mcpServerRefInput)
     .output(z.object({ check: mcpServerCheckSchema })),
@@ -29,6 +29,7 @@ export const mcpServerContract = {
     description:
       "Adds an MCP server the workspace's agents may use: the copilot and jobs get its tools, an automation only when it names it. Its headers are sealed and never shown again. Answers what connecting to it found.",
     access: {
+      adminOnly: true,
       callers: "people",
       invalidates: ["mcpServers"],
       kind: "write",
@@ -44,6 +45,7 @@ export const mcpServerContract = {
     description:
       "Removes an MCP server: agents lose its tools from their next step, and automations that named it go on without it.",
     access: {
+      adminOnly: true,
       callers: "people",
       destructive: true,
       idempotent: true,
@@ -68,6 +70,7 @@ export const mcpServerContract = {
     description:
       "Changes an MCP server's address, description, headers (all of them, when given), allowed tools, or turns it off or on. Answers what connecting to it found.",
     access: {
+      adminOnly: true,
       callers: "people",
       invalidates: ["mcpServers"],
       kind: "write",

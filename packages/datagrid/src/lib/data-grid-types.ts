@@ -1,11 +1,15 @@
 import type { SelectOptionColor } from "@repo/contract/field/field-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { RowHeight } from "@repo/contract/view/view-schema";
-import type { Cell, RowData } from "@tanstack/react-table";
+import type { Cell, Column, RowData, Table } from "@tanstack/react-table";
 import type * as React from "react";
 
 import type { CellFocus } from "./data-grid-edit.ts";
 import type { DataGridFeatures } from "./data-grid-features.ts";
+
+export type GridTable<TData extends RowData> = Table<DataGridFeatures, TData>;
+
+export type GridColumn<TData extends RowData> = Column<DataGridFeatures, TData>;
 
 export type NavigationDirection =
   | "up"

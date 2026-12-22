@@ -1,6 +1,5 @@
 "use client";
 
-import type { ActionTargetKind } from "@repo/contract/action/action-schema";
 import type { BundledPluginSummary } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
@@ -24,20 +23,18 @@ import {
 import { orpc } from "#/orpc/client.ts";
 
 import { ContributionRow } from "./contribution-row.tsx";
-import { CATEGORY_LABELS, CoreBadge, PluginStateBadge } from "./plugin-badges.tsx";
+import {
+  ACTION_TARGET_LABELS,
+  CATEGORY_LABELS,
+  CoreBadge,
+  PluginStateBadge,
+} from "./plugin-badges.tsx";
 import { contributionLabel, hasSettings } from "./plugin-contributions.ts";
 import { PluginEnabledSwitch } from "./plugin-list.tsx";
 import { switchedOn, usePluginToggle, useUpdatePluginSettings } from "./plugin-mutations.ts";
 import type { PluginToggle } from "./plugin-mutations.ts";
 import type { PluginGone } from "./workspace-plugin-detail.tsx";
 import { WorkspacePluginPage } from "./workspace-plugin-detail.tsx";
-
-const TARGET_LABELS: Record<ActionTargetKind, string> = {
-  field: "Field menu",
-  object: "Object toolbar",
-  records: "Selected records",
-  workspace: "Workspace",
-};
 
 const PluginContributions = ({ plugin }: { plugin: BundledPluginSummary }) => {
   if (plugin.actions.length === 0 && plugin.contributions.length === 0) {
@@ -59,7 +56,7 @@ const PluginContributions = ({ plugin }: { plugin: BundledPluginSummary }) => {
             key={action.id}
             icon={action.icon}
             title={action.title}
-            badges={<Badge variant="secondary">{TARGET_LABELS[action.target]}</Badge>}
+            badges={<Badge variant="secondary">{ACTION_TARGET_LABELS[action.target]}</Badge>}
             description={action.description}
           />
         ))}

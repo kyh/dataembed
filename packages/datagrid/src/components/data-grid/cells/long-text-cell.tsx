@@ -9,12 +9,10 @@ import { getColumnLabel } from "../../../lib/data-grid-columns.ts";
 import { insertTextAtSelection } from "../../../lib/data-grid-dom.ts";
 import { getEditEndForKey } from "../../../lib/data-grid-edit.ts";
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types.ts";
-import { getTextCellValue } from "../../../lib/data-grid-values.ts";
+import { getTextCellValue, parseTextInput } from "../../../lib/data-grid-values.ts";
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper.tsx";
 import { coverAnchor } from "./editor-layout.ts";
 import { getPopoverEditEnds } from "./popover-edit-ends.ts";
-
-const parseText = (text: string) => (text === "" ? null : text);
 
 /**
  * Multi-line text edited in a textarea popover over the cell. Ctrl/Cmd+Enter saves, and so does
@@ -44,7 +42,7 @@ export const LongTextCell = <TData extends RowData>(props: DataGridCellProps<TDa
 
     if (session?.seed.kind === "typed" && session.draft.kind !== "value") {
       insertTextAtSelection(textarea, session.seed.char);
-      cell.setDraft(parseText(textarea.value));
+      cell.setDraft(parseTextInput(textarea.value));
     }
 
     textarea.scrollTop = textarea.scrollHeight;
@@ -63,7 +61,7 @@ export const LongTextCell = <TData extends RowData>(props: DataGridCellProps<TDa
   };
 
   const onTextareaChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-    cell.setDraft(parseText(event.currentTarget.value));
+    cell.setDraft(parseTextInput(event.currentTarget.value));
   };
 
   return (

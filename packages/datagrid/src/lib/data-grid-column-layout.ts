@@ -1,11 +1,9 @@
-import type { Column, RowData } from "@tanstack/react-table";
+import type { RowData } from "@tanstack/react-table";
 import { cn } from "cn";
 import type * as React from "react";
 
 import { SELECT_COLUMN_ID } from "./data-grid-columns.ts";
-import type { DataGridFeatures } from "./data-grid-features.ts";
-
-type GridColumn<TData extends RowData> = Column<DataGridFeatures, TData>;
+import type { GridColumn } from "./data-grid-types.ts";
 
 export interface ColumnCellLayout {
   className: string;

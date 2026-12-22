@@ -329,8 +329,7 @@ export const useHost = () => {
 
 const selectRole = (summary: WorkspaceSummary) => summary.workspace.role;
 
-/** The viewer's role, from workspaces.get (suspends: the page prefetches it settled, so server and hydration agree). */
-export const useWorkspaceRole = () => {
+const useWorkspaceRole = () => {
   const { orpc, slug } = useHost();
 
   return useSuspenseQuery({
@@ -339,7 +338,7 @@ export const useWorkspaceRole = () => {
   }).data;
 };
 
-/** The workspace's objects, from objects.list (suspends like useWorkspaceRole). */
+/** The workspace's objects, from objects.list (suspends like useMayCall). */
 export const useObjects = () => {
   const { orpc, slug } = useHost();
 
@@ -380,7 +379,10 @@ export const useFieldValueContext: (loaded: ReferenceLabels) => FieldValueContex
   }, [loaded, objects, remember, remembered]) satisfies FieldValueContext;
 };
 
-/** Suspends like useWorkspaceRole. */
+/**
+ * Whether the viewer's role may call this procedure. Suspends on workspaces.get: the page prefetches
+ * it settled, so server and hydration agree.
+ */
 export const useMayCall = (path: ContractPath) => mayCall(path, useWorkspaceRole());
 
 /** For what renders outside a page's prefetch (the copilot) or only after a click: false until the role is known. */
@@ -393,6 +395,23 @@ export const useMayCallOnceKnown = (path: ContractPath) => {
   }).data;
 
   return role !== undefined && mayCall(path, role);
+};
+
+const APPROVALS_POLL_MS = 30_000;
+
+/** How many approvals wait for whoever may give them, kept current; 0 for everyone else. */
+export const useWaitingApprovals = () => {
+  const { orpc, slug } = useHost();
+  const mayApprove = useMayCall(["approvals", "approve"]);
+
+  const { data } = useQuery({
+    ...orpc.approvals.pendingCount.queryOptions({ input: { workspace: slug } }),
+    enabled: mayApprove,
+    refetchInterval: APPROVALS_POLL_MS,
+    select: ({ count }) => count,
+  });
+
+  return mayApprove ? (data ?? 0) : 0;
 };
 
 export type ApprovalDecision = "allowOnce" | "alwaysAllow" | "deny";
