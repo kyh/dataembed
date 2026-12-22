@@ -131,7 +131,7 @@ jobs:
           "$RUNTIME_ORIGIN/auth/login"
 
       - name: Smoke
-        run: pnpm -F @repo/web smoke
+        run: pnpm smoke
 
       - name: Server log
         if: failure()

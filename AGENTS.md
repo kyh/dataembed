@@ -121,7 +121,7 @@ calling work done, walk this list and say which entries applied.
 
 - **The gate** is `pnpm verify`: typecheck, lint, format, knip, test. CI runs it with a schema
   push that a second push must leave unchanged, `pnpm build` and a smoke of `next start`
-  (`pnpm -F @repo/web smoke`).
+  (`pnpm smoke`).
 - **While you iterate**, run what you touched: `cd <package> && pnpm test`, or one file with
   `POSTGRES_URL=<url> node --test <file>`: the database client throws on import
   without one, and a placeholder (`postgresql://placeholder@127.0.0.1:5432/placeholder`, as the
