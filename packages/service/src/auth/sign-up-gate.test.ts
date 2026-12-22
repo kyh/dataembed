@@ -15,7 +15,6 @@ import { z } from "zod";
 import { env } from "../env.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { inheritedEnv } from "../testing/env.ts";
-import { newGitHubPerson, signInWithGitHub } from "../testing/github.ts";
 import { removePeople, signInWithCode } from "../testing/people.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture.ts";
@@ -153,7 +152,7 @@ describe("who gets past an invite-only gate", { skip: dbSuiteSkip }, () => {
     assert.equal(await signUpAllowed(declined), false);
   });
 
-  test("better-auth refuses anyone else, before a code goes out, with one anyway, or with GitHub, and makes no account", async (t) => {
+  test("better-auth refuses anyone else, before a code goes out or with one anyway, and makes no account", async () => {
     const address = newAddress();
 
     await assert.rejects(
@@ -170,13 +169,7 @@ describe("who gets past an invite-only gate", { skip: dbSuiteSkip }, () => {
       message: SIGN_UP_NOT_APPROVED_MESSAGE,
     });
 
-    const github = newGitHubPerson("Turned Away Too", newAddress());
-    const back = await signInWithGitHub(t, github, `gho_${randomUUID()}`);
-    assert.equal(back.status, 302);
-    const landing = new URL(back.headers.get("location") ?? "", "http://localhost");
-    assert.equal(landing.pathname, "/auth/register");
-    assert.equal(landing.searchParams.get("error"), SIGN_UP_NOT_APPROVED);
-    assert.deepEqual(await accountsOf([address, github.email]), []);
+    assert.deepEqual(await accountsOf([address]), []);
   });
 
   test("an address let in gets its code and signs up; an account gets its code however the gate stands", async () => {

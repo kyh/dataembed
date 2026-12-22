@@ -27,13 +27,8 @@ describe("what a window loads", () => {
   });
 
   test("lets the apex redirect through to www", () => {
-    assert.ok(keeps("https://dataembed.com/api/auth/callback/github?code=1", allowedOrigins(APP)));
+    assert.ok(keeps("https://dataembed.com/workspaces", allowedOrigins(APP)));
     assert.ok(!keeps("http://dataembed.com/", allowedOrigins(APP)));
-  });
-
-  test("keeps the sign-in provider", () => {
-    assert.ok(keeps("https://github.com/login/oauth/authorize", allowedOrigins(APP)));
-    assert.ok(!keeps("https://gist.github.com/", allowedOrigins(APP)));
   });
 
   test("keeps documents the page wrote", () => {
@@ -45,6 +40,7 @@ describe("what a window loads", () => {
   test("refuses every other navigation in place", () => {
     for (const other of [
       "https://example.com/",
+      "https://github.com/login/oauth/authorize",
       "mailto:someone@example.com",
       "file:///etc/passwd",
       "data:text/html,hi",

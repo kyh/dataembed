@@ -1,5 +1,3 @@
-const OAUTH_ORIGINS = ["https://github.com"] as const;
-
 const REDIRECT_ORIGINS = ["https://dataembed.com"] as const;
 
 const EXTERNAL_SCHEMES = new Set(["http:", "https:", "mailto:"]);
@@ -18,12 +16,8 @@ const parse = (url: string) => {
 
 const isTuple = (url: URL) => url.protocol === "http:" || url.protocol === "https:";
 
-/** Every origin a window may load: the web app's, the sign-in providers' and the apex. */
-export const allowedOrigins = (appUrl: string) => [
-  new URL(appUrl).origin,
-  ...OAUTH_ORIGINS,
-  ...REDIRECT_ORIGINS,
-];
+/** Every origin a window may load: the web app's and the apex. */
+export const allowedOrigins = (appUrl: string) => [new URL(appUrl).origin, ...REDIRECT_ORIGINS];
 
 const isWrittenByPage = (url: URL) =>
   url.protocol === "about:" && (url.pathname === "blank" || url.pathname === "srcdoc");

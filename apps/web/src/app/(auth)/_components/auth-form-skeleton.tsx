@@ -5,7 +5,7 @@ import { SignUpTerms } from "./auth-form.tsx";
 
 /**
  * Holds AuthForm's place, box for box, while its page reads the request: as a deployment that
- * sends email and has no GitHub sign-in renders it. One with GitHub shifts once, by its button.
+ * sends email and has no Claude sign-in renders it. One with Claude shifts once, by its button.
  */
 export const AuthFormSkeleton = ({ type }: { type: AuthFormType }) => (
   <div className="grid gap-6">

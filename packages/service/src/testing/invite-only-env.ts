@@ -1,4 +1,4 @@
-import "./github-env.ts";
+import "./test-env.ts";
 
 import { setEnv } from "./env.ts";
 

@@ -1,4 +1,4 @@
-import "../testing/github-env.ts";
+import "../testing/claude-env.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -7,25 +7,28 @@ import type { TestContext } from "node:test";
 
 import { db } from "@repo/db/drizzle-client";
 
+import { newClaudePerson, signInWithClaude } from "../testing/claude.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
-import type { GitHubPerson } from "../testing/github.ts";
-import { newGitHubPerson, signInWithGitHub } from "../testing/github.ts";
 import { cookieOf, removePeople, sessionOf } from "../testing/people.ts";
 import { closeTestPools } from "../testing/workspace.fixture.ts";
 import { getAuth } from "./auth.ts";
 
-const continueWithGitHub = async (t: TestContext, person: GitHubPerson, token: string) => {
-  const back = await signInWithGitHub(t, person, token);
+const continueWithClaude = async (
+  t: TestContext,
+  person: ReturnType<typeof newClaudePerson>,
+  token: string,
+) => {
+  const back = await signInWithClaude(t, person, token);
   assert.equal(back.status, 302);
   assert.equal(back.headers.get("location"), "/workspaces");
 
   return { headers: cookieOf(back) };
 };
 
-const githubAccountOf = (userId: string) =>
-  db.query.accounts.findFirst({ where: { providerId: "github", userId } });
+const claudeAccountOf = (userId: string) =>
+  db.query.accounts.findFirst({ where: { providerId: "claude", userId } });
 
-describe("signing in with GitHub", { skip: dbSuiteSkip }, () => {
+describe("signing in with Claude", { skip: dbSuiteSkip }, () => {
   const people: string[] = [];
 
   after(async () => {
@@ -33,23 +36,26 @@ describe("signing in with GitHub", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("starts a session and stores GitHub's token encrypted, for each sign-in", async (t) => {
-    const github = newGitHubPerson("Grace Hopper");
-    const firstToken = `gho_${randomUUID()}`;
-    const firstVisit = await continueWithGitHub(t, github, firstToken);
+  test("starts a session and stores Claude's token encrypted, for each sign-in", async (t) => {
+    const person = newClaudePerson("Grace Hopper");
+    const firstToken = `claude-token-${randomUUID()}`;
+    const firstVisit = await continueWithClaude(t, person, firstToken);
     const { user } = await sessionOf(firstVisit);
     people.push(user.id);
-    assert.equal(user.email, github.email);
-    assert.equal(user.name, github.name);
+    assert.equal(user.email, person.email);
+    assert.equal(user.name, person.name);
 
-    const stored = await githubAccountOf(user.id);
+    const stored = await claudeAccountOf(user.id);
     assert.ok(
       stored !== undefined &&
         stored.accessToken !== undefined &&
         stored.accessToken !== null &&
         stored.accessToken !== "",
     );
-    assert.ok(!stored.accessToken.includes("gho_"), "the token is stored as it was issued");
+    assert.ok(
+      !stored.accessToken.includes("claude-token-"),
+      "the token is stored as it was issued",
+    );
 
     const read = await getAuth().api.getAccessToken({
       body: { accountId: stored.id },
@@ -59,11 +65,11 @@ describe("signing in with GitHub", { skip: dbSuiteSkip }, () => {
     assert.equal(read.accessToken, firstToken);
 
     t.mock.restoreAll();
-    const secondToken = `gho_${randomUUID()}`;
-    const secondVisit = await continueWithGitHub(t, github, secondToken);
+    const secondToken = `claude-token-${randomUUID()}`;
+    const secondVisit = await continueWithClaude(t, person, secondToken);
     const { user: same } = await sessionOf(secondVisit);
     assert.equal(same.id, user.id);
-    const replaced = await githubAccountOf(user.id);
+    const replaced = await claudeAccountOf(user.id);
     assert.ok(
       replaced !== undefined &&
         replaced.accessToken !== undefined &&
@@ -71,6 +77,9 @@ describe("signing in with GitHub", { skip: dbSuiteSkip }, () => {
         replaced.accessToken !== "",
     );
     assert.notEqual(replaced.accessToken, stored.accessToken);
-    assert.ok(!replaced.accessToken.includes("gho_"), "the new token is stored as it was issued");
+    assert.ok(
+      !replaced.accessToken.includes("claude-token-"),
+      "the new token is stored as it was issued",
+    );
   });
 });

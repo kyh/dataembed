@@ -72,7 +72,7 @@ const openExternally = async (url: string) => {
 /**
  * The windows, each on the web app: the first is `main`, on `/workspaces`, and File → New Window
  * opens `window-2`, `window-3`… on the page the front window shows, each coming back where the last
- * window of its label was. Every web contents is pinned: our origin and GitHub's sign-in load in it,
+ * window of its label was. Every web contents is pinned: only our origin loads in it,
  * a new-window request goes to the browser or Mail, no page gets a webview or a device permission,
  * and a download is the web app's own or nothing. A page that couldn't reach the server loads again
  * every couple of seconds until it does, or until the window goes somewhere else.

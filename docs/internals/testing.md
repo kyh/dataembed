@@ -94,9 +94,8 @@ owner runs `pnpm agent:smoke` (below). An agent session never does: it spends re
   (`packages/service/src/testing/fake-agent-platform.ts`). Never skip a test to get past a failure.
 - No test fakes HTTP to the app server: code that calls it takes its calls as a dependency
   (`procedureUtilsOver`), so a test passes a function that answers as the server would. An
-  outside vendor reached only through an SDK that takes no `fetch` (Resend, GitHub through
-  better-auth, eve's client) is stood in for with `t.mock.method(globalThis, "fetch", ...)` on the
-  test's context, which Node restores when the test ends (`packages/service/src/testing/github.ts`).
+  outside vendor reached only through an SDK that takes no `fetch` (Resend, Claude through better-auth, eve's client) is stood in for with `t.mock.method(globalThis, "fetch", ...)` on the
+  test's context, which Node restores when the test ends (`packages/service/src/testing/claude.ts`).
   Silencing `console` and one injected failure (`Server.prototype.connect` in the MCP server's
   test) are the only other replacements. Lint doesn't hold this: landmines' `no-test-doubles`
   matches only Vitest and Jest callees, so review does.

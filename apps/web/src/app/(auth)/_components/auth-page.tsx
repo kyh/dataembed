@@ -1,4 +1,4 @@
-import { claudeSignInEnabled, githubSignInEnabled, sendsEmail } from "@repo/service/auth/auth";
+import { claudeSignInEnabled, sendsEmail } from "@repo/service/auth/auth";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -22,7 +22,6 @@ const Form = async ({ searchParams, type }: AuthPageProps & { type: AuthFormType
       type={type}
       claudeEnabled={claudeSignInEnabled}
       claudeFirst={claudeSignInEnabled && firstSearchParam(params.idp_hint) === "claude"}
-      githubEnabled={githubSignInEnabled}
       emailEnabled={sendsEmail}
       nextPath={safeNextPath(params.next)}
       initial={attemptOnLoad(params)}
@@ -32,7 +31,7 @@ const Form = async ({ searchParams, type }: AuthPageProps & { type: AuthFormType
 
 /**
  * `?next=` and `?error=` are read on the server, not with useSearchParams, so the whole form
- * arrives in one piece, with what the deployment offers (GitHub, a code by email), streamed into
+ * arrives in one piece, with what the deployment offers (Claude, a code by email), streamed into
  * a skeleton of its own size while the heading stays in the prerendered shell.
  */
 export const ServerAuthForm = ({ searchParams, type }: AuthPageProps & { type: AuthFormType }) => (

@@ -179,6 +179,6 @@ Crons are declared in `apps/web/vercel.json` (the Vercel project's root director
 
 The sign-up gate is `auth/sign-up-gate.ts`, in better-auth's `user.create.before`, comparing by
 `lower(email)`: operators, approved waitlist addresses and pending invitations get in; anyone else
-gets `SIGN_UP_NOT_APPROVED` (GitHub's lands on `/auth/register?error=`). Operators act through
+gets `SIGN_UP_NOT_APPROVED` (Claude's lands on `/auth/register?error=`). Operators act through
 `waitlist.*` and on `/operator` only once verified (`auth/operators.ts`); a test that needs the
 gate imports `testing/invite-only-env` first.
