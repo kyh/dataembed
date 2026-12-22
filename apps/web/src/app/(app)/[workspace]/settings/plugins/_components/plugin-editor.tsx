@@ -84,6 +84,7 @@ export const PluginEditor = ({ plugin }: { plugin?: WorkspacePluginDetail }) => 
 
   const { maySave, save } = usePluginWrites(plugin, () => {
     setOpen(false);
+    preview.reset();
   });
 
   const draft = parseDraft(text);

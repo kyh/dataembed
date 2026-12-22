@@ -162,9 +162,13 @@ export const agentWrite = (
   hints?: Omit<AgentWrite, "scope" | "callers" | "kind" | "invalidates">,
 ) => ({ ...hints, callers: "agents", kind: "write", scope, invalidates }) satisfies AgentWrite;
 
-/** Meaningless or self-escalating for agents; `reason` says why, and where in the app. */
+/**
+ * Meaningless or self-escalating for agents; `reason` says why, and where in the app. `adminOnly`
+ * holds it to the workspace's owners and admins.
+ */
 export type PeopleAccess = AccessHints &
   AccessKind & {
+    adminOnly?: true;
     callers: "people";
     reason: string;
   };
@@ -180,7 +184,7 @@ export type Access = AgentAccess | PeopleAccess | PublicAccess;
 export const isIrreversible = (access: Access) =>
   access.kind === "write" && access.irreversible === true;
 
-/** Who alone may make a call the caller's role falls short of. Only agent tools ask for a role. */
+/** Who alone may make a call the caller's role falls short of. */
 export type RoleRefusal = "admins" | "members" | "owners";
 
 /**
@@ -188,8 +192,14 @@ export type RoleRefusal = "admins" | "members" | "owners";
  * whose call it would take.
  */
 export const roleRefusal = (access: Access, role: MemberRole | null) => {
-  if (access.callers !== "agents") {
+  if (access.callers === "anyone") {
     return null;
+  }
+
+  if (access.callers === "people") {
+    return (
+      access.adminOnly === true && !scopeReaches(roleCeiling(role), "admin") ? "admins" : null
+    ) satisfies RoleRefusal | null;
   }
 
   if (access.ownerOnly === true && role !== "owner") {
