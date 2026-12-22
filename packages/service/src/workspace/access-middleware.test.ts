@@ -124,6 +124,10 @@ const CASES: {
       await client.approvals.approve({ approvalId: "", workspace }),
     path: ["approvals", "approve"],
   },
+  {
+    call: async (client, workspace) => await client.allowances.list({ workspace }),
+    path: ["allowances", "list"],
+  },
 ];
 
 const declared = (path: readonly string[]) => {
@@ -145,6 +149,7 @@ const policyClass = (path: readonly string[]) => {
     ? [
         "people",
         actsInWorkspace(procedureAt([namespace, name])) ? "workspace" : "no workspace",
+        access.adminOnly === true ? "admins" : "anyone",
       ].join(" / ")
     : ["agents", access.scope, access.ownerOnly === true ? "owners" : "anyone"].join(" / ");
 };
@@ -164,7 +169,13 @@ const refusal = (principal: Principal, access: Access) => {
   }
 
   if (access.callers === "people") {
-    return principal.person ? null : access.reason;
+    if (!principal.person) {
+      return access.reason;
+    }
+
+    return access.adminOnly === true && !scopeReaches(roleCeiling(principal.role), "admin")
+      ? "Only workspace owners and admins can do this. Ask an owner or admin."
+      : null;
   }
 
   if (principal.person && access.forOneself === true) {

@@ -21,6 +21,7 @@ export const allowanceContract = {
     description:
       "Revokes an allowance: the agent's next call to that tool waits for approval again. Owners and admins.",
     access: {
+      adminOnly: true,
       callers: "people",
       invalidates: ["allowances"],
       kind: "write",

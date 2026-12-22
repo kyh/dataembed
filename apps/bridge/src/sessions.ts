@@ -337,9 +337,8 @@ export const createSessions = (options: SessionsOptions) => {
     tunnel: Tunnel,
     sql: Connection,
     message: Extract<ServerMessage, { type: "run" }>,
+    results: StatementResult[],
   ) => {
-    const results: StatementResult[] = [];
-
     const runFrom: (index: number) => Promise<boolean> = async (index) => {
       const statement = message.statements[index];
 
@@ -354,15 +353,11 @@ export const createSessions = (options: SessionsOptions) => {
       return stop || (await runFrom(index + 1));
     };
 
-    if (await runFrom(0)) {
-      return results;
-    }
+    const stopped = await runFrom(0);
 
-    if (message.end !== null) {
+    if (!stopped && message.end !== null) {
       await sql.unsafe(message.end === "commit" ? "COMMIT" : "ROLLBACK");
     }
-
-    return results;
   };
 
   const run = async (tunnel: Tunnel, message: Extract<ServerMessage, { type: "run" }>) => {
@@ -375,7 +370,7 @@ export const createSessions = (options: SessionsOptions) => {
     const results: StatementResult[] = [];
 
     try {
-      results.push(...(await runStatements(tunnel, sql, message)));
+      await runStatements(tunnel, sql, message, results);
       reply(tunnel, { results, type: "results" });
     } catch (error) {
       if (error instanceof postgres.PostgresError) {

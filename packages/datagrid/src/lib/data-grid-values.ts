@@ -32,6 +32,9 @@ const isBooleanValue = (value: CellValue): value is boolean => typeof value === 
 
 export const toJsonValue = (value: CellValue) => value ?? null;
 
+/** What a text cell stores for the text typed into it: cleared, nothing. */
+export const parseTextInput = (text: string) => (text === "" ? null : text);
+
 export const getTextCellValue = (value: CellValue) => {
   if (value === null || value === undefined) {
     return "";

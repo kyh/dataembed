@@ -9,14 +9,8 @@ import {
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@repo/ui/components/dialog";
+import { FieldError } from "@repo/ui/components/field";
+import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { Textarea } from "@repo/ui/components/textarea";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -64,6 +58,7 @@ const usePluginWrites = (plugin: WorkspacePluginDetail | undefined, close: () =>
 
   const save = useMutation(
     orpc.plugins[method].mutationOptions({
+      meta: { errorToast: false },
       onSuccess: ({ activityIds, plugin: saved }) => {
         close();
         offerUndo(`${saved.name} saved for you`, activityIds);
@@ -82,10 +77,14 @@ export const PluginEditor = ({ plugin }: { plugin?: WorkspacePluginDetail }) => 
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const workspace = useWorkspaceSlug();
-  const preview = useMutation(orpc.plugins.preview.mutationOptions());
+
+  const preview = useMutation(
+    orpc.plugins.preview.mutationOptions({ meta: { errorToast: false } }),
+  );
 
   const { maySave, save } = usePluginWrites(plugin, () => {
     setOpen(false);
+    preview.reset();
   });
 
   const draft = parseDraft(text);
@@ -102,81 +101,72 @@ export const PluginEditor = ({ plugin }: { plugin?: WorkspacePluginDetail }) => 
         variant="outline"
         onClick={() => {
           setText(sourceOf(plugin));
-          preview.reset();
-          save.reset();
           setOpen(true);
         }}
       >
         {plugin ? "Manifest" : "Import plugin"}
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{titleOf(!!reviewed, plugin)}</DialogTitle>
-            <DialogDescription>{descriptionOf(!!reviewed)}</DialogDescription>
-          </DialogHeader>
-          <Textarea
-            aria-label="Plugin JSON"
-            className="h-[45vh] resize-none font-mono text-xs"
-            spellCheck={false}
-            readOnly={!!reviewed || pending || !maySave}
-            value={shown}
-            onChange={(event) => {
-              setText(event.target.value);
-              preview.reset();
-            }}
-          />
-          {!valid && (
-            <p role="alert">
-              Use a JSON object with a manifest and optional bindings. Keep the current plugin ID
-              when editing.
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="text-destructive">
-              {error.message}
-            </p>
-          )}
-          <DialogFooter>
+      <FormDialog
+        open={open}
+        onOpenChange={setOpen}
+        busy={save.isPending}
+        className="sm:max-w-2xl"
+        onClose={() => {
+          preview.reset();
+          save.reset();
+        }}
+        onSubmit={() => {
+          if (reviewed) {
+            save.mutate({ ...reviewed, workspace });
+          } else if (valid) {
+            preview.mutate({ ...draft, workspace });
+          }
+        }}
+        title={titleOf(!!reviewed, plugin)}
+        description={descriptionOf(!!reviewed)}
+        footer={
+          <>
             <CopyButton className="mr-auto" label="Copy plugin JSON" value={shown} />
             {reviewed ? (
-              <>
-                <Button
-                  variant="outline"
-                  disabled={pending}
-                  onClick={() => {
-                    preview.reset();
-                    save.reset();
-                  }}
-                >
-                  Back
-                </Button>
-                <Button
-                  disabled={pending}
-                  onClick={() => {
-                    save.mutate({ ...reviewed, workspace });
-                  }}
-                >
-                  Save just for me
-                </Button>
-              </>
-            ) : (
-              maySave && (
-                <Button
-                  disabled={pending || !valid}
-                  onClick={() => {
-                    if (valid) {
-                      preview.mutate({ ...draft, workspace });
-                    }
-                  }}
-                >
-                  Preview
-                </Button>
-              )
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={save.isPending}
+                onClick={() => {
+                  preview.reset();
+                  save.reset();
+                }}
+              >
+                Back
+              </Button>
+            ) : null}
+            {maySave ? (
+              <Button type="submit" disabled={!valid} loading={pending}>
+                {reviewed ? "Save just for me" : "Preview"}
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        <Textarea
+          aria-label="Plugin JSON"
+          className="h-[45vh] resize-none font-mono text-xs"
+          spellCheck={false}
+          readOnly={!!reviewed || pending || !maySave}
+          value={shown}
+          onChange={(event) => {
+            setText(event.target.value);
+            preview.reset();
+          }}
+        />
+        {valid ? null : (
+          <FieldError>
+            Use a JSON object with a manifest and optional bindings. Keep the current plugin ID when
+            editing.
+          </FieldError>
+        )}
+        {error ? <FieldError>{error.message}</FieldError> : null}
+      </FormDialog>
     </>
   );
 };

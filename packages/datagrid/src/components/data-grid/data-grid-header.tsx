@@ -12,7 +12,7 @@ import type { DataGridFeatures } from "../../lib/data-grid-features.ts";
 import { getWindowedColumns } from "../../lib/data-grid-layout.ts";
 import type { ColumnWindow } from "../../lib/data-grid-types.ts";
 import { memoGeneric } from "../../lib/memo-generic.ts";
-import { ColumnSpacer } from "./data-grid-column-cell.tsx";
+import { ColumnSpacer } from "./column-spacer.tsx";
 import { DataGridColumnHeader } from "./data-grid-column-header.tsx";
 import type { ColumnMenuItemsRenderer } from "./data-grid-column-header.tsx";
 

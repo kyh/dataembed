@@ -12,13 +12,10 @@ import {
 } from "@repo/ui/components/dialog";
 import { RadioGroup, RadioGroupItem } from "@repo/ui/components/radio-group";
 import { Subscribe } from "@tanstack/react-table";
-import type { RowData, Table } from "@tanstack/react-table";
+import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
-import type { DataGridFeatures } from "../../lib/data-grid-features.ts";
-import type { PasteChoice, PasteState } from "../../lib/data-grid-types.ts";
-
-type GridTable<TData extends RowData> = Table<DataGridFeatures, TData>;
+import type { GridTable, PasteChoice, PasteState } from "../../lib/data-grid-types.ts";
 
 interface PasteDialogProps<TData extends RowData> {
   paste: Exclude<PasteState, { status: "idle" }>;

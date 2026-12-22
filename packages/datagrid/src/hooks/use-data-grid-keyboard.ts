@@ -1,7 +1,7 @@
 import { NOOP } from "@base-ui/utils/empty";
 import { matchesKeyboardEvent } from "@tanstack/react-hotkeys";
 import type { HotkeyChord } from "@tanstack/react-hotkeys";
-import type { RowData, Table } from "@tanstack/react-table";
+import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
 import {
@@ -12,10 +12,9 @@ import {
   getRowIndexById,
   moveColumnBy,
 } from "../lib/data-grid-columns.ts";
-import { getCellElement } from "../lib/data-grid-dom.ts";
-import type { DataGridFeatures } from "../lib/data-grid-features.ts";
+import { getCellElement, getIsModifierPressed } from "../lib/data-grid-dom.ts";
 import { getSelectionTargetRows } from "../lib/data-grid-selection.ts";
-import type { CellPosition, NavigationDirection } from "../lib/data-grid-types.ts";
+import type { CellPosition, GridTable, NavigationDirection } from "../lib/data-grid-types.ts";
 import type { DataGridController } from "./data-grid-controller.ts";
 
 const COLUMN_RESIZE_STEP = 10;
@@ -30,10 +29,6 @@ const NAVIGATION_KEYS = new Set([
   "PageDown",
   "PageUp",
 ]);
-
-type GridTable<TData extends RowData> = Table<DataGridFeatures, TData>;
-
-const getIsModifierPressed = (event: KeyboardEvent) => event.ctrlKey || event.metaKey;
 
 const HEADER_CELL_SELECTOR = '[data-slot="data-grid-header-cell"]';
 const HEADER_TRIGGER_SELECTOR = ':is(button, [role="checkbox"])';
@@ -169,7 +164,7 @@ const handleHeaderKeyDown = <TData extends RowData>(
   const focusHeaderAt = (offset: number) => {
     const target = headerColumnIds[headerIndex + offset];
 
-    if (target !== undefined && target !== "") {
+    if (target !== undefined) {
       focusColumnHeader(controller, target);
     }
   };

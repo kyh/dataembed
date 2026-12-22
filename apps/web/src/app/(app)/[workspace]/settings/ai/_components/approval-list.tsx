@@ -24,8 +24,8 @@ const isRunning = (approval: Approval) => hasRun(approval) && approval.run.state
 
 /**
  * The changes agents asked for that can't be undone: those waiting for an owner or admin first,
- * then the decided, newest first. Allowing one runs it at once, as the agent that asked; always allowing it also lets
- * that agent make the same call from then on without asking.
+ * then the decided, newest first. Allowing one runs it at once, as the agent that asked; always
+ * allowing it also lets that agent make the same call from then on without asking.
  */
 export const ApprovalList = () => {
   const workspace = useWorkspaceSlug();

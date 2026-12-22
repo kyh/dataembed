@@ -14,16 +14,15 @@ import { useMayCall } from "@repo/plugin-sdk/app";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { RefreshCwIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { toast } from "sonner";
 
 import { ReadFallback } from "#/components/app/read-fallback.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { Flag } from "#/components/settings/flag.tsx";
-import { syncSummary } from "#/lib/sync-summary.ts";
+import { useSyncDataSource } from "#/hooks/use-sync-data-source.ts";
 import { orpc } from "#/orpc/client.ts";
 
 const CONSTRAINT_LABELS = {
@@ -300,13 +299,7 @@ const ChangeElsewhere = ({ object }: { object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
   const maySync = useMayCall(["dataSources", "sync"]);
 
-  const sync = useMutation(
-    orpc.dataSources.sync.mutationOptions({
-      onSuccess: (found) => {
-        toast.success(syncSummary(found));
-      },
-    }),
-  );
+  const sync = useSyncDataSource();
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border bg-fill-hover p-3 text-sm">

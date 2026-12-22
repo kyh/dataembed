@@ -1,8 +1,7 @@
 "use client";
 
-import { roleReaches } from "@repo/contract/access";
 import type { McpServer } from "@repo/contract/mcp-server/mcp-server-schema";
-import { useWorkspaceRole } from "@repo/plugin-sdk/app";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
@@ -139,7 +138,7 @@ const SERVER_COLUMNS = [
  */
 export const McpServerList = () => {
   const workspace = useWorkspaceSlug();
-  const mayManage = roleReaches(useWorkspaceRole(), "admin");
+  const mayManage = useMayCall(["mcpServers", "create"]);
   const [adding, setAdding] = useState(false);
   const [checks, setChecks] = useState<ReadonlyMap<string, McpServerCheck>>(new Map());
   const { data } = useSuspenseQuery(orpc.mcpServers.list.queryOptions({ input: { workspace } }));

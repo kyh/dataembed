@@ -22,10 +22,11 @@ import { WorkspaceSkills } from "./workspace-skills.tsx";
 
 /**
  * Settings → AI & agents: first the changes agents asked for that wait for approval (where the
- * sidebar's badge leads), then the model the workspace's agents run on, their standing instructions and skills, this month's AI spend, its
- * automations and the MCP servers agents may use, and keys and setup for bring-your-own agents. `origin` is what the MCP server calls itself (`APP_URL`, as in
- * `MCP_RESOURCE`), not the address bar's host: an MCP URL on another alias of the app is a resource
- * the OAuth check refuses.
+ * sidebar's badge leads), then the model the workspace's agents run on, their standing instructions
+ * and skills, this month's AI spend, its automations and the MCP servers agents may use, and keys
+ * and setup for bring-your-own agents. `origin` is what the MCP server calls itself (`APP_URL`, as
+ * in `MCP_RESOURCE`), not the address bar's host: an MCP URL on another alias of the app is a
+ * resource the OAuth check refuses.
  */
 export const AiSettings = ({ origin }: { origin: string }) => {
   const mayManageKeys = useMayCall(["apiKeys", "list"]);

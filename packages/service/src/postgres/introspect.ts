@@ -1,10 +1,10 @@
-import type { IntrospectedTable } from "@repo/contract/data-source/data-source-schema";
 import type { FieldType } from "@repo/contract/field/field-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { z } from "zod";
 
+import { hasBit, jsonArray, parseRows, RELATION_KINDS, relkindSchema } from "./catalog.ts";
 import { rowEstimatesSql } from "./compile.ts";
-import { queryError, validationError } from "./errors.ts";
+import { validationError } from "./errors.ts";
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "./source.ts";
 import type { SqlQuery } from "./sql.ts";
 import { arrayLiteral, qualifiedName } from "./sql.ts";
@@ -26,14 +26,6 @@ const UPDATABLE_UPDATE = 4;
 const UPDATABLE_INSERT = 8;
 const UPDATABLE_DELETE = 16;
 
-const RELATION_KINDS = {
-  f: "foreign_table",
-  m: "materialized_view",
-  p: "partitioned_table",
-  r: "table",
-  v: "view",
-} as const satisfies Record<string, IntrospectedTable["kind"]>;
-
 const relationSchema = z.object({
   can_delete: z.boolean(),
   can_insert: z.boolean(),
@@ -42,7 +34,7 @@ const relationSchema = z.object({
   comment: z.string().nullable(),
   name: z.string(),
   oid: z.number(),
-  relkind: z.enum(["f", "m", "p", "r", "v"]),
+  relkind: relkindSchema,
   schema: z.string(),
   updatable: z.number(),
 });
@@ -99,26 +91,9 @@ const rowEstimateSchema = z.object({ relid: z.number(), rows: z.number() });
 
 type TypeRow = z.infer<typeof typeSchema>;
 
-export const jsonArray = (inner: string) =>
-  `(SELECT coalesce(json_agg(r), '[]')::text FROM (${inner}) AS r)`;
-
 const jsonRows = (inner: string) => `SELECT ${jsonArray(inner)} AS "rows"`;
 
 const oidList = (oids: readonly number[]) => arrayLiteral(oids.map(String));
-
-export const parseRows = <T>(text: string | null | undefined, schema: z.ZodType<T>) => {
-  if (text === undefined || text === null) {
-    throw queryError("Introspection returned no result.");
-  }
-
-  const parsed = z.array(schema).safeParse(JSON.parse(text));
-
-  if (!parsed.success) {
-    throw queryError("Introspection returned an unexpected shape.", parsed.error);
-  }
-
-  return parsed.data;
-};
 
 const fetchRows = async <T>(tx: Transaction, query: SqlQuery, schema: z.ZodType<T>) => {
   const [row] = await tx.query(query);
@@ -366,8 +341,6 @@ export const parseCheckInValues = (definition: string) => {
 
   return values.length > 0 && CHECK_SEPARATOR.test(rest) ? values : null;
 };
-
-const hasBit = (mask: number, bit: number) => Math.floor(mask / bit) % 2 === 1;
 
 type KeyRow = z.infer<typeof keySchema>;
 

@@ -1,9 +1,8 @@
 import type { PasswordVault } from "@repo/bridge/passwords";
 import { withPgpass } from "@repo/bridge/passwords";
+import { readPrivate, removePrivate, writePrivate } from "@repo/bridge/private-file";
 import type { LoginKey } from "@repo/contract/bridge/bridge-protocol";
 import { z } from "zod";
-
-import { readPrivate, removePrivate, writePrivate } from "./private-file.ts";
 
 /** What seals a file's bytes: Electron's safeStorage, whose key the Keychain holds on a Mac. */
 export interface Sealer {

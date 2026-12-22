@@ -5,21 +5,13 @@ import type {
 } from "@repo/contract/object/structure-schema";
 import { z } from "zod";
 
+import { hasBit, jsonArray, parseRows, RELATION_KINDS, relkindSchema } from "./catalog.ts";
 import { queryError } from "./errors.ts";
-import { jsonArray, parseRows } from "./introspect.ts";
 import type { SourceConstraint, SourceTableStructure } from "./source.ts";
 import type { SqlQuery } from "./sql.ts";
 import type { Transaction } from "./transaction.ts";
 
 const MAX_ITEMS = 500;
-
-const RELATION_KINDS = {
-  f: "foreign_table",
-  m: "materialized_view",
-  p: "partitioned_table",
-  r: "table",
-  v: "view",
-} as const satisfies Record<string, SourceTableStructure["kind"]>;
 
 const FOREIGN_KEY_ACTIONS = {
   a: "no_action",
@@ -49,7 +41,7 @@ const TRIGGER_EVENT_BITS = [
 ] as const satisfies readonly (readonly [number, TableTrigger["events"][number]])[];
 
 const relationSchema = z.object({
-  relkind: z.enum(["f", "m", "p", "r", "v"]),
+  relkind: relkindSchema,
   rls_enabled: z.boolean(),
   rls_forced: z.boolean(),
 });
@@ -216,8 +208,6 @@ const structureQuery = (schema: string, table: string) =>
     ${jsonArray(POLICIES_SQL)} AS "policies",
     ${jsonArray(ENUMS_SQL)} AS "enums"`,
   }) satisfies SqlQuery;
-
-const hasBit = (mask: number, bit: number) => Math.floor(mask / bit) % 2 === 1;
 
 const timingOf = (type: number) => {
   if (hasBit(type, TRIGGER_INSTEAD)) {

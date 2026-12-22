@@ -22,8 +22,9 @@ value outside an enum) is a 500 "Output validation failed". Handlers still retur
 projections (each domain's `*-dto.ts`, as `data-source/data-source-dto.ts`) so secrets never leak.
 An output never reuses an input's limits for a shape stored unchecked (a field's synced enum
 options). A new procedure starts from `workspaceProcedure` (or `sessionBase` / `publicBase`), declares
-its callers (agents with a scope, people only with a `reason`, or anyone), `irreversible` when it
-can't be undone, a write its `invalidates`, and a zod output. `agentWrite(scope, invalidates, hints)` keeps scope and invalidations mandatory. Set irreversible or destructive flags explicitly on each operation that needs them.
+its callers (agents with a scope, people only with a `reason` and, when only owners and admins may,
+`adminOnly`, or anyone), `irreversible` when it can't be undone, a write its `invalidates`, and a zod
+output. `agentWrite(scope, invalidates, hints)` keeps scope and invalidations mandatory. Set irreversible or destructive flags explicitly on each operation that needs them.
 
 `@repo/service` implements the contract with `os = implement(contract)`; workspace procedures go
 through `os.<ns>.use(requireWorkspace)`, which resolves the workspace the input names for a session

@@ -60,8 +60,8 @@ export const datumTooltip = <TDatum>(
   use: tooltip,
 });
 
+const PERCENT = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1, style: "percent" });
+
 /** A row's share of a total, as a percent with one decimal at most. */
 export const percentOf = (value: number, total: number) =>
-  new Intl.NumberFormat(undefined, { maximumFractionDigits: 1, style: "percent" }).format(
-    total === 0 ? 0 : value / total,
-  );
+  PERCENT.format(total === 0 ? 0 : value / total);

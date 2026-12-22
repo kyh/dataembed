@@ -1,10 +1,13 @@
-import type { RowData, Table } from "@tanstack/react-table";
+import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
-import { getIsEventOnScrollbar, getIsInPopover } from "../lib/data-grid-dom.ts";
-import type { DataGridFeatures } from "../lib/data-grid-features.ts";
+import {
+  getIsEventOnScrollbar,
+  getIsInPopover,
+  getIsModifierPressed,
+} from "../lib/data-grid-dom.ts";
 import { getCellKey, getIsSameCell, getSelectionEdgePosition } from "../lib/data-grid-layout.ts";
-import type { CellPosition } from "../lib/data-grid-types.ts";
+import type { CellPosition, GridTable } from "../lib/data-grid-types.ts";
 import type { DataGridController } from "./data-grid-controller.ts";
 
 const AUTO_SCROLL_EDGE_ZONE = 50;
@@ -13,8 +16,6 @@ const AUTO_SCROLL_MIN_SPEED = 8;
 const AUTO_SCROLL_MAX_SPEED = 40;
 const AUTO_SCROLL_SELECTION_THROTTLE_MS = 32;
 const CELL_SELECTOR = '[data-slot="data-grid-cell-wrapper"], [data-slot="data-grid-cell-preview"]';
-
-type GridTable<TData extends RowData> = Table<DataGridFeatures, TData>;
 
 const preventDefault = (event: Event) => {
   event.preventDefault();
@@ -79,7 +80,7 @@ const onCellClick = <TData extends RowData>(
   const table = controller.getTable();
   const before = table.getSelection();
 
-  if (event.ctrlKey || event.metaKey) {
+  if (getIsModifierPressed(event)) {
     table.select({ cell, type: "toggle-cell" });
     controller.focusCellElement(cell);
 

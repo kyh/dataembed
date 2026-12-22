@@ -10,6 +10,7 @@
     "./config": "./src/config.ts",
     "./discover": "./src/discover/discover.ts",
     "./passwords": "./src/passwords.ts",
+    "./private-file": "./src/private-file.ts",
     "./relay": "./src/relay.ts"
   },
   "scripts": {

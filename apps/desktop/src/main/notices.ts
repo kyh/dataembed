@@ -7,7 +7,7 @@ const BURST_MS = 60_000;
 const TAG_KEPT_MS = 25 * 60 * 60 * 1000;
 const TAGS_MAX = 1000;
 
-const refused = (message: string) =>
+export const refused = (message: string) =>
   ({ message, status: "refused" }) satisfies DesktopNotifyOutcome;
 
 const plain = (text: string, max: number) =>

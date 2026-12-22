@@ -16,7 +16,34 @@ interface TreemapTile {
   value: number;
 }
 
+interface GivenTile {
+  color?: string;
+  group?: string;
+  label: string;
+  value: number;
+}
+
 const SEPARATOR = "\u001F";
+
+const coloredTiles = (tiles: readonly GivenTile[]) => {
+  const groups = [
+    ...new Set(tiles.flatMap((tile) => (tile.group === undefined ? [] : [tile.group]))),
+  ];
+
+  const shown = tiles.filter((tile) => tile.value > 0);
+
+  const colored = shown.map<TreemapTile>((tile, index) => ({
+    color:
+      tile.group === undefined
+        ? (tile.color ?? colorAt(index))
+        : colorAt(groups.indexOf(tile.group)),
+    group: tile.group ?? null,
+    label: tile.label,
+    value: tile.value,
+  }));
+
+  return { colored, groups };
+};
 
 /**
  * Parts of a whole as tiles sized by value, each labeled where it fits; with groups, tiles nest
@@ -31,24 +58,9 @@ export const TreemapChart = ({
   ariaLabel: string;
   format: FormatNumber;
   height?: number;
-  tiles: readonly { color?: string; group?: string; label: string; value: number }[];
+  tiles: readonly GivenTile[];
 }) => {
-  const groups = [
-    ...new Set(tiles.flatMap((tile) => (tile.group === undefined ? [] : [tile.group]))),
-  ];
-
-  const colored = tiles
-    .filter((tile) => tile.value > 0)
-    .map<TreemapTile>((tile, index) => ({
-      color:
-        tile.group === undefined
-          ? (tile.color ?? colorAt(index))
-          : colorAt(groups.indexOf(tile.group)),
-      group: tile.group ?? null,
-      label: tile.label,
-      value: tile.value,
-    }));
-
+  const { colored, groups } = useMemo(() => coloredTiles(tiles), [tiles]);
   const total = colored.reduce((sum, tile) => sum + tile.value, 0);
 
   const definition = useMemo(

@@ -30,17 +30,15 @@ import {
 import { orpc } from "#/orpc/client.ts";
 
 import { ContributionRow } from "./contribution-row.tsx";
-import { WorkspacePluginVersionBadge, workspacePluginVersionLabel } from "./plugin-badges.tsx";
+import {
+  ACTION_TARGET_LABELS,
+  WorkspacePluginVersionBadge,
+  workspacePluginVersionLabel,
+} from "./plugin-badges.tsx";
 import { panelLabel } from "./plugin-contributions.ts";
 import { PluginEditor } from "./plugin-editor.tsx";
 import { useSaveWorkspacePluginForEveryone } from "./plugin-mutations.ts";
-
-const ACTION_TARGETS = {
-  field: "On a field",
-  object: "On an object",
-  records: "On records",
-  workspace: "Workspace",
-} as const satisfies Record<WorkspacePluginDetail["actions"][number]["target"], string>;
+import { SourceDisclosure } from "./source-disclosure.tsx";
 
 const frameCallsOf = (plugin: WorkspacePluginDetail) => [
   ...new Set(
@@ -142,14 +140,7 @@ const PanelRow = ({ panel }: { panel: StoredPanel | StoredPage }) => (
         {panel.body.calls.length === 0 ? "nothing" : panel.body.calls.join(", ")}.
       </p>
     ) : (
-      <details className="text-xs">
-        <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">
-          Spec
-        </summary>
-        <pre className="mt-2 max-h-80 overflow-auto rounded-md bg-muted p-3 font-mono">
-          {JSON.stringify(panel.body.spec, null, 2)}
-        </pre>
-      </details>
+      <SourceDisclosure label="Spec" source={JSON.stringify(panel.body.spec, null, 2)} />
     )}
   </ContributionRow>
 );
@@ -315,7 +306,7 @@ export const WorkspacePluginPage = ({
               badges={
                 <>
                   <Badge variant="secondary">Action</Badge>
-                  <Badge variant="outline">{ACTION_TARGETS[action.target]}</Badge>
+                  <Badge variant="outline">{ACTION_TARGET_LABELS[action.target]}</Badge>
                 </>
               }
               description={action.description}
