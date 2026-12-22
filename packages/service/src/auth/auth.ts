@@ -213,9 +213,9 @@ const createAuth = () =>
     hooks: { before: guardSignInCodes },
     onAPIError: { errorURL: "/auth/register" },
     plugins: [
-      ...(oAuthProxyProductionUrl !== null && oAuthProxyProductionUrl !== ""
-        ? ([oAuthProxy({ currentURL: APP_URL, productionURL: oAuthProxyProductionUrl })] as const)
-        : ([] as const)),
+      ...(oAuthProxyProductionUrl === null
+        ? ([] as const)
+        : ([oAuthProxy({ currentURL: APP_URL, productionURL: oAuthProxyProductionUrl })] as const)),
       emailOTP({ sendVerificationOTP: sendCode }),
       workspacePlugin,
       ...oauthPlugins(),

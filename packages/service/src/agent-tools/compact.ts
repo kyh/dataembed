@@ -105,10 +105,7 @@ export const referenceValue = (field: Field, value: JsonValue, labels: Reference
     return value;
   }
 
-  const label =
-    targetObjectId !== undefined && targetObjectId !== ""
-      ? labels[targetObjectId]?.[id]
-      : undefined;
+  const label = targetObjectId === undefined ? undefined : labels[targetObjectId]?.[id];
 
   return label !== undefined && label !== "" ? { id, label } : id;
 };

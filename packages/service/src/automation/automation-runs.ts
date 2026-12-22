@@ -412,7 +412,7 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
 
     if (
       (await runIsLive(tx, automationId)) ||
-      (await sessionPluginOff(row.workspaceId, "automation")) !== null
+      (await sessionPluginOff(row.workspaceId, "automation", tx)) !== null
     ) {
       return null;
     }
@@ -428,7 +428,7 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
         : undefined;
 
     const away =
-      object === undefined ? null : await objectSourceRefusal(row.workspaceId, object.id);
+      object === undefined ? null : await objectSourceRefusal(tx, row.workspaceId, object.id);
 
     if (away !== null) {
       console.info(`[automations] "${row.name}" waits, its changes queued: ${away}`);

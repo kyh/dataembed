@@ -173,10 +173,6 @@ const EditLayoutPlace = <S extends AdditivePlaceId>({
   );
 };
 
-const selectTab = (id: string) => {
-  replaceSearchParam("tab", id);
-};
-
 const LayoutPlaceTabs = <S extends AdditivePlaceId>({ context, place }: LayoutPlaceProps<S>) => {
   const { layout } = useLayoutEditorContext();
   const tab = useSearchParams().get("tab");
@@ -193,7 +189,7 @@ const LayoutPlaceTabs = <S extends AdditivePlaceId>({ context, place }: LayoutPl
     <Tabs
       value={value}
       onValueChange={(next: string) => {
-        selectTab(next);
+        replaceSearchParam("tab", next);
       }}
     >
       <TabsList variant="line" className="max-w-full justify-start overflow-x-auto">

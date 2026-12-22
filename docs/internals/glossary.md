@@ -197,8 +197,7 @@ _Avoid_: placeholder, variable, binding (for the declaration)
 
 **Template**:
 A workspace plugin that ships with a demo, written over slots, so its JSON installs onto any
-workspace's tables. An installed one is a copy, linked to nothing. Code still uses the word for a
-frame, a theme and a shell layout together, until the demo work replaces it.
+workspace's tables. An installed one is a copy, linked to nothing.
 _Avoid_: preset, starter, kit, set, fork
 
 **Contribution**:

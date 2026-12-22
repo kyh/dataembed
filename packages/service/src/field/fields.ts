@@ -32,8 +32,12 @@ import { shownField } from "./field-config.ts";
 import type { FieldRow } from "./field-dto.ts";
 import { toField } from "./field-dto.ts";
 
-const requireFieldOf = async (workspaceId: string, input: FieldRefInput) => {
-  const { fields, dataSource, object } = await loadObjectSchema(db, workspaceId, input.object);
+const requireFieldOf = async (executor: DbExecutor, workspaceId: string, input: FieldRefInput) => {
+  const { fields, dataSource, object } = await loadObjectSchema(
+    executor,
+    workspaceId,
+    input.object,
+  );
 
   return {
     dataSource,
@@ -87,8 +91,12 @@ const logFieldChanges = async (
     })),
   );
 
-export const updateField = async (workspace: WorkspaceContext, input: UpdateFieldInput) => {
-  const { dataSource, object, row } = await requireFieldOf(workspace.workspaceId, input);
+export const updateField = async (
+  workspace: WorkspaceContext,
+  input: UpdateFieldInput,
+  executor: DbExecutor = db,
+) => {
+  const { dataSource, object, row } = await requireFieldOf(executor, workspace.workspaceId, input);
 
   const label =
     input.label === undefined ? undefined : storableLabel(input.label, "A field's name");
@@ -97,7 +105,7 @@ export const updateField = async (workspace: WorkspaceContext, input: UpdateFiel
     NAME_INDEXES.field,
     () => fieldLabelTaken(object.labelPlural, label ?? row.label),
     async () =>
-      await db.transaction(async (tx) => {
+      await executor.transaction(async (tx) => {
         const locked = await lockField(tx, workspace.workspaceId, row.id);
 
         const shown = locked && shownField(locked, input);
@@ -172,7 +180,7 @@ export const undoFieldChange = async (
 };
 
 export const deleteField = async (workspace: WorkspaceContext, input: FieldRefInput) => {
-  const { object, row } = await requireFieldOf(workspace.workspaceId, input);
+  const { object, row } = await requireFieldOf(db, workspace.workspaceId, input);
   await db.transaction(async (tx) => {
     const [lockedObject] = await tx
       .select({ keyColumns: objects.keyColumns })
@@ -212,10 +220,14 @@ const lockObjectFields = (executor: DbExecutor, workspaceId: string, objectId: s
     .orderBy(asc(fieldTable.position), asc(fieldTable.createdAt))
     .for("update");
 
-export const reorderFields = async (workspace: WorkspaceContext, input: ReorderFieldsInput) => {
-  const object = await requireObjectRow(db, workspace.workspaceId, input.object);
+export const reorderFields = async (
+  workspace: WorkspaceContext,
+  input: ReorderFieldsInput,
+  executor: DbExecutor = db,
+) => {
+  const object = await requireObjectRow(executor, workspace.workspaceId, input.object);
 
-  const activityIds = await db.transaction(async (tx) => {
+  const activityIds = await executor.transaction(async (tx) => {
     const locked = await lockObjectFields(tx, workspace.workspaceId, object.id);
 
     const moves = planReorder(locked, input.fields, {

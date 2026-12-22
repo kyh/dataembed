@@ -45,7 +45,7 @@ const snake = (name: string) => name.replaceAll(/[A-Z]/gu, (letter) => `_${lette
 export const toolNameOf = ([namespace, procedure]: ProcedurePath) =>
   `${snake(namespace)}_${snake(procedure)}`;
 
-const isWriteOnly: (schema: z.core.$ZodType) => boolean = (schema: z.core.$ZodType) => {
+const isWriteOnly: (schema: z.core.$ZodType) => boolean = (schema) => {
   if (z.globalRegistry.get(schema)?.writeOnly === true) {
     return true;
   }
@@ -356,7 +356,7 @@ export const maskWriteOnly = (
   tool: Pick<AgentToolInfo, "writeOnly">,
   input: JsonValue | undefined,
 ) => {
-  const mask: (value: JsonValue, path: string) => JsonValue = (value: JsonValue, path: string) => {
+  const mask: (value: JsonValue, path: string) => JsonValue = (value, path) => {
     if (tool.writeOnly.includes(path)) {
       return WRITE_ONLY_MASK;
     }

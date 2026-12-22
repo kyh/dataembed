@@ -1,16 +1,11 @@
 import { os, requireWorkspace } from "../orpc.ts";
 import { aggregateRecords } from "./record-aggregate.ts";
 import { importRecords } from "./record-import.ts";
+import { getRecord, listRecords } from "./record-reads.ts";
+import { searchRecords } from "./record-search.ts";
 import { seedRecords } from "./record-seed.ts";
-import {
-  createRecords,
-  deleteRecords,
-  getRecord,
-  listRecords,
-  relatedRecords,
-  searchRecords,
-  updateRecords,
-} from "./records.ts";
+import { createRecords, deleteRecords, updateRecords } from "./record-writes.ts";
+import { relatedRecords } from "./related-records.ts";
 
 const records = os.records.use(requireWorkspace);
 

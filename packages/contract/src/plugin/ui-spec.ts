@@ -652,10 +652,7 @@ export const resolveInputOrMissing = (
     }
   };
 
-  const resolve: (value: JsonValue, unset: "drop" | "null") => RefValue = (
-    value: JsonValue,
-    unset: "drop" | "null",
-  ) => {
+  const resolve: (value: JsonValue, unset: "drop" | "null") => RefValue = (value, unset) => {
     const ref = inputRefOf(value);
 
     if (ref !== null) {

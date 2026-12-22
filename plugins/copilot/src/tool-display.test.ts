@@ -37,7 +37,7 @@ const groupsOf = (toolName: string, input: JsonObject) =>
     group.fields.map((field) => [field.label, field.value]),
   ]);
 
-const shownTexts: (value: ApprovalValue) => string[] = (value: ApprovalValue) => {
+const shownTexts: (value: ApprovalValue) => string[] = (value) => {
   switch (value.kind) {
     case "fields": {
       return value.fields.flatMap((field) => [field.label, ...shownTexts(field.value)]);

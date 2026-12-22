@@ -16,7 +16,7 @@ import type { AgentApi } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
 import { getObject } from "../object/objects.ts";
-import { listRecords } from "../record/records.ts";
+import { listRecords } from "../record/record-reads.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode } from "../testing/errors.ts";
 import { createRecord } from "../testing/records.ts";

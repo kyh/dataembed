@@ -233,9 +233,9 @@ const useColumnWindow = <TData extends RowData>({
       const columnId = table.getFocusedCell()?.column.id;
 
       const index =
-        columnId !== undefined && columnId !== ""
-          ? centerColumnsRef.current.findIndex((column) => column.id === columnId)
-          : -1;
+        columnId === undefined
+          ? -1
+          : centerColumnsRef.current.findIndex((column) => column.id === columnId);
 
       return index === -1 || indexes.includes(index)
         ? indexes

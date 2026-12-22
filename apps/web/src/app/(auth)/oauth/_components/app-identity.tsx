@@ -8,12 +8,7 @@ import { BadgeCheckIcon, TriangleAlertIcon } from "lucide-react";
  * logo: that would be its claim too).
  */
 export const AppIdentity = ({ app, redirectTo }: { app: ConnectingApp; redirectTo: string }) =>
-  app.verifiedDomain !== null && app.verifiedDomain !== "" ? (
-    <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
-      <BadgeCheckIcon className="size-4 text-emerald-600" aria-hidden="true" />
-      Verified: {app.verifiedDomain}
-    </p>
-  ) : (
+  app.verifiedDomain === null ? (
     <div className="flex flex-col gap-1 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-left text-sm">
       <p className="flex items-center gap-1.5 font-medium">
         <TriangleAlertIcon className="size-4 shrink-0 text-amber-500" aria-hidden="true" />
@@ -27,4 +22,9 @@ export const AppIdentity = ({ app, redirectTo }: { app: ConnectingApp; redirectT
         : only continue if you started this from an app you trust.
       </p>
     </div>
+  ) : (
+    <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
+      <BadgeCheckIcon className="size-4 text-emerald-600" aria-hidden="true" />
+      Verified: {app.verifiedDomain}
+    </p>
   );

@@ -6,8 +6,9 @@ import type { FieldRow } from "../field/field-dto.ts";
 import { sameColumns } from "../object/metadata.ts";
 import { KIND_TEXT } from "../postgres/normalize.ts";
 import type { ColumnBinding } from "../postgres/source.ts";
-import type { OpenedObject, ValueWrite } from "./records.ts";
-import { reachedObjects, withRecordErrors } from "./records.ts";
+import type { OpenedObject } from "./open-object.ts";
+import { reachedObjects, withRecordErrors } from "./open-object.ts";
+import type { ValueWrite } from "./record-writes.ts";
 
 interface NamedTarget {
   key: ColumnBinding;

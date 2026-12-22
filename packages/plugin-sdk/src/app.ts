@@ -353,9 +353,7 @@ export const useObjects = () => {
  * picked). A read's label wins: the record may have been renamed since. One per surface, so a
  * field's picker writes where its chip reads. Suspends like useObjects.
  */
-export const useFieldValueContext: (loaded: ReferenceLabels) => FieldValueContext = (
-  loaded: ReferenceLabels,
-) => {
+export const useFieldValueContext: (loaded: ReferenceLabels) => FieldValueContext = (loaded) => {
   const listed = useObjects();
   const [remembered, setRemembered] = useState<ReferenceLabels>({});
 

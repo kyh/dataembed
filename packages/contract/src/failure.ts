@@ -56,7 +56,7 @@ const KIND_BY_CODE: ReadonlyMap<string, Exclude<Failure["kind"], "needs_password
 const TRANSIENT_MESSAGE = "This couldn't load. Trying again usually fixes it.";
 
 /** Total: whatever was thrown has a kind. */
-export const failureOf: (cause: unknown) => Failure = (cause: unknown) => {
+export const failureOf: (cause: unknown) => Failure = (cause) => {
   const parsed = orpcError.safeParse(cause);
 
   if (!parsed.success || parsed.data.code === "INTERNAL_SERVER_ERROR") {

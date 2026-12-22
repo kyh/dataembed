@@ -54,7 +54,7 @@ type ManifestInput<S extends z.ZodObject, C extends Contributes> = Omit<
 const declarationsOf: (
   contributes: Contributes,
 ) => readonly [ContributionKind, readonly { id: string; when?: ContributionWhen }[]][] = (
-  contributes: Contributes,
+  contributes,
 ) => CONTRIBUTION_KINDS.map((kind) => [kind, contributes[kind] ?? []]);
 
 /**

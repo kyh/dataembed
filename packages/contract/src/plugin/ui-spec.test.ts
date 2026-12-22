@@ -80,7 +80,7 @@ const bound = (procedure: string) =>
 const pressed = (call: string) => diagnosticsOf(specOf([buttonOf(call)]));
 const fixture = uiSpecSchema.parse(UI_SPEC_FIXTURE);
 
-const typesIn: (node: UiNode) => UiNodeType[] = (node: UiNode) => [
+const typesIn: (node: UiNode) => UiNodeType[] = (node) => [
   node.type,
   ...childNodesOf(node).flatMap((child) => typesIn(child.node)),
 ];

@@ -28,13 +28,10 @@ interface DraftOption {
   stored: string | null;
 }
 
-const draftsOf: (options: readonly SelectOption[]) => DraftOption[] = (
-  options: readonly SelectOption[],
-) => options.map(({ color, label, value }) => ({ color, key: value, label, stored: value }));
+const draftsOf: (options: readonly SelectOption[]) => DraftOption[] = (options) =>
+  options.map(({ color, label, value }) => ({ color, key: value, label, stored: value }));
 
-const optionsOf: (drafts: readonly DraftOption[]) => SelectOption[] = (
-  drafts: readonly DraftOption[],
-) =>
+const optionsOf = (drafts: readonly DraftOption[]) =>
   drafts.flatMap(({ color, label, stored }) => {
     const name = label.trim();
 

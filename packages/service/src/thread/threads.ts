@@ -121,7 +121,7 @@ const rotate = async (runtime: AgentRuntime, superseded: AgentSessionRow, messag
 
     const next = { ...row, eveSessionNumber: row.eveSessionNumber + 1 };
     const created = await platform.createEveSession(callerOf(next), message);
-    const rotated = await markRotated(row, created.eveSessionId);
+    const rotated = await markRotated(tx, row, created.eveSessionId);
 
     if (rotated === null) {
       await endUnrecorded(runtime, next, created.eveSessionId);

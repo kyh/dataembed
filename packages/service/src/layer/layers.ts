@@ -382,7 +382,11 @@ export const writeLayers = async (
   target: LayerTarget,
   writes: readonly Audience[],
   edit: (layers: Layers) => Layers,
-) => await db.transaction(async (tx) => await writeLayersIn(tx, workspace, target, writes, edit));
+  executor: DbExecutor = db,
+) =>
+  await executor.transaction(
+    async (tx) => await writeLayersIn(tx, workspace, target, writes, edit),
+  );
 
 /** Resolve personal paths under the lock, before editing the shared layer and recording both deltas. */
 export const saveForEveryoneIn = async (

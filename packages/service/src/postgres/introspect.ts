@@ -415,12 +415,7 @@ const introspectedTypeOf: (
   resolved: ResolvedType,
   context: ColumnContext,
   checkValues: string[] | null,
-) => FieldType = (
-  column: z.infer<typeof columnSchema>,
-  resolved: ResolvedType,
-  context: ColumnContext,
-  checkValues: string[] | null,
-) => {
+) => FieldType = (column, resolved, context, checkValues) => {
   const { kind } = pgTypeInfo(resolved.sourceType);
 
   if (context.references.get(column.name)?.single === true) {

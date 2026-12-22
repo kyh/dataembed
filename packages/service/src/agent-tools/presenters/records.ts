@@ -234,7 +234,7 @@ const writeRecords = async <TResult>(
 
     const targetId = reference?.config.reference?.targetObjectId;
 
-    if (!reference || targetId === undefined || targetId === "") {
+    if (!reference || targetId === undefined) {
       throw error;
     }
 

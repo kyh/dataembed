@@ -30,7 +30,7 @@ const isTextHeader = (
 export const getColumnLabel = <TData extends RowData>(column: GridColumn<TData>) => {
   const { header, meta } = column.columnDef;
 
-  if (meta !== undefined && meta.label !== undefined && meta.label !== "") {
+  if (meta !== undefined && meta.label !== undefined) {
     return meta.label;
   }
 

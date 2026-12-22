@@ -4,7 +4,7 @@ import type { PluginContext } from "@repo/plugin-sdk/server";
 import type { z } from "zod";
 
 import { aggregateRecords } from "../record/record-aggregate.ts";
-import { getRecord, listRecords } from "../record/records.ts";
+import { getRecord, listRecords } from "../record/record-reads.ts";
 import { assertProcedureAccess, procedureAccess } from "../workspace/procedure-access.ts";
 import type { PluginWorkspace } from "../workspace/workspace-context.ts";
 

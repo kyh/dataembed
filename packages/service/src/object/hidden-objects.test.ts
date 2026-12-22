@@ -9,7 +9,7 @@ import { objects } from "@repo/db/drizzle-schema";
 
 import { undoActivity } from "../activity/activity.ts";
 import { listSourceTables } from "../data-source/data-sources.ts";
-import { listRecords } from "../record/records.ts";
+import { listRecords } from "../record/record-reads.ts";
 import type { ConnectedFixture } from "../testing/connected-source.ts";
 import { createConnectedFixture } from "../testing/connected-source.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";

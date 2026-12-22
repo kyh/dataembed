@@ -12,7 +12,7 @@ import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
 
 import { listObjects } from "../object/objects.ts";
-import { listRecords } from "../record/records.ts";
+import { listRecords } from "../record/record-reads.ts";
 import type { ConnectedFixture } from "../testing/connected-source.ts";
 import { createConnectedFixture, heldViewSql, holdReads } from "../testing/connected-source.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";

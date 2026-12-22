@@ -21,7 +21,7 @@ import { fieldOf } from "../testing/records.ts";
 import { closeTestPools } from "../testing/workspace.fixture.ts";
 import { createView } from "../view/views.ts";
 import { aggregateRecords } from "./record-aggregate.ts";
-import { listRecords } from "./records.ts";
+import { listRecords } from "./record-reads.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.deals (

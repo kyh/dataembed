@@ -233,8 +233,9 @@ while one is live, and a sync commits its tables only while no sync claimed afte
 
 ## The record service
 
-`record/records.ts` is the one path to records for routers, plugins and agents, and a pure view. It
-resolves field ids to columns (`bindingOf`, `object/metadata.ts`), validates values by field type
+`record/` is the one path to records for routers, plugins and agents, and a pure view:
+`record-reads.ts`, `record-search.ts` and `related-records.ts` read, `record-writes.ts` writes, and
+`open-object.ts` opens the object for each. It resolves field ids to columns (`bindingOf`, `object/metadata.ts`), validates values by field type
 (`object/capabilities.ts` says what each allows, and an object's `writeAccess`), runs one source
 transaction and reads the result back. After commit it logs activity, best effort (`logActivity` in
 `activity/activity-log.ts`: an entry may be missing, never a change) and returns the entries' ids as

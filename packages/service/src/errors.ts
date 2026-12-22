@@ -148,8 +148,7 @@ export const tableChanged = (message: string, cause?: unknown, field?: RefusedFi
 
 export const toClientError = (cause: unknown, fieldOf?: ColumnField) => {
   if (cause instanceof DataSourceError) {
-    const field =
-      cause.column !== null && cause.column !== "" && fieldOf ? fieldOf(cause.column) : null;
+    const field = cause.column !== null && fieldOf ? fieldOf(cause.column) : null;
 
     const message = field ? `${field.label}: ${cause.message}` : cause.message;
 

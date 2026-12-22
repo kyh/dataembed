@@ -36,9 +36,9 @@ export const OgCard = ({ title, subtitle, kicker }: OgCardProps) => (
         }}
       />
       <div style={{ color: "#fafafa", fontSize: 36, fontWeight: 600 }}>{siteConfig.name}</div>
-      {kicker !== undefined && kicker !== "" ? (
+      {kicker === undefined ? null : (
         <div style={{ color: "#737373", fontSize: 36 }}>{`/ ${kicker}`}</div>
-      ) : null}
+      )}
     </div>
     <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       <div

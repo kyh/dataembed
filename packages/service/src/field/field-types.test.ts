@@ -22,7 +22,7 @@ const rejects = (type: string, value: JsonValue, config: FieldConfig = {}) => {
   assert.throws(() => parse(type, value, config), { code: "BAD_REQUEST" });
 };
 
-const options: (...values: string[]) => FieldConfig = (...values: string[]) => ({
+const options: (...values: string[]) => FieldConfig = (...values) => ({
   options: values.map((value) => ({ color: "gray", label: value, value })),
 });
 

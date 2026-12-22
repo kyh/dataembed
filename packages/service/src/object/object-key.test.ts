@@ -8,7 +8,8 @@ import { db } from "@repo/db/drizzle-client";
 
 import { authenticateApiKey } from "../api-key/api-key-auth.ts";
 import { createApiKey } from "../api-key/api-keys.ts";
-import { listRecords, updateRecords } from "../record/records.ts";
+import { listRecords } from "../record/record-reads.ts";
+import { updateRecords } from "../record/record-writes.ts";
 import { heldAs } from "../testing/approvals.ts";
 import type { ConnectedFixture } from "../testing/connected-source.ts";
 import { createConnectedFixture } from "../testing/connected-source.ts";

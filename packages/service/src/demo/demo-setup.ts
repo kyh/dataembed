@@ -13,8 +13,8 @@ import { insertEveryoneLayer } from "../layer/layers.ts";
 import { loadObjectSchema, resolveField } from "../object/metadata.ts";
 import { pluginLayerTarget, workableManifest } from "../plugin/workspace-plugins.ts";
 import { insertViewFromInput } from "../view/views.ts";
-
-type Schema = Awaited<ReturnType<typeof loadObjectSchema>>;
+import type { DocumentSchemas } from "../workspace/document-schemas.ts";
+import { loadDocumentSchemas } from "../workspace/document-schemas.ts";
 
 type DemoDocument = Pick<WorkspaceDocument, "fields" | "objects" | "plugins" | "views">;
 
@@ -28,42 +28,16 @@ export const demoDocumentOf = (value: JsonObject) => {
   return checked.document;
 };
 
-const schemasOf = async (executor: DbExecutor, workspaceId: string, document: DemoDocument) => {
-  const refs = new Set([
-    ...(document.objects ?? []).map(({ object }) => object),
-    ...(document.fields ?? []).map(({ object }) => object),
-    ...(document.views ?? []).map(({ object }) => object),
-  ]);
-
-  const loaded = await runInOrder([...refs], async (ref) => {
-    const schema = await loadObjectSchema(executor, workspaceId, ref);
-
-    return [ref, schema] as const;
-  });
-
-  return new Map<string, Schema>(loaded);
-};
-
-const schemaFor = (schemas: ReadonlyMap<string, Schema>, ref: string) => {
-  const schema = schemas.get(ref);
-
-  if (!schema) {
-    throw new Error(`The document's object ${ref} wasn't loaded.`);
-  }
-
-  return schema;
-};
-
 const orderObjects = async (
   executor: DbExecutor,
-  schemas: ReadonlyMap<string, Schema>,
+  schemaOf: DocumentSchemas,
   listed: NonNullable<DemoDocument["objects"]>,
 ) => {
-  const rows = listed.map(({ object }) => schemaFor(schemas, object).object);
+  const rows = listed.map(({ object }) => schemaOf(object).object);
   const positions = rows.map((row) => row.position).toSorted((a, b) => a - b);
 
   await runInOrder(listed.entries(), async ([index, { icon, object }]) => {
-    const row = schemaFor(schemas, object).object;
+    const row = schemaOf(object).object;
 
     await executor
       .update(objects)
@@ -74,11 +48,11 @@ const orderObjects = async (
 
 const displayFields = async (
   executor: DbExecutor,
-  schemas: ReadonlyMap<string, Schema>,
+  schemaOf: DocumentSchemas,
   listed: NonNullable<DemoDocument["fields"]>,
 ) => {
   await runInOrder(listed, async (entry) => {
-    const schema = schemaFor(schemas, entry.object);
+    const schema = schemaOf(entry.object);
     const row = resolveField(schema.object.labelPlural, schema.fields, entry.field);
 
     if (row.missing) {
@@ -108,19 +82,14 @@ export const applyDemoDocument = async (
   workspaceId: string,
   document: DemoDocument,
 ) => {
-  const schemas = await schemasOf(executor, workspaceId, document);
-  await orderObjects(executor, schemas, document.objects ?? []);
-  await displayFields(executor, schemas, document.fields ?? []);
-  const presented = await schemasOf(executor, workspaceId, { views: document.views });
+  const schemaOf = await loadDocumentSchemas(executor, workspaceId, document);
+  await orderObjects(executor, schemaOf, document.objects ?? []);
+  await displayFields(executor, schemaOf, document.fields ?? []);
 
   await runInOrder(document.views ?? [], async (view) => {
-    const { fields, object } = schemaFor(presented, view.object);
+    const { fields, object } = await loadObjectSchema(executor, workspaceId, view.object);
 
-    await insertViewFromInput(
-      executor,
-      { createdByUserId: null, fields, object, workspaceId },
-      view,
-    );
+    await insertViewFromInput(executor, { createdByUserId: null, fields, object }, view);
   });
 
   await runInOrder(document.plugins ?? [], async (manifest) => {
