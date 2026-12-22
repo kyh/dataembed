@@ -1,8 +1,8 @@
 "use client";
 
 import type { Field, SelectOptionColor } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
+import type { DataRecord } from "@repo/contract/record/record-schema";
 import { countLabel, mergeReferenceLabels } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { pluralize, pluralNoun } from "@repo/contract/text";
@@ -60,7 +60,7 @@ import { useMoveCard } from "./use-move-card.ts";
 
 type BoardViewProps = ViewTypeProps<typeof boardOptions>;
 
-const NO_CARDS: readonly CrmRecord[] = [];
+const NO_CARDS: readonly DataRecord[] = [];
 
 const DOT_CLASS_NAMES: Record<SelectOptionColor, string> = {
   amber: "bg-dot-amber",
@@ -79,7 +79,7 @@ const isSelect = (field: Field) => field.filterVariant === "select";
 
 const canGroupBy = (field: Field) => isSelect(field) && !field.hidden;
 
-const cardId = (card: CrmRecord) => card.id;
+const cardId = (card: DataRecord) => card.id;
 
 const GroupBySelect = ({
   fields,
@@ -155,19 +155,19 @@ interface ColumnProps {
   adding: boolean;
   columns: readonly BoardColumn[];
   context: FieldValueContext;
-  cards: readonly CrmRecord[];
+  cards: readonly DataRecord[];
   column: BoardColumn;
   fields: readonly Field[];
   movable: boolean;
   moveFocus: BoardMoveFocus;
   newCard: { add: (label: string) => Promise<void>; pending: boolean } | null;
-  object: CrmObject;
+  object: DataObject;
   onAddingChange: (adding: boolean) => void;
   onHide: () => void;
   onMove: (recordId: string, column: BoardColumn) => void;
   params: ColumnListParams;
   scroller: RefObject<HTMLDivElement | null>;
-  titleOf: (card: CrmRecord) => string;
+  titleOf: (card: DataRecord) => string;
 }
 
 const Column = ({
@@ -392,7 +392,7 @@ const Board = ({
   const [moveFocus] = useState(createBoardMoveFocus);
 
   const titleOf = useCallback(
-    (card: CrmRecord) => recordTitle(object, fields, card.values, host.fields.format),
+    (card: DataRecord) => recordTitle(object, fields, card.values, host.fields.format),
     [object, fields, host.fields.format],
   );
 

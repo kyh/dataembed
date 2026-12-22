@@ -10,7 +10,7 @@ import type { SourceFilter } from "../postgres/source.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { liveFields, openObject, reachedObjects, selectColumns } from "./open-object.ts";
 import { pageAndCount, rowsQueryOf } from "./record-query.ts";
-import { requireRows, toCrmRecords } from "./record-reads.ts";
+import { requireRows, toDataRecords } from "./record-reads.ts";
 import { isKeyOf } from "./reference-labels.ts";
 
 const RELATED_REFERENCE_LIMIT = 20;
@@ -95,7 +95,7 @@ export const relatedRecords = async (
         field: toField(owning, owner.dto),
         fields: owner.fields.map((row) => toField(row, owner.dto)),
         object: owner.dto,
-        records: toCrmRecords(owner, page.rows, requested),
+        records: toDataRecords(owner, page.rows, requested),
         total: total ?? {
           count: page.rows.length,
           kind: page.nextCursor === null ? "exact" : "at_least",

@@ -46,7 +46,7 @@ import type { PluginRegistry, RegisteredPanel } from "../plugin/registry.ts";
 import { registryOf } from "../plugin/registry.ts";
 import type { ResolvedWorkspacePlugin } from "../plugin/workspace-plugins.ts";
 import { resolveWorkspacePlugins } from "../plugin/workspace-plugins.ts";
-import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { ConfigWriter, WorkspaceContext } from "../workspace/workspace-context.ts";
 
 interface LayoutOptions {
   registry?: PluginRegistry;
@@ -78,11 +78,7 @@ const panelOptionsParser = (registry: PluginRegistry, fields: readonly FieldRow[
     return { ok: true, options: jsonObjectSchema.parse(parsed.data) };
   }) satisfies OptionsParser;
 
-const pageOf = async (
-  workspace: WorkspaceContext,
-  input: LayoutTarget,
-  executor: DbExecutor = db,
-) => {
+const pageOf = async (workspace: ConfigWriter, input: LayoutTarget, executor: DbExecutor = db) => {
   const page = layoutPageOf(input);
 
   if (page === null) {
@@ -246,7 +242,7 @@ const toLayout = ({ contributions, parseOptions, target, themes }: OpenTarget, l
 };
 
 const openPage = async (
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   page: Page,
   options: LayoutOptions,
   executor: DbExecutor = db,
@@ -455,7 +451,7 @@ const checkedItems = (opened: OpenTarget, items: LayoutDoc["items"]) => {
  * arrangement, theme included; a theme alone changes only the theme.
  */
 export const replaceEveryoneLayout = async (
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   input: LayoutTarget,
   { sections, theme }: { sections?: Pick<LayoutDoc, "items" | "order">; theme?: string },
   executor: DbExecutor = db,

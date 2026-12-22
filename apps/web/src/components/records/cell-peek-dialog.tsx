@@ -1,8 +1,8 @@
 "use client";
 
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
+import type { DataRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { referenceIdOf, referenceLabelOf } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import type { JsonValue } from "@repo/contract/value/value-schema";
@@ -64,11 +64,11 @@ const CellPeekDialog = ({ field, onClose, title, value }: CellPeekDialogProps) =
 
 interface CellPeekProps {
   fieldsById: ReadonlyMap<string, Field>;
-  object: CrmObject;
+  object: DataObject;
   onClose: () => void;
   peek: CellPosition;
   referenceLabels: ReferenceLabels;
-  rows: readonly CrmRecord[];
+  rows: readonly DataRecord[];
 }
 
 /** Space on a focused cell: its value in full, read-only, a reference as its record's label. */

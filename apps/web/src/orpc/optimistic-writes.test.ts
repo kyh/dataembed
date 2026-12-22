@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 
-import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { DataRecord } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import {
   inOneRecord,
@@ -49,7 +49,7 @@ const recordKey = (recordId: string) =>
   orpc.records.get.queryOptions({ input: { object: OBJECT, recordId, workspace: WORKSPACE } })
     .queryKey;
 
-const pagesOf = (pages: CrmRecord[][]) => ({
+const pagesOf = (pages: DataRecord[][]) => ({
   pageParams: pages.map((_rows, index) => (index === 0 ? undefined : String(index))),
   pages: pages.map((records) => ({ nextCursor: null, records, referenceLabels: {}, total: null })),
 });
@@ -71,7 +71,7 @@ interface Save {
 
 const renamed = (name: string) => [{ recordId: "1", values: { name } }];
 
-const open = (t: TestContext, pages: CrmRecord[][]) => {
+const open = (t: TestContext, pages: DataRecord[][]) => {
   const queryClient = new QueryClient();
   queryClient.setQueryData(gridKey, pagesOf(pages));
   t.after(() => {
@@ -102,7 +102,7 @@ const open = (t: TestContext, pages: CrmRecord[][]) => {
         answer.reject(new Error("refused"));
         await done;
       },
-      stored: async (stored: CrmRecord[]) => {
+      stored: async (stored: DataRecord[]) => {
         storeRecords(queryClient, gridKey, inRecordPages, stored);
         answer.resolve(null);
         await done;
@@ -120,7 +120,7 @@ const open = (t: TestContext, pages: CrmRecord[][]) => {
         .getQueryData(gridKey)
         ?.pages.map((page) => page.records.map((record) => withPendingValues(record, shown)));
     },
-    page: (record: CrmRecord) => withPendingValues(record, pending()),
+    page: (record: DataRecord) => withPendingValues(record, pending()),
     paste: (updates: SavedValues[]) =>
       saving({ object: OBJECT, records: updates, workspace: WORKSPACE }),
     queryClient,

@@ -1,6 +1,6 @@
 "use client";
 
-import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { DataRecord } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { valueText } from "@repo/contract/value/value-text";
 import { definePluginApp, LoadMore, RecordLink, ViewRecords } from "@repo/plugin-sdk/app";
@@ -99,7 +99,7 @@ const CalendarView = ({
             dateRange={{ field, from: month.first, to: month.last }}
           >
             {({ rows, more }) => {
-              const records = new Map<string, CrmRecord[]>();
+              const records = new Map<string, DataRecord[]>();
 
               for (const row of rows) {
                 const day = dayOf(row.values[field], query.timeZone);

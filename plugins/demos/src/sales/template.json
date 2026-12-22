@@ -46,12 +46,12 @@
     "fields": [
       {
         "field": {
-          "$field": "company.annual_revenue"
+          "$field": "company.domain"
         },
         "object": {
           "$object": "company"
         },
-        "type": "currency"
+        "type": "url"
       },
       {
         "field": {
@@ -63,13 +63,51 @@
         "type": "long_text"
       },
       {
+        "config": {
+          "options": [
+            {
+              "color": "blue",
+              "label": "Software",
+              "value": "software"
+            },
+            {
+              "color": "green",
+              "label": "Financial services",
+              "value": "financial_services"
+            },
+            {
+              "color": "orange",
+              "label": "Manufacturing",
+              "value": "manufacturing"
+            },
+            {
+              "color": "red",
+              "label": "Healthcare",
+              "value": "healthcare"
+            },
+            {
+              "color": "purple",
+              "label": "Retail",
+              "value": "retail"
+            }
+          ]
+        },
         "field": {
-          "$field": "company.domain"
+          "$field": "company.industry"
         },
         "object": {
           "$object": "company"
         },
-        "type": "url"
+        "type": "select"
+      },
+      {
+        "field": {
+          "$field": "company.annual_revenue"
+        },
+        "object": {
+          "$object": "company"
+        },
+        "type": "currency"
       },
       {
         "config": {
@@ -145,44 +183,6 @@
         "type": "select"
       },
       {
-        "config": {
-          "options": [
-            {
-              "color": "blue",
-              "label": "Software",
-              "value": "software"
-            },
-            {
-              "color": "green",
-              "label": "Financial services",
-              "value": "financial_services"
-            },
-            {
-              "color": "orange",
-              "label": "Manufacturing",
-              "value": "manufacturing"
-            },
-            {
-              "color": "red",
-              "label": "Healthcare",
-              "value": "healthcare"
-            },
-            {
-              "color": "purple",
-              "label": "Retail",
-              "value": "retail"
-            }
-          ]
-        },
-        "field": {
-          "$field": "company.industry"
-        },
-        "object": {
-          "$object": "company"
-        },
-        "type": "select"
-      },
-      {
         "field": {
           "$field": "deal.amount"
         },
@@ -240,21 +240,21 @@
       },
       {
         "field": {
-          "$field": "person.linkedin"
-        },
-        "object": {
-          "$object": "person"
-        },
-        "type": "url"
-      },
-      {
-        "field": {
           "$field": "person.phone"
         },
         "object": {
           "$object": "person"
         },
         "type": "phone"
+      },
+      {
+        "field": {
+          "$field": "person.linkedin"
+        },
+        "object": {
+          "$object": "person"
+        },
+        "type": "url"
       }
     ],
     "views": [
@@ -1016,7 +1016,7 @@
                   "children": [
                     {
                       "type": "link",
-                      "label": "\u2190 Pipeline review",
+                      "label": "← Pipeline review",
                       "to": {
                         "page": "pipeline"
                       }

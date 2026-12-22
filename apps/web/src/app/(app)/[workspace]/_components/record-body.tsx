@@ -1,7 +1,7 @@
 "use client";
 
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { objectHref, recordHref } from "@repo/contract/workspace/workspace-paths";
 import { NO_PAGE } from "@repo/plugin-sdk/app";
@@ -51,7 +51,7 @@ export const RecordBodySkeleton = ({ variant }: { variant: RecordVariant }) => (
 
 interface RecordContentProps {
   fields: Field[];
-  object: CrmObject;
+  object: DataObject;
   recordId: string;
   slug: string;
   variant: RecordVariant;

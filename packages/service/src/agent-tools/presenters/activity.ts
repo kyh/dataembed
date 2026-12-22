@@ -161,12 +161,6 @@ const presentChangeBody = (
       return body;
     }
 
-    case "schema_changed": {
-      const body: JsonObject = { summary: entry.summary };
-
-      return body;
-    }
-
     case "plugin_deleted": {
       const body: JsonObject = { name: entry.name, pluginId: entry.pluginId };
 
@@ -196,17 +190,6 @@ const presentChangeBody = (
 
     case "order_updated": {
       const body: JsonObject = { list: entry.list, moves: toJson(entry.moves) };
-
-      return body;
-    }
-
-    case "sql_executed": {
-      const body: JsonObject = {
-        dataSource: entry.dataSource.name,
-        statements: entry.statements.map(({ command, rowCount }) =>
-          rowCount === null ? command : `${command} ${rowCount}`,
-        ),
-      };
 
       return body;
     }

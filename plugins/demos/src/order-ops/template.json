@@ -97,15 +97,6 @@
         "type": "currency"
       },
       {
-        "field": {
-          "$field": "product.price"
-        },
-        "object": {
-          "$object": "product"
-        },
-        "type": "currency"
-      },
-      {
         "config": {
           "options": [
             {
@@ -137,6 +128,15 @@
           "$object": "product"
         },
         "type": "select"
+      },
+      {
+        "field": {
+          "$field": "product.price"
+        },
+        "object": {
+          "$object": "product"
+        },
+        "type": "currency"
       },
       {
         "field": {

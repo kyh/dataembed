@@ -8,7 +8,7 @@ import type {
 } from "../record/aggregate-schema.ts";
 import type { FormatValue } from "../record/aggregate-series.ts";
 import { keyLabel, plotted } from "../record/aggregate-series.ts";
-import type { CrmRecord, ReferenceLabels } from "../record/record-schema.ts";
+import type { DataRecord, ReferenceLabels } from "../record/record-schema.ts";
 import { referenceIdOf, referenceLabelOf } from "../record/record-schema.ts";
 import type { SqlResult } from "../sql/sql-schema.ts";
 import type { JsonValue } from "../value/value-schema.ts";
@@ -226,7 +226,7 @@ const recordCellOf = (
  * boolean, a date's text, or the label of an option or a reference.
  */
 export const rowsOfRecords = (
-  records: readonly CrmRecord[],
+  records: readonly DataRecord[],
   {
     fields,
     format,

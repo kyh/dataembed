@@ -1,5 +1,5 @@
 import type { Scope } from "@repo/contract/access";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import type { objects } from "@repo/db/drizzle-schema";
 
@@ -10,8 +10,8 @@ import { forCaller, writeAccessOf } from "./capabilities.ts";
 
 export type ObjectRow = typeof objects.$inferSelect;
 
-export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessMode">) => {
-  const object: CrmObject = {
+export const toDataObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessMode">) => {
+  const object: DataObject = {
     approxRecords: row.approxRows,
     dataSourceId: row.dataSourceId,
     description: row.description,
@@ -41,14 +41,14 @@ interface ObjectSchemaRows {
 
 /** An object with its fields, each projected against it (`isPrimaryKey`, capabilities). */
 export const toObjectSchema = (rows: ObjectSchemaRows) => {
-  const object = toCrmObject(rows.object, rows.dataSource);
+  const object = toDataObject(rows.object, rows.dataSource);
 
   return { fields: rows.fields.map((row) => toField(row, object)), object };
 };
 
 /** As the caller may write it: no record write for a read-scope caller, its fields included. */
 export const toCallerObjectSchema = (caller: { scope: Scope }, rows: ObjectSchemaRows) => {
-  const object = forCaller(caller, toCrmObject(rows.object, rows.dataSource));
+  const object = forCaller(caller, toDataObject(rows.object, rows.dataSource));
 
   return { fields: rows.fields.map((row) => toField(row, object)), object };
 };

@@ -1,5 +1,6 @@
 import { os, requireWorkspace } from "../orpc.ts";
-import { getObject, listObjects, reorderObjects, setObjectKey, updateObject } from "./objects.ts";
+import { listObjects } from "./object-list.ts";
+import { getObject, reorderObjects, setObjectKey, updateObject } from "./objects.ts";
 import { getObjectDiagram, getObjectStructure } from "./structure.ts";
 
 const objects = os.objects.use(requireWorkspace);

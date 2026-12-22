@@ -1,7 +1,7 @@
 "use client";
 
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { View } from "@repo/contract/view/view-schema";
 import { createViewInput } from "@repo/contract/view/view-schema";
@@ -43,7 +43,7 @@ const viewName = contractRule(createViewInput.shape.name, "Enter a name.");
 interface NewViewDialogProps {
   fields: readonly Field[];
   requireSaved: () => Promise<void>;
-  object: CrmObject;
+  object: DataObject;
   /** A view changed its type: what the change logged, to undo it. */
   onChanged: (changed: { activityIds: string[] }) => void;
   onClose: () => void;

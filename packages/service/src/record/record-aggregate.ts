@@ -5,7 +5,7 @@ import type {
   AggregateResult,
 } from "@repo/contract/record/aggregate-schema";
 import { isGroupable, isMeasurable } from "@repo/contract/record/aggregate-schema";
-import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { DataRecord } from "@repo/contract/record/record-schema";
 
 import { liveColumnOf } from "../data-source/drift.ts";
 import { badRequest } from "../errors.ts";
@@ -70,7 +70,7 @@ const groupLabelsOf = async (
           values: Object.fromEntries(
             groupings.map((target, index) => [target.id, group.keys[index] ?? null]),
           ),
-        }) satisfies CrmRecord,
+        }) satisfies DataRecord,
     ),
     groupings,
   );

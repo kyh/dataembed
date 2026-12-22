@@ -11,7 +11,7 @@ import { eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
 
-import { listObjects } from "../object/objects.ts";
+import { listObjects } from "../object/object-list.ts";
 import { listRecords } from "../record/record-reads.ts";
 import type { ConnectedFixture } from "../testing/connected-source.ts";
 import { createConnectedFixture, heldViewSql, holdReads } from "../testing/connected-source.ts";
@@ -172,7 +172,7 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
         .update(dataSources)
         .set({ bridgeId: randomUUID(), demoBuiltAt: new Date(), secrets: null })
         .where(ofFixture),
-      violatesCheck(checkNameOf(dataSources, "sample_direct")),
+      violatesCheck(checkNameOf(dataSources, "demo_direct")),
     );
   });
 });

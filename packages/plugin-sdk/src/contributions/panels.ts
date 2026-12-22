@@ -1,8 +1,8 @@
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
 import type { PlaceId } from "@repo/contract/plugin/places";
-import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
+import type { DataRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import type { ComponentType } from "react";
 import type { z } from "zod";
@@ -23,8 +23,8 @@ export type FieldSaveResult =
 
 export interface RecordPlaceContext {
   fields: readonly Field[];
-  object: CrmObject;
-  record: CrmRecord;
+  object: DataObject;
+  record: DataRecord;
   recordId: string;
   referenceLabels: ReferenceLabels;
   /**

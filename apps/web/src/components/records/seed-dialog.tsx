@@ -1,6 +1,6 @@
 "use client";
 
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { MAX_SEED_RECORDS, seedRecordsInput } from "@repo/contract/record/record-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { Button } from "@repo/ui/components/button";
@@ -26,7 +26,7 @@ const countProblem = ({ value }: { value: number | null }) =>
   seedRecordsInput.shape.count.safeParse(value).success ? undefined : COUNT_RULE;
 
 interface SeedDialogProps {
-  object: CrmObject;
+  object: DataObject;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 }

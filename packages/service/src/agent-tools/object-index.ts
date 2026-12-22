@@ -1,5 +1,5 @@
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { and, eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { fields as fieldTable, objects } from "@repo/db/drizzle-schema";
@@ -10,7 +10,7 @@ import { toObjectSchema } from "../object/object-dto.ts";
 export interface ObjectIndex {
   fields: readonly Field[];
   labelField: Field | null;
-  object: CrmObject;
+  object: DataObject;
   slugs: ReadonlyMap<string, string>;
 }
 

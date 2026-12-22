@@ -8,13 +8,13 @@ import type { AgentCall } from "@repo/contract/agent-catalog";
 import { approvalRefInput, approveInput } from "@repo/contract/approval/approval-schema";
 import type { Field } from "@repo/contract/field/field-schema";
 import type { IconName } from "@repo/contract/icon";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import type { PlaceId } from "@repo/contract/plugin/places";
 import { mayCall } from "@repo/contract/procedure-access";
 import type { AggregateRecordsQuery } from "@repo/contract/record/aggregate-schema";
 import type { ChartKind } from "@repo/contract/record/aggregate-series";
 import type {
-  CrmRecord,
+  DataRecord,
   ListRecordsInput,
   RecordTotal,
   ReferenceLabels,
@@ -52,7 +52,7 @@ import type { MoreRows, NotReady } from "./read-state.ts";
 
 export interface ActionFormProps {
   action: PluginActionSummary;
-  object: CrmObject | null;
+  object: DataObject | null;
   onCancel: () => void;
   onSubmit: (input: JsonObject) => void;
   submitting: boolean;
@@ -181,7 +181,7 @@ export interface FieldInputProps extends FieldValueProps {
 export interface RecordLinkProps {
   children: ReactNode;
   className?: string;
-  object: Pick<CrmObject, "keyColumns" | "slug">;
+  object: Pick<DataObject, "keyColumns" | "slug">;
   recordId: string;
 }
 
@@ -223,12 +223,12 @@ export interface LoadMoreProps {
 }
 
 export interface ViewRecordsProps {
-  object: CrmObject;
+  object: DataObject;
   query: ViewQuery;
   /** Further restrict this read without editing the saved view. */
   dateRange?: ListRecordsInput["dateRange"];
   children: (page: {
-    rows: readonly CrmRecord[];
+    rows: readonly DataRecord[];
     referenceLabels: ReferenceLabels;
     total: RecordTotal | null;
     more: MoreRows;

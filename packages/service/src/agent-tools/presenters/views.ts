@@ -1,7 +1,7 @@
 import { call } from "@orpc/server";
 import { presentFieldRefs } from "@repo/contract/field/field-ref";
 import { keyOf } from "@repo/contract/layer/layers";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import type { View } from "@repo/contract/view/view-schema";
@@ -46,7 +46,7 @@ export const presentView = (
     links,
     object,
     slugs,
-  }: { links: RecordLinks; object: Pick<CrmObject, "slug">; slugs: ReadonlyMap<string, string> },
+  }: { links: RecordLinks; object: Pick<DataObject, "slug">; slugs: ReadonlyMap<string, string> },
 ) => {
   const refs = getPluginRegistry().viewTypes.get(view.type)?.fieldRefs ?? new Map();
 

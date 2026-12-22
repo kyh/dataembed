@@ -1,6 +1,6 @@
 "use client";
 
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { Switch } from "@repo/ui/components/switch";
 import { useMutation } from "@tanstack/react-query";
 
@@ -17,7 +17,7 @@ export const ObjectVisibilitySwitch = ({
   object,
 }: {
   id?: string;
-  object: Pick<CrmObject, "id" | "hidden" | "labelPlural">;
+  object: Pick<DataObject, "id" | "hidden" | "labelPlural">;
 }) => {
   const workspace = useWorkspaceSlug();
   const update = useMutation(orpc.objects.update.mutationOptions());

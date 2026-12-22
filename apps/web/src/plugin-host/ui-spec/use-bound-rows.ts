@@ -12,7 +12,7 @@ import {
   aggregateRecordsInput,
   aggregateResultSchema,
 } from "@repo/contract/record/aggregate-schema";
-import { crmRecordSchema, referenceLabelsSchema } from "@repo/contract/record/record-schema";
+import { dataRecordSchema, referenceLabelsSchema } from "@repo/contract/record/record-schema";
 import { sqlResultSchema } from "@repo/contract/sql/sql-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { isJsonObject, isText } from "@repo/contract/value/value-schema";
@@ -49,12 +49,12 @@ const useBoundObject = (key: string, binding: BindingState) => {
 
 const recordPageSchema = z.object({
   nextCursor: z.string().nullable().default(null),
-  records: z.array(crmRecordSchema),
+  records: z.array(dataRecordSchema),
   referenceLabels: referenceLabelsSchema.default({}),
 });
 
 const oneRecordSchema = z.object({
-  record: crmRecordSchema,
+  record: dataRecordSchema,
   referenceLabels: referenceLabelsSchema.default({}),
 });
 
@@ -70,11 +70,11 @@ const useRecordBinding = <T extends object>(
     return unreadable(binding.status === "off" ? offReason(key) : binding.reason);
   }
 
-  return joinReads(binding.read, object, (answer, { fields, object: crmObject }) => {
+  return joinReads(binding.read, object, (answer, { fields, object: dataObject }) => {
     const parsed = schema.safeParse(answer);
 
     return parsed.success
-      ? { data: { fields, object: crmObject, ...parsed.data }, kind: "ready" }
+      ? { data: { fields, object: dataObject, ...parsed.data }, kind: "ready" }
       : unreadable(`${key} isn't ${expected}`);
   });
 };

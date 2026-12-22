@@ -10,7 +10,8 @@ import { nameKey } from "@repo/contract/workspace/display-name";
 
 import { connectDataSource, getDataSource, updateDataSource } from "./data-source/data-sources.ts";
 import { updateField } from "./field/fields.ts";
-import { getObject, listObjects, updateObject } from "./object/objects.ts";
+import { listObjects } from "./object/object-list.ts";
+import { getObject, updateObject } from "./object/objects.ts";
 import type { ConnectedFixture } from "./testing/connected-source.ts";
 import { createConnectedFixture } from "./testing/connected-source.ts";
 import { dbSuiteSkip } from "./testing/db-suite.ts";

@@ -1,7 +1,7 @@
 "use client";
 
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import type { PluginHost } from "@repo/plugin-sdk/app";
 import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
@@ -21,7 +21,7 @@ const PAGE_SIZE = 25;
 export interface ColumnListParams {
   fieldIds: readonly string[];
   groupBy: Pick<Field, "id">;
-  object: Pick<CrmObject, "id">;
+  object: Pick<DataObject, "id">;
   query: ViewQuery;
   workspace: string;
 }

@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 import type { ConfigActivityBody } from "@repo/contract/activity/activity-schema";
 import { hasLiveColumn, isVisibleField } from "@repo/contract/field/field-schema";
-import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
+import type { DataRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { mergeReferenceLabels } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { PublishViewLinkInput, ViewLink } from "@repo/contract/view-link/view-link-schema";
@@ -511,7 +511,7 @@ const rowsUpTo = async (
   query: { fieldIds: string[]; config: ViewConfig; filtered: boolean; object: string },
   cap: number,
 ) => {
-  const pages: { records: CrmRecord[]; referenceLabels: ReferenceLabels }[] = [];
+  const pages: { records: DataRecord[]; referenceLabels: ReferenceLabels }[] = [];
   let count = 0;
 
   const readFrom: (cursor: string | undefined) => Promise<boolean> = async (cursor) => {

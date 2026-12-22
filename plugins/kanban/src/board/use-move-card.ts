@@ -1,9 +1,9 @@
 "use client";
 
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject, RecordNouns } from "@repo/contract/object/object-schema";
+import type { DataObject, RecordNouns } from "@repo/contract/object/object-schema";
 import { recordsChanged } from "@repo/contract/object/object-schema";
-import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { DataRecord } from "@repo/contract/record/record-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
@@ -25,7 +25,7 @@ interface MoveInFlight {
 export interface BoardWriteTargets {
   columns: readonly LoadedColumn[];
   groupBy: Pick<Field, "id">;
-  object: Pick<CrmObject, "id">;
+  object: Pick<DataObject, "id">;
 }
 
 export const columnWith = (
@@ -50,7 +50,7 @@ export const useMoveCard = ({
   object,
   onMoved,
 }: BoardWriteTargets & {
-  compare: ((a: CrmRecord, b: CrmRecord) => number) | null;
+  compare: ((a: DataRecord, b: DataRecord) => number) | null;
   object: RecordNouns;
   /** Runs once the move is in the cache (focus follows a Move to). */
   onMoved: (recordId: string, shown: boolean) => void;

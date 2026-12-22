@@ -1,6 +1,6 @@
 "use client";
 
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { referenceIdOf } from "@repo/contract/record/record-schema";
 import { ReadFallback, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type {
@@ -34,7 +34,7 @@ const ReferenceChip = ({
 }: {
   label: string;
   recordId: string;
-  target: CrmObject | null;
+  target: DataObject | null;
 }) => {
   if (!target || target.keyColumns === null) {
     return (
@@ -67,7 +67,7 @@ const RecordPicker = ({
   onSelect: (recordId: string) => void;
   remember: FieldValueContext["remember"];
   selectedId: string | null;
-  target: CrmObject;
+  target: DataObject;
 }) => {
   const { orpc, slug } = useHost();
   const [query, setQuery] = useState("");

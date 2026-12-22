@@ -135,6 +135,15 @@
         "type": "select"
       },
       {
+        "field": {
+          "$field": "customer.email"
+        },
+        "object": {
+          "$object": "customer"
+        },
+        "type": "email"
+      },
+      {
         "config": {
           "options": [
             {
@@ -161,15 +170,6 @@
           "$object": "customer"
         },
         "type": "select"
-      },
-      {
-        "field": {
-          "$field": "customer.email"
-        },
-        "object": {
-          "$object": "customer"
-        },
-        "type": "email"
       }
     ],
     "views": [

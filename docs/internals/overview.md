@@ -68,7 +68,7 @@ the workspace, never from input. A column naming a row by its role says the tabl
 - `data_sources`: `connection` (never a secret), sealed `secrets`, `connection_version`,
   `access_mode` (`read_only`, `read_write`; neither reaches the schema), `schemas[]`, health evidence (the
   last check, sync, claim and failure, written only by `data-source/source-health.ts`), and
-  `sample_built_at` (`demoBuiltAt`), set only on a demo.
+  `demo_built_at`, set only on a demo.
 - `objects`, `fields`: a table and its columns, with the key (`key_columns`), the writes the
   database grants (`insert_granted`…), `missing`, `hidden`, a field `type` and `config`.
 - `views` (a name and a place) and `layers` (everything layered); `view_links`, a view published
@@ -258,7 +258,7 @@ the month restriction in Postgres and day placement in the browser.
 
 An entry is a kind and its payload (`@repo/contract/activity/activity-schema.ts`): record
 created, updated, deleted, `note_added`; `layer_updated`; view created, updated, deleted;
-`schema_changed` (history only: nothing writes it now); `records_imported`; `plugin_deleted`; `field_updated`, `object_updated`
+`records_imported`; `plugin_deleted`; `field_updated`, `object_updated`
 (each setting that changed, before and after, `layer/config-changes.ts`); `order_updated` (one
 reorder of an object's fields or views or the workspace's objects, as moves, `reorder.ts`). Config writes log in
 their own transaction, record writes after commit. A Just-me change is shown only to its person.
@@ -624,13 +624,15 @@ roles to the demo's tables and columns (`plugins/demos/src/<id>/template.json`).
 `demo_<hash>_<id>`, with a password derived from the workspace id so racing builds agree
 (`demo/demo-database.ts`, `demo/demo-sql.ts`). A build revokes what `PUBLIC` may do in `public`
 and the database, so the role reads its own schema and nothing of ours. It is then an ordinary
-`read_write` source with `sample_built_at` set, which opens from `POSTGRES_URL` as it is now (host,
+`read_write` source with `demo_built_at` set, which opens from `POSTGRES_URL` as it is now (host,
 port, `sslmode`, a pooler's `.tenant` suffix), never from what it stored. The
 sync that creates its first objects installs the template in that transaction
-(`demo/demo-template.ts`): bindings resolved to the new objects and fields, then the document's
-objects, fields, views and plugins written for everyone without activity of their own
-(`demo/demo-setup.ts`). The registry checks every template at load: each slot filled, the bound
-document valid, its plugins' manifests valid, its views' types declared.
+(`demo/demo-template.ts`): bindings resolved to the new objects and fields, then the document
+applied as any other is (`applyWorkspaceDocument`), as `setupWorkspace`, which logs no activity
+and so never replaces a plugin, arrangement or theme everyone already has.
+A template the workspace can't take (its board's plugin is off) fails that sync with the reason,
+and the next one tries again. The registry checks every template at load: each slot filled, the
+bound document valid, its plugins' manifests valid, its views' types declared.
 
 A template reads only through slot-bound records reads, never SQL, so it installs on any
 workspace whose objects fit. Aggregate rows carry `group1…` and `measure1…` beside the slug-named

@@ -43,7 +43,11 @@ import {
   writeLayers,
 } from "../layer/layers.ts";
 import { SKILLS } from "../skill/skills.ts";
-import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
+import type {
+  ActingContext,
+  ConfigWriter,
+  WorkspaceContext,
+} from "../workspace/workspace-context.ts";
 import { bindSlots } from "./bind-slots.ts";
 import { inputJsonSchema } from "./json-schema.ts";
 
@@ -137,7 +141,7 @@ const resolvedOf = (id: string, { createdAt, layers, updatedAt }: PluginLayers) 
 };
 
 export const resolveWorkspacePlugins = async (
-  reader: Pick<WorkspaceContext, "workspaceId" | "userId">,
+  reader: Pick<ConfigWriter, "workspaceId" | "userId">,
   executor: DbExecutor = db,
 ) => {
   const stored = await readPluginLayers(executor, reader);

@@ -2,7 +2,7 @@
 
 import type { Field } from "@repo/contract/field/field-schema";
 import { isVisibleField } from "@repo/contract/field/field-schema";
-import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { DataRecord } from "@repo/contract/record/record-schema";
 import { countLabel } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { valueText } from "@repo/contract/value/value-text";
@@ -25,7 +25,7 @@ const DocumentCard = ({
 }: {
   fields: readonly Field[];
   open: boolean;
-  row: CrmRecord;
+  row: DataRecord;
   title: string;
 }) => (
   <li>

@@ -3,9 +3,9 @@
 import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { Field } from "@repo/contract/field/field-schema";
 import type { FilterCondition } from "@repo/contract/filter/filter-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { isGroupable } from "@repo/contract/record/aggregate-schema";
-import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { DataRecord } from "@repo/contract/record/record-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type { FilterField } from "@repo/datagrid/lib/filter-utils";
@@ -32,7 +32,7 @@ interface ColumnMenuOptions {
   /** The viewer's own parts of the view: a column of theirs can be reset to everyone's. */
   customization: Pick<ViewCustomization, "mine" | "reset">;
   filterFields: readonly FilterField[];
-  object: CrmObject;
+  object: DataObject;
   onEditField: (field: Field) => void;
   onFilterAdd: (condition: FilterCondition) => void;
   onRunAction: (action: PluginActionSummary, field: Field) => void;
@@ -58,7 +58,7 @@ export const useColumnMenu = ({
   query,
 }: ColumnMenuOptions) =>
   useCallback(
-    (column: Column<DataGridFeatures, CrmRecord>) => {
+    (column: Column<DataGridFeatures, DataRecord>) => {
       const field = fieldsById.get(column.id);
 
       if (!field) {

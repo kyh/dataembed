@@ -1,8 +1,8 @@
 "use client";
 
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
+import type { DataRecord } from "@repo/contract/record/record-schema";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { FieldValue, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
@@ -23,18 +23,18 @@ import type { BoardColumn } from "./columns.ts";
 import { columnKeyOf } from "./columns.ts";
 import type { BoardMoveFocus } from "./move-focus.ts";
 
-const isEmpty = (value: CrmRecord["values"][string] | undefined) =>
+const isEmpty = (value: DataRecord["values"][string] | undefined) =>
   value === undefined || value === null || value === "";
 
 interface BoardCardProps {
-  card: CrmRecord;
+  card: DataRecord;
   columns: readonly BoardColumn[];
   context: FieldValueContext;
   current: BoardColumn;
   fields: readonly Field[];
   movable: boolean;
   moveFocus: BoardMoveFocus;
-  object: Pick<CrmObject, "keyColumns" | "slug">;
+  object: Pick<DataObject, "keyColumns" | "slug">;
   onMove: (recordId: string, column: BoardColumn) => void;
   title: string;
 }

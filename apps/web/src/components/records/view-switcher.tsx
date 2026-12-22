@@ -1,7 +1,7 @@
 "use client";
 
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import type { BundledPluginSummary } from "@repo/contract/plugin/plugin-schema";
 import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
 import type { View, ViewConfig } from "@repo/contract/view/view-schema";
@@ -66,7 +66,7 @@ interface ViewSwitcherProps {
   config: ViewConfig;
   /** Saves the open view's pending changes before its type is switched; rejects if it can't. */
   requireSaved: () => Promise<void>;
-  object: CrmObject;
+  object: DataObject;
   onRenamingChange: (viewId: string | null) => void;
   onSelect: (viewId: string) => void;
   /** Empty until read: no view type is offered until then, nor one whose plugin is off. */

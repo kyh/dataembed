@@ -54,7 +54,7 @@ export const toKeyColumns = (columns: readonly string[]) => {
 export const isKeyColumn = (object: { keyColumns: readonly string[] | null }, columnName: string) =>
   object.keyColumns?.includes(columnName) ?? false;
 
-export const crmObjectSchema = z.object({
+export const dataObjectSchema = z.object({
   approxRecords: z.number().nullable(),
   dataSourceId: z.string(),
   description: z.string().nullable(),
@@ -81,10 +81,10 @@ export const crmObjectSchema = z.object({
   }),
 });
 
-export type CrmObject = z.infer<typeof crmObjectSchema>;
+export type DataObject = z.infer<typeof dataObjectSchema>;
 
 /** The refusal the object's refused writes share, or null when every write is allowed. */
-export const writeRefusalOf = (access: CrmObject["writeAccess"]) => {
+export const writeRefusalOf = (access: DataObject["writeAccess"]) => {
   for (const write of recordWriteSchema.options) {
     const answer = access[write];
 
@@ -97,7 +97,7 @@ export const writeRefusalOf = (access: CrmObject["writeAccess"]) => {
 };
 
 /** Whether the object's records take each write, as agents are told it. */
-export const allowedWritesOf = (access: CrmObject["writeAccess"]) =>
+export const allowedWritesOf = (access: DataObject["writeAccess"]) =>
   ({
     create: access.create.allowed,
     delete: access.delete.allowed,
@@ -112,19 +112,19 @@ const REFUSED_VERBS = {
 
 /** How a refused write is worded, wherever it is refused: running it, or offering what needs it. */
 export const refusedWriteMessage = (
-  object: Pick<CrmObject, "labelPlural">,
+  object: Pick<DataObject, "labelPlural">,
   write: RecordWrite,
   refusal: WriteRefusal,
 ) => `Records of ${object.labelPlural} can't be ${REFUSED_VERBS[write]}. ${refusal.message}`;
 
 /** How a keyless object is explained wherever it shows: its writes' `no_key` refusal included. */
-export const keylessMessage = (object: Pick<CrmObject, "labelPlural">) =>
+export const keylessMessage = (object: Pick<DataObject, "labelPlural">) =>
   `${object.labelPlural} has no key, so its records can be listed but not opened or changed until an owner or admin sets one.`;
 
-export const isListed = (object: Pick<CrmObject, "hidden" | "missing">) =>
+export const isListed = (object: Pick<DataObject, "hidden" | "missing">) =>
   !object.hidden && !object.missing;
 
-export type RecordNouns = Pick<CrmObject, "labelPlural" | "labelSingular">;
+export type RecordNouns = Pick<DataObject, "labelPlural" | "labelSingular">;
 
 export const recordCount = (object: RecordNouns, count: number) =>
   `${formatCount(count)} ${(count === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}`;
@@ -145,7 +145,7 @@ export const deleteRecordsPrompt = (object: RecordNouns, count: number) => ({
       : `Delete ${recordCount(object, count)}?`,
 });
 
-export const objectSummarySchema = crmObjectSchema.extend({
+export const objectSummarySchema = dataObjectSchema.extend({
   visibleFieldCount: z.number(),
 });
 
@@ -153,7 +153,7 @@ export type ObjectSummary = z.infer<typeof objectSummarySchema>;
 
 export const objectDetailSchema = z.object({
   fields: z.array(fieldSchema),
-  object: crmObjectSchema,
+  object: dataObjectSchema,
   views: z.array(viewSchema),
 });
 

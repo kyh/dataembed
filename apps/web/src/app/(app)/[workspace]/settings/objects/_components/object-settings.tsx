@@ -4,7 +4,7 @@ import { refusalReasonOf } from "@repo/contract/error-data";
 import type { Field } from "@repo/contract/field/field-schema";
 import { fieldDeleteProblem } from "@repo/contract/field/field-schema";
 import { objectIconSchema } from "@repo/contract/icon";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { keylessMessage, updateObjectInput } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import {
@@ -87,7 +87,7 @@ interface ObjectDraft {
   singular: string;
 }
 
-const draftOf = (object: CrmObject) =>
+const draftOf = (object: DataObject) =>
   ({
     description: object.description ?? "",
     icon: object.icon,
@@ -96,9 +96,9 @@ const draftOf = (object: CrmObject) =>
     singular: object.labelSingular,
   }) satisfies ObjectDraft;
 
-const draftKeyOf = (object: CrmObject) => JSON.stringify(draftOf(object));
+const draftKeyOf = (object: DataObject) => JSON.stringify(draftOf(object));
 
-const changesOf = (draft: ObjectDraft, object: CrmObject) => {
+const changesOf = (draft: ObjectDraft, object: DataObject) => {
   const description = draft.description.trim() === "" ? null : draft.description.trim();
   const plural = draft.plural.trim();
   const singular = draft.singular.trim();
@@ -112,7 +112,7 @@ const changesOf = (draft: ObjectDraft, object: CrmObject) => {
   };
 };
 
-const GeneralForm = ({ fields, object }: { fields: Field[]; object: CrmObject }) => {
+const GeneralForm = ({ fields, object }: { fields: Field[]; object: DataObject }) => {
   const workspace = useWorkspaceSlug();
   const id = useId();
   const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
@@ -257,7 +257,7 @@ const GeneralForm = ({ fields, object }: { fields: Field[]; object: CrmObject })
   );
 };
 
-const VisibilityForm = ({ object }: { object: CrmObject }) => {
+const VisibilityForm = ({ object }: { object: DataObject }) => {
   const id = useId();
 
   return (
@@ -284,7 +284,7 @@ const FieldTypeName = ({ type }: { type: string }) => {
   );
 };
 
-const FieldsTable = ({ fields, object }: { fields: Field[]; object: CrmObject }) => {
+const FieldsTable = ({ fields, object }: { fields: Field[]; object: DataObject }) => {
   const workspace = useWorkspaceSlug();
   const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
   const offerUndo = useUndo();

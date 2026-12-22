@@ -1,7 +1,7 @@
 "use client";
 
 import type { PluginActionSummary } from "@repo/contract/action/action-schema";
-import type { CrmObject, WriteRefusal } from "@repo/contract/object/object-schema";
+import type { DataObject, WriteRefusal } from "@repo/contract/object/object-schema";
 import { recordWriteSchema, writeRefusalOf } from "@repo/contract/object/object-schema";
 import {
   dataSourceSettingsHref,
@@ -39,7 +39,7 @@ interface FixLink {
   label: string;
 }
 
-const ReadOnlyBadge = ({ object }: { object: CrmObject }) => {
+const ReadOnlyBadge = ({ object }: { object: DataObject }) => {
   const workspace = useWorkspaceSlug();
   const mayChangeAccess = useMayCall(["dataSources", "updateConnection"]);
   const maySync = useMayCall(["dataSources", "sync"]);
@@ -101,7 +101,7 @@ const ReadOnlyBadge = ({ object }: { object: CrmObject }) => {
   );
 };
 
-const SetKeyLink = ({ object }: { object: CrmObject }) => {
+const SetKeyLink = ({ object }: { object: DataObject }) => {
   const workspace = useWorkspaceSlug();
   const maySetKey = useMayCall(["objects", "setKey"]);
 
@@ -117,7 +117,7 @@ const SetKeyLink = ({ object }: { object: CrmObject }) => {
 };
 
 export interface ViewHeaderProps extends ViewTypeHeaderProps {
-  object: CrmObject;
+  object: DataObject;
   objectActions: PluginActionSummary[];
   /** Opens the CSV import; null when records can't be added to the object's table. */
   onImport: (() => void) | null;

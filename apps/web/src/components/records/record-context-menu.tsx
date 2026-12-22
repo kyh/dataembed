@@ -2,9 +2,9 @@
 
 import type { Field } from "@repo/contract/field/field-schema";
 import type { FilterCondition } from "@repo/contract/filter/filter-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { recordsChanged } from "@repo/contract/object/object-schema";
-import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { DataRecord } from "@repo/contract/record/record-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type {
@@ -26,14 +26,14 @@ import { duplicateValuesOf } from "./record-values.ts";
 interface RecordMenuOptions {
   fields: readonly Field[];
   copyColumns: () => Field[];
-  create: (values: Record<string, JsonValue>[]) => Promise<{ records: CrmRecord[] }>;
+  create: (values: Record<string, JsonValue>[]) => Promise<{ records: DataRecord[] }>;
   filterFields: readonly FilterField[];
-  object: CrmObject;
+  object: DataObject;
   onFilterAdd: (condition: FilterCondition) => void;
-  rows: readonly CrmRecord[];
+  rows: readonly DataRecord[];
 }
 
-const copyRows = async (columns: readonly Field[], rows: CrmRecord[], format: CopyFormat) => {
+const copyRows = async (columns: readonly Field[], rows: DataRecord[], format: CopyFormat) => {
   const text = tableText(
     {
       columns: columns.map((column) => column.label),
@@ -105,7 +105,7 @@ const FilterItems = ({
 export const recordMenuItems = (options: RecordMenuOptions) => {
   const { fields, copyColumns, create, filterFields, object, onFilterAdd, rows } = options;
 
-  const duplicate = async (targets: CrmRecord[]) => {
+  const duplicate = async (targets: DataRecord[]) => {
     try {
       const { records } = await create(targets.map((row) => duplicateValuesOf(fields, row)));
       toast.success(recordsChanged(object, records.length, "duplicated"), {

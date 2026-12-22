@@ -113,10 +113,6 @@ const describeChange = (entry: Exclude<ActivityEntry, { kind: BatchKind }>) => {
       return { subject: `the ${entry.view.name} view`, verb: "deleted" } satisfies EntryPhrase;
     }
 
-    case "schema_changed": {
-      return { subject: entry.summary, verb: "changed the schema:" } satisfies EntryPhrase;
-    }
-
     case "plugin_deleted": {
       return { subject: `the ${entry.name} plugin`, verb: "deleted" } satisfies EntryPhrase;
     }
@@ -128,16 +124,6 @@ const describeChange = (entry: Exclude<ActivityEntry, { kind: BatchKind }>) => {
 
     case "order_updated": {
       return orderPhrase(entry);
-    }
-
-    case "sql_executed": {
-      const rows = entry.statements.reduce((total, { rowCount }) => total + (rowCount ?? 0), 0);
-      const statements = entry.statements.map(({ command }) => command);
-
-      return {
-        subject: `${[...new Set(statements)].join(", ")} on ${entry.dataSource.name} (${formatCount(rows)} ${pluralNoun(rows, "row")})`,
-        verb: "ran SQL:",
-      } satisfies EntryPhrase;
     }
 
     default: {

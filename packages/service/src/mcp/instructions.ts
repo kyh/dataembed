@@ -20,7 +20,7 @@ const GUIDE_INTRO = [
 ].join("\n");
 
 const GUIDE_RULES = [
-  "Approvals: a change that can't be undone (deleting records, fields, plugins, data sources or the workspace, SQL that writes, an object's key, a connection, credentials, the team, the workspace's name) doesn't run when called: it fails saying it hasn't run and waits for an owner or admin to approve it in the app, naming the approval id. Tell the person; don't call it again, and don't reach the same end another way. approvals_get says whether it ran, and what it answered.",
+  "Approvals: a change that can't be undone (deleting records, fields, plugins, data sources or the workspace, an object's key, a connection, credentials, the team, the workspace's name) doesn't run when called: it fails saying it hasn't run and waits for an owner or admin to approve it in the app, naming the approval id. Tell the person; don't call it again, and don't reach the same end another way. approvals_get says whether it ran, and what it answered.",
   "Just me or everyone: views_update and layouts_update change a view or a page's sections (the sidebar and the column beside the page, the home page, a record page; on the shell, the app's theme too) for the person you act for only, the default. views_save_for_everyone and layouts_save_for_everyone change them for everyone: only when asked to.",
 ].join("\n");
 

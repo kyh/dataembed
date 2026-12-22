@@ -2,7 +2,7 @@
 
 import { MAX_UNDO_ENTRIES } from "@repo/contract/activity/activity-schema";
 import type { Field } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { recordCount } from "@repo/contract/object/object-schema";
 import type {
   ImportConflictPolicy,
@@ -46,7 +46,7 @@ const POLICIES: readonly { label: string; value: ImportConflictPolicy }[] = [
   { label: "Stop the import", value: "error" },
 ];
 
-const summaryOf = (object: CrmObject, counts: ImportCounts, mode: ImportMode) => {
+const summaryOf = (object: DataObject, counts: ImportCounts, mode: ImportMode) => {
   const checking = mode === "check";
 
   const parts = [
@@ -192,7 +192,7 @@ const MatchFields = ({
   );
 };
 
-const RunStatus = ({ object, run, sent }: { object: CrmObject; run: ImportRun; sent: number }) => {
+const RunStatus = ({ object, run, sent }: { object: DataObject; run: ImportRun; sent: number }) => {
   switch (run.phase) {
     case "idle": {
       return sent > 0 ? (
@@ -394,7 +394,7 @@ const ImportFlow = ({
   fields: readonly Field[];
   file: CsvFile;
   importRun: ReturnType<typeof useImportRun>;
-  object: CrmObject;
+  object: DataObject;
   onDone: () => void;
 }) => {
   const targets = useMemo(() => importTargets(fields), [fields]);
@@ -566,7 +566,7 @@ const ImportFlow = ({
 
 interface ImportDialogProps {
   fields: readonly Field[];
-  object: CrmObject;
+  object: DataObject;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 }
@@ -574,7 +574,7 @@ interface ImportDialogProps {
 interface ImportBodyProps {
   fields: readonly Field[];
   importRun: ReturnType<typeof useImportRun>;
-  object: CrmObject;
+  object: DataObject;
   onDone: () => void;
 }
 

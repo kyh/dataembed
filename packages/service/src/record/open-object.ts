@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { db } from "@repo/db/drizzle-client";
 
 import { assertTablePresent } from "../data-source/drift.ts";
@@ -11,7 +11,7 @@ import type { FieldRow } from "../field/field-dto.ts";
 import type { ObjectSchemaRows } from "../object/metadata.ts";
 import { bindingOf, loadObjectSchema, resolveField, resolveFields } from "../object/metadata.ts";
 import type { ObjectRow } from "../object/object-dto.ts";
-import { toCrmObject } from "../object/object-dto.ts";
+import { toDataObject } from "../object/object-dto.ts";
 import { requireKey } from "../object/object-key.ts";
 import { DataSourceError } from "../postgres/errors.ts";
 import type { SourceHandle } from "../postgres/handle.ts";
@@ -24,7 +24,7 @@ export interface OpenedObject {
   fields: FieldRow[];
   binding: ObjectBinding;
   byId: ReadonlyMap<string, FieldRow>;
-  dto: CrmObject;
+  dto: DataObject;
   handle: SourceHandle;
   label: FieldRow | null;
   object: ObjectRow;
@@ -43,7 +43,7 @@ const openFromRows: (
     fields,
     binding: bindingOf(object, fields),
     byId,
-    dto: toCrmObject(object, source),
+    dto: toDataObject(object, source),
     handle: await openSource(source),
     label: object.labelFieldId === null ? null : (byId.get(object.labelFieldId) ?? null),
     object,

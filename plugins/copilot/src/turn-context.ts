@@ -1,4 +1,4 @@
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { PageContext } from "@repo/plugin-sdk/app";
 
@@ -78,7 +78,7 @@ export const toTurnContext = (context: PageContext, path: string) => {
 /** The composer's chip: what "this" means to the copilot, or null where it means nothing. */
 export const describeTurnContext = (
   context: PageContext,
-  objects: readonly Pick<CrmObject, "labelPlural" | "labelSingular" | "slug">[],
+  objects: readonly Pick<DataObject, "labelPlural" | "labelSingular" | "slug">[],
 ) => {
   switch (context.page) {
     case null:

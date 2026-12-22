@@ -114,6 +114,33 @@
         "type": "select"
       },
       {
+        "field": {
+          "$field": "deal.raise"
+        },
+        "object": {
+          "$object": "deal"
+        },
+        "type": "currency"
+      },
+      {
+        "field": {
+          "$field": "deal.check_size"
+        },
+        "object": {
+          "$object": "deal"
+        },
+        "type": "currency"
+      },
+      {
+        "field": {
+          "$field": "deal.valuation"
+        },
+        "object": {
+          "$object": "deal"
+        },
+        "type": "currency"
+      },
+      {
         "config": {
           "options": [
             {
@@ -153,30 +180,12 @@
       },
       {
         "field": {
-          "$field": "deal.raise"
+          "$field": "company.domain"
         },
         "object": {
-          "$object": "deal"
+          "$object": "company"
         },
-        "type": "currency"
-      },
-      {
-        "field": {
-          "$field": "deal.check_size"
-        },
-        "object": {
-          "$object": "deal"
-        },
-        "type": "currency"
-      },
-      {
-        "field": {
-          "$field": "deal.valuation"
-        },
-        "object": {
-          "$object": "deal"
-        },
-        "type": "currency"
+        "type": "url"
       },
       {
         "config": {
@@ -248,15 +257,6 @@
           "$object": "company"
         },
         "type": "select"
-      },
-      {
-        "field": {
-          "$field": "company.domain"
-        },
-        "object": {
-          "$object": "company"
-        },
-        "type": "url"
       },
       {
         "field": {

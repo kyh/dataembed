@@ -2,7 +2,7 @@
 
 import type { Field } from "@repo/contract/field/field-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { DataObject } from "@repo/contract/object/object-schema";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
@@ -23,7 +23,7 @@ const keyColumnsOf = (fields: Field[]) =>
  * has one its records can't be opened or edited; the server checks the chosen columns against the
  * live data (unique together, never empty) and says which check failed.
  */
-export const RecordKeyForm = ({ fields, object }: { fields: Field[]; object: CrmObject }) => {
+export const RecordKeyForm = ({ fields, object }: { fields: Field[]; object: DataObject }) => {
   const workspace = useWorkspaceSlug();
   const id = useId();
 

@@ -24,10 +24,10 @@ import {
   requireObjectRow,
   resolveField,
 } from "../object/metadata.ts";
-import { toCrmObject } from "../object/object-dto.ts";
+import { toDataObject } from "../object/object-dto.ts";
 import type { Move } from "../reorder.ts";
 import { planReorder, undoOrder, writeOrder } from "../reorder.ts";
-import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { ConfigWriter, WorkspaceContext } from "../workspace/workspace-context.ts";
 import { shownField } from "./field-config.ts";
 import type { FieldRow } from "./field-dto.ts";
 import { toField } from "./field-dto.ts";
@@ -76,7 +76,7 @@ const lockField = async (executor: DbExecutor, workspaceId: string, id: string) 
 
 const logFieldChanges = async (
   executor: DbExecutor,
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   changed: readonly { changes: ConfigChanges<FieldSnapshot>; row: FieldRow }[],
   revertsActivityId?: string,
 ) =>
@@ -92,7 +92,7 @@ const logFieldChanges = async (
   );
 
 export const updateField = async (
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   input: UpdateFieldInput,
   executor: DbExecutor = db,
 ) => {
@@ -146,7 +146,7 @@ export const updateField = async (
 
   return {
     activityIds: written.activityIds,
-    field: toField(written.updated, toCrmObject(object, dataSource)),
+    field: toField(written.updated, toDataObject(object, dataSource)),
   };
 };
 
@@ -221,7 +221,7 @@ const lockObjectFields = (executor: DbExecutor, workspaceId: string, objectId: s
     .for("update");
 
 export const reorderFields = async (
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   input: ReorderFieldsInput,
   executor: DbExecutor = db,
 ) => {
