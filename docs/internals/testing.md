@@ -62,7 +62,7 @@ protocol eras (`smoke/mcp-conformance.ts`, `@mcpjam/cli` fetched by `pnpm dlx`, 
 It needs no browser. Against a running server:
 
 ```sh
-RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web smoke
+RUNTIME_ORIGIN=http://localhost:3000 pnpm smoke
 ```
 
 It reads the server's `POSTGRES_URL` and signs each person in by a code it mints in that database,

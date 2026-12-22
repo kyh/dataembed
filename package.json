@@ -21,6 +21,7 @@
     "plugins:sync": "node scripts/sync-plugins.ts",
     "release": "node scripts/release.ts",
     "db:seed": "pnpm -F @repo/service seed",
+    "smoke": "pnpm -F @repo/web smoke",
     "sign-in-code": "pnpm --silent -F @repo/service sign-in-code",
     "dev": "turbo run dev --filter=!@repo/desktop",
     "dev:desktop": "turbo run dev -F @repo/web -F @repo/desktop",
