@@ -16,7 +16,10 @@ import { contributionId } from "@repo/contract/plugin/type-id";
 import { checkWorkspacePluginManifest } from "@repo/contract/plugin/workspace-plugin-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { isJsonObject, jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
-import { checkDemoDocument } from "@repo/contract/workspace/workspace-document";
+import {
+  documentInCurrentFormat,
+  workspaceDocumentSchema,
+} from "@repo/contract/workspace/workspace-document";
 import type { DemoContribution, DemoServerBinding } from "@repo/plugin-sdk/contributions/demos";
 import type { PanelContribution } from "@repo/plugin-sdk/contributions/panels";
 import type { PluginLoadErrorCode } from "@repo/plugin-sdk/errors";
@@ -427,13 +430,13 @@ class RegistryBuilder {
         }),
       );
 
-      const checked = checkDemoDocument(bound);
+      const checked = workspaceDocumentSchema.safeParse(documentInCurrentFormat(bound));
 
-      if (!checked.ok) {
-        throw fail(`has a document that doesn't check: ${checked.message}`);
+      if (!checked.success) {
+        throw fail(`has a document that doesn't check: ${firstIssueText(checked.error)}`);
       }
 
-      const plugin = (checked.document.plugins ?? [])
+      const plugin = (checked.data.plugins ?? [])
         .map((manifest) => checkWorkspacePluginManifest(manifest, accessAt))
         .find((result) => !result.ok);
 
@@ -443,7 +446,7 @@ class RegistryBuilder {
         );
       }
 
-      const view = (checked.document.views ?? []).find(({ type }) => !this.viewTypes.has(type));
+      const view = (checked.data.views ?? []).find(({ type }) => !this.viewTypes.has(type));
 
       if (view) {
         throw fail(

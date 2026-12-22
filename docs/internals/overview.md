@@ -627,10 +627,11 @@ and the database, so the role reads its own schema and nothing of ours. It is th
 `read_write` source with `sample_built_at` set, which opens from `POSTGRES_URL` as it is now (host,
 port, `sslmode`, a pooler's `.tenant` suffix), never from what it stored. The
 sync that creates its first objects installs the template in that transaction
-(`demo/demo-template.ts`): bindings resolved to the new objects and fields, then the document's
-objects, fields, views and plugins written for everyone without activity of their own
-(`demo/demo-setup.ts`). The registry checks every template at load: each slot filled, the bound
-document valid, its plugins' manifests valid, its views' types declared.
+(`demo/demo-template.ts`): bindings resolved to the new objects and fields, then the document
+applied as any other is (`applyWorkspaceDocument`), as `setupWorkspace`, which logs no activity.
+A template the workspace can't take (its board's plugin is off) fails that sync with the reason,
+and the next one tries again. The registry checks every template at load: each slot filled, the
+bound document valid, its plugins' manifests valid, its views' types declared.
 
 A template reads only through slot-bound records reads, never SQL, so it installs on any
 workspace whose objects fit. Aggregate rows carry `group1…` and `measure1…` beside the slug-named

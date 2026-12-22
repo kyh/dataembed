@@ -4,7 +4,6 @@ import { layoutSectionsSchema, themeIdSchema } from "../layout/layout-schema.ts"
 import { updateFieldInput, updateObjectInput } from "../object/object-schema.ts";
 import { layoutSurfaceSchema } from "../plugin/places.ts";
 import { formatReader } from "../plugin/workspace-plugin-format.ts";
-import type { JsonObject } from "../value/value-schema.ts";
 import { jsonObjectSchema } from "../value/value-schema.ts";
 import { createViewInput } from "../view/view-schema.ts";
 
@@ -87,25 +86,3 @@ export const installDocumentInput = z.object({
 });
 
 export type InstallDocumentInput = z.infer<typeof installDocumentInput>;
-
-const DEMO_DOCUMENT_KEYS: ReadonlySet<string> = new Set([
-  "fields",
-  "format",
-  "objects",
-  "plugins",
-  "views",
-]);
-
-export const checkDemoDocument = (value: JsonObject) => {
-  const parsed = workspaceDocumentSchema.safeParse(documentInCurrentFormat(value));
-
-  if (!parsed.success) {
-    return { message: z.prettifyError(parsed.error), ok: false } as const;
-  }
-
-  const extra = Object.keys(parsed.data).filter((key) => !DEMO_DOCUMENT_KEYS.has(key));
-
-  return extra.length > 0
-    ? ({ message: `A demo's document sets no ${extra.join(", ")}`, ok: false } as const)
-    : ({ document: parsed.data, ok: true } as const);
-};

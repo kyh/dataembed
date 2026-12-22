@@ -17,7 +17,8 @@ import { backendOf, waiterOn } from "../testing/row-locks.ts";
 import { closeTestPools } from "../testing/workspace.fixture.ts";
 import { describeWorkspace } from "../workspace/describe.ts";
 import { sessionWorkspace } from "../workspace/workspace-context.ts";
-import { getObject, listObjects, updateObject } from "./objects.ts";
+import { listObjects } from "./object-list.ts";
+import { getObject, updateObject } from "./objects.ts";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, "Full Name" text NOT NULL);

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/member/member-schema";
+import { runInOrder } from "@repo/contract/run-in-order";
 import type { WorkspaceDocument } from "@repo/contract/workspace/workspace-document";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -12,15 +13,19 @@ import { createWorkspaceApiKey } from "../auth/api-key-plugin.ts";
 import { connectDataSource } from "../data-source/data-sources.ts";
 import { syncRecorded } from "../data-source/table-sync.ts";
 import { dropDemo } from "../demo/demo-database.ts";
-import { applyDemoDocument } from "../demo/demo-setup.ts";
 import { installDemoOn } from "../demo/demo-template.ts";
+import { updateField } from "../field/fields.ts";
 import type { CredentialPrincipal } from "../orpc-context.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
 import { closeSourcePools } from "../postgres/pool-cache.ts";
 import { quoteIdent } from "../postgres/sql.ts";
 import { membershipIdOf } from "../workspace/membership.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
-import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context.ts";
+import {
+  credentialWorkspace,
+  sessionWorkspace,
+  setupWorkspace,
+} from "../workspace/workspace-context.ts";
 import { randomSlugSuffix, workspaceSlug } from "../workspace/workspace-slug.ts";
 import { closeSourceAdmin, sourceAdmin, sourceConnection } from "./source-database.ts";
 
@@ -170,7 +175,10 @@ export const alterSalesDemo = async (
     }),
   );
 
-  await applyDemoDocument(db, workspaceId, { fields: displays });
+  await runInOrder(
+    displays,
+    async (display) => await updateField(setupWorkspace(workspaceId), display),
+  );
 
   return synced;
 };

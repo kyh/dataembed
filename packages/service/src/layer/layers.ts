@@ -20,7 +20,11 @@ import type { NewActivity } from "../activity/activity-log.ts";
 import { insertActivity } from "../activity/activity-log.ts";
 import { badRequest, firstIssueText, notFound, warnUnreadableOnce } from "../errors.ts";
 import { membersAmong } from "../workspace/membership.ts";
-import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
+import type {
+  ActingContext,
+  ConfigWriter,
+  WorkspaceContext,
+} from "../workspace/workspace-context.ts";
 import { changedAgainSince } from "./config-changes.ts";
 
 type LayerRow = typeof layers.$inferSelect;
@@ -329,7 +333,7 @@ export const lockLayers = async (
 
 const writeLayersIn = async (
   tx: DbExecutor,
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   target: LayerTarget,
   writes: readonly Audience[],
   edit: (layers: Layers) => Layers,
@@ -378,7 +382,7 @@ const writeLayersIn = async (
 };
 
 export const writeLayers = async (
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   target: LayerTarget,
   writes: readonly Audience[],
   edit: (layers: Layers) => Layers,
@@ -391,7 +395,7 @@ export const writeLayers = async (
 /** Resolve personal paths under the lock, before editing the shared layer and recording both deltas. */
 export const saveForEveryoneIn = async (
   tx: DbExecutor,
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   target: LayerTarget,
   options: {
     promote?: true | readonly string[];

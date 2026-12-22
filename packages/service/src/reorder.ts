@@ -7,7 +7,7 @@ import { fields, objects, views } from "@repo/db/drizzle-schema";
 import { insertActivity } from "./activity/activity-log.ts";
 import { badRequest, listChanged } from "./errors.ts";
 import { changedAgainSince } from "./layer/config-changes.ts";
-import type { WorkspaceContext } from "./workspace/workspace-context.ts";
+import type { ConfigWriter, WorkspaceContext } from "./workspace/workspace-context.ts";
 
 interface Placed {
   id: string;
@@ -79,7 +79,7 @@ interface Ordering {
 /** Writes the moves and logs them as one entry, so its undo puts the whole order back. */
 export const writeOrder = async (
   executor: DbExecutor,
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   { list, objectId }: Ordering,
   moves: readonly Move[],
   revertsActivityId?: string,

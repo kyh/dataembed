@@ -95,7 +95,11 @@ import { getPluginRegistry } from "../plugin/registry.ts";
 import type { Move } from "../reorder.ts";
 import { planReorder, undoOrder, writeOrder } from "../reorder.ts";
 import { openViewLinkNamesOf } from "../view-link/open-view-links.ts";
-import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
+import type {
+  ActingContext,
+  ConfigWriter,
+  WorkspaceContext,
+} from "../workspace/workspace-context.ts";
 import type { ViewRow } from "./view-dto.ts";
 import { toView } from "./view-dto.ts";
 import type { RegisteredViewType } from "./view-types.ts";
@@ -375,7 +379,7 @@ const viewFromInput = async (
 };
 
 /** Whether the type's plugin is on is the caller's to check. */
-export const insertViewFromInput = async (
+const insertViewFromInput = async (
   executor: DbExecutor,
   options: InsertViewOptions,
   input: ViewFromInput,
@@ -456,7 +460,7 @@ const requireViewIn = (
 };
 
 export const resolveViewRow = async (
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   ref: ViewRefInput,
   executor: DbExecutor = db,
 ) => {
@@ -491,14 +495,14 @@ const toViewOf = async (
 
 const logViewActivity = async (
   tx: DbExecutor,
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   objectId: string,
   body: NewActivity<ConfigActivityBody>["body"],
   revertsActivityId?: string,
 ) => await insertActivity(tx, workspace, [{ body, objectId, recordId: null, revertsActivityId }]);
 
 export const createView = async (
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   input: CreateViewInput,
   executor: DbExecutor = db,
 ) => {
@@ -747,7 +751,7 @@ export const updateView = async (workspace: WorkspaceContext, input: UpdateViewI
 };
 
 export const saveViewForEveryone = async (
-  workspace: WorkspaceContext,
+  workspace: ConfigWriter,
   input: SaveViewForEveryoneInput,
   executor: DbExecutor = db,
 ) => {

@@ -41,6 +41,20 @@ export interface PluginWorkspace {
 
 export type ActingContext = WorkspaceContext | PluginWorkspace;
 
+/** Setup nobody asked for by name, a demo's: written for everyone, with no activity of its own. */
+export interface SetupWorkspace {
+  actor: null;
+  agentSession: null;
+  userId: null;
+  workspaceId: string;
+}
+
+/** Who a change to the workspace's config is made for. */
+export type ConfigWriter = WorkspaceContext | SetupWorkspace;
+
+export const setupWorkspace = (workspaceId: string) =>
+  ({ actor: null, agentSession: null, userId: null, workspaceId }) satisfies SetupWorkspace;
+
 export const AGENT_ACTOR_NAMES: Record<AgentSessionKind, string> = {
   automation: "Automation",
   fill: "AI fill",

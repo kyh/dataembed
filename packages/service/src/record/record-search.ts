@@ -5,7 +5,7 @@ import { db } from "@repo/db/drizzle-client";
 import { resyncAfterRefusal } from "../data-source/drift.ts";
 import { loadObjectSchemas } from "../object/metadata.ts";
 import { requireKey } from "../object/object-key.ts";
-import { listObjects } from "../object/objects.ts";
+import { listObjects } from "../object/object-list.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import type { OpenedObject } from "./open-object.ts";
 import { openObject, openPresentFromRows, selectColumns } from "./open-object.ts";
