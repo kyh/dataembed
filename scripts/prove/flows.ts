@@ -17,7 +17,6 @@ interface FlowContext {
   readonly person: Person;
   readonly slug: string;
   readonly stamp: string;
-  /** Runs `undo` once the evidence is taken, so a run leaves the demo as it found it. */
   readonly tidy: (undo: () => Promise<void>) => void;
 }
 

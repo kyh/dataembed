@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chown, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, chown, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -89,9 +89,11 @@ const buildDesktop = () => {
 
 const NOBODY = 65_534;
 
-const unprivileged = async (binary: string, home: string) => {
-  const executablePath = path.join(home, "electron");
+const unprivileged = async (binary: string, dir: string, home: string) => {
+  const executablePath = path.join(dir, "electron");
 
+  // WARNING: root runs this script, so nobody owns only `home`, never the folder the script is in.
+  await chmod(dir, 0o755);
   await chown(home, NOBODY, NOBODY);
   await writeFile(
     executablePath,
@@ -119,10 +121,13 @@ const openDesktop = async ({ baseUrl, clientIp, cookies, route }: OpenOptions) =
     .string()
     .parse(createRequire(path.join(DESKTOP_DIR, "package.json"))("electron"));
 
-  const home = await mkdtemp(path.join(tmpdir(), "prove-desktop-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "prove-desktop-"));
+  const home = path.join(dir, "home");
+
+  await mkdir(home);
 
   const forget = async () => {
-    await rm(home, { force: true, recursive: true });
+    await rm(dir, { force: true, recursive: true });
   };
 
   const launch = async () => {
@@ -138,7 +143,7 @@ const openDesktop = async ({ baseUrl, clientIp, cookies, route }: OpenOptions) =
           DESKTOP_DIR,
         ],
         env: { ...inheritedEnv(), PORT: port === "" ? "80" : port },
-        executablePath: root ? await unprivileged(binary, home) : binary,
+        executablePath: root ? await unprivileged(binary, dir, home) : binary,
       });
     } catch (error) {
       await forget();
