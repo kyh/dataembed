@@ -378,7 +378,6 @@ const viewFromInput = async (
   };
 };
 
-/** Whether the type's plugin is on is the caller's to check. */
 const insertViewFromInput = async (
   executor: DbExecutor,
   options: InsertViewOptions,
