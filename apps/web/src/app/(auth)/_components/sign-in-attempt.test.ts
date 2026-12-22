@@ -18,7 +18,7 @@ const byEmail: SignInAttempt = {
 };
 
 const enteringCode: SignInAttempt = { email: "ada@example.com", kind: "code", name: "Ada" };
-const byGithub: SignInAttempt = { kind: "submitting", via: "github" };
+const byClaude: SignInAttempt = { kind: "submitting", via: "claude" };
 const leaving: SignInAttempt = { by: "page", kind: "redirecting", via: "email" };
 
 const startEmail: SignInEvent = {
@@ -28,7 +28,7 @@ const startEmail: SignInEvent = {
   via: "email",
 };
 
-const startGithub: SignInEvent = { type: "start", via: "github" };
+const startClaude: SignInEvent = { type: "start", via: "claude" };
 
 const refused = (code: string, message?: string) =>
   ({
@@ -66,25 +66,25 @@ describe("attemptOnLoad", () => {
 
 describe("nextAttempt", () => {
   test("one attempt at a time: starting while one is in flight is refused", () => {
-    for (const busy of [byEmail, byGithub, leaving]) {
+    for (const busy of [byEmail, byClaude, leaving]) {
       assert.equal(nextAttempt(busy, startEmail), null);
-      assert.equal(nextAttempt(busy, startGithub), null);
+      assert.equal(nextAttempt(busy, startClaude), null);
     }
   });
 
   test("a new attempt clears the last notice", () => {
     for (const settled of [idle, failed, notApproved]) {
       assert.deepEqual(nextAttempt(settled, startEmail), byEmail);
-      assert.deepEqual(nextAttempt(settled, startGithub), byGithub);
+      assert.deepEqual(nextAttempt(settled, startClaude), byClaude);
     }
   });
 
-  test("the gate's refusal names the address typed; GitHub's has none", () => {
+  test("the gate's refusal names the address typed; Claude's has none", () => {
     assert.deepEqual(nextAttempt(byEmail, refused(SIGN_UP_NOT_APPROVED)), {
       email: "ada@example.com",
       kind: "notApproved",
     });
-    assert.deepEqual(nextAttempt(byGithub, refused(SIGN_UP_NOT_APPROVED)), notApproved);
+    assert.deepEqual(nextAttempt(byClaude, refused(SIGN_UP_NOT_APPROVED)), notApproved);
   });
 
   test("any other refusal says the server's words, or its status", () => {
@@ -96,7 +96,7 @@ describe("nextAttempt", () => {
   });
 
   test("no answer at all fails with a way to try again", () => {
-    for (const submitting of [byEmail, byGithub]) {
+    for (const submitting of [byEmail, byClaude]) {
       assert.match(
         failureOf(nextAttempt(submitting, { type: "unreachable" })) ?? "",
         /connection/u,
@@ -116,25 +116,12 @@ describe("nextAttempt", () => {
       { by: "auth-client", kind: "redirecting", via: "email" },
     );
     assert.deepEqual(
-      nextAttempt(byGithub, answered({ redirect: true, url: "https://github.com/login" })),
-      { by: "auth-client", kind: "redirecting", via: "github" },
-    );
-  });
-
-  test("Claude hands off like GitHub, and says Claude when it didn't start", () => {
-    const byClaude: SignInAttempt = { kind: "submitting", via: "claude" };
-
-    assert.deepEqual(
       nextAttempt(
         byClaude,
         answered({ redirect: true, url: "https://auth.claude.com/oauth/authorize" }),
       ),
       { by: "auth-client", kind: "redirecting", via: "claude" },
     );
-    assert.deepEqual(nextAttempt(byClaude, answered({ url: "https://auth.claude.com" })), {
-      kind: "failed",
-      message: "Claude sign-in didn't start. Try again.",
-    });
   });
 
   test("a code the gate turns away offers the waitlist; any other refusal stays to try again", () => {
@@ -154,8 +141,8 @@ describe("nextAttempt", () => {
     }
   });
 
-  test("GitHub answering without handing off fails", () => {
-    assert.match(failureOf(nextAttempt(byGithub, answered({}))) ?? "", /GitHub/u);
+  test("Claude answering without handing off fails", () => {
+    assert.match(failureOf(nextAttempt(byClaude, answered({}))) ?? "", /Claude/u);
   });
 
   test("an answer to nothing is refused", () => {
@@ -167,7 +154,7 @@ describe("nextAttempt", () => {
   });
 
   test("a page restored from the back/forward cache in flight is usable again", () => {
-    for (const busy of [byEmail, byGithub, leaving]) {
+    for (const busy of [byEmail, byClaude, leaving]) {
       assert.deepEqual(nextAttempt(busy, { type: "restored" }), idle);
     }
 
@@ -180,8 +167,8 @@ describe("nextAttempt", () => {
 describe("inFlight", () => {
   test("names the way an attempt is in flight by, else null", () => {
     assert.deepEqual(
-      [idle, byEmail, byGithub, leaving].map((attempt) => inFlight(attempt)),
-      [null, "email", "github", "email"],
+      [idle, byEmail, byClaude, leaving].map((attempt) => inFlight(attempt)),
+      [null, "email", "claude", "email"],
     );
   });
 });

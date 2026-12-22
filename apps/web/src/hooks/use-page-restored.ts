@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent } from "react";
 
 /**
  * Calls `onRestored` when the browser brings the page back from its back/forward cache, React
- * state and all: a page left mid-answer (for GitHub, an app or the next OAuth step) comes back
+ * state and all: a page left mid-answer (for Claude, an app or the next OAuth step) comes back
  * still in flight, its buttons locked, unless it lets go here.
  */
 export const usePageRestored = (onRestored: () => void) => {

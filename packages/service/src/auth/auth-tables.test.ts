@@ -95,3 +95,7 @@ for (const [name, instance] of Object.entries(instances)) {
     );
   });
 }
+
+test("the tokens a sign-in provider issues are stored encrypted", () => {
+  assert.equal(getAuth().options.account.encryptOAuthTokens, true);
+});

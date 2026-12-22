@@ -110,7 +110,7 @@ const approvalEmail = (email: string) =>
 
 ${APP_URL}/auth/register
 
-Sign up with a password, or with GitHub if this is your GitHub account's address.`,
+We'll email a sign-in code to it.`,
     to: email,
   }) satisfies EmailMessage;
 

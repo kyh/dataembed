@@ -73,9 +73,6 @@ const configSchema = z.object({
 
   EMAIL_FROM: optionalText.transform((value) => value ?? "Dataembed <onboarding@resend.dev>"),
 
-  GITHUB_CLIENT_ID: z.string().default(""),
-  GITHUB_CLIENT_SECRET: z.string().default(""),
-
   OPERATOR_EMAILS: emailSet,
 
   PORT: port,

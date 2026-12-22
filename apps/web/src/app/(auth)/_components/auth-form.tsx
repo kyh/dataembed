@@ -209,13 +209,12 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
   );
 };
 
-const noEmailMessageOf = (offered: readonly string[]) =>
-  offered.length === 0
-    ? "This deployment sends no email and has no other sign-in, so nobody can sign in yet. Ask whoever runs it."
-    : `This deployment sends no email, so sign in with ${offered.join(" or ")}.`;
-
-const NoEmail = ({ offered }: { offered: readonly string[] }) => (
-  <p className="text-muted-foreground text-sm">{noEmailMessageOf(offered)}</p>
+const NoEmail = ({ claudeEnabled }: { claudeEnabled: boolean }) => (
+  <p className="text-muted-foreground text-sm">
+    {claudeEnabled
+      ? "This deployment sends no email, so sign in with Claude."
+      : "This deployment sends no email and has no other sign-in, so nobody can sign in yet. Ask whoever runs it."}
+  </p>
 );
 
 export type AuthFormType = "login" | "register";
@@ -225,20 +224,18 @@ type AuthFormProps = {
   claudeEnabled: boolean;
   /** Claude's connector dialog sent the person (`idp_hint=claude`): open on Claude alone. */
   claudeFirst: boolean;
-  githubEnabled: boolean;
   /** The deployment sends email, so a code can sign a person in. */
   emailEnabled: boolean;
   nextPath: string;
   initial?: SettledAttempt;
 } & React.HTMLAttributes<HTMLDivElement>;
 
-/** Signs in or up: Claude, GitHub, or an email address and the code sent to it. */
+/** Signs in or up: Claude, or an email address and the code sent to it. */
 export const AuthForm = ({
   className,
   type,
   claudeEnabled,
   claudeFirst,
-  githubEnabled,
   emailEnabled,
   nextPath,
   initial = IDLE,
@@ -367,25 +364,8 @@ export const AuthForm = ({
   return (
     <div className={cn("grid gap-6", className)} aria-busy={busy !== null} {...props}>
       <Notice attempt={attempt} />
-      {claudeEnabled || githubEnabled ? (
-        <div className="grid gap-2">
-          {claudeEnabled && claudeButton}
-          {githubEnabled && (
-            <Button
-              variant="outline"
-              type="button"
-              loading={busy === "github"}
-              disabled={busy !== null && busy !== "github"}
-              onClick={() => {
-                continueWith("github");
-              }}
-            >
-              Continue with GitHub
-            </Button>
-          )}
-        </div>
-      ) : null}
-      {(claudeEnabled || githubEnabled) && emailEnabled && (
+      {claudeEnabled && claudeButton}
+      {claudeEnabled && emailEnabled && (
         <div className="relative">
           <div className="absolute inset-0 flex items-center">
             <span className="w-full border-t" />
@@ -439,9 +419,7 @@ export const AuthForm = ({
           </Button>
         </form>
       ) : (
-        <NoEmail
-          offered={[...(claudeEnabled ? ["Claude"] : []), ...(githubEnabled ? ["GitHub"] : [])]}
-        />
+        <NoEmail claudeEnabled={claudeEnabled} />
       )}
       {(type === "register" || claudeEnabled) && <SignUpTerms />}
     </div>

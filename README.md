@@ -102,7 +102,7 @@ Hosted only, on Vercel: one project whose root directory is `apps/web`. Set:
 - `RESEND_API_KEY` and `EMAIL_FROM` (an address on a domain verified with Resend), so sign-in codes
   and invitations reach people. Sign-in by email is a 6-digit code, never a password, and the code
   proves the address. Without a key production sends no email: a code is refused, so people sign in
-  with GitHub only, and invitations and let-ins answer with their links.
+  with Claude only, where that is set up, and invitations and let-ins answer with their links.
 
 ### The waitlist
 

@@ -26,13 +26,6 @@ import { assertSignUpAllowed } from "./sign-up-gate.ts";
 // WARNING: only proxy OAuth callbacks on Vercel deployments that know their production URL; never fall back to a foreign domain.
 const oAuthProxyProductionUrl = env.VERCEL === undefined ? null : VERCEL_PRODUCTION_URL;
 
-/** Off, the provider map stays undefined, so better-auth doesn't advertise GitHub at all. */
-export const githubSignInEnabled = Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
-
-const socialProviders = githubSignInEnabled
-  ? { github: { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET } }
-  : undefined;
-
 const claudeSignIn = claudeSignInOf(env);
 
 /** Off, the login page offers no Claude button and no Continue with Claude page. */
@@ -232,7 +225,6 @@ const createAuth = () =>
       storage: "database",
       window: 60,
     },
-    socialProviders,
   });
 
 type Auth = ReturnType<typeof createAuth>;

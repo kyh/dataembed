@@ -534,7 +534,7 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   labelled `window-N` with the lowest N free, and each label comes back where it was
   (`window-place.ts`, kept in the app's data folder). A menu item, a link or a notification acts on
   the front window: the focused one, else `main`, else any. Every web contents is pinned as it is
-  made: our origin, GitHub's (sign-in) and the apex that only redirects to www load in it, compared
+  made: our origin and the apex that only redirects to www load in it, compared
   by origin, never by prefix; anything else is refused in place, a frame's navigation too, so a
   plugin's frame can't send the person anywhere unasked. Only a new-window request
   (`target="_blank"`, `window.open`) for a web page or `mailto:` reaches the system, so an off-site
@@ -606,7 +606,7 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   launches; a page reads what it found (`update_state`) as it loads, so a reload never asks the
   feed. The state is only what a page shows, and a failed check changes nothing, so the launch's
   failure (offline, say) shows nowhere. Check for Updates… answers in a native alert, since the
-  window may hold no page of ours (GitHub's sign-in, or blank offline); an update it finds shows in
+  window may hold no page of ours (blank offline); an update it finds shows in
   the page. The download and the restart each wait for a click, and the updater installs only a
   newer version whose zip matches the feed's SHA-512 and whose app carries the same Developer ID
   signature as the one running. The feed is `latest-mac.yml` on kyh/dataembed's latest GitHub
