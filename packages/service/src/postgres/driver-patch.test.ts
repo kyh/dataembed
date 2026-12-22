@@ -10,13 +10,14 @@ import { runInOrder } from "@repo/contract/run-in-order";
 import postgres from "postgres";
 
 import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { testDataSourceUrl, testPostgresUrl } from "../testing/env.ts";
 import type { PgProxy, PgProxyConnection } from "../testing/pg-proxy.ts";
 import { startPgProxy, targetOf } from "../testing/pg-proxy.ts";
 import { timed, until } from "../testing/timing.ts";
 
 const databases = [
-  ["ours", process.env.TEST_POSTGRES_URL],
-  ["a customer's", process.env.TEST_DATASOURCE_URL ?? process.env.TEST_POSTGRES_URL],
+  ["ours", testPostgresUrl()],
+  ["a customer's", testDataSourceUrl()],
 ] as const;
 
 const STARTUP = /database\0/u;

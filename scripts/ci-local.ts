@@ -9,6 +9,8 @@ import { parseEnv } from "node:util";
 
 import postgres from "postgres";
 
+import { ciLocalPort, ciLocalPostgresUrl, inheritedEnv } from "./env.ts";
+
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
 const JOBS = ["ci", "smoke"] as const;
 
@@ -17,14 +19,16 @@ type Job = (typeof JOBS)[number];
 const only = process.argv.find((arg) => arg.startsWith("--only="))?.slice("--only=".length);
 const jobs = JOBS.filter((job) => only === undefined || only.split(",").includes(job));
 const keep = process.argv.includes("--keep");
-const basePort = Number(process.env.CI_LOCAL_PORT ?? "3100");
+const basePort = ciLocalPort();
 const run = `ci_${Date.now().toString(36)}`;
 const workdir = fs.mkdtempSync(path.join(os.tmpdir(), "dataembed-ci-"));
 const artifacts = path.join(workdir, "artifacts");
 
 const serverUrl = () => {
-  if (process.env.CI_LOCAL_POSTGRES_URL !== undefined && process.env.CI_LOCAL_POSTGRES_URL !== "") {
-    return process.env.CI_LOCAL_POSTGRES_URL;
+  const named = ciLocalPostgresUrl();
+
+  if (named !== undefined) {
+    return named;
   }
 
   const local = path.join(ROOT_DIR, ".env.database");
@@ -118,7 +122,7 @@ const spawnIn = (runner: Runner, args: string[], env: Record<string, string>) =>
   const child = spawn("pnpm", args, {
     cwd: runner.worktree,
     detached: true,
-    env: { ...process.env, ...env },
+    env: { ...inheritedEnv(), ...env },
     stdio: ["ignore", fd, fd],
   });
 

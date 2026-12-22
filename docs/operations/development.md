@@ -49,8 +49,8 @@ without one. Four things a cloud sandbox gets wrong, and their fixes:
   once, `node ~/.local/share/pnpm/.tools/pnpm/*/node_modules/pnpm/install.js`, or run turbo
   through npx: `npx turbo run <task>`.
 - **Electron.** Its binary downloads from GitHub's release assets, which a cloud sandbox may
-  refuse. Nothing in `pnpm verify` or `pnpm build` runs it; `pnpm dev:desktop`, a pack and a release
-  need it.
+  refuse. Nothing in `pnpm verify` or `pnpm build` runs it; `pnpm dev:desktop`,
+  `pnpm prove desktop-shell`, a pack and a release need it.
 
 Headless auth: trade the seeded login for a session cookie for Playwright, agent-browser or curl.
 
@@ -102,12 +102,12 @@ tools, a rename held as an approval, the owner's approve, the rename stored.
 
 ## Platform matrix
 
-| Surface                            | Dev command                | Agent-verifiable at runtime?                            |
-| ---------------------------------- | -------------------------- | ------------------------------------------------------- |
-| Web (Next.js, :3000)               | `pnpm dev:web`             | **Yes** — Playwright / agent-browser                    |
-| MCP + OpenAPI (`/mcp`, `/api/v1`)  | runs inside `pnpm dev:web` | **Yes** — any MCP client, or `curl` with an API key     |
-| AI (eve, AI Gateway)               | runs inside `pnpm dev:web` | On the mock model only; for real, the owner's smoke run |
-| Mac app (Electron, `apps/desktop`) | `pnpm dev:desktop`         | No — a native window; its main process is unit-tested   |
+| Surface                            | Dev command                | Agent-verifiable at runtime?                                     |
+| ---------------------------------- | -------------------------- | ---------------------------------------------------------------- |
+| Web (Next.js, :3000)               | `pnpm dev:web`             | **Yes** — `pnpm prove <flow>`                                    |
+| MCP + OpenAPI (`/mcp`, `/api/v1`)  | runs inside `pnpm dev:web` | **Yes** — any MCP client, or `curl` with an API key              |
+| AI (eve, AI Gateway)               | runs inside `pnpm dev:web` | On the mock model only; for real, the owner's smoke run          |
+| Mac app (Electron, `apps/desktop`) | `pnpm dev:desktop`         | **Partly** — `pnpm prove desktop-shell`; the rest is unit-tested |
 
 `pnpm dev:desktop` starts the web app and opens the window on it, at `http://localhost:$PORT`
 (3000 when unset), signed in apart from any browser. It waits for that port. Updates are off under
@@ -122,6 +122,7 @@ pnpm dev:web          # web only
 pnpm dev:desktop      # the Mac app's window, and the web app it opens
 pnpm build            # build all (the Mac app: electron-vite build, nothing signed or packed)
 pnpm verify           # typecheck · lint · format · knip · test (the gate)
+pnpm prove <flow>     # drive a feature on the running app; evidence in .evidence/ (--list, --all)
 pnpm ci:local         # CI's two jobs here, on a worktree of HEAD and throwaway databases
 pnpm deploy:check     # after a push to main: waits for Vercel, then probes production
 pnpm lint             # oxlint (ultracite presets + landmines, every rule an error)

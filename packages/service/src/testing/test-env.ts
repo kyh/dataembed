@@ -1,6 +1,8 @@
-process.env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS = "true";
+import { setEnv, setEnvDefault, unsetEnv } from "./env.ts";
 
-process.env.BETTER_AUTH_SECRET ??= "dataembed-test-secret-not-for-production";
+setEnv({ DATA_SOURCE_ALLOW_PRIVATE_HOSTS: "true" });
+
+setEnvDefault("BETTER_AUTH_SECRET", "dataembed-test-secret-not-for-production");
 
 // WARNING: tests must never email anyone: turbo's globalEnv passes a developer's RESEND_API_KEY through.
-Reflect.deleteProperty(process.env, "RESEND_API_KEY");
+unsetEnv("RESEND_API_KEY");

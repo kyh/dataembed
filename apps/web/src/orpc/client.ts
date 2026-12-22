@@ -10,6 +10,8 @@ import type { ProcedurePath } from "@repo/contract/procedure-path";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { jsonValueSchema } from "@repo/contract/value/value-schema";
 
+import { isDevelopment } from "#/lib/env.ts";
+
 const notAMemberListeners = new Set<() => void>();
 
 /** Fires when a call is refused as `not-a-member`: removed while the page was open. */
@@ -31,7 +33,7 @@ const link = new RPCLink<RetryLinkPluginContext>({
       }
 
       if (
-        process.env.NODE_ENV === "development" &&
+        isDevelopment &&
         failure instanceof Error &&
         !(failure instanceof ORPCError) &&
         !(failure instanceof TypeError) &&

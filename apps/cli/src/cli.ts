@@ -5,6 +5,7 @@ import { agentCatalog, agentToolAt, toolDescription } from "@repo/contract/agent
 import { procedureNameOf } from "@repo/contract/procedure-path";
 
 import { requestFor } from "./command.ts";
+import { commandEnv } from "./env.ts";
 
 const run = async () => {
   const [command, input, extra] = process.argv.slice(2);
@@ -36,7 +37,7 @@ const run = async () => {
   const request = requestFor(
     command,
     input === "-" ? await text(process.stdin) : (input ?? "{}"),
-    process.env,
+    commandEnv(),
   );
 
   const response = await fetch(request);

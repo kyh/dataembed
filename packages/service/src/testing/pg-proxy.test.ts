@@ -7,6 +7,7 @@ import postgres from "postgres";
 import { z } from "zod";
 
 import { dbSuiteSkip } from "./db-suite.ts";
+import { testPostgresUrl } from "./env.ts";
 import type { PgProxy } from "./pg-proxy.ts";
 import { COMMIT, startPgProxy, targetOf } from "./pg-proxy.ts";
 import { until } from "./timing.ts";
@@ -17,7 +18,7 @@ const backendSchema = z.object({
   wait_event: z.string().nullable(),
 });
 
-const databaseUrl = process.env.TEST_POSTGRES_URL;
+const databaseUrl = testPostgresUrl();
 
 interface Watched {
   error: Error | null;

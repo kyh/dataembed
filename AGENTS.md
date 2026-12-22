@@ -131,11 +131,13 @@ calling work done, walk this list and say which entries applied.
   instead. For one database file, set both variables to that URL.
 - **`pnpm build` catches what `verify` doesn't** (request data outside `<Suspense>`): build after
   changing a page or a layout.
-- **Then look at it.** `apps/web` is the only runtime surface. Start it and drive the flow with
-  Playwright's Chromium or `agent-browser`. A change to a procedure agents call is checked over MCP
-  with a key, as the smoke's last step does. The Mac app's
-  window can't be driven headless: its logic is unit-tested under node, and `pnpm dev:desktop` opens
-  it for a person to look at.
+- **Then prove it.** With `pnpm dev:web` running on the seeded database, `pnpm prove <flow>` drives a
+  feature in Chromium, or in the Mac app's shell, and writes `.evidence/<flow>/`: `before.png`,
+  `after.png`, `a11y.txt`, `result.json`. `--list` maps each flow to its files. Look at `after.png`
+  and cite it in the PR; no flow covers the change? Add one to `scripts/prove/flows.ts`. It is
+  evidence, not a gate, so CI doesn't run it. Setup and variables are in
+  [testing.md](docs/internals/testing.md#the-gate-and-the-suites). A change to a procedure agents
+  call is checked over MCP with a key, as the smoke's last step does.
 - **Before a push to main**, commit and run `pnpm ci:local`: CI's two jobs on this machine, at
   once, each in a worktree of HEAD on throwaway databases. A push to main deploys; `pnpm deploy:check` waits for it and asks production whether
   it answers.
@@ -212,6 +214,7 @@ apps/web/agent/          the eve agent: model, instructions, channel, hooks, too
 apps/web/src/components/ what more than one route uses; a route's own pieces sit in its _components
 apps/web/src/plugin-host/ the registry, the in-app views, plugin actions, workspace plugins (ui-spec, frame)
 apps/web/scripts/        smoke · agent-smoke
+scripts/prove/           pnpm prove: the flows, and the surfaces they run on
 apps/desktop/            the Mac app: an Electron shell (windows, navigation, menu, updater; the bridge's relay in a utility process)
 apps/bridge/             the command-line bridge (`pnpm bridge`): relays a database only its computer reaches
 packages/contract/       the oRPC contract: schemas, access meta, the agent catalog, layers, layouts
@@ -237,7 +240,7 @@ which ships to the browser.
 
 - **Follow the upstream guide, and record it.** A tooling or library convention here follows the
   tool's own documented practice. The `practices-*` skills (`.agents/skills/`, one per area:
-  tooling, drizzle, better-auth, orpc, nextjs, ui, testing) say how this repo does each thing and
+  development, tooling, drizzle, better-auth, orpc, nextjs, ui, testing) say how this repo does each thing and
   link the public page it follows; they load when you work in that area. Read the linked page
   before building, since the link is the source of truth. Adding or changing a convention means
   adding or changing its row in the same commit. No row without a link.
@@ -266,10 +269,10 @@ which ships to the browser.
   long as a connection does; never an `await` in a loop body. Inferred over annotated: never
   write a function's return type; pin a contract with `satisfies`, a typed variable or a generic
   argument (`.map<T>`, `new Map<K, V>`). Kebab-case filenames.
-- **Server env is read in one place.** `packages/service/src/env.ts` parses it; nothing else in
-  service touches `process.env`. A new key goes in the schema, `turbo.json` (`globalEnv`, or
+- **Env is read only in `env.ts` files** (`node/no-process-env`), one per runtime; a blank value
+  reads as unset. The server's is `packages/service/src/env.ts`: a new key goes in the schema, `turbo.json` (`globalEnv`, or
   `globalPassThroughEnv` for one the platform sets) and `.env.example` together, or `env.test.ts`
-  fails. A blank value reads as unset.
+  fails.
 - **Node runs the TypeScript.** Every script and every `*.test.ts` runs on plain `node`
   (`node file.ts`, `node --test`): no tsx, no loader, no build step. Type stripping resolves nothing
   for you, so an import names the file: relative and `#/` imports carry `.ts`/`.tsx` (lint and

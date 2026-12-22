@@ -1,11 +1,9 @@
 import { agentToolAt } from "@repo/contract/agent-catalog";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 
-export const requestFor = (
-  name: string,
-  text: string,
-  env: Readonly<Record<string, string | undefined>>,
-) => {
+import type { CommandEnv } from "./env.ts";
+
+export const requestFor = (name: string, text: string, env: CommandEnv) => {
   const tool = agentToolAt(name);
 
   if (!tool) {

@@ -8,6 +8,7 @@ import { appOrigin, BridgeRefusedError, claim, standing, unpair } from "./client
 import { configPath, pickPairing, readStore, withPairing, writeStore } from "./config.ts";
 import { discover } from "./discover/discover.ts";
 import type { Found } from "./discover/found.ts";
+import { bridgeEnv } from "./env.ts";
 import type { PairingAsk } from "./pairing.ts";
 import { browserCommand, newPairing, pairingLink, waitForClaim } from "./pairing.ts";
 import { runRelay } from "./relay.ts";
@@ -220,7 +221,7 @@ const main = async () => {
   const pairOptions = {
     bypass: values.bypass ?? null,
     name: namedOrComputer(values.name?.trim() ?? ""),
-    url: appOrigin(values.url ?? process.env.DATAEMBED_URL ?? DEFAULT_URL),
+    url: appOrigin(values.url ?? bridgeEnv().DATAEMBED_URL ?? DEFAULT_URL),
     workspace: values.workspace,
   } satisfies PairOptions;
 

@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { getEventMeta } from "@orpc/client";
 import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
 
+import { agentSmokeOrigin } from "./env.ts";
 import type { Person } from "./smoke/people.ts";
 import { api, firstWorkspace, signIn } from "./smoke/people.ts";
 
-const origin = process.env.AGENT_SMOKE_ORIGIN ?? "http://localhost:3000";
+const origin = agentSmokeOrigin();
 const run = Date.now().toString(36);
 
 const TURN_MS = 300_000;

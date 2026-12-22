@@ -17,6 +17,7 @@ import { app, dialog, ipcMain, safeStorage } from "electron";
 import { z } from "zod";
 
 import { createBridge } from "./bridge.ts";
+import { devPort } from "./env.ts";
 import { createConnectionHold, LINK_SCHEMES, readLink } from "./links.ts";
 import { installMenu } from "./menu.ts";
 import { allowedOrigins } from "./navigation.ts";
@@ -27,10 +28,9 @@ import { createWindows } from "./windows.ts";
 
 const APP_NAME = "Dataembed";
 const PACKAGED_URL = "https://www.dataembed.com";
-const DEV_PORT = 3000;
 
 const development = !app.isPackaged;
-const appUrl = development ? `http://localhost:${process.env.PORT ?? DEV_PORT}` : PACKAGED_URL;
+const appUrl = development ? `http://localhost:${devPort()}` : PACKAGED_URL;
 const appOrigin = new URL(appUrl).origin;
 
 if (development) {

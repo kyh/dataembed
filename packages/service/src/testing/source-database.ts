@@ -2,13 +2,13 @@ import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import postgres from "postgres";
 import { z } from "zod";
 
+import { testDataSourceUrl } from "./env.ts";
+
 /** Rows read straight from a database, as the JSON values they hold. */
 export const jsonRows = (rows: readonly postgres.Row[]) => z.array(jsonObjectSchema).parse(rows);
 
 export const sourceDatabaseUrl = () =>
-  process.env.TEST_DATASOURCE_URL ??
-  process.env.TEST_POSTGRES_URL ??
-  "postgresql://placeholder@127.0.0.1:5432/placeholder";
+  testDataSourceUrl() ?? "postgresql://placeholder@127.0.0.1:5432/placeholder";
 
 const endpointOf = (postgresUrl: string) => {
   const url = new URL(postgresUrl);

@@ -105,6 +105,7 @@ export default defineConfig({
   jsPlugins: [...landmines.jsPlugins, "./packages/lint/src/index.ts"],
   options: { denyWarnings: true, reportUnusedDisableDirectives: "error", typeAware: true },
   overrides: [
+    { files: ["**/env.ts"], rules: { "node/no-process-env": "off" } },
     pluginApiBoundary,
     ...packageWalls,
     eveToolSlots,
@@ -133,6 +134,7 @@ export default defineConfig({
         },
       },
     ],
+    "node/no-process-env": "error",
     "typescript/no-floating-promises": [
       "error",
       {

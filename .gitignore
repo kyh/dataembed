@@ -5,6 +5,8 @@ node_modules
 
 # testing
 coverage
+# pnpm prove output
+.evidence/
 
 # next.js
 .next/

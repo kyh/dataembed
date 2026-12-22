@@ -1,3 +1,5 @@
 import "./github-env.ts";
 
-process.env.OPERATOR_EMAILS = "Operator@Example.com, second-operator@example.com";
+import { setEnv } from "./env.ts";
+
+setEnv({ OPERATOR_EMAILS: "Operator@Example.com, second-operator@example.com" });

@@ -14,6 +14,7 @@ import { z } from "zod";
 
 import { env } from "../env.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { inheritedEnv } from "../testing/env.ts";
 import { newGitHubPerson, signInWithGitHub } from "../testing/github.ts";
 import { removePeople, signInWithCode } from "../testing/people.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
@@ -32,7 +33,7 @@ const bootLog = (settings: Record<string, string>) => {
   const { status, stderr } = spawnSync(
     process.execPath,
     ["--input-type=module", "--eval", 'await import("./auth.ts"); process.exit();'],
-    { cwd: import.meta.dirname, encoding: "utf-8", env: { ...process.env, ...settings } },
+    { cwd: import.meta.dirname, encoding: "utf-8", env: { ...inheritedEnv(), ...settings } },
   );
 
   assert.equal(status, 0, stderr);
