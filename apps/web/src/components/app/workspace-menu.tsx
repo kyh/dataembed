@@ -176,7 +176,7 @@ const MENU_PLACES = {
  */
 export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
   const signOut = useMutation({
-    mutationFn: async () => await authClient.signOut({ fetchOptions: { throw: true } }),
+    mutationFn: async () => await authClient.signOut(),
     onSuccess: () => {
       window.location.assign("/");
     },

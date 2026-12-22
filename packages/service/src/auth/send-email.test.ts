@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 
 import { parseEnv } from "../env.ts";
+import { inheritedEnv } from "../testing/env.ts";
 import type { EmailMessage, EmailMode } from "./send-email.ts";
 import { deliverEmail, emailModeOf, emailModeWarning } from "./send-email.ts";
 
@@ -21,7 +22,12 @@ const warningOf = (settings: Record<string, string>, production = false) =>
   emailModeWarning(emailModeOf(parseEnv(settings), production));
 
 const bootLog = (settings: Record<string, string>) => {
-  const { EMAIL_FROM: _sender, NODE_ENV: _mode, RESEND_API_KEY: _key, ...inherited } = process.env;
+  const {
+    EMAIL_FROM: _sender,
+    NODE_ENV: _mode,
+    RESEND_API_KEY: _key,
+    ...inherited
+  } = inheritedEnv();
 
   const { status, stderr } = spawnSync(
     process.execPath,

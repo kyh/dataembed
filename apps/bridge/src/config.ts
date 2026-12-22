@@ -4,6 +4,8 @@ import path from "node:path";
 import type { LoginKey } from "@repo/contract/bridge/bridge-protocol";
 import { z } from "zod";
 
+import { bridgeEnv } from "./env.ts";
+import type { BridgeEnv } from "./env.ts";
 import { readPrivate, removePrivate, writePrivate } from "./private-file.ts";
 
 /** A pairing as a computer keeps it: the credential its bridge relays with, and whose it is. */
@@ -37,12 +39,12 @@ const storeSchema = z.object({
 export type Store = z.infer<typeof storeSchema>;
 
 interface Places {
-  env: NodeJS.ProcessEnv;
+  env: BridgeEnv;
   home: string;
   platform: NodeJS.Platform;
 }
 
-const here: Places = { env: process.env, home: homedir(), platform: process.platform };
+const here: Places = { env: bridgeEnv(), home: homedir(), platform: process.platform };
 
 /**
  * One file per computer user, readable by them alone (0600 in a 0700 folder; on Windows, the
@@ -50,7 +52,7 @@ const here: Places = { env: process.env, home: homedir(), platform: process.plat
  * `DATAEMBED_BRIDGE_CONFIG` names another.
  */
 export const configPath = ({ env, home, platform }: Places = here) => {
-  if (env.DATAEMBED_BRIDGE_CONFIG !== undefined && env.DATAEMBED_BRIDGE_CONFIG !== "") {
+  if (env.DATAEMBED_BRIDGE_CONFIG !== undefined) {
     return env.DATAEMBED_BRIDGE_CONFIG;
   }
 

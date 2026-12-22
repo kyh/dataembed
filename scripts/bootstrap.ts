@@ -17,16 +17,6 @@ const exec = (cmd: string) => {
   execSync(cmd, { cwd: ROOT_DIR, stdio: "inherit" });
 };
 
-const commandExists = (cmd: string) => {
-  try {
-    execSync(`command -v ${cmd}`, { cwd: ROOT_DIR, stdio: "ignore" });
-
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 const createEnv = () => {
   const envPath = path.resolve(ROOT_DIR, ".env");
 
@@ -93,21 +83,6 @@ const runSeed = () => {
   console.log("  ✓ Seeded the dev user and their workspace");
 };
 
-const checkAgentTooling = () => {
-  console.log("\nAgent tooling...");
-
-  if (commandExists("agent-browser")) {
-    console.log("  ✓ agent-browser found");
-
-    return;
-  }
-
-  console.log(
-    `  ${styleText("dim", "○ agent-browser not found")} (optional: drives the web app end-to-end)`,
-  );
-  console.log("    Install: npm i -g agent-browser && agent-browser install");
-};
-
 const main = () => {
   console.log("\n  Setting up dataembed\n");
   console.log("Configuring environment...");
@@ -115,13 +90,15 @@ const main = () => {
   startPostgres();
   pushSchema();
   runSeed();
-  checkAgentTooling();
 
   console.log(`\n  ${styleText("green", "Setup complete!")}\n`);
   console.log(`  Start:  ${styleText("cyan", "pnpm dev:web")}   (→ http://localhost:3000)`);
   console.log(`  Mac:    ${styleText("cyan", "pnpm dev:desktop")} (the web app in the Mac app)`);
   console.log(
     `  Verify: ${styleText("cyan", "pnpm verify")}    (typecheck · lint · format · knip · test)`,
+  );
+  console.log(
+    `  E2E:    ${styleText("cyan", "pnpm e2e --list")}   (the flows that drive the running app)`,
   );
   console.log(
     `  Login:  ${styleText("cyan", "dev@dataembed.local")}, code from ` +

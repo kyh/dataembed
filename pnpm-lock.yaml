@@ -425,9 +425,15 @@ importers:
       '@kyh/tsconfig':
         specifier: 'catalog:'
         version: 1.4.0(typescript@7.1.2)
+      '@repo/contract':
+        specifier: workspace:^
+        version: link:packages/contract
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      dotenv-cli:
+        specifier: 'catalog:'
+        version: 11.1.0
       knip:
         specifier: ^6.56.2
         version: 6.56.2(@clack/prompts@1.9.0)
@@ -443,6 +449,9 @@ importers:
       oxlint-tsgolint:
         specifier: ^7.1.2000
         version: 7.1.2000
+      playwright-core:
+        specifier: ^1.66.1
+        version: 1.66.1
       postgres:
         specifier: 'catalog:'
         version: 3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7)
@@ -7805,6 +7814,11 @@ packages:
     resolution: {integrity: sha512-V9kOzaItwDgqlryhXysQsAXUEKi5O7kqWUaP3dXI7MLvkPqWWMb4wVb1QAtmEDCKI+XIAINsZoNKMFF7sZb1eg==}
     engines: {node: '>=16.0.0'}
 
+  playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   plist@3.1.0:
     resolution: {integrity: sha512-uysumyrvkUX0rX/dEVqt8gC3sTBzd4zoWfLeS29nb53imdaXVvLINYXTI2GNqzaMuvacNx4uJQ8+b3zXR0pkgQ==}
     engines: {node: '>=10.4.0'}
@@ -14582,6 +14596,8 @@ snapshots:
       pvtsutils: 1.3.6
       pvutils: 1.2.0
       tslib: 2.9.1
+
+  playwright-core@1.66.1: {}
 
   plist@3.1.0:
     dependencies:

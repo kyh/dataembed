@@ -118,3 +118,50 @@ describe("dataembed/no-unexplained-effect", () => {
     );
   });
 });
+
+describe("dataembed/no-auth-fetch-options", () => {
+  test("a call's own fetchOptions is reported at any depth; a plain call and another client pass", async () => {
+    const found = await reportsOf(
+      "no-auth-fetch-options",
+      "fixture.ts",
+      [
+        "authClient.signOut({ fetchOptions: { throw: true } });",
+        "authClient.emailOtp.verifyEmail({ email, fetchOptions: {}, otp });",
+        "authClient.signOut();",
+        "otherClient.signOut({ fetchOptions: {} });",
+      ].join("\n"),
+    );
+
+    assert.equal(found.length, 2, found.join("\n"));
+  });
+});
+
+describe("dataembed/no-server-actions", () => {
+  test("the directive is reported on a module and in a function; the words alone pass", async () => {
+    const found = await reportsOf(
+      "no-server-actions",
+      "fixture.ts",
+      [
+        '"use server";',
+        'export const save = async () => { "use server"; };',
+        'export const words = "use server";',
+      ].join("\n"),
+    );
+
+    assert.equal(found.length, 2, found.join("\n"));
+  });
+});
+
+describe("dataembed/rls-tables", () => {
+  test("a bare table is reported; one with withRLS passes", async () => {
+    const found = await reportsOf(
+      "rls-tables",
+      "fixture.ts",
+      ['snakeCase.table("a", {});', 'pgTable("b", {});', 'snakeCase.table.withRLS("c", {});'].join(
+        "\n",
+      ),
+    );
+
+    assert.equal(found.length, 2, found.join("\n"));
+  });
+});

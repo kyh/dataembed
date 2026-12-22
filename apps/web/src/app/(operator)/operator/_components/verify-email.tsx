@@ -5,6 +5,7 @@ import { Button } from "@repo/ui/components/button";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { answerOf } from "#/auth/auth-answer.ts";
 import { authClient } from "#/auth/auth-client.ts";
 import { codeErrorMessage, SIGN_IN_CODE_LENGTH, UNREACHABLE_MESSAGE } from "#/auth/sign-in-code.ts";
 import { CodeField } from "#/components/forms/code-field.tsx";
@@ -19,7 +20,6 @@ export const VerifyEmail = ({ email }: { email: string }) => {
     mutationFn: async (_attempt: Attempt) =>
       await authClient.emailOtp.sendVerificationOtp({
         email,
-        fetchOptions: { throw: true },
         type: "email-verification",
       }),
   });
@@ -27,7 +27,9 @@ export const VerifyEmail = ({ email }: { email: string }) => {
   const sent = send.isSuccess || send.variables === "again";
 
   const verify = async (otp: string) => {
-    const answer = await authClient.emailOtp.verifyEmail({ email, otp }).catch(() => null);
+    const answer = await answerOf(authClient.emailOtp.verifyEmail({ email, otp })).catch(
+      () => null,
+    );
 
     if (answer === null) {
       setError(UNREACHABLE_MESSAGE);

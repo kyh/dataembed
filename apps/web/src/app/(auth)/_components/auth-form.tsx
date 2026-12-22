@@ -10,6 +10,8 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import type { AuthAnswer } from "#/auth/auth-answer.ts";
+import { answerOf } from "#/auth/auth-answer.ts";
 import { authClient } from "#/auth/auth-client.ts";
 import { safeNextPath } from "#/auth/next-path.ts";
 import { codeErrorMessage, SIGN_IN_CODE_LENGTH, UNREACHABLE_MESSAGE } from "#/auth/sign-in-code.ts";
@@ -18,13 +20,7 @@ import { WaitlistForm } from "#/components/waitlist/waitlist-form.tsx";
 import { usePageRestored } from "#/hooks/use-page-restored.ts";
 
 import { ClaudeButton } from "./claude-button.tsx";
-import type {
-  AuthAnswer,
-  Provider,
-  SettledAttempt,
-  SignInAttempt,
-  SignInEvent,
-} from "./sign-in-attempt.ts";
+import type { Provider, SettledAttempt, SignInAttempt, SignInEvent } from "./sign-in-attempt.ts";
 import { inFlight, nextAttempt } from "./sign-in-attempt.ts";
 
 const emailSchema = z.email("Invalid email address");
@@ -123,9 +119,9 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
     setError(null);
     setResending(true);
 
-    const answer = await authClient.emailOtp
-      .sendVerificationOtp({ email, type: "sign-in" })
-      .catch(() => null);
+    const answer = await answerOf(
+      authClient.emailOtp.sendVerificationOtp({ email, type: "sign-in" }),
+    ).catch(() => null);
 
     setResending(false);
 
@@ -141,9 +137,9 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
   const verify = async (otp: string) => {
     setVerifying(true);
 
-    const answer = await authClient.signIn
-      .emailOtp({ email, name: name === "" ? undefined : name, otp })
-      .catch(() => null);
+    const answer = await answerOf(
+      authClient.signIn.emailOtp({ email, name: name === "" ? undefined : name, otp }),
+    ).catch(() => null);
 
     if (answer === null || answer.error) {
       setVerifying(false);
@@ -270,9 +266,9 @@ export const AuthForm = ({
     return true;
   };
 
-  const settle = async (answer: Promise<AuthAnswer>) => {
+  const settle = async (call: Promise<unknown>) => {
     send(
-      await answer
+      await answerOf(call)
         .then((result) => ({ answer: result, type: "answered" }) satisfies SignInEvent)
         .catch(() => ({ type: "unreachable" }) satisfies SignInEvent),
     );

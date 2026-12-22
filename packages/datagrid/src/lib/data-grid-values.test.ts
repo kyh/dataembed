@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { jsonText } from "@repo/contract/value/value-text";
 
+import { setTimeZone } from "../testing/env.ts";
 import type { CellOpts } from "./data-grid-types.ts";
 import type { NumberCellValue } from "./data-grid-values.ts";
 import {
@@ -27,7 +28,7 @@ import {
   serializeCellValue,
 } from "./data-grid-values.ts";
 
-process.env.TZ = "America/New_York";
+setTimeZone("America/New_York");
 
 const DISPLAY_DATE: Intl.DateTimeFormatOptions = {
   day: "numeric",

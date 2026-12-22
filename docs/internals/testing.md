@@ -39,11 +39,20 @@ pnpm verify           # typecheck · lint · format · knip · test
   worktree of HEAD with no `.env`, on throwaway databases on the local Postgres and a port of its
   own, counting up from `CI_LOCAL_PORT` (default 3100).
 
-Runtime: `apps/web` is the only runtime surface; drive it with Playwright's Chromium or
-`agent-browser`. Don't stop at typecheck: open the flow and look at it. The Mac app's window can't
-be driven headless. What it shows is the web app, covered here; the shell's own logic (which
-navigations stay in the window, links, notices, the password vault, the bridge's states) is unit-tested beside it under node,
-and `pnpm dev:desktop` opens it for a person to look at.
+**End to end.** Don't stop at typecheck: drive the feature and look at it. `pnpm e2e <flow>`
+(`scripts/e2e/flows.ts`; `--list`, `--all`) signs in as the seeded user, runs the flow against
+`pnpm dev:web` and writes `.evidence/<flow>/`; what a flow made it removes afterwards, though the
+activity, approvals and revoked keys stay listed. It drives `RUNTIME_ORIGIN`, else
+`localhost:$PORT`; the server's own `PORT` must match, since better-auth checks the origin. Where
+playwright-core's Chromium is missing, set `E2E_CHROMIUM` to a Chromium binary. Never point it at
+production: it writes.
+
+A `desktop` flow builds the Mac app's shell and opens it on the same server through Playwright's
+Electron driver, with a throwaway profile. It needs Electron's binary
+(`node apps/desktop/node_modules/electron/install.js`). As root, which Chromium's sandbox refuses,
+it runs the shell as `nobody` with the sandbox on. The menu, updates, the keychain and packing are
+macOS's: the shell's own logic is unit-tested beside it under node, and `pnpm dev:desktop` opens it
+for a person to look at.
 
 **The smoke.** `apps/web/scripts/smoke.ts` is what every push runs past the gate, in CI's `smoke`
 job on `next start`, in seconds: the app and the agent answer, a new person connects the Sales demo
@@ -53,7 +62,7 @@ protocol eras (`smoke/mcp-conformance.ts`, `@mcpjam/cli` fetched by `pnpm dlx`, 
 It needs no browser. Against a running server:
 
 ```sh
-RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web smoke
+RUNTIME_ORIGIN=http://localhost:3000 pnpm smoke
 ```
 
 It reads the server's `POSTGRES_URL` and signs each person in by a code it mints in that database,

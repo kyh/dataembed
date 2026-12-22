@@ -1,3 +1,5 @@
 import "./test-env.ts";
 
-process.env.AUTH_TRUSTED_PROXIES = "10.0.0.0/8";
+import { setEnv } from "./env.ts";
+
+setEnv({ AUTH_TRUSTED_PROXIES: "10.0.0.0/8" });

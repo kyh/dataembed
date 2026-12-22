@@ -8,5 +8,11 @@ import { createAuthClient } from "better-auth/react";
  * app (`oauth2.continue`, `oauth2.consent`), which carry the page's signed authorization query.
  * Workspaces, their members and invitations change through oRPC (`workspaces.*`, `members.*`,
  * `invitations.*`), not better-auth's organization endpoints, which are disabled.
+ *
+ * Every call returns its data or throws, so a mutation's `onError` sees every failure. Read the
+ * server's refusal with `authRefusalOf`, or with `answerOf` where a form shows it in the page.
  */
-export const authClient = createAuthClient({ plugins: [emailOTPClient(), oauthProviderClient()] });
+export const authClient = createAuthClient({
+  fetchOptions: { throw: true },
+  plugins: [emailOTPClient(), oauthProviderClient()],
+});
