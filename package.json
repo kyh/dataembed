@@ -32,16 +32,19 @@
     "typecheck": "tsc --noEmit && turbo run typecheck",
     "test": "turbo run test",
     "verify": "pnpm typecheck && pnpm lint && pnpm format && pnpm knip && pnpm test",
-    "bootstrap": "node scripts/bootstrap.ts"
+    "bootstrap": "node scripts/bootstrap.ts",
+    "prove": "dotenv -e .env.database -e .env -- node scripts/prove/prove.ts"
   },
   "devDependencies": {
     "@interfere/landmines": "^0.1.1",
     "@kyh/tsconfig": "catalog:",
     "@types/node": "catalog:",
+    "dotenv-cli": "catalog:",
     "knip": "^6.56.2",
     "oxfmt": "^0.83.0",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "^7.1.2000",
+    "playwright-core": "1.66.1",
     "postgres": "catalog:",
     "turbo": "^2.11.17",
     "typescript": "catalog:",

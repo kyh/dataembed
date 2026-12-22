@@ -115,11 +115,12 @@ calling work done, walk this list and say which entries applied.
   instead. For one database file, set both variables to that URL.
 - **`pnpm build` catches what `verify` doesn't** (request data outside `<Suspense>`): build after
   changing a page or a layout.
-- **Then look at it.** `apps/web` is the only runtime surface. Start it and drive the flow with
-  Playwright's Chromium or `agent-browser`. A change to a procedure agents call is checked over MCP
-  with a key, as the smoke's last step does. The Mac app's
-  window can't be driven headless: its logic is unit-tested under node, and `pnpm dev:desktop` opens
-  it for a person to look at.
+- **Then prove it.** With the app running and seeded, `pnpm prove <flow>` drives the real UI, the
+  web app or the Mac app's shell, and writes what it saw to `.evidence/<flow>/`; `pnpm prove --list`
+  is the map. Touched a feature: run its flow and cite the evidence in the PR. No flow covers it: add
+  one to `scripts/prove/flows.ts`. It is evidence, not a gate, so CI doesn't run it. A change to a
+  procedure agents call is checked over MCP with a key, as the smoke's last step does. What each
+  check proves is in the `practices-development` skill.
 - **Before a push to main**, commit and run `pnpm ci:local`: CI's two jobs on this machine, at
   once, each in a worktree of HEAD on throwaway databases. A push to main deploys; `pnpm deploy:check` waits for it and asks production whether
   it answers.
@@ -196,6 +197,7 @@ apps/web/agent/          the eve agent: model, instructions, channel, hooks, too
 apps/web/src/components/ what more than one route uses; a route's own pieces sit in its _components
 apps/web/src/plugin-host/ the registry, the in-app views, plugin actions, workspace plugins (ui-spec, frame)
 apps/web/scripts/        smoke · agent-smoke
+scripts/prove/           the flows `pnpm prove` drives, and the surfaces they open
 apps/desktop/            the Mac app: an Electron shell (windows, navigation, menu, updater; the bridge's relay in a utility process)
 apps/bridge/             the command-line bridge (`pnpm bridge`): relays a database only its computer reaches
 packages/contract/       the oRPC contract: schemas, access meta, the agent catalog, layers, layouts
@@ -221,7 +223,7 @@ which ships to the browser.
 
 - **Follow the upstream guide, and record it.** A tooling or library convention here follows the
   tool's own documented practice. The `practices-*` skills (`.agents/skills/`, one per area:
-  tooling, drizzle, better-auth, orpc, nextjs, ui, testing) say how this repo does each thing and
+  development, tooling, drizzle, better-auth, orpc, nextjs, ui, testing) say how this repo does each thing and
   link the public page it follows; they load when you work in that area. Read the linked page
   before building, since the link is the source of truth. Adding or changing a convention means
   adding or changing its row in the same commit. No row without a link.
@@ -250,10 +252,10 @@ which ships to the browser.
   long as a connection does; never an `await` in a loop body. Inferred over annotated: never
   write a function's return type; pin a contract with `satisfies`, a typed variable or a generic
   argument (`.map<T>`, `new Map<K, V>`). Kebab-case filenames.
-- **Server env is read in one place.** `packages/service/src/env.ts` parses it; nothing else in
-  service touches `process.env`. A new key goes in the schema, `turbo.json` (`globalEnv`, or
+- **Env is read only in `env.ts` files** (lint), one per runtime; each turns a blank value into
+  unset. The server's is `packages/service/src/env.ts`: a new key goes in the schema, `turbo.json` (`globalEnv`, or
   `globalPassThroughEnv` for one the platform sets) and `.env.example` together, or `env.test.ts`
-  fails. A blank value reads as unset.
+  fails.
 - **Node runs the TypeScript.** Every script and every `*.test.ts` runs on plain `node`
   (`node file.ts`, `node --test`): no tsx, no loader, no build step. Type stripping resolves nothing
   for you, so an import names the file: relative and `#/` imports carry `.ts`/`.tsx` (lint and
@@ -282,11 +284,13 @@ which ships to the browser.
 - **One record service.** Routers, plugins, agent tools and MCP read and write records only
   through `packages/service/src/record/records.ts`. Customer SQL runs only through `sql.query` and
   `sql.explain`, in a `READ ONLY` transaction. Nothing runs DDL on a data source.
-- **Mutations go through oRPC or the better-auth client**, never Next Server Actions, and never
-  call `invalidateQueries`: a write declares what it changes on the contract. A better-auth call
-  is a mutation with `fetchOptions: { throw: true }`; one whose success leaves the page reads
-  `useLeaving`. Sign-in and sign-up are the exception: their answer drives the form's own attempt
-  (`(auth)/_components/sign-in-attempt.ts`), which shows a refusal in the page.
+- **Mutations go through oRPC or the better-auth client**, never Next Server Actions (lint), and
+  never call `invalidateQueries`: a write declares what it changes on the contract. `authClient`
+  throws every failure (set once, where it is made; lint bans `fetchOptions` on a call), so a
+  better-auth call is a mutation; one whose success leaves the page reads `useLeaving`. Sign-in,
+  sign-up and codes are the exception: `answerOf` (`apps/web/src/auth/auth-answer.ts`) turns the
+  throw into the answer that drives the form's own attempt (`(auth)/_components/sign-in-attempt.ts`),
+  which shows a refusal in the page.
 - **The plugin boundary.** A plugin reaches the app only through `@repo/plugin-sdk`
   (`PluginContext` on the server, `useHost()` in the browser). Lint and
   `packages/bundled-plugins/src/boundaries.test.ts` hold it.

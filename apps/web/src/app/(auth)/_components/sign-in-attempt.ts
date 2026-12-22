@@ -1,6 +1,7 @@
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import { z } from "zod";
 
+import type { AuthAnswer } from "#/auth/auth-answer.ts";
 import type { PageSearchParams } from "#/auth/next-path.ts";
 import { firstSearchParam } from "#/auth/next-path.ts";
 import { UNREACHABLE_MESSAGE } from "#/auth/sign-in-code.ts";
@@ -25,14 +26,6 @@ export type SignInAttempt =
 
 /** What a page can open on: nothing is in flight before the person presses anything. */
 export type SettledAttempt = Extract<SignInAttempt, { kind: "failed" | "idle" | "notApproved" }>;
-
-/** What better-auth's client answers a sign-in or sign-up with. */
-export type AuthAnswer =
-  | { data: unknown; error: null }
-  | {
-      data: null;
-      error: { code?: string | undefined; message?: string | undefined; status: number };
-    };
 
 export type SignInEvent =
   | { type: "start"; via: "email"; email: string; name: string }

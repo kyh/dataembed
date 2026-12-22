@@ -160,6 +160,7 @@ the [glossary](./glossary.md)'s.
     over `pollWhile`; never `await` in a loop.
   - `switch-exhaustiveness-check` takes a `default` as exhaustive; one that must name every case
     ends in `const exhaustive: never = x`.
+  - `node/no-process-env` is off in `env.ts` files, the only place a runtime reads its environment.
   - `sort-imports` sorts only names inside braces; oxfmt orders the declarations.
   - `unicorn/filename-case` is off in `apps/web/agent/tools/**`: eve names a tool after its file.
   - `plugins/**` and `packages/field-types/**` may not import the app, a plugin, core's field

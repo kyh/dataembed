@@ -108,9 +108,13 @@ export default defineConfig({
     pluginApiBoundary,
     ...packageWalls,
     eveToolSlots,
+    { files: ["**/env.ts"], rules: { "node/no-process-env": "off" } },
+    { files: ["packages/db/src/**"], rules: { "dataembed/rls-tables": "error" } },
     { files: nextPackages, plugins: next.plugins, rules: next.rules },
   ],
   rules: {
+    "dataembed/no-auth-fetch-options": "error",
+    "dataembed/no-server-actions": "error",
     "dataembed/no-unexplained-effect": "error",
     "dataembed/require-suppression-reason": "error",
     "import/extensions": ["error", "always", { checkTypeImports: true, ignorePackages: true }],
@@ -133,6 +137,7 @@ export default defineConfig({
         },
       },
     ],
+    "node/no-process-env": "error",
     "typescript/no-floating-promises": [
       "error",
       {

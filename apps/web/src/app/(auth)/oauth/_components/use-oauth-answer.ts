@@ -30,7 +30,7 @@ type OAuthAnswer =
   | { kind: "continue"; href: string };
 
 const consent = async (answer: { accept: true; scope: string } | { accept: false }) => {
-  await authClient.oauth2.consent({ ...answer, fetchOptions: { throw: true } });
+  await authClient.oauth2.consent(answer);
 };
 
 const send = async (answer: OAuthAnswer) => {

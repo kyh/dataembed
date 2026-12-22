@@ -5,11 +5,12 @@ import type { FieldConfig } from "@repo/contract/field/field-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { makeField } from "@repo/plugin-sdk/testing";
 
+import { setTimeZone } from "../testing/env.ts";
 import type { EditAction, EditField, EditSession, InputKind } from "./edit-session.ts";
 import { step, VIEWING, viewOf } from "./edit-session.ts";
 import { formatCurrency, formatNumber } from "./format.ts";
 
-process.env.TZ = "America/Los_Angeles";
+setTimeZone("America/Los_Angeles");
 
 const LABELS: Record<InputKind, string> = {
   currency: "Amount",

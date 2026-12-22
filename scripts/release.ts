@@ -7,6 +7,8 @@ import { parseArgs, parseEnv } from "node:util";
 
 import { z } from "zod";
 
+import { inheritedEnv, signingIdentity } from "./env.ts";
+
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
 const DESKTOP_DIR = path.join(ROOT_DIR, "apps/desktop");
 const OUTPUT_DIR = path.join(DESKTOP_DIR, ".output/bin");
@@ -75,7 +77,7 @@ const output = (command: string, args: string[]) => {
   return result.status === 0 ? result.stdout.trim() : null;
 };
 
-const run = (title: string, command: string, args: string[], env = process.env) => {
+const run = (title: string, command: string, args: string[], env = inheritedEnv()) => {
   console.log(`\n▸ ${title}`);
 
   const result = spawnSync(command, args, { cwd: ROOT_DIR, env, stdio: "inherit" });
@@ -153,9 +155,9 @@ const treeCheck = () => {
 };
 
 const identityCheck = () => {
-  const named = process.env.APPLE_SIGNING_IDENTITY;
+  const named = signingIdentity();
 
-  if (named !== undefined && named !== "") {
+  if (named !== undefined) {
     return named.startsWith("Developer ID Application:")
       ? pass(named)
       : fail("APPLE_SIGNING_IDENTITY names no Developer ID Application identity.");
@@ -259,7 +261,7 @@ const preflight = () => {
 };
 
 const builderEnv = ({ identity, notary }: Plan) => ({
-  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !BUILDER_ENV.test(key))),
+  ...Object.fromEntries(Object.entries(inheritedEnv()).filter(([key]) => !BUILDER_ENV.test(key))),
   APPLE_API_ISSUER: notary.issuer,
   APPLE_API_KEY: notary.keyPath,
   APPLE_API_KEY_ID: notary.keyId,

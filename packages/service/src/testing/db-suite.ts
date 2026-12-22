@@ -1,12 +1,13 @@
-const testPostgresUrl = process.env.TEST_POSTGRES_URL;
-const isUnset = testPostgresUrl === undefined || testPostgresUrl === "";
+import { appPostgresUrl, inCi, testPostgresUrl } from "./env.ts";
 
-if (isUnset && process.env.CI !== undefined && process.env.CI !== "") {
+const isUnset = testPostgresUrl() === undefined;
+
+if (isUnset && inCi()) {
   throw new Error("CI must run the database suites: set TEST_POSTGRES_URL.");
 }
 
 // WARNING: fixtures and better-auth write through the app's connection, so under test it must be the test database.
-if (!isUnset && process.env.POSTGRES_URL !== testPostgresUrl) {
+if (!isUnset && appPostgresUrl() !== testPostgresUrl()) {
   throw new Error("POSTGRES_URL must equal TEST_POSTGRES_URL under test: run `pnpm test`.");
 }
 

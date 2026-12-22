@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import { z } from "zod";
 
+import { runtimeOrigin } from "./env.ts";
 import { connectAgent } from "./smoke/agent.ts";
 import { runFetch } from "./smoke/client-address.ts";
 import { mcpConformance } from "./smoke/mcp-conformance.ts";
@@ -9,7 +10,7 @@ import { api, browserFetch, firstWorkspace, giveDemo, signIn } from "./smoke/peo
 
 const keyTokenOf = z.object({ token: z.string().startsWith("de_") });
 
-const origin = process.env.RUNTIME_ORIGIN ?? "http://localhost:3000";
+const origin = runtimeOrigin();
 const started = Date.now();
 
 const step = async (title: string, run: () => Promise<void>) => {

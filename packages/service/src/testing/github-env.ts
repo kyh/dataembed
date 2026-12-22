@@ -1,5 +1,8 @@
 import "./test-env.ts";
 
-process.env.GITHUB_CLIENT_ID = "github-test-client";
+import { setTestEnv } from "./env.ts";
 
-process.env.GITHUB_CLIENT_SECRET = "github-test-secret";
+setTestEnv({
+  GITHUB_CLIENT_ID: "github-test-client",
+  GITHUB_CLIENT_SECRET: "github-test-secret",
+});

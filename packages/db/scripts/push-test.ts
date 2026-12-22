@@ -3,9 +3,11 @@ import { fileURLToPath } from "node:url";
 import { push } from "drizzle-kit/cli";
 import postgres from "postgres";
 
-const url = process.env.TEST_POSTGRES_URL;
+import { pointDrizzleKitAt, testPostgresUrl } from "../src/env.ts";
 
-if (url === undefined || url === "") {
+const url = testPostgresUrl();
+
+if (url === undefined) {
   process.stdout.write("TEST_POSTGRES_URL is unset: no test database to push.\n");
   process.exit(0);
 }
@@ -42,10 +44,7 @@ const prepareDatabase = async ({ rebuild }: { rebuild: boolean }) => {
 
 await prepareDatabase({ rebuild: false });
 
-// WARNING: drizzle.config.ts prefers POSTGRES_URL_NON_POOLING, which names the app's database, never this one.
-Reflect.deleteProperty(process.env, "POSTGRES_URL_NON_POOLING");
-
-process.env.POSTGRES_URL = url;
+pointDrizzleKitAt(url);
 
 const config = fileURLToPath(new URL("../drizzle.config.ts", import.meta.url));
 

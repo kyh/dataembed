@@ -1,9 +1,11 @@
 import type { Config } from "drizzle-kit";
 
-// WARNING: drizzle-kit introspection stalls forever on Supabase's transaction pooler: keep the non-pooling URL first.
-const url = process.env.POSTGRES_URL_NON_POOLING ?? process.env.POSTGRES_URL;
+import { directPostgresUrl } from "./src/env.ts";
 
-if (url === undefined || url === "") {
+// WARNING: drizzle-kit introspection stalls forever on Supabase's transaction pooler: keep the non-pooling URL first.
+const url = directPostgresUrl();
+
+if (url === undefined) {
   throw new Error("Missing POSTGRES_URL");
 }
 

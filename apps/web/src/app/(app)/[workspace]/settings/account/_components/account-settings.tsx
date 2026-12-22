@@ -31,8 +31,7 @@ const NameForm = ({ name }: { name: string }) => {
   const [refreshing, startRefresh] = useTransition();
 
   const rename = useMutation({
-    mutationFn: async (next: string) =>
-      await authClient.updateUser({ fetchOptions: { throw: true }, name: next }),
+    mutationFn: async (next: string) => await authClient.updateUser({ name: next }),
     onSuccess: () => {
       toast.success("Name saved");
       startRefresh(() => {

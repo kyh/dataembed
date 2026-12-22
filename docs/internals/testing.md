@@ -39,11 +39,24 @@ pnpm verify           # typecheck · lint · format · knip · test
   worktree of HEAD with no `.env`, on throwaway databases on the local Postgres and a port of its
   own, counting up from `CI_LOCAL_PORT` (default 3100).
 
-Runtime: `apps/web` is the only runtime surface; drive it with Playwright's Chromium or
-`agent-browser`. Don't stop at typecheck: open the flow and look at it. The Mac app's window can't
-be driven headless. What it shows is the web app, covered here; the shell's own logic (which
-navigations stay in the window, links, notices, the password vault, the bridge's states) is unit-tested beside it under node,
-and `pnpm dev:desktop` opens it for a person to look at.
+Runtime: `pnpm prove <flow>` drives the running app and writes `.evidence/<flow>/`: `before.png`,
+`after.png`, `a11y.txt` and `result.json`, with the words it saw and any console errors. A flow's
+`surface` is the web app in Chromium or the Mac app's shell, which prove builds and opens through
+Playwright's Electron driver (`scripts/prove/surfaces.ts`). Don't stop at typecheck: run the flow
+and look at it. The shell's own logic (which navigations stay in the window, links, notices, the
+password vault, the bridge's states) is unit-tested beside it under node; what only macOS shows (the
+menu, notices, the keychain) stays for a person, with `pnpm dev:desktop`.
+
+```sh
+pnpm dev:web &
+pnpm prove --list    # each flow, its route and the files behind it
+pnpm prove sign-in   # or several names, or --all
+```
+
+`PROVE_URL` names another local server, `PROVE_CHROMIUM` a Chromium when playwright-core has not
+installed its own. As root, as in a cloud session, prove runs Electron as `nobody` through
+`setpriv`, since Chromium refuses its sandbox as root; the sandbox stays on. The first run on a
+cold `next dev` waits for each route to compile.
 
 **The smoke.** `apps/web/scripts/smoke.ts` is what every push runs past the gate, in CI's `smoke`
 job on `next start`, in seconds: the app and the agent answer, a new person connects the Sales demo

@@ -12,6 +12,7 @@ import { users, workspaces } from "@repo/db/drizzle-schema-auth";
 
 import { newValueOf, REFUSE_FOR_GOOD, withTrigger } from "../testing/app-trigger.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
+import { inheritedEnv } from "../testing/env.ts";
 import type { SignedUpPerson } from "../testing/people.ts";
 import {
   asPerson,
@@ -48,7 +49,7 @@ describe("a deployment that sends no email", () => {
       {
         cwd: import.meta.dirname,
         encoding: "utf-8",
-        env: { ...process.env, NODE_ENV: "production", RESEND_API_KEY: "" },
+        env: { ...inheritedEnv(), NODE_ENV: "production", RESEND_API_KEY: "" },
       },
     );
 

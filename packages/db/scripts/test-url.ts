@@ -1,6 +1,8 @@
-const url = process.env.POSTGRES_URL;
+import { postgresUrl } from "../src/env.ts";
 
-if (url === undefined || url === "") {
+const url = postgresUrl();
+
+if (url === undefined) {
   throw new Error("db:start wrote no POSTGRES_URL to .env.database.");
 }
 
