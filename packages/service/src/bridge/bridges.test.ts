@@ -416,6 +416,37 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     }
   });
 
+  test("a statement a local source refuses says why, whatever ran before it in its batch", async () => {
+    const { bridge: made, token } = await pairBridge("Refusing laptop");
+    const pump = await startPump(token, knowing());
+
+    try {
+      const { dataSource: created } = await owner().dataSources.connect({
+        bridge: made.id,
+        connection: bridgedConnection,
+        name: "Refused deals",
+        schemas: [schema],
+        workspace: fixture.slug,
+      });
+
+      const { objects } = await owner().objects.list({ workspace: fixture.slug });
+      const deals = objects.find((object) => object.dataSourceId === created.id);
+      assert.ok(deals);
+
+      await assert.rejects(
+        owner().records.list({
+          filter: { conditions: [{ sql: "amuont > 10" }], join: "and" },
+          limit: 1,
+          object: deals.slug,
+          workspace: fixture.slug,
+        }),
+        /The SQL condition doesn't run: column "amuont" does not exist/u,
+      );
+    } finally {
+      await pump.stop();
+    }
+  });
+
   test("the console and TLS run on the bridge's computer, which asks for a password it lacks and keeps the one given", async () => {
     const { bridge: made, token } = await pairBridge("Relay laptop");
 

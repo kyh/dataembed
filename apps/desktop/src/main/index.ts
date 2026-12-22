@@ -16,6 +16,7 @@ import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
 import { app, dialog, ipcMain, safeStorage } from "electron";
 import { z } from "zod";
 
+import { errorMessage } from "../error-message.ts";
 import { createBridge } from "./bridge.ts";
 import { createConnectionHold, LINK_SCHEMES, readLink } from "./links.ts";
 import { installMenu } from "./menu.ts";
@@ -189,7 +190,7 @@ const checkFromMenu = async () => {
     });
   } catch (error) {
     await dialog.showMessageBox(windows.bringForward(), {
-      detail: error instanceof Error ? error.message : String(error),
+      detail: errorMessage(error),
       message: "Couldn't check for updates",
       type: "error",
     });

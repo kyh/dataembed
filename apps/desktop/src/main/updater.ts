@@ -1,6 +1,7 @@
 import type { DesktopUpdateState } from "@repo/contract/bridge/desktop-shell-schema";
 import electronUpdater from "electron-updater";
 
+import { errorMessage } from "../error-message.ts";
 import { holdsUpdate, percentOf } from "./update-state.ts";
 
 const { autoUpdater } = electronUpdater;
@@ -79,7 +80,7 @@ export const createUpdater = (
 
       autoUpdater.quitAndInstall();
     } catch (error) {
-      await installFailed(error instanceof Error ? error.message : String(error));
+      await installFailed(errorMessage(error));
     }
   };
 
@@ -117,7 +118,7 @@ export const createUpdater = (
       return publish({ status: "downloaded", version });
     } catch (error) {
       return publish({
-        message: error instanceof Error ? error.message : String(error),
+        message: errorMessage(error),
         status: "error",
       });
     }

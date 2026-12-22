@@ -18,6 +18,7 @@ export const readPrivate = async (file: string) => {
   }
 };
 
+/** Replaces the file whole, readable by this user alone. */
 export const writePrivate = async (file: string, data: string | Buffer) => {
   await mkdir(path.dirname(file), { mode: 0o700, recursive: true });
   await writeFile(file, data, { mode: 0o600 });

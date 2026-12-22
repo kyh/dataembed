@@ -11,9 +11,4 @@ export class StatementRefusalError extends Error {
     this.results = results;
     this.server = server;
   }
-
-  /** How many statements of its batch ran before it. */
-  get at() {
-    return this.results.length;
-  }
 }
