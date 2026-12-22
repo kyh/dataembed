@@ -418,10 +418,11 @@ describe("automations", { skip: dbSuiteSkip }, () => {
 
     const { automation: renamed } = await updateAutomation(fixture.workspace, {
       automationId: made.id,
-      name: "Mo's, renamed",
+      name: "Mo's,\nrenamed",
       profile: "ws-maker-profiles/solo",
     });
 
+    assert.equal(renamed.name, "Mo's, renamed", "cleaned as a new one's is");
     assert.equal(
       renamed.profile,
       "ws-maker-profiles/solo",
