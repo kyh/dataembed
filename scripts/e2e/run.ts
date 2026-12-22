@@ -137,7 +137,7 @@ const drive = async (
     durationMs: Math.round(performance.now() - startedAt),
     error,
     flow: name,
-    passed: error === null,
+    passed: error === null && leftBehind.length === 0,
     seen,
     surface: flow.surface,
     untidied: leftBehind.length === 0 ? null : leftBehind.join("; "),
