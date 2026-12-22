@@ -2,6 +2,7 @@ import type { BundledId } from "@repo/bundled-plugins/manifests";
 import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { members, users } from "@repo/db/drizzle-schema-auth";
 
 import type { AgentRequestPrincipal } from "../orpc-context.ts";
@@ -16,8 +17,12 @@ const SESSION_PLUGIN: Record<AgentSessionKind, BundledId> = {
 };
 
 /** Why a session of this kind can't start or act now, or null when it can. */
-export const sessionPluginOff = async (workspaceId: string, kind: AgentSessionKind) => {
-  const availability = await loadPluginAvailability(workspaceId);
+export const sessionPluginOff = async (
+  workspaceId: string,
+  kind: AgentSessionKind,
+  executor: DbExecutor = db,
+) => {
+  const availability = await loadPluginAvailability(workspaceId, { executor });
 
   return availability.refusal(SESSION_PLUGIN[kind]);
 };

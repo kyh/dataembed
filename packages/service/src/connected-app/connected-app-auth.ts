@@ -243,6 +243,8 @@ const findGrant = async (connectedAppId: string) => {
   return row;
 };
 
+type PrincipalById = { grant: ConnectedAppPrincipal; ok: true } | { message: string; ok: false };
+
 /**
  * For a call an app made earlier that runs later (approved), with no token at hand: with no more
  * than `asked`, the scope it called with, though it may have been allowed more.
@@ -261,12 +263,11 @@ export const connectedAppPrincipalById = async (
   const scope = highestScope(standing.scopes);
 
   if (standing.grant.workspaceId !== workspaceId || scope === null) {
-    return { message: CONNECTED_APP_REVOKED, ok: false } satisfies
-      | { grant: ConnectedAppPrincipal; ok: true }
-      | { message: string; ok: false };
+    return { message: CONNECTED_APP_REVOKED, ok: false } satisfies PrincipalById;
   }
 
-  return { grant: { ...standing.grant, scope: lowerScope(scope, asked) }, ok: true } satisfies
-    | { grant: ConnectedAppPrincipal; ok: true }
-    | { message: string; ok: false };
+  return {
+    grant: { ...standing.grant, scope: lowerScope(scope, asked) },
+    ok: true,
+  } satisfies PrincipalById;
 };

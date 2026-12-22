@@ -285,6 +285,8 @@ const approverRefusal = (reader: WorkspaceContext) =>
 /** Whether the reader may approve at all, before anything about one approval is read. */
 export const mayApprove = (reader: WorkspaceContext) => approverRefusal(reader) === null;
 
+type Approvability = Verdict<{ input: JsonObject; tool: AgentToolInfo }>;
+
 const approvabilityOf = (
   reader: WorkspaceContext,
   row: StoredApproval,
@@ -294,14 +296,14 @@ const approvabilityOf = (
   const decider = approverRefusal(reader);
 
   if (decider !== null) {
-    return { ok: false, ...decider } satisfies Verdict<{ input: JsonObject; tool: AgentToolInfo }>;
+    return { ok: false, ...decider } satisfies Approvability;
   }
 
   if (!tool) {
     return {
       ok: false,
       ...conflict("Agents can no longer make this change, so it can't run."),
-    } satisfies Verdict<{ input: JsonObject; tool: AgentToolInfo }>;
+    } satisfies Approvability;
   }
 
   const access = accessRefusal(reader, tool.access);
@@ -310,7 +312,7 @@ const approvabilityOf = (
     return {
       ok: false,
       ...forbidden(`You can't approve this change. ${access}`),
-    } satisfies Verdict<{ input: JsonObject; tool: AgentToolInfo }>;
+    } satisfies Approvability;
   }
 
   if (input === null || hashApprovalInput(input) !== row.inputHash) {
@@ -319,26 +321,20 @@ const approvabilityOf = (
       ...conflict(
         "This approval's change can't be read back as it was asked for, so it can't run.",
       ),
-    } satisfies Verdict<{ input: JsonObject; tool: AgentToolInfo }>;
+    } satisfies Approvability;
   }
 
   const requester = requesterOf(row);
 
   if (requester.kind === "gone") {
-    return { ok: false, ...requesterRefusal(row, requester.reason) } satisfies Verdict<{
-      input: JsonObject;
-      tool: AgentToolInfo;
-    }>;
+    return { ok: false, ...requesterRefusal(row, requester.reason) } satisfies Approvability;
   }
 
   if (askerGone !== null) {
-    return { ok: false, ...requesterRefusal(row, askerGone) } satisfies Verdict<{
-      input: JsonObject;
-      tool: AgentToolInfo;
-    }>;
+    return { ok: false, ...requesterRefusal(row, askerGone) } satisfies Approvability;
   }
 
-  return { input, ok: true, tool } satisfies Verdict<{ input: JsonObject; tool: AgentToolInfo }>;
+  return { input, ok: true, tool } satisfies Approvability;
 };
 
 /**

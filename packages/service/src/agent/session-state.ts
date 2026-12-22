@@ -1,6 +1,7 @@
 import type { AgentSessionEndReason, AgentSessionStatus } from "@repo/contract/agent/agent-schema";
 import { and, eq, inArray, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { agentSessions, aiSpend } from "@repo/db/drizzle-schema";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { Fact, Progress, TurnSettled } from "eve/events";
@@ -224,8 +225,12 @@ export const markStarted = async (
 };
 
 /** A thread whose eve session ended, or grew old, goes on in another, numbered after it. */
-export const markRotated = async (row: AgentSessionRow, eveSessionId: string) => {
-  const [rotated] = await db
+export const markRotated = async (
+  executor: DbExecutor,
+  row: AgentSessionRow,
+  eveSessionId: string,
+) => {
+  const [rotated] = await executor
     .update(agentSessions)
     .set({
       copyCostCents: {},
