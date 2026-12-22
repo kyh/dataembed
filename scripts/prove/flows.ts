@@ -11,7 +11,6 @@ import type { SurfaceName } from "./surfaces.ts";
 /** The account `pnpm db:seed` makes, whose workspace has the Sales demo. */
 export const SEEDED_EMAIL = "dev@dataembed.local";
 
-/** What a flow gets: a page already signed in (unless the flow signs in itself) and the run's ids. */
 interface FlowContext {
   readonly page: Page;
   readonly baseUrl: string;
