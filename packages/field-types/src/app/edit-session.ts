@@ -62,14 +62,20 @@ export interface Saving {
 
 /**
  * One inline edit. `focused` is in the field and untouched, so it follows the saved value;
- * `awaiting` is the save it came back to before that save answered, whose refusal still lands.
- * `from` is the saved text when the first keystroke landed.
+ * `awaiting` is the save it came back to before that save answered, whose refusal still lands unless
+ * a draft typed since stands. `from` is the saved text when the first keystroke landed.
  */
 export type EditSession =
   | { readonly kind: "viewing" }
   | { readonly awaiting: Saving | null; readonly kind: "focused" }
-  | { readonly from: string; readonly kind: "editing"; readonly text: string }
   | {
+      readonly awaiting: Saving | null;
+      readonly from: string;
+      readonly kind: "editing";
+      readonly text: string;
+    }
+  | {
+      readonly awaiting: Saving | null;
       readonly from: string;
       readonly kind: "invalid";
       readonly reason: string;
@@ -234,16 +240,28 @@ const decide = (edit: EditField, from: string, text: string, badInput: boolean) 
   ) satisfies Decision;
 };
 
-const left = (edit: EditField, from: string, text: string, badInput: boolean) => {
+interface Draft {
+  readonly awaiting: Saving | null;
+  readonly from: string;
+  readonly text: string;
+}
+
+const left = (edit: EditField, { awaiting, from, text }: Draft, badInput: boolean) => {
   const decision = decide(edit, from, text, badInput);
 
   switch (decision.kind) {
     case "keep": {
-      return VIEWING;
+      return awaiting ?? VIEWING;
     }
 
     case "invalid": {
-      return { from, kind: "invalid", reason: decision.reason, text } satisfies EditSession;
+      return {
+        awaiting,
+        from,
+        kind: "invalid",
+        reason: decision.reason,
+        text,
+      } satisfies EditSession;
     }
 
     case "commit": {
@@ -256,8 +274,10 @@ const left = (edit: EditField, from: string, text: string, badInput: boolean) =>
   }
 };
 
-const drafted = (from: string, text: string) =>
-  (text === from ? FOCUSED : { from, kind: "editing", text }) satisfies EditSession;
+const drafted = ({ awaiting, from, text }: Draft) =>
+  (text === from
+    ? { awaiting, kind: "focused" }
+    : { awaiting, from, kind: "editing", text }) satisfies EditSession;
 
 const onFocus = (session: EditSession) => {
   switch (session.kind) {
@@ -278,7 +298,7 @@ const onFocus = (session: EditSession) => {
 const onType = (session: EditSession, text: string, badInput: boolean, edit: EditField) => {
   switch (session.kind) {
     case "editing": {
-      return drafted(session.from, text);
+      return drafted({ ...session, text });
     }
 
     case "invalid": {
@@ -286,13 +306,19 @@ const onType = (session: EditSession, text: string, badInput: boolean, edit: Edi
 
       return decision.kind === "invalid"
         ? { ...session, reason: decision.reason, text }
-        : drafted(session.from, text);
+        : drafted({ ...session, text });
     }
 
-    case "viewing":
-    case "focused":
+    case "viewing": {
+      return drafted({ awaiting: null, from: savedText(edit), text });
+    }
+
+    case "focused": {
+      return drafted({ awaiting: session.awaiting, from: savedText(edit), text });
+    }
+
     case "saving": {
-      return drafted(savedText(edit), text);
+      return drafted({ awaiting: session, from: savedText(edit), text });
     }
 
     default: {
@@ -304,12 +330,14 @@ const onType = (session: EditSession, text: string, badInput: boolean, edit: Edi
 const onLeave = (session: EditSession, badInput: boolean, edit: EditField) => {
   switch (session.kind) {
     case "focused": {
-      return badInput ? left(edit, savedText(edit), "", true) : (session.awaiting ?? VIEWING);
+      return badInput
+        ? left(edit, { awaiting: session.awaiting, from: savedText(edit), text: "" }, true)
+        : (session.awaiting ?? VIEWING);
     }
 
     case "editing":
     case "invalid": {
-      return left(edit, session.from, session.text, badInput);
+      return left(edit, session, badInput);
     }
 
     case "viewing":
@@ -327,7 +355,7 @@ const onDiscard = (session: EditSession, badInput: boolean) => {
   switch (session.kind) {
     case "editing":
     case "invalid": {
-      return FOCUSED;
+      return { awaiting: session.awaiting, kind: "focused" } satisfies EditSession;
     }
 
     case "focused": {
@@ -346,14 +374,23 @@ const onDiscard = (session: EditSession, badInput: boolean) => {
 };
 
 const onSettled = (session: EditSession, save: Saving, result: FieldSaveResult) => {
-  const awaiting = session.kind === "focused" && session.awaiting === save;
+  const awaiting = "awaiting" in session && session.awaiting === save;
 
   if (session !== save && !awaiting) {
     return session;
   }
 
+  if (session.kind === "editing" || session.kind === "invalid") {
+    return {
+      ...session,
+      awaiting: null,
+      from: result.kind === "refused" ? save.from : session.from,
+    } satisfies EditSession;
+  }
+
   if (result.kind === "refused") {
     return {
+      awaiting: null,
       from: save.from,
       kind: "invalid",
       reason: result.reason,
