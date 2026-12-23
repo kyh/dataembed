@@ -36,6 +36,7 @@ import { sessionWorkspace } from "../workspace/workspace-context.ts";
 import { serveAutomationHook } from "./automation-hook.ts";
 import {
   automateAfterWrite,
+  hookAccepts,
   queueRecordChanges,
   receiveHook,
   sweepAutomations,
@@ -336,6 +337,35 @@ describe("automations", { skip: dbSuiteSkip }, () => {
 
     assert.equal(changed.hookSecret, null);
     assert.equal(await receiveHook(runtime, made.id, hookSecret, "{}"), "refused");
+  });
+
+  test("of two switches to a webhook at once, one shows a secret and the other is refused", async () => {
+    const { automation: made } = await createAutomation(fixture.workspace, {
+      mcpServers: [],
+      name: "Inbound leads",
+      prompt: "Add the lead as a person.",
+      trigger: { every: "day", kind: "schedule" },
+    });
+
+    const toWebhook = async () =>
+      await updateAutomation(fixture.workspace, {
+        automationId: made.id,
+        trigger: { kind: "webhook" },
+      });
+
+    const { first, refused } = await db.transaction(async (tx) => {
+      await tx.select().from(automations).where(eq(automations.id, made.id)).for("update");
+      const switching = toWebhook();
+      const writer = await waiterOn(await backendOf(tx));
+      const late = assert.rejects(toWebhook(), hasCode("CONFLICT"));
+      await waiterOn(writer);
+
+      return { first: switching, refused: late };
+    });
+
+    const { hookSecret } = await first;
+    await refused;
+    assert.equal(await hookAccepts(made.id, hookSecret), true, "the secret shown works");
   });
 
   test("the webhook route checks the secret first and refuses an oversized body", async () => {
