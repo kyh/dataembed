@@ -4,6 +4,7 @@ import { changedEntries } from "@repo/contract/layer/layers";
 import { sameJson } from "@repo/contract/value/value-text";
 import type {
   SanitizeViewContext,
+  View,
   ViewCommonConfig,
   ViewConfig,
 } from "@repo/contract/view/view-schema";
@@ -63,6 +64,23 @@ export const commonConfigChanges = (saved: ViewConfig, next: ViewConfig) => {
     ...(changed("sorts") && { sorts }),
   };
 };
+
+/**
+ * A read of the object, its view given the config a save answered: the rest of that answer may be
+ * older than the read. `undefined` when the read doesn't hold the view.
+ */
+export const withSavedConfig = <T extends { views: View[] }>(
+  detail: T | undefined,
+  saved: Pick<View, "config" | "id">,
+) =>
+  detail?.views.some((view) => view.id === saved.id) === true
+    ? {
+        ...detail,
+        views: detail.views.map((view) =>
+          view.id === saved.id ? { ...view, config: saved.config } : view,
+        ),
+      }
+    : undefined;
 
 export const changesOptions = (saved: ViewConfig, next: ViewConfig, type: string) =>
   !sameJson(saved.options[type] ?? {}, next.options[type] ?? {});

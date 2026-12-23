@@ -13,7 +13,7 @@ import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";
 import { appRegistry } from "#/plugin-host/registry.ts";
 
-import { sanitizeDraft } from "./view-config.ts";
+import { sanitizeDraft, withSavedConfig } from "./view-config.ts";
 import type { ViewTypeOf } from "./view-config.ts";
 import { createViewEdits } from "./view-edits.ts";
 
@@ -21,17 +21,12 @@ const SAVE_DELAY_MS = 600;
 
 const viewTypeOf: ViewTypeOf = (type) => appRegistry.viewType(type)?.spec;
 
-const withView = (detail: ObjectDetail | undefined, saved: View) =>
-  detail?.views.some((view) => view.id === saved.id) === true
-    ? { ...detail, views: detail.views.map((view) => (view.id === saved.id ? saved : view)) }
-    : undefined;
-
 /**
  * Saves to the viewer's own layer after a pause, on leaving, and on `flush`. A refused save shows
  * as `saveStatus` failed until Retry (`flush`), the next change or `discard`; leaving sends what
  * waits and drops a refusal, best effort. A write to the stored view awaits `flush` (or
  * `requireSaved`, which rejects on a refused draft) in its mutation's `onMutate`, so its pending
- * state covers the save. A save's answer goes into the read it came from too, so whatever is read
+ * state covers the save. A save's config goes into the read it came from too, so whatever is read
  * after it differs from it and shows. Mount per view and type (`key`). `config` is sanitized
  * against `fields` on every render, so a field deleted or changed anywhere drops out of it.
  */
@@ -45,7 +40,7 @@ export const useViewLayer = (view: View, fields: readonly Field[]) => {
         store.stored(saved.config);
         queryClient.setQueriesData<ObjectDetail>(
           { queryKey: orpc.objects.get.key({ type: "query" }) },
-          (detail) => withView(detail, saved),
+          (detail) => withSavedConfig(detail, saved),
         );
       },
     }),

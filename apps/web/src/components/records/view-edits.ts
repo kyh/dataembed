@@ -95,7 +95,6 @@ const outcomeOf = (result: SaveResult) =>
 interface ViewEditsOptions {
   delayMs: number;
   saved: ViewConfig;
-  /** Hands the view it is answered with to `stored` as the answer lands, before anything reads again. */
   send: (save: ViewSave) => Promise<void>;
   type: string;
 }
