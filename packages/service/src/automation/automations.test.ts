@@ -10,6 +10,8 @@ import { agentSessions, automations } from "@repo/db/drizzle-schema";
 import { members, users } from "@repo/db/drizzle-schema-auth";
 
 import { runAgentCron } from "../agent/cron.ts";
+import { saveEveFact } from "../agent/eve-agent.ts";
+import { AgentPlatformError } from "../agent/platform.ts";
 import { purgeAgentSession } from "../agent/retire.ts";
 import type { AgentRuntime } from "../agent/runtime.ts";
 import { applyEveTransition, markStarted } from "../agent/session-state.ts";
@@ -21,6 +23,7 @@ import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { checkNameOf, hasCode, violatesCheck } from "../testing/errors.ts";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform.ts";
 import { routerClientFor } from "../testing/router-client.ts";
+import { backendOf, waiterOn } from "../testing/row-locks.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,
@@ -79,6 +82,13 @@ const queuedOf = async (workspace: WorkspaceContext, automationId: string) => {
   const { automation: found } = await getAutomation(workspace, automationId);
 
   return found.queued;
+};
+
+const triggerNow = async (automationId: string) => {
+  const row = await db.query.automations.findFirst({ where: { id: automationId } });
+  assert.ok(row);
+
+  return row.trigger;
 };
 
 const statusOf = async (pending: Promise<{ status: string }>) => {
@@ -456,6 +466,81 @@ describe("automations", { skip: dbSuiteSkip }, () => {
     assert.equal(await queuedOf(fixture.workspace, made.id), 0);
   });
 
+  describe("a trigger changed while a run starts", () => {
+    const onPeople = {
+      fields: [],
+      kind: "records" as const,
+      object: "people",
+      on: ["updated" as const],
+    };
+
+    test("drops a change still on its way to the queue", async () => {
+      const made = [await watchingIndustry(), await watchingIndustry()];
+      let edited: string | undefined;
+      fake.onFact(async (fact) => {
+        await saveEveFact(fact, runtime);
+
+        if (edited === undefined) {
+          const starting = await db.query.agentSessions.findFirst({
+            where: { id: fact.auth.attributes.agentSessionId },
+          });
+
+          edited = made.find(({ automation }) => automation.id !== starting?.automationId)
+            ?.automation.id;
+          assert.ok(edited !== undefined);
+          await updateAutomation(fixture.workspace, { automationId: edited, trigger: onPeople });
+        }
+      });
+
+      await queueRecordChanges(runtime, fixture.workspaceId, companies, [updated(industryId, "7")]);
+
+      assert.ok(edited !== undefined);
+      assert.equal(await runCount(edited), 0, "a company's id never runs as a person's");
+      assert.equal(await queuedOf(fixture.workspace, edited), 0);
+    });
+
+    test("drops a webhook call accepted before it, still on its way to the queue", async () => {
+      const { automation: made, hookSecret } = await createAutomation(fixture.workspace, {
+        mcpServers: [],
+        name: "Inbound leads",
+        prompt: "Add the lead as a person.",
+        trigger: { kind: "webhook" },
+      });
+
+      const { call } = await db.transaction(async (tx) => {
+        await tx.select().from(automations).where(eq(automations.id, made.id)).for("update");
+        const calling = receiveHook(runtime, made.id, hookSecret, "{}");
+        await waiterOn(await backendOf(tx));
+        await tx
+          .update(automations)
+          .set({ hookSecretHash: null, trigger: { every: "day", kind: "schedule" } })
+          .where(eq(automations.id, made.id));
+
+        return { call: calling };
+      });
+
+      await call;
+
+      assert.equal(await runCount(made.id), 0);
+      assert.equal(await queuedOf(fixture.workspace, made.id), 0);
+    });
+
+    test("drops the changes a failed start gives back", async () => {
+      const { automation: made } = await watchingIndustry();
+      fake.onFact(async () => {
+        await updateAutomation(fixture.workspace, { automationId: made.id, trigger: onPeople });
+        throw new AgentPlatformError("unavailable", "eve is down");
+      });
+
+      await queueRecordChanges(runtime, fixture.workspaceId, companies, [updated(industryId, "7")]);
+
+      const [failed] = await runsOf(made.id);
+      assert.ok(failed?.deletedAt, "the start failed");
+      assert.equal(failed.automationClaim, null, "so the row can be purged");
+      assert.equal(await queuedOf(fixture.workspace, made.id), 0);
+    });
+  });
+
   describe("an automation whose maker left", () => {
     const leavers: string[] = [];
 
@@ -606,7 +691,7 @@ describe("automations", { skip: dbSuiteSkip }, () => {
     const [stranded] = await db
       .insert(agentSessions)
       .values({
-        automationClaim: { changes: [claimed], overflow: 2 },
+        automationClaim: { changes: [claimed], overflow: 2, trigger: await triggerNow(made.id) },
         automationId: made.id,
         budgetCents: 100,
         createdAt: new Date(Date.now() - 60 * 60 * 1000),
@@ -635,6 +720,7 @@ describe("automations", { skip: dbSuiteSkip }, () => {
         automationClaim: {
           changes: [{ fieldIds: [], change: "updated", kind: "record", recordId: "7" }],
           overflow: 0,
+          trigger: await triggerNow(made.id),
         },
         automationId: made.id,
         budgetCents: 100,
@@ -654,7 +740,7 @@ describe("automations", { skip: dbSuiteSkip }, () => {
     await assert.rejects(
       db
         .update(agentSessions)
-        .set({ automationClaim: { changes: [], overflow: 0 } })
+        .set({ automationClaim: { changes: [], overflow: 0, trigger: { kind: "webhook" } } })
         .where(eq(agentSessions.id, starting.id)),
       violatesCheck(checkNameOf(agentSessions, "claim")),
     );
