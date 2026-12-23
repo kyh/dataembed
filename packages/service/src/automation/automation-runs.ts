@@ -24,7 +24,7 @@ import { agentSessions, automations, fields } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
 import { jobBudgetCents } from "../agent/budgets.ts";
-import { startInsertedSession } from "../agent/launch.ts";
+import { startAutomationRun } from "../agent/launch.ts";
 import type { AgentRuntime } from "../agent/runtime.ts";
 import { deploymentAgentRuntime } from "../agent/runtime.ts";
 import { sessionPluginOff } from "../agent/session-principal.ts";
@@ -484,7 +484,7 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
   const message = await runMessage(claimed.row, claimed.queue, claimed.overflow);
 
   try {
-    return await startInsertedSession(runtime, claimed.session, message);
+    return await startAutomationRun(runtime, claimed.session, message);
   } catch (error) {
     await releaseClaims(eq(agentSessions.id, claimed.session.id));
     throw error;

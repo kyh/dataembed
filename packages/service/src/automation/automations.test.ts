@@ -14,7 +14,7 @@ import { saveEveFact } from "../agent/eve-agent.ts";
 import { AgentPlatformError } from "../agent/platform.ts";
 import { purgeAgentSession } from "../agent/retire.ts";
 import type { AgentRuntime } from "../agent/runtime.ts";
-import { applyEveTransition, markStarted } from "../agent/session-state.ts";
+import { applyEveTransition, markStarted, requestCancel } from "../agent/session-state.ts";
 import { removeMember } from "../member/members.ts";
 import { getObject } from "../object/objects.ts";
 import { createWorkspacePlugin, resetWorkspacePlugin } from "../plugin/workspace-plugins.ts";
@@ -140,6 +140,23 @@ describe("automations", { skip: dbSuiteSkip }, () => {
       prompt: "Tag each company's industry.",
       trigger: { fields: [industryId], kind: "records", object: "companies", on: ["updated"] },
     });
+
+  const answerIsLost = (beforeTurn?: (agentSessionId: string) => Promise<void>) => {
+    fake.onFact(async (fact) => {
+      if (fact.event.type === "session.started") {
+        await beforeTurn?.(fact.auth.attributes.agentSessionId);
+      }
+
+      await saveEveFact(fact, runtime);
+
+      if (fact.event.type === "delivery.consumed") {
+        fake.onFact(async (later) => {
+          await saveEveFact(later, runtime);
+        });
+        throw new AgentPlatformError("unavailable", "the connection was reset");
+      }
+    });
+  };
 
   before(async () => {
     fixture = await createTestWorkspace("Jo");
@@ -538,6 +555,41 @@ describe("automations", { skip: dbSuiteSkip }, () => {
       assert.ok(failed?.deletedAt, "the start failed");
       assert.equal(failed.automationClaim, null, "so the row can be purged");
       assert.equal(await queuedOf(fixture.workspace, made.id), 0);
+    });
+  });
+
+  describe("a start whose answer is lost after eve began the run", () => {
+    test("leaves the run going with its changes, and a sweep starts no other", async () => {
+      const { automation: made } = await watchingIndustry();
+      answerIsLost();
+
+      await queueRecordChanges(runtime, fixture.workspaceId, companies, [updated(industryId, "7")]);
+      await afterResponse();
+      await sweepAutomations(runtime, new Date(), fixture.workspaceId);
+
+      const [run, ...others] = await runsOf(made.id);
+      assert.ok(run !== undefined && run.eveSessionId !== null);
+      assert.deepEqual([run.status, run.deletedAt, others.length], ["running", null, 0]);
+      assert.equal(fake.session(run.eveSessionId).ended, false);
+
+      await settle(run.id);
+      const [ended] = await runsOf(made.id);
+      assert.equal(ended?.endReason, "endTurn");
+      assert.equal(await queuedOf(fixture.workspace, made.id), 0);
+    });
+
+    test("ends a run cancelled while it was starting", async () => {
+      const { automation: made } = await watchingIndustry();
+      answerIsLost(async (agentSessionId) => {
+        const starting = await db.query.agentSessions.findFirst({ where: { id: agentSessionId } });
+        assert.ok(starting);
+        await requestCancel(runtime, starting);
+      });
+
+      await queueRecordChanges(runtime, fixture.workspaceId, companies, [updated(industryId, "7")]);
+
+      const [run] = await runsOf(made.id);
+      assert.deepEqual([run?.status, run?.endReason], ["ended", "cancelled"]);
     });
   });
 

@@ -41,13 +41,16 @@ export const purgeAgentSession = async (platform: AgentPlatform, row: RetiredRow
 };
 
 export type RetiredSessions =
-  | { agentSessionId: string }
+  | { agentSessionId: string; status?: "starting" }
   | { workspaceId: string; userId?: string }
   | { userId: string };
 
 const matching = (filter: RetiredSessions) =>
   and(
     "agentSessionId" in filter ? eq(agentSessions.id, filter.agentSessionId) : undefined,
+    "status" in filter && filter.status !== undefined
+      ? eq(agentSessions.status, filter.status)
+      : undefined,
     "workspaceId" in filter ? eq(agentSessions.workspaceId, filter.workspaceId) : undefined,
     "userId" in filter && filter.userId !== undefined
       ? eq(agentSessions.userId, filter.userId)
