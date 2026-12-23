@@ -83,8 +83,23 @@ const slowServer = (start: ViewConfig = short) => {
 
 type Server = ReturnType<typeof slowServer>;
 
-const editsOn = (server: Server, delayMs = 60_000) =>
-  createViewEdits({ delayMs, saved: server.stored(), send: server.send, type: BOARD });
+const editsOn = (server: Server, delayMs = 60_000, reread?: () => ViewConfig) => {
+  const edits = createViewEdits({
+    delayMs,
+    saved: server.stored(),
+    send: async (change) => {
+      const answer = await server.send(change);
+      edits.stored(answer);
+
+      if (reread !== undefined) {
+        edits.stored(reread());
+      }
+    },
+    type: BOARD,
+  });
+
+  return edits;
+};
 
 type Edits = ReturnType<typeof editsOn>;
 
@@ -274,6 +289,28 @@ describe("a view changed elsewhere", () => {
     await failed;
     assert.deepEqual(edits.state.get().draft.filter, openDeals);
     assert.deepEqual(edits.state.get().draft.sorts, byName);
+  });
+
+  test("arriving with the reads a save refetches: it shows, though the save's answer is older", async () => {
+    const server = slowServer();
+    const edits = editsOn(server, 60_000, () => server.elsewhere({ sorts: byName }));
+    const done = save(edits, tall);
+    await settle();
+    server.answer(0);
+    await done;
+    assert.deepEqual(edits.state.get().draft, { ...tall, sorts: byName });
+    assert.equal(edits.state.get().status.kind, "saved");
+  });
+
+  test("read before a save is stored, it can't undo that save", async () => {
+    const server = slowServer();
+    const edits = editsOn(server);
+    const done = save(edits, tall);
+    await settle();
+    edits.stored(server.elsewhere({ sorts: byName }));
+    server.answer(0);
+    await done;
+    assert.deepEqual(edits.state.get().draft, { ...tall, sorts: byName });
   });
 
   test("leaves the parts it didn't change, an unfinished filter row included", async () => {

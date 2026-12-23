@@ -1,10 +1,11 @@
 "use client";
 
 import type { Field } from "@repo/contract/field/field-schema";
+import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { View, ViewCommonConfig } from "@repo/contract/view/view-schema";
 import { commonConfigOf } from "@repo/contract/view/view-schema";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -20,17 +21,35 @@ const SAVE_DELAY_MS = 600;
 
 const viewTypeOf: ViewTypeOf = (type) => appRegistry.viewType(type)?.spec;
 
+const withView = (detail: ObjectDetail | undefined, saved: View) =>
+  detail?.views.some((view) => view.id === saved.id) === true
+    ? { ...detail, views: detail.views.map((view) => (view.id === saved.id ? saved : view)) }
+    : undefined;
+
 /**
  * Saves to the viewer's own layer after a pause, on leaving, and on `flush`. A refused save shows
  * as `saveStatus` failed until Retry (`flush`), the next change or `discard`; leaving sends what
  * waits and drops a refusal, best effort. A write to the stored view awaits `flush` (or
  * `requireSaved`, which rejects on a refused draft) in its mutation's `onMutate`, so its pending
- * state covers the save. Mount per view and type (`key`). `config` is sanitized
+ * state covers the save. A save's answer goes into the read it came from too, so whatever is read
+ * after it differs from it and shows. Mount per view and type (`key`). `config` is sanitized
  * against `fields` on every render, so a field deleted or changed anywhere drops out of it.
  */
 export const useViewLayer = (view: View, fields: readonly Field[]) => {
   const workspace = useWorkspaceSlug();
-  const { mutateAsync: saveView } = useMutation(orpc.views.update.mutationOptions());
+  const queryClient = useQueryClient();
+
+  const { mutateAsync: saveView } = useMutation(
+    orpc.views.update.mutationOptions({
+      onSuccess: ({ view: saved }) => {
+        store.stored(saved.config);
+        queryClient.setQueriesData<ObjectDetail>(
+          { queryKey: orpc.objects.get.key({ type: "query" }) },
+          (detail) => withView(detail, saved),
+        );
+      },
+    }),
+  );
 
   // oxlint-disable-next-line react/hook-use-state -- made once for the view's life: nothing sets it
   const [store] = useState(() =>
@@ -38,14 +57,7 @@ export const useViewLayer = (view: View, fields: readonly Field[]) => {
       delayMs: SAVE_DELAY_MS,
       saved: view.config,
       send: async (changes) => {
-        const answer = await saveView({
-          ...changes,
-          object: view.objectId,
-          view: view.id,
-          workspace,
-        });
-
-        return answer.view.config;
+        await saveView({ ...changes, object: view.objectId, view: view.id, workspace });
       },
       type: view.type,
     }),
