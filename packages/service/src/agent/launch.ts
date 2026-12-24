@@ -5,11 +5,12 @@ import { agentSessions } from "@repo/db/drizzle-schema";
 import { preconditionFailed } from "../errors.ts";
 import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { agentPlatformClientError, AgentPlatformError } from "./platform.ts";
+import type { RetiredSessions } from "./retire.ts";
 import { retireAgentSessions } from "./retire.ts";
 import type { AgentRuntime, AgentSessionRow } from "./runtime.ts";
 import { callerOf } from "./runtime.ts";
 import { sessionPluginOff } from "./session-principal.ts";
-import { markStarted } from "./session-state.ts";
+import { markStarted, requestCancel } from "./session-state.ts";
 
 export interface SessionLaunch {
   message: string;
@@ -25,25 +26,52 @@ const createEveSession = async (
   row: AgentSessionRow,
   text: string,
   pageContext: JsonObject | undefined,
+  failed: RetiredSessions,
 ) => {
   try {
     return await runtime.platform.createEveSession(callerOf(row), { pageContext, text });
   } catch (error) {
-    await retireAgentSessions(runtime, { agentSessionId: row.id });
+    await retireAgentSessions(runtime, failed);
     throw error instanceof AgentPlatformError ? agentPlatformClientError(error) : error;
   }
 };
 
-/** Starts the eve session of a row already inserted, `starting`: a failure retires the row. */
-export const startInsertedSession = async (
+const movedOn = async (runtime: AgentRuntime, { id }: AgentSessionRow) => {
+  const row = await db.query.agentSessions.findFirst({ where: { id } });
+
+  if (!row || row.deletedAt !== null || row.status === "starting") {
+    return null;
+  }
+
+  return row.cancelRequestedAt === null ? row : await requestCancel(runtime, row);
+};
+
+/**
+ * Starts the eve session of an automation's run, its row already inserted, `starting`. A failure
+ * retires the row only while it is still starting: once eve's hook has moved it on, only the answer
+ * was lost, and the run has its changes, with nobody to be told to try again.
+ */
+export const startAutomationRun = async (
   runtime: AgentRuntime,
   row: AgentSessionRow,
   message: string,
-  pageContext?: JsonObject,
 ) => {
-  const { deliveryId, eveSessionId } = await createEveSession(runtime, row, message, pageContext);
+  try {
+    const { eveSessionId } = await createEveSession(runtime, row, message, undefined, {
+      agentSessionId: row.id,
+      status: "starting",
+    });
 
-  return { deliveryId, row: await markStarted(runtime, row, eveSessionId) };
+    return await markStarted(runtime, row, eveSessionId);
+  } catch (error) {
+    const run = await movedOn(runtime, row);
+
+    if (run === null) {
+      throw error;
+    }
+
+    return run;
+  }
 };
 
 /**
@@ -71,5 +99,9 @@ export const launchSession = async (
     throw new Error("The agent session wasn't created.");
   }
 
-  return await startInsertedSession(runtime, row, message, pageContext);
+  const { deliveryId, eveSessionId } = await createEveSession(runtime, row, message, pageContext, {
+    agentSessionId: row.id,
+  });
+
+  return { deliveryId, row: await markStarted(runtime, row, eveSessionId) };
 };

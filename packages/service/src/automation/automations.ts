@@ -29,6 +29,7 @@ import {
   hookSecretHash,
   pauseQueue,
   queuedCount,
+  stillHasTrigger,
   triggerOf,
 } from "./automation-runs.ts";
 
@@ -394,11 +395,12 @@ export const updateAutomation = async (workspace: WorkspaceContext, input: Updat
     values.queue = [];
     values.queueOverflow = 0;
     values.lastTickAt = null;
-    values.hookSecretHash = trigger.kind === "webhook" ? row.hookSecretHash : null;
-  }
 
-  if (hookSecret !== null) {
-    values.hookSecretHash = hookSecretHash(hookSecret);
+    if (trigger.kind !== "webhook") {
+      values.hookSecretHash = null;
+    } else if (hookSecret !== null) {
+      values.hookSecretHash = hookSecretHash(hookSecret);
+    }
   }
 
   if (mcpServerIds !== null) {
@@ -424,11 +426,14 @@ export const updateAutomation = async (workspace: WorkspaceContext, input: Updat
   const [updated] = await db
     .update(automations)
     .set(values)
-    .where(eq(automations.id, row.id))
+    .where(trigger === null ? eq(automations.id, row.id) : stillHasTrigger(row.id, row.trigger))
     .returning();
 
   if (!updated) {
-    throw notFound(NO_SUCH_AUTOMATION);
+    await loadAutomation(workspace, row.id);
+    throw conflict(
+      "What wakes this automation changed while you were saving, so nothing was saved. Open it again and check before you save.",
+    );
   }
 
   return { automation: await presentOne(workspace, updated), hookSecret };

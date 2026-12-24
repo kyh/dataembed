@@ -63,7 +63,10 @@ after the response; a schedule ticks from the agent sweep; a webhook's body is q
 `drainAutomation` starts the next run, a job of kind `automation` with `automation_id` set, only
 while none of its runs is starting or running, claiming the queue and the run's row in one
 transaction on the automation's row; a run that settles drains it again (`session-state.ts`),
-and the sweep drains whatever a drain missed. Its status is derived, never stored
+and the sweep drains whatever a drain missed. What a trigger queued is that trigger's alone: a
+change joins the queue, or comes back from a start that failed, only while the automation still has
+the trigger that matched it. A start whose answer is lost leaves alone a run eve has begun. Its
+status is derived, never stored
 (`automationStateOf`): an automation whose maker is no longer a member reads `maker_left`. Leaving
 pauses what they made (`pauseAutomationsMadeBy`), so a maker who comes back finds it paused, and a
 drain pauses one that left another way (`pauseQueue`); resume refuses it rather than make it

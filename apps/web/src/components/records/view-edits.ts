@@ -57,9 +57,7 @@ type Phase =
     }
   | { kind: "failed"; reason: string };
 
-type SaveResult =
-  | { answer: ViewConfig; kind: "stored"; sent: ViewConfig }
-  | { kind: "failed"; reason: string };
+type SaveResult = { kind: "stored"; sent: ViewConfig } | { kind: "failed"; reason: string };
 
 const SAVED: ViewSaveStatus = { kind: "saved" };
 const PENDING: ViewSaveStatus = { kind: "pending" };
@@ -97,7 +95,7 @@ const outcomeOf = (result: SaveResult) =>
 interface ViewEditsOptions {
   delayMs: number;
   saved: ViewConfig;
-  send: (save: ViewSave) => Promise<ViewConfig>;
+  send: (save: ViewSave) => Promise<void>;
   type: string;
 }
 
@@ -107,8 +105,9 @@ interface ViewEditsOptions {
  * parts go again with the next. A refusal with nothing newer is `failed`: the draft keeps it until
  * a `flush` retries it, the next change carries it, or `discard` drops it. A change elsewhere
  * (`stored`) replaces only the parts it changed; it is held while a change or save is under way, and
- * a save's own answer stands for what the page read before it: an older save's echo would pass for
- * a change elsewhere. `requireSaved` is `flush` for a write that must not run over an unsaved
+ * the last to land stands: a save's own answer for what the page read before it (an older save's echo
+ * would pass for a change elsewhere), and what the page read after the answer for the answer, which
+ * predates it. `requireSaved` is `flush` for a write that must not run over an unsaved
  * draft: it rejects when the draft stays refused, so a mutation awaiting it in `onMutate` fails.
  */
 export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions) => {
@@ -170,7 +169,8 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
     let result: SaveResult;
 
     try {
-      result = { answer: await send(save), kind: "stored", sent: savableConfig(next) };
+      await send(save);
+      result = { kind: "stored", sent: savableConfig(next) };
     } catch (error) {
       result = {
         kind: "failed",
@@ -182,20 +182,19 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
       return outcomeOf(result);
     }
 
-    let echo = phase.held;
+    const { after, held: landed } = phase;
 
     if (result.kind === "stored") {
       known = result.sent;
-      echo = result.answer;
     }
 
-    switch (phase.after) {
+    switch (after) {
       case "save": {
-        return await drain(echo, false);
+        return await drain(landed, false);
       }
 
       case "wait": {
-        enter({ held: echo, kind: "waiting" });
+        enter({ held: landed, kind: "waiting" });
 
         return outcomeOf(result);
       }
@@ -203,15 +202,15 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
       case "settle": {
         enter(result.kind === "stored" ? { kind: "saved" } : result);
 
-        if (echo !== null) {
-          absorb(echo);
+        if (landed !== null) {
+          absorb(landed);
         }
 
         return outcomeOf(result);
       }
 
       default: {
-        return phase.after satisfies never;
+        return after satisfies never;
       }
     }
   };
