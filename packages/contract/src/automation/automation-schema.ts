@@ -63,9 +63,11 @@ export const queuedChangeSchema = z.discriminatedUnion("kind", [
 
 export type QueuedChange = z.infer<typeof queuedChangeSchema>;
 
+/** `trigger` is what queued the changes: under another, they are no longer its to run. */
 export const automationClaimSchema = z.object({
   changes: z.array(queuedChangeSchema),
   overflow: z.number().int().nonnegative(),
+  trigger: storedTriggerSchema,
 });
 
 export type AutomationClaim = z.infer<typeof automationClaimSchema>;

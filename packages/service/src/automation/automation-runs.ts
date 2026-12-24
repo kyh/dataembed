@@ -24,7 +24,7 @@ import { agentSessions, automations, fields } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
 import { jobBudgetCents } from "../agent/budgets.ts";
-import { startInsertedSession } from "../agent/launch.ts";
+import { startAutomationRun } from "../agent/launch.ts";
 import type { AgentRuntime } from "../agent/runtime.ts";
 import { deploymentAgentRuntime } from "../agent/runtime.ts";
 import { sessionPluginOff } from "../agent/session-principal.ts";
@@ -87,15 +87,29 @@ const wakes = (trigger: StoredTrigger, change: QueuedChange) => {
   );
 };
 
-const append = async (automationId: string, changes: readonly QueuedChange[]) =>
-  await db.transaction(async (tx) => {
-    const [row] = await tx
-      .select()
-      .from(automations)
-      .where(and(eq(automations.id, automationId), isNull(automations.pausedAt)))
-      .for("update");
+/** Holds as of the write: another caller may have changed the trigger since it was read. */
+export const stillHasTrigger = (automationId: string, trigger: StoredTrigger) =>
+  and(eq(automations.id, automationId), eq(automations.trigger, trigger));
 
-    if (!row) {
+const lockQueue = async (tx: DbTransaction, automationId: string, trigger: StoredTrigger) => {
+  const [row] = await tx
+    .select()
+    .from(automations)
+    .where(and(stillHasTrigger(automationId, trigger), isNull(automations.pausedAt)))
+    .for("update");
+
+  return row ?? null;
+};
+
+const append = async (
+  automationId: string,
+  trigger: StoredTrigger,
+  changes: readonly QueuedChange[],
+) =>
+  await db.transaction(async (tx) => {
+    const row = await lockQueue(tx, automationId, trigger);
+
+    if (row === null) {
       return false;
     }
 
@@ -116,13 +130,9 @@ const append = async (automationId: string, changes: readonly QueuedChange[]) =>
   });
 
 const giveBackClaim = async (tx: DbTransaction, automationId: string, claim: AutomationClaim) => {
-  const [row] = await tx
-    .select()
-    .from(automations)
-    .where(and(eq(automations.id, automationId), isNull(automations.pausedAt)))
-    .for("update");
+  const row = await lockQueue(tx, automationId, claim.trigger);
 
-  if (!row) {
+  if (row === null) {
     return;
   }
 
@@ -139,7 +149,7 @@ const giveBackClaim = async (tx: DbTransaction, automationId: string, claim: Aut
     .where(eq(automations.id, automationId));
 };
 
-/** Gives each retired session's claim back to its automation's queue, once. */
+/** Gives each retired session's claim back to its automation's queue, once, or drops it with a changed trigger. */
 export const releaseClaims = async (sessions: SQL | undefined) =>
   await db.transaction(async (tx) => {
     const rows = await tx
@@ -181,10 +191,10 @@ export const releaseClaims = async (sessions: SQL | undefined) =>
 
 const queueAndDrain = async (
   runtime: AgentRuntime | null,
-  automationId: string,
+  { id: automationId, trigger }: Pick<AutomationRow, "id" | "trigger">,
   changes: readonly QueuedChange[],
 ) => {
-  if (changes.length === 0 || !(await append(automationId, changes))) {
+  if (changes.length === 0 || !(await append(automationId, trigger, changes))) {
     return;
   }
 
@@ -228,7 +238,7 @@ export const queueRecordChanges = async (
     const trigger = triggerOf(row);
     await queueAndDrain(
       runtime,
-      row.id,
+      row,
       changes.filter((change) => wakes(trigger, change)),
     );
   });
@@ -441,7 +451,11 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
       .values({
         automationId,
         budgetCents: jobBudgetCents("automation", null),
-        automationClaim: { changes: queueOf(row), overflow: row.queueOverflow },
+        automationClaim: {
+          changes: queueOf(row),
+          overflow: row.queueOverflow,
+          trigger: row.trigger,
+        },
         kind: "automation",
         objectId: object?.id ?? null,
         profile: row.profile,
@@ -470,7 +484,7 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
   const message = await runMessage(claimed.row, claimed.queue, claimed.overflow);
 
   try {
-    return await startInsertedSession(runtime, claimed.session, message);
+    return await startAutomationRun(runtime, claimed.session, message);
   } catch (error) {
     await releaseClaims(eq(agentSessions.id, claimed.session.id));
     throw error;
@@ -609,7 +623,7 @@ export const receiveHook = async (
     return status satisfies HookOutcome;
   }
 
-  await queueAndDrain(runtime, automationId, [
+  await queueAndDrain(runtime, row, [
     { at: now.toISOString(), body: body.slice(0, MAX_HOOK_BODY_CHARS), kind: "hook" },
   ]);
 

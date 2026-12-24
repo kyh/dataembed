@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { filterGroupSchema } from "@repo/contract/filter/filter-schema";
-import type { ViewConfig } from "@repo/contract/view/view-schema";
+import type { View, ViewConfig } from "@repo/contract/view/view-schema";
 import { makeField } from "@repo/plugin-sdk/testing";
 
 import type { ViewTypeOf } from "./view-config.ts";
@@ -11,6 +11,7 @@ import {
   commonConfigChanges,
   newViewConfigOf,
   sanitizeDraft,
+  withSavedConfig,
 } from "./view-config.ts";
 
 const KEEP = "00000000-0000-4000-8000-000000000001";
@@ -162,5 +163,32 @@ describe("sanitizeDraft", () => {
     assert.deepEqual(sanitizeDraft(draft, fields, noViewTypes).filter.conditions, [
       { field: KEEP, operator: "inArray", value: ["won"] },
     ]);
+  });
+});
+
+describe("withSavedConfig", () => {
+  test("keeps a type another tab gave the view while the save was answered", () => {
+    const view: View = {
+      config,
+      id: KEEP,
+      mine: ["type"],
+      name: "Pipeline",
+      objectId: OTHER,
+      position: 0,
+      type: "kanban/board",
+      typeState: "available",
+    };
+
+    const saved = {
+      ...view,
+      config: { ...config, rowHeight: "tall" } satisfies ViewConfig,
+      type: "core/table",
+    };
+
+    const other = { ...view, id: OTHER };
+    assert.deepEqual(withSavedConfig({ views: [view, other] }, saved), {
+      views: [{ ...view, config: saved.config }, other],
+    });
+    assert.equal(withSavedConfig({ views: [other] }, saved), undefined);
   });
 });

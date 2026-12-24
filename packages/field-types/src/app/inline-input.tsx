@@ -106,13 +106,13 @@ const InlineInput = ({
     dispatch({ kind: "settled", result, save: saving });
   };
 
-  const running = session.kind === "focused" ? session.awaiting : session;
+  const awaiting = "awaiting" in session ? session.awaiting : null;
 
   const leave = (badInput: boolean) => {
     const next = step(session, { badInput, kind: "leave" }, edit);
     setSession(next);
 
-    if (next.kind === "saving" && next !== running) {
+    if (next.kind === "saving" && next !== session && next !== awaiting) {
       void save(next);
     }
   };
@@ -151,7 +151,8 @@ const InlineInput = ({
   };
 
   const shared = {
-    "aria-busy": running?.kind === "saving" || undefined,
+    "aria-busy":
+      session.kind === "saving" || (session.kind === "focused" && awaiting !== null) || undefined,
     "aria-describedby": notice.kind === "none" ? undefined : noticeId,
     "aria-invalid": notice.kind === "invalid" || undefined,
     "aria-label": field.label,

@@ -288,13 +288,13 @@ describe("an edit session", () => {
       kind: "focused",
     });
     const typedSince = step(refocused, { badInput: false, kind: "type", text: "Acme Co" }, acme);
-    assert.equal(
+    assert.deepEqual(
       step(
         typedSince,
         { kind: "settled", result: { kind: "refused", reason: "Too long" }, save: saving },
         acme,
       ),
-      typedSince,
+      { awaiting: null, from: "Acme", kind: "editing", text: "Acme Co" },
       "a draft typed since stays",
     );
   });
@@ -320,9 +320,76 @@ describe("an edit session", () => {
     assert.equal(reasonOf(step(leftAgain, refused, short)), "Name: Too long");
   });
 
+  describe("a refusal of a save the person came back to and typed over", () => {
+    const stored = field("email", "a@b.co");
+    const pending = field("email", "taken@b.co");
+    const saving = left(stored, "taken@b.co");
+    assert.ok(saving.kind === "saving");
+
+    const refused: EditAction = {
+      kind: "settled",
+      result: { kind: "refused", reason: "Email: Taken" },
+      save: saving,
+    };
+
+    const type = (session: EditSession, text: string) =>
+      step(session, { badInput: false, kind: "type", text }, pending);
+
+    const discard = (session: EditSession) =>
+      step(session, { badInput: false, kind: "discard" }, pending);
+
+    const back = step(saving, { kind: "focus" }, pending);
+
+    const landed = {
+      notice: { kind: "invalid", reason: "Email: Taken" },
+      text: "taken@b.co",
+    } as const;
+
+    const undone: [string, EditSession][] = [
+      ["typed back", type(type(back, "taken@b.com"), "taken@b.co")],
+      ["discarded", discard(type(back, "taken@b.com"))],
+      ["flagged, then discarded", discard(leave(type(back, "taken"), pending))],
+      ["flagged, then typed back", type(leave(type(back, "taken"), pending), "taken@b.co")],
+      ["left with only a space more", leave(type(back, "taken@b.co "), pending)],
+    ];
+
+    for (const [how, session] of undone) {
+      test(`lands once the draft is ${how}`, () => {
+        assert.deepEqual(viewOf(step(session, refused, stored), stored), landed);
+      });
+    }
+
+    test("leaving hands back the save still running, so it isn't sent twice", () => {
+      for (const [, session] of undone) {
+        assert.equal(leave(session, pending), saving);
+      }
+    });
+
+    test("leaves a newer draft, which going back to the refused text doesn't drop", () => {
+      const draft = step(type(back, "taken@b.com"), refused, stored);
+      assert.deepEqual(viewOf(draft, stored), { notice: { kind: "none" }, text: "taken@b.com" });
+      const again = type(draft, "taken@b.co");
+      assert.equal(viewOf(again, stored).text, "taken@b.co");
+      assert.equal(savedValue(leave(again, stored)), "taken@b.co");
+      assert.equal(leave(discard(draft), stored), VIEWING, "discarded, it shows what is stored");
+    });
+
+    test("a save that lands leaves nothing to wait for", () => {
+      const saved: EditAction = { kind: "settled", result: { kind: "saved" }, save: saving };
+      const draft = step(type(back, "taken@b.com"), saved, pending);
+      assert.equal(viewOf(draft, pending).text, "taken@b.com");
+      assert.equal(leave(discard(draft), pending), VIEWING);
+    });
+  });
+
   test("a keystroke starts a draft even before the focus lands", () => {
     const draft = step(VIEWING, { badInput: false, kind: "type", text: "Acme Inc" }, acme);
-    assert.deepEqual(draft, { from: "Acme", kind: "editing", text: "Acme Inc" });
+    assert.deepEqual(draft, {
+      awaiting: null,
+      from: "Acme",
+      kind: "editing",
+      text: "Acme Inc",
+    });
   });
 
   test("numbers show formatted only while viewing", () => {
