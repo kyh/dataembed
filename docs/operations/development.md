@@ -126,7 +126,8 @@ pnpm e2e <flow>     # drive a feature on the running app; evidence in .evidence/
 pnpm ci:local         # CI's two jobs here, on a worktree of HEAD and throwaway databases
 pnpm deploy:check     # after a push to main: waits for Vercel, then probes production
 pnpm lint             # oxlint (ultracite presets + landmines, every rule an error)
-pnpm typecheck        # tsc (apps/web generates Next's route types first: next typegen)
+pnpm lint --type-check # the same plus type errors: the quick check while editing; run typecheck once on a fresh clone first
+pnpm typecheck        # tsrs (apps/web generates Next's route types first: next typegen)
 pnpm test             # node:test; database suites run on TEST_POSTGRES_URL (.env.database) and
                       # skip without it; in CI they fail instead
 pnpm format           # oxfmt --check (format:fix writes)

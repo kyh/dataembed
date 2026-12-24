@@ -13,6 +13,7 @@ permissions:
   contents: read
 
 env:
+  TURBO_CACHE_MAX_SIZE: 500MB
   TURBO_TELEMETRY_DISABLED: 1
   # Build/test placeholder (32+ characters): better-auth refuses its default secret.
   BETTER_AUTH_SECRET: ci-placeholder-secret-not-used-for-anything-0000
@@ -50,9 +51,19 @@ jobs:
       # Its install fails on a missing or out-of-date lockfile, or a patch (patches/) that no longer
       # applies to the version it patches: an upgrade can't ship with a patch silently dropped.
       - uses: pnpm/setup@v2.1.0
+        id: pnpm
         with:
           cache: true
           require-lockfile: true
+
+      # Replays a build or type-check whose inputs didn't change. Turborepo doesn't hash the Node
+      # version, so the key names it.
+      - name: Turbo cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-${{ github.job }}-node${{ steps.pnpm.outputs.runtime-version }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: turbo-${{ github.job }}-node${{ steps.pnpm.outputs.runtime-version }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
       - name: Typecheck
         run: pnpm typecheck
@@ -106,9 +117,19 @@ jobs:
           persist-credentials: false
 
       - uses: pnpm/setup@v2.1.0
+        id: pnpm
         with:
           cache: true
           require-lockfile: true
+
+      # Replays a build or type-check whose inputs didn't change. Turborepo doesn't hash the Node
+      # version, so the key names it.
+      - name: Turbo cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-${{ github.job }}-node${{ steps.pnpm.outputs.runtime-version }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: turbo-${{ github.job }}-node${{ steps.pnpm.outputs.runtime-version }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
       - name: Push schema
         run: pnpm db:push

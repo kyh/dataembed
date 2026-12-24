@@ -13,7 +13,7 @@
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo node_modules",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsrs --noEmit",
     "supabase": "pnpm with-env supabase",
     "start": "supabase start --runtime native && supabase status --env --output-format text --override-name DB_URL=POSTGRES_URL > ../../.env.database && dotenv -e ../../.env.database -- node scripts/test-url.ts >> ../../.env.database",
     "stop": "supabase stop",

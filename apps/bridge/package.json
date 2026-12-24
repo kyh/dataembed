@@ -18,7 +18,7 @@
     "clean": "git clean -xdf .cache .turbo dist node_modules",
     "test": "dotenv -e ../../.env.database -- pnpm test:node",
     "test:node": "node --test 'src/**/*.test.ts'",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
     "@repo/contract": "workspace:^",
