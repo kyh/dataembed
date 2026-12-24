@@ -30,7 +30,7 @@
     "sign-in-code": "dotenv -e ../../.env.database -e ../../.env -- node src/sign-in-code.ts",
     "test": "dotenv -e ../../.env.database -- pnpm test:node",
     "test:node": "POSTGRES_URL=${TEST_POSTGRES_URL:-postgresql://placeholder@127.0.0.1:5432/placeholder} node --test 'src/**/*.test.ts'",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
     "@better-auth/api-key": "catalog:",

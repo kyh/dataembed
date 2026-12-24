@@ -12,7 +12,7 @@
     "dev": "dotenv -e ../../.env.database -e ../../.env -- electron-vite dev --watch",
     "package": "electron-vite build && electron-builder",
     "test": "node --test 'src/**/*.test.ts'",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit"
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",

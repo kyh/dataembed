@@ -17,7 +17,7 @@
     "start": "pnpm with-env next start",
     "test": "dotenv -e ../../.env.database -- pnpm test:node",
     "test:node": "POSTGRES_URL=${TEST_POSTGRES_URL:-postgresql://placeholder@127.0.0.1:5432/placeholder} node --test 'src/**/*.test.ts'",
-    "typecheck": "next typegen && tsc --noEmit",
+    "typecheck": "next typegen && tsrs --noEmit",
     "with-env": "dotenv -e ../../.env.database -e ../../.env --"
   },
   "dependencies": {

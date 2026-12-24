@@ -27,9 +27,9 @@ pnpm verify           # typecheck · lint · format · knip · test
   failure.
 - **Counting.** `pnpm test` stops at the first failing package: use
   `pnpm exec turbo run test --continue`.
-- **Route types.** `apps/web`'s typecheck runs `next typegen` first. A bare `tsc` there caches
+- **Route types.** `apps/web`'s typecheck runs `next typegen` first. A bare `tsrs` there caches
   `PageProps` errors in `apps/web/.cache/tsbuildinfo.json` that outlive typegen: delete the file.
-- **The Mac app.** `apps/desktop` is TypeScript like the rest: `tsc`, `node:test` over its main
+- **The Mac app.** `apps/desktop` is TypeScript like the rest: `tsrs`, `node:test` over its main
   process, and `pnpm build` bundles it with electron-vite, nothing signed or packed. Electron's own
   binary isn't needed for any of them.
 - **CI** (`.github/workflows/ci.yml`) adds a frozen-lockfile install, a schema push that a second

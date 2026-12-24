@@ -276,7 +276,7 @@ which ships to the browser.
 - **Node runs the TypeScript.** Every script and every `*.test.ts` runs on plain `node`
   (`node file.ts`, `node --test`): no tsx, no loader, no build step. Type stripping resolves nothing
   for you, so an import names the file: relative and `#/` imports carry `.ts`/`.tsx` (lint and
-  `tsc` enforce it everywhere) and syntax must be erasable. A package with no `exports` map needs
+  `tsrs` enforce it everywhere) and syntax must be erasable. A package with no `exports` map needs
   its file path where Node loads a value from it: `next/server.js` in `apps/web/src/proxy.ts` and
   the route tests. A file that only imports types from it keeps the bare `next/server`: Node erases
   the import ([Node: TypeScript](https://nodejs.org/api/typescript.html)).
