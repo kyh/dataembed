@@ -52,8 +52,9 @@ export const AgentsSection = () => (
         <Text className="text-muted-foreground col-span-12 text-pretty lg:col-span-4 lg:col-start-9">
           Everything you can do in the app is a tool, built from the API contract: query, read and
           write records, build pages and dashboards. Sign your agent in, or give it a read, write or
-          admin key. A delete waits for an owner or admin&apos;s approval, whichever agent asks, and
-          every change lands in the activity log under the agent&apos;s name.
+          admin key. A delete waits for an owner or admin, whichever agent asks, unless they chose
+          to always allow it, and every change lands in the activity log under the agent&apos;s
+          name.
         </Text>
       </Grid>
       <Grid className="mt-12 gap-y-6">

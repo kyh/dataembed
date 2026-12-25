@@ -63,12 +63,12 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
   },
   {
     answer:
-      "Edits run at once and show Undo, and new records are added at once. A delete, or a change to who has access, waits for an owner or admin's approval when an agent or an app asks for it. Every change is in the activity log under whoever made it.",
+      "Edits run at once and show Undo, and new records are added at once. A delete, or a change to who has access, waits for an owner or admin when an agent or an app asks for it, unless they chose to always allow it. Every change is in the activity log under whoever made it.",
     question: "What stops an agent from breaking things?",
   },
   {
     answer:
-      "Only you, until an owner or admin saves it for everyone, so trying something out never changes it for the team. Invite teammates as members to edit records or as viewers to look.",
+      "Your changes, and the pages you build, are yours alone until an owner or admin saves them for everyone. A new view that an owner or admin adds to a table is everyone's at once. Invite teammates as members to edit records or as viewers to look.",
     question: "Who sees what I make?",
   },
 ];
