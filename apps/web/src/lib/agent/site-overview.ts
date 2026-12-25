@@ -7,17 +7,21 @@ import type { ProseListItem } from "./markdown.ts";
 
 /** `/llms.txt`, the Markdown home page and the JSON-LD graph all read this, so none drift. */
 
-export const siteSummary = `${siteConfig.name} is an open-source app for live dashboards on your own Postgres that you can act on: ask a question in plain words and the copilot builds a dashboard from your tables (filters, the change from the period before, and the SQL behind every number), then edit the records behind it in place, with Undo. One agent can do anything a person can, and external agents get the same tools over MCP.`;
+export const siteSummary = `${siteConfig.name} is open-source malleable software on your own Postgres: connect a database, ask in plain words for the app you want to work in, and the copilot builds it from your tables out of ready-made pieces (tables, boards, record pages, live dashboards with the SQL behind every number, buttons). Edit records in place, with Undo, and reshape any of it for yourself or for everyone. One agent can do anything a person can, and external agents get the same tools over MCP.`;
 
 export const siteIntroParagraphs: string[] = [
-  `Connect a PostgreSQL database over verified TLS and every table is an object at once: rows are read and written in place, never copied, read-write by default or read-only if you pick. ${siteConfig.name} queries tables and writes rows; it never changes the schema. Its own database keeps only config (dashboards, views, layouts, plugins, settings) and an activity log of the writes made through it, whose before and after values, kept for 90 days, power one-click undo.`,
-  `Dashboards are pages built from a UI spec of ${siteConfig.name}'s own components (numbers with their change from before, charts, funnels, maps, tables, period and value filters), each part bound to a SQL query or a record read that runs as the viewer when the page opens. Right-click a part for Where's this from? (its SQL, the values it ran with and its first rows) or Change this (the copilot rebuilds only that part).`,
+  `Connect a PostgreSQL database over verified TLS and every table is an object at once: rows are read and written in place, never copied, read-write by default or read-only if you pick. ${siteConfig.name} queries tables and writes rows; it never changes the schema. Its own database keeps only config (pages, views, layouts, plugins, settings) and an activity log of the writes made through it, whose before and after values, kept for 90 days, power one-click undo.`,
+  `Pages, dashboards included, are built from a UI spec of ${siteConfig.name}'s own components (numbers with their change from before, charts, funnels, maps, tables, period and value filters), each part bound to a SQL query or a record read that runs as the viewer when the page opens. Right-click a part for Where's this from? (its SQL, the values it ran with and its first rows) or Change this (the copilot rebuilds only that part).`,
   `One agent does every AI job, on the model each workspace picks: the copilot, building dashboards and pages, AI fill over a column and importing records found on the web. It reaches ${siteConfig.name} only through the tools external agents use over MCP, so it can do what its person can and no more. Writes that can be undone run at once; a delete, a credential or a team change that an agent or app asks for waits for a person's approval. Every page and view has an Everyone layer and a Just-me layer, and the activity log names who made each write: a person, the agent, a plugin, an API key or a connected app.`,
 ];
 
 /** The jobs it's not right for too, so an agent can rule it out fast. */
 export const whenToUse = (origin: string) =>
   [
+    {
+      label: "An app shaped to how one person or team works",
+      text: "boards, pages, buttons and automations on your own tables, made by asking and changed the same way, with a version for one person that nobody else sees",
+    },
     {
       label: "Asking questions of your own database",
       text: "dashboards built by asking, with filters, the change from the period before and the SQL behind every number, read live from your tables",

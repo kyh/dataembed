@@ -1,51 +1,54 @@
-import { CheckIcon, MinusIcon } from "lucide-react";
-
 import { Text, TwoTone } from "#/components/site/text.tsx";
 
 import { Grid } from "./grid.tsx";
 import { Wrapper } from "./wrapper.tsx";
 
-type Cell = boolean | string;
-
-const ROWS: { label: string; readOnly: Cell; dataembed: Cell }[] = [
-  { dataembed: true, label: "Ask a question, get a dashboard", readOnly: true },
-  { dataembed: true, label: "Filters, and the change from the period before", readOnly: true },
-  { dataembed: true, label: "The SQL and rows behind a number", readOnly: true },
+const ROWS: { label: string; offTheShelf: string; generated: string; dataembed: string }[] = [
   {
-    dataembed: "In place, with Undo",
-    label: "Fix the record behind a number",
-    readOnly: "In another tool",
+    dataembed: "You, from pieces we design",
+    generated: "You",
+    label: "Who decides how it works",
+    offTheShelf: "Its maker",
   },
   {
-    dataembed: "Same tools as you, over MCP",
-    label: "Let your own agent act on the data",
-    readOnly: false,
+    dataembed: "Every table, or a finished demo",
+    generated: "A blank page",
+    label: "Where you start",
+    offTheShelf: "The screens it comes with",
   },
   {
-    dataembed: "Waits for a person's approval",
-    label: "A delete an agent asks for",
-    readOnly: false,
+    dataembed: "We do",
+    generated: "You",
+    label: "Who keeps it running",
+    offTheShelf: "Its maker",
   },
   {
-    dataembed: "Read-write, or read-only if you pick",
-    label: "Database access",
-    readOnly: "Read-only",
+    dataembed: "Ask, and it's live for you",
+    generated: "Change the code, then deploy it",
+    label: "To change how it works",
+    offTheShelf: "Its settings, or wait for its maker",
+  },
+  {
+    dataembed: "A Just-me layer over the same rows",
+    generated: "Build it in",
+    label: "A version for one person",
+    offTheShelf: "As far as its settings go",
+  },
+  {
+    dataembed: "Undo, and a log of who did what",
+    generated: "Build it in",
+    label: "When someone makes a mistake",
+    offTheShelf: "Depends on the app",
+  },
+  {
+    dataembed: "The same tools as you, over MCP",
+    generated: "Build it in",
+    label: "Your own agent",
+    offTheShelf: "Depends on the app",
   },
 ];
 
-const CellText = ({ cell, name }: { cell: Cell; name: string }) => {
-  if (cell === true) {
-    return <CheckIcon aria-label={`${name}: yes`} className="text-foreground size-4" />;
-  }
-
-  if (cell === false) {
-    return <MinusIcon aria-label={`${name}: no`} className="text-muted-foreground size-4" />;
-  }
-
-  return cell;
-};
-
-/** Where a read-only dashboard tool stops and Dataembed goes on, row by row. */
+/** Between software that comes finished and software you generate yourself, row by row. */
 export const Compare = () => (
   <section id="compare">
     <Wrapper className="py-24">
@@ -53,31 +56,34 @@ export const Compare = () => (
         <div className="col-span-12 lg:col-span-4">
           <Text tag="h2" variant="displaySM" className="font-medium tracking-tight text-balance">
             <TwoTone
-              lead="Not just another dashboard."
-              rest="The half that comes after the chart."
+              lead="Between off the shelf and from scratch."
+              rest="Your shape, our upkeep."
             />
           </Text>
           <Text variant="textSM" className="text-muted-foreground mt-6 max-w-sm text-pretty">
-            Dashboard tools ask for read-only credentials because reading is all they do. Dataembed
-            reads the same way, then lets you, and the agents you trust, change what the numbers
-            point at.
+            Most software asks you to work the way its maker imagined. Generating your own means
+            designing it, running it and looking after it. Here we keep improving the pieces, and
+            the app you make from them is yours to change.
           </Text>
         </div>
         <div className="bg-muted col-span-12 overflow-x-auto rounded-xl p-2 lg:col-span-8">
-          <table className="w-full min-w-xl text-left text-sm">
+          <table className="w-full min-w-xl md:min-w-2xl text-left text-sm">
             <thead>
               <tr className="text-muted-foreground">
                 <th scope="col" className="p-4 font-normal">
                   <span className="sr-only">Capability</span>
-                </th>
-                <th scope="col" className="p-4 font-normal">
-                  Read-only dashboard tools
                 </th>
                 <th
                   scope="col"
                   className="text-foreground bg-background rounded-t-lg p-4 font-medium"
                 >
                   Dataembed
+                </th>
+                <th scope="col" className="p-4 font-normal">
+                  Off-the-shelf software
+                </th>
+                <th scope="col" className="p-4 font-normal">
+                  An app you generate
                 </th>
               </tr>
             </thead>
@@ -87,9 +93,6 @@ export const Compare = () => (
                   <th scope="row" className="text-foreground p-4 font-normal">
                     {row.label}
                   </th>
-                  <td className="text-muted-foreground p-4">
-                    <CellText cell={row.readOnly} name="Read-only dashboard tools" />
-                  </td>
                   <td
                     className={
                       index === ROWS.length - 1
@@ -97,8 +100,10 @@ export const Compare = () => (
                         : "bg-background text-foreground p-4"
                     }
                   >
-                    <CellText cell={row.dataembed} name="Dataembed" />
+                    {row.dataembed}
                   </td>
+                  <td className="text-muted-foreground p-4">{row.offTheShelf}</td>
+                  <td className="text-muted-foreground p-4">{row.generated}</td>
                 </tr>
               ))}
             </tbody>

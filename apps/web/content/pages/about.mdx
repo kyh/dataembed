@@ -5,12 +5,13 @@ description: "What Dataembed is, what it gives you, and who makes it."
 schemaType: AboutPage
 ---
 
-Dataembed is a live dashboard on your own Postgres that you can act on. Ask a question in plain words, get a dashboard that reads your tables as you look at it, check the SQL behind any number, then fix the records behind it in the same place.
+Dataembed is malleable software on your own Postgres. Connect a database, ask for the app you want to work in, and reshape it whenever the work changes: a board for the queue, a dashboard for the week, a page only you need.
 
-It exists because dashboard tools stop at the chart. They ask for read-only credentials, so the moment a number looks wrong you are off to another tool to change it. Here every row stays in your database, and the dashboards, the tables, Dataembed's own agent and any agent you bring all work on it through one API that checks permissions and logs who changed what. The code is open source under the MIT license.
+It exists because most software asks you to work the way its maker imagined, and generating your own from scratch leaves you with a blank page and an app to look after. Here the pieces are designed for you and kept up to date, and what you make from them is yours. Two people's apps can look nothing alike and still agree, because every row stays in your database, and people, Dataembed's own agent and any agent you bring all work on it through one API that checks permissions and logs who changed what. The code is open source under the MIT license.
 
 ## What you get
 
+- **An app by asking** — boards, pages, buttons and automations on your tables, built by the copilot and changed the same way; four [demos](/docs/data-sources#demo-databases) (a support desk, order ops, sales and a fund's dealflow) show what that can look like
 - **Dashboards by asking** — describe what you want and the copilot builds it from your tables: numbers with their change from before, charts, funnels, maps and tables, with period and value filters that move every part; right-click a part to change only that part
 - **Where every number comes from** — right-click any part for the SQL it ran, the values it ran with and the rows it got back; a SQL console for anything else
 - **Your database, in place** — connect a Postgres and every table opens at once, read-write by default or read-only if you pick; rows are never copied, and Dataembed never changes your schema

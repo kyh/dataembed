@@ -33,16 +33,16 @@ const ROWS: Row[] = [
   {
     alt: "The same dashboard filtered to one owner, each number showing its change from the 90 days before",
     description:
-      "Pick a period, an owner or a stage and every part follows. Turn on Compare and each number shows its change from the period before. Each part reads your tables when you open it, so there is nothing to refresh or sync.",
+      "Pick a period or an owner, and the numbers and charts that use it follow. Turn on Compare to see the change from the period before. Each part reads your tables when you open it, so there is nothing to sync.",
     shot: filtered,
     shotClassName: "w-[120%] rounded-r-none",
-    subtitle: "Every filter moves every part",
+    subtitle: "Filter the whole page at once",
     title: "Interactive by default",
   },
   {
     alt: "Where's this from: the SQL behind four numbers, the values it ran with and the row it returned",
     description:
-      "Right-click any part and choose Where's this from? to see the SQL it ran, the values it ran with and the rows it got back. Nothing is a black box, and the numbers your team argues about have a source.",
+      "Right-click any part and choose Where's this from? to see the SQL it ran, the values it ran with and the first rows it got back. Nothing is a black box, and the numbers your team argues about have a source.",
     shot: source,
     shotClassName: "w-[80%]",
     subtitle: "The SQL and rows behind any number",
@@ -61,8 +61,8 @@ export const Features = () => (
           className="col-span-12 font-medium tracking-tight text-balance lg:col-span-6"
         >
           <TwoTone
-            lead="Your data, one question away."
-            rest="Ask for a dashboard, filter it, check every number."
+            lead="Say you want a dashboard."
+            rest="Ask for it, filter it, check every number."
           />
         </Text>
       </Grid>

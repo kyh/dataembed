@@ -12,6 +12,11 @@ const LINK = "text-foreground underline hover:text-muted-foreground duration-200
 
 const QUESTIONS: { question: string; answer: ReactNode }[] = [
   {
+    answer:
+      "Software you can reshape while you use it. Dataembed gives you well-made pieces (views, boards, charts, pages, buttons, automations) and you put them together by hand or by asking. What you make is settings on top of your database, not code you have to run and look after.",
+    question: "What is malleable software?",
+  },
+  {
     answer: (
       <>
         Yes. The code is MIT-licensed and on{" "}
@@ -35,7 +40,7 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
   },
   {
     answer:
-      "No. Every number on a dashboard is read from your tables when you open it. Dataembed's own database keeps your dashboards, views and settings, and an activity log of the changes made through it, whose before and after values power Undo for 90 days.",
+      "No. Every page and view reads your tables when you open it. Dataembed's own database keeps your pages, views and settings, and an activity log of the changes made through it, whose before and after values power Undo for 90 days. The one exception is the copilot: rows it reads to answer you stay in that thread, which only you can open.",
     question: "Does it copy my data?",
   },
   {
@@ -58,13 +63,13 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
   },
   {
     answer:
-      "Edits run at once and show Undo. A delete, or anything else that can't be undone, waits for a person's approval when an agent or an app asks for it. Every change is in the activity log under whoever made it.",
+      "Edits run at once and show Undo, and new records are added at once. A delete, or a change to who has access, waits for an owner or admin when an agent or an app asks for it, unless they chose to always allow it. Every change is in the activity log under whoever made it.",
     question: "What stops an agent from breaking things?",
   },
   {
     answer:
-      "Invite teammates as members to edit or as viewers to look. Every page has an Everyone layer and a Just-me layer, so trying something out doesn't change it for the team.",
-    question: "Who can see a dashboard?",
+      "Your changes, and the pages you build, are yours alone until an owner or admin saves them for everyone. A new view that an owner or admin adds to a table is everyone's at once. Invite teammates as members to edit records or as viewers to look.",
+    question: "Who sees what I make?",
   },
 ];
 

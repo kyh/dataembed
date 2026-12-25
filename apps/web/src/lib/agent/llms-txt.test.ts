@@ -24,7 +24,7 @@ describe("renderLlmsTxt", () => {
   test("follows the llmstxt.org shape: H1, then a blockquote summary", () => {
     assert.equal(lines[0], "# Dataembed");
     assert.equal(lines[1], "");
-    assert.match(lines[2] ?? "", /^> Dataembed is an open-source app for live dashboards/u);
+    assert.match(lines[2] ?? "", /^> Dataembed is open-source malleable software/u);
   });
 
   test("puts the when-to-use guidance before the first H2 link list", () => {

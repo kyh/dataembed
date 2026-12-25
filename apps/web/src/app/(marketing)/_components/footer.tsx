@@ -22,6 +22,7 @@ const FOOTER_SECTIONS: FooterSection[] = [
   {
     heading: "Product",
     links: [
+      { href: "/#examples", label: "Examples" },
       { href: "/#features", label: "Features" },
       { href: "/#how-it-works", label: "How it works" },
       { href: "/#faq", label: "FAQ" },
@@ -64,8 +65,8 @@ export const Footer = () => (
               </span>
             </Link>
             <p className="mt-24 max-w-sm text-2xl tracking-tight text-balance">
-              <span className="text-foreground">Ask your Postgres anything.</span>{" "}
-              <span className="text-muted-foreground">Get a live dashboard you can act on.</span>
+              <span className="text-foreground">Malleable software on your own data.</span>{" "}
+              <span className="text-muted-foreground">Ask for the app you want to work in.</span>
             </p>
           </div>
           {FOOTER_SECTIONS.map((section, index) => (

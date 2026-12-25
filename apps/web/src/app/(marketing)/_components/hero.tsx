@@ -54,16 +54,15 @@ export const Hero = () => (
         <div className="col-span-12 flex flex-col justify-between gap-y-24 lg:col-span-5 lg:py-12">
           <Text tag="h1" variant="displayMD" className="font-medium tracking-tight text-balance">
             <TwoTone
-              lead="Ask your Postgres anything."
-              rest="Get a live dashboard you can act on."
+              lead="Malleable software on your own data."
+              rest="Ask for the app you want to work in."
             />
           </Text>
           <div>
             <Text className="text-muted-foreground max-w-md text-pretty">
-              Open source. Connect your Postgres, ask a question in plain words, and get a dashboard
-              that reads your tables live, with filters, the change from before and the SQL behind
-              every number. Then fix what you find in the same place: edit a record and Undo is one
-              click away.
+              Open source. Connect your Postgres and every table is ready to work in. Then ask for
+              the rest: a board for the queue, a dashboard for Monday, a page only you need. It
+              reads and writes your own rows, and you can change any of it by asking.
             </Text>
             <AtRequestTime fallback={CTA_SHELL}>{HeroCta}</AtRequestTime>
           </div>

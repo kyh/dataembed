@@ -72,6 +72,7 @@ const SOFTWARE_APPLICATION = {
   applicationSubCategory: "Business intelligence",
   description: siteSummary,
   featureList: [
+    "Pages, boards, buttons and automations on your own Postgres, made and changed by asking",
     "Live dashboards on your own Postgres, built by asking: filters, the change from the period before, charts, funnels, maps and tables",
     "The SQL, values and rows behind any number on a dashboard",
     "Every table browsable and editable in place, never copied; no schema changes",
