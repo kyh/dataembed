@@ -1,7 +1,7 @@
 # Dataembed
 
-> Ask your Postgres anything. Get a live dashboard you can act on: your own database, an AI that
-> can do anything you can, and a UI you rearrange by asking.
+> Malleable software on your own data. Connect your Postgres, ask for the app you want to work in,
+> and reshape it whenever the work changes.
 
 Dataembed is a hosted, AI-native app on your own Postgres, built in three layers:
 
@@ -12,8 +12,34 @@ Dataembed is a hosted, AI-native app on your own Postgres, built in three layers
 3. **A view layer you shape.** Tables, boards, record pages, the sidebar and plugins are config
    that you (or the agent, when you ask it) change live, for yourself or for everyone.
 
-**Status:** this is the spec [#48](https://github.com/kyh/dataembed/pull/48) builds, and all of it
-is built.
+**Status:** everything under [What we're building](#what-were-building) is built. The end of
+[The idea](#the-idea) is where it's heading.
+
+## The idea
+
+Most software asks you to work the way its maker imagined. Having an AI write your own instead
+removes that, and brings back everything the maker did for you: you start from a blank page, you
+own whatever comes out, and being able to make software doesn't tell you what is worth making.
+Dataembed sits between the two.
+
+- **We design the pieces.** Objects, fields, views, sections, a catalog of components, actions,
+  automations and themes are a small vocabulary, each designed with care and improved over time.
+  When one gets better, so does what people have already built with it.
+- **You compose them,** by hand or by asking the copilot, into an app that may make sense for you
+  and nobody else. What you make is config rather than a codebase, so there is no language to
+  learn and little to look after, and how you shape it stays yours until an admin saves it for
+  everyone.
+- **You don't start from nothing.** Every table works on connect, and templates show a finished
+  way to work that you can take apart.
+- **The data is the common ground.** Two people's apps can look nothing alike and still agree,
+  because both read and write the same rows in the same Postgres, under the same permissions and
+  the same activity log, and so does every agent.
+
+**Where it's heading, not built:** the more personal software gets, the more it matters that
+pieces made separately can understand each other. Inside a workspace the shared database does that.
+Between teams, each with its own schema and its own words for things, nothing does yet. Slots,
+which let a template land on tables it has never seen, and MCP, which lets an outside agent work
+here, are first steps. How two workspaces would work together is an open question.
 
 ## What we're building
 

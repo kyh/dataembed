@@ -4,12 +4,20 @@ Each is a choice a change could quietly undo, then why it stands. Changing one i
 the owner: say so before you do. How each works is in [overview.md](./overview.md); the words are
 the [glossary](./glossary.md)'s.
 
-## Direction (owner, 19 and 22 Dec 2026)
+## Direction (owner, 19, 22 and 25 Dec 2026)
 
-- **A flexible app on your own data, as an editor is on your own code.** Each person gets a UI
+- **Malleable software on your own data**, as an editor is on your own code. Each person gets a UI
   that helps them work, and shapes it with the agent. The first users are ops and support teams
   working records all day, so records come first; dashboards stay part of what a person's UI can
   be.
+- **We make the pieces, people make the app.** Being able to make software doesn't tell anyone what
+  to make, so the pieces, defaults and templates carry our design; how they're combined is each
+  person's, and needs to suit nobody else. So a need is met with a piece others can combine,
+  not a feature for one team.
+- **The data is the common ground.** People's apps may differ in everything but the rows, so what
+  they must agree on lives in the customer's columns, never only in our config. How separate
+  workspaces, on schemas of their own, would understand each other is open: a direction, with
+  nothing built or promised.
 - **A demo is SQL plus one template**, and installing a template on a demo or on your own tables
   is one path: map its slots, then install. Four demos: support desk, order ops, sales pipeline and
   Dealflow (a VC's deals). Demo-specific skills and instructions ship inside their template.

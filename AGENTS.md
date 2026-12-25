@@ -1,13 +1,34 @@
 # dataembed
 
-dataembed is an AI-native app on a team's own Postgres: ask it anything, get live dashboards and
-tables, act on them. It is built in three layers: a database
-client (every table browsable and editable, live), one agent that can do anything a person can
-(the copilot, or an outside agent over MCP), and a view layer people reshape (views, page layouts
-and plugins, for themselves or for everyone). One Next.js app on one typed backend (oRPC,
-better-auth, Drizzle, Postgres, the agent on eve), and a Mac app that is only a window on it.
+dataembed is malleable software on a team's own Postgres: we make a small set of well-designed
+pieces, and each person composes them, mostly by asking, into the app that suits their work. It is
+built in three layers: a database client (every table browsable and editable, live), one agent that
+can do anything a person can (the copilot, or an outside agent over MCP), and a view layer people
+reshape (views, page layouts and plugins, for themselves or for everyone). One Next.js app on one
+typed backend (oRPC, better-auth, Drizzle, Postgres, the agent on eve), and a Mac app that is only
+a window on it.
 
 This file is the guide for whoever changes the code. It is meant to be run, not only read.
+
+## The idea, and what it asks of a change
+
+People shouldn't have to work the way a software maker imagined, nor design and maintain an app
+from a blank page. So we design the pieces (views, sections, the spec catalog, actions,
+automations, themes), people compose them, and everyone's version stays in step because it sits on
+the same rows. [README.md](README.md#the-idea) has it in full. When you design a change:
+
+- **Build a piece, not one team's feature.** Ask what the copilot could combine it into that
+  nobody asked for. Improving a piece that exists beats adding one: it reaches what people have
+  already built.
+- **Have an opinion.** People often can't name what they want until they see it, so pieces,
+  defaults and templates arrive designed. A blank canvas or a wall of options isn't flexibility.
+- **Let one person's app be odd.** A shape that suits only them is the point: it lives in Just me
+  and needs nobody's agreement.
+- **Keep shared meaning in the data.** Apps that look nothing alike agree only through the rows. A
+  fact about the business (a status, an owner) belongs in a column, never in a plugin's config,
+  where other people's apps and agents can't see it.
+- **Workspaces understanding each other is a direction, not a feature.** Don't build toward it, or
+  describe it as built, unless the owner asks.
 
 ## How we work
 
