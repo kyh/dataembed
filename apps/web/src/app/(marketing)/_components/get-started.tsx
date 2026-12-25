@@ -25,7 +25,7 @@ const WaitlistClosing = () => (
     <div>
       <Text className="text-muted-foreground max-w-sm text-pretty">
         Leave your email and we&apos;ll write once you&apos;re in; then connect your Postgres or
-        start on a demo database and ask for a dashboard.
+        start on a demo database and ask for the first thing you need.
       </Text>
       <div className="mt-8 flex max-w-md flex-col items-start gap-2">
         <WaitlistCta className="w-full" />
@@ -38,12 +38,12 @@ const WaitlistClosing = () => (
 const SignUpClosing = () => (
   <>
     <Text tag="h2" variant="displaySM" className="font-medium tracking-tight text-balance">
-      <TwoTone lead="Ask your first question." rest="Your data stays where it is." />
+      <TwoTone lead="Make it yours." rest="Your data stays where it is." />
     </Text>
     <div>
       <Text className="text-muted-foreground max-w-sm text-pretty">
-        Create a workspace, then connect your Postgres or start on a demo database and ask for a
-        dashboard. Hand your own agent a key when you&apos;re ready.
+        Create a workspace, then connect your Postgres or start on a demo database and ask for the
+        first thing you need. Hand your own agent a key when you&apos;re ready.
       </Text>
       <div className="mt-8 flex flex-wrap items-center gap-2">
         <Link href="/auth/register" className={siteButtonVariants()}>

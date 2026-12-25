@@ -13,20 +13,21 @@ const STEPS = [
     title: "Connect",
   },
   {
-    detail: "Describe a dashboard and the copilot builds it from your tables, or write the SQL.",
+    detail: "Describe a page, a board or a dashboard and the copilot builds it from your tables.",
     title: "Ask",
   },
   {
-    detail: "Filter it, compare with the period before, and right-click a number for its SQL.",
-    title: "Check",
+    detail:
+      "Change any part by hand or by asking. It's yours until an admin saves it for everyone.",
+    title: "Shape",
   },
   {
-    detail: "Edit the records behind it with Undo, share it, or point your own agent at /mcp.",
-    title: "Act",
+    detail: "Edit your records with Undo, or connect your own AI agent to do it.",
+    title: "Work",
   },
 ];
 
-const SURFACES = ["Dashboards", "Copilot", "MCP", "/api/v1"];
+const SURFACES = ["Pages", "Copilot", "MCP", "/api/v1"];
 
 const Down = () => <ArrowDownIcon className="text-muted-foreground mx-auto my-2 size-4" />;
 
@@ -67,19 +68,19 @@ export const HowItWorks = () => (
       <Grid className="gap-y-12">
         <div className="col-span-12 lg:col-span-3">
           <Text tag="h2" variant="displaySM" className="font-medium tracking-tight text-balance">
-            <TwoTone lead="How it works." rest="Connect, ask, check, act." />
+            <TwoTone lead="How it works." rest="Connect, ask, shape, work." />
           </Text>
           <Text variant="textSM" className="text-muted-foreground mt-6 text-pretty">
             Connect your Postgres and every table is browsable at once, or try it on a demo
-            database. Dataembed keeps your dashboards, views and an activity log, never a copy of
-            your rows, and never changes your schema.
+            database. Dataembed keeps your pages, views and an activity log, never a copy of your
+            rows, and never changes your schema.
           </Text>
         </div>
         <div className="col-span-12 lg:col-span-9">
           <figure>
             <figcaption className="sr-only">
-              Dashboards, the copilot, MCP clients and the REST API all call one record service,
-              which reads and writes your Postgres and runs plugins.
+              Pages, the copilot, MCP clients and the REST API all call one record service, which
+              reads and writes your Postgres and runs plugins.
             </figcaption>
             <ShaderPanel seed={7} className="h-112">
               <ArchitectureStill />

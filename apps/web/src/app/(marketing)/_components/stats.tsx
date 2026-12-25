@@ -8,7 +8,8 @@ import { Wrapper } from "./wrapper.tsx";
 
 const STATS = [
   {
-    label: "Components a dashboard is built from: numbers, charts, funnels, maps, tables, filters",
+    label:
+      "Components to build a page from: numbers, charts, funnels, maps, tables, buttons, filters",
     value: Object.keys(UI_SPEC_EXAMPLES).length,
   },
   {
@@ -17,7 +18,7 @@ const STATS = [
     value: MEMBER_TOOLS.length,
   },
   {
-    label: "Rows copied out of your Postgres: every number is read from its tables",
+    label: "Rows copied out of your Postgres: every page reads and writes its tables",
     value: 0,
   },
 ];

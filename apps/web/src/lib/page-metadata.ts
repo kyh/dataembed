@@ -11,7 +11,7 @@ interface PageCard {
 }
 
 export const siteCard: PageCard = {
-  alt: `${siteConfig.name} — Ask your Postgres anything`,
+  alt: `${siteConfig.name} — Malleable software on your own data`,
   url: "/opengraph-image",
 };
 

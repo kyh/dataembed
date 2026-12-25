@@ -63,7 +63,7 @@ const CARDS: Card[] = [
   },
   {
     description:
-      "Right-click any number, chart or table and choose Change this. The copilot rebuilds that part and leaves the rest of the page alone, so a dashboard gets better one ask at a time.",
+      "Right-click any number, chart or table and choose Change this. The copilot rebuilds that part and leaves the rest of the page alone, so your app gets better one ask at a time.",
     still: (
       <AppShot
         src={changeThis}
@@ -77,13 +77,13 @@ const CARDS: Card[] = [
   },
   {
     description:
-      "Every page and view has an Everyone layer and a Just-me layer. Your tweaks, and the copilot's changes when you ask, save to Just me until you save them for everyone. Invite teammates to view or edit.",
+      "An app that fits you doesn't have to suit anyone else. Your changes save to Just me, on top of what everyone sees, until an owner or admin saves them for everyone. The records underneath are the same for all of you.",
     still: <LayerStill />,
-    title: "Share it, or keep it to yourself",
+    title: "Yours alone, or everyone's",
   },
 ];
 
-/** What a read-only dashboard can't do: fix the record, change one part, share by layer. */
+/** What makes it malleable: fix the record, change one part, keep or share the shape. */
 export const Changes = () => (
   <section>
     <Wrapper className="py-24">
@@ -93,11 +93,14 @@ export const Changes = () => (
           variant="displaySM"
           className="col-span-12 font-medium tracking-tight text-balance lg:col-span-6"
         >
-          <TwoTone lead="Act on what you see." rest="Read-only dashboards stop at the chart." />
+          <TwoTone
+            lead="Then make it do more."
+            rest="Act on the records, and change the app itself."
+          />
         </Text>
         <Text className="text-muted-foreground col-span-12 text-pretty lg:col-span-4 lg:col-start-9">
-          Dataembed reads and writes rows in your Postgres, never its schema. Every change lands in
-          one activity log under whoever made it: you, a teammate, the copilot or your own agent.
+          Fix a record where you spot it, and reshape the page around it. Every change lands in one
+          activity log under whoever made it: you, a teammate, the copilot or your own agent.
         </Text>
       </Grid>
       <Grid tag="ul" className="mt-12 gap-y-12">

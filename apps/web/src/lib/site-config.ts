@@ -2,7 +2,7 @@ import { devPort, isDevelopment } from "./env.ts";
 
 export const siteConfig = {
   authorGithub: "https://github.com/kyh",
-  description: "Live dashboards on your Postgres that you can act on",
+  description: "Malleable software on your own Postgres",
   email: "kai@kyh.io",
   name: "Dataembed",
   repository: "https://github.com/kyh/dataembed",
