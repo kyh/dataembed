@@ -1,9 +1,9 @@
 # Glossary
 
-Dataembed is a flexible app on a team's own Postgres, the way an editor is a flexible app on a
-team's own code. The data stays in their database. What dataembed keeps is the shape of the app
-around it (views, pages, buttons, the look), an activity log, and the agents that can do anything
-a person can.
+Dataembed is malleable software on a team's own Postgres, the way an editor is on a team's own
+code: people compose the app they work in from the pieces named here. The data stays in their
+database. What dataembed keeps is the shape of the app around it (views, pages, buttons, the look),
+an activity log, and the agents that can do anything a person can.
 
 Each word here is the name in the UI, docs, code, the database and tools alike;
 [naming.md](./naming.md) says how it is spelled in each, and names the one exception.
