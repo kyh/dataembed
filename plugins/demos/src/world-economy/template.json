@@ -1089,7 +1089,7 @@
                     {
                       "type": "text",
                       "tone": "muted",
-                      "text": "Source: World Bank, World Development Indicators (CC BY 4.0). Each country's figures for 2025, or 2024 where that isn't out yet, and every year since 1960 for the 19 countries of the G20. Averages count every country once, whatever its size."
+                      "text": "Source: World Bank, World Development Indicators (CC BY 4.0). Each country's figures for {{year}}, or {{yearBefore}} where that isn't out yet, and every year since 1960 for the 19 countries of the G20. Averages count every country once, whatever its size."
                     }
                   ]
                 }
@@ -1362,7 +1362,7 @@
                     {
                       "type": "text",
                       "tone": "muted",
-                      "text": "Source: World Bank, World Development Indicators (CC BY 4.0). Each country's figures for 2025, or 2024 where that isn't out yet, and every year since 1960 for the 19 countries of the G20. Averages count every country once, whatever its size."
+                      "text": "Source: World Bank, World Development Indicators (CC BY 4.0). Each country's figures for {{year}}, or {{yearBefore}} where that isn't out yet, and every year since 1960 for the 19 countries of the G20. Averages count every country once, whatever its size."
                     }
                   ]
                 }

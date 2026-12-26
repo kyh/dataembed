@@ -1,11 +1,14 @@
 import { z } from "zod";
 
+import { monthStart } from "../../src/days.ts";
 import type { DemoTables } from "../source.ts";
 import { fetchJson, isPresent, shortened, today } from "../source.ts";
 
 const REPORTS_URL = "https://api.fda.gov/food/enforcement.json";
 
 const PAGE = 1000;
+
+const MOST_PRODUCTS = 200;
 
 const reportSchema = z.object({
   center_classification_date: z.string().optional(),
@@ -114,13 +117,13 @@ const reportsSince = async (day: string) => {
 };
 
 /**
- * This year's food enforcement reports of openFDA: https://open.fda.gov/apis/food/enforcement/. A
+ * The food enforcement reports of openFDA for this month and the 11 before it: https://open.fda.gov/apis/food/enforcement/. A
  * recall is an event, with a product per report. Its hazard is the first whose words its reason
  * matches. Its name is its first product's, without a list or catalog number before it. Pills sold
  * for sex with a drug hidden in them are left out: true, but nothing a demo should open on.
  */
 export const foodRecalls = async () => {
-  const reported = await reportsSince(`${today().slice(0, 4)}-01-01`);
+  const reported = await reportsSince(monthStart(today(), 11));
   const reports = reported.filter((report) => !isSexualEnhancer(report));
   const firms = new Map<string, { city: string; country: string; name: string; state: string }>();
   const events = Map.groupBy(reports, (report) => report.event_id);
@@ -145,6 +148,12 @@ export const foodRecalls = async () => {
 
     if (first === undefined) {
       return [];
+    }
+
+    if (products.length > MOST_PRODUCTS) {
+      throw new Error(
+        `Recall ${eventId} has ${String(products.length)} products, more than its page lists`,
+      );
     }
 
     return [

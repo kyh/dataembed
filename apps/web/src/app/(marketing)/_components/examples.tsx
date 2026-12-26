@@ -40,7 +40,8 @@ const EXAMPLES: Example[] = [
   },
   {
     alt: "The Food recalls demo: a page with recalls and products recalled this year, a chart of recalls by month and tiles of what went wrong",
-    description: "This year's US food recalls: what went wrong, how serious it is, what's ongoing.",
+    description:
+      "The last year's US food recalls: what went wrong, how serious it is, what's ongoing.",
     shot: foodRecalls,
     title: "Food recalls",
   },
@@ -52,7 +53,7 @@ const EXAMPLES: Example[] = [
   },
   {
     alt: "The Space launches demo: a calendar of December 2026 with each day's rocket launches",
-    description: "Every orbital launch since 2024 on a calendar, by orbit, and what went wrong.",
+    description: "Three years of orbital launches on a calendar, by orbit, and what went wrong.",
     shot: spaceLaunches,
     title: "Space launches",
   },

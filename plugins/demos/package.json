@@ -10,6 +10,7 @@
   "scripts": {
     "clean": "git clean -xdf .cache .turbo node_modules",
     "refresh": "node scripts/refresh.ts",
+    "test": "node --test 'src/**/*.test.ts'",
     "typecheck": "tsrs --noEmit"
   },
   "dependencies": {

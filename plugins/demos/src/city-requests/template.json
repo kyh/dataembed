@@ -1032,7 +1032,7 @@
                     {
                       "type": "text",
                       "tone": "muted",
-                      "text": "Source: NYC Open Data, 311 Service Requests. One in 100 requests about streets, trees and parks opened between October 27, 2026 and December 24, 2026. Not affiliated with or endorsed by the City of New York."
+                      "text": "Source: NYC Open Data, 311 Service Requests. One in 100 requests about streets, trees and parks opened between {{first}} and {{last}}. Not affiliated with or endorsed by the City of New York."
                     }
                   ]
                 }

@@ -162,9 +162,10 @@ pnpm --filter @repo/plugin-demos refresh
 pnpm --filter @repo/plugin-demos refresh food-recalls
 ```
 
-Read the diff before you commit it, and update the counts and dates that name the snapshot: the
-demo's description in `manifest.ts`, its page's source line and the dates its `template.json`
-filters on.
+A refresh changes only those files. A page's dates come from its records: `template.json` names them
+as `{{words}}`, and `snapshot-words.ts` works them out. A source that suddenly gives less than half
+the rows stops the refresh. Read the diff before you commit it. A demo already in a workspace keeps
+the records it was built with.
 
 The records keep their publishers' terms, not this repository's license:
 
