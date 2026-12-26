@@ -98,6 +98,16 @@ Node 26. In a cloud sandbox read
 first: Postgres won't run as root, and turbo can fail with `Exec format error`; both have a one-line
 fix there. The same page has headless sign-in, every command and every env rule.
 
+## Cloud sessions
+
+The same text in every kyh repo: change it in `kyh/init` first, then copy it out.
+
+Start cloud sessions, on this repo alone or in a project thread, on the "kyh" cloud environment; any
+other sets nothing up. Its setup script installs dependencies, writes `.env` from each `.env.example`
+with fresh secrets, adds the user Postgres runs as (sessions are root) and links the Vercel Blob
+stores without a real key. It starts no process: carry on from the quickstart. Whatever else a cloud
+session needs goes there, not in a `SessionStart` hook, which project threads never run.
+
 ## Hit every surface
 
 The usual defect is a change that works where you tried it and is missing elsewhere. Before
