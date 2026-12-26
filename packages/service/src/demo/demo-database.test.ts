@@ -169,11 +169,6 @@ describe("demos in our own database", { skip: dbSuiteSkip }, () => {
       assert.ok(dataSource.demo);
       await assertTemplate(owner.workspace);
       const { objects: listedObjects } = await listObjects(owner.workspace);
-      assert.deepEqual(
-        listedObjects.map((object) => object.approxRecords),
-        [314, 157, 992],
-        "home's cards have a row estimate to show",
-      );
 
       const pages = await Promise.all(
         ["projects", "developers", "project_updates"].map(
@@ -181,9 +176,11 @@ describe("demos in our own database", { skip: dbSuiteSkip }, () => {
         ),
       );
 
+      assert.ok(pages.every((page) => (page.total?.count ?? 0) > 0));
       assert.deepEqual(
+        listedObjects.map((object) => object.approxRecords),
         pages.map((page) => page.total?.count),
-        [314, 157, 992],
+        "home's cards have a row estimate to show",
       );
       const completed = await listSourceTables(owner.workspace, dataSource.id);
       assert.deepEqual(

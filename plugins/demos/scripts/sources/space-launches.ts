@@ -1,9 +1,8 @@
+import { monthStart } from "../../src/days.ts";
 import type { DemoTables } from "../source.ts";
 import { fetchText, isPresent } from "../source.ts";
 
 const CATALOG = "https://planet4589.org/space/gcat/tsv";
-
-const YEARS = 3;
 
 const tableOf = (tsv: string) => {
   const [header = "", ...lines] = tsv.split("\n");
@@ -120,6 +119,8 @@ const namedOnce = (
 
 const agencyOf = (row: Row) => (row.get("Agency") ?? "").split("/")[0] ?? "";
 
+const dayOf = (row: Row) => instantOf(row.get("Launch_Date") ?? "").slice(0, 10);
+
 const siteOf = (row: Row) => row.get("Launch_Site") ?? "";
 
 const used = (ids: readonly (string | null)[]) =>
@@ -128,8 +129,8 @@ const used = (ids: readonly (string | null)[]) =>
 const isStarship = (row: Row) => (row.get("LV_Type") ?? "").startsWith("Starship");
 
 /**
- * Jonathan McDowell's General Catalog of Artificial Space Objects, its orbital launches of the last
- * three years: https://planet4589.org/space/gcat. Its launch code is `OS` for reaching orbit, `OF`
+ * Jonathan McDowell's General Catalog of Artificial Space Objects, its orbital launches of the
+ * last one's month and the 35 before it: https://planet4589.org/space/gcat. Its launch code is `OS` for reaching orbit, `OF`
  * or `OE` (lost on the pad) for not, and a digit for how much of it worked. It keeps a code for each
  * division and pad complex, merged here by name, and state codes of its own, made ISO here. A launch
  * whose time is unknown is at the start of its day. It counts a Starship test flight as 120 t of
@@ -142,18 +143,19 @@ export const spaceLaunches = async () => {
     fetchText(`${CATALOG}/tables/orgs.tsv`),
   ]);
 
-  const from = String(new Date().getUTCFullYear() - YEARS + 1);
   const siteRows = new Map(tableOf(siteText).map((row) => [row.get("Site") ?? "", row] as const));
 
   const organizationRows = new Map(
     tableOf(organizationText).map((row) => [row.get("Code") ?? "", row] as const),
   );
 
-  const orbital = tableOf(launchText).filter(
-    (row) =>
-      (row.get("LaunchCode") ?? "").startsWith("O") &&
-      (row.get("Launch_Date") ?? "").slice(0, 4) >= from,
+  const everyOrbital = tableOf(launchText).filter((row) =>
+    (row.get("LaunchCode") ?? "").startsWith("O"),
   );
+
+  const last = everyOrbital.map(dayOf).toSorted().at(-1) ?? "";
+  const from = monthStart(last, 35);
+  const orbital = everyOrbital.filter((row) => dayOf(row) >= from);
 
   const operatorIds = namedOnce(orbital.map(agencyOf), organizationRows, operatorNameOf);
   const siteIds = namedOnce(orbital.map(siteOf), siteRows, nameOf);

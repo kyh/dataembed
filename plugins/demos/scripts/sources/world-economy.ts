@@ -91,39 +91,49 @@ const measured = async (countries: string, range: string) => {
 };
 
 /**
- * The World Bank's World Development Indicators, the latest of each for every economy and every year
+ * The World Bank's World Development Indicators: for every economy, the latest year that most have
+ * figures for, or the year before where it has none, and every year
  * since 1960 for the G20's member countries:
  * https://databank.worldbank.org/source/world-development-indicators
  */
 export const worldEconomy = async () => {
   const [, listed] = await fetchJson(`${API}/country?format=json&per_page=400`, countriesSchema);
 
-  const latestYear = new Date().getUTCFullYear() - 1;
+  const economies = listed.filter((country) => country.region.value !== "Aggregates");
+  const thisYear = new Date().getUTCFullYear();
 
   const [latest, yearly] = await Promise.all([
-    measured("all", `date=${String(latestYear - 1)}:${String(latestYear)}`),
-    measured(G20, `date=1960:${String(latestYear)}`),
+    measured("all", `date=${String(thisYear - 4)}:${String(thisYear)}`),
+    measured(G20, `date=1960:${String(thisYear)}`),
   ]);
 
-  const countries = listed
-    .filter((country) => country.region.value !== "Aggregates")
-    .map((country) => {
-      const now = latest(`${country.id}-${String(latestYear)}`);
-      const before = latest(`${country.id}-${String(latestYear - 1)}`);
+  const latestYear = [thisYear, thisYear - 1, thisYear - 2, thisYear - 3].find(
+    (year) =>
+      economies.filter(({ id }) => latest(`${id}-${String(year)}`).gdp_billions !== null).length >
+      economies.length / 2,
+  );
 
-      return {
-        capital: country.capitalCity === "" ? null : country.capitalCity,
-        id: country.id,
-        income_group: country.incomeLevel.value,
-        latitude: country.latitude === "" ? null : Number(country.latitude),
-        longitude: country.longitude === "" ? null : Number(country.longitude),
-        name: country.name,
-        region: country.region.value.trim(),
-        ...Object.fromEntries(
-          MEASURES.map((measure) => [measure, now[measure] ?? before[measure] ?? null]),
-        ),
-      };
-    });
+  if (latestYear === undefined) {
+    throw new Error("No recent year has figures for most economies");
+  }
+
+  const countries = economies.map((country) => {
+    const now = latest(`${country.id}-${String(latestYear)}`);
+    const before = latest(`${country.id}-${String(latestYear - 1)}`);
+
+    return {
+      capital: country.capitalCity === "" ? null : country.capitalCity,
+      id: country.id,
+      income_group: country.incomeLevel.value,
+      latitude: country.latitude === "" ? null : Number(country.latitude),
+      longitude: country.longitude === "" ? null : Number(country.longitude),
+      name: country.name,
+      region: country.region.value.trim(),
+      ...Object.fromEntries(
+        MEASURES.map((measure) => [measure, now[measure] ?? before[measure] ?? null]),
+      ),
+    };
+  });
 
   const names = new Map(countries.map((country) => [country.id, country.name]));
   const years = Array.from({ length: latestYear - 1959 }, (_, at) => 1960 + at);

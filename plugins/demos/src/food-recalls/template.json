@@ -416,7 +416,7 @@
             "id": "watch",
             "title": "Recall watch",
             "icon": "megaphone",
-            "description": "What was recalled this year, why, and what's still ongoing.",
+            "description": "What was recalled in the last year, why, and what's still ongoing.",
             "body": {
               "kind": "spec",
               "spec": {
@@ -923,7 +923,7 @@
                     {
                       "type": "text",
                       "tone": "muted",
-                      "text": "Source: openFDA food enforcement reports (CC0), reported between January 7, 2026 and December 16, 2026. The hazard is read from the wording of each reason, not given by the FDA. Sexual enhancement products are left out. Not for decisions about what is safe to eat."
+                      "text": "Source: openFDA food enforcement reports (CC0), reported between {{first}} and {{last}}. The hazard is read from the wording of each reason, not given by the FDA. Sexual enhancement products are left out. Not for decisions about what is safe to eat."
                     }
                   ]
                 }
@@ -1050,7 +1050,7 @@
                     {
                       "type": "text",
                       "tone": "muted",
-                      "text": "Source: openFDA food enforcement reports (CC0), reported between January 7, 2026 and December 16, 2026. The hazard is read from the wording of each reason, not given by the FDA. Sexual enhancement products are left out. Not for decisions about what is safe to eat."
+                      "text": "Source: openFDA food enforcement reports (CC0), reported between {{first}} and {{last}}. The hazard is read from the wording of each reason, not given by the FDA. Sexual enhancement products are left out. Not for decisions about what is safe to eat."
                     }
                   ]
                 }

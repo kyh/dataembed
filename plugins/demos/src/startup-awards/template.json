@@ -632,7 +632,7 @@
                               "$field": "award.ends_on"
                             },
                             "operator": "gte",
-                            "value": "2027-01-01"
+                            "value": "{{nextMonth}}"
                           },
                           {
                             "field": {
@@ -890,7 +890,7 @@
                     {
                       "type": "card",
                       "title": "Running out next",
-                      "description": "Grants ending from January 2027, soonest first",
+                      "description": "Grants ending from {{nextMonthWords}}, soonest first",
                       "children": [
                         {
                           "type": "recordTable",
@@ -922,7 +922,7 @@
                     {
                       "type": "text",
                       "tone": "muted",
-                      "text": "Source: U.S. National Science Foundation, SBIR and STTR awards made between January 13, 2025 and December 22, 2026. The topic is grouped from the NSF's own. Review is yours: every award starts at To read."
+                      "text": "Source: U.S. National Science Foundation, SBIR and STTR awards made between {{first}} and {{last}}. The topic is grouped from the NSF's own. Review is yours: every award starts at To read."
                     }
                   ]
                 }

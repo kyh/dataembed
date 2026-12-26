@@ -1211,7 +1211,7 @@
                     {
                       "type": "text",
                       "tone": "muted",
-                      "text": "Source: U.S. Energy Information Administration, Form EIA-860M (October 2026), as compiled by PUDL (Catalyst Cooperative, CC BY 4.0). Units of 300 MW or more that are planned or being built, and those that came online in 2026."
+                      "text": "Source: U.S. Energy Information Administration, Form EIA-860M ({{report}}), as compiled by PUDL (Catalyst Cooperative, CC BY 4.0). Units of 300 MW or more that are planned or being built, and those that came online in {{year}}."
                     }
                   ]
                 }
@@ -1384,7 +1384,7 @@
                     {
                       "type": "text",
                       "tone": "muted",
-                      "text": "Source: U.S. Energy Information Administration, Form EIA-860M (October 2026), as compiled by PUDL (Catalyst Cooperative, CC BY 4.0). Units of 300 MW or more that are planned or being built, and those that came online in 2026."
+                      "text": "Source: U.S. Energy Information Administration, Form EIA-860M ({{report}}), as compiled by PUDL (Catalyst Cooperative, CC BY 4.0). Units of 300 MW or more that are planned or being built, and those that came online in {{year}}."
                     }
                   ]
                 }
