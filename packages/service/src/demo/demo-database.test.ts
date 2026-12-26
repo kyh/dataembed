@@ -187,7 +187,7 @@ describe("demos in our own database", { skip: dbSuiteSkip }, () => {
       );
       const completed = await listSourceTables(owner.workspace, dataSource.id);
       assert.deepEqual(
-        [completed.defaultSchema, completed.tables.map((table) => table.name)],
+        [completed.defaultSchema, completed.tables.map((table) => table.name).toSorted()],
         [
           demoName(owner.workspaceId, "power-projects"),
           ["developers", "project_updates", "projects"],
