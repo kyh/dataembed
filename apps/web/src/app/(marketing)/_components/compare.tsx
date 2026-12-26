@@ -48,7 +48,7 @@ const ROWS: { label: string; offTheShelf: string; generated: string; dataembed: 
   },
 ];
 
-/** Between software that comes finished and software you generate yourself, row by row. */
+/** Between software that comes finished and software you build yourself, row by row. */
 export const Compare = () => (
   <section id="compare">
     <Wrapper className="py-24">
@@ -61,7 +61,7 @@ export const Compare = () => (
             />
           </Text>
           <Text variant="textSM" className="text-muted-foreground mt-6 max-w-sm text-pretty">
-            Most software asks you to work the way its maker imagined. Generating your own means
+            Most software asks you to work the way its maker imagined. Building your own means
             designing it, running it and looking after it. Here we keep improving the pieces, and
             the app you make from them is yours to change.
           </Text>
@@ -83,7 +83,7 @@ export const Compare = () => (
                   Off-the-shelf software
                 </th>
                 <th scope="col" className="p-4 font-normal">
-                  An app you generate
+                  An app from scratch
                 </th>
               </tr>
             </thead>

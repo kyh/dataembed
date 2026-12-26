@@ -13,8 +13,8 @@ const LINK = "text-foreground underline hover:text-muted-foreground duration-200
 const QUESTIONS: { question: string; answer: ReactNode }[] = [
   {
     answer:
-      "Software you can reshape while you use it. Dataembed gives you well-made pieces (views, boards, charts, pages, buttons, automations) and you put them together by hand or by asking. What you make is settings on top of your database, not code you have to run and look after.",
-    question: "What is malleable software?",
+      "Software shaped to how you work, that you can reshape while you use it. Dataembed gives you well-made pieces (views, boards, charts, pages, buttons, automations) and you put them together by hand or by asking. What you make is settings on top of your database, not code you have to run and look after.",
+    question: "What is tailored software?",
   },
   {
     answer: (

@@ -65,8 +65,10 @@ export const Footer = () => (
               </span>
             </Link>
             <p className="mt-24 max-w-sm text-2xl tracking-tight text-balance">
-              <span className="text-foreground">Malleable software on your own data.</span>{" "}
-              <span className="text-muted-foreground">Ask for the app you want to work in.</span>
+              <span className="text-foreground">Tailored Software.</span>{" "}
+              <span className="text-muted-foreground">
+                Connect your data and generate an app that fits the way you work.
+              </span>
             </p>
           </div>
           {FOOTER_SECTIONS.map((section, index) => (

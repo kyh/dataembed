@@ -7,7 +7,7 @@ import type { ProseListItem } from "./markdown.ts";
 
 /** `/llms.txt`, the Markdown home page and the JSON-LD graph all read this, so none drift. */
 
-export const siteSummary = `${siteConfig.name} is open-source malleable software on your own Postgres: connect a database, ask in plain words for the app you want to work in, and the copilot builds it from your tables out of ready-made pieces (tables, boards, record pages, live dashboards with the SQL behind every number, buttons). Edit records in place, with Undo, and reshape any of it for yourself or for everyone. One agent can do anything a person can, and external agents get the same tools over MCP.`;
+export const siteSummary = `${siteConfig.name} is open-source tailored software: connect your data (a Postgres database), ask in plain words for an app that fits the way you work, and the copilot builds it from your tables out of ready-made pieces (tables, boards, record pages, live dashboards with the SQL behind every number, buttons). Edit records in place, with Undo, and reshape any of it for yourself or for everyone. One agent can do anything a person can, and external agents get the same tools over MCP.`;
 
 export const siteIntroParagraphs: string[] = [
   `Connect a PostgreSQL database over verified TLS and every table is an object at once: rows are read and written in place, never copied, read-write by default or read-only if you pick. ${siteConfig.name} queries tables and writes rows; it never changes the schema. Its own database keeps only config (pages, views, layouts, plugins, settings) and an activity log of the writes made through it, whose before and after values, kept for 90 days, power one-click undo.`,

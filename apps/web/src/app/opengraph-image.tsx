@@ -10,8 +10,8 @@ export const contentType = "image/png";
 const Image = () =>
   new ImageResponse(
     <OgCard
-      subtitle="Ask for the app you want to work in. Open source."
-      title="Malleable software on your own data."
+      subtitle="Connect your data and generate an app that fits the way you work."
+      title="Tailored Software"
     />,
     size,
   );
