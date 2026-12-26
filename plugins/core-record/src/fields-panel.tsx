@@ -1,13 +1,7 @@
 "use client";
 
 import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
-import {
-  FieldInput,
-  Link,
-  useFieldValueContext,
-  useHost,
-  useIsVisitor,
-} from "@repo/plugin-sdk/app";
+import { FieldInput, Link, useFieldValueContext, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import { Icon } from "@repo/ui/components/icon";
 
@@ -20,7 +14,6 @@ export const FieldsPanel = ({
 }: PanelProps<"record.side" | "record.tabs", FieldsOptions>) => {
   const { fields, object, record, recordId, referenceLabels, save } = context;
   const host = useHost();
-  const visitor = useIsVisitor();
   const fieldContext = useFieldValueContext(referenceLabels);
 
   return (
@@ -47,13 +40,11 @@ export const FieldsPanel = ({
           </div>
         ))}
       </dl>
-      {visitor ? null : (
-        <p className="text-xs text-muted-foreground">
-          <Link href={objectSettingsHref(host.slug, object.slug)} className="hover:underline">
-            Manage fields
-          </Link>
-        </p>
-      )}
+      <p className="text-xs text-muted-foreground">
+        <Link href={objectSettingsHref(host.slug, object.slug)} className="hover:underline">
+          Manage fields
+        </Link>
+      </p>
     </div>
   );
 };

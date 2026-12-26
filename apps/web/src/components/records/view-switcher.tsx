@@ -146,7 +146,6 @@ export const ViewSwitcher = ({
   const slug = useWorkspaceSlug();
   const mayReorder = useMayCall(["views", "reorder"]);
   const mayMake = useMayCall(["views", "create"]);
-  const mayChange = useMayCall(["views", "update"]);
   const mayDelete = useMayCall(["views", "delete"]);
   const mayShare = useMayCall(["views", "saveForEveryone"]);
   const mayTurnOn = useMayCall(["plugins", "setEnabled"]);
@@ -360,7 +359,7 @@ export const ViewSwitcher = ({
             </Tooltip>
           ) : null}
         </TabsTrigger>
-        {isActive && mayChange ? (
+        {isActive ? (
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={`${name} view options`}

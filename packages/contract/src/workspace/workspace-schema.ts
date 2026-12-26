@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { memberRoleSchema, openedAsSchema } from "../member/member-schema.ts";
+import { memberRoleSchema } from "../member/member-schema.ts";
 import type { WorkspaceNameProblem } from "./display-name.ts";
 import {
   collapseDisplayText,
@@ -25,7 +25,7 @@ export const workspaceSummarySchema = z.object({
   optionalPluginsOn: z.number(),
   /** Data sources people connected: a demo is not one. */
   ownDataSourceCount: z.number(),
-  workspace: workspaceSchema.extend({ role: openedAsSchema }),
+  workspace: workspaceSchema,
 });
 
 export type WorkspaceSummary = z.infer<typeof workspaceSummarySchema>;

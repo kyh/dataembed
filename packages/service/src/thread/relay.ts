@@ -9,6 +9,7 @@ import type { AgentPlatform } from "../agent/platform.ts";
 import { isEveSessionEnded } from "../agent/platform.ts";
 import type { AgentRuntime, AgentSessionRow } from "../agent/runtime.ts";
 import { callerOf, requireRuntime } from "../agent/runtime.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { threadHistory } from "./thread-archive.ts";
 import type { ThreadPosition } from "./thread-events.ts";
 import {
@@ -18,7 +19,6 @@ import {
   recordedThreadEvent,
   textStreamer,
 } from "./thread-events.ts";
-import type { ThreadOwner } from "./threads.ts";
 import { ownThread } from "./threads.ts";
 
 const NEXT_SESSION_POLL_MS = 2000;
@@ -144,11 +144,11 @@ export const relayThread = async function* relayThread(
 /** Refused before anything streams: anyone's but the person's own thread, a deleted one, AI off. */
 export const followThread = async (
   runtime: AgentRuntime | null,
-  owner: ThreadOwner,
+  workspace: WorkspaceContext,
   threadId: string,
   options: RelayOptions,
 ) => {
-  const thread = await ownThread(owner, threadId);
+  const thread = await ownThread(workspace, threadId);
 
   return relayThread(requireRuntime(runtime).platform, thread.id, options);
 };

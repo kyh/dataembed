@@ -5,7 +5,6 @@ import type { Access } from "./access.ts";
 import {
   highestScope,
   isIrreversible,
-  opensToVisitors,
   roleCeiling,
   roleRefusal,
   scopeReaches,
@@ -338,33 +337,6 @@ describe("access", () => {
       "workspaces.create",
       "workspaces.list",
     ]);
-  });
-
-  test("a visitor to the public demo has these reads and their own copilot threads, and nothing else", () => {
-    assert.deepEqual(
-      declared.flatMap(({ access, path }) => (opensToVisitors(access) ? [path] : [])).toSorted(),
-      [
-        "layouts.get",
-        "objects.get",
-        "objects.list",
-        "plugins.get",
-        "plugins.list",
-        "records.aggregate",
-        "records.get",
-        "records.list",
-        "records.related",
-        "records.search",
-        "threads.delete",
-        "threads.events",
-        "threads.get",
-        "threads.interrupt",
-        "threads.list",
-        "threads.sendMessage",
-        "threads.start",
-        "workspaces.describe",
-        "workspaces.get",
-      ],
-    );
   });
 
   test("destructive is a hint, not irreversible: a view delete is undone", () => {

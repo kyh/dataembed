@@ -1,6 +1,6 @@
 import { objectHref, recordHref } from "@repo/contract/workspace/workspace-paths";
 
-import { requireReader } from "#/auth/require-member.ts";
+import { requireMember } from "#/auth/require-member.ts";
 import { backHome, FailureState } from "#/components/app/error-state.tsx";
 import { fetchRead, HydrateClient, orpc, prefetch, prefetchLayoutSettled } from "#/orpc/server.tsx";
 
@@ -20,7 +20,7 @@ export const RecordRoute = async ({
   variant: RecordVariant;
 }) => {
   const { recordId, slug, workspace } = await params;
-  await requireReader(workspace, recordHref(workspace, slug, recordId));
+  await requireMember(workspace, recordHref(workspace, slug, recordId));
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
 
   const [detail] = await Promise.all([

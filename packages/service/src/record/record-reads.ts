@@ -5,7 +5,7 @@ import type { DataRecord, ListRecordsInput } from "@repo/contract/record/record-
 import type { FieldRow } from "../field/field-dto.ts";
 import { requireKey } from "../object/object-key.ts";
 import type { MatchedId, SourceRow } from "../postgres/source.ts";
-import type { ReadingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context.ts";
 import type { OpenedObject } from "./open-object.ts";
 import {
   checkRecordId,
@@ -68,7 +68,7 @@ export const toDataRecords = (
 
 type ListRecordsOptions = Omit<ListRecordsInput, "limit"> & { limit?: number };
 
-export const listRecords = async (workspace: ReadingContext, input: ListRecordsOptions) => {
+export const listRecords = async (workspace: ActingContext, input: ListRecordsOptions) => {
   const { opened, query, sorts } = await selectRecords(workspace, input);
   const requested = requestedFields(opened, input.fields);
   const targets = openReferenceTargets(opened, requested);
@@ -178,7 +178,7 @@ export const requireRows = async (
 };
 
 export const getRecord = async (
-  workspace: ReadingContext,
+  workspace: ActingContext,
   input: { fields?: readonly string[]; object: string; recordId: string },
 ) => {
   const opened = await openObject(workspace, input.object);

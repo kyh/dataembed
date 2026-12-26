@@ -72,7 +72,7 @@ sign-up `/auth/register`; there is no `/sign-in` or `/login`.
 
 `pnpm db:seed` (`packages/service/src/seed.ts`) lets the address in from the waitlist and signs it
 in by code, so the sign-up hook makes its workspace as it makes anyone's, then gives that workspace the
-Power projects demo (projects, developers and monthly reports), and builds the public demo (`/demo`). Locally, sign-up is open while `OPERATOR_EMAILS` is unset.
+Power projects demo (projects, developers and monthly reports). Locally, sign-up is open while `OPERATOR_EMAILS` is unset.
 With it set, sign in as an operator (the code verifies the address) and approve
 people on `/operator`, or invite them from Settings → Members.
 

@@ -5,8 +5,7 @@ import { db } from "@repo/db/drizzle-client";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 import { members, users } from "@repo/db/drizzle-schema-auth";
 
-import { publicDemoWorkspaceId } from "../demo/public-demo-workspace.ts";
-import type { AgentRequestPrincipal, VisitorSessionPrincipal } from "../orpc-context.ts";
+import type { AgentRequestPrincipal } from "../orpc-context.ts";
 import { loadPluginAvailability } from "../plugin/availability.ts";
 import { grantorStanding, standingColumns } from "../workspace/standing.ts";
 
@@ -28,9 +27,7 @@ export const sessionPluginOff = async (
   return availability.refusal(SESSION_PLUGIN[kind]);
 };
 
-type SessionAuth =
-  | { ok: true; principal: AgentRequestPrincipal | VisitorSessionPrincipal }
-  | { message: string; ok: false };
+type SessionAuth = { ok: true; principal: AgentRequestPrincipal } | { message: string; ok: false };
 
 const refuse = (message: string) => ({ message, ok: false }) satisfies SessionAuth;
 
@@ -47,13 +44,6 @@ const grantorOf = async (workspaceId: string, userId: string) => {
   return row;
 };
 
-const isVisitors = async (workspaceId: string, kind: AgentSessionKind) =>
-  kind === "thread" && (await publicDemoWorkspaceId()) === workspaceId;
-
-/**
- * Whom a session acts as now. Its user is a member, or in the public demo whoever's browser started
- * the thread: that one acts as a visitor, with nothing of a member's.
- */
 export const agentSessionPrincipal = async (
   agentSessionId: string,
   workspaceId: string,
@@ -80,21 +70,13 @@ export const agentSessionPrincipal = async (
     return refuse(SESSION_ENDED);
   }
 
-  const pluginOff = availability.refusal(SESSION_PLUGIN[session.kind]);
   const person = grantorStanding("agent_session", grantor);
 
   if (person.kind !== "member") {
-    if (!(await isVisitors(workspaceId, session.kind))) {
-      return refuse(person.message);
-    }
-
-    return pluginOff === null
-      ? ({
-          ok: true,
-          principal: { agentSessionId, kind: "visitor_session", workspaceId },
-        } satisfies SessionAuth)
-      : refuse(pluginOff);
+    return refuse(person.message);
   }
+
+  const pluginOff = availability.refusal(SESSION_PLUGIN[session.kind]);
 
   if (pluginOff !== null) {
     return refuse(pluginOff);

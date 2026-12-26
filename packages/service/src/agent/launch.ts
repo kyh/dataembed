@@ -80,9 +80,10 @@ export const startAutomationRun = async (
  */
 export const launchSession = async (
   runtime: AgentRuntime,
-  { userId, workspaceId }: Pick<WorkspaceContext, "userId" | "workspaceId">,
+  workspace: WorkspaceContext,
   { message, pageContext, values }: SessionLaunch,
 ) => {
+  const { userId, workspaceId } = workspace;
   const pluginOff = await sessionPluginOff(workspaceId, values.kind);
 
   if (pluginOff !== null) {

@@ -5,7 +5,7 @@ const PASSWORD = /^[\w-]{32,}$/u;
 
 const DEMO_COMMENT_PREFIX = "dataembed demo";
 
-export const DEMO_CONNECTION_LIMIT = 4;
+const DEMO_CONNECTION_LIMIT = 4;
 
 const checkedName = (name: string) => {
   if (!DEMO_NAME.test(name)) {
@@ -40,7 +40,6 @@ END $$`;
 export interface DemoBuild {
   database: string;
   builtAt: Date;
-  connectionLimit: number;
   name: string;
   password: string;
   sql: string;
@@ -58,7 +57,7 @@ export const buildDemoStatements = (build: DemoBuild) => {
   }
 
   const role = quoteIdent(name);
-  const options = `LOGIN NOINHERIT CONNECTION LIMIT ${String(Math.trunc(build.connectionLimit))} PASSWORD ${quoteLiteral(build.password)}`;
+  const options = `LOGIN NOINHERIT CONNECTION LIMIT ${String(DEMO_CONNECTION_LIMIT)} PASSWORD ${quoteLiteral(build.password)}`;
 
   return [
     ...lockStatements(name),

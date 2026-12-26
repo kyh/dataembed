@@ -1,7 +1,7 @@
 import { defineMeta } from "@orpc/contract";
 import { z } from "zod";
 
-import type { MemberRole, OpenedAs } from "./member/member-schema.ts";
+import type { MemberRole } from "./member/member-schema.ts";
 
 export const SCOPES = ["read", "write", "admin"] as const;
 
@@ -140,9 +140,7 @@ type AccessKind =
 /**
  * `ownerOnly` holds it to the workspace's owners whatever the scope. `forOneself` is what a person
  * does for themselves alone (their own layer, apps or seat): in their own session they may, a
- * viewer too; any other caller needs the scope. `visitors` opens a read to whoever opens the public
- * demo (`PUBLIC_DEMO_SLUG`), and to their copilot: name it only on what a page shows, never on what
- * names a person.
+ * viewer too; any other caller needs the scope.
  */
 export type AgentAccess = AccessHints &
   AccessKind & {
@@ -150,20 +148,10 @@ export type AgentAccess = AccessHints &
     forOneself?: true;
     ownerOnly?: true;
     scope: Scope;
-    visitors?: true;
   };
 
 /** A plain read: any agent tool with read scope. */
 export const AGENT_READ: AgentAccess = { callers: "agents", kind: "read", scope: "read" };
-
-/** A plain read a visitor makes too, with no account, in the public demo alone. */
-export const VISITOR_READ: AgentAccess = { ...AGENT_READ, visitors: true };
-
-/** What a visitor calls: the reads marked for them, and the people's calls marked so, which act on their own threads. */
-export const opensToVisitors = (access: Access) =>
-  access.callers !== "anyone" &&
-  access.visitors === true &&
-  (access.callers === "people" || access.kind === "read");
 
 type AgentWrite = Extract<AgentAccess, { kind: "write" }>;
 
@@ -176,15 +164,13 @@ export const agentWrite = (
 
 /**
  * Meaningless or self-escalating for agents; `reason` says why, and where in the app. `adminOnly`
- * holds it to the workspace's owners and admins. `visitors` opens it in the public demo, writes too:
- * name it only on what touches nothing but the visitor's own copilot threads.
+ * holds it to the workspace's owners and admins.
  */
 export type PeopleAccess = AccessHints &
   AccessKind & {
     adminOnly?: true;
     callers: "people";
     reason: string;
-    visitors?: true;
   };
 
 /** Outside any workspace (`publicBase`), so never an agent tool. */
@@ -227,12 +213,9 @@ export const roleRefusal = (access: Access, role: MemberRole | null) => {
   return (access.scope === "admin" ? "admins" : "members") satisfies RoleRefusal;
 };
 
-/** A person's own session passes `forOneself` procedures whatever their role; a visitor has only what opens to visitors. */
-export const sessionMayCall = (access: Access, openedAs: OpenedAs) =>
-  openedAs === "visitor"
-    ? opensToVisitors(access)
-    : (access.callers === "agents" && access.forOneself === true) ||
-      roleRefusal(access, openedAs) === null;
+/** A person's own session passes `forOneself` procedures whatever their role. */
+export const sessionMayCall = (access: Access, role: MemberRole) =>
+  (access.callers === "agents" && access.forOneself === true) || roleRefusal(access, role) === null;
 
 /** `getAccess` is undefined for a procedure that declares none, which the middleware refuses. */
 export const [access, getAccess] = defineMeta("access", (incoming: Access) => incoming);

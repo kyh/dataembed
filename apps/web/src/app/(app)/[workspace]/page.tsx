@@ -1,10 +1,5 @@
 import { mayCall } from "@repo/contract/procedure-access";
-import {
-  PUBLIC_DEMO_PATH,
-  PUBLIC_DEMO_SLUG,
-  settingsHref,
-  workspacePath,
-} from "@repo/contract/workspace/workspace-paths";
+import { settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -20,11 +15,6 @@ export const metadata: Metadata = {
 
 const HomeContent = async ({ params }: Pick<PageProps<"/[workspace]">, "params">) => {
   const { workspace } = await params;
-
-  if (workspace === PUBLIC_DEMO_SLUG) {
-    redirect(PUBLIC_DEMO_PATH);
-  }
-
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
   prefetch(orpc.activity.feed.queryOptions({ input: { workspace } }));
 

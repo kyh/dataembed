@@ -32,10 +32,6 @@ export interface Flow {
 
 const SEEN_WITHIN_MS = 15_000;
 
-const ASK_FOR_ONE_REQUEST = 'call records_list {"object":"requests","limit":1}';
-
-const MOCK_ANSWER_STARTS = "You said: ";
-
 const see = async (page: Page, text: string) => {
   await page.getByText(text, { exact: false }).first().waitFor({ timeout: SEEN_WITHIN_MS });
 
@@ -224,58 +220,6 @@ export const FLOWS = {
     surface: "web",
     summary: "Invite someone, get their link, and see the invitation waiting",
   },
-  "public-demo": {
-    files: [
-      "packages/service/src/demo/public-demo.ts",
-      "packages/service/src/thread/visitor-threads.ts",
-      "apps/web/src/auth/require-member.ts",
-      `${APP}/layout.tsx`,
-    ],
-    route: "/demo",
-    run: async ({ baseUrl, page }) => {
-      const refused: string[] = [];
-
-      page.on("response", (response) => {
-        if (response.url().startsWith(`${baseUrl}/api/`) && response.status() >= 400) {
-          refused.push(`${String(response.status())} ${response.url()}`);
-        }
-      });
-
-      await openHydrated(page, `${baseUrl}/`);
-      await page.getByRole("link", { name: "Open the live demo" }).first().click();
-      const notice = await see(page, "City requests, a live demo.");
-      const opened = await see(page, "Where they are");
-
-      await page.getByRole("button", { exact: true, name: "Objects" }).click();
-      await page.getByRole("link", { name: "Requests" }).click();
-      const readOnly = await see(page, "Read-only");
-      await page.getByRole("button", { name: "Sort" }).click();
-      await page.getByRole("button", { name: "Add sort" }).click();
-      await page.keyboard.press("Escape");
-      await page.getByRole("tab", { name: "Queue" }).click();
-      const board = await see(page, "Hide empty columns");
-
-      await page.goto(`${baseUrl}/demo`);
-      await page.getByRole("button", { name: "What are the oldest open tree requests?" }).click();
-      const copilot = await see(page, "Ask about these records");
-      await page.getByRole("textbox", { name: "Message the copilot" }).fill(ASK_FOR_ONE_REQUEST);
-      await page.getByRole("button", { exact: true, name: "Send" }).click();
-      const answered = await see(page, MOCK_ANSWER_STARTS);
-
-      await page.goto(`${baseUrl}/demo-public/settings/members`);
-      const closed = await see(page, "This page doesn't exist");
-
-      if (refused.length > 0) {
-        throw new Error(`the demo asked for what a visitor may not have: ${refused.join(", ")}`);
-      }
-
-      return [notice, opened, readOnly, board, copilot, answered, closed];
-    },
-    signsInItself: true,
-    surface: "web",
-    summary:
-      "Open the public demo from the site with no account, look around it and ask the copilot (AGENT_MOCK_MODEL=true)",
-  },
   "record-add": {
     files: [
       "apps/web/src/components/records/record-grid.tsx",
@@ -399,14 +343,14 @@ export const FLOWS = {
     files: [
       "apps/web/src/app/(auth)/waitlist/page.tsx",
       "apps/web/src/components/waitlist/waitlist-form.tsx",
-      "apps/web/src/components/app/visitor-notice.tsx",
+      "apps/web/src/app/(auth)/auth/register/page.tsx",
     ],
     route: "/waitlist",
     run: async ({ baseUrl, page, stamp }) => {
       const address = `e2e-${stamp}@example.com`;
 
-      await openHydrated(page, `${baseUrl}/demo`);
-      await page.getByRole("link", { name: "Get your own" }).click();
+      await openHydrated(page, `${baseUrl}/auth/register`);
+      await page.getByRole("link", { name: "Join the waitlist" }).click();
       await page.waitForURL(`${baseUrl}/waitlist`);
       const opened = await see(page, "Dataembed is invite-only for now.");
       await page.getByRole("textbox", { name: "Email" }).fill(address);
@@ -417,7 +361,7 @@ export const FLOWS = {
     signsInItself: true,
     surface: "web",
     summary:
-      "Join the waitlist from the public demo (invite-only: the server needs OPERATOR_EMAILS set)",
+      "Join the waitlist from the sign-up page (invite-only: the server needs OPERATOR_EMAILS set)",
   },
 } satisfies Record<string, Flow>;
 

@@ -9,11 +9,10 @@ import type { AgentCallOutcome } from "../agent-tools/call-outcome.ts";
 import { failureText } from "../agent-tools/call-outcome.ts";
 import { callAgentTool } from "../agent-tools/call.ts";
 import type { AgentTool, AgentToolInput } from "../agent-tools/registry.ts";
-import { agentToolsFor, findAgentTool, VISITOR_TOOLS } from "../agent-tools/registry.ts";
+import { agentToolsFor, findAgentTool } from "../agent-tools/registry.ts";
 import { APP_URL } from "../auth/app-url.ts";
-import { publicDemoSpent } from "../demo/public-demo-spend.ts";
 import { serverHeaders, sessionServers } from "../mcp-server/mcp-servers.ts";
-import { agentInstructions, visitorInstructions } from "../mcp/instructions.ts";
+import { agentInstructions } from "../mcp/instructions.ts";
 import { loadFieldRows, requireObjectRow, resolveFields } from "../object/metadata.ts";
 import { findWorkspaceProfile } from "../plugin/workspace-plugins.ts";
 import { countRateLimit, RATE_LIMITS } from "../rate-limit.ts";
@@ -87,9 +86,6 @@ const sessionIntro = (
   }
 };
 
-const VISITOR_INTRO =
-  "This session is a copilot conversation beside the pages of dataembed's public demo, with a visitor who has no account.";
-
 /**
  * What the session is, whom it acts for and the day, then what an MCP client acting for the same
  * person is told: the guide to the tools and the workspace's notes. Composed each turn from the
@@ -107,12 +103,6 @@ export const sessionContext = async (auth: EveAuth, now = new Date()) => {
     return `This session can't act in dataembed now: ${acting.message}`;
   }
 
-  const today = `Today is ${now.toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`;
-
-  if (acting.principal.kind === "visitor_session") {
-    return [VISITOR_INTRO, today, await visitorInstructions(row)].join("\n\n");
-  }
-
   const { workspaceId, role, userId } = acting.principal;
 
   const [person, slug, instructions] = await Promise.all([
@@ -122,6 +112,8 @@ export const sessionContext = async (auth: EveAuth, now = new Date()) => {
   ]);
 
   const forWhom = `${person?.name ?? "a member"} (${role} of the workspace "${slug}")`;
+
+  const today = `Today is ${now.toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`;
 
   return [
     ...sessionIntro(row, forWhom),
@@ -144,24 +136,12 @@ export const sessionOpening = async (auth: EveAuth) => {
   return history.length === 0 ? { title: row.title } : { history, title: row.title };
 };
 
-const actsForMember = async (auth: EveAuth) => {
-  const acting = await actingPrincipal(auth);
-
-  return acting.ok && acting.principal.kind === "agent_session";
-};
-
-/**
- * An automation's run reaches outside only through the MCP servers it names, and a visitor's thread
- * not at all: no sandbox and no fetch.
- */
+/** An automation's run reaches outside only through the MCP servers it names: no sandbox, fetch or search. */
 export const sessionReachesOut = async (auth: EveAuth) => {
-  const [row, forMember] = await Promise.all([sessionRow(auth), actsForMember(auth)]);
+  const row = await sessionRow(auth);
 
-  return forMember && row !== null && row.kind !== "automation";
+  return row !== null && row.kind !== "automation";
 };
-
-/** Whether the session may run copies of itself: a visitor's may not, as each would spend apart from the others. */
-export const sessionFansOut = async (auth: EveAuth) => await actsForMember(auth);
 
 const automationServerIds = async (row: AgentSessionRow) => {
   if (row.kind !== "automation") {
@@ -201,9 +181,9 @@ const allowedBy = (
 
 /** The workspace MCP servers the session may use now, without their headers: eve keeps this in a memo. */
 export const sessionConnections = async (auth: EveAuth) => {
-  const [row, forMember] = await Promise.all([sessionRow(auth), actsForMember(auth)]);
+  const row = await sessionRow(auth);
 
-  if (row === null || !forMember) {
+  if (row === null) {
     return [];
   }
 
@@ -248,29 +228,20 @@ export const connectionHeaders = async (auth: EveAuth, serverId: string) => {
   return await serverHeaders(server);
 };
 
-const offeredOf = ({ listed, name }: AgentTool) => ({ listed, name });
-
-/**
- * The tools the session's person may call now, none once it can't act, and whether the model sees
- * each up front or finds it by search. A visitor's are few, so it sees them all.
- */
-export const agentToolsOffered = async (auth: EveAuth) => {
+/** The tools the session's person may call now: none once it can't act. */
+export const agentToolNamesFor = async (auth: EveAuth) => {
   const [row, acting] = await Promise.all([sessionRow(auth), actingPrincipal(auth)]);
 
-  if (!acting.ok || row === null) {
-    return [];
-  }
-
-  return acting.principal.kind === "visitor_session"
-    ? VISITOR_TOOLS.map(({ name }) => ({ listed: true, name }))
-    : agentToolsFor(credentialWorkspace(acting.principal)).map(offeredOf);
+  return acting.ok && row !== null
+    ? agentToolsFor(credentialWorkspace(acting.principal)).map((tool) => tool.name)
+    : [];
 };
 
 /** The skills the session's workspace plugins add, as its person sees them now: none once it can't act. */
 export const sessionWorkspaceSkills = async (auth: EveAuth) => {
   const [row, acting] = await Promise.all([sessionRow(auth), actingPrincipal(auth)]);
 
-  if (!acting.ok || row === null || acting.principal.kind === "visitor_session") {
+  if (!acting.ok || row === null) {
     return [];
   }
 
@@ -342,13 +313,11 @@ export const runScreenShow = async (auth: EveAuth, input: ScreenShowInput) => {
     : screenFailed(objectProblem);
 };
 
-export const agentToolsNamed = (
-  offered: readonly Awaited<ReturnType<typeof agentToolsOffered>>[number][],
-) =>
-  offered.flatMap(({ listed, name }) => {
+export const agentToolsNamed = (names: readonly string[]) =>
+  names.flatMap((name) => {
     const tool = findAgentTool(name);
 
-    return tool ? [{ listed, tool }] : [];
+    return tool ? [tool] : [];
   });
 
 /**
@@ -438,15 +407,11 @@ export const saveEveFact = async (
 
 const centsOf = (costUsd: number | undefined) => Math.round((costUsd ?? 0) * 100);
 
-/**
- * Counts what the eve session has cost so far; true once the session spent its budget, or the
- * public demo's visitors spent the day's.
- */
+/** Counts what the eve session has cost so far; true once the session spent its budget. */
 export const budgetSpent = async (auth: EveAuth, sessionCostUsd: number | undefined) => {
-  const { agentSessionId, eveSessionNumber, workspaceId } = eveCallerOf(auth);
-  const spent = await saveEveSessionCost(agentSessionId, eveSessionNumber, centsOf(sessionCostUsd));
+  const { agentSessionId, eveSessionNumber } = eveCallerOf(auth);
 
-  return spent || (await publicDemoSpent(workspaceId));
+  return await saveEveSessionCost(agentSessionId, eveSessionNumber, centsOf(sessionCostUsd));
 };
 
 /** Counts what one copy `fan_out` runs has cost so far; true once the session spent its budget. */

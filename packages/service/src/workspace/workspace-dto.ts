@@ -1,6 +1,6 @@
-import type { OpenedAs } from "@repo/contract/member/member-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 
-export const toWorkspace = <Role extends OpenedAs>(
+export const toWorkspace = (
   { id, name, slug }: { id: string; name: string; slug: string },
-  role: Role,
+  role: MemberRole,
 ) => ({ id, name, role, slug });

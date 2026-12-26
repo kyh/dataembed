@@ -2,25 +2,20 @@ import type { AnyProcedure } from "@orpc/server";
 import { os as builder, implement, ORPCError } from "@orpc/server";
 import { contract } from "@repo/contract";
 import type { AgentAccess, PeopleAccess, PublicAccess } from "@repo/contract/access";
-import { getAccess, opensToVisitors } from "@repo/contract/access";
+import { getAccess } from "@repo/contract/access";
 import { actsInWorkspace, workspaceInput } from "@repo/contract/base";
-import { PUBLIC_DEMO_SLUG } from "@repo/contract/workspace/workspace-paths";
 
 import { agentPlatformClientError, AgentPlatformError } from "./agent/platform.ts";
 import { holdForApproval } from "./approval/approval-requests.ts";
-import { rateLimitAddressOf } from "./auth/auth.ts";
 import { resyncAfterRefusal } from "./data-source/drift.ts";
-import { publicDemoWorkspaceId } from "./demo/public-demo-workspace.ts";
 import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from "./errors.ts";
 import type { ORPCContext, RequestPrincipal } from "./orpc-context.ts";
 import { isCredential } from "./orpc-context.ts";
 import { isDatabaseUnavailable } from "./postgres/driver-error.ts";
 import { DataSourceError } from "./postgres/errors.ts";
-import { RATE_LIMITS, takeRateLimit } from "./rate-limit.ts";
 import { assertProcedureAccess } from "./workspace/procedure-access.ts";
 import { resolveWorkspace, unauthenticated } from "./workspace/resolve-workspace.ts";
-import type { OpenedWorkspace, WorkspaceContext } from "./workspace/workspace-context.ts";
-import { visitorWorkspace } from "./workspace/workspace-context.ts";
+import type { WorkspaceContext } from "./workspace/workspace-context.ts";
 
 const base = builder.$context<ORPCContext>();
 
@@ -70,7 +65,6 @@ const accessOf = (procedure: AnyProcedure) => {
 type Serving =
   | { access: PublicAccess; by: "allowAnyone" }
   | { access: PeopleAccess; by: "requireSession" }
-  | { access: AgentAccess | PeopleAccess; by: "allowVisitors" }
   | { access: AgentAccess | PeopleAccess; by: "requireWorkspace" };
 
 const servingOf = (procedure: AnyProcedure) => {
@@ -83,20 +77,12 @@ const servingOf = (procedure: AnyProcedure) => {
     }
 
     case "people": {
-      if (inWorkspace && opensToVisitors(access)) {
-        return { access, by: "allowVisitors" } satisfies Serving | null;
-      }
-
       return (
         inWorkspace ? { access, by: "requireWorkspace" } : { access, by: "requireSession" }
       ) satisfies Serving | null;
     }
 
     case "agents": {
-      if (inWorkspace && opensToVisitors(access)) {
-        return { access, by: "allowVisitors" } satisfies Serving | null;
-      }
-
       return (inWorkspace ? { access, by: "requireWorkspace" } : null) satisfies Serving | null;
     }
 
@@ -149,7 +135,7 @@ export const requireSession = base.middleware(async ({ context, next, procedure 
     return await next({ context: { session: principal.session } });
   }
 
-  if (isCredential(principal) || principal.kind === "visitor_session") {
+  if (isCredential(principal)) {
     throw new ORPCError("FORBIDDEN", { message: serving.access.reason });
   }
 
@@ -182,27 +168,6 @@ const workspaceOf = async (context: ORPCContext, requested: string | null) => {
   return await workspace;
 };
 
-const resyncingAfter = async <T>(workspaceId: string, run: () => Promise<T>) => {
-  try {
-    return await run();
-  } catch (error) {
-    await resyncAfterRefusal(workspaceId, [error]);
-    throw error;
-  }
-};
-
-const requestedOf = ({ data }: ReturnType<typeof workspaceInput.safeParse>) =>
-  data?.workspace ?? null;
-
-const refuseCredential = (declared: AgentAccess | PeopleAccess, principal: RequestPrincipal) => {
-  if (
-    declared.callers === "people" &&
-    (isCredential(principal) || principal.kind === "visitor_session")
-  ) {
-    throw new ORPCError("FORBIDDEN", { message: declared.reason });
-  }
-};
-
 /**
  * On the implementer, before input validation, so a refused caller learns nothing about the input:
  * it reads the slug from the raw input. A people-only procedure refuses other callers with its
@@ -217,62 +182,20 @@ export const requireWorkspace = base.middleware(async ({ context, next, procedur
 
   const declared = serving.access;
 
-  refuseCredential(declared, context.principal);
-  const workspace = await workspaceOf(context, requestedOf(workspaceInput.safeParse(input)));
+  if (declared.callers === "people" && isCredential(context.principal)) {
+    throw new ORPCError("FORBIDDEN", { message: declared.reason });
+  }
+
+  const requested = workspaceInput.safeParse(input).data?.workspace ?? null;
+  const workspace = await workspaceOf(context, requested);
   assertProcedureAccess(workspace, declared);
 
-  return await holdForApproval(
-    { access: declared, context, input, workspace },
-    async () =>
-      await resyncingAfter(
-        workspace.workspaceId,
-        async () => await next({ context: { workspace } }),
-      ),
-  );
-});
-
-const visitedOf = async ({ headers, principal }: ORPCContext, requested: string | null) => {
-  if (requested !== PUBLIC_DEMO_SLUG) {
-    return null;
-  }
-
-  if (principal.kind === "visitor_session") {
-    return visitorWorkspace(principal.workspaceId);
-  }
-
-  if (principal.kind !== "anonymous" && principal.kind !== "user") {
-    return null;
-  }
-
-  await takeRateLimit(RATE_LIMITS.visitor, { address: rateLimitAddressOf(headers) });
-  const workspaceId = await publicDemoWorkspaceId();
-
-  return workspaceId === null ? null : visitorWorkspace(workspaceId);
-};
-
-/**
- * `requireWorkspace` for what also `opensToVisitors`: in the public demo, and nowhere else, it
- * answers a caller with no account. Everyone is a visitor there, signed in or not, and so is the
- * copilot that acts for one.
- */
-export const allowVisitors = base.middleware(async ({ context, next, procedure }, input) => {
-  const serving = servingOf(procedure);
-
-  if (serving?.by !== "allowVisitors") {
-    throw misserved(serving);
-  }
-
-  refuseCredential(serving.access, context.principal);
-  const requested = requestedOf(workspaceInput.safeParse(input));
-  let workspace: OpenedWorkspace | null = await visitedOf(context, requested);
-
-  if (workspace === null) {
-    const member = await workspaceOf(context, requested);
-    assertProcedureAccess(member, serving.access);
-    workspace = member;
-  }
-
-  const { workspaceId } = workspace;
-
-  return await resyncingAfter(workspaceId, async () => await next({ context: { workspace } }));
+  return await holdForApproval({ access: declared, context, input, workspace }, async () => {
+    try {
+      return await next({ context: { workspace } });
+    } catch (error) {
+      await resyncAfterRefusal(workspace.workspaceId, [error]);
+      throw error;
+    }
+  });
 });

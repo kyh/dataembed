@@ -1,6 +1,4 @@
-import { PUBLIC_DEMO_SLUG } from "@repo/contract/workspace/workspace-paths";
-
-import type { CredentialPrincipal, ORPCContext, VisitorSessionPrincipal } from "../orpc-context.ts";
+import type { CredentialPrincipal, ORPCContext } from "../orpc-context.ts";
 import { ownSlugOf } from "../workspace/resolve-workspace.ts";
 import { credentialWorkspace } from "../workspace/workspace-context.ts";
 import type { AgentCallOutcome } from "./call-outcome.ts";
@@ -8,16 +6,11 @@ import { invalidInputMessage, outcomeOfError } from "./call-outcome.ts";
 import { MAX_READ_RESULT_CHARS } from "./compact.ts";
 import type { AgentTool, AgentToolInput } from "./registry.ts";
 
-type ToolCaller = CredentialPrincipal | VisitorSessionPrincipal;
-
-const linksFor = async (principal: ToolCaller, origin: string) =>
-  principal.kind === "visitor_session"
-    ? { origin, workspace: PUBLIC_DEMO_SLUG, workspaceId: principal.workspaceId }
-    : {
-        origin,
-        workspace: await ownSlugOf(principal),
-        workspaceId: credentialWorkspace(principal).workspaceId,
-      };
+const linksFor = async (principal: CredentialPrincipal, origin: string) => ({
+  origin,
+  workspace: await ownSlugOf(principal),
+  workspaceId: credentialWorkspace(principal).workspaceId,
+});
 
 const NARROWING_INPUTS = new Map([
   ["fields", "fewer fields (fields)"],
@@ -45,7 +38,7 @@ const tooLarge = (tool: AgentTool, length: number) => {
 };
 
 export const callAgentTool = async (
-  principal: ToolCaller,
+  principal: CredentialPrincipal,
   tool: AgentTool,
   args: AgentToolInput,
   origin: string,

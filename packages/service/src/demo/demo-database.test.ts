@@ -64,14 +64,7 @@ describe("where a demo's role signs in", () => {
 
 describe("a demo's statements", () => {
   const name = demoName("workspace", "power-projects");
-
-  const build = {
-    builtAt: new Date(0),
-    connectionLimit: 4,
-    database: "demos",
-    name,
-    password: "a".repeat(43),
-  };
+  const build = { builtAt: new Date(0), database: "demos", name, password: "a".repeat(43) };
 
   test("inline only a demo's name and a base64url password", () => {
     assert.throws(

@@ -1,7 +1,7 @@
 import { DASHBOARD_RULES, uiSpecExamplesOf } from "@repo/contract/plugin/ui-spec-examples";
 import { isWorkspacePluginId } from "@repo/contract/plugin/workspace-plugin-schema";
 
-import { allowVisitors, os, requireWorkspace } from "../orpc.ts";
+import { os, requireWorkspace } from "../orpc.ts";
 import { getPlugin, listPlugins, setPluginEnabled, updatePluginSettings } from "./plugins.ts";
 import {
   createWorkspacePlugin,
@@ -16,7 +16,6 @@ import {
 } from "./workspace-plugins.ts";
 
 const plugins = os.plugins.use(requireWorkspace);
-const opened = os.plugins.use(allowVisitors);
 
 export const pluginRouter = {
   create: plugins.create.handler(
@@ -25,12 +24,12 @@ export const pluginRouter = {
   delete: plugins.delete.handler(
     async ({ context, input }) => await deleteWorkspacePlugin(context.workspace, input),
   ),
-  get: opened.get.handler(async ({ context, input }) => ({
+  get: plugins.get.handler(async ({ context, input }) => ({
     plugin: isWorkspacePluginId(input.pluginId)
       ? await getWorkspacePlugin(context.workspace, input.pluginId)
       : await getPlugin(context.workspace, input.pluginId),
   })),
-  list: opened.list.handler(async ({ context }) => {
+  list: plugins.list.handler(async ({ context }) => {
     const [bundled, workspace] = await Promise.all([
       listPlugins(context.workspace),
       listWorkspacePlugins(context.workspace),

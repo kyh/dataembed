@@ -12,7 +12,7 @@ import type { JsonValue } from "@repo/contract/value/value-schema";
 import { isText } from "@repo/contract/value/value-schema";
 import { objectHref, pageHref, recordHref } from "@repo/contract/workspace/workspace-paths";
 import { SelectOptionBadge } from "@repo/datagrid/components/data-grid/select-option-badge";
-import { Link, RecordLink, useHost, useMayAskForChanges } from "@repo/plugin-sdk/app";
+import { Link, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type { ReadState } from "@repo/plugin-sdk/read-state";
 import { joinReads, unreadable } from "@repo/plugin-sdk/read-state";
 import { Badge } from "@repo/ui/components/badge";
@@ -192,7 +192,6 @@ const PageLinkOrBuild = ({
   params: Readonly<Record<string, string>>;
 }) => {
   const { askCopilot, slug } = useHost();
-  const mayAsk = useMayAskForChanges();
   const { source } = useSpecScope();
 
   if (source !== null && source.pages.has(page)) {
@@ -203,7 +202,7 @@ const PageLinkOrBuild = ({
     );
   }
 
-  if (source === null || build === undefined || !mayAsk) {
+  if (source === null || build === undefined) {
     return <span title={`No page ${page} yet`}>{children}</span>;
   }
 

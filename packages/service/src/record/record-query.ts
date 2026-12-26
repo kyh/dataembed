@@ -6,7 +6,7 @@ import type { ListRecordsInput } from "@repo/contract/record/record-schema";
 import { db } from "@repo/db/drizzle-client";
 
 import { assertTablePresent, liveColumnOf } from "../data-source/drift.ts";
-import { badRequest, forbidden, tableChanged } from "../errors.ts";
+import { badRequest, tableChanged } from "../errors.ts";
 import type { FieldRow } from "../field/field-dto.ts";
 import { definitionOf } from "../field/field-types.ts";
 import { isSortable, tableName } from "../object/capabilities.ts";
@@ -15,7 +15,7 @@ import { bindingOf, loadObjectSchema, resolveField } from "../object/metadata.ts
 import { DataSourceError } from "../postgres/errors.ts";
 import type { ListQuery, SourceFilter } from "../postgres/source.ts";
 import { viewConfigFor } from "../view/views.ts";
-import type { ReadingContext } from "../workspace/workspace-context.ts";
+import type { ActingContext } from "../workspace/workspace-context.ts";
 import { assertConditionAllowed } from "./filter-operators.ts";
 import type { OpenedObject } from "./open-object.ts";
 import {
@@ -122,10 +122,6 @@ export const sourceFilterOf = async (opened: OpenedObject, filter: FilterGroup |
   const conditions = await Promise.all(
     filter.conditions.map(async (condition) => {
       if (isSqlCondition(condition)) {
-        if (opened.workspace.role === "visitor") {
-          throw forbidden("The public demo takes no SQL conditions: filter by a field.");
-        }
-
         return sqlSourceConditionOf(condition);
       }
 
@@ -237,7 +233,7 @@ type Selection = Pick<
 >;
 
 /** The same selection drives pages and measures. A caller's filter replaces the view's; a date range only restricts it. */
-export const selectRecords = async (workspace: ReadingContext, input: Selection) => {
+export const selectRecords = async (workspace: ActingContext, input: Selection) => {
   const opened = await openObject(workspace, input.object);
 
   const view =

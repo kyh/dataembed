@@ -46,7 +46,6 @@ import { SKILLS } from "../skill/skills.ts";
 import type {
   ActingContext,
   ConfigWriter,
-  OpenedWorkspace,
   WorkspaceContext,
 } from "../workspace/workspace-context.ts";
 import { bindSlots } from "./bind-slots.ts";
@@ -311,13 +310,13 @@ const skillDiagnostics = (
   });
 };
 
-export const listWorkspacePlugins = async (workspace: OpenedWorkspace) => {
+export const listWorkspacePlugins = async (workspace: WorkspaceContext) => {
   const plugins = await resolveWorkspacePlugins(workspace);
 
   return plugins.map(toWorkspacePluginSummary);
 };
 
-export const getWorkspacePlugin = async (workspace: OpenedWorkspace, pluginId: string) => {
+export const getWorkspacePlugin = async (workspace: WorkspaceContext, pluginId: string) => {
   const plugins = await resolveWorkspacePlugins(workspace);
   const resolved = plugins.find((plugin) => plugin.id === pluginId);
 

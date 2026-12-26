@@ -1,7 +1,7 @@
 "use client";
 
 import { mayCall } from "@repo/contract/procedure-access";
-import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
+import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 import { FieldError } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
@@ -121,11 +121,7 @@ const ImportDialog = ({
   );
 };
 
-export const WorkspaceDocumentSection = ({
-  workspace,
-}: {
-  workspace: WorkspaceSummary["workspace"];
-}) => {
+export const WorkspaceDocumentSection = ({ workspace }: { workspace: Workspace }) => {
   const slug = useWorkspaceSlug();
   const queryClient = useQueryClient();
   const [importing, setImporting] = useState(false);

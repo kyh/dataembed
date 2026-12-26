@@ -66,8 +66,7 @@ the [glossary](./glossary.md)'s.
 - **Verified TLS in production**: credentials and rows cross the internet. A local source may turn
   it off, since its hop is the bridge's computer's own network.
 - **The demo is a schema and a role per workspace in our own database**, `read_write`, built with
-  the app's own login, kept after a workspace connects its own, never rebuilt (but the public demo,
-  which is `read_only` and follows what we ship). No second server or
+  the app's own login, kept after a workspace connects its own, never rebuilt. No second server or
   env var to run; the role reaches only its schema, and its TLS is `POSTGRES_URL`'s.
 
 ## Local sources and bridges
@@ -129,8 +128,8 @@ the [glossary](./glossary.md)'s.
 - **One agent on eve, every model through the AI Gateway**: no provider's platform holds our
   sessions or tools. A one-shot editor assist calls the gateway directly, refused and metered as a
   session would be.
-- **The host sets every session's budget** (thread $5, a demo visitor's 50¢, fill ≤$50, find_records $10,
-  automation run $2), and `ai_spend` records it. So a job starts only from a person or their automation, and an
+- **The host sets every session's budget** (thread $5, fill ≤$50, find_records $10, automation run
+  $2), and `ai_spend` records it. So a job starts only from a person or their automation, and an
   agent's create, change or resume of one waits for an approval.
 - **An automation runs one run at a time and never wakes from its own runs**: no chain can loop or
   fan out. It reaches only the MCP servers it names.
@@ -138,17 +137,9 @@ the [glossary](./glossary.md)'s.
   only list them.
 - **`agent_sessions.user_id` has no foreign key**: a deleted account's sessions keep their person,
   whose eve token the cron needs to end them.
-- **A public view link is the one way a workspace's records leave without an account**: publishing
-  is irreversible, the page reads fresh as its publisher with the read scope, and shows values and
+- **A public view link is the one way records leave without an account**: publishing is
+  irreversible, the page reads fresh as its publisher with the read scope, and shows values and
   labels only.
-- **One workspace is open to everyone, and it is ours**: the public demo (`/demo`), City requests on
-  public data, with no members. Its visitors, signed in or not, have only what says `visitors`: reads,
-  and their own copilot threads, never SQL; a procedure is closed to them until it says so. It is
-  found by its slug and a mark only our cron writes, so no person's workspace can become it.
-- **The demo's copilot is the real one, acting as a visitor**: its tools are the visitors' reads, with
-  no web, sandbox, `fan_out` or MCP server, so what a stranger types reaches nothing they can't open
-  themselves. We pay for it, so every visitor shares $10 a UTC day (`agent/budgets.ts`), over which a
-  running turn goes by one model call at most, and an address asks 30 times an hour.
 - **Invite-only**: unset `OPERATOR_EMAILS` fails closed on Vercel and open locally.
 
 ## Code and contract

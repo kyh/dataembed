@@ -2,7 +2,7 @@
 
 import { mayCall } from "@repo/contract/procedure-access";
 import { collapseDisplayText } from "@repo/contract/workspace/display-name";
-import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
+import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import { Button } from "@repo/ui/components/button";
 import { FieldGroup } from "@repo/ui/components/field";
 import { useAppForm } from "@repo/ui/lib/form";
@@ -29,7 +29,7 @@ const RenameForm = ({
   workspace,
 }: {
   headingRef: HeadingRef;
-  workspace: WorkspaceSummary["workspace"];
+  workspace: Workspace;
 }) => {
   const slug = useWorkspaceSlug();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -101,7 +101,7 @@ const RenameForm = ({
   );
 };
 
-const ReadOnlyName = ({ workspace }: { workspace: WorkspaceSummary["workspace"] }) => (
+const ReadOnlyName = ({ workspace }: { workspace: Workspace }) => (
   <div className="flex flex-col gap-3 rounded-card border bg-fill-hover p-4">
     <div className="flex flex-col gap-1">
       <span className="text-sm font-medium">Workspace name</span>
@@ -116,7 +116,7 @@ const DangerZone = ({
   workspace,
 }: {
   headingRef: HeadingRef;
-  workspace: WorkspaceSummary["workspace"];
+  workspace: Workspace;
 }) => {
   const [deleting, setDeleting] = useState(false);
 

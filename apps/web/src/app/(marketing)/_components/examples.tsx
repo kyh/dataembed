@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import type { StaticImageData } from "next/image";
 import Link from "next/link";
 
@@ -20,7 +21,6 @@ interface Example {
   description: string;
   shot: StaticImageData;
   alt: string;
-  href?: string;
 }
 
 const EXAMPLES: Example[] = [
@@ -35,7 +35,6 @@ const EXAMPLES: Example[] = [
     alt: "The City requests demo: a page with requests, how many are closed and the days it takes, a dot for each on a map of New York colored by borough, and requests by week",
     description:
       "Problems New Yorkers reported, as a map, a queue to work through and a crew's own list.",
-    href: "/demo",
     shot: cityRequests,
     title: "City requests",
   },
@@ -81,20 +80,15 @@ export const Examples = () => (
         <div className="col-span-12 lg:col-span-4 lg:col-start-9">
           <Text className="text-muted-foreground text-pretty">
             Six demos on real public data, all made from the same views, charts and pages you get.
-            City requests is open to everyone. In your own workspace you also edit the records, and
-            ask the copilot for changes.
+            Open one in your workspace, edit its records, and ask the copilot to change anything
+            about it.
           </Text>
-          <div className="mt-6 flex flex-wrap gap-2">
-            <Link href="/demo" className={siteButtonVariants()}>
-              Open the live demo
-            </Link>
-            <Link
-              href="/docs/data-sources#demo-databases"
-              className={siteButtonVariants({ variant: "muted" })}
-            >
-              About the demos
-            </Link>
-          </div>
+          <Link
+            href="/docs/data-sources#demo-databases"
+            className={cn(siteButtonVariants({ variant: "muted" }), "mt-6")}
+          >
+            About the demos
+          </Link>
         </div>
       </Grid>
       <Grid tag="ul" className="mt-12 gap-y-12">
@@ -114,14 +108,6 @@ export const Examples = () => (
             <Text variant="textSM" className="text-muted-foreground mt-2 max-w-sm text-pretty">
               {example.description}
             </Text>
-            {example.href === undefined ? null : (
-              <Link
-                href={example.href}
-                className="text-foreground hover:text-muted-foreground mt-2 inline-block text-sm underline duration-200"
-              >
-                Open the live demo
-              </Link>
-            )}
           </li>
         ))}
       </Grid>

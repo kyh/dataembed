@@ -6,7 +6,7 @@ import { resyncAfterRefusal } from "../data-source/drift.ts";
 import { loadObjectSchemas } from "../object/metadata.ts";
 import { requireKey } from "../object/object-key.ts";
 import { listObjects } from "../object/object-list.ts";
-import type { OpenedWorkspace } from "../workspace/workspace-context.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import type { OpenedObject } from "./open-object.ts";
 import { openObject, openPresentFromRows, selectColumns } from "./open-object.ts";
 import { pageOf, rowsQueryOf, searchColumnsOf } from "./record-query.ts";
@@ -57,7 +57,7 @@ const searchObject = async (opened: OpenedObject, query: string, limit: number) 
  * instead of failing the others.
  */
 export const searchRecords = async (
-  workspace: OpenedWorkspace,
+  workspace: WorkspaceContext,
   input: { limit: number; object?: string; query: string },
 ) => {
   const query = input.query.trim();

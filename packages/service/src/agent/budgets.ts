@@ -2,12 +2,6 @@ import type { JobKind } from "@repo/contract/job/job-schema";
 
 export const THREAD_BUDGET_CENTS = 500;
 
-/** One visitor's thread in the public demo. */
-export const VISITOR_THREAD_BUDGET_CENTS = 50;
-
-/** What every visitor to the public demo may spend together in a UTC day. */
-export const PUBLIC_DEMO_DAILY_BUDGET_CENTS = 1000;
-
 const FILL_FLOOR_CENTS = 200;
 const FILL_CENTS_PER_RECORD = 5;
 export const FILL_BUDGET_MAX_CENTS = 5000;

@@ -52,8 +52,7 @@ here, are first steps. How two workspaces would work together is an open questio
   rows; it never runs DDL: the schema is yours to change with your own tools, and a sync picks it up.
 - **Demo databases** for anyone who hasn't connected one, all real public data: power plants, city
   requests, food recalls, startup grants, rocket launches or economies, each in a schema and role
-  of the workspace's own on the demo server, set up with its template. City requests is also
-  [open to everyone](https://www.dataembed.com/demo), read-only and with no account.
+  of the workspace's own on the demo server, set up with its template.
 - **Every table is browsable on connect.** Anyone hides the tables they don't need, instead of
   picking which to import.
 - **Edit like a database client:** inline cell edits, a record sheet that opens a linked record
@@ -132,10 +131,10 @@ Hosted only, on Vercel: one project whose root directory is `apps/web`. Set:
 
 ### The waitlist
 
-Sign-up on Vercel is invite-only. People join the waitlist from the landing page or `/waitlist`, where the public demo sends them; the operators in
-`OPERATOR_EMAILS` (comma-separated) sign up, verify their address and let them in at `/operator`.
-Teammates invited into a workspace get in directly. With no operator listed, only invitations get
-in.
+Sign-up on Vercel is invite-only. People join the waitlist from the landing page or `/waitlist`;
+the operators in `OPERATOR_EMAILS` (comma-separated) sign up, verify their address and let them in
+at `/operator`. Teammates invited into a workspace get in directly. With no operator listed, only
+invitations get in.
 
 ### The agent
 
