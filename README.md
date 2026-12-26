@@ -1,7 +1,6 @@
 # Dataembed
 
-> Malleable software on your own data. Connect your Postgres, ask for the app you want to work in,
-> and reshape it whenever the work changes.
+> Tailored software. Connect your data and generate an app that fits the way you work.
 
 Dataembed is a hosted, AI-native app on your own Postgres, built in three layers:
 
