@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 const InviteOnlyNotice = ({ className }: { className?: string }) => (
   <p className={cn("text-muted-foreground text-sm", className)}>
     Invite-only for now: sign up with the address you were invited or let in with. Not in yet?{" "}
-    <Link href="/" className="text-foreground hover:text-muted-foreground duration-200">
+    <Link href="/waitlist" className="text-foreground hover:text-muted-foreground duration-200">
       Join the waitlist
     </Link>
     .

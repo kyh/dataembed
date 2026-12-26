@@ -382,6 +382,30 @@ export const FLOWS = {
     surface: "web",
     summary: "Run a read in the SQL console and see its row",
   },
+  waitlist: {
+    files: [
+      "apps/web/src/app/(auth)/waitlist/page.tsx",
+      "apps/web/src/components/waitlist/waitlist-form.tsx",
+      "apps/web/src/components/app/visitor-notice.tsx",
+    ],
+    route: "/waitlist",
+    run: async ({ baseUrl, page, stamp }) => {
+      const address = `e2e-${stamp}@example.com`;
+
+      await openHydrated(page, `${baseUrl}/demo`);
+      await page.getByRole("link", { name: "Get your own" }).click();
+      await page.waitForURL(`${baseUrl}/waitlist`);
+      const opened = await see(page, "Dataembed is invite-only for now.");
+      await page.getByRole("textbox", { name: "Email" }).fill(address);
+      await page.getByRole("button", { name: "Join the waitlist" }).click();
+
+      return [opened, await see(page, `We'll email ${address} once you're in.`)];
+    },
+    signsInItself: true,
+    surface: "web",
+    summary:
+      "Join the waitlist from the public demo (invite-only: the server needs OPERATOR_EMAILS set)",
+  },
 } satisfies Record<string, Flow>;
 
 export type FlowName = keyof typeof FLOWS;
