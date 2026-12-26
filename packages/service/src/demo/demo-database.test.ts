@@ -7,7 +7,7 @@ import { after, describe, test } from "node:test";
 import { runInOrder } from "@repo/contract/run-in-order";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { objects } from "@repo/db/drizzle-schema";
+import { dataSources, objects } from "@repo/db/drizzle-schema";
 import postgres from "postgres";
 import { z } from "zod";
 
@@ -218,6 +218,27 @@ describe("demos in our own database", { skip: dbSuiteSkip }, () => {
         [dataSource.connection, inList?.connection, got.dataSource.connection],
         [null, null, null],
       );
+    } finally {
+      await owner.remove();
+    }
+  });
+
+  test("a demo we no longer ship still holds the workspace's one place, by its source's name", async () => {
+    const owner = await createTestWorkspace();
+
+    try {
+      const { dataSource } = await connectDemo(owner.workspace, "demos/power-projects");
+      const isDemo = eq(dataSources.id, dataSource.id);
+      const schemas = [demoName(owner.workspaceId, "power-projects")];
+      await db
+        .update(dataSources)
+        .set({ schemas: [demoName(owner.workspaceId, "retired")] })
+        .where(isDemo);
+      await assert.rejects(
+        connectDemo(owner.workspace, "demos/power-projects"),
+        hasCode("CONFLICT", /already has a demo, "Power projects demo".*disconnect it/u),
+      );
+      await db.update(dataSources).set({ schemas }).where(isDemo);
     } finally {
       await owner.remove();
     }
