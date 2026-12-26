@@ -54,10 +54,12 @@ describe("bundled plugins", () => {
       "copilot/dock",
     ]);
     assert.deepEqual(fullIds("demos"), [
-      "demos/support-desk",
-      "demos/order-ops",
-      "demos/sales",
-      "demos/dealflow",
+      "demos/power-projects",
+      "demos/city-requests",
+      "demos/food-recalls",
+      "demos/startup-awards",
+      "demos/space-launches",
+      "demos/world-economy",
     ]);
   });
 });

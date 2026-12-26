@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 import { runInOrder } from "@repo/contract/run-in-order";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { WorkspaceDocument } from "@repo/contract/workspace/workspace-document";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -13,10 +14,9 @@ import { createWorkspaceApiKey } from "../auth/api-key-plugin.ts";
 import { connectDataSource } from "../data-source/data-sources.ts";
 import { syncRecorded } from "../data-source/table-sync.ts";
 import { dropDemo } from "../demo/demo-database.ts";
-import { installDemoOn } from "../demo/demo-template.ts";
+import { installTemplateOn } from "../demo/demo-template.ts";
 import { updateField } from "../field/fields.ts";
 import type { CredentialPrincipal } from "../orpc-context.ts";
-import { getPluginRegistry } from "../plugin/registry.ts";
 import { closeSourcePools } from "../postgres/pool-cache.ts";
 import { quoteIdent } from "../postgres/sql.ts";
 import { membershipIdOf } from "../workspace/membership.ts";
@@ -27,6 +27,8 @@ import {
   setupWorkspace,
 } from "../workspace/workspace-context.ts";
 import { randomSlugSuffix, workspaceSlug } from "../workspace/workspace-slug.ts";
+import { SQL as SALES } from "./sales-demo/sql.ts";
+import salesTemplate from "./sales-demo/template.json" with { type: "json" };
 import { closeSourceAdmin, sourceAdmin, sourceConnection } from "./source-database.ts";
 
 export interface TestWorkspace {
@@ -106,19 +108,16 @@ const ownerSession = async (workspaceId: string) => {
   return sessionWorkspace(owner, workspaceId, "owner");
 };
 
-/** Like `connectDemo`, but on a plain read-write source in the customer database: no demo server. */
+/**
+ * The tests' own made-up sales data, with its template, on a plain read-write source in the
+ * customer database: small, and free to change without a demo changing.
+ */
 export const connectSalesDemo = async (workspaceId: string) => {
-  const demo = getPluginRegistry().demos.find(({ id }) => id === "demos/sales");
-
-  if (!demo) {
-    throw new Error("No Sales demo is registered.");
-  }
-
   const schema = salesSchemaOf(workspaceId);
   await sourceAdmin().begin(async (sql) => {
     await sql.unsafe(`CREATE SCHEMA ${quoteIdent(schema)}`);
     await sql.unsafe(`SET LOCAL search_path = ${quoteIdent(schema)}`);
-    await sql.unsafe(demo.binding.sql);
+    await sql.unsafe(SALES);
   });
 
   const { dataSource } = await connectDataSource(await ownerSession(workspaceId), {
@@ -139,7 +138,10 @@ export const connectSalesDemo = async (workspaceId: string) => {
   }
 
   await db.transaction(async (tx) => {
-    await installDemoOn(tx, row, demo);
+    await installTemplateOn(tx, row, {
+      bindings: salesTemplate.bindings,
+      document: jsonObjectSchema.parse(salesTemplate.document),
+    });
   });
 
   return row;

@@ -71,22 +71,22 @@ const ExamplePreview = ({ example, title }: { example: UiSpecExample; title: str
 const FRAME_EXAMPLE = {
   calls: ["objects.get", "records.list"],
   html: `<div class="de-stack">
-  <div class="de-row"><h3 class="de-heading">Deals</h3><span class="de-badge" data-color="green">Live</span></div>
+  <div class="de-row"><h3 class="de-heading">Projects</h3><span class="de-badge" data-color="green">Live</span></div>
   <div class="de-grid">
-    <div class="de-stat"><span class="de-stat-label">Deals</span><span class="de-stat-value" id="count">…</span></div>
-    <div class="de-card"><span class="de-muted">Toward 50</span><progress class="de-progress" id="progress" max="50" value="0"></progress></div>
+    <div class="de-stat"><span class="de-stat-label">Projects</span><span class="de-stat-value" id="count">…</span></div>
+    <div class="de-card"><span class="de-muted">Toward 500</span><progress class="de-progress" id="progress" max="500" value="0"></progress></div>
   </div>
-  <table class="de-table"><thead><tr><th>Deal</th><th>Stage</th></tr></thead><tbody id="rows"></tbody></table>
+  <table class="de-table"><thead><tr><th>Project</th><th>Stage</th></tr></thead><tbody id="rows"></tbody></table>
   <hr class="de-separator">
   <div class="de-callout" data-tone="warning"><strong>Heads up</strong><span>Drawn by the frame's own script.</span></div>
   <div class="de-row"><input class="de-input" placeholder="Filter"><button class="de-button">Save</button><button class="de-button" data-variant="outline">Cancel</button></div>
 </div>
 <script>
 Promise.all([
-  dataembed.call("objects.get", { object: "deals" }),
-  dataembed.call("records.list", { object: "deals", limit: 5 }),
-]).then(([deals, page]) => {
-  const idOf = (slug) => deals.fields.find((field) => field.slug === slug)?.id;
+  dataembed.call("objects.get", { object: "projects" }),
+  dataembed.call("records.list", { object: "projects", limit: 5 }),
+]).then(([projects, page]) => {
+  const idOf = (slug) => projects.fields.find((field) => field.slug === slug)?.id;
   document.getElementById("count").textContent = page.total.count;
   document.getElementById("progress").value = page.total.count;
   const rows = document.getElementById("rows");
@@ -135,7 +135,7 @@ export const ComponentGallery = () => {
           Components
         </span>
       }
-      description="What the copilot and agents build sections from. Each is drawn from the example they're given, over the Sales demo's companies, people and deals."
+      description="What the copilot and agents build sections from. Each is drawn from the example they're given, over the Power projects demo's projects and developers."
     >
       <ul aria-label="Components" className="grid gap-3 md:grid-cols-2">
         {UI_NODE_TYPES.map((type) => (

@@ -1,0 +1,1406 @@
+{
+  "bindings": {
+    "project": "projects",
+    "project.capacity_mw": "capacity_mw",
+    "project.county": "county",
+    "project.developer": "developer",
+    "project.first_online_on": "first_online_on",
+    "project.first_reported_on": "first_reported_on",
+    "project.grid": "grid",
+    "project.latitude": "latitude",
+    "project.longitude": "longitude",
+    "project.months_late": "months_late",
+    "project.name": "name",
+    "project.online_on": "online_on",
+    "project.stage": "stage",
+    "project.state": "state",
+    "project.technology": "technology",
+    "developer": "developers",
+    "update": "project_updates",
+    "update.name": "name",
+    "update.online_on": "online_on",
+    "update.project": "project",
+    "update.reported_on": "reported_on",
+    "update.stage": "stage"
+  },
+  "document": {
+    "format": 1,
+    "objects": [
+      {
+        "object": {
+          "$object": "project"
+        },
+        "icon": "zap"
+      },
+      {
+        "object": {
+          "$object": "developer"
+        },
+        "icon": "building-2"
+      },
+      {
+        "object": {
+          "$object": "update"
+        },
+        "icon": "clipboard-list",
+        "labelSingular": "Monthly report",
+        "labelPlural": "Monthly reports"
+      }
+    ],
+    "fields": [
+      {
+        "object": {
+          "$object": "project"
+        },
+        "field": {
+          "$field": "project.stage"
+        },
+        "type": "select",
+        "config": {
+          "options": [
+            {
+              "color": "gray",
+              "label": "Planned",
+              "value": "planned"
+            },
+            {
+              "color": "amber",
+              "label": "Permits pending",
+              "value": "permits_pending"
+            },
+            {
+              "color": "teal",
+              "label": "Approved",
+              "value": "approved"
+            },
+            {
+              "color": "blue",
+              "label": "Under construction",
+              "value": "under_construction"
+            },
+            {
+              "color": "indigo",
+              "label": "Over half built",
+              "value": "over_half_built"
+            },
+            {
+              "color": "purple",
+              "label": "Built, not yet running",
+              "value": "completed"
+            },
+            {
+              "color": "green",
+              "label": "Operating",
+              "value": "operating"
+            }
+          ]
+        }
+      },
+      {
+        "object": {
+          "$object": "project"
+        },
+        "field": {
+          "$field": "project.technology"
+        },
+        "type": "select",
+        "config": {
+          "options": [
+            {
+              "color": "amber",
+              "label": "Solar",
+              "value": "solar"
+            },
+            {
+              "color": "purple",
+              "label": "Battery",
+              "value": "battery"
+            },
+            {
+              "color": "gray",
+              "label": "Gas",
+              "value": "gas"
+            },
+            {
+              "color": "teal",
+              "label": "Wind",
+              "value": "wind"
+            },
+            {
+              "color": "blue",
+              "label": "Offshore wind",
+              "value": "offshore_wind"
+            },
+            {
+              "color": "pink",
+              "label": "Nuclear",
+              "value": "nuclear"
+            }
+          ]
+        }
+      },
+      {
+        "object": {
+          "$object": "project"
+        },
+        "field": {
+          "$field": "project.capacity_mw"
+        },
+        "label": "Capacity (MW)"
+      },
+      {
+        "object": {
+          "$object": "project"
+        },
+        "field": {
+          "$field": "project.online_on"
+        },
+        "label": "Comes online"
+      },
+      {
+        "object": {
+          "$object": "project"
+        },
+        "field": {
+          "$field": "project.first_online_on"
+        },
+        "label": "First promised"
+      },
+      {
+        "object": {
+          "$object": "project"
+        },
+        "field": {
+          "$field": "project.months_late"
+        },
+        "label": "Months late",
+        "description": "From the first date it gave to the one it gives now. Below zero is early."
+      },
+      {
+        "object": {
+          "$object": "project"
+        },
+        "field": {
+          "$field": "project.first_reported_on"
+        },
+        "label": "First reported"
+      },
+      {
+        "object": {
+          "$object": "project"
+        },
+        "field": {
+          "$field": "project.grid"
+        },
+        "label": "Grid operator"
+      },
+      {
+        "object": {
+          "$object": "update"
+        },
+        "field": {
+          "$field": "update.stage"
+        },
+        "type": "select",
+        "config": {
+          "options": [
+            {
+              "color": "gray",
+              "label": "Planned",
+              "value": "planned"
+            },
+            {
+              "color": "amber",
+              "label": "Permits pending",
+              "value": "permits_pending"
+            },
+            {
+              "color": "teal",
+              "label": "Approved",
+              "value": "approved"
+            },
+            {
+              "color": "blue",
+              "label": "Under construction",
+              "value": "under_construction"
+            },
+            {
+              "color": "indigo",
+              "label": "Over half built",
+              "value": "over_half_built"
+            },
+            {
+              "color": "purple",
+              "label": "Built, not yet running",
+              "value": "completed"
+            },
+            {
+              "color": "green",
+              "label": "Operating",
+              "value": "operating"
+            }
+          ]
+        }
+      },
+      {
+        "object": {
+          "$object": "update"
+        },
+        "field": {
+          "$field": "update.online_on"
+        },
+        "label": "Date given"
+      },
+      {
+        "object": {
+          "$object": "update"
+        },
+        "field": {
+          "$field": "update.reported_on"
+        },
+        "label": "Report"
+      }
+    ],
+    "views": [
+      {
+        "name": "Build board",
+        "object": {
+          "$object": "project"
+        },
+        "type": "kanban/board",
+        "options": {
+          "groupBy": {
+            "$field": "project.stage"
+          },
+          "hideEmptyGroups": true
+        },
+        "config": {
+          "columns": [
+            {
+              "field": {
+                "$field": "project.name"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.technology"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.capacity_mw"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.online_on"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.months_late"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.developer"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.state"
+              }
+            }
+          ],
+          "sorts": [
+            {
+              "field": {
+                "$field": "project.capacity_mw"
+              },
+              "direction": "desc"
+            }
+          ]
+        }
+      },
+      {
+        "name": "Coming online",
+        "object": {
+          "$object": "project"
+        },
+        "type": "table",
+        "config": {
+          "columns": [
+            {
+              "field": {
+                "$field": "project.name"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.online_on"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.stage"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.technology"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.capacity_mw"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.developer"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.state"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.county"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.grid"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.latitude"
+              },
+              "hidden": true
+            },
+            {
+              "field": {
+                "$field": "project.longitude"
+              },
+              "hidden": true
+            }
+          ],
+          "filter": {
+            "conditions": [
+              {
+                "field": {
+                  "$field": "project.stage"
+                },
+                "operator": "ne",
+                "value": "operating"
+              }
+            ],
+            "join": "and"
+          },
+          "sorts": [
+            {
+              "field": {
+                "$field": "project.online_on"
+              },
+              "direction": "asc"
+            }
+          ]
+        }
+      },
+      {
+        "name": "Capacity by year",
+        "object": {
+          "$object": "project"
+        },
+        "type": "chart",
+        "options": {
+          "kind": "bar",
+          "groupBy": {
+            "$field": "project.online_on"
+          },
+          "bucket": "year",
+          "measure": {
+            "$field": "project.capacity_mw"
+          },
+          "measureFn": "sum"
+        }
+      },
+      {
+        "name": "Running late",
+        "object": {
+          "$object": "project"
+        },
+        "type": "table",
+        "config": {
+          "columns": [
+            {
+              "field": {
+                "$field": "project.name"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.months_late"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.first_online_on"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.online_on"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.stage"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.technology"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.capacity_mw"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.developer"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.state"
+              }
+            },
+            {
+              "field": {
+                "$field": "project.latitude"
+              },
+              "hidden": true
+            },
+            {
+              "field": {
+                "$field": "project.longitude"
+              },
+              "hidden": true
+            }
+          ],
+          "filter": {
+            "conditions": [
+              {
+                "field": {
+                  "$field": "project.months_late"
+                },
+                "operator": "gte",
+                "value": 12
+              },
+              {
+                "field": {
+                  "$field": "project.stage"
+                },
+                "operator": "ne",
+                "value": "operating"
+              }
+            ],
+            "join": "and"
+          },
+          "sorts": [
+            {
+              "field": {
+                "$field": "project.months_late"
+              },
+              "direction": "desc"
+            }
+          ]
+        }
+      }
+    ],
+    "plugins": [
+      {
+        "format": 1,
+        "id": "ws-power-projects",
+        "name": "Power projects",
+        "icon": "zap",
+        "description": "The large power plants being built in the US: where they are, who builds them and how late they run.",
+        "pages": [
+          {
+            "id": "pipeline",
+            "title": "Grid pipeline",
+            "icon": "zap",
+            "description": "What's waiting, what's being built, and how late it runs.",
+            "body": {
+              "kind": "spec",
+              "spec": {
+                "data": {
+                  "waiting": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "project"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "project.stage"
+                            },
+                            "operator": "inArray",
+                            "value": ["planned", "permits_pending", "approved"]
+                          },
+                          {
+                            "field": {
+                              "$field": "project.technology"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "technology"
+                            }
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "project.capacity_mw"
+                          }
+                        },
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "building": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "project"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "project.stage"
+                            },
+                            "operator": "inArray",
+                            "value": ["under_construction", "over_half_built", "completed"]
+                          },
+                          {
+                            "field": {
+                              "$field": "project.technology"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "technology"
+                            }
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "project.capacity_mw"
+                          }
+                        },
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "running": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "project"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "project.stage"
+                            },
+                            "operator": "inArray",
+                            "value": ["operating"]
+                          },
+                          {
+                            "field": {
+                              "$field": "project.technology"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "technology"
+                            }
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "project.capacity_mw"
+                          }
+                        },
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "late": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "project"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "project.technology"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "technology"
+                            }
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "avg",
+                          "field": {
+                            "$field": "project.months_late"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "map": {
+                    "procedure": "records.list",
+                    "input": {
+                      "object": {
+                        "$object": "project"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "project.technology"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "technology"
+                            }
+                          }
+                        ]
+                      },
+                      "sorts": [
+                        {
+                          "field": {
+                            "$field": "project.capacity_mw"
+                          },
+                          "direction": "desc"
+                        }
+                      ],
+                      "limit": 200
+                    }
+                  },
+                  "byStage": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "project"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "project.technology"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "technology"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "project.stage"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "project.capacity_mw"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "byTechnology": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "project"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "project.technology"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "technology"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "project.technology"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "project.capacity_mw"
+                          }
+                        }
+                      ],
+                      "sort": {
+                        "by": "measure",
+                        "direction": "desc"
+                      }
+                    }
+                  },
+                  "byYear": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "project"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "project.technology"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "technology"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "project.online_on"
+                          },
+                          "bucket": "year"
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "project.capacity_mw"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "byState": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "project"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "project.technology"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "technology"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "project.state"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "project.capacity_mw"
+                          }
+                        }
+                      ],
+                      "sort": {
+                        "by": "measure",
+                        "direction": "desc"
+                      }
+                    }
+                  },
+                  "byDeveloper": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "project"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "project.technology"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "technology"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "project.developer"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "project.capacity_mw"
+                          }
+                        }
+                      ],
+                      "sort": {
+                        "by": "measure",
+                        "direction": "desc"
+                      },
+                      "limit": 200
+                    }
+                  },
+                  "slipped": {
+                    "procedure": "records.list",
+                    "input": {
+                      "object": {
+                        "$object": "project"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "project.stage"
+                            },
+                            "operator": "ne",
+                            "value": "operating"
+                          },
+                          {
+                            "field": {
+                              "$field": "project.months_late"
+                            },
+                            "operator": "gt",
+                            "value": 0
+                          },
+                          {
+                            "field": {
+                              "$field": "project.technology"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "technology"
+                            }
+                          }
+                        ]
+                      },
+                      "sorts": [
+                        {
+                          "field": {
+                            "$field": "project.months_late"
+                          },
+                          "direction": "desc"
+                        }
+                      ],
+                      "limit": 8
+                    }
+                  }
+                },
+                "root": {
+                  "type": "stack",
+                  "gap": "lg",
+                  "children": [
+                    {
+                      "type": "stack",
+                      "direction": "horizontal",
+                      "gap": "sm",
+                      "children": [
+                        {
+                          "type": "selectFilter",
+                          "name": "technology",
+                          "label": "Technology",
+                          "style": "chips",
+                          "options": [
+                            {
+                              "label": "Solar",
+                              "value": "solar"
+                            },
+                            {
+                              "label": "Battery",
+                              "value": "battery"
+                            },
+                            {
+                              "label": "Gas",
+                              "value": "gas"
+                            },
+                            {
+                              "label": "Wind",
+                              "value": "wind"
+                            },
+                            {
+                              "label": "Offshore wind",
+                              "value": "offshore_wind"
+                            },
+                            {
+                              "label": "Nuclear",
+                              "value": "nuclear"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "kpis",
+                      "items": [
+                        {
+                          "label": "Waiting to start (MW)",
+                          "value": {
+                            "$data": "waiting",
+                            "path": "rows.0.measure1"
+                          },
+                          "format": "compact"
+                        },
+                        {
+                          "label": "Being built (MW)",
+                          "value": {
+                            "$data": "building",
+                            "path": "rows.0.measure1"
+                          },
+                          "format": "compact"
+                        },
+                        {
+                          "label": "Online this year (MW)",
+                          "value": {
+                            "$data": "running",
+                            "path": "rows.0.measure1"
+                          },
+                          "format": "compact"
+                        },
+                        {
+                          "label": "Average months late",
+                          "value": {
+                            "$data": "late",
+                            "path": "rows.0.measure1"
+                          },
+                          "format": "number"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "grid",
+                      "columns": 3,
+                      "children": [
+                        {
+                          "type": "card",
+                          "title": "Where they are",
+                          "span": 2,
+                          "description": "The 200 largest, sized by capacity",
+                          "children": [
+                            {
+                              "type": "pointMap",
+                              "data": "map",
+                              "scope": "us",
+                              "latitude": {
+                                "$field": "project.latitude"
+                              },
+                              "longitude": {
+                                "$field": "project.longitude"
+                              },
+                              "label": {
+                                "$field": "project.name"
+                              },
+                              "size": {
+                                "$field": "project.capacity_mw"
+                              },
+                              "format": "number"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "card",
+                          "title": "Capacity by stage",
+                          "description": "In MW",
+                          "children": [
+                            {
+                              "type": "bars",
+                              "data": "byStage",
+                              "category": {
+                                "$field": "project.stage"
+                              },
+                              "series": [
+                                {
+                                  "column": "measure1",
+                                  "label": "MW"
+                                }
+                              ],
+                              "format": "compact"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "grid",
+                      "columns": 3,
+                      "children": [
+                        {
+                          "type": "card",
+                          "title": "Capacity by year",
+                          "span": 2,
+                          "description": "In MW, by the date each says it comes online",
+                          "children": [
+                            {
+                              "type": "timeSeries",
+                              "data": "byYear",
+                              "x": "group1",
+                              "kind": "bar",
+                              "series": [
+                                {
+                                  "column": "measure1",
+                                  "label": "MW"
+                                }
+                              ],
+                              "format": "compact"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "card",
+                          "title": "Capacity by technology",
+                          "children": [
+                            {
+                              "type": "donut",
+                              "data": "byTechnology",
+                              "category": {
+                                "$field": "project.technology"
+                              },
+                              "value": "measure1",
+                              "total": "MW",
+                              "format": "compact"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "grid",
+                      "columns": 3,
+                      "children": [
+                        {
+                          "type": "card",
+                          "title": "Capacity by state",
+                          "span": 2,
+                          "description": "In MW",
+                          "children": [
+                            {
+                              "type": "geoMap",
+                              "data": "byState",
+                              "scope": "us",
+                              "region": "group1",
+                              "value": "measure1",
+                              "format": "compact"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "card",
+                          "title": "Biggest builders",
+                          "description": "In MW",
+                          "children": [
+                            {
+                              "type": "leaderboard",
+                              "data": "byDeveloper",
+                              "label": "group1",
+                              "value": "measure1",
+                              "format": "number",
+                              "limit": 11
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "card",
+                      "title": "Slipped the most",
+                      "description": "Still not running, and the months since the first date each gave",
+                      "children": [
+                        {
+                          "type": "recordTable",
+                          "data": "slipped",
+                          "columns": [
+                            {
+                              "$field": "project.months_late"
+                            },
+                            {
+                              "$field": "project.first_online_on"
+                            },
+                            {
+                              "$field": "project.online_on"
+                            },
+                            {
+                              "$field": "project.stage"
+                            },
+                            {
+                              "$field": "project.technology"
+                            },
+                            {
+                              "$field": "project.capacity_mw"
+                            },
+                            {
+                              "$field": "project.state"
+                            }
+                          ],
+                          "open": {
+                            "page": "project",
+                            "param": "project"
+                          },
+                          "empty": "Nothing here runs late"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "tone": "muted",
+                      "text": "Source: U.S. Energy Information Administration, Form EIA-860M (October 2026), as compiled by PUDL (Catalyst Cooperative, CC BY 4.0). Units of 300 MW or more that are planned or being built, and those that came online in 2026."
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "project",
+            "title": "Project history",
+            "icon": "clipboard-list",
+            "description": "One project: where it stands, and how its date moved in each report.",
+            "params": {
+              "project": {
+                "description": "A project's record id"
+              }
+            },
+            "body": {
+              "kind": "spec",
+              "spec": {
+                "data": {
+                  "project": {
+                    "procedure": "records.get",
+                    "input": {
+                      "object": {
+                        "$object": "project"
+                      },
+                      "recordId": {
+                        "$param": "project"
+                      }
+                    }
+                  },
+                  "reports": {
+                    "procedure": "records.list",
+                    "input": {
+                      "object": {
+                        "$object": "update"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "update.project"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$param": "project"
+                            }
+                          }
+                        ]
+                      },
+                      "sorts": [
+                        {
+                          "field": {
+                            "$field": "update.reported_on"
+                          },
+                          "direction": "asc"
+                        }
+                      ],
+                      "limit": 60
+                    }
+                  }
+                },
+                "root": {
+                  "type": "stack",
+                  "gap": "lg",
+                  "children": [
+                    {
+                      "type": "link",
+                      "label": "← Grid pipeline",
+                      "to": {
+                        "page": "pipeline"
+                      }
+                    },
+                    {
+                      "type": "grid",
+                      "columns": 3,
+                      "children": [
+                        {
+                          "type": "card",
+                          "title": "Project",
+                          "children": [
+                            {
+                              "type": "recordFields",
+                              "data": "project",
+                              "fields": [
+                                {
+                                  "$field": "project.name"
+                                },
+                                {
+                                  "$field": "project.stage"
+                                },
+                                {
+                                  "$field": "project.technology"
+                                },
+                                {
+                                  "$field": "project.capacity_mw"
+                                },
+                                {
+                                  "$field": "project.developer"
+                                },
+                                {
+                                  "$field": "project.county"
+                                },
+                                {
+                                  "$field": "project.state"
+                                },
+                                {
+                                  "$field": "project.grid"
+                                },
+                                {
+                                  "$field": "project.first_online_on"
+                                },
+                                {
+                                  "$field": "project.online_on"
+                                },
+                                {
+                                  "$field": "project.months_late"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "card",
+                          "title": "How the date moved",
+                          "span": 2,
+                          "description": "One bar per report that changed something, from the report to the date it gave",
+                          "children": [
+                            {
+                              "type": "timeline",
+                              "data": "reports",
+                              "lane": {
+                                "$field": "update.name"
+                              },
+                              "start": {
+                                "$field": "update.reported_on"
+                              },
+                              "end": {
+                                "$field": "update.online_on"
+                              },
+                              "status": {
+                                "$field": "update.stage"
+                              },
+                              "empty": "No report gave a date"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "card",
+                      "title": "Reports",
+                      "description": "Each one that changed the stage or the date",
+                      "children": [
+                        {
+                          "type": "recordTable",
+                          "data": "reports",
+                          "columns": [
+                            {
+                              "$field": "update.stage"
+                            },
+                            {
+                              "$field": "update.online_on"
+                            }
+                          ],
+                          "empty": "No reports yet"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "tone": "muted",
+                      "text": "Source: U.S. Energy Information Administration, Form EIA-860M (October 2026), as compiled by PUDL (Catalyst Cooperative, CC BY 4.0). Units of 300 MW or more that are planned or being built, and those that came online in 2026."
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "skills": [
+          {
+            "id": "project-review",
+            "description": "Review the power projects: capacity by stage and technology, what comes online next, and which projects slip. Use when someone asks how the build-out, a state or a developer is doing.",
+            "scope": "read",
+            "body": "# Reviewing power projects\n\n1. Size each stage with records_aggregate on projects: groupBy stage, sum capacity_mw and count. Say MW, and GW from 1,000 MW.\n2. Group by online_on's year for what comes next, and by technology, state or developer for who and where.\n3. Find what slips with records_list: stage not operating, sorted by months_late. months_late counts from the first date a project gave to the one it gives now.\n4. For one project, records_list its project_updates by reported_on: each is a monthly report that changed its stage or date. Say what moved and when.\n5. Report a compact table, then the projects worth a look, linked by their url, with what makes each one stand out.\n\nThe data covers units of 300 MW or more, so a total is not the whole US pipeline: say so with it. Change nothing unless asked."
+          }
+        ]
+      }
+    ]
+  }
+}

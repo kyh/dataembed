@@ -31,6 +31,9 @@
     "packages/db": {
       "entry": ["scripts/*.ts"],
     },
+    "plugins/demos": {
+      "entry": ["scripts/refresh.ts"],
+    },
     "packages/service": {
       "entry": ["src/seed.ts"],
     },

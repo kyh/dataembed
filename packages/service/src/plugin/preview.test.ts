@@ -3,12 +3,12 @@ import "../testing/test-env.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { salesWorkspace as sales } from "@repo/contract/plugin/sales-workspace";
 import { uiSpecSchema } from "@repo/contract/plugin/ui-spec";
 
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode } from "../testing/errors.ts";
 import { sessionClientFor } from "../testing/router-client.ts";
+import { salesWorkspace as sales } from "../testing/sales-demo/workspace-plugin.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
 import {
   addMember,

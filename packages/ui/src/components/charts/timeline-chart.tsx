@@ -6,7 +6,7 @@ import { scaleBand } from "@tanstack/charts/scales/band";
 import { scaleLinear } from "@tanstack/charts/scales/linear";
 import { useMemo } from "react";
 
-import { CHART_THEME, colorAt, datumTooltip } from "../../lib/chart-kit.ts";
+import { axisLabelOf, CHART_THEME, colorAt, datumTooltip } from "../../lib/chart-kit.ts";
 import { ChartLegend } from "./chart-legend.tsx";
 
 /** A span of time in a lane: dates as milliseconds since the epoch. */
@@ -19,6 +19,11 @@ export interface ChartSpan {
 }
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+const MONTH = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  timeZone: "UTC",
+  year: "numeric",
+});
 const FULL_DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 const DAY_MS = 86_400_000;
 
@@ -46,6 +51,14 @@ export const TimelineChart = ({
 
   const lanes = useMemo(() => [...new Set(spans.map((span) => span.lane))], [spans]);
 
+  /** Past a year or so a day alone doesn't say which: the axis reads months and years. */
+  const tick = useMemo(() => {
+    const from = Math.min(...spans.map((span) => span.start));
+    const to = Math.max(...spans.map((span) => span.end));
+
+    return to - from > 400 * DAY_MS ? MONTH : DAY;
+  }, [spans]);
+
   const colorOf = (status: string | null) => statusColorOf(status, statuses, colors);
 
   const definition = useMemo(
@@ -63,12 +76,12 @@ export const TimelineChart = ({
         ],
         scales: {
           x: {
-            axis: { line: false, ticks: { format: (at: number) => DAY.format(at), size: 0 } },
+            axis: { line: false, ticks: { format: (at: number) => tick.format(at), size: 0 } },
             grid: true,
             scale: scaleLinear,
           },
           y: {
-            axis: { line: false, ticks: { size: 0 } },
+            axis: { line: false, ticks: { format: axisLabelOf, size: 0 } },
             scale: scaleBand().domain(lanes).padding(0.2),
           },
         },
@@ -83,7 +96,7 @@ export const TimelineChart = ({
           title: span.label ?? span.lane,
         })),
       }),
-    [colors, lanes, spans, statuses],
+    [colors, lanes, spans, statuses, tick],
   );
 
   return (

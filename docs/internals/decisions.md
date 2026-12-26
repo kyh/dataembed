@@ -19,8 +19,10 @@ the [glossary](./glossary.md)'s.
   workspaces, on schemas of their own, would understand each other is open: a direction, with
   nothing built or promised.
 - **A demo is SQL plus one template**, and installing a template on a demo or on your own tables
-  is one path: map its slots, then install. Four demos: support desk, order ops, sales pipeline and
-  Dealflow (a VC's deals). Demo-specific skills and instructions ship inside their template.
+  is one path: map its slots, then install. Demo-specific skills and instructions ship inside their template.
+- **Demo data is real.** Every demo holds published records we may reuse, credited on its page, with their real dates,
+  from the primary source, never made-up ones. No private individuals' details. A column of ours
+  (Startup funding's Review) says so. Tests may use made-up fixtures.
 - **Templates read only through slot-bound records and aggregates**, never raw SQL: SQL names
   tables, so it can't move to someone else's.
 - **Installing a template is a copy.** A template is serialized plugin JSON; there is no fork

@@ -1,0 +1,930 @@
+{
+  "bindings": {
+    "award": "awards",
+    "award.amount": "amount",
+    "award.awarded_on": "awarded_on",
+    "award.company": "company",
+    "award.ends_on": "ends_on",
+    "award.phase": "phase",
+    "award.program": "program",
+    "award.review": "review",
+    "award.starts_on": "starts_on",
+    "award.state": "state",
+    "award.summary": "summary",
+    "award.title": "title",
+    "award.topic": "topic",
+    "company": "companies"
+  },
+  "document": {
+    "format": 1,
+    "objects": [
+      {
+        "object": {
+          "$object": "award"
+        },
+        "icon": "rocket"
+      },
+      {
+        "object": {
+          "$object": "company"
+        },
+        "icon": "building-2"
+      }
+    ],
+    "fields": [
+      {
+        "object": {
+          "$object": "award"
+        },
+        "field": {
+          "$field": "award.phase"
+        },
+        "type": "select",
+        "config": {
+          "options": [
+            {
+              "color": "blue",
+              "label": "Phase I",
+              "value": "phase_1"
+            },
+            {
+              "color": "green",
+              "label": "Phase II",
+              "value": "phase_2"
+            }
+          ]
+        }
+      },
+      {
+        "object": {
+          "$object": "award"
+        },
+        "field": {
+          "$field": "award.topic"
+        },
+        "type": "select",
+        "config": {
+          "options": [
+            {
+              "color": "purple",
+              "label": "AI",
+              "value": "ai"
+            },
+            {
+              "color": "red",
+              "label": "Biomedical",
+              "value": "biomedical"
+            },
+            {
+              "color": "green",
+              "label": "Biotech",
+              "value": "biotech"
+            },
+            {
+              "color": "amber",
+              "label": "Energy",
+              "value": "energy"
+            },
+            {
+              "color": "teal",
+              "label": "Environment",
+              "value": "environment"
+            },
+            {
+              "color": "gray",
+              "label": "Instruments",
+              "value": "instruments"
+            },
+            {
+              "color": "orange",
+              "label": "Manufacturing",
+              "value": "manufacturing"
+            },
+            {
+              "color": "indigo",
+              "label": "Materials",
+              "value": "materials"
+            },
+            {
+              "color": "blue",
+              "label": "Robotics",
+              "value": "robotics"
+            },
+            {
+              "color": "pink",
+              "label": "Semiconductors",
+              "value": "semiconductors"
+            },
+            {
+              "color": "blue",
+              "label": "Software",
+              "value": "software"
+            },
+            {
+              "color": "gray",
+              "label": "Other",
+              "value": "other"
+            }
+          ]
+        }
+      },
+      {
+        "object": {
+          "$object": "award"
+        },
+        "field": {
+          "$field": "award.program"
+        },
+        "type": "select",
+        "config": {
+          "options": [
+            {
+              "color": "indigo",
+              "label": "SBIR",
+              "value": "sbir"
+            },
+            {
+              "color": "teal",
+              "label": "STTR",
+              "value": "sttr"
+            }
+          ]
+        }
+      },
+      {
+        "object": {
+          "$object": "award"
+        },
+        "field": {
+          "$field": "award.review"
+        },
+        "type": "select",
+        "description": "Yours to set: it isn't part of the NSF's data.",
+        "config": {
+          "options": [
+            {
+              "color": "gray",
+              "label": "To read",
+              "value": "to_read"
+            },
+            {
+              "color": "blue",
+              "label": "Interested",
+              "value": "interested"
+            },
+            {
+              "color": "green",
+              "label": "In touch",
+              "value": "in_touch"
+            },
+            {
+              "color": "red",
+              "label": "Passed",
+              "value": "passed"
+            }
+          ]
+        }
+      },
+      {
+        "object": {
+          "$object": "award"
+        },
+        "field": {
+          "$field": "award.amount"
+        },
+        "type": "currency"
+      },
+      {
+        "object": {
+          "$object": "award"
+        },
+        "field": {
+          "$field": "award.awarded_on"
+        },
+        "label": "Awarded"
+      },
+      {
+        "object": {
+          "$object": "award"
+        },
+        "field": {
+          "$field": "award.starts_on"
+        },
+        "label": "Starts"
+      },
+      {
+        "object": {
+          "$object": "award"
+        },
+        "field": {
+          "$field": "award.ends_on"
+        },
+        "label": "Runs out"
+      },
+      {
+        "object": {
+          "$object": "award"
+        },
+        "field": {
+          "$field": "award.summary"
+        },
+        "type": "long_text"
+      }
+    ],
+    "views": [
+      {
+        "name": "Shortlist",
+        "object": {
+          "$object": "award"
+        },
+        "type": "kanban/board",
+        "options": {
+          "groupBy": {
+            "$field": "award.review"
+          }
+        },
+        "config": {
+          "columns": [
+            {
+              "field": {
+                "$field": "award.title"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.company"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.topic"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.phase"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.amount"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.ends_on"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.state"
+              }
+            }
+          ],
+          "sorts": [
+            {
+              "field": {
+                "$field": "award.amount"
+              },
+              "direction": "desc"
+            }
+          ]
+        }
+      },
+      {
+        "name": "Grants running out",
+        "object": {
+          "$object": "award"
+        },
+        "type": "calendar/month",
+        "options": {
+          "dateField": {
+            "$field": "award.ends_on"
+          }
+        }
+      },
+      {
+        "name": "Phase II",
+        "object": {
+          "$object": "award"
+        },
+        "type": "table",
+        "config": {
+          "columns": [
+            {
+              "field": {
+                "$field": "award.title"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.company"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.topic"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.amount"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.awarded_on"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.ends_on"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.state"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.review"
+              }
+            }
+          ],
+          "filter": {
+            "conditions": [
+              {
+                "field": {
+                  "$field": "award.phase"
+                },
+                "operator": "eq",
+                "value": "phase_2"
+              }
+            ],
+            "join": "and"
+          },
+          "sorts": [
+            {
+              "field": {
+                "$field": "award.awarded_on"
+              },
+              "direction": "desc"
+            }
+          ]
+        }
+      }
+    ],
+    "plugins": [
+      {
+        "format": 1,
+        "id": "ws-startup-awards",
+        "name": "Startup funding",
+        "icon": "rocket",
+        "description": "Startups the US government just funded: who got what, for which idea, and whose grant runs out next.",
+        "pages": [
+          {
+            "id": "scout",
+            "title": "Scout",
+            "icon": "rocket",
+            "description": "Who was funded, in what, and whose grant runs out next.",
+            "body": {
+              "kind": "spec",
+              "spec": {
+                "data": {
+                  "all": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "award"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "award.topic"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "topic"
+                            }
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "award.amount"
+                          }
+                        },
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "phase1": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "award"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "award.phase"
+                            },
+                            "operator": "eq",
+                            "value": "phase_1"
+                          },
+                          {
+                            "field": {
+                              "$field": "award.topic"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "topic"
+                            }
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "count"
+                        },
+                        {
+                          "fn": "avg",
+                          "field": {
+                            "$field": "award.amount"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "phase2": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "award"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "award.phase"
+                            },
+                            "operator": "eq",
+                            "value": "phase_2"
+                          },
+                          {
+                            "field": {
+                              "$field": "award.topic"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "topic"
+                            }
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "count"
+                        },
+                        {
+                          "fn": "avg",
+                          "field": {
+                            "$field": "award.amount"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "byTopic": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "award"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "award.topic"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "topic"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "award.topic"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "award.amount"
+                          }
+                        }
+                      ],
+                      "sort": {
+                        "by": "measure",
+                        "direction": "desc"
+                      }
+                    }
+                  },
+                  "byMonth": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "award"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "award.topic"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "topic"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "award.awarded_on"
+                          },
+                          "bucket": "month"
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "award.amount"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "byState": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "award"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "award.topic"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "topic"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "award.state"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "award.amount"
+                          }
+                        }
+                      ],
+                      "sort": {
+                        "by": "measure",
+                        "direction": "desc"
+                      }
+                    }
+                  },
+                  "ending": {
+                    "procedure": "records.list",
+                    "input": {
+                      "object": {
+                        "$object": "award"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "award.ends_on"
+                            },
+                            "operator": "gte",
+                            "value": "2027-01-01"
+                          },
+                          {
+                            "field": {
+                              "$field": "award.topic"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "topic"
+                            }
+                          }
+                        ]
+                      },
+                      "sorts": [
+                        {
+                          "field": {
+                            "$field": "award.ends_on"
+                          },
+                          "direction": "asc"
+                        }
+                      ],
+                      "limit": 8
+                    }
+                  },
+                  "companies": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "award"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "award.topic"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "topic"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "award.company"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "award.amount"
+                          }
+                        },
+                        {
+                          "fn": "count"
+                        }
+                      ],
+                      "sort": {
+                        "by": "measure",
+                        "direction": "desc"
+                      },
+                      "limit": 500
+                    }
+                  }
+                },
+                "root": {
+                  "type": "stack",
+                  "gap": "lg",
+                  "children": [
+                    {
+                      "type": "stack",
+                      "direction": "horizontal",
+                      "gap": "sm",
+                      "children": [
+                        {
+                          "type": "selectFilter",
+                          "name": "topic",
+                          "label": "Topic",
+                          "style": "chips",
+                          "options": [
+                            {
+                              "label": "AI",
+                              "value": "ai"
+                            },
+                            {
+                              "label": "Biomedical",
+                              "value": "biomedical"
+                            },
+                            {
+                              "label": "Biotech",
+                              "value": "biotech"
+                            },
+                            {
+                              "label": "Energy",
+                              "value": "energy"
+                            },
+                            {
+                              "label": "Environment",
+                              "value": "environment"
+                            },
+                            {
+                              "label": "Instruments",
+                              "value": "instruments"
+                            },
+                            {
+                              "label": "Manufacturing",
+                              "value": "manufacturing"
+                            },
+                            {
+                              "label": "Materials",
+                              "value": "materials"
+                            },
+                            {
+                              "label": "Robotics",
+                              "value": "robotics"
+                            },
+                            {
+                              "label": "Semiconductors",
+                              "value": "semiconductors"
+                            },
+                            {
+                              "label": "Software",
+                              "value": "software"
+                            },
+                            {
+                              "label": "Other",
+                              "value": "other"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "kpis",
+                      "items": [
+                        {
+                          "label": "Awarded",
+                          "value": {
+                            "$data": "all",
+                            "path": "rows.0.measure1"
+                          },
+                          "format": "currencyCompact"
+                        },
+                        {
+                          "label": "Awards",
+                          "value": {
+                            "$data": "all",
+                            "path": "rows.0.measure2"
+                          }
+                        },
+                        {
+                          "label": "Average Phase I",
+                          "value": {
+                            "$data": "phase1",
+                            "path": "rows.0.measure2"
+                          },
+                          "format": "currencyCompact"
+                        },
+                        {
+                          "label": "Average Phase II",
+                          "value": {
+                            "$data": "phase2",
+                            "path": "rows.0.measure2"
+                          },
+                          "format": "currencyCompact"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "grid",
+                      "columns": 2,
+                      "children": [
+                        {
+                          "type": "card",
+                          "title": "Money by topic",
+                          "children": [
+                            {
+                              "type": "treemap",
+                              "data": "byTopic",
+                              "category": {
+                                "$field": "award.topic"
+                              },
+                              "value": "measure1",
+                              "format": "currencyCompact"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "card",
+                          "title": "Awarded by month",
+                          "description": "Months without an award are left out",
+                          "children": [
+                            {
+                              "type": "timeSeries",
+                              "data": "byMonth",
+                              "x": "group1",
+                              "kind": "bar",
+                              "series": [
+                                {
+                                  "column": "measure1",
+                                  "label": "Awarded"
+                                }
+                              ],
+                              "format": "currencyCompact"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "grid",
+                      "columns": 3,
+                      "children": [
+                        {
+                          "type": "card",
+                          "title": "Where the startups are",
+                          "span": 2,
+                          "description": "By amount awarded",
+                          "children": [
+                            {
+                              "type": "geoMap",
+                              "data": "byState",
+                              "scope": "us",
+                              "region": "group1",
+                              "value": "measure1",
+                              "format": "currencyCompact"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "card",
+                          "title": "Most funded",
+                          "children": [
+                            {
+                              "type": "leaderboard",
+                              "data": "companies",
+                              "label": "group1",
+                              "value": "measure1",
+                              "format": "currency",
+                              "limit": 11
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "card",
+                      "title": "Running out next",
+                      "description": "Grants ending from January 2027, soonest first",
+                      "children": [
+                        {
+                          "type": "recordTable",
+                          "data": "ending",
+                          "columns": [
+                            {
+                              "$field": "award.company"
+                            },
+                            {
+                              "$field": "award.topic"
+                            },
+                            {
+                              "$field": "award.phase"
+                            },
+                            {
+                              "$field": "award.amount"
+                            },
+                            {
+                              "$field": "award.ends_on"
+                            },
+                            {
+                              "$field": "award.review"
+                            }
+                          ],
+                          "empty": "None in this topic"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "tone": "muted",
+                      "text": "Source: U.S. National Science Foundation, SBIR and STTR awards made between January 13, 2025 and December 21, 2026. The topic is grouped from the NSF's own. Review is yours: every award starts at To read."
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

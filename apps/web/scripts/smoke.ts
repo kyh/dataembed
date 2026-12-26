@@ -51,10 +51,10 @@ await step("the app and the agent answer, the app with its security headers", as
 const owner = await signIn(origin, `smoke-${started.toString(36)}@dataembed.local`, "Sam Smoke");
 const { slug } = await firstWorkspace(owner);
 
-await step("a new person connects the Sales demo and reads its records", async () => {
+await step("a new person connects the Power projects demo and reads its records", async () => {
   await giveDemo(owner, slug);
-  const { records } = await api(owner).records.list({ object: "companies", workspace: slug });
-  assert.ok(records.length > 0, "the demo has companies");
+  const { records } = await api(owner).records.list({ object: "projects", workspace: slug });
+  assert.ok(records.length > 0, "the demo has projects");
 });
 
 await step("the workspace page renders signed in", async () => {
@@ -71,7 +71,7 @@ await step("an agent with a key lists the tools and reads records over MCP", asy
     const tools = await agent.toolNames();
     assert.ok(tools.includes("records_list"), "records_list is listed");
 
-    const read = await agent.call("records_list", { object: "companies" });
+    const read = await agent.call("records_list", { object: "projects" });
     assert.equal(read.isError, false, `records_list: ${read.text}`);
   } finally {
     await agent.close();

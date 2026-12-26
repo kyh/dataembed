@@ -67,7 +67,7 @@ export const Hero = () => (
           <div className="relative size-full overflow-hidden pt-12 pl-8 lg:pt-16 lg:pl-12">
             <AppShot
               src={dashboard}
-              alt="A Pipeline review dashboard: period and owner filters, four numbers with their change from the period before, a monthly chart and a funnel of how far deals get"
+              alt="A dashboard of US power plants on their way: a technology filter, capacity waiting, being built and online this year, a map of the plants, and charts of capacity by stage, year and technology"
               sizes="(min-width: 64rem) 75vw, 150vw"
               preload
               className="h-auto w-[150%] max-w-none rounded-r-none rounded-b-none lg:w-[145%]"

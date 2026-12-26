@@ -12,14 +12,14 @@ import { MockCard } from "./mock-card.tsx";
 import { Wrapper } from "./wrapper.tsx";
 
 const VIEW_SETTINGS = [
-  { label: "Owner", value: "Alex Chen" },
+  { label: "Hazard", value: "Undeclared allergen" },
   { label: "Period", value: "Last 90 days" },
   { label: "Compare", value: "On" },
 ];
 
 const LayerStill = () => (
   <MockCard>
-    <span className="text-muted-foreground text-sm">Pipeline review</span>
+    <span className="text-muted-foreground text-sm">Recall review</span>
     <span className="bg-muted mt-5 grid grid-cols-2 rounded-lg p-1 text-center text-xs">
       <span className="text-muted-foreground py-1.5">Everyone</span>
       <span className="bg-card text-foreground rounded-md py-1.5">Just me</span>
@@ -50,11 +50,11 @@ interface Card {
 const CARDS: Card[] = [
   {
     description:
-      "Spot a deal in the wrong stage? Change it in the table or on its record, or ask the copilot to. Every edit, yours or an agent's, shows Undo. A delete an agent asks for waits for a person's approval.",
+      "Spot a project in the wrong stage? Change it in the table or on its record, or ask the copilot to. Every edit, yours or an agent's, shows Undo. A delete an agent asks for waits for a person's approval.",
     still: (
       <AppShot
         src={editUndo}
-        alt="A deal's stage changed in the deals table, with a Deal updated toast and its Undo button"
+        alt="A project's stage changed in the projects table, with a Project updated toast and its Undo button"
         sizes={SHOT_SIZES}
         className="relative h-auto w-full"
       />
@@ -67,7 +67,7 @@ const CARDS: Card[] = [
     still: (
       <AppShot
         src={changeThis}
-        alt="Right-clicking a row of numbers opens Change this row of numbers, Change this page and Where's this from"
+        alt="Right-clicking a number opens Change this number, Change this page and Where's this from"
         sizes={SHOT_SIZES}
         className="relative h-auto w-[150%] max-w-none rounded-r-none"
       />

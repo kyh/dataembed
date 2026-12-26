@@ -9,6 +9,7 @@
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo node_modules",
+    "refresh": "node scripts/refresh.ts",
     "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
@@ -19,6 +20,7 @@
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
     "@types/node": "catalog:",
+    "hyparquet": "^1.35.3",
     "typescript": "catalog:"
   }
 }

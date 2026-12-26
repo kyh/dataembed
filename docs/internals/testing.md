@@ -55,7 +55,7 @@ macOS's: the shell's own logic is unit-tested beside it under node, and `pnpm de
 for a person to look at.
 
 **The smoke.** `apps/web/scripts/smoke.ts` is what every push runs past the gate, in CI's `smoke`
-job on `next start`, in seconds: the app and the agent answer, a new person connects the Sales demo
+job on `next start`, in seconds: the app and the agent answer, a new person connects the Power projects demo
 and reads its records, the workspace page renders signed in, an API key lists the tools and
 reads records over MCP, and `/mcp` passes MCPJam's protocol, MCP Apps and Tasks suites on both
 protocol eras (`smoke/mcp-conformance.ts`, `@mcpjam/cli` fetched by `pnpm dlx`, not a dependency).

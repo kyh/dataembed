@@ -63,7 +63,7 @@ describe("where a demo's role signs in", () => {
 });
 
 describe("a demo's statements", () => {
-  const name = demoName("workspace", "sales");
+  const name = demoName("workspace", "power-projects");
   const build = { builtAt: new Date(0), database: "demos", name, password: "a".repeat(43) };
 
   test("inline only a demo's name and a base64url password", () => {
@@ -108,20 +108,28 @@ const assertTemplate = async (workspace: TestWorkspace["workspace"]) => {
   assert.deepEqual(
     listed.map((object) => [object.slug, object.icon]),
     [
-      ["companies", "building-2"],
-      ["people", "user"],
-      ["deals", "handshake"],
+      ["projects", "zap"],
+      ["developers", "building-2"],
+      ["project_updates", "clipboard-list"],
     ],
   );
-  const deals = await getObject(workspace, "deals");
+  const projects = await getObject(workspace, "projects");
   assert.deepEqual(
-    deals.views.map((view) => view.name),
-    ["All deals", "Pipeline"],
+    projects.views.map((view) => view.name),
+    ["All projects", "Build board", "Coming online", "Capacity by year", "Running late"],
   );
-  const stage = deals.fields.find((field) => field.slug === "stage");
+  const stage = projects.fields.find((field) => field.slug === "stage");
   assert.deepEqual(
     stage?.config.options?.map((option) => option.label),
-    ["Lead", "Qualified", "Proposal", "Won", "Lost"],
+    [
+      "Planned",
+      "Permits pending",
+      "Approved",
+      "Under construction",
+      "Over half built",
+      "Built, not yet running",
+      "Operating",
+    ],
   );
 };
 
@@ -148,51 +156,61 @@ describe("demos in our own database", { skip: dbSuiteSkip }, () => {
 
   after(closeTestPools);
 
-  test("connectDemo gives a workspace its own Sales demo, with its template, once", async () => {
+  test("connectDemo gives a workspace its own Power projects demo, with its template, once", async () => {
     const owner = await createTestWorkspace();
 
     try {
-      const { dataSource } = await connectDemo(owner.workspace, "demos/sales");
+      const { dataSource } = await connectDemo(owner.workspace, "demos/power-projects");
       assert.equal(dataSource.health.state, "ok", JSON.stringify(dataSource.health));
       assert.deepEqual(
         [dataSource.name, dataSource.accessMode, dataSource.schemas],
-        ["Sales demo", "read_write", [demoName(owner.workspaceId, "sales")]],
+        ["Power projects demo", "read_write", [demoName(owner.workspaceId, "power-projects")]],
       );
       assert.ok(dataSource.demo);
       await assertTemplate(owner.workspace);
       const { objects: listedObjects } = await listObjects(owner.workspace);
       assert.deepEqual(
         listedObjects.map((object) => object.approxRecords),
-        [20, 40, 36],
+        [314, 157, 992],
         "home's cards have a row estimate to show",
       );
 
       const pages = await Promise.all(
-        ["companies", "people", "deals"].map(
+        ["projects", "developers", "project_updates"].map(
           async (object) => await listRecords(owner.workspace, { limit: 1, object }),
         ),
       );
 
       assert.deepEqual(
         pages.map((page) => page.total?.count),
-        [20, 40, 36],
+        [314, 157, 992],
       );
       const completed = await listSourceTables(owner.workspace, dataSource.id);
       assert.deepEqual(
         [completed.defaultSchema, completed.tables.map((table) => table.name)],
-        [demoName(owner.workspaceId, "sales"), ["companies", "deals", "people"]],
+        [
+          demoName(owner.workspaceId, "power-projects"),
+          ["developers", "project_updates", "projects"],
+        ],
         "the SQL console names its tables unqualified, as its role reads them",
       );
-      const again = await connectDemo(owner.workspace, "demos/sales");
+      const again = await connectDemo(owner.workspace, "demos/power-projects");
       assert.equal(again.dataSource.id, dataSource.id);
       await assert.rejects(
-        connectDemo(owner.workspace, "demos/dealflow"),
-        hasCode("CONFLICT", /already has the Sales demo/u),
+        connectDemo(owner.workspace, "demos/food-recalls"),
+        hasCode("CONFLICT", /already has the Power projects demo/u),
       );
       const listed = await listDataSources(owner.workspace);
       assert.deepEqual(
         listed.demos.map(({ id }) => id),
-        ["demos/support-desk", "demos/order-ops", "demos/sales", "demos/dealflow"],
+        [
+          "demos/power-projects",
+          "demos/city-requests",
+          "demos/food-recalls",
+          "demos/startup-awards",
+          "demos/space-launches",
+          "demos/world-economy",
+        ],
       );
       const inList = listed.dataSources.find((source) => source.id === dataSource.id);
       const got = await getDataSource(owner.workspace, dataSource.id);
@@ -211,7 +229,7 @@ describe("demos in our own database", { skip: dbSuiteSkip }, () => {
 
     try {
       await setPluginEnabled(owner.workspace, { ...kanban, enabled: false });
-      const { dataSource } = await connectDemo(owner.workspace, "demos/sales");
+      const { dataSource } = await connectDemo(owner.workspace, "demos/power-projects");
       assert.ok(dataSource.health.state === "sync_failed", JSON.stringify(dataSource.health));
       assert.match(dataSource.health.message, /\(kanban\) is turned off/u);
 
@@ -224,7 +242,7 @@ describe("demos in our own database", { skip: dbSuiteSkip }, () => {
   });
 
   test("every demo builds, and its template installs over its own tables", async () => {
-    const others = getPluginRegistry().demos.filter(({ id }) => id !== "demos/sales");
+    const others = getPluginRegistry().demos.filter(({ id }) => id !== "demos/power-projects");
 
     await runInOrder(others, async ({ binding, declaration, id }) => {
       const owner = await createTestWorkspace();
@@ -238,6 +256,19 @@ describe("demos in our own database", { skip: dbSuiteSkip }, () => {
           declaration.tables.toSorted(),
           id,
         );
+
+        const typesOf = async () =>
+          await Promise.all(
+            listed.map(async ({ slug }) => {
+              const { fields } = await getObject(owner.workspace, slug);
+
+              return fields.map((field) => [field.slug, field.type, field.config]);
+            }),
+          );
+
+        const installed = await typesOf();
+        await syncDataSourceRef(owner.workspace, dataSource.id);
+        assert.deepEqual(await typesOf(), installed, `${id}: the next sync keeps its selects`);
         const setup = demoTemplate.parse(binding.template.document);
 
         const shown = await Promise.all(
@@ -268,7 +299,7 @@ describe("demos in our own database", { skip: dbSuiteSkip }, () => {
     const owner = await createTestWorkspace();
 
     try {
-      const { dataSource } = await connectDemo(owner.workspace, "demos/sales");
+      const { dataSource } = await connectDemo(owner.workspace, "demos/power-projects");
       await db.delete(objects).where(eq(objects.dataSourceId, dataSource.id));
       await Promise.all([
         syncDataSourceRef(owner.workspace, dataSource.id),
@@ -312,11 +343,11 @@ describe("demos in our own database", { skip: dbSuiteSkip }, () => {
 
   test("a demo's settings can't be changed; deleting it drops its schema and role", async () => {
     const owner = await createTestWorkspace();
-    const name = demoName(owner.workspaceId, "sales");
+    const name = demoName(owner.workspaceId, "power-projects");
     const admin = loginAs(ownAdmin.username, ownAdmin.password);
 
     try {
-      const { dataSource } = await connectDemo(owner.workspace, "demos/sales");
+      const { dataSource } = await connectDemo(owner.workspace, "demos/power-projects");
       const refused = hasCode("BAD_REQUEST", /managed by dataembed/u);
       await assert.rejects(
         updateDataSource(owner.workspace, { dataSource: dataSource.id, name: "Mine" }),
@@ -352,10 +383,10 @@ describe("demos in our own database", { skip: dbSuiteSkip }, () => {
     const admin = loginAs(ownAdmin.username, ownAdmin.password);
 
     try {
-      await connectDemo(owner.workspace, "demos/sales");
+      await connectDemo(owner.workspace, "demos/power-projects");
       await deleteWorkspace(owner.workspace, "Demod's workspace");
       await until(
-        async () => await dropped(admin, demoName(owner.workspaceId, "sales")),
+        async () => await dropped(admin, demoName(owner.workspaceId, "power-projects")),
         "the demo's schema and role are dropped",
       );
     } finally {
@@ -369,18 +400,18 @@ describe("demos in our own database", { skip: dbSuiteSkip }, () => {
     const admin = loginAs(ownAdmin.username, ownAdmin.password);
 
     try {
-      await connectDemo(owner.workspace, "demos/sales");
+      await connectDemo(owner.workspace, "demos/power-projects");
       await owner.remove();
-      assert.equal(await dropped(admin, demoName(owner.workspaceId, "sales")), true);
+      assert.equal(await dropped(admin, demoName(owner.workspaceId, "power-projects")), true);
     } finally {
       await admin.end({ timeout: 1 });
-      await dropDemo(demoName(owner.workspaceId, "sales"));
+      await dropDemo(demoName(owner.workspaceId, "power-projects"));
     }
   });
 
   test("two racing connectDemo calls leave one demo that deleting drops, though both built it", async () => {
     const owner = await createTestWorkspace();
-    const name = demoName(owner.workspaceId, "sales");
+    const name = demoName(owner.workspaceId, "power-projects");
     const admin = loginAs(ownAdmin.username, ownAdmin.password);
     const holder = loginAs(ownAdmin.username, ownAdmin.password);
 
@@ -395,9 +426,9 @@ describe("demos in our own database", { skip: dbSuiteSkip }, () => {
           return locks?.n === count;
         };
 
-        const first = connectDemo(owner.workspace, "demos/sales");
+        const first = connectDemo(owner.workspace, "demos/power-projects");
         await until(waiting(1), "the first build waits for the demo's lock");
-        const second = connectDemo(owner.workspace, "demos/sales");
+        const second = connectDemo(owner.workspace, "demos/power-projects");
         await until(waiting(2), "the second build, which found no demo, waits too");
 
         return { first, second };
@@ -413,19 +444,19 @@ describe("demos in our own database", { skip: dbSuiteSkip }, () => {
     } finally {
       await holder.end({ timeout: 1 });
       await admin.end({ timeout: 1 });
-      await dropDemo(demoName(owner.workspaceId, "sales"));
+      await dropDemo(demoName(owner.workspaceId, "power-projects"));
       await owner.remove();
     }
   });
 
   test("a drop for a deleted demo leaves the one built since", async () => {
     const workspaceId = randomUUID();
-    const name = demoName(workspaceId, "sales");
+    const name = demoName(workspaceId, "power-projects");
     const admin = loginAs(ownAdmin.username, ownAdmin.password);
 
     try {
       const deletedAt = new Date(Date.now() - 1000);
-      await buildDemo(workspaceId, "sales", "CREATE TABLE notes (id int PRIMARY KEY)");
+      await buildDemo(workspaceId, "power-projects", "CREATE TABLE notes (id int PRIMARY KEY)");
       await dropDemo(name, deletedAt);
       assert.equal(await dropped(admin, name), false);
       await dropDemo(name);

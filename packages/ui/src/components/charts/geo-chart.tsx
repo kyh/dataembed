@@ -13,7 +13,7 @@ import { z } from "zod";
 import type { FormatNumber } from "../../lib/chart-kit.ts";
 import { CHART_PALETTE, CHART_THEME, datumTooltip, shadeOf, shareOf } from "../../lib/chart-kit.ts";
 import type { GeoScope } from "../../lib/geo-regions.ts";
-import { idByNameOf, regionIdOf } from "../../lib/geo-regions.ts";
+import { idByNameOf, regionIdOf, regionNameOf } from "../../lib/geo-regions.ts";
 
 interface Region {
   id: string;
@@ -23,6 +23,7 @@ interface Region {
 interface Atlas {
   features: Feature<Geometry, Region>[];
   idByName: ReadonlyMap<string, string>;
+  nameById: ReadonlyMap<string, string>;
 }
 
 const ANTARCTICA = "010";
@@ -37,7 +38,7 @@ const topologySchema = z.custom<Topology>((value) => topologyFrame.safeParse(val
 
 const regionNameSchema = z.object({ name: z.string() });
 
-const EMPTY_ATLAS: Atlas = { features: [], idByName: new Map() };
+const EMPTY_ATLAS: Atlas = { features: [], idByName: new Map(), nameById: new Map() };
 
 const atlasOf = (file: Topology, objectName: string) => {
   const object = file.objects[objectName];
@@ -61,6 +62,7 @@ const atlasOf = (file: Topology, objectName: string) => {
   return {
     features,
     idByName: idByNameOf(features.map((area) => area.properties)),
+    nameById: new Map(features.map((area) => [area.properties.id, area.properties.name])),
   } satisfies Atlas;
 };
 
@@ -104,8 +106,8 @@ const LAND = "color-mix(in oklab, var(--muted-foreground) 14%, transparent)";
 const BORDER = "var(--background)";
 
 /**
- * Places shaded by a number on a map of the world or the US, with the top places listed beside
- * it. A place the map can't find is left off the map but stays in the list. Suspends while the
+ * Places shaded by a number, lowest to highest, on a map of the world or the US, with the top
+ * places listed beside it by name. A place the map can't find is left off the map but stays in the list. Suspends while the
  * map's regions load.
  */
 export const ChoroplethChart = ({
@@ -136,7 +138,9 @@ export const ChoroplethChart = ({
   }, [atlas, regions, scope]);
 
   const definition = useMemo(() => {
-    const max = Math.max(0, ...valueById.values());
+    const lowest = Math.min(...valueById.values());
+    const spread = Math.max(...valueById.values()) - lowest;
+    const depthOf = (value: number) => (spread === 0 ? 1 : (value - lowest) / spread);
     const fit = { features: atlas.features, type: "FeatureCollection" } satisfies FeatureCollection;
 
     return defineChart({
@@ -146,7 +150,7 @@ export const ChoroplethChart = ({
           fill: (area) => {
             const value = valueById.get(area.properties.id);
 
-            return value === undefined ? LAND : shadeOf(0.15 + shareOf(value, max) * 0.85);
+            return value === undefined ? LAND : shadeOf(0.15 + depthOf(value) * 0.85);
           },
           key: (area) => area.properties.id,
           projection: projectionOf(scope, fit),
@@ -170,6 +174,12 @@ export const ChoroplethChart = ({
   const ranked = regions.toSorted((left, right) => right.value - left.value).slice(0, 6);
   const top = ranked[0]?.value ?? 0;
 
+  const nameOf = (region: string) => {
+    const id = regionIdOf(region, scope, atlas.idByName);
+
+    return (id === null ? null : regionNameOf(id, scope, atlas.nameById)) ?? region;
+  };
+
   return (
     <div className="@container">
       <div className="grid grid-cols-1 items-center gap-4 @2xl:grid-cols-[1fr_12rem]">
@@ -182,7 +192,7 @@ export const ChoroplethChart = ({
           {ranked.map((entry) => (
             <li key={entry.region} className="flex flex-col gap-1">
               <span className="flex justify-between gap-2">
-                <span className="truncate">{entry.region}</span>
+                <span className="truncate">{nameOf(entry.region)}</span>
                 <span className="text-muted-foreground tabular-nums">{format(entry.value)}</span>
               </span>
               <span className="h-1 rounded-full bg-muted">
