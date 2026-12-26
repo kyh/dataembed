@@ -22,6 +22,7 @@ const FOOTER_SECTIONS: FooterSection[] = [
   {
     heading: "Product",
     links: [
+      { href: "/demo", label: "Live demo" },
       { href: "/#examples", label: "Examples" },
       { href: "/#features", label: "Features" },
       { href: "/#how-it-works", label: "How it works" },

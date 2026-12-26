@@ -144,7 +144,7 @@ Those a browser can call refuse another origin (`apps/web/src/orpc/http.ts`). `c
 (`orpc-context.ts`) resolves the credential once into a `RequestPrincipal`: anonymous, session,
 API key, connected app, agent session, or rejected; a bearer never falls back to the cookie.
 
-Routers apply `requireWorkspace`, `requireSession` or `allowAnyone` on the implementer, so they run
+Routers apply `requireWorkspace`, `requireSession`, `allowVisitors` or `allowAnyone` on the implementer, so they run
 before input validation. `requireWorkspace` refuses a `people` procedure to any credential, then
 resolves the slug into a `WorkspaceContext` (`workspace/resolve-workspace.ts`, once per request): a
 person must be a member; a key, app or agent session acts only in its own workspace. The context
@@ -489,7 +489,7 @@ Paths here are in `apps/web/src`. Workspace pages sit under the slug, `app/(app)
 (a workspace without sources sends whoever may connect one to `settings/data-sources`),
 `objects/[slug]` (a table, board or chart view), `objects/[slug]/[recordId]`, `sql` (the console:
 CodeMirror, loaded with `next/dynamic`), and `settings/*` (AI holds the agents' model, API keys,
-connected apps and approvals). Each page gates itself with `requireMember`. `app/(auth)` has
+connected apps and approvals). Each page gates itself with `requireMember`, or `requireReader` where the public demo shows it too. `app/(auth)` has
 sign-in, invitations and OAuth consent, `app/(operator)` the operator's waitlist; `lib/agent` serves
 the site to agents (Markdown, `llms.txt`, JSON-LD). The site pages (about, contact, privacy, terms)
 are Markdown in `apps/web/content/pages`, through the docs' fumadocs-mdx pipeline.
@@ -633,6 +633,18 @@ and so never replaces a plugin, arrangement or theme everyone already has.
 A template the workspace can't take (its board's plugin is off) fails that sync with the reason,
 and the next one tries again. The registry checks every template at load: each slot filled, the
 bound document valid, its plugins' manifests valid, its views' types declared.
+
+The **public demo** (`demo/public-demo.ts`) is City requests in a workspace of its own,
+`PUBLIC_DEMO_SLUG`, with no members, on a `read_only` source. A cron compares what it was built from
+with what this deploy ships and, when they differ, builds a new one aside and swaps it in, so new
+records reach visitors without a step by hand. `allowVisitors` answers its reads (the ones whose
+access says `visitors: true`) with no session, as role `visitor`, rate-limited by address; every
+other procedure refuses as it does anywhere. The app shows it in the ordinary shell: `useMayCall`
+hides what a visitor may not do, a panel that says `membersOnly` is left out of its layouts, and a
+view's changes stay in the browser. `/demo` opens it.
+
+Every build and drop changes the same rows of the catalog (the database's and `public`'s grants), so
+those statements run last, one build at a time (`inTurn`); two at once fail in Postgres.
 
 A template reads only through slot-bound records reads, never SQL, so it installs on any
 workspace whose objects fit. Aggregate rows carry `group1…` and `measure1…` beside the slug-named

@@ -25,7 +25,7 @@ import { loadPluginAvailability } from "../plugin/availability.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
 import type { SignedInPerson } from "./membership.ts";
 import { actingMember, lockWorkspace, managingMember } from "./membership.ts";
-import type { WorkspaceContext } from "./workspace-context.ts";
+import type { OpenedWorkspace, WorkspaceContext } from "./workspace-context.ts";
 import { toWorkspace } from "./workspace-dto.ts";
 import { randomSlugSuffix, workspaceSlug } from "./workspace-slug.ts";
 
@@ -164,7 +164,7 @@ export const deleteWorkspace = async (
   return { deleted: true } satisfies { deleted: true };
 };
 
-export const getWorkspaceSummary = async (workspace: WorkspaceContext) => {
+export const getWorkspaceSummary = async (workspace: OpenedWorkspace) => {
   const { workspaceId, role } = workspace;
   const ofWorkspace = eq(dataSources.workspaceId, workspaceId);
 

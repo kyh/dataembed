@@ -52,7 +52,8 @@ here, are first steps. How two workspaces would work together is an open questio
   rows; it never runs DDL: the schema is yours to change with your own tools, and a sync picks it up.
 - **Demo databases** for anyone who hasn't connected one, all real public data: power plants, city
   requests, food recalls, startup grants, rocket launches or economies, each in a schema and role
-  of the workspace's own on the demo server, set up with its template.
+  of the workspace's own on the demo server, set up with its template. City requests is also
+  [open to everyone](https://www.dataembed.com/demo), read-only and with no account.
 - **Every table is browsable on connect.** Anyone hides the tables they don't need, instead of
   picking which to import.
 - **Edit like a database client:** inline cell edits, a record sheet that opens a linked record

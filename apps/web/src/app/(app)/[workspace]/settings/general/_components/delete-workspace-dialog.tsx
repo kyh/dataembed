@@ -2,7 +2,7 @@
 
 import { confirmsWorkspaceName } from "@repo/contract/workspace/display-name";
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
-import type { Workspace } from "@repo/contract/workspace/workspace-schema";
+import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { deleteWorkspaceInput } from "@repo/contract/workspace/workspace-schema";
 import { Button } from "@repo/ui/components/button";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
@@ -27,7 +27,7 @@ interface DeleteWorkspaceDialogProps {
   headingRef: HeadingRef;
   onOpenChange: (open: boolean) => void;
   open: boolean;
-  workspace: Workspace;
+  workspace: WorkspaceSummary["workspace"];
 }
 
 /**

@@ -40,7 +40,7 @@ export const whenToUse = (origin: string) =>
     },
     {
       label: "Not a fit",
-      text: "high-volume event analytics, a data warehouse, schema migrations, marketing email automation, or databases other than Postgres; sign-up is invite-only and there are no anonymous workspaces, so every call needs an account or an API key",
+      text: `high-volume event analytics, a data warehouse, schema migrations, marketing email automation, or databases other than Postgres; sign-up is invite-only and every call needs an account or an API key, but for one read-only demo a person can open in a browser at ${origin}/demo`,
     },
   ] satisfies ProseListItem[];
 

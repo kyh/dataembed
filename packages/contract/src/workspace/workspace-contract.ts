@@ -1,7 +1,7 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access, AGENT_READ, agentWrite } from "../access.ts";
+import { access, AGENT_READ, agentWrite, VISITOR_READ } from "../access.ts";
 import type { InvalidationTarget } from "../access.ts";
 import { sessionBase, workspaceProcedure } from "../base.ts";
 import { describeWorkspaceInput, workspaceDescriptionSchema } from "./describe-schema.ts";
@@ -85,7 +85,7 @@ export const workspaceContract = {
     summary: "Get the workspace",
     description:
       "Returns the workspace: its name, your role and how many objects and data sources it has (not the schema: workspaces_describe; not its activity: activity_list).",
-    access: AGENT_READ,
+    access: VISITOR_READ,
   }).output(workspaceSummarySchema),
 
   install: workspaceProcedure({

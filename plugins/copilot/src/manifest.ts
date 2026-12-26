@@ -9,6 +9,7 @@ export const manifest = definePluginManifest({
         description: "Threads with the copilot about this workspace, beside every page.",
         icon: "sparkles",
         id: "dock",
+        membersOnly: true,
         place: "beside",
         title: "Copilot",
       },

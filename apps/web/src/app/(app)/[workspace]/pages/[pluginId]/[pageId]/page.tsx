@@ -1,7 +1,7 @@
 import { pageHref } from "@repo/contract/workspace/workspace-paths";
 import { Suspense } from "react";
 
-import { requireMember } from "#/auth/require-member.ts";
+import { requireReader } from "#/auth/require-member.ts";
 import { backHome, FailureState } from "#/components/app/error-state.tsx";
 import { titleFromRead } from "#/lib/page-metadata.ts";
 import { fetchQuery, fetchRead, HydrateClient, orpc } from "#/orpc/server.tsx";
@@ -27,7 +27,7 @@ export const generateMetadata = async ({ params }: Props) => {
 
 const PageContent = async ({ params }: Pick<Props, "params">) => {
   const { pageId, pluginId, workspace } = await params;
-  await requireMember(workspace, pageHref(workspace, pluginId, pageId));
+  await requireReader(workspace, pageHref(workspace, pluginId, pageId));
 
   const detail = await fetchRead(orpc.plugins.get.queryOptions({ input: { pluginId, workspace } }));
 

@@ -41,6 +41,32 @@ export interface PluginWorkspace {
 
 export type ActingContext = WorkspaceContext | PluginWorkspace;
 
+/** Someone with no account in the public demo: nobody to act for, so it reaches no write. */
+export interface VisitorWorkspace {
+  actor: null;
+  agentSession: null;
+  role: "visitor";
+  scope: "read";
+  userId: null;
+  workspaceId: string;
+}
+
+/** Whoever a read answers. */
+export type ReadingContext = ActingContext | VisitorWorkspace;
+
+/** Whoever has the workspace's pages open. */
+export type OpenedWorkspace = WorkspaceContext | VisitorWorkspace;
+
+export const visitorWorkspace = (workspaceId: string) =>
+  ({
+    actor: null,
+    agentSession: null,
+    role: "visitor",
+    scope: "read",
+    userId: null,
+    workspaceId,
+  }) satisfies VisitorWorkspace;
+
 /**
  * Setup nobody asked for by name, a demo's: written for everyone with no activity of its own.
  * Nothing would undo it, so a layer everyone already has is kept, never replaced.

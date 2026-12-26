@@ -220,6 +220,49 @@ export const FLOWS = {
     surface: "web",
     summary: "Invite someone, get their link, and see the invitation waiting",
   },
+  "public-demo": {
+    files: [
+      "packages/service/src/demo/public-demo.ts",
+      "apps/web/src/auth/require-member.ts",
+      `${APP}/layout.tsx`,
+    ],
+    route: "/demo",
+    run: async ({ baseUrl, page }) => {
+      const refused: string[] = [];
+
+      page.on("response", (response) => {
+        if (response.url().startsWith(`${baseUrl}/api/`) && response.status() >= 400) {
+          refused.push(`${String(response.status())} ${response.url()}`);
+        }
+      });
+
+      await openHydrated(page, `${baseUrl}/`);
+      await page.getByRole("link", { name: "Open the live demo" }).first().click();
+      const notice = await see(page, "City requests, a live demo.");
+      const opened = await see(page, "Where they are");
+
+      await page.getByRole("button", { exact: true, name: "Objects" }).click();
+      await page.getByRole("link", { name: "Requests" }).click();
+      const readOnly = await see(page, "Read-only");
+      await page.getByRole("button", { name: "Sort" }).click();
+      await page.getByRole("button", { name: "Add sort" }).click();
+      await page.keyboard.press("Escape");
+      await page.getByRole("tab", { name: "Queue" }).click();
+      const board = await see(page, "Hide empty columns");
+
+      await page.goto(`${baseUrl}/demo-public/settings/members`);
+      const closed = await see(page, "This page doesn't exist");
+
+      if (refused.length > 0) {
+        throw new Error(`the demo asked for what a visitor may not have: ${refused.join(", ")}`);
+      }
+
+      return [notice, opened, readOnly, board, closed];
+    },
+    signsInItself: true,
+    surface: "web",
+    summary: "Open the public demo from the site with no account, and look around it",
+  },
   "record-add": {
     files: [
       "apps/web/src/components/records/record-grid.tsx",

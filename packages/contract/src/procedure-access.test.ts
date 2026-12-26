@@ -12,3 +12,12 @@ test("a person may call a procedure when their role's ceiling reaches the scope 
   assert.equal(mayCall(["workspaces", "delete"], "owner"), true);
   assert.equal(mayCall(["workspaces", "create"], "member"), true);
 });
+
+test("a visitor may call only the reads a page shows", () => {
+  assert.equal(mayCall(["records", "list"], "visitor"), true);
+  assert.equal(mayCall(["records", "update"], "visitor"), false);
+  assert.equal(mayCall(["members", "list"], "visitor"), false);
+  assert.equal(mayCall(["sql", "query"], "visitor"), false);
+  assert.equal(mayCall(["views", "update"], "visitor"), false);
+  assert.equal(mayCall(["workspaces", "create"], "visitor"), false);
+});

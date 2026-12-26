@@ -7,7 +7,7 @@ import { fields as fieldTable, objects } from "@repo/db/drizzle-schema";
 
 import { toField } from "../field/field-dto.ts";
 import type { SourceFilter } from "../postgres/source.ts";
-import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { ReadingContext } from "../workspace/workspace-context.ts";
 import { liveFields, openObject, reachedObjects, selectColumns } from "./open-object.ts";
 import { pageAndCount, rowsQueryOf } from "./record-query.ts";
 import { requireRows, toDataRecords } from "./record-reads.ts";
@@ -44,7 +44,7 @@ const inverseReferences = async (workspaceId: string, objectId: string) => {
 };
 
 export const relatedRecords = async (
-  workspace: WorkspaceContext,
+  workspace: ReadingContext,
   input: { object: string; recordId: string },
 ) => {
   const opened = await openObject(workspace, input.object);

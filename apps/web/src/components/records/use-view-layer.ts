@@ -5,6 +5,7 @@ import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { View, ViewCommonConfig } from "@repo/contract/view/view-schema";
 import { commonConfigOf } from "@repo/contract/view/view-schema";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -28,11 +29,13 @@ const viewTypeOf: ViewTypeOf = (type) => appRegistry.viewType(type)?.spec;
  * `requireSaved`, which rejects on a refused draft) in its mutation's `onMutate`, so its pending
  * state covers the save. A save's config goes into the read it came from too, so whatever is read
  * after it differs from it and shows. Mount per view and type (`key`). `config` is sanitized
- * against `fields` on every render, so a field deleted or changed anywhere drops out of it.
+ * against `fields` on every render, so a field deleted or changed anywhere drops out of it. A
+ * visitor to the public demo saves nothing: their changes last while the view stays open.
  */
 export const useViewLayer = (view: View, fields: readonly Field[]) => {
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
+  const maySave = useMayCall(["views", "update"]);
 
   const { mutateAsync: saveView } = useMutation(
     orpc.views.update.mutationOptions({
@@ -52,6 +55,10 @@ export const useViewLayer = (view: View, fields: readonly Field[]) => {
       delayMs: SAVE_DELAY_MS,
       saved: view.config,
       send: async (changes) => {
+        if (!maySave) {
+          return;
+        }
+
         await saveView({ ...changes, object: view.objectId, view: view.id, workspace });
       },
       type: view.type,

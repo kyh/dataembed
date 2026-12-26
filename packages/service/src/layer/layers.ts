@@ -21,8 +21,8 @@ import { insertActivity } from "../activity/activity-log.ts";
 import { badRequest, firstIssueText, notFound, warnUnreadableOnce } from "../errors.ts";
 import { membersAmong } from "../workspace/membership.ts";
 import type {
-  ActingContext,
   ConfigWriter,
+  ReadingContext,
   WorkspaceContext,
 } from "../workspace/workspace-context.ts";
 import { changedAgainSince } from "./config-changes.ts";
@@ -30,7 +30,7 @@ import { changedAgainSince } from "./config-changes.ts";
 type LayerRow = typeof layers.$inferSelect;
 
 /** Reading as nobody (plugin code, Everyone's version) reads only Everyone's layer. */
-type Reader = Pick<ActingContext, "workspaceId" | "userId">;
+type Reader = Pick<ReadingContext, "workspaceId" | "userId">;
 
 const keyOf = (target: LayerTarget) => ({
   objectId: target.kind === "record" ? target.objectId : null,
@@ -301,7 +301,7 @@ interface LayersWritten {
 /** A target's layers, each of `audiences` locked until the transaction ends. */
 export const lockLayers = async (
   tx: DbExecutor,
-  { userId, workspaceId }: Pick<ActingContext, "workspaceId" | "userId">,
+  { userId, workspaceId }: Pick<ReadingContext, "workspaceId" | "userId">,
   target: LayerTarget,
   audiences: readonly Audience[],
 ) => {

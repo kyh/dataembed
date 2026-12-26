@@ -289,6 +289,8 @@ export interface DataGridFilterMenuProps {
   /** The fields that can be filtered (the object's fields). */
   fields: FilterField[];
   onChange: (value: FilterGroup) => void;
+  /** Whether it offers "Write a SQL condition"; it does unless told not to. */
+  offersSql?: boolean;
   value: FilterGroup;
 }
 
@@ -303,6 +305,7 @@ export interface DataGridFilterMenuProps {
 export const DataGridFilterMenu = ({
   assist,
   fields,
+  offersSql = true,
   onChange,
   value,
 }: DataGridFilterMenuProps) => {
@@ -460,15 +463,17 @@ export const DataGridFilterMenu = ({
             >
               Add filter
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onAddSql}
-              disabled={conditions.length >= MAX_FILTER_CONDITIONS}
-            >
-              <CodeIcon />
-              Write a SQL condition
-            </Button>
+            {offersSql ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onAddSql}
+                disabled={conditions.length >= MAX_FILTER_CONDITIONS}
+              >
+                <CodeIcon />
+                Write a SQL condition
+              </Button>
+            ) : null}
             {hasConditions && (
               <Button variant="outline" size="sm" onClick={onReset}>
                 Reset filters

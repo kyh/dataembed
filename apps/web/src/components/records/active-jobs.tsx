@@ -4,6 +4,7 @@ import type { Job } from "@repo/contract/job/job-schema";
 import { isJobActive } from "@repo/contract/job/job-schema";
 import type { DataObject } from "@repo/contract/object/object-schema";
 import { formatCount } from "@repo/contract/text";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Progress } from "@repo/ui/components/progress";
@@ -127,8 +128,11 @@ export const ActiveJobs = ({ object }: { object: DataObject }) => {
   const queryClient = useQueryClient();
   const { dismiss, dismissed } = useDismissedJobs(workspace, object.id);
 
+  const mayRead = useMayCall(["jobs", "list"]);
+
   const { data, dataUpdatedAt } = useQuery({
     ...orpc.jobs.list.queryOptions({ input: { object: object.id, workspace } }),
+    enabled: mayRead,
     refetchInterval: (query) =>
       query.state.data?.jobs.some(isJobActive) === true ? POLL_MS : false,
   });

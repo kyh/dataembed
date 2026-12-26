@@ -64,7 +64,14 @@ describe("where a demo's role signs in", () => {
 
 describe("a demo's statements", () => {
   const name = demoName("workspace", "power-projects");
-  const build = { builtAt: new Date(0), database: "demos", name, password: "a".repeat(43) };
+
+  const build = {
+    builtAt: new Date(0),
+    connectionLimit: 4,
+    database: "demos",
+    name,
+    password: "a".repeat(43),
+  };
 
   test("inline only a demo's name and a base64url password", () => {
     assert.throws(
@@ -81,18 +88,18 @@ describe("a demo's statements", () => {
   test("wait for the demo's lock, then run its SQL as its role on its schema, and analyze it", () => {
     const statements = buildDemoStatements({ ...build, sql: "SELECT 1" });
     assert.match(statements[1] ?? "", /pg_advisory_xact_lock/u);
-    assert.deepEqual(statements.slice(-5, -2), [
+    const reset = statements.indexOf("RESET ROLE");
+    assert.deepEqual(statements.slice(reset - 4, reset - 1), [
       `SET LOCAL ROLE "${name}"`,
       `SET LOCAL search_path = "${name}"`,
       "SELECT 1",
     ]);
-    const [analyze, reset] = statements.slice(-2);
+    const analyze = statements[reset - 1];
     assert.match(analyze ?? "", /EXECUTE format\('ANALYZE %I\.%I'/u);
     assert.ok(
       analyze?.includes(`WHERE schemaname = E'${name}'`) === true,
       "only the demo's own tables",
     );
-    assert.equal(reset, "RESET ROLE");
   });
 });
 
@@ -465,6 +472,28 @@ describe("demos in our own database", { skip: dbSuiteSkip }, () => {
       await dropDemo(demoName(owner.workspaceId, "power-projects"));
       await owner.remove();
     }
+  });
+
+  test("every demo builds and drops at once with the others", async () => {
+    const { demos } = getPluginRegistry();
+    const workspaceIds = Array.from({ length: 4 }, () => randomUUID());
+
+    const names = await Promise.all(
+      workspaceIds.flatMap((workspaceId) =>
+        demos.map(async ({ binding, id }) => {
+          const demo = id.replace("demos/", "");
+          await buildDemo(workspaceId, demo, binding.sql);
+
+          return demoName(workspaceId, demo);
+        }),
+      ),
+    );
+
+    await Promise.all(
+      names.map(async (name) => {
+        await dropDemo(name);
+      }),
+    );
   });
 
   test("a drop for a deleted demo leaves the one built since", async () => {

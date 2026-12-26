@@ -2,6 +2,7 @@ import type { Scope } from "@repo/contract/access";
 import { scopeReaches } from "@repo/contract/access";
 import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
+import type { OpenedAs } from "@repo/contract/member/member-schema";
 import type {
   DataObject,
   RecordWrite,
@@ -82,9 +83,16 @@ const READ_SCOPE: WriteRefusal = {
   reason: "read_scope",
 };
 
+const VISITED: WriteRefusal = {
+  message: "This demo is open to everyone, so nobody changes its records.",
+  reason: "read_scope",
+};
+
 /** As the caller may write it: a read-scope caller's projection refuses every record write. */
-export const forCaller = (caller: { scope: Scope }, object: DataObject) =>
-  scopeReaches(caller.scope, "write") ? object : { ...object, writeAccess: refuseAll(READ_SCOPE) };
+export const forCaller = (caller: { role?: OpenedAs; scope: Scope }, object: DataObject) =>
+  scopeReaches(caller.scope, "write")
+    ? object
+    : { ...object, writeAccess: refuseAll(caller.role === "visitor" ? VISITED : READ_SCOPE) };
 
 /** Whether the object's rows take each write, and why not; recomputed on every projection. */
 export const writeAccessOf = (object: ObjectFacts, source: Pick<DataSourceRow, "accessMode">) => {

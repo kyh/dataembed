@@ -1,8 +1,10 @@
+import { PUBLIC_DEMO_SLUG } from "@repo/contract/workspace/workspace-paths";
 import { db } from "@repo/db/drizzle-client";
 
 import { getAuth } from "./auth/auth.ts";
 import { mintSignInCode } from "./auth/sign-in-code.ts";
 import { connectDemo } from "./data-source/data-sources.ts";
+import { refreshPublicDemo } from "./demo/public-demo.ts";
 import { approveAddress } from "./waitlist/waitlist.ts";
 import { sessionWorkspace } from "./workspace/workspace-context.ts";
 
@@ -46,6 +48,8 @@ const seed = async () => {
   );
 
   console.log(`  ✓ demo database "${dataSource.name}"`);
+
+  console.log(`  ✓ public demo /${PUBLIC_DEMO_SLUG} (${await refreshPublicDemo()})`);
 };
 
 try {

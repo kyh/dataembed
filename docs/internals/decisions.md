@@ -66,7 +66,8 @@ the [glossary](./glossary.md)'s.
 - **Verified TLS in production**: credentials and rows cross the internet. A local source may turn
   it off, since its hop is the bridge's computer's own network.
 - **The demo is a schema and a role per workspace in our own database**, `read_write`, built with
-  the app's own login, kept after a workspace connects its own, never rebuilt. No second server or
+  the app's own login, kept after a workspace connects its own, never rebuilt (but the public demo,
+  which is `read_only` and follows what we ship). No second server or
   env var to run; the role reaches only its schema, and its TLS is `POSTGRES_URL`'s.
 
 ## Local sources and bridges
@@ -137,9 +138,13 @@ the [glossary](./glossary.md)'s.
   only list them.
 - **`agent_sessions.user_id` has no foreign key**: a deleted account's sessions keep their person,
   whose eve token the cron needs to end them.
-- **A public view link is the one way records leave without an account**: publishing is
-  irreversible, the page reads fresh as its publisher with the read scope, and shows values and
+- **A public view link is the one way a workspace's records leave without an account**: publishing
+  is irreversible, the page reads fresh as its publisher with the read scope, and shows values and
   labels only.
+- **One workspace is open to everyone, and it is ours**: the public demo (`/demo`), City requests on
+  public data, with no members. Its visitors, signed in or not, have only the reads whose access says
+  `visitors`, and never SQL; a procedure is closed to them until it says so. It is found by its slug
+  and a mark only our cron writes, so no person's workspace can become it.
 - **Invite-only**: unset `OPERATOR_EMAILS` fails closed on Vercel and open locally.
 
 ## Code and contract

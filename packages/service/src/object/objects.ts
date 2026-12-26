@@ -27,14 +27,18 @@ import type { ObjectBinding } from "../postgres/source.ts";
 import type { Move } from "../reorder.ts";
 import { planReorder, undoOrder, writeOrder } from "../reorder.ts";
 import { listViewsByObject } from "../view/views.ts";
-import type { ConfigWriter, WorkspaceContext } from "../workspace/workspace-context.ts";
+import type {
+  ConfigWriter,
+  OpenedWorkspace,
+  WorkspaceContext,
+} from "../workspace/workspace-context.ts";
 import { objectNameColumns } from "./metadata-store.ts";
 import { bindingOf, loadObjectSchema, noObjectNamed, resolveField } from "./metadata.ts";
 import type { ObjectRow } from "./object-dto.ts";
 import { toCallerObjectSchema, toDataObject } from "./object-dto.ts";
 import { designateKey, keyText } from "./object-key.ts";
 
-export const getObject = async (workspace: WorkspaceContext, ref: string) => {
+export const getObject = async (workspace: OpenedWorkspace, ref: string) => {
   const schema = await loadObjectSchema(db, workspace.workspaceId, ref);
 
   const views = await listViewsByObject(
