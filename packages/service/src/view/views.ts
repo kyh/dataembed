@@ -96,15 +96,15 @@ import type { Move } from "../reorder.ts";
 import { planReorder, undoOrder, writeOrder } from "../reorder.ts";
 import { openViewLinkNamesOf } from "../view-link/open-view-links.ts";
 import type {
+  ActingContext,
   ConfigWriter,
-  ReadingContext,
   WorkspaceContext,
 } from "../workspace/workspace-context.ts";
 import type { ViewRow } from "./view-dto.ts";
 import { toView } from "./view-dto.ts";
 import type { RegisteredViewType } from "./view-types.ts";
 
-type Viewer = Pick<ReadingContext, "workspaceId" | "userId">;
+type Viewer = Pick<ActingContext, "workspaceId" | "userId">;
 
 const viewTarget = (viewId: string) => ({ kind: "view", viewId }) satisfies LayerTarget;
 
@@ -979,7 +979,7 @@ export const undoViewDelete = async (
 };
 
 export const viewConfigFor = async (
-  workspace: ReadingContext,
+  workspace: ActingContext,
   viewId: string,
   objectId: string,
   fields: readonly FieldRow[],

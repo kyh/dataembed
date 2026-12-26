@@ -1,7 +1,7 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access, AGENT_READ, agentWrite, VISITOR_READ } from "../access.ts";
+import { access, AGENT_READ, agentWrite } from "../access.ts";
 import type { InvalidationTarget } from "../access.ts";
 import { sessionBase, workspaceProcedure } from "../base.ts";
 import { describeWorkspaceInput, workspaceDescriptionSchema } from "./describe-schema.ts";
@@ -69,7 +69,7 @@ export const workspaceContract = {
     summary: "Describe the workspace",
     description:
       "Call this first. Every object with its fields (slug, type, filter, select options, the object a reference points at; hidden ones and ones whose column went missing flagged), whether it's keyless, its saved views and data source, and which record writes it takes (writes: create, update, delete; writeRefusal says why not: no_key → objects_set_key; source_read_only, not_permitted → an admin or the database's grants; table_missing, relation_read_only → none; read_scope → you act with read scope, as a viewer or a read key); the data sources; the plugin actions you can run; each filter's operators and what relative dates match; the view types views_create takes. Name objects and fields by these slugs. Long descriptions, AI prompts and option lists are shortened (named in truncated): pass object for one object in full. Not its name, members or activity (workspaces_get, members_list, activity_list).",
-    access: VISITOR_READ,
+    access: AGENT_READ,
   })
     .input(describeWorkspaceInput)
     .output(workspaceDescriptionSchema),
@@ -85,7 +85,7 @@ export const workspaceContract = {
     summary: "Get the workspace",
     description:
       "Returns the workspace: its name, your role and how many objects and data sources it has (not the schema: workspaces_describe; not its activity: activity_list).",
-    access: VISITOR_READ,
+    access: AGENT_READ,
   }).output(workspaceSummarySchema),
 
   install: workspaceProcedure({

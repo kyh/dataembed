@@ -22,9 +22,6 @@ const HeroCta = () =>
   SIGN_UP_GATE.kind === "invite-only" ? (
     <div className="mt-8 flex max-w-md flex-col gap-3">
       <WaitlistCta />
-      <Link href="/demo" className={siteButtonVariants({ className: "w-fit", variant: "muted" })}>
-        Open the live demo
-      </Link>
       <Text variant="textSM" className="text-muted-foreground text-pretty">
         Invite-only for now. Invited, or let in?{" "}
         <Link href="/auth/register" className={INLINE_LINK}>
@@ -37,22 +34,14 @@ const HeroCta = () =>
       </Text>
     </div>
   ) : (
-    <div className="mt-8 flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <SessionCta
-          signedIn={{ href: APP_ENTRY_PATH, label: "Open your workspace" }}
-          signedOut={{ href: "/auth/register", label: "Get started" }}
-        />
-        <Link href="/demo" className={siteButtonVariants({ variant: "muted" })}>
-          Open the live demo
-        </Link>
-      </div>
-      <Text variant="textSM" className="text-muted-foreground">
-        Open source.{" "}
-        <a href={siteConfig.repository} className={INLINE_LINK}>
-          View on GitHub
-        </a>
-      </Text>
+    <div className="mt-8 flex flex-wrap items-center gap-2">
+      <SessionCta
+        signedIn={{ href: APP_ENTRY_PATH, label: "Open your workspace" }}
+        signedOut={{ href: "/auth/register", label: "Get started" }}
+      />
+      <a href={siteConfig.repository} className={siteButtonVariants({ variant: "muted" })}>
+        View on GitHub
+      </a>
     </div>
   );
 

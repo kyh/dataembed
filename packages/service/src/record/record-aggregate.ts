@@ -11,7 +11,7 @@ import { liveColumnOf } from "../data-source/drift.ts";
 import { badRequest } from "../errors.ts";
 import type { FieldRow } from "../field/field-dto.ts";
 import { definitionOf } from "../field/field-types.ts";
-import type { ReadingContext } from "../workspace/workspace-context.ts";
+import type { ActingContext } from "../workspace/workspace-context.ts";
 import type { OpenedObject } from "./open-object.ts";
 import { requireField, withRecordErrors } from "./open-object.ts";
 import { selectRecords } from "./record-query.ts";
@@ -75,7 +75,7 @@ const groupLabelsOf = async (
     groupings,
   );
 
-export const aggregateRecords = async (workspace: ReadingContext, input: AggregateRecordsInput) => {
+export const aggregateRecords = async (workspace: ActingContext, input: AggregateRecordsInput) => {
   const { opened, query: selection } = await selectRecords(workspace, input);
 
   const groupings = input.groupBy.map((grouping) => {

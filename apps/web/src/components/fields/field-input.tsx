@@ -1,7 +1,6 @@
 "use client";
 
 import type { FieldInputProps } from "@repo/plugin-sdk/app";
-import { useIsVisitor } from "@repo/plugin-sdk/app";
 import { LockIcon } from "lucide-react";
 import { createElement } from "react";
 
@@ -14,12 +13,10 @@ const Empty = () => <span className="text-muted-foreground/60">Empty</span>;
 /**
  * A field of a record page, as plugin UI shows it (`useHost().components.FieldInput`): when the
  * viewer may write it, its type's editor (text saves on blur, selects on change, a reference
- * through a record picker); otherwise its value, read-only, with a lock beside plain text but in the
- * public demo, where every field would have one.
+ * through a record picker); otherwise its value, read-only, with a lock beside plain text.
  */
 export const FieldInput = (props: FieldInputProps) => {
   const { field, context, onCommit, recordId, value } = props;
-  const visitor = useIsVisitor();
   const binding = appRegistry.fieldType(field.type)?.binding;
 
   if (field.writable.update && binding?.Editor) {
@@ -45,12 +42,10 @@ export const FieldInput = (props: FieldInputProps) => {
       <span className="min-w-0 flex-1">
         <HostFieldValue {...props} empty={<Empty />} />
       </span>
-      {visitor ? null : (
-        <LockIcon
-          className="mt-0.5 size-3 shrink-0 text-muted-foreground/60"
-          aria-label="Read-only"
-        />
-      )}
+      <LockIcon
+        className="mt-0.5 size-3 shrink-0 text-muted-foreground/60"
+        aria-label="Read-only"
+      />
     </div>
   );
 };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { PUBLIC_DEMO_PATH, WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths";
+import { WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server.js";
 import { NextRequest } from "next/server.js";
 import { z } from "zod";
@@ -90,12 +90,6 @@ describe("protected routes", () => {
       "http://localhost/auth/login?next=%2Facme-k3x9q0%2Fobjects%2Fdeals",
     );
     assert.equal(redirectOf("/workspaces"), "http://localhost/auth/login");
-  });
-
-  it("opens the public demo with no session, and no other workspace", () => {
-    assert.equal(redirectOf(PUBLIC_DEMO_PATH), null);
-    assert.equal(redirectOf("/demo-public"), null);
-    assert.notEqual(redirectOf("/demo-staged"), null);
   });
 
   it("keeps a shared link's query in next, so sign-in lands on the view or tab it names", () => {

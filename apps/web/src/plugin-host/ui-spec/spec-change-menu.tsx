@@ -1,7 +1,7 @@
 "use client";
 
 import type { UiNodeType } from "@repo/contract/plugin/ui-spec";
-import { useHost, useMayAskForChanges } from "@repo/plugin-sdk/app";
+import { useHost } from "@repo/plugin-sdk/app";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -139,7 +139,7 @@ const changePrompt = ({ part, pluginName }: SpecSource, target: Target | null) =
 /**
  * Right-click a node of a plugin's spec to change just it, or the whole page or panel: a new
  * copilot thread opens with where it is in the box, for the viewer to finish and send. On a node
- * that reads data, "Where's this from?" shows the reads behind it, which is all a visitor gets.
+ * that reads data, "Where's this from?" shows the reads behind it.
  */
 export const SpecChangeMenu = ({
   children,
@@ -149,7 +149,6 @@ export const SpecChangeMenu = ({
   source: SpecSource;
 }) => {
   const { askCopilot } = useHost();
-  const mayAsk = useMayAskForChanges();
   const [target, setTarget] = useState<Target | null>(null);
   const [inspecting, setInspecting] = useState(false);
 
@@ -158,15 +157,13 @@ export const SpecChangeMenu = ({
       <ContextMenu>
         <ContextMenuTrigger
           onContextMenu={(event) => {
-            const pressed = innermostNodeTargetOf(event.target);
-
-            if (isEditable(event.target) || (!mayAsk && (pressed?.source ?? null) === null)) {
+            if (isEditable(event.target)) {
               event.preventBaseUIHandler();
 
               return;
             }
 
-            setTarget(pressed);
+            setTarget(innermostNodeTargetOf(event.target));
           }}
         >
           {children}
@@ -174,7 +171,7 @@ export const SpecChangeMenu = ({
         <ContextMenuContent>
           <DropdownMenuGroup>
             <DropdownMenuLabel>{source.part.title}</DropdownMenuLabel>
-            {!mayAsk || target === null || target.path === "root" ? null : (
+            {target === null || target.path === "root" ? null : (
               <DropdownMenuItem
                 onClick={() => {
                   askCopilot(changePrompt(source, target));
@@ -184,16 +181,14 @@ export const SpecChangeMenu = ({
                 Change this {NODE_LABELS[target.type]}…
               </DropdownMenuItem>
             )}
-            {mayAsk ? (
-              <DropdownMenuItem
-                onClick={() => {
-                  askCopilot(changePrompt(source, null));
-                }}
-              >
-                <SparklesIcon />
-                Change this {source.part.kind === "page" ? "page" : "section"}…
-              </DropdownMenuItem>
-            ) : null}
+            <DropdownMenuItem
+              onClick={() => {
+                askCopilot(changePrompt(source, null));
+              }}
+            >
+              <SparklesIcon />
+              Change this {source.part.kind === "page" ? "page" : "section"}…
+            </DropdownMenuItem>
             {target?.source === null || target?.source === undefined ? null : (
               <DropdownMenuItem
                 onClick={() => {

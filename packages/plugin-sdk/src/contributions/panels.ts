@@ -12,8 +12,6 @@ import type { ComponentBinding } from "./base.ts";
 /** Shares its declaration with workspace plugins'; without a `default` place it sorts at 100. */
 export type PanelContribution<O extends z.ZodObject = z.ZodObject<Record<string, z.ZodType>>> =
   PanelDeclaration & {
-    /** Left out for a visitor to the public demo: it reads or does what only a member may. */
-    membersOnly?: true;
     /** Must parse {} (a section is placed without options) and convert to JSON Schema. */
     options?: O;
   };

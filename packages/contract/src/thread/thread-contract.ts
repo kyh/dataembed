@@ -16,14 +16,8 @@ const REASON =
 
 const threadAccess = (kind: "read" | "write") =>
   (kind === "read"
-    ? { callers: "people", kind, reason: REASON, visitors: true }
-    : {
-        callers: "people",
-        invalidates: ["threads"],
-        kind,
-        reason: REASON,
-        visitors: true,
-      }) satisfies PeopleAccess;
+    ? { callers: "people", kind, reason: REASON }
+    : { callers: "people", invalidates: ["threads"], kind, reason: REASON }) satisfies PeopleAccess;
 
 const threadOutput = z.object({ thread: threadSchema });
 
@@ -40,7 +34,6 @@ export const threadContract = {
       irreversible: true,
       kind: "write",
       reason: REASON,
-      visitors: true,
     },
   })
     .input(threadRefInput)

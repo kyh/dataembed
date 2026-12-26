@@ -1,7 +1,7 @@
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { agentMockModelOn, MOCK_MODEL_REPLY } from "@repo/service/agent/availability";
 import { eveCallerOf } from "@repo/service/agent/eve-admission";
-import { sessionModel } from "@repo/service/ai/visitor-model";
+import { workspaceModel } from "@repo/service/ai/models";
 import { defineAgent, defineDynamic } from "eve";
 import type { MockModelRequest, MockModelResponse } from "eve/evals";
 
@@ -60,6 +60,6 @@ export default defineAgent({
       };
     }
 
-    return await sessionModel(eveCallerOf(ctx.session.auth.current).workspaceId);
+    return await workspaceModel(eveCallerOf(ctx.session.auth.current).workspaceId);
   }),
 });

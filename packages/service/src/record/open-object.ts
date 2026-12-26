@@ -17,9 +17,9 @@ import { DataSourceError } from "../postgres/errors.ts";
 import type { SourceHandle } from "../postgres/handle.ts";
 import { assertWritableRecordId, decodeRecordId } from "../postgres/record-id.ts";
 import type { ObjectBinding } from "../postgres/source.ts";
-import type { ReadingContext } from "../workspace/workspace-context.ts";
+import type { ActingContext } from "../workspace/workspace-context.ts";
 
-export interface OpenedObject<Reader extends ReadingContext = ReadingContext> {
+export interface OpenedObject {
   fieldOf: ColumnField;
   fields: FieldRow[];
   binding: ObjectBinding;
@@ -28,13 +28,13 @@ export interface OpenedObject<Reader extends ReadingContext = ReadingContext> {
   handle: SourceHandle;
   label: FieldRow | null;
   object: ObjectRow;
-  workspace: Reader;
+  workspace: ActingContext;
 }
 
-const openFromRows: <Reader extends ReadingContext>(
-  workspace: Reader,
+const openFromRows: (
+  workspace: ActingContext,
   rows: ObjectSchemaRows,
-) => Promise<OpenedObject<Reader>> = async (workspace, { fields, dataSource: source, object }) => {
+) => Promise<OpenedObject> = async (workspace, { fields, dataSource: source, object }) => {
   const byColumn = new Map(fields.map((row) => [row.sourceColumn, row]));
   const byId = new Map(fields.map((row) => [row.id, row]));
 
@@ -51,20 +51,17 @@ const openFromRows: <Reader extends ReadingContext>(
   };
 };
 
-export const openPresentFromRows = async <Reader extends ReadingContext>(
-  workspace: Reader,
-  rows: ObjectSchemaRows,
-) => {
+export const openPresentFromRows = async (workspace: ActingContext, rows: ObjectSchemaRows) => {
   assertTablePresent(rows);
 
   return await openFromRows(workspace, rows);
 };
 
 /** Every record operation opens its object here: a gone table is refused before its source opens. */
-export const openObject = async <Reader extends ReadingContext>(workspace: Reader, ref: string) =>
+export const openObject = async (workspace: ActingContext, ref: string) =>
   await openPresentFromRows(workspace, await loadObjectSchema(db, workspace.workspaceId, ref));
 
-const loadObject = async (workspace: ReadingContext, ref: string) =>
+const loadObject = async (workspace: ActingContext, ref: string) =>
   await openFromRows(workspace, await loadObjectSchema(db, workspace.workspaceId, ref));
 
 export type OpenReached = (objectId: string) => Promise<OpenedObject>;

@@ -2,7 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
     { "path": "/api/cron/agent-sweep", "schedule": "*/15 * * * *" },
-    { "path": "/api/cron/activity-prune", "schedule": "0 7 * * *" },
-    { "path": "/api/cron/public-demo", "schedule": "*/15 * * * *" }
+    { "path": "/api/cron/activity-prune", "schedule": "0 7 * * *" }
   ]
 }

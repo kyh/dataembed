@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { agentWrite, VISITOR_READ } from "../access.ts";
+import { AGENT_READ, agentWrite } from "../access.ts";
 import { activityIdsSchema } from "../activity/activity-schema.ts";
 import { workspaceProcedure } from "../base.ts";
 import { aggregateRecordsInput, aggregateResultSchema } from "./aggregate-schema.ts";
@@ -37,7 +37,7 @@ export const recordContract = {
     summary: "Aggregate records",
     description:
       'Counts records, or sums, averages or finds the least or most of a field, per group: deals by stage is { groupBy: [{ field: "stage" }], measures: [{ fn: "count" }, { fn: "sum", field: "amount" }] }; a date groups by a bucket (month). filter, search and viewId work as in records_list. A group names its groupings by slug (a bucket as slug_month, its first day; a reference as { id, label }) and its measures count or fn_slug (sum_amount); truncated: more groups than limit.',
-    access: VISITOR_READ,
+    access: AGENT_READ,
   })
     .input(aggregateRecordsInput)
     .output(aggregateResultSchema),
@@ -66,7 +66,7 @@ export const recordContract = {
     summary: "Get a record",
     description:
       "Reads one record with its values in full (records_list and write results shorten long text, and name what they shortened in truncated). fields reads only those fields (and the label), for a record too large to read whole.",
-    access: VISITOR_READ,
+    access: AGENT_READ,
   })
     .input(getRecordInput)
     .output(z.object({ record: dataRecordSchema, referenceLabels: referenceLabelsSchema })),
@@ -83,7 +83,7 @@ export const recordContract = {
     summary: "List records",
     description:
       'Page through records. Filter by field slug and a workspaces_describe operator, e.g. { field: "industry", operator: "inArray", value: ["software"] }. Use option values for selects and record ids for references. Returns ids, labels, urls and non-empty values by slug. First page includes total. Continue with nextCursor.',
-    access: VISITOR_READ,
+    access: AGENT_READ,
   })
     .input(listRecordsInput)
     .output(recordPageSchema),
@@ -91,7 +91,7 @@ export const recordContract = {
   related: workspaceProcedure({
     summary: "Related records",
     description: `Records on other objects that point at this one (a company's people, its deals), grouped by the field that points (via), each group with its total and first ${RELATED_RECORD_LIMIT} records: for the rest, records_list on that object filtering via eq this record's id.`,
-    access: VISITOR_READ,
+    access: AGENT_READ,
   })
     .input(recordRefInput)
     .output(z.object({ related: z.array(relatedRecordsSchema) })),
@@ -99,7 +99,7 @@ export const recordContract = {
   search: workspaceProcedure({
     summary: "Search records",
     description: `Finds records whose label (the field naming them) contains query, in label order: how to turn a name into a record id, e.g. for a reference. Many matches: raise limit, or records_list filtering the label field eq the name. Without object, the first ${SEARCHED_OBJECTS} objects not hidden, missing or keyless, limit each; results name their object, skipped those that failed. Other fields: records_list.`,
-    access: VISITOR_READ,
+    access: AGENT_READ,
   })
     .input(searchRecordsInput)
     .output(

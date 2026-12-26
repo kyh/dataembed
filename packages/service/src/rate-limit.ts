@@ -146,22 +146,6 @@ export const RATE_LIMITS = {
     per: "address",
     windowMs: MINUTE_MS,
   },
-  /** Each call of a page of the public demo, which anyone opens: a page makes about a dozen. */
-  visitor: {
-    id: "public-demo.requests",
-    max: 600,
-    message: "Too many requests from this address. Wait a minute and try again.",
-    per: "address",
-    windowMs: MINUTE_MS,
-  },
-  /** Each is a turn of the demo's copilot, which we pay for. */
-  visitorAsk: {
-    id: "public-demo.ask",
-    max: 30,
-    message: "You've asked the demo's copilot a lot in the last hour. Try again later.",
-    per: "address",
-    windowMs: HOUR_MS,
-  },
   /** Anyone may call it, and each row is an email kept. */
   waitlistJoin: {
     id: "waitlist.join",

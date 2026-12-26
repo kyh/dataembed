@@ -46,11 +46,7 @@ import type { PluginRegistry, RegisteredPanel } from "../plugin/registry.ts";
 import { registryOf } from "../plugin/registry.ts";
 import type { ResolvedWorkspacePlugin } from "../plugin/workspace-plugins.ts";
 import { resolveWorkspacePlugins } from "../plugin/workspace-plugins.ts";
-import type {
-  ConfigWriter,
-  OpenedWorkspace,
-  WorkspaceContext,
-} from "../workspace/workspace-context.ts";
+import type { ConfigWriter, WorkspaceContext } from "../workspace/workspace-context.ts";
 
 interface LayoutOptions {
   registry?: PluginRegistry;
@@ -82,11 +78,7 @@ const panelOptionsParser = (registry: PluginRegistry, fields: readonly FieldRow[
     return { ok: true, options: jsonObjectSchema.parse(parsed.data) };
   }) satisfies OptionsParser;
 
-const pageOf = async (
-  workspace: ConfigWriter | OpenedWorkspace,
-  input: LayoutTarget,
-  executor: DbExecutor = db,
-) => {
+const pageOf = async (workspace: ConfigWriter, input: LayoutTarget, executor: DbExecutor = db) => {
   const page = layoutPageOf(input);
 
   if (page === null) {
@@ -112,17 +104,16 @@ const defaultOf = (declaration: Pick<PanelDeclaration, "default" | "place">) => 
 interface ContributionReads {
   availability: PluginAvailability;
   plugins: readonly ResolvedWorkspacePlugin[];
-  visited: boolean;
 }
 
 const bundledContributionsOf = (
   places: ReadonlySet<string>,
   facts: WhenFacts,
   registry: PluginRegistry,
-  { availability, visited }: ContributionReads,
+  availability: PluginAvailability,
 ) =>
   [...registry.panels.values()].flatMap((panel) =>
-    places.has(panel.declaration.place) && !(visited && panel.declaration.membersOnly === true)
+    places.has(panel.declaration.place)
       ? [
           {
             default: defaultOf(panel.declaration),
@@ -176,13 +167,17 @@ const workspaceContributionsOf = (
       ),
   );
 
-const contributionsOf = (target: Target, registry: PluginRegistry, reads: ContributionReads) => {
+const contributionsOf = (
+  target: Target,
+  registry: PluginRegistry,
+  { availability, plugins }: ContributionReads,
+) => {
   const places: ReadonlySet<string> = new Set(placesOf(target.surface));
   const facts = whenFactsOf(target.object, target.fields);
 
   return [
-    ...bundledContributionsOf(places, facts, registry, reads),
-    ...workspaceContributionsOf(places, facts, registry, reads.plugins),
+    ...bundledContributionsOf(places, facts, registry, availability),
+    ...workspaceContributionsOf(places, facts, registry, plugins),
   ];
 };
 
@@ -247,7 +242,7 @@ const toLayout = ({ contributions, parseOptions, target, themes }: OpenTarget, l
 };
 
 const openPage = async (
-  workspace: ConfigWriter | OpenedWorkspace,
+  workspace: ConfigWriter,
   page: Page,
   options: LayoutOptions,
   executor: DbExecutor = db,
@@ -263,11 +258,7 @@ const openPage = async (
   const target: Target = { ...page, fields };
 
   return {
-    contributions: contributionsOf(target, registry, {
-      availability,
-      plugins,
-      visited: "role" in workspace && workspace.role === "visitor",
-    }),
+    contributions: contributionsOf(target, registry, { availability, plugins }),
     parseOptions: panelOptionsParser(registry, fields),
     registry,
     target,
@@ -278,7 +269,7 @@ const openPage = async (
 type OpenTarget = Awaited<ReturnType<typeof openPage>>;
 
 export const getLayout = async (
-  workspace: OpenedWorkspace,
+  workspace: WorkspaceContext,
   input: LayoutTarget,
   options: LayoutOptions = {},
 ) => {

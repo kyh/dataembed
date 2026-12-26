@@ -97,7 +97,7 @@ export const loggedWrite = async <T>(
   kind: WriteLogEntry["kind"],
   workspace: WorkspaceContext,
   object: string,
-  work: (opened: OpenedObject<WorkspaceContext>) => Promise<T>,
+  work: (opened: OpenedObject) => Promise<T>,
 ) => {
   const write: WriteLogEntry = { id: randomUUID(), kind, object };
 

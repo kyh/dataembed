@@ -1,4 +1,4 @@
-import { PUBLIC_DEMO_PATH, WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths";
+import { WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths";
 import { withEve } from "eve/next";
 import { createMDX } from "fumadocs-mdx/next";
 import type { NextConfig } from "next";
@@ -23,7 +23,6 @@ const config: NextConfig = {
   headers: () => [{ headers: SECURITY_HEADERS, source: "/:path*" }],
   partialPrefetching: true,
   redirects: () => [
-    { destination: PUBLIC_DEMO_PATH, permanent: false, source: "/demo" },
     {
       destination: "/:workspace/settings/general",
       permanent: false,

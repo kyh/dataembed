@@ -5,7 +5,7 @@ import { dataSources, fields as fieldTable, objects } from "@repo/db/drizzle-sch
 
 import { sourceBridgesOf } from "../bridge/bridges.ts";
 import { syncSoon } from "../data-source/table-sync.ts";
-import type { OpenedWorkspace } from "../workspace/workspace-context.ts";
+import type { WorkspaceContext } from "../workspace/workspace-context.ts";
 import { forCaller } from "./capabilities.ts";
 import { toDataObject } from "./object-dto.ts";
 
@@ -25,7 +25,7 @@ const reachableNow = async <T extends { bridgeId: string | null }>(
 };
 
 /** Lists the objects, syncing as it lists each source due, but one whose bridge isn't online. */
-export const listObjects = async (workspace: OpenedWorkspace) => {
+export const listObjects = async (workspace: WorkspaceContext) => {
   const sources = await db
     .select({
       accessMode: dataSources.accessMode,

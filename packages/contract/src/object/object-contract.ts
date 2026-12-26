@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AGENT_READ, agentWrite, VISITOR_READ } from "../access.ts";
+import { AGENT_READ, agentWrite } from "../access.ts";
 import type { InvalidationTarget } from "../access.ts";
 import { activityIdsSchema } from "../activity/activity-schema.ts";
 import { workspaceProcedure } from "../base.ts";
@@ -40,7 +40,7 @@ export const objectContract = {
     summary: "Get an object",
     description:
       "One object with every field (hidden ones too, flagged), its key (keyColumns; null: records only listed until objects_set_key) and table, which record writes it takes and, when one is refused, why (writeRefusal), and its saved views with their config (columns, filter, sorts) by field slug, as views_update takes it back.",
-    access: VISITOR_READ,
+    access: AGENT_READ,
   })
     .input(objectRefInput)
     .output(objectDetailSchema),
@@ -49,7 +49,7 @@ export const objectContract = {
     summary: "List objects",
     description:
       "The objects in the workspace's order (objects_reorder): each one's slug, name and data source, whether it's hidden, whether its table is gone (missing) or keyless, and why its records can't be written (writeRefusal). syncing: a table sync runs; list again when it's gone. workspaces_describe (object) and objects_get have their fields.",
-    access: VISITOR_READ,
+    access: AGENT_READ,
   }).output(z.object({ objects: z.array(objectSummarySchema), syncing: z.boolean() })),
 
   reorder: workspaceProcedure({

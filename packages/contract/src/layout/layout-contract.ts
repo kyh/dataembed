@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { agentWrite, VISITOR_READ } from "../access.ts";
+import { AGENT_READ, agentWrite } from "../access.ts";
 import { activityIdsSchema } from "../activity/activity-schema.ts";
 import { workspaceProcedure } from "../base.ts";
 import {
@@ -15,7 +15,7 @@ export const layoutContract = {
     summary: "Get a page layout",
     description:
       "How a page's sections are arranged for the person you act for. Each place lists its sections in order (id, title, options with fields by slug, hidden and hiddenBy, optionsFrom: whose options apply); offered lists sections that can be added, optionsSchemas what each one's options take, diagnostics what a stored change no longer applies to.",
-    access: VISITOR_READ,
+    access: AGENT_READ,
   })
     .input(layoutTargetInput)
     .output(z.object({ layout: layoutSchema })),

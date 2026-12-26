@@ -36,7 +36,7 @@ import { BUDGET_HOOK } from "../thread/thread-events.ts";
 import { credentialWorkspace } from "../workspace/workspace-context.ts";
 import {
   agentCallModelOutput,
-  agentToolsOffered,
+  agentToolNamesFor,
   budgetSpent,
   copyBudgetSpent,
   runAgentTool,
@@ -50,12 +50,6 @@ import {
 import { agentSessionPrincipal } from "./session-principal.ts";
 
 const RENAME = toolNameOf(["workspaces", "setName"]);
-
-const toolNamesFor = async (auth: Parameters<typeof agentToolsOffered>[0]) => {
-  const offered = await agentToolsOffered(auth);
-
-  return offered.map(({ name }) => name);
-};
 
 const toolNamed = (name: string) => {
   const tool = findAgentTool(name);
@@ -195,7 +189,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     const members = await createAgentSession(fixture.workspaceId, memberId);
     const context = await sessionContext(authOf(members, memberId));
     const acting = await agentSessionPrincipal(members, fixture.workspaceId, memberId);
-    assert.ok(acting.ok && acting.principal.kind === "agent_session");
+    assert.ok(acting.ok);
     const workspace = credentialWorkspace(acting.principal);
     assert.ok(context.endsWith(await agentInstructions(workspace)), "all an MCP client is told");
     const guide = toolGuide(workspace);
@@ -319,8 +313,8 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
   test("its tools are its person's now, and none once it can't act", async () => {
     const owners = await createAgentSession(fixture.workspaceId, fixture.userId, "find_records");
     const members = await createAgentSession(fixture.workspaceId, memberId);
-    const ownerTools = await toolNamesFor(authOf(owners));
-    const memberTools = await toolNamesFor(authOf(members, memberId));
+    const ownerTools = await agentToolNamesFor(authOf(owners));
+    const memberTools = await agentToolNamesFor(authOf(members, memberId));
     assert.ok(ownerTools.includes(RENAME));
     assert.ok(!memberTools.includes(RENAME), "a member's session gets no admin tool");
     assert.ok(memberTools.length > 0 && memberTools.every((name) => ownerTools.includes(name)));
@@ -328,7 +322,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
       .update(agentSessions)
       .set({ cancelRequestedAt: new Date() })
       .where(eq(agentSessions.id, owners));
-    assert.deepEqual(await toolNamesFor(authOf(owners)), []);
+    assert.deepEqual(await agentToolNamesFor(authOf(owners)), []);
   });
 
   test("a tool runs as the session's person, who is read afresh at every call", async () => {

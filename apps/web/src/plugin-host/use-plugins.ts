@@ -5,7 +5,6 @@ import { actionOfferProblem } from "@repo/contract/action/action-offer";
 import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { Field } from "@repo/contract/field/field-schema";
 import { isBundled } from "@repo/contract/plugin/plugin-schema";
-import { useMayCall } from "@repo/plugin-sdk/app";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
@@ -26,11 +25,9 @@ export const usePluginCatalog = () => {
 
 export const useObjectActions = (objectId: string) => {
   const workspace = useWorkspaceSlug();
-  const mayRead = useMayCall(["actions", "list"]);
 
   const query = useQuery(
     orpc.actions.list.queryOptions({
-      enabled: mayRead,
       input: { object: objectId, workspace },
       staleTime: 60_000,
     }),
