@@ -27,6 +27,10 @@ const readJob = async (auth: SubscriberAuth, jobId: string) => {
 
   const { principal } = acting;
 
+  if (principal.kind === "visitor_session") {
+    return refused("There are no jobs to watch in the public demo.");
+  }
+
   try {
     const { job } = await call(
       appRouter.jobs.get,

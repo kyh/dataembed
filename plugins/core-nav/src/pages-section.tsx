@@ -2,7 +2,7 @@
 
 import { isListedPage } from "@repo/contract/plugin/workspace-plugin-schema";
 import { pageHref } from "@repo/contract/workspace/workspace-paths";
-import { NavLink, useHost, useMayCall } from "@repo/plugin-sdk/app";
+import { NavLink, useHost, useMayAskForChanges } from "@repo/plugin-sdk/app";
 import { Icon } from "@repo/ui/components/icon";
 import { useQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
@@ -15,7 +15,7 @@ const NEW_PAGE_PROMPT = "Build me a page that shows ";
  */
 export const PagesSection = () => {
   const { askCopilot, orpc, slug } = useHost();
-  const mayAsk = useMayCall(["threads", "start"]);
+  const mayAsk = useMayAskForChanges();
   const plugins = useQuery(orpc.plugins.list.queryOptions({ input: { workspace: slug } })).data;
 
   const pages = (plugins?.plugins ?? []).flatMap((plugin) =>

@@ -1,7 +1,7 @@
 "use client";
 
 import type { UiNodeType } from "@repo/contract/plugin/ui-spec";
-import { useHost, useMayCall } from "@repo/plugin-sdk/app";
+import { useHost, useMayAskForChanges } from "@repo/plugin-sdk/app";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -149,7 +149,7 @@ export const SpecChangeMenu = ({
   source: SpecSource;
 }) => {
   const { askCopilot } = useHost();
-  const mayAsk = useMayCall(["threads", "start"]);
+  const mayAsk = useMayAskForChanges();
   const [target, setTarget] = useState<Target | null>(null);
   const [inspecting, setInspecting] = useState(false);
 

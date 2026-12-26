@@ -15,7 +15,9 @@ import { isOAuthToken } from "./connected-app/connected-app-auth.ts";
  * A bearer credential wins over a session cookie and never falls back to it, so a script's key
  * never inherits a browser's cookie. `connected_app` comes only from the MCP server;
  * `agent_session` only from an eve tool call (`agent/session-principal.ts`, via
- * `agent/eve-agent.ts`) or an approval's replay. `user` is a person signed in.
+ * `agent/eve-agent.ts`) or an approval's replay. `user` is a person signed in. `visitor_session` is
+ * a public demo visitor's copilot, from an eve tool call too: a visitor, and no credential, so it
+ * reaches only what opens to visitors.
  */
 export type RequestPrincipal =
   | { kind: "anonymous" }
@@ -23,7 +25,8 @@ export type RequestPrincipal =
   | AgentRequestPrincipal
   | { grant: ConnectedAppPrincipal; kind: "connected_app" }
   | { kind: "rejected"; message: string }
-  | { kind: "user"; session: Session };
+  | { kind: "user"; session: Session }
+  | VisitorSessionPrincipal;
 
 /** A bearer credential acting for a person: what MCP serves and what an approval holds. */
 export type CredentialPrincipal = Extract<RequestPrincipal, { kind: CredentialKind }>;
@@ -40,6 +43,12 @@ export interface AgentRequestPrincipal {
   scope: Scope | null;
   sessionKind: AgentSessionKind;
   userId: string;
+}
+
+export interface VisitorSessionPrincipal {
+  agentSessionId: string;
+  kind: "visitor_session";
+  workspaceId: string;
 }
 
 interface ApprovedCall {

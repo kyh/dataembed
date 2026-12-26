@@ -32,6 +32,10 @@ export interface Flow {
 
 const SEEN_WITHIN_MS = 15_000;
 
+const ASK_FOR_ONE_REQUEST = 'call records_list {"object":"requests","limit":1}';
+
+const MOCK_ANSWER_STARTS = "You said: ";
+
 const see = async (page: Page, text: string) => {
   await page.getByText(text, { exact: false }).first().waitFor({ timeout: SEEN_WITHIN_MS });
 
@@ -223,6 +227,7 @@ export const FLOWS = {
   "public-demo": {
     files: [
       "packages/service/src/demo/public-demo.ts",
+      "packages/service/src/thread/visitor-threads.ts",
       "apps/web/src/auth/require-member.ts",
       `${APP}/layout.tsx`,
     ],
@@ -250,6 +255,13 @@ export const FLOWS = {
       await page.getByRole("tab", { name: "Queue" }).click();
       const board = await see(page, "Hide empty columns");
 
+      await page.goto(`${baseUrl}/demo`);
+      await page.getByRole("button", { name: "What are the oldest open tree requests?" }).click();
+      const copilot = await see(page, "Ask about these records");
+      await page.getByRole("textbox", { name: "Message the copilot" }).fill(ASK_FOR_ONE_REQUEST);
+      await page.getByRole("button", { exact: true, name: "Send" }).click();
+      const answered = await see(page, MOCK_ANSWER_STARTS);
+
       await page.goto(`${baseUrl}/demo-public/settings/members`);
       const closed = await see(page, "This page doesn't exist");
 
@@ -257,11 +269,12 @@ export const FLOWS = {
         throw new Error(`the demo asked for what a visitor may not have: ${refused.join(", ")}`);
       }
 
-      return [notice, opened, readOnly, board, closed];
+      return [notice, opened, readOnly, board, copilot, answered, closed];
     },
     signsInItself: true,
     surface: "web",
-    summary: "Open the public demo from the site with no account, and look around it",
+    summary:
+      "Open the public demo from the site with no account, look around it and ask the copilot (AGENT_MOCK_MODEL=true)",
   },
   "record-add": {
     files: [

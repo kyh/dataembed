@@ -96,11 +96,21 @@ const requesterNow = async (row: StoredApproval) => {
     }
 
     case "agent_session": {
-      return await agentSessionPrincipal(
+      const found = await agentSessionPrincipal(
         requester.agentSessionId,
         row.workspaceId,
         requester.userId,
       );
+
+      if (!found.ok) {
+        return found satisfies RequesterNow;
+      }
+
+      return (
+        found.principal.kind === "visitor_session"
+          ? { message: "A visitor to the public demo changes nothing.", ok: false }
+          : { ok: true, principal: found.principal }
+      ) satisfies RequesterNow;
     }
 
     case "connected_app": {

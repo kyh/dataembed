@@ -1,4 +1,5 @@
 import type { Field } from "@repo/contract/field/field-schema";
+import { isIdentifier } from "@repo/contract/field/field-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { isText } from "@repo/contract/value/value-schema";
@@ -21,6 +22,9 @@ export const currencyFormatOf = (field: Field) =>
     style: "currency",
   }) satisfies Intl.NumberFormatOptions;
 
+export const numberFormatOf = (field: Field) =>
+  ({ useGrouping: !isIdentifier(field) }) satisfies Intl.NumberFormatOptions;
+
 const numberText = (
   value: JsonValue,
   { viewer }: { viewer: boolean },
@@ -33,7 +37,8 @@ const numberText = (
     : formatNumberCellValue(number, options, viewer ? undefined : "en-US");
 };
 
-export const formatNumber: FormatValue = (_field, value, context) => numberText(value, context);
+export const formatNumber: FormatValue = (field, value, context) =>
+  numberText(value, context, numberFormatOf(field));
 
 export const formatCurrency: FormatValue = (field, value, context) =>
   numberText(value, context, currencyFormatOf(field));

@@ -1,16 +1,20 @@
 import { createHash } from "node:crypto";
 
 import { PUBLIC_DEMO_SLUG } from "@repo/contract/workspace/workspace-paths";
-import { and, eq, like, lt } from "@repo/db";
+import { and, eq, inArray, isNotNull, lt } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import type { DbExecutor } from "@repo/db/drizzle-client";
-import { dataSources } from "@repo/db/drizzle-schema";
+import { agentSessions, aiSpend, dataSources } from "@repo/db/drizzle-schema";
 import { workspaces } from "@repo/db/drizzle-schema-auth";
 
+import type { RetiredRow } from "../agent/retire.ts";
+import { purgeRetired, retiredColumns } from "../agent/retire.ts";
+import { deploymentAgentRuntime } from "../agent/runtime.ts";
 import type { DataSourceRow } from "../data-source/data-source-dto.ts";
 import { addDemo, releaseSource } from "../data-source/data-sources.ts";
 import type { RegisteredDemo } from "../plugin/registry.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
+import { MARKED, markedWorkspace } from "./public-demo-workspace.ts";
 
 const PUBLIC_DEMO_ID = "demos/city-requests";
 
@@ -21,9 +25,6 @@ const STAGED_FOR_MS = 10 * 60_000;
 const CONNECTION_LIMIT = 20;
 
 const markOf = (builtFrom: string) => JSON.stringify({ publicDemo: builtFrom });
-
-// WARNING: Only our own workspace is marked: a read or a rebuild that skips MARKED can reach a person's.
-const MARKED = like(workspaces.metadata, '{"publicDemo":%');
 
 const publicDemo = () => {
   const demo = getPluginRegistry().demos.find(({ id }) => id === PUBLIC_DEMO_ID);
@@ -39,22 +40,6 @@ const fingerprintOf = ({ binding, declaration }: RegisteredDemo) =>
   createHash("sha256")
     .update(JSON.stringify([declaration, binding.sql, binding.template]))
     .digest("hex");
-
-const marked = async (slug: string) => {
-  const [row] = await db
-    .select({ id: workspaces.id, metadata: workspaces.metadata })
-    .from(workspaces)
-    .where(and(eq(workspaces.slug, slug), MARKED));
-
-  return row ?? null;
-};
-
-/** The workspace anyone may read, or null until it is first built. */
-export const publicDemoWorkspaceId = async () => {
-  const live = await marked(PUBLIC_DEMO_SLUG);
-
-  return live?.id ?? null;
-};
 
 const remove = async (executor: DbExecutor, workspaceId: string) => {
   const sources = await executor
@@ -115,6 +100,30 @@ const fill = async (workspaceId: string, demo: RegisteredDemo) => {
   }
 };
 
+const threadsAtWork = async (executor: DbExecutor, workspaceId: string) =>
+  await executor
+    .select(retiredColumns)
+    .from(agentSessions)
+    .where(
+      and(
+        eq(agentSessions.workspaceId, workspaceId),
+        inArray(agentSessions.status, ["starting", "running"]),
+        isNotNull(agentSessions.eveSessionId),
+      ),
+    );
+
+interface Replaced {
+  sources: readonly DataSourceRow[];
+  threads: readonly RetiredRow[];
+}
+
+const replace = async (tx: DbExecutor, liveId: string, workspaceId: string) => {
+  const threads = await threadsAtWork(tx, liveId);
+  await tx.update(aiSpend).set({ workspaceId }).where(eq(aiSpend.workspaceId, liveId));
+
+  return { sources: await remove(tx, liveId), threads } satisfies Replaced;
+};
+
 const publish = async (workspaceId: string, mark: string) =>
   await db.transaction(async (tx) => {
     const [live] = await tx
@@ -123,7 +132,9 @@ const publish = async (workspaceId: string, mark: string) =>
       .where(and(eq(workspaces.slug, PUBLIC_DEMO_SLUG), MARKED))
       .for("update");
 
-    const replaced = live ? await remove(tx, live.id) : [];
+    const replaced = live
+      ? await replace(tx, live.id, workspaceId)
+      : ({ sources: [], threads: [] } satisfies Replaced);
 
     await tx
       .update(workspaces)
@@ -136,12 +147,13 @@ const publish = async (workspaceId: string, mark: string) =>
 /**
  * Builds the public demo, and builds it again once a deploy ships other records or another
  * template. A new one is made aside and takes the old one's place in one transaction, so a visitor
- * never finds it half built.
+ * never finds it half built. What visitors spent today goes over to it, so a rebuild gives no new
+ * budget; their threads go with the old one.
  */
 export const refreshPublicDemo = async () => {
   const demo = publicDemo();
   const mark = markOf(fingerprintOf(demo));
-  const live = await marked(PUBLIC_DEMO_SLUG);
+  const live = await markedWorkspace(PUBLIC_DEMO_SLUG);
 
   if (live?.metadata === mark) {
     return "current" as const;
@@ -155,7 +167,9 @@ export const refreshPublicDemo = async () => {
 
   try {
     await fill(staged.id, demo);
-    release(await publish(staged.id, mark));
+    const replaced = await publish(staged.id, mark);
+    release(replaced.sources);
+    purgeRetired(deploymentAgentRuntime(), replaced.threads);
   } catch (error) {
     release(await remove(db, staged.id));
     throw error;

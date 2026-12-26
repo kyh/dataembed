@@ -10,7 +10,7 @@ import { agentPlatformClientError, AgentPlatformError } from "./agent/platform.t
 import { holdForApproval } from "./approval/approval-requests.ts";
 import { rateLimitAddressOf } from "./auth/auth.ts";
 import { resyncAfterRefusal } from "./data-source/drift.ts";
-import { publicDemoWorkspaceId } from "./demo/public-demo.ts";
+import { publicDemoWorkspaceId } from "./demo/public-demo-workspace.ts";
 import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from "./errors.ts";
 import type { ORPCContext, RequestPrincipal } from "./orpc-context.ts";
 import { isCredential } from "./orpc-context.ts";
@@ -70,7 +70,7 @@ const accessOf = (procedure: AnyProcedure) => {
 type Serving =
   | { access: PublicAccess; by: "allowAnyone" }
   | { access: PeopleAccess; by: "requireSession" }
-  | { access: AgentAccess; by: "allowVisitors" }
+  | { access: AgentAccess | PeopleAccess; by: "allowVisitors" }
   | { access: AgentAccess | PeopleAccess; by: "requireWorkspace" };
 
 const servingOf = (procedure: AnyProcedure) => {
@@ -83,6 +83,10 @@ const servingOf = (procedure: AnyProcedure) => {
     }
 
     case "people": {
+      if (inWorkspace && opensToVisitors(access)) {
+        return { access, by: "allowVisitors" } satisfies Serving | null;
+      }
+
       return (
         inWorkspace ? { access, by: "requireWorkspace" } : { access, by: "requireSession" }
       ) satisfies Serving | null;
@@ -145,7 +149,7 @@ export const requireSession = base.middleware(async ({ context, next, procedure 
     return await next({ context: { session: principal.session } });
   }
 
-  if (isCredential(principal)) {
+  if (isCredential(principal) || principal.kind === "visitor_session") {
     throw new ORPCError("FORBIDDEN", { message: serving.access.reason });
   }
 
@@ -190,6 +194,15 @@ const resyncingAfter = async <T>(workspaceId: string, run: () => Promise<T>) => 
 const requestedOf = ({ data }: ReturnType<typeof workspaceInput.safeParse>) =>
   data?.workspace ?? null;
 
+const refuseCredential = (declared: AgentAccess | PeopleAccess, principal: RequestPrincipal) => {
+  if (
+    declared.callers === "people" &&
+    (isCredential(principal) || principal.kind === "visitor_session")
+  ) {
+    throw new ORPCError("FORBIDDEN", { message: declared.reason });
+  }
+};
+
 /**
  * On the implementer, before input validation, so a refused caller learns nothing about the input:
  * it reads the slug from the raw input. A people-only procedure refuses other callers with its
@@ -204,10 +217,7 @@ export const requireWorkspace = base.middleware(async ({ context, next, procedur
 
   const declared = serving.access;
 
-  if (declared.callers === "people" && isCredential(context.principal)) {
-    throw new ORPCError("FORBIDDEN", { message: declared.reason });
-  }
-
+  refuseCredential(declared, context.principal);
   const workspace = await workspaceOf(context, requestedOf(workspaceInput.safeParse(input)));
   assertProcedureAccess(workspace, declared);
 
@@ -222,10 +232,15 @@ export const requireWorkspace = base.middleware(async ({ context, next, procedur
 });
 
 const visitedOf = async ({ headers, principal }: ORPCContext, requested: string | null) => {
-  if (
-    requested !== PUBLIC_DEMO_SLUG ||
-    (principal.kind !== "anonymous" && principal.kind !== "user")
-  ) {
+  if (requested !== PUBLIC_DEMO_SLUG) {
+    return null;
+  }
+
+  if (principal.kind === "visitor_session") {
+    return visitorWorkspace(principal.workspaceId);
+  }
+
+  if (principal.kind !== "anonymous" && principal.kind !== "user") {
     return null;
   }
 
@@ -236,8 +251,9 @@ const visitedOf = async ({ headers, principal }: ORPCContext, requested: string 
 };
 
 /**
- * `requireWorkspace` for a read that also `opensToVisitors`: in the public demo, and nowhere else,
- * it answers a caller with no account. Everyone is a visitor there, signed in or not.
+ * `requireWorkspace` for what also `opensToVisitors`: in the public demo, and nowhere else, it
+ * answers a caller with no account. Everyone is a visitor there, signed in or not, and so is the
+ * copilot that acts for one.
  */
 export const allowVisitors = base.middleware(async ({ context, next, procedure }, input) => {
   const serving = servingOf(procedure);
@@ -246,6 +262,7 @@ export const allowVisitors = base.middleware(async ({ context, next, procedure }
     throw misserved(serving);
   }
 
+  refuseCredential(serving.access, context.principal);
   const requested = requestedOf(workspaceInput.safeParse(input));
   let workspace: OpenedWorkspace | null = await visitedOf(context, requested);
 

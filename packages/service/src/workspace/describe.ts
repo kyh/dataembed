@@ -37,7 +37,7 @@ import { getPluginRegistry } from "../plugin/registry.ts";
 import { describeViewType } from "../view/view-types.ts";
 import { listViewsByObject } from "../view/views.ts";
 import { hasScope } from "./procedure-access.ts";
-import type { WorkspaceContext } from "./workspace-context.ts";
+import type { OpenedWorkspace } from "./workspace-context.ts";
 
 const MAX_OBJECTS = 50;
 const MAX_FIELDS = 60;
@@ -274,11 +274,11 @@ const describeActions = (
 };
 
 const runnableActions = async (
-  workspace: WorkspaceContext,
+  workspace: OpenedWorkspace,
   details: readonly ObjectDetail[],
   options: RegistryOptions,
 ) => {
-  if (!hasScope(workspace, "write")) {
+  if (workspace.role === "visitor" || !hasScope(workspace, "write")) {
     return null;
   }
 
@@ -292,7 +292,7 @@ const runnableActions = async (
   );
 };
 
-const loadDetails = async (workspace: WorkspaceContext, objects: readonly DataObject[]) => {
+const loadDetails = async (workspace: OpenedWorkspace, objects: readonly DataObject[]) => {
   const fields = await loadFieldRowsByObject(
     db,
     workspace.workspaceId,
@@ -309,7 +309,7 @@ const loadDetails = async (workspace: WorkspaceContext, objects: readonly DataOb
 };
 
 export const describeWorkspace = async (
-  workspace: WorkspaceContext,
+  workspace: OpenedWorkspace,
   input: DescribeWorkspaceInput,
   options: RegistryOptions = {},
 ) => {

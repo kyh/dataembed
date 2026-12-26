@@ -7,13 +7,18 @@ import type { CellOpts } from "@repo/datagrid/lib/data-grid-types";
 import type { FieldGridBinding } from "@repo/plugin-sdk/contributions/field-type-app";
 
 import { AMOUNT_EXPECTED, NUMBER_EXPECTED } from "../values.ts";
-import { currencyFormatOf } from "./format.ts";
+import { currencyFormatOf, numberFormatOf } from "./format.ts";
 
 type Builtin = (field: Field) => CellOpts;
 
 const shortTextCell: Builtin = () => ({ variant: "short-text" });
 const longTextCell: Builtin = () => ({ variant: "long-text" });
-const numberCell: Builtin = () => ({ expected: NUMBER_EXPECTED, variant: "number" });
+
+const numberCell: Builtin = (field) => ({
+  expected: NUMBER_EXPECTED,
+  formatOptions: numberFormatOf(field),
+  variant: "number",
+});
 
 const currencyCell: Builtin = (field) => ({
   expected: AMOUNT_EXPECTED,

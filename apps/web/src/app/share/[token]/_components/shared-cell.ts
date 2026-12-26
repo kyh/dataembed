@@ -12,6 +12,7 @@ import {
 const LOCALE = "en-US";
 
 export interface SharedCellField {
+  identifier: boolean;
   targetObjectId: string | null;
   type: string;
 }
@@ -43,7 +44,7 @@ export const sharedCellText = (
 
     case "number":
     case "rating": {
-      return numberText(value);
+      return numberText(value, { useGrouping: !field.identifier });
     }
 
     case "currency": {

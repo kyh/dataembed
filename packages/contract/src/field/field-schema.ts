@@ -204,6 +204,14 @@ export const fieldSchema = fieldCapabilitiesSchema.extend({
 
 export type Field = z.infer<typeof fieldSchema>;
 
+const ID_COLUMN = /(?:^|_)(?:id|ID)$|[a-z\d]I[dD]$/u;
+
+/** Whether its values name a record rather than count something: a key's, or an id column's. A number there reads whole, with no separators. */
+export const isIdentifier = ({
+  isPrimaryKey,
+  sourceColumn,
+}: Pick<Field, "isPrimaryKey" | "sourceColumn">) => isPrimaryKey || ID_COLUMN.test(sourceColumn);
+
 export const hasLiveColumn = (field: Pick<Field, "missing">) => !field.missing;
 
 /** A create must give it a value: a create may write it, and its column takes no null and has no default. */

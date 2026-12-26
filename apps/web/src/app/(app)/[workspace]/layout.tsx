@@ -45,30 +45,33 @@ const WorkspaceLayoutBody = async ({ children, modal, params }: LayoutProps<"/[w
     ...shell,
   ];
 
+  const requestCookies = await cookies();
+  const besideOpen = requestCookies.get(BESIDE_COOKIE)?.value === "true";
+
   if (!session?.user || workspace === PUBLIC_DEMO_SLUG) {
     const signedIn = Boolean(session?.user);
 
     return (
       <WorkspaceProvider slug={workspace}>
         <PageContextProvider>
-          <PluginHostProvider>
-            <HydrateClient queries={snapshot}>
-              <AppShell
-                modal={modal}
-                notice={<VisitorNotice signedIn={signedIn} />}
-                user={<VisitorMenu signedIn={signedIn} />}
-              >
-                {children}
-              </AppShell>
-            </HydrateClient>
-          </PluginHostProvider>
+          <BesideProvider defaultOpen={besideOpen}>
+            <PluginHostProvider>
+              <HydrateClient queries={snapshot}>
+                <AppShell
+                  beside={<Beside />}
+                  modal={modal}
+                  notice={<VisitorNotice signedIn={signedIn} />}
+                  user={<VisitorMenu signedIn={signedIn} />}
+                >
+                  {children}
+                </AppShell>
+              </HydrateClient>
+            </PluginHostProvider>
+          </BesideProvider>
         </PageContextProvider>
       </WorkspaceProvider>
     );
   }
-
-  const requestCookies = await cookies();
-  const besideOpen = requestCookies.get(BESIDE_COOKIE)?.value === "true";
 
   return (
     <WorkspaceProvider slug={workspace}>

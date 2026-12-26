@@ -2,7 +2,7 @@
 
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { PageContext } from "@repo/plugin-sdk/app";
-import { useHost, usePageContext } from "@repo/plugin-sdk/app";
+import { useHost, useIsVisitor, usePageContext } from "@repo/plugin-sdk/app";
 import {
   InputGroup,
   InputGroupAddon,
@@ -74,8 +74,10 @@ export const CopilotComposer = ({
   status,
 }: CopilotComposerProps) => {
   const context = usePageContext();
+  const visitor = useIsVisitor();
   const [value, setValue] = useState(draft);
   const off = status.kind === "off";
+  const hint = visitor ? "Ask about these records…" : "Ask about your workspace…";
   const canSend = acceptsSend(status) && value.trim().length > 0;
 
   const submit = () => {
@@ -106,7 +108,7 @@ export const CopilotComposer = ({
           autoFocus
           value={value}
           disabled={off}
-          placeholder={off ? status.reason : "Ask about your workspace…"}
+          placeholder={off ? status.reason : hint}
           rows={1}
           onChange={(event) => {
             setValue(event.target.value);

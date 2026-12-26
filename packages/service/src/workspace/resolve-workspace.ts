@@ -120,6 +120,12 @@ export const resolveWorkspace = async (principal: RequestPrincipal, requested: s
     });
   }
 
+  if (principal.kind === "visitor_session") {
+    throw new ORPCError("FORBIDDEN", {
+      message: "The public demo's copilot reads the demo and nothing else.",
+    });
+  }
+
   if (principal.kind === "user") {
     return await fromSession(principal.session, requested);
   }

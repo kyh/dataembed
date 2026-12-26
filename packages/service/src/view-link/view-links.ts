@@ -1,7 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import type { ConfigActivityBody } from "@repo/contract/activity/activity-schema";
-import { hasLiveColumn, isVisibleField } from "@repo/contract/field/field-schema";
+import { hasLiveColumn, isIdentifier, isVisibleField } from "@repo/contract/field/field-schema";
+import { isKeyColumn } from "@repo/contract/object/object-schema";
 import type { DataRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { mergeReferenceLabels } from "@repo/contract/record/record-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
@@ -486,6 +487,8 @@ const shownColumns = (config: ViewConfig, fieldRows: readonly FieldRow[]) => {
 
 interface SharedField {
   id: string;
+  /** Its number names a record, so it reads whole, with no separators. */
+  identifier: boolean;
   label: string;
   type: string;
   targetObjectId: string | null;
@@ -567,7 +570,7 @@ export const readViewLink = async (visit: {
   }
 
   const [object] = await db
-    .select({ id: objects.id })
+    .select({ id: objects.id, keyColumns: objects.keyColumns })
     .from(objects)
     .where(and(eq(objects.workspaceId, link.workspaceId), eq(objects.id, live.objectId)));
 
@@ -607,6 +610,10 @@ export const readViewLink = async (visit: {
     description: link.description,
     fields: columns.map((row) => ({
       id: row.id,
+      identifier: isIdentifier({
+        isPrimaryKey: isKeyColumn(object, row.sourceColumn),
+        sourceColumn: row.sourceColumn,
+      }),
       label: row.label,
       targetObjectId: row.config.reference?.targetObjectId ?? null,
       type: row.type,

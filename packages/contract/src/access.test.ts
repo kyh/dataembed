@@ -340,7 +340,7 @@ describe("access", () => {
     ]);
   });
 
-  test("a visitor to the public demo has these reads, and nothing else", () => {
+  test("a visitor to the public demo has these reads and their own copilot threads, and nothing else", () => {
     assert.deepEqual(
       declared.flatMap(({ access, path }) => (opensToVisitors(access) ? [path] : [])).toSorted(),
       [
@@ -354,6 +354,14 @@ describe("access", () => {
         "records.list",
         "records.related",
         "records.search",
+        "threads.delete",
+        "threads.events",
+        "threads.get",
+        "threads.interrupt",
+        "threads.list",
+        "threads.sendMessage",
+        "threads.start",
+        "workspaces.describe",
         "workspaces.get",
       ],
     );

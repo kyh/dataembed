@@ -388,6 +388,14 @@ export const useMayCall = (path: ContractPath) => mayCall(path, useWorkspaceRole
 /** Whether this is the public demo, open to anyone; suspends like useMayCall. */
 export const useIsVisitor = () => useWorkspaceRole() === "visitor";
 
+/** Whether to offer the viewer what the copilot would build or change: a visitor may only ask it. */
+export const useMayAskForChanges = () => {
+  const mayAsk = useMayCall(["threads", "start"]);
+  const visitor = useIsVisitor();
+
+  return mayAsk && !visitor;
+};
+
 /** For what renders outside a page's prefetch (the copilot) or only after a click: false until the role is known. */
 export const useMayCallOnceKnown = (path: ContractPath) => {
   const { orpc, slug } = useHost();

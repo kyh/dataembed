@@ -8,7 +8,7 @@ export const VisitorNotice = ({ signedIn }: { signedIn: boolean }) => (
     <p className="min-w-0 flex-1 text-pretty">
       <span className="font-medium text-foreground">City requests, a live demo.</span>{" "}
       <span className="max-md:hidden">
-        Real New York 311 records: search, sort and filter them. They&apos;re read-only.
+        Real New York 311 records, read-only. Filter them, or ask the copilot.
       </span>
     </p>
     <Link

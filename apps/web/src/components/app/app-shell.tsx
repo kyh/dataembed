@@ -62,8 +62,8 @@ const ShellEditor = ({ children }: { children: ReactNode }) => {
 };
 
 interface AppShellProps {
-  /** Nothing for a visitor, who has no copilot. */
-  beside?: ReactNode;
+  /** The column beside the page, with the copilot. */
+  beside: ReactNode;
   children: ReactNode;
   /** What opens over the page: the record sheet's slot. */
   modal: ReactNode;
