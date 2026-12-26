@@ -32,7 +32,7 @@ import type { RegisteredDemo } from "../plugin/registry.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
 import { testConnectionDetails } from "../postgres/open.ts";
 import { hasScope } from "../workspace/procedure-access.ts";
-import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { OpenedWorkspace, WorkspaceContext } from "../workspace/workspace-context.ts";
 import type { DataSourceRow } from "./data-source-dto.ts";
 import { toDataSource } from "./data-source-dto.ts";
 import { canOpenSecrets, sealSecrets } from "./secrets.ts";
@@ -57,7 +57,7 @@ const countsOf = async (workspaceId: string, only?: string) => {
   return (dataSourceId: string) => ({ objects: objectCounts.get(dataSourceId) ?? 0 });
 };
 
-const seesConnection = (workspace: WorkspaceContext) => ({
+const seesConnection = (workspace: OpenedWorkspace) => ({
   connection: hasScope(workspace, "admin"),
 });
 
@@ -80,7 +80,7 @@ const dto = async (row: DataSourceRow, workspace: WorkspaceContext) => {
   );
 };
 
-export const listDataSources = async (workspace: WorkspaceContext) => {
+export const listDataSources = async (workspace: OpenedWorkspace) => {
   const [rows, counts, bridges] = await Promise.all([
     db.query.dataSources.findMany({
       orderBy: { createdAt: "asc" },

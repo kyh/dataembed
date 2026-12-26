@@ -24,7 +24,7 @@ export const workspaceRouter = {
   delete: inWorkspace.delete.handler(
     async ({ context, input }) => await deleteWorkspace(context.workspace, input.confirmName),
   ),
-  describe: inWorkspace.describe.handler(
+  describe: opened.describe.handler(
     async ({ context, input }) => await describeWorkspace(context.workspace, input),
   ),
   export: inWorkspace.export.handler(

@@ -57,19 +57,22 @@ const throwingPlatformFailures = async <T>(work: () => Promise<T>) => {
   }
 };
 
-const ownThreads = (workspace: WorkspaceContext) =>
+/** Whose threads: a member's, or a visitor's to the public demo, by the id we gave their browser. */
+export type ThreadOwner = Pick<WorkspaceContext, "userId" | "workspaceId">;
+
+const ownThreads = (owner: ThreadOwner) =>
   and(
-    eq(agentSessions.workspaceId, workspace.workspaceId),
-    eq(agentSessions.userId, workspace.userId),
+    eq(agentSessions.workspaceId, owner.workspaceId),
+    eq(agentSessions.userId, owner.userId),
     eq(agentSessions.kind, "thread"),
     isNull(agentSessions.deletedAt),
   );
 
-export const ownThread = async (workspace: WorkspaceContext, threadId: string) => {
+export const ownThread = async (owner: ThreadOwner, threadId: string) => {
   const [row] = await db
     .select()
     .from(agentSessions)
-    .where(and(ownThreads(workspace), eq(agentSessions.id, threadId)));
+    .where(and(ownThreads(owner), eq(agentSessions.id, threadId)));
 
   if (!row) {
     throw notFound("No such thread.");
@@ -80,20 +83,21 @@ export const ownThread = async (workspace: WorkspaceContext, threadId: string) =
 
 export const startThread = async (
   runtime: AgentRuntime | null,
-  workspace: WorkspaceContext,
+  owner: ThreadOwner,
   input: StartThreadInput,
+  budgetCents = THREAD_BUDGET_CENTS,
 ) => {
   const live = requireRuntime(runtime);
 
   if (input.profile !== undefined) {
-    await requireWorkspaceProfile(workspace, input.profile);
+    await requireWorkspaceProfile(owner, input.profile);
   }
 
-  const started = await launchSession(live, workspace, {
+  const started = await launchSession(live, owner, {
     message: input.message,
     pageContext: input.context,
     values: {
-      budgetCents: THREAD_BUDGET_CENTS,
+      budgetCents,
       kind: "thread",
       profile: input.profile ?? null,
       title: displayName(input.message, MAX_TITLE_CHARS),
@@ -157,11 +161,11 @@ const deliver = async (runtime: AgentRuntime, row: AgentSessionRow, message: Age
 
 export const sendThreadMessage = async (
   runtime: AgentRuntime | null,
-  workspace: WorkspaceContext,
+  owner: ThreadOwner,
   input: SendThreadMessageInput,
 ) => {
   const live = requireRuntime(runtime);
-  const row = await ownThread(workspace, input.threadId);
+  const row = await ownThread(owner, input.threadId);
   const pluginOff = await sessionPluginOff(row.workspaceId, row.kind);
 
   if (pluginOff !== null) {
@@ -182,11 +186,11 @@ export const sendThreadMessage = async (
 /** An ended session has no turn to stop. */
 export const interruptThread = async (
   runtime: AgentRuntime | null,
-  workspace: WorkspaceContext,
+  owner: ThreadOwner,
   threadId: string,
 ) => {
   const { platform } = requireRuntime(runtime);
-  const row = await ownThread(workspace, threadId);
+  const row = await ownThread(owner, threadId);
   const { eveSessionId } = row;
 
   if (eveSessionId !== null) {
@@ -206,10 +210,10 @@ export const interruptThread = async (
 
 export const deleteThread = async (
   runtime: AgentRuntime | null,
-  workspace: WorkspaceContext,
+  owner: ThreadOwner,
   threadId: string,
 ) => {
-  const row = await ownThread(workspace, threadId);
+  const row = await ownThread(owner, threadId);
   const [retired] = await retireAgentSessions(runtime, { agentSessionId: row.id });
 
   if (!retired) {
@@ -219,14 +223,14 @@ export const deleteThread = async (
   return toThread(row);
 };
 
-export const getThread = async (workspace: WorkspaceContext, threadId: string) =>
-  toThread(await ownThread(workspace, threadId));
+export const getThread = async (owner: ThreadOwner, threadId: string) =>
+  toThread(await ownThread(owner, threadId));
 
-export const listThreads = async (workspace: WorkspaceContext) => {
+export const listThreads = async (owner: ThreadOwner) => {
   const rows = await db
     .select()
     .from(agentSessions)
-    .where(ownThreads(workspace))
+    .where(ownThreads(owner))
     .orderBy(desc(agentSessions.updatedAt))
     .limit(MAX_THREADS_LISTED);
 

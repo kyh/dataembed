@@ -7,6 +7,7 @@ import { call, getRouter, Procedure } from "@orpc/server";
 import { contract } from "@repo/contract";
 import { getAccess, opensToVisitors } from "@repo/contract/access";
 import { runInOrder } from "@repo/contract/run-in-order";
+import type { StartThreadInput } from "@repo/contract/thread/thread-schema";
 import {
   pageHref,
   PUBLIC_DEMO_PATH,
@@ -14,13 +15,27 @@ import {
 } from "@repo/contract/workspace/workspace-paths";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import { aiSpend } from "@repo/db/drizzle-schema";
 import { workspaces } from "@repo/db/drizzle-schema-auth";
 
+import { findAgentTool, VISITOR_TOOLS } from "../agent-tools/registry.ts";
+import { PUBLIC_DEMO_DAILY_BUDGET_CENTS } from "../agent/budgets.ts";
+import {
+  agentToolsOffered,
+  budgetSpent,
+  runAgentTool,
+  sessionConnections,
+  sessionContext,
+  sessionFansOut,
+  sessionReachesOut,
+} from "../agent/eve-agent.ts";
 import { authenticateApiKey } from "../api-key/api-key-auth.ts";
 import type { ORPCContext } from "../orpc-context.ts";
 import { appRouter } from "../root-router.ts";
+import { agentSessionRow, fakeEveRuntime } from "../testing/agent-sessions.ts";
 import { dbSuiteSkip } from "../testing/db-suite.ts";
 import { hasCode } from "../testing/errors.ts";
+import { eveAuthOf } from "../testing/fake-agent-platform.ts";
 import { routerClientFor, sessionClientFor } from "../testing/router-client.ts";
 import { fromTestClient } from "../testing/test-client.ts";
 import type { TestWorkspace } from "../testing/workspace.fixture.ts";
@@ -30,8 +45,12 @@ import {
   createTestWorkspace,
   insertTestKey,
 } from "../testing/workspace.fixture.ts";
+import { sendVisitorMessage, startVisitorThread } from "../thread/visitor-threads.ts";
+import { visitorWorkspace } from "../workspace/workspace-context.ts";
 import { dropDemo } from "./demo-database.ts";
-import { publicDemoWorkspaceId, refreshPublicDemo } from "./public-demo.ts";
+import { PUBLIC_DEMO_OUT_OF_BUDGET } from "./public-demo-spend.ts";
+import { publicDemoWorkspaceId } from "./public-demo-workspace.ts";
+import { refreshPublicDemo } from "./public-demo.ts";
 
 const workspace = PUBLIC_DEMO_SLUG;
 
@@ -57,10 +76,54 @@ const builtId = async () => {
   return id;
 };
 
+const headersWith = (cookie: string | null) => {
+  const headers = fromTestClient();
+
+  if (cookie !== null) {
+    headers.set("cookie", cookie);
+  }
+
+  return headers;
+};
+
+const callOf = (cookie: string | null, visited: ReturnType<typeof visitorWorkspace>) => ({
+  headers: headersWith(cookie),
+  resHeaders: new Headers(),
+  workspace: visited,
+});
+
+const clientOf = (cookie: string | null) =>
+  routerClientFor({ kind: "anonymous" }, headersWith(cookie));
+
+const authOf = async (threadId: string) => {
+  const row = await agentSessionRow(threadId);
+  assert.ok(row);
+
+  return eveAuthOf({ ...row, agentSessionId: row.id });
+};
+
+const toolNamed = (name: string) => {
+  const tool = findAgentTool(name);
+  assert.ok(tool, name);
+
+  return tool;
+};
+
 describe("the public demo", { skip: dbSuiteSkip }, () => {
   const visitor = routerClientFor({ kind: "anonymous" });
+  const eve = fakeEveRuntime();
   const schemas: string[] = [];
   let owner: TestWorkspace;
+
+  const ask = async (input: Omit<StartThreadInput, "workspace">, cookie: string | null = null) => {
+    const asking = callOf(cookie, visitorWorkspace(await builtId()));
+    const { thread } = await startVisitorThread(eve.runtime, asking, input);
+    const [set = ""] = asking.resHeaders.getSetCookie();
+    const [own = ""] = set.split(";");
+    assert.match(set, /HttpOnly/u);
+
+    return { cookie: own, threadId: thread.id };
+  };
 
   before(async () => {
     owner = await createTestWorkspace();
@@ -106,6 +169,7 @@ describe("the public demo", { skip: dbSuiteSkip }, () => {
     );
 
     assert.deepEqual(panels.toSorted(), [
+      "copilot/dock",
       "core-nav/objects",
       "core-nav/pages",
       "core-record/fields",
@@ -176,6 +240,115 @@ describe("the public demo", { skip: dbSuiteSkip }, () => {
       routerClientFor({ key: authenticated.key, kind: "api_key" }).objects.list({ workspace }),
       (error: Error) => hasCode("FORBIDDEN")(error) || hasCode("NOT_FOUND")(error),
     );
+  });
+
+  test("keeps a visitor's copilot threads to the browser that started them", async () => {
+    const asked = await ask({ message: "Which borough has the most noise complaints?" });
+    const own = await clientOf(asked.cookie).threads.list({ workspace });
+
+    assert.deepEqual(
+      own.threads.map(({ id }) => id),
+      [asked.threadId],
+    );
+
+    const row = await agentSessionRow(asked.threadId);
+    assert.equal(row?.budgetCents, 50);
+
+    await runInOrder([null, "de_visitor=forged"], async (cookie) => {
+      const stranger = clientOf(cookie);
+      const listed = await stranger.threads.list({ workspace });
+      assert.deepEqual(listed.threads, []);
+
+      await assert.rejects(
+        stranger.threads.get({ threadId: asked.threadId, workspace }),
+        hasCode("NOT_FOUND"),
+      );
+    });
+
+    const other = await ask({ message: "And the least?" });
+    await assert.rejects(
+      clientOf(other.cookie).threads.get({ threadId: asked.threadId, workspace }),
+      hasCode("NOT_FOUND"),
+    );
+
+    const again = await ask({ message: "What about today?" }, asked.cookie);
+    const { threads } = await clientOf(again.cookie).threads.list({ workspace });
+    assert.equal(threads.length, 2, "a browser that asks again keeps its earlier threads");
+  });
+
+  test("gives a visitor's copilot the visitor's reads, and nothing else", async () => {
+    const { threadId } = await ask({ message: "How many requests are open?" });
+    const auth = await authOf(threadId);
+    const offered = await agentToolsOffered(auth);
+
+    assert.deepEqual(
+      offered,
+      VISITOR_TOOLS.map(({ name }) => ({ listed: true, name })),
+    );
+    assert.ok(offered.some(({ name }) => name === "records_aggregate"));
+
+    const listed = await runAgentTool(auth, toolNamed("records_list"), {
+      limit: 1,
+      object: "requests",
+    });
+
+    assert.equal(listed.kind, "ran", listed.text);
+    assert.match(listed.text, new RegExp(`/${workspace}/`, "u"), "and links to the demo's records");
+    const described = await runAgentTool(auth, toolNamed("workspaces_describe"), {});
+    assert.equal(described.kind, "ran", described.text);
+
+    const refused = await runAgentTool(auth, toolNamed("records_create"), {
+      object: "requests",
+      values: {},
+    });
+
+    assert.equal(refused.kind, "failed");
+
+    assert.equal(await sessionReachesOut(auth), false);
+    assert.equal(await sessionFansOut(auth), false);
+    assert.deepEqual(await sessionConnections(auth), []);
+    assert.match(await sessionContext(auth), /public demo/u);
+  });
+
+  test("takes no message a visitor could run up a bill with", async () => {
+    await assert.rejects(ask({ message: "a".repeat(2001) }), hasCode("BAD_REQUEST"));
+    await assert.rejects(
+      sendVisitorMessage(eve.runtime, callOf(null, visitorWorkspace(await builtId())), {
+        message: "Hi",
+        threadId: "00000000-0000-4000-8000-000000000000",
+      }),
+      hasCode("NOT_FOUND"),
+    );
+  });
+
+  test("stops its copilot for everyone at the day's budget, which a rebuild doesn't renew", async () => {
+    const { threadId } = await ask({ message: "Which agency is slowest?" });
+    const auth = await authOf(threadId);
+    assert.equal(await budgetSpent(auth, 0), false);
+
+    await db.insert(aiSpend).values({
+      agentSessionId: threadId,
+      cents: PUBLIC_DEMO_DAILY_BUDGET_CENTS,
+      feature: "thread",
+      recordedAt: new Date(Date.now() - 48 * 3_600_000),
+      workspaceId: await builtId(),
+    });
+    assert.equal(await budgetSpent(auth, 0), false, "an earlier day's spend is behind it");
+
+    await db.insert(aiSpend).values({
+      agentSessionId: threadId,
+      cents: PUBLIC_DEMO_DAILY_BUDGET_CENTS,
+      feature: "thread",
+      workspaceId: await builtId(),
+    });
+
+    assert.equal(await budgetSpent(auth, 0), true, "a turn at work stops");
+    await assert.rejects(ask({ message: "One more?" }), { message: PUBLIC_DEMO_OUT_OF_BUDGET });
+
+    await outdate(await builtId());
+    assert.equal(await refreshPublicDemo(), "built");
+    schemas.push(await schemaOf(await builtId()));
+    await assert.rejects(ask({ message: "And now?" }), { message: PUBLIC_DEMO_OUT_OF_BUDGET });
   });
 
   test("stays while it is current, and is built again and swapped once what it ships changes", async () => {

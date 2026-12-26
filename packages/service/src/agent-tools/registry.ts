@@ -1,5 +1,6 @@
 import type { Tool, ToolAnnotations } from "@modelcontextprotocol/server";
 import { specTypeSchemas } from "@modelcontextprotocol/server";
+import { opensToVisitors } from "@repo/contract/access";
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentCatalog, toolDescription } from "@repo/contract/agent-catalog";
 import { z } from "zod";
@@ -90,6 +91,11 @@ export const listedTool = (tool: AgentTool) => ({
   name: tool.name,
   title: tool.summary,
 });
+
+/** What a public demo visitor's copilot may call. */
+export const VISITOR_TOOLS: readonly AgentTool[] = AGENT_TOOLS.filter((tool) =>
+  opensToVisitors(tool.access),
+);
 
 export const agentToolsFor = (caller: ProcedureCaller) =>
   AGENT_TOOLS.filter((tool) => accessRefusal(caller, tool.access) === null);

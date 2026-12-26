@@ -38,6 +38,7 @@ describe("core fields in the grid", () => {
     });
     assert.deepEqual(cellOf("number"), {
       expected: "enter a number like 12000 or 0.5",
+      formatOptions: { useGrouping: true },
       variant: "number",
     });
     assert.deepEqual(cellOf("currency", { currency: "EUR" }), {

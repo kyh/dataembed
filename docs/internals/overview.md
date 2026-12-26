@@ -142,7 +142,8 @@ procedure is missing or mistyped. Each feature is a `<feature>-schema.ts` and a
 
 Those a browser can call refuse another origin (`apps/web/src/orpc/http.ts`). `createORPCContext`
 (`orpc-context.ts`) resolves the credential once into a `RequestPrincipal`: anonymous, session,
-API key, connected app, agent session, or rejected; a bearer never falls back to the cookie.
+API key, connected app, agent session, a demo visitor's copilot, or rejected; a bearer never falls
+back to the cookie.
 
 Routers apply `requireWorkspace`, `requireSession`, `allowVisitors` or `allowAnyone` on the implementer, so they run
 before input validation. `requireWorkspace` refuses a `people` procedure to any credential, then
@@ -637,9 +638,14 @@ bound document valid, its plugins' manifests valid, its views' types declared.
 The **public demo** (`demo/public-demo.ts`) is City requests in a workspace of its own,
 `PUBLIC_DEMO_SLUG`, with no members, on a `read_only` source. A cron compares what it was built from
 with what this deploy ships and, when they differ, builds a new one aside and swaps it in, so new
-records reach visitors without a step by hand. `allowVisitors` answers its reads (the ones whose
-access says `visitors: true`) with no session, as role `visitor`, rate-limited by address; every
-other procedure refuses as it does anywhere. The app shows it in the ordinary shell: `useMayCall`
+records reach visitors without a step by hand. `allowVisitors` answers what says `visitors: true`
+(its reads and `threads.*`) with no session, as role `visitor`, rate-limited by address; every
+other procedure refuses as it does anywhere. A visitor's copilot threads belong to their browser, by
+an id in a signed cookie (`thread/visitor-threads.ts`). Their sessions act as `visitor_session`
+(`agent/session-principal.ts`): tools that are the visitors' reads (`VISITOR_TOOLS`), a guide of their
+own, and a model held to small calls with the vendor's search dropped (`ai/visitor-model.ts`). The
+day's budget is checked at each message and by the budget hook (`demo/public-demo-spend.ts`); a
+rebuild carries what was spent. The app shows it in the ordinary shell: `useMayCall`
 hides what a visitor may not do, a panel that says `membersOnly` is left out of its layouts, and a
 view's changes stay in the browser. `/demo` opens it.
 

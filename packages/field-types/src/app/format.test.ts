@@ -19,6 +19,8 @@ import {
 const field = (type: string, config: Field["config"] = {}) =>
   makeField({ config, slug: "field", type });
 
+const numbered = (sourceColumn: string) => ({ ...field("number"), sourceColumn });
+
 const pinned = { viewer: false };
 const viewer = { viewer: true };
 
@@ -31,6 +33,19 @@ describe("core values as text", () => {
     assert.equal(formatCurrency(field("currency"), "2500", pinned), "$2,500.00");
     assert.equal(formatNumber(field("number"), 1_250_000, pinned), "1,250,000");
     assert.equal(formatNumber(field("number"), "not a number", pinned), "not a number");
+  });
+
+  test("an id's number reads whole, with no separators", () => {
+    const key = { ...numbered("number"), isPrimaryKey: true };
+    assert.equal(formatNumber(key, 70_907_637, pinned), "70907637");
+
+    for (const column of ["id", "ID", "agency_id", "agencyId"]) {
+      assert.equal(formatNumber(numbered(column), "70907637", viewer), "70907637", column);
+    }
+
+    for (const column of ["paid", "bid", "id_count"]) {
+      assert.equal(formatNumber(numbered(column), 70_907_637, pinned), "70,907,637", column);
+    }
   });
 
   test("once hydrated, numbers read as the grid shows them, in the viewer's locale", () => {

@@ -817,6 +817,15 @@
                   "gap": "lg",
                   "children": [
                     {
+                      "type": "ask",
+                      "placeholder": "Ask about these requests",
+                      "prompts": [
+                        "Which borough waits longest for a fix?",
+                        "What are the oldest open tree requests?",
+                        "What gets reported most in Queens?"
+                      ]
+                    },
+                    {
                       "type": "stack",
                       "direction": "horizontal",
                       "gap": "sm",

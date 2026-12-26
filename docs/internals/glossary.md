@@ -101,7 +101,8 @@ The one demo anyone opens without an account, at `/demo`, read-only.
 _Avoid_: live demo (but on the site), sandbox, playground
 
 **Visitor**:
-Whoever opens the public demo, signed in or not. They read what its pages show and change nothing.
+Whoever opens the public demo, signed in or not. They read what its pages show, ask the copilot
+about it and change nothing.
 _Avoid_: guest, anonymous user, viewer (a member's role)
 
 **Saved query**:
