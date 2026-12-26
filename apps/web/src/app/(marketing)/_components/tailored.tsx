@@ -65,7 +65,7 @@ export const Tailored = () => (
         </Text>
         <Text className="text-muted-foreground col-span-12 text-pretty lg:col-span-4 lg:col-start-9">
           16,660 problems with New York&apos;s streets, sidewalks and trees, reported over eight
-          weeks. Both apps run on the same rows, so when the crew clears a tree, the city&apos;s
+          weeks. Both apps run on the same records, so when the crew clears a tree, the city&apos;s
           open count drops.
         </Text>
       </Grid>
