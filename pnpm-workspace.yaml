@@ -77,7 +77,7 @@ catalog:
   sonner: ^2.0.8
   sql-formatter: 15.10.1
   streamdown: ^2.8.3
-  supabase: ^3.7.0
+  supabase: ^3.8.0
   tailwindcss: ^4.3.5
   typescript: ^7.1.2
   vary: 2.0.0
