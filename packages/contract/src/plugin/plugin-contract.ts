@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AGENT_READ, agentWrite } from "../access.ts";
+import { AGENT_READ, agentWrite, VISITOR_READ } from "../access.ts";
 import { workspaceProcedure } from "../base.ts";
 import { jsonObjectSchema } from "../value/value-schema.ts";
 import {
@@ -51,7 +51,7 @@ export const pluginContract = {
     summary: "Get a plugin",
     description:
       "One plugin. A bundled one (origin bundled): its tier (core: always on; default: on until an admin turns it off), its status (state enabled, disabled or needs_configuration: on but lacking setup, reason says why; byDefault: following its tier), settings (JSON Schema and values), actions, and contributions (view types, page sections, data source types, demo databases) with their option schemas. A workspace plugin (origin workspace, id ws-…): its panels' bodies, which version the person sees (version: mine, only theirs; mine_over_everyone, theirs over everyone's; or everyone), and diagnostics: what of it doesn't work now.",
-    access: AGENT_READ,
+    access: VISITOR_READ,
   })
     .input(pluginRefInput)
     .output(z.object({ plugin: pluginDetailSchema })),
@@ -60,7 +60,7 @@ export const pluginContract = {
     summary: "List plugins",
     description:
       "Every plugin: the bundled ones (origin bundled) with tier, status (enabled, disabled or needs_configuration; reason says why), settings, actions and contributions, as plugins_get gives them; then the workspace's own (origin workspace) the person sees, with their version and panels.",
-    access: AGENT_READ,
+    access: VISITOR_READ,
   }).output(z.object({ plugins: z.array(pluginSummarySchema) })),
 
   manifestSchema: workspaceProcedure({

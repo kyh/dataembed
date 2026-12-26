@@ -29,6 +29,20 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
     question: "Is Dataembed open source?",
   },
   {
+    answer: (
+      <>
+        Yes.{" "}
+        <Link href="/demo" className={LINK}>
+          The City requests demo
+        </Link>{" "}
+        is open to everyone: a real app on New York&apos;s public 311 records. Open its page, sort
+        and filter its views, and read any record. Editing, and asking the copilot for changes, need
+        a workspace of your own.
+      </>
+    ),
+    question: "Can I try it without an account?",
+  },
+  {
     answer:
       "Postgres, and anything that speaks it: your own server, Supabase, Neon, RDS and the like, over verified TLS. A database only one computer reaches, such as localhost or one behind a VPN, connects through that computer. No database yet? Start on a demo: real public data, such as US power plants, food recalls or rocket launches.",
     question: "Which databases can I connect?",

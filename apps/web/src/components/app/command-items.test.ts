@@ -41,6 +41,7 @@ const sources = (overrides: Partial<CommandSources> = {}) =>
     actions: [webSearch],
     mayQuery: true,
     mayRunActions: true,
+    maySeeSchema: true,
     objects: [companies, deals],
     pages: [],
     query: "",
@@ -150,6 +151,12 @@ test("the schema diagram is found by what it draws, for any member", () => {
       query,
     );
   }
+
+  assert.ok(
+    !labels(buildCommandGroups(sources({ maySeeSchema: false })), "Go to").includes(
+      "Schema diagram",
+    ),
+  );
 });
 
 test("the query narrows every group but Records, by every word it has", () => {

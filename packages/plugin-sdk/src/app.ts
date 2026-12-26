@@ -385,6 +385,9 @@ export const useFieldValueContext: (loaded: ReferenceLabels) => FieldValueContex
  */
 export const useMayCall = (path: ContractPath) => mayCall(path, useWorkspaceRole());
 
+/** Whether this is the public demo, open to anyone; suspends like useMayCall. */
+export const useIsVisitor = () => useWorkspaceRole() === "visitor";
+
 /** For what renders outside a page's prefetch (the copilot) or only after a click: false until the role is known. */
 export const useMayCallOnceKnown = (path: ContractPath) => {
   const { orpc, slug } = useHost();

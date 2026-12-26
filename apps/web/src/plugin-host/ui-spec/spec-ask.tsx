@@ -1,7 +1,7 @@
 "use client";
 
 import type { UiNodeOf } from "@repo/contract/plugin/ui-spec";
-import { useHost } from "@repo/plugin-sdk/app";
+import { useHost, useMayCall } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import {
   InputGroup,
@@ -20,6 +20,7 @@ const DEFAULT_PLACEHOLDER = "Ask anything";
  */
 export const SpecAsk = ({ node }: { node: UiNodeOf<"ask"> }) => {
   const { askCopilot } = useHost();
+  const mayAsk = useMayCall(["threads", "start"]);
   const [question, setQuestion] = useState("");
   const placeholder = node.placeholder ?? DEFAULT_PLACEHOLDER;
   const asked = question.trim();
@@ -30,6 +31,10 @@ export const SpecAsk = ({ node }: { node: UiNodeOf<"ask"> }) => {
       setQuestion("");
     }
   };
+
+  if (!mayAsk) {
+    return null;
+  }
 
   return (
     <div className="flex flex-col gap-2">

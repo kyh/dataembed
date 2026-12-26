@@ -10,7 +10,7 @@ import { badRequest, notFound, preconditionFailed } from "../errors.ts";
 import { loadObjectSchema } from "../object/metadata.ts";
 import { toDataObject } from "../object/object-dto.ts";
 import { hasScope } from "../workspace/procedure-access.ts";
-import type { WorkspaceContext } from "../workspace/workspace-context.ts";
+import type { OpenedWorkspace, WorkspaceContext } from "../workspace/workspace-context.ts";
 import { pluginWorkspace } from "../workspace/workspace-context.ts";
 import { resolveActionTarget } from "./action-target.ts";
 import { pluginRefusal, pluginStatusOf } from "./availability.ts";
@@ -50,7 +50,7 @@ const requestContext = (
   settings: effectiveSettings(manifest, installation.settings),
 });
 
-export const listPlugins = async (workspace: WorkspaceContext, options: RegistryOptions = {}) => {
+export const listPlugins = async (workspace: OpenedWorkspace, options: RegistryOptions = {}) => {
   const registry = registryOf(options);
   const installationOf = await loadInstallations(workspace.workspaceId);
 
@@ -60,7 +60,7 @@ export const listPlugins = async (workspace: WorkspaceContext, options: Registry
 };
 
 export const getPlugin = async (
-  workspace: WorkspaceContext,
+  workspace: OpenedWorkspace,
   pluginId: string,
   options: RegistryOptions = {},
 ) => {

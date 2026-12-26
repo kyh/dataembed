@@ -10,7 +10,7 @@ import { deriveSecret } from "../crypto/derive-secret.ts";
 import { env } from "../env.ts";
 import type { SourceSslMode } from "../postgres/connect.ts";
 import { DDL_STATEMENT_TIMEOUT_MS } from "../postgres/limits.ts";
-import { buildDemoStatements, dropDemoStatements } from "./demo-sql.ts";
+import { buildDemoStatements, DEMO_CONNECTION_LIMIT, dropDemoStatements } from "./demo-sql.ts";
 
 const SSL_MODES = new Map<string | null, SourceSslMode>([
   [null, "disable"],
@@ -70,13 +70,20 @@ const runAll = async (statements: readonly string[]) => {
   }
 };
 
-export const buildDemo = async (workspaceId: string, demoId: string, demoSql: string) => {
+export const buildDemo = async (
+  workspaceId: string,
+  demoId: string,
+  demoSql: string,
+  connectionLimit = DEMO_CONNECTION_LIMIT,
+) => {
   const { database } = ownServer();
   const name = demoName(workspaceId, demoId);
   const password = demoPassword(workspaceId);
   const builtAt = new Date();
 
-  await runAll(buildDemoStatements({ builtAt, database, name, password, sql: demoSql }));
+  await runAll(
+    buildDemoStatements({ builtAt, connectionLimit, database, name, password, sql: demoSql }),
+  );
 
   const { sslMode, ...rest } = demoConnectionOf(name);
 

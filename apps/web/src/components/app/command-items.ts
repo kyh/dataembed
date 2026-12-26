@@ -52,6 +52,7 @@ export interface CommandSources {
   actions: readonly PluginActionSummary[];
   mayQuery: boolean;
   mayRunActions: boolean;
+  maySeeSchema: boolean;
   objects: readonly CommandObject[];
   pages: readonly CommandPage[];
   /** The text typed: it narrows every group but Records, which shows only while it isn't blank. */
@@ -78,6 +79,7 @@ export const buildCommandGroups = ({
   actions,
   mayQuery,
   mayRunActions,
+  maySeeSchema,
   objects,
   pages,
   query,
@@ -156,7 +158,9 @@ export const buildCommandGroups = ({
       return shown(item) ? [item] : [];
     }),
     ...(mayQuery && shown(sqlConsole, ["query"]) ? [sqlConsole] : []),
-    ...(shown(schema, ["erd", "relations", "tables", "foreign keys"]) ? [schema] : []),
+    ...(maySeeSchema && shown(schema, ["erd", "relations", "tables", "foreign keys"])
+      ? [schema]
+      : []),
     ...settings.flatMap((section) => {
       const item: CommandMenuItem = {
         hint: "Settings",

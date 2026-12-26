@@ -20,6 +20,9 @@ export const workspaceSlugSchema = z
     "The workspace the call acts in, by its slug (acme-k3x9q0): the first segment of its pages' URLs. An API key names its own.",
   );
 
+/** The one workspace that opens with no account, read-only (`demo/public-demo.ts` in the service). */
+export const PUBLIC_DEMO_SLUG = "demo-public";
+
 export const APP_ENTRY_PATH = "/workspaces";
 
 export const NEW_WORKSPACE_PATH = "/workspaces/new";
@@ -68,6 +71,9 @@ export const pageHref = (
 
   return (query === "" ? path : `${path}?${query}`) satisfies `/${string}`;
 };
+
+/** Where a visitor to the public demo starts: its template's own page. */
+export const PUBLIC_DEMO_PATH = pageHref(PUBLIC_DEMO_SLUG, "ws-city-requests", "response");
 
 export const pagesPath = (workspace: string) => workspacePath(workspace, "/pages");
 

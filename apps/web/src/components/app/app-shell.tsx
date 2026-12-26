@@ -62,10 +62,13 @@ const ShellEditor = ({ children }: { children: ReactNode }) => {
 };
 
 interface AppShellProps {
-  beside: ReactNode;
+  /** Nothing for a visitor, who has no copilot. */
+  beside?: ReactNode;
   children: ReactNode;
   /** What opens over the page: the record sheet's slot. */
   modal: ReactNode;
+  /** A line over every page: that this is the public demo. */
+  notice?: ReactNode;
   /** The workspace and account menu. */
   user: ReactNode;
 }
@@ -84,7 +87,7 @@ const PhoneBar = ({ onMenu }: { onMenu: () => void }) => (
   </div>
 );
 
-const AppFrame = ({ beside, children, modal, user }: AppShellProps) => {
+const AppFrame = ({ beside, children, modal, notice, user }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [surface, setSurface] = useState<HTMLElement | null>(null);
   const { display } = useSidebar();
@@ -129,6 +132,7 @@ const AppFrame = ({ beside, children, modal, user }: AppShellProps) => {
               )}
             >
               <PhoneBar onMenu={openMenu} />
+              {notice}
               {page}
             </div>
             {beside}

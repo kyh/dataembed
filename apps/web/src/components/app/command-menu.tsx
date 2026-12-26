@@ -150,6 +150,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   const [searched] = useDebouncedValue(text, { wait: 200 });
   const mayRunActions = useMayCallOnceKnown(["actions", "run"]);
   const mayQuery = useMayCallOnceKnown(["sql", "query"]);
+  const maySeeSettings = useMayCallOnceKnown(["dataSources", "list"]);
 
   const objects = readStateOf(
     useQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } })),
@@ -201,7 +202,8 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
     pages,
     query,
     results,
-    settings: SETTINGS_SECTIONS,
+    maySeeSchema: maySeeSettings,
+    settings: maySeeSettings ? SETTINGS_SECTIONS : [],
     shortcutsHint: useHotkeyLabel(SHORTCUTS.shortcuts.defaultHotkey),
     slug,
   });

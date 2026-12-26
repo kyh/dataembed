@@ -5,6 +5,7 @@ import type { DataGridFilterMenuProps } from "@repo/datagrid/components/data-gri
 import { DataGridFilterMenu } from "@repo/datagrid/components/data-grid/data-grid-filter-menu";
 import type { DataGridSortMenuProps } from "@repo/datagrid/components/data-grid/data-grid-sort-menu";
 import { DataGridSortMenu } from "@repo/datagrid/components/data-grid/data-grid-sort-menu";
+import { useIsVisitor } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { RotateCcwIcon } from "lucide-react";
@@ -159,6 +160,7 @@ export const ViewToolbar = ({
   sorts,
 }: ViewToolbarProps) => {
   const { mine, pending, reset, saveForEveryone } = customization;
+  const visitor = useIsVisitor();
 
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 md:flex-nowrap">
@@ -166,6 +168,7 @@ export const ViewToolbar = ({
       <DataGridFilterMenu
         assist={assist}
         fields={filterFields}
+        offersSql={!visitor}
         value={filter}
         onChange={onFilterChange}
       />

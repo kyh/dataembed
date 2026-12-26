@@ -9,6 +9,7 @@ import type { DataRecord } from "@repo/contract/record/record-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type { FilterField } from "@repo/datagrid/lib/filter-utils";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
 import {
   DropdownMenuItem,
@@ -41,7 +42,7 @@ interface ColumnMenuOptions {
 }
 
 /**
- * Items appended to each field column's header menu: edit the field, its Values (the most
+ * Items appended to each field column's header menu: edit the field (for whoever may), its Values (the most
  * frequent, counted, a click filtering by one) when records group by it, the plugin actions that
  * apply to its type (e.g. "Run AI column"), and "Reset column" while its width, pin or visibility
  * is the viewer's own.
@@ -56,8 +57,10 @@ export const useColumnMenu = ({
   onFilterAdd,
   onRunAction,
   query,
-}: ColumnMenuOptions) =>
-  useCallback(
+}: ColumnMenuOptions) => {
+  const mayEdit = useMayCall(["fields", "update"]);
+
+  return useCallback(
     (column: Column<DataGridFeatures, DataRecord>) => {
       const field = fieldsById.get(column.id);
 
@@ -73,14 +76,16 @@ export const useColumnMenu = ({
 
       return (
         <>
-          <DropdownMenuItem
-            onClick={() => {
-              onEditField(field);
-            }}
-          >
-            <PencilIcon />
-            Edit field
-          </DropdownMenuItem>
+          {mayEdit ? (
+            <DropdownMenuItem
+              onClick={() => {
+                onEditField(field);
+              }}
+            >
+              <PencilIcon />
+              Edit field
+            </DropdownMenuItem>
+          ) : null}
           {filterField && isGroupable(field) ? (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
@@ -126,6 +131,7 @@ export const useColumnMenu = ({
       actions,
       fieldsById,
       filterFields,
+      mayEdit,
       mine,
       object,
       onEditField,
@@ -135,3 +141,4 @@ export const useColumnMenu = ({
       reset,
     ],
   );
+};

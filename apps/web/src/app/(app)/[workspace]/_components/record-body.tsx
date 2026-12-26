@@ -10,6 +10,7 @@ import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { cn } from "cn";
 import { Trash2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
 
@@ -26,7 +27,7 @@ import {
   LayoutEditorToolbar,
   useLayoutEditor,
 } from "#/components/layout/layout-editor.tsx";
-import { LayoutPlace, shownSectionIds } from "#/components/layout/layout-place.tsx";
+import { LayoutPlace, shownSectionIds, shownSections } from "#/components/layout/layout-place.tsx";
 import { panelOptionsParser } from "#/components/layout/panel-options.ts";
 import { orpc } from "#/orpc/client.ts";
 
@@ -142,6 +143,9 @@ const RecordContent = ({ fields, object, recordId, slug, variant }: RecordConten
     </Button>
   ) : null;
 
+  const hasTabs =
+    editor.mode.kind === "editing" || shownSections(editor.layout, "record.tabs").length > 0;
+
   return (
     <LayoutEditorProvider editor={editor}>
       {variant === "page" ? (
@@ -169,16 +173,31 @@ const RecordContent = ({ fields, object, recordId, slug, variant }: RecordConten
         />
       )}
       <div className="@container flex min-h-0 flex-1 flex-col">
-        <div className="grid min-h-0 flex-1 content-start grid-cols-1 overflow-y-auto [grid-template-areas:'title'_'side'_'main'] @[900px]:grid-cols-[minmax(0,1fr)_372px] @[900px]:grid-rows-[auto_minmax(0,1fr)] @[900px]:overflow-hidden @[900px]:[grid-template-areas:'title_side'_'main_side']">
+        <div
+          className={cn(
+            "grid min-h-0 flex-1 content-start grid-cols-1 overflow-y-auto [grid-template-areas:'title'_'side'_'main']",
+            hasTabs &&
+              "@[900px]:grid-cols-[minmax(0,1fr)_372px] @[900px]:grid-rows-[auto_minmax(0,1fr)] @[900px]:overflow-hidden @[900px]:[grid-template-areas:'title_side'_'main_side']",
+          )}
+        >
           <div className="min-w-0 px-5 pt-5 [grid-area:title]">
             <RecordTitleCard object={object} title={title} />
           </div>
-          <aside className="mt-5 min-w-0 border-y px-5 py-3 [grid-area:side] @[900px]:mt-0 @[900px]:overflow-y-auto @[900px]:border-y-0 @[900px]:border-l @[900px]:px-5 @[900px]:py-4">
+          <aside
+            className={cn(
+              "mt-5 min-w-0 px-5 py-3 [grid-area:side]",
+              hasTabs
+                ? "border-y @[900px]:mt-0 @[900px]:overflow-y-auto @[900px]:border-y-0 @[900px]:border-l @[900px]:px-5 @[900px]:py-4"
+                : "border-t pb-10 *:max-w-3xl",
+            )}
+          >
             <LayoutPlace place="record.side" context={context} />
           </aside>
-          <div className="flex min-w-0 flex-col px-5 pt-4 pb-10 [grid-area:main] @[900px]:overflow-y-auto">
-            <LayoutPlace place="record.tabs" context={context} />
-          </div>
+          {hasTabs ? (
+            <div className="flex min-w-0 flex-col px-5 pt-4 pb-10 [grid-area:main] @[900px]:overflow-y-auto">
+              <LayoutPlace place="record.tabs" context={context} />
+            </div>
+          ) : null}
         </div>
       </div>
     </LayoutEditorProvider>

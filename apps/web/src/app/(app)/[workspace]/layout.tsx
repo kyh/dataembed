@@ -1,15 +1,17 @@
-import { workspacePath } from "@repo/contract/workspace/workspace-paths";
+import { PUBLIC_DEMO_SLUG, workspacePath } from "@repo/contract/workspace/workspace-paths";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 
 import { getSession } from "#/auth/auth-server.ts";
-import { requireMember } from "#/auth/require-member.ts";
+import { requireReader } from "#/auth/require-member.ts";
 import { AppShell, AppShellSkeleton } from "#/components/app/app-shell.tsx";
 import { DesktopConnectionLink } from "#/components/app/desktop-connection-link.tsx";
 import { DesktopNotifications } from "#/components/app/desktop-notifications.tsx";
 import { FollowActivity } from "#/components/app/follow-activity.tsx";
 import { PageContextProvider } from "#/components/app/page-context.tsx";
+import { VisitorMenu } from "#/components/app/visitor-menu.tsx";
+import { VisitorNotice } from "#/components/app/visitor-notice.tsx";
 import { WorkspaceMenu } from "#/components/app/workspace-menu.tsx";
 import { WorkspaceProvider } from "#/components/app/workspace-provider.tsx";
 import { BESIDE_COOKIE } from "#/components/beside/beside-cookie.ts";
@@ -25,11 +27,11 @@ const WorkspaceLayoutBody = async ({ children, modal, params }: LayoutProps<"/[w
   const { workspace } = await params;
   const session = await getSession();
 
-  if (!session?.user) {
+  if (!session?.user && workspace !== PUBLIC_DEMO_SLUG) {
     return <WorkspaceProvider slug={workspace}>{children}</WorkspaceProvider>;
   }
 
-  await requireMember(workspace, workspacePath(workspace));
+  await requireReader(workspace, workspacePath(workspace));
   const objects = orpc.objects.list.queryOptions({ input: { workspace } });
 
   const [shell] = await Promise.all([
@@ -37,14 +39,36 @@ const WorkspaceLayoutBody = async ({ children, modal, params }: LayoutProps<"/[w
     prefetchSettled(objects),
   ]);
 
-  const requestCookies = await cookies();
-  const besideOpen = requestCookies.get(BESIDE_COOKIE)?.value === "true";
-
   const snapshot = [
     orpc.workspaces.get.queryKey({ input: { workspace } }),
     objects.queryKey,
     ...shell,
   ];
+
+  if (!session?.user || workspace === PUBLIC_DEMO_SLUG) {
+    const signedIn = Boolean(session?.user);
+
+    return (
+      <WorkspaceProvider slug={workspace}>
+        <PageContextProvider>
+          <PluginHostProvider>
+            <HydrateClient queries={snapshot}>
+              <AppShell
+                modal={modal}
+                notice={<VisitorNotice signedIn={signedIn} />}
+                user={<VisitorMenu signedIn={signedIn} />}
+              >
+                {children}
+              </AppShell>
+            </HydrateClient>
+          </PluginHostProvider>
+        </PageContextProvider>
+      </WorkspaceProvider>
+    );
+  }
+
+  const requestCookies = await cookies();
+  const besideOpen = requestCookies.get(BESIDE_COOKIE)?.value === "true";
 
   return (
     <WorkspaceProvider slug={workspace}>

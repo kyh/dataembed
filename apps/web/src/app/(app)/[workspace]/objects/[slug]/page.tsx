@@ -1,7 +1,7 @@
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { Suspense } from "react";
 
-import { requireMember } from "#/auth/require-member.ts";
+import { requireReader } from "#/auth/require-member.ts";
 import { backHome, FailureState } from "#/components/app/error-state.tsx";
 import { titleFromRead } from "#/lib/page-metadata.ts";
 import { fetchQuery, fetchRead, HydrateClient, orpc, prefetch } from "#/orpc/server.tsx";
@@ -23,7 +23,7 @@ const ObjectContent = async ({
   params,
 }: Pick<PageProps<"/[workspace]/objects/[slug]">, "params">) => {
   const { slug, workspace } = await params;
-  await requireMember(workspace, objectHref(workspace, slug));
+  await requireReader(workspace, objectHref(workspace, slug));
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
 
   const detail = await fetchRead(

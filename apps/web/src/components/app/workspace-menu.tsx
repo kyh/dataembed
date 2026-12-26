@@ -5,20 +5,15 @@ import type { NotReady } from "@repo/plugin-sdk/read-state";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import {
   DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuLinkItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
-import { Skeleton } from "@repo/ui/components/skeleton";
 import { Spinner } from "@repo/ui/components/spinner";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
@@ -26,17 +21,12 @@ import {
   ArrowLeftRightIcon,
   CheckIcon,
   LogOutIcon,
-  MonitorIcon,
-  MoonIcon,
   PlusIcon,
   RotateCwIcon,
   SettingsIcon,
-  SunIcon,
-  SunMoonIcon,
   UserIcon,
   UsersIcon,
 } from "lucide-react";
-import { useTheme } from "next-themes";
 import Link from "next/link";
 import { use, useState } from "react";
 import type { ReactNode } from "react";
@@ -45,32 +35,18 @@ import { authClient } from "#/auth/auth-client.ts";
 import { CreateWorkspaceDialog } from "#/components/workspace/create-workspace-dialog.tsx";
 import { ROLE_LABELS } from "#/components/workspace/role-labels.ts";
 import { useLeaving } from "#/hooks/use-leaving.ts";
-import { initialOf } from "#/lib/initial.ts";
 import { orpc } from "#/orpc/client.ts";
 
 import { useWorkspaceName } from "./app-sidebar.tsx";
 import { DesktopNotificationsToggle } from "./desktop-notifications.tsx";
-import { NavStyleContext } from "./nav-style-context.ts";
 import { SidebarNavigateContext } from "./sidebar-navigate-context.ts";
+import {
+  ThemeItems,
+  WorkspaceInitial,
+  WorkspaceMenuContent,
+  WorkspaceMenuTrigger,
+} from "./workspace-menu-parts.tsx";
 import { useWorkspaceSlug } from "./workspace-slug.ts";
-
-const THEMES = [
-  { icon: MonitorIcon, label: "System", value: "system" },
-  { icon: SunIcon, label: "Light", value: "light" },
-  { icon: MoonIcon, label: "Dark", value: "dark" },
-] as const;
-
-const WorkspaceInitial = ({ className, name }: { className?: string; name: string }) => (
-  <span
-    aria-hidden="true"
-    className={cn(
-      "flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-[650] tracking-[0.02em] text-primary-foreground shadow-[0_0_0_1px_var(--border)] select-none",
-      className,
-    )}
-  >
-    {initialOf(name)}
-  </span>
-);
 
 const MenuNote = ({ children }: { children: ReactNode }) => (
   <div className="flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground">
@@ -162,12 +138,6 @@ interface WorkspaceMenuProps {
   name: string;
 }
 
-const MENU_PLACES = {
-  list: { align: "start", side: "top" },
-  rail: { align: "start", side: "right" },
-  tab: { align: "end", side: "bottom" },
-} as const;
-
 /**
  * The workspace and the person in it, at the rail's head (the bar's end, in the `tabs` frame): the
  * workspace's settings and members, another workspace or a new one, their account, the theme, the
@@ -183,29 +153,11 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
   });
 
   const signingOut = useLeaving(signOut);
-  const { setTheme, theme } = useTheme();
   const workspace = useWorkspaceSlug();
   const workspaceName = useWorkspaceName();
   const onNavigate = use(SidebarNavigateContext);
-  const navStyle = use(NavStyleContext);
   const [creating, setCreating] = useState(false);
   const person = name.trim() || email;
-
-  const initial =
-    workspaceName === undefined ? (
-      <Skeleton
-        className={cn("size-7 rounded-full", navStyle === "rail" && "size-5 rounded-[5px]")}
-      />
-    ) : (
-      <WorkspaceInitial
-        name={workspaceName}
-        className={
-          navStyle === "rail"
-            ? "size-5 rounded-[5px] text-[10px] dark:bg-transparent dark:text-foreground dark:shadow-[inset_0_0_0_1px_var(--border)]"
-            : undefined
-        }
-      />
-    );
 
   const link = (section: Parameters<typeof settingsHref>[1]) => (
     <Link href={settingsHref(workspace, section)} onNavigate={onNavigate} />
@@ -214,17 +166,11 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger
-          aria-label={`${workspaceName ?? "Workspace"} and ${person}: workspace and account`}
-          className="flex size-7 items-center justify-center rounded-md touch:size-10 outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-fill-selected"
-        >
-          {initial}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          side={MENU_PLACES[navStyle].side}
-          align={MENU_PLACES[navStyle].align}
-          className="w-60"
-        >
+        <WorkspaceMenuTrigger
+          label={`${workspaceName ?? "Workspace"} and ${person}: workspace and account`}
+          name={workspaceName}
+        />
+        <WorkspaceMenuContent>
           <DropdownMenuGroup>
             <DropdownMenuLabel className="flex flex-col">
               <span className="truncate text-(length:--ui-text) text-foreground">
@@ -267,30 +213,7 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
             <UserIcon />
             Account
           </DropdownMenuLinkItem>
-          <DropdownMenuGroup className="flex h-7.5 items-center gap-2 pr-1 pl-2">
-            <SunMoonIcon aria-hidden="true" className="size-4 shrink-0 text-subtle-foreground" />
-            <DropdownMenuLabel className="flex-1 p-0 text-(length:--ui-text) font-normal text-foreground">
-              Theme
-            </DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={theme}
-              onValueChange={setTheme}
-              className="flex gap-px rounded-md bg-fill-selected p-0.5"
-            >
-              {THEMES.map((option) => (
-                <DropdownMenuRadioItem
-                  key={option.value}
-                  value={option.value}
-                  aria-label={option.label}
-                  title={option.label}
-                  closeOnClick={false}
-                  className="size-5.5 min-h-0 justify-center rounded-[5px] p-0 focus:bg-fill-hover data-checked:bg-background data-checked:shadow-lift [&_svg:not([class*='size-'])]:size-3.5 data-checked:[&_svg]:text-foreground *:data-[slot=dropdown-menu-radio-item-indicator]:hidden"
-                >
-                  <option.icon />
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
+          <ThemeItems />
           <DropdownMenuSeparator />
           <DesktopNotificationsToggle />
           <DropdownMenuItem
@@ -302,7 +225,7 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
             <LogOutIcon />
             {signingOut ? "Signing out…" : "Sign out"}
           </DropdownMenuItem>
-        </DropdownMenuContent>
+        </WorkspaceMenuContent>
       </DropdownMenu>
       <CreateWorkspaceDialog open={creating} onOpenChange={setCreating} />
     </>

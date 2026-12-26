@@ -38,6 +38,7 @@ export const manifest = definePluginManifest({
         description: "The record's history (created, changed, filled, noted) and a box for notes.",
         icon: "activity",
         id: "activity",
+        membersOnly: true,
         place: "record.tabs",
         title: "Activity",
       },

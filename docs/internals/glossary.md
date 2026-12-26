@@ -96,6 +96,14 @@ A database of real, public data dataembed hosts for a workspace to try a templat
 connecting its own, one schema per workspace.
 _Avoid_: sample, demo data, seed (for the whole), fixture
 
+**Public demo**:
+The one demo anyone opens without an account, at `/demo`, read-only.
+_Avoid_: live demo (but on the site), sandbox, playground
+
+**Visitor**:
+Whoever opens the public demo, signed in or not. They read what its pages show and change nothing.
+_Avoid_: guest, anonymous user, viewer (a member's role)
+
 **Saved query**:
 SQL a person keeps by name in the SQL console, for themselves or, from an admin, for everyone. It
 only reads.

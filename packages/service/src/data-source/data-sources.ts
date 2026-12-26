@@ -10,6 +10,7 @@ import type {
   UpdateConnectionInput,
   UpdateDataSourceInput,
 } from "@repo/contract/data-source/data-source-schema";
+import { DEFAULT_ACCESS_MODE } from "@repo/contract/data-source/data-source-schema";
 import type { ConnectionInput } from "@repo/contract/data-source/postgres-connection";
 import { storedPartsOf } from "@repo/contract/data-source/postgres-connection";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
@@ -27,6 +28,7 @@ import { demoOfSource } from "../demo/demo-template.ts";
 import { badRequest, conflict, toClientError } from "../errors.ts";
 import { dataSourceNameTaken, freeName, violatesIndex, withNameIndex } from "../names.ts";
 import { loadFieldRowsByObject, requireDataSourceRef } from "../object/metadata.ts";
+import type { RegisteredDemo } from "../plugin/registry.ts";
 import { getPluginRegistry } from "../plugin/registry.ts";
 import { testConnectionDetails } from "../postgres/open.ts";
 import { hasScope } from "../workspace/procedure-access.ts";
@@ -297,6 +299,61 @@ const demosOffered = () =>
       }) satisfies DemoSummary,
   );
 
+interface DemoOptions {
+  accessMode?: AccessMode;
+  /** How many connections its role may hold at once. */
+  connectionLimit?: number;
+}
+
+/** Builds a demo and connects it; two calls at once for one workspace end on the one row. */
+export const addDemo = async (
+  workspaceId: string,
+  { binding, declaration }: RegisteredDemo,
+  { accessMode = DEFAULT_ACCESS_MODE, connectionLimit }: DemoOptions = {},
+) => {
+  const built = await buildDemo(workspaceId, declaration.id, binding.sql, connectionLimit);
+
+  const names = await db.query.dataSources.findMany({
+    columns: { nameKey: true },
+    where: { workspaceId },
+  });
+
+  const taken = new Set(names.map((row) => row.nameKey));
+  const { name } = freeName(`${declaration.title} demo`, taken, []);
+  let row: DataSourceRow;
+
+  try {
+    row = await storingName(
+      name,
+      async () =>
+        await insertSource(workspaceId, {
+          accessMode,
+          bridgeId: null,
+          connection: { ...built.connection, password: built.password },
+          name,
+          demoBuiltAt: built.builtAt,
+          schemas: [built.schema],
+        }),
+    );
+  } catch (error) {
+    const raced = violatesIndex(error, DEMO_INDEX)
+      ? await coverRebuild(workspaceId, built.builtAt)
+      : null;
+
+    if (raced) {
+      if (raced.schemas[0] !== built.schema) {
+        await dropDemo(built.schema, built.builtAt);
+      }
+
+      return raced;
+    }
+
+    throw error;
+  }
+
+  return await browse(row);
+};
+
 /**
  * One per workspace: asking again for the same demo, or racing another call, returns the one it has;
  * asking for another is refused until it is disconnected, even when we no longer ship the one it has. Its template
@@ -330,47 +387,7 @@ export const connectDemo = async (workspace: WorkspaceContext, demoId: string) =
     );
   }
 
-  const built = await buildDemo(workspaceId, demo.declaration.id, demo.binding.sql);
-
-  const names = await db.query.dataSources.findMany({
-    columns: { nameKey: true },
-    where: { workspaceId },
-  });
-
-  const taken = new Set(names.map((row) => row.nameKey));
-  const { name } = freeName(`${demo.declaration.title} demo`, taken, []);
-  let row: DataSourceRow;
-
-  try {
-    row = await storingName(
-      name,
-      async () =>
-        await insertSource(workspaceId, {
-          accessMode: "read_write",
-          bridgeId: null,
-          connection: { ...built.connection, password: built.password },
-          name,
-          demoBuiltAt: built.builtAt,
-          schemas: [built.schema],
-        }),
-    );
-  } catch (error) {
-    const raced = violatesIndex(error, DEMO_INDEX)
-      ? await coverRebuild(workspaceId, built.builtAt)
-      : null;
-
-    if (raced) {
-      if (raced.schemas[0] !== built.schema) {
-        await dropDemo(built.schema, built.builtAt);
-      }
-
-      return { dataSource: await dto(raced, workspace) };
-    }
-
-    throw error;
-  }
-
-  return { dataSource: await dto(await browse(row), workspace) };
+  return { dataSource: await dto(await addDemo(workspaceId, demo), workspace) };
 };
 
 const settingsAfter = async (
