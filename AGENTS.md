@@ -98,6 +98,17 @@ Node 26. In a cloud sandbox read
 first: Postgres won't run as root, and turbo can fail with `Exec format error`; both have a one-line
 fix there. The same page has headless sign-in, every command and every env rule.
 
+## Cloud sessions
+
+The same text in every kyh repo: change it in `kyh/init` first, then copy it out.
+
+A Claude Code cloud session, on this repo alone or on several in a project thread, is set up by the
+"kyh" cloud environment's setup script. It installs dependencies, writes `.env` from each
+`.env.example` with fresh secrets, adds the user Postgres runs as (sessions run as root) and links
+the Vercel Blob stores, with no real key in the session. It starts no process, so carry on from the
+quickstart as on a laptop. Anything else a cloud session needs goes in that script: a `SessionStart`
+hook doesn't run in project threads.
+
 ## Hit every surface
 
 The usual defect is a change that works where you tried it and is missing elsewhere. Before

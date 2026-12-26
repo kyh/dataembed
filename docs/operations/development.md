@@ -36,12 +36,11 @@ without one. Four things a cloud sandbox gets wrong, and their fixes:
 
 - **Node.** The repo needs Node 26 (`engines`), and eve refuses anything older than 24. pnpm
   downloads Node 26 and runs every script on it (`runtimeOnFail` in `pnpm-workspace.yaml`); only a
-  bare `node` uses the one on `PATH`. In Claude's cloud sessions the SessionStart hook in
-  `.claude/settings.json` runs `pnpm install`.
+  bare `node` uses the one on `PATH`.
 - **Postgres as root.** Postgres refuses to run as root, which is how cloud sessions run, so
-  `pnpm db:start` fails with "PostgreSQL cannot be run as root". In Claude's cloud sessions the
-  SessionStart hook creates a `supabase-postgres` user and exports `SUPABASE_NATIVE_POSTGRES_USER`
-  for it; anywhere else that runs as root, export it naming any unprivileged user, then
+  `pnpm db:start` fails with "PostgreSQL cannot be run as root". Claude's cloud
+  environment names an unprivileged user in `SUPABASE_NATIVE_POSTGRES_USER` (`AGENTS.md`, Cloud
+  sessions); anywhere else that runs as root, export it naming one of your own, then
   `pnpm bootstrap`.
 - **`Exec format error` from turbo.** Where install scripts are blocked, the pnpm that
   `packageManager` pins stays a shell placeholder that turbo can't exec, so every `pnpm` script
