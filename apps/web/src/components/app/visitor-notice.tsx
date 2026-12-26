@@ -12,7 +12,7 @@ export const VisitorNotice = ({ signedIn }: { signedIn: boolean }) => (
       </span>
     </p>
     <Link
-      href={signedIn ? APP_ENTRY_PATH : "/auth/register"}
+      href={signedIn ? APP_ENTRY_PATH : "/waitlist"}
       className={buttonVariants({ className: "shrink-0", size: "sm" })}
     >
       {signedIn ? "Your workspace" : "Get your own"}

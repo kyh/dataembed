@@ -31,7 +31,7 @@ export const VisitorMenu = ({ signedIn }: { signedIn: boolean }) => {
           </DropdownMenuLabel>
           <DropdownMenuLinkItem
             closeOnClick
-            render={<Link href={signedIn ? APP_ENTRY_PATH : "/auth/register"} />}
+            render={<Link href={signedIn ? APP_ENTRY_PATH : "/waitlist"} />}
           >
             <AppWindowIcon />
             {signedIn ? "Your workspace" : "Get your own"}
