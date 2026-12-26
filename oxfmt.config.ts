@@ -1,6 +1,7 @@
 import { defineConfig } from "oxfmt";
 
 export default defineConfig({
+  ignorePatterns: ["plugins/demos/src/*/data.json"],
   sortImports: {
     groups: [
       "side_effect",

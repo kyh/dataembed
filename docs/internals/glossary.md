@@ -92,8 +92,8 @@ passwords: the Mac app or `pnpm bridge`.
 _Avoid_: agent, tunnel (for the whole), connector
 
 **Demo**:
-A made-up database dataembed hosts for a workspace to try a template on before connecting its
-own, one schema per workspace.
+A database of real, public data dataembed hosts for a workspace to try a template on before
+connecting its own, one schema per workspace.
 _Avoid_: sample, demo data, seed (for the whole), fixture
 
 **Saved query**:

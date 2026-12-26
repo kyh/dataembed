@@ -15,7 +15,13 @@ export const demoOfSource = (source: Pick<DataSourceRow, "schemas" | "workspaceI
     ({ declaration }) => demoName(source.workspaceId, declaration.id) === source.schemas[0],
   ) ?? null;
 
-const boundToSource = async (tx: DbTransaction, source: DataSourceRow, demo: RegisteredDemo) => {
+type DemoTemplate = RegisteredDemo["binding"]["template"];
+
+const boundToSource = async (
+  tx: DbTransaction,
+  source: DataSourceRow,
+  { bindings }: DemoTemplate,
+) => {
   const sourceObjects = await tx
     .select()
     .from(objects)
@@ -28,8 +34,6 @@ const boundToSource = async (tx: DbTransaction, source: DataSourceRow, demo: Reg
     source.workspaceId,
     sourceObjects.map((object) => object.id),
   );
-
-  const { bindings } = demo.binding.template;
 
   return Object.fromEntries(
     Object.entries(bindings).map(([key, ref]) => {
@@ -47,15 +51,15 @@ const boundToSource = async (tx: DbTransaction, source: DataSourceRow, demo: Reg
   );
 };
 
-/** The demo's template, bound to the source's objects: `deal` to the object of its `deals` table. */
-export const installDemoOn = async (
+/** A template, bound to the source's objects: `project` to the object of its `projects` table. */
+export const installTemplateOn = async (
   tx: DbTransaction,
   source: DataSourceRow,
-  demo: RegisteredDemo,
+  template: DemoTemplate,
 ) => {
   await applyWorkspaceDocument(tx, setupWorkspace(source.workspaceId), {
-    bindings: await boundToSource(tx, source, demo),
-    document: demo.binding.template.document,
+    bindings: await boundToSource(tx, source, template),
+    document: template.document,
   });
 };
 
@@ -71,6 +75,6 @@ export const prepareFirstObjects = async (tx: DbTransaction, source: DataSourceR
   const demo = demoOfSource(source);
 
   if (demo) {
-    await installDemoOn(tx, source, demo);
+    await installTemplateOn(tx, source, demo.binding.template);
   }
 };

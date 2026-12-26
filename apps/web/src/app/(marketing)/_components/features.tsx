@@ -22,7 +22,7 @@ interface Row {
 
 const ROWS: Row[] = [
   {
-    alt: "The copilot beside the Pipeline review dashboard, asked to add average deal size beside win rate",
+    alt: "The copilot beside a dashboard of food recalls, asked to add the recalls still ongoing beside the share finished",
     description:
       "Describe the dashboard you want and the copilot builds it from your tables: numbers with their change from before, charts, funnels, maps and tables. Right-click any part and ask for a change, and only that part is rebuilt.",
     shot: ask,
@@ -31,16 +31,16 @@ const ROWS: Row[] = [
     title: "Ask in plain words",
   },
   {
-    alt: "The same dashboard filtered to one owner, each number showing its change from the 90 days before",
+    alt: "The same dashboard filtered to undeclared allergens, each number showing its change from the 90 days before",
     description:
-      "Pick a period or an owner, and the numbers and charts that use it follow. Turn on Compare to see the change from the period before. Each part reads your tables when you open it, so there is nothing to sync.",
+      "Pick a period or a kind of recall, and the numbers and charts that use it follow. Turn on Compare to see the change from the period before. Each part reads your tables when you open it, so there is nothing to sync.",
     shot: filtered,
     shotClassName: "w-[120%] rounded-r-none",
     subtitle: "Filter the whole page at once",
     title: "Interactive by default",
   },
   {
-    alt: "Where's this from: the SQL behind four numbers, the values it ran with and the row it returned",
+    alt: "Where's this from: the SQL behind a number, the values it ran with and the row it returned",
     description:
       "Right-click any part and choose Where's this from? to see the SQL it ran, the values it ran with and the first rows it got back. Nothing is a black box, and the numbers your team argues about have a source.",
     shot: source,

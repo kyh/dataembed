@@ -30,7 +30,7 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
   },
   {
     answer:
-      "Postgres, and anything that speaks it: your own server, Supabase, Neon, RDS and the like, over verified TLS. A database only one computer reaches, such as localhost or one behind a VPN, connects through that computer. No database yet? Start on a demo: a support desk, an online shop, a sales pipeline or a fund's dealflow.",
+      "Postgres, and anything that speaks it: your own server, Supabase, Neon, RDS and the like, over verified TLS. A database only one computer reaches, such as localhost or one behind a VPN, connects through that computer. No database yet? Start on a demo: real public data, such as US power plants, food recalls or rocket launches.",
     question: "Which databases can I connect?",
   },
   {

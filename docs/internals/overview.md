@@ -617,8 +617,8 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
 
 ## Demos
 
-Demos live in our own database, as schemas beside `public`. The `demos` plugin declares four (support desk, order ops, sales, dealflow), each
-its SQL and its **template**: a workspace document written over slots plus `bindings` from its
+Demos live in our own database, as schemas beside `public`. The `demos` plugin declares each one, with its SQL, its records (`data.json`, written by
+`scripts/refresh.ts` from the public source) and its **template**: a workspace document written over slots plus `bindings` from its
 roles to the demo's tables and columns (`plugins/demos/src/<id>/template.json`). `dataSources.connectDemo`
 (admin) builds the workspace's schema and login role there through the app's own connection, both
 `demo_<hash>_<id>`, with a password derived from the workspace id so racing builds agree

@@ -12,7 +12,6 @@ import type { JsonValue } from "@repo/contract/value/value-schema";
 import { isText } from "@repo/contract/value/value-schema";
 import { objectHref, pageHref, recordHref } from "@repo/contract/workspace/workspace-paths";
 import { SelectOptionBadge } from "@repo/datagrid/components/data-grid/select-option-badge";
-import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import { Link, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type { ReadState } from "@repo/plugin-sdk/read-state";
 import { joinReads, unreadable } from "@repo/plugin-sdk/read-state";
@@ -21,6 +20,7 @@ import { Progress, ProgressLabel } from "@repo/ui/components/progress";
 import { Separator } from "@repo/ui/components/separator";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
+import { percentOf } from "@repo/ui/lib/chart-kit";
 import { cn } from "cn";
 import { CircleAlertIcon, InfoIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -506,7 +506,7 @@ const SpecProgress = ({ node }: { node: UiNodeOf<"progress"> }) => {
     <Progress value={read.data.value} max={read.data.max} className="gap-2">
       <ProgressLabel className="flex-1 text-sm font-normal">{node.label}</ProgressLabel>
       <span className="text-sm text-muted-foreground tabular-nums">
-        {formatNumberCellValue(read.data.value / read.data.max, { style: "percent" })}
+        {percentOf(read.data.value, read.data.max)}
       </span>
     </Progress>
   );

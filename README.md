@@ -50,9 +50,9 @@ here, are first steps. How two workspaces would work together is an open questio
 - **Postgres only.** Connect any database reachable over the internet, with verified TLS.
   Data sources are read-write by default, read-only on request. Dataembed queries and writes
   rows; it never runs DDL: the schema is yours to change with your own tools, and a sync picks it up.
-- **Demo databases** for anyone who hasn't connected one: a support desk, order ops, a sales
-  pipeline or a fund's dealflow, each in a schema and role of the workspace's own on the demo
-  server, set up with its template.
+- **Demo databases** for anyone who hasn't connected one, all real public data: power plants, city
+  requests, food recalls, startup grants, rocket launches or economies, each in a schema and role
+  of the workspace's own on the demo server, set up with its template.
 - **Every table is browsable on connect.** Anyone hides the tables they don't need, instead of
   picking which to import.
 - **Edit like a database client:** inline cell edits, a record sheet that opens a linked record
@@ -153,6 +153,29 @@ Each session gets a [Vercel Sandbox](https://vercel.com/docs/vercel-sandbox) onc
 Each demo is a schema and a login role in our own database (`POSTGRES_URL`), so there is nothing
 to set. The app's login needs `CREATEROLE` and to own `public` and the database: the first build
 revokes what `PUBLIC` may do in them, so a demo's role reads only its own schema.
+
+Their records are snapshots of public data, checked in at `plugins/demos/src/<id>/data.json`. To
+fetch them again, all or by id:
+
+```sh
+pnpm --filter @repo/plugin-demos refresh
+pnpm --filter @repo/plugin-demos refresh food-recalls
+```
+
+Read the diff before you commit it, and update the counts and dates that name the snapshot: the
+demo's description in `manifest.ts`, its page's source line and the dates its `template.json`
+filters on.
+
+The records keep their publishers' terms, not this repository's license:
+
+| Demo            | Source                                                           | Terms                         |
+| --------------- | ---------------------------------------------------------------- | ----------------------------- |
+| Power projects  | U.S. EIA, Form EIA-860M, compiled by PUDL (Catalyst Cooperative) | Public domain; PUDL CC BY 4.0 |
+| City requests   | NYC Open Data, 311 Service Requests                              | NYC Open Data terms of use    |
+| Food recalls    | openFDA, food enforcement reports                                | CC0                           |
+| Startup funding | U.S. National Science Foundation, award search                   | U.S. government data          |
+| Space launches  | Jonathan McDowell, General Catalog of Artificial Space Objects   | CC BY 4.0                     |
+| World economy   | World Bank, World Development Indicators                         | CC BY 4.0                     |
 
 ### The production schema
 

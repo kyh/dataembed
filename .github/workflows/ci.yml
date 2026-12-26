@@ -98,7 +98,7 @@ jobs:
         run: pnpm build
 
   # The smoke a deployment must pass, against `next start`: the app and the agent answer, a new
-  # person connects the Sales demo and reads it, a signed-in page renders, an API key reads records
+  # person connects a demo and reads it, a signed-in page renders, an API key reads records
   # over MCP, and /mcp passes MCPJam's conformance suites on both protocol eras
   # (apps/web/scripts/smoke.ts).
   smoke:

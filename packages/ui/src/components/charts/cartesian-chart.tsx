@@ -40,6 +40,8 @@ interface CartesianChartProps {
   kind: CartesianKind;
   /** The value axis's top, shared by charts set side by side; default the largest value. */
   max?: number;
+  /** The value axis's bottom, beside a `max`: below zero when values are; default 0. */
+  min?: number;
   /** Bars only: horizontal lays categories down the side. */
   orientation?: "horizontal" | "vertical";
   /** The first series over the period before, drawn faint behind it. */
@@ -181,6 +183,7 @@ export const CartesianChart = ({
   height = 240,
   kind,
   max,
+  min = 0,
   orientation = "vertical",
   previous,
   references = NO_REFERENCES,
@@ -268,7 +271,7 @@ export const CartesianChart = ({
         : { line: false, ticks: { count: height < 200 ? 3 : 5, format: formatTick, size: 0 } },
       grid: !compact,
       nice: true,
-      scale: max === undefined ? scaleLinear : scaleLinear().domain([0, max]),
+      scale: max === undefined ? scaleLinear : scaleLinear().domain([min, max]),
     };
 
     const categoryScale = {
@@ -302,6 +305,7 @@ export const CartesianChart = ({
     horizontal,
     kind,
     max,
+    min,
     previous,
     references,
     series,

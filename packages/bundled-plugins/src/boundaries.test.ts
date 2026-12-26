@@ -26,6 +26,7 @@ const ALLOWED_DEPENDENCIES = new Set([
 ]);
 
 const COPILOT_DEPENDENCIES = new Set(["@orpc/client", "streamdown"]);
+const DEMOS_REFRESH_TOOLS = new Set(["hyparquet"]);
 const ALLOWED_PEERS = new Set(["@tanstack/react-query", "react"]);
 const TOOLING = /^(?:@kyh\/tsconfig|@types\/.+|react-dom|typescript)$/u;
 
@@ -82,7 +83,9 @@ describe("plugin boundaries", () => {
         `${id} peers`,
       );
       assert.deepEqual(
-        Object.keys(devDependencies).filter((name) => !TOOLING.test(name)),
+        Object.keys(devDependencies).filter(
+          (name) => !TOOLING.test(name) && !(id === "demos" && DEMOS_REFRESH_TOOLS.has(name)),
+        ),
         [],
         `${id} devDependencies`,
       );

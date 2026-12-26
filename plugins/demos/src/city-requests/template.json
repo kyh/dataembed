@@ -1,0 +1,1046 @@
+{
+  "bindings": {
+    "request": "requests",
+    "request.agency": "agency",
+    "request.borough": "borough",
+    "request.category": "category",
+    "request.channel": "channel",
+    "request.closed_at": "closed_at",
+    "request.cross_street_1": "cross_street_1",
+    "request.cross_street_2": "cross_street_2",
+    "request.days_to_close": "days_to_close",
+    "request.latitude": "latitude",
+    "request.longitude": "longitude",
+    "request.opened_at": "opened_at",
+    "request.problem": "problem",
+    "request.resolution": "resolution",
+    "request.status": "status",
+    "request.street": "street",
+    "agency": "agencies"
+  },
+  "document": {
+    "format": 1,
+    "objects": [
+      {
+        "object": {
+          "$object": "request"
+        },
+        "icon": "map-pin"
+      },
+      {
+        "object": {
+          "$object": "agency"
+        },
+        "icon": "landmark"
+      }
+    ],
+    "fields": [
+      {
+        "object": {
+          "$object": "request"
+        },
+        "field": {
+          "$field": "request.status"
+        },
+        "type": "select",
+        "config": {
+          "options": [
+            {
+              "color": "red",
+              "label": "Open",
+              "value": "open"
+            },
+            {
+              "color": "amber",
+              "label": "Assigned",
+              "value": "assigned"
+            },
+            {
+              "color": "blue",
+              "label": "In progress",
+              "value": "in_progress"
+            },
+            {
+              "color": "purple",
+              "label": "Pending",
+              "value": "pending"
+            },
+            {
+              "color": "green",
+              "label": "Closed",
+              "value": "closed"
+            }
+          ]
+        }
+      },
+      {
+        "object": {
+          "$object": "request"
+        },
+        "field": {
+          "$field": "request.category"
+        },
+        "type": "select",
+        "config": {
+          "options": [
+            {
+              "color": "amber",
+              "label": "Street Light Condition",
+              "value": "Street Light Condition"
+            },
+            {
+              "color": "orange",
+              "label": "Street Condition",
+              "value": "Street Condition"
+            },
+            {
+              "color": "red",
+              "label": "Traffic Signal Condition",
+              "value": "Traffic Signal Condition"
+            },
+            {
+              "color": "purple",
+              "label": "Illegal Dumping",
+              "value": "Illegal Dumping"
+            },
+            {
+              "color": "green",
+              "label": "Damaged Tree",
+              "value": "Damaged Tree"
+            },
+            {
+              "color": "blue",
+              "label": "Maintenance or Facility",
+              "value": "Maintenance or Facility"
+            },
+            {
+              "color": "teal",
+              "label": "Sidewalk Condition",
+              "value": "Sidewalk Condition"
+            },
+            {
+              "color": "green",
+              "label": "Overgrown Tree/Branches",
+              "value": "Overgrown Tree/Branches"
+            },
+            {
+              "color": "gray",
+              "label": "Curb Condition",
+              "value": "Curb Condition"
+            },
+            {
+              "color": "pink",
+              "label": "Graffiti",
+              "value": "Graffiti"
+            },
+            {
+              "color": "green",
+              "label": "Dead/Dying Tree",
+              "value": "Dead/Dying Tree"
+            },
+            {
+              "color": "teal",
+              "label": "Root/Sewer/Sidewalk Condition",
+              "value": "Root/Sewer/Sidewalk Condition"
+            },
+            {
+              "color": "indigo",
+              "label": "Street Sign - Damaged",
+              "value": "Street Sign - Damaged"
+            },
+            {
+              "color": "indigo",
+              "label": "Street Sign - Missing",
+              "value": "Street Sign - Missing"
+            },
+            {
+              "color": "gray",
+              "label": "Litter Basket Complaint",
+              "value": "Litter Basket Complaint"
+            },
+            {
+              "color": "gray",
+              "label": "Litter Basket Request",
+              "value": "Litter Basket Request"
+            }
+          ]
+        }
+      },
+      {
+        "object": {
+          "$object": "request"
+        },
+        "field": {
+          "$field": "request.borough"
+        },
+        "type": "select",
+        "config": {
+          "options": [
+            {
+              "color": "blue",
+              "label": "Brooklyn",
+              "value": "Brooklyn"
+            },
+            {
+              "color": "purple",
+              "label": "Queens",
+              "value": "Queens"
+            },
+            {
+              "color": "amber",
+              "label": "Manhattan",
+              "value": "Manhattan"
+            },
+            {
+              "color": "teal",
+              "label": "Bronx",
+              "value": "Bronx"
+            },
+            {
+              "color": "pink",
+              "label": "Staten Island",
+              "value": "Staten Island"
+            }
+          ]
+        }
+      },
+      {
+        "object": {
+          "$object": "request"
+        },
+        "field": {
+          "$field": "request.channel"
+        },
+        "type": "select",
+        "label": "Reported by",
+        "config": {
+          "options": [
+            {
+              "color": "blue",
+              "label": "Online",
+              "value": "online"
+            },
+            {
+              "color": "amber",
+              "label": "Phone",
+              "value": "phone"
+            },
+            {
+              "color": "purple",
+              "label": "Mobile app",
+              "value": "mobile"
+            }
+          ]
+        }
+      },
+      {
+        "object": {
+          "$object": "request"
+        },
+        "field": {
+          "$field": "request.opened_at"
+        },
+        "label": "Opened"
+      },
+      {
+        "object": {
+          "$object": "request"
+        },
+        "field": {
+          "$field": "request.closed_at"
+        },
+        "label": "Closed"
+      },
+      {
+        "object": {
+          "$object": "request"
+        },
+        "field": {
+          "$field": "request.days_to_close"
+        },
+        "label": "Days to close"
+      },
+      {
+        "object": {
+          "$object": "request"
+        },
+        "field": {
+          "$field": "request.resolution"
+        },
+        "type": "long_text"
+      }
+    ],
+    "views": [
+      {
+        "name": "Queue",
+        "object": {
+          "$object": "request"
+        },
+        "type": "kanban/board",
+        "options": {
+          "groupBy": {
+            "$field": "request.status"
+          },
+          "hiddenGroups": ["closed"],
+          "hideEmptyGroups": true
+        },
+        "config": {
+          "columns": [
+            {
+              "field": {
+                "$field": "request.problem"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.category"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.borough"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.street"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.cross_street_1"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.agency"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.opened_at"
+              }
+            }
+          ],
+          "sorts": [
+            {
+              "field": {
+                "$field": "request.opened_at"
+              },
+              "direction": "asc"
+            }
+          ]
+        }
+      },
+      {
+        "name": "Tree crew",
+        "object": {
+          "$object": "request"
+        },
+        "type": "table",
+        "config": {
+          "columns": [
+            {
+              "field": {
+                "$field": "request.problem"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.category"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.status"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.borough"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.street"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.cross_street_1"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.cross_street_2"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.opened_at"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.latitude"
+              },
+              "hidden": true
+            },
+            {
+              "field": {
+                "$field": "request.longitude"
+              },
+              "hidden": true
+            }
+          ],
+          "filter": {
+            "conditions": [
+              {
+                "field": {
+                  "$field": "request.category"
+                },
+                "operator": "inArray",
+                "value": [
+                  "Damaged Tree",
+                  "Overgrown Tree/Branches",
+                  "Dead/Dying Tree",
+                  "Root/Sewer/Sidewalk Condition"
+                ]
+              },
+              {
+                "field": {
+                  "$field": "request.status"
+                },
+                "operator": "ne",
+                "value": "closed"
+              }
+            ],
+            "join": "and"
+          },
+          "sorts": [
+            {
+              "field": {
+                "$field": "request.opened_at"
+              },
+              "direction": "asc"
+            }
+          ]
+        }
+      },
+      {
+        "name": "Opened by day",
+        "object": {
+          "$object": "request"
+        },
+        "type": "calendar/month",
+        "options": {
+          "dateField": {
+            "$field": "request.opened_at"
+          }
+        }
+      }
+    ],
+    "plugins": [
+      {
+        "format": 1,
+        "id": "ws-city-requests",
+        "name": "City requests",
+        "icon": "map-pin",
+        "description": "A city's street, tree and park requests: a queue to work, and how fast each one closes.",
+        "pages": [
+          {
+            "id": "response",
+            "title": "Response",
+            "icon": "map-pin",
+            "description": "One in 100 requests about New York's streets, trees and parks: what's open and what waits longest.",
+            "body": {
+              "kind": "spec",
+              "spec": {
+                "data": {
+                  "open": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "request"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "request.status"
+                            },
+                            "operator": "inArray",
+                            "value": ["open", "assigned", "in_progress", "pending"]
+                          },
+                          {
+                            "field": {
+                              "$field": "request.borough"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "borough"
+                            }
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "closed": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "request"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "request.status"
+                            },
+                            "operator": "eq",
+                            "value": "closed"
+                          },
+                          {
+                            "field": {
+                              "$field": "request.borough"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "borough"
+                            }
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "count"
+                        },
+                        {
+                          "fn": "avg",
+                          "field": {
+                            "$field": "request.days_to_close"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "all": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "request"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "request.borough"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "borough"
+                            }
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "byWeek": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "request"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "request.borough"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "borough"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "request.opened_at"
+                          },
+                          "bucket": "week"
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "byStatus": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "request"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "request.borough"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "borough"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "request.status"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "places": {
+                    "procedure": "records.list",
+                    "input": {
+                      "object": {
+                        "$object": "request"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "request.borough"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "borough"
+                            }
+                          }
+                        ]
+                      },
+                      "sorts": [
+                        {
+                          "field": {
+                            "$field": "request.opened_at"
+                          },
+                          "direction": "desc"
+                        }
+                      ],
+                      "limit": 200
+                    }
+                  },
+                  "byCategory": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "request"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "request.borough"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "borough"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "request.category"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ],
+                      "sort": {
+                        "by": "measure",
+                        "direction": "desc"
+                      }
+                    }
+                  },
+                  "speed": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "request"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "request.status"
+                            },
+                            "operator": "eq",
+                            "value": "closed"
+                          },
+                          {
+                            "field": {
+                              "$field": "request.borough"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "borough"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "request.category"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "avg",
+                          "field": {
+                            "$field": "request.days_to_close"
+                          }
+                        }
+                      ],
+                      "sort": {
+                        "by": "measure",
+                        "direction": "desc"
+                      }
+                    }
+                  },
+                  "grid": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "request"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "request.borough"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "borough"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "request.category"
+                          }
+                        },
+                        {
+                          "field": {
+                            "$field": "request.borough"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "waiting": {
+                    "procedure": "records.list",
+                    "input": {
+                      "object": {
+                        "$object": "request"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "request.status"
+                            },
+                            "operator": "inArray",
+                            "value": ["open", "assigned", "in_progress", "pending"]
+                          },
+                          {
+                            "field": {
+                              "$field": "request.borough"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "borough"
+                            }
+                          }
+                        ]
+                      },
+                      "sorts": [
+                        {
+                          "field": {
+                            "$field": "request.opened_at"
+                          },
+                          "direction": "asc"
+                        }
+                      ],
+                      "limit": 8
+                    }
+                  }
+                },
+                "root": {
+                  "type": "stack",
+                  "gap": "lg",
+                  "children": [
+                    {
+                      "type": "stack",
+                      "direction": "horizontal",
+                      "gap": "sm",
+                      "children": [
+                        {
+                          "type": "selectFilter",
+                          "name": "borough",
+                          "label": "Borough",
+                          "style": "chips",
+                          "options": [
+                            {
+                              "label": "Brooklyn",
+                              "value": "Brooklyn"
+                            },
+                            {
+                              "label": "Queens",
+                              "value": "Queens"
+                            },
+                            {
+                              "label": "Manhattan",
+                              "value": "Manhattan"
+                            },
+                            {
+                              "label": "Bronx",
+                              "value": "Bronx"
+                            },
+                            {
+                              "label": "Staten Island",
+                              "value": "Staten Island"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "kpis",
+                      "items": [
+                        {
+                          "label": "Requests",
+                          "value": {
+                            "$data": "all",
+                            "path": "rows.0.measure1"
+                          }
+                        },
+                        {
+                          "label": "Not closed yet",
+                          "value": {
+                            "$data": "open",
+                            "path": "rows.0.measure1"
+                          }
+                        },
+                        {
+                          "label": "Closed",
+                          "value": {
+                            "$data": "closed",
+                            "path": "rows.0.measure1"
+                          }
+                        },
+                        {
+                          "label": "Average days to close",
+                          "value": {
+                            "$data": "closed",
+                            "path": "rows.0.measure2"
+                          },
+                          "format": "number"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "segmentedBar",
+                      "data": "byStatus",
+                      "category": {
+                        "$field": "request.status"
+                      },
+                      "value": "measure1"
+                    },
+                    {
+                      "type": "grid",
+                      "columns": 2,
+                      "children": [
+                        {
+                          "type": "card",
+                          "title": "Where they are",
+                          "description": "The latest 200, by longitude and latitude",
+                          "children": [
+                            {
+                              "type": "scatter",
+                              "data": "places",
+                              "x": {
+                                "column": {
+                                  "$field": "request.longitude"
+                                },
+                                "label": "Longitude"
+                              },
+                              "y": {
+                                "column": {
+                                  "$field": "request.latitude"
+                                },
+                                "label": "Latitude"
+                              },
+                              "by": {
+                                "$field": "request.borough"
+                              },
+                              "label": {
+                                "$field": "request.problem"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "card",
+                          "title": "Opened by week",
+                          "description": "The first and last weeks are part weeks",
+                          "children": [
+                            {
+                              "type": "timeSeries",
+                              "data": "byWeek",
+                              "x": "group1",
+                              "kind": "area",
+                              "series": [
+                                {
+                                  "column": "measure1",
+                                  "label": "Requests"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "grid",
+                      "columns": 2,
+                      "children": [
+                        {
+                          "type": "card",
+                          "title": "What people report",
+                          "children": [
+                            {
+                              "type": "bars",
+                              "data": "byCategory",
+                              "category": "group1",
+                              "series": [
+                                {
+                                  "column": "measure1",
+                                  "label": "Requests"
+                                }
+                              ],
+                              "limit": 12
+                            }
+                          ]
+                        },
+                        {
+                          "type": "card",
+                          "title": "Slowest to close",
+                          "description": "Average days, for the ones that closed",
+                          "children": [
+                            {
+                              "type": "leaderboard",
+                              "data": "speed",
+                              "label": "group1",
+                              "value": "measure1",
+                              "format": "number",
+                              "limit": 10
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "card",
+                      "title": "Category by borough",
+                      "description": "Requests in each",
+                      "children": [
+                        {
+                          "type": "heatmap",
+                          "data": "grid",
+                          "x": "group2",
+                          "y": "group1",
+                          "value": "measure1"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "card",
+                      "title": "Waiting longest",
+                      "description": "Not closed yet, oldest first",
+                      "children": [
+                        {
+                          "type": "recordTable",
+                          "data": "waiting",
+                          "columns": [
+                            {
+                              "$field": "request.opened_at"
+                            },
+                            {
+                              "$field": "request.status"
+                            },
+                            {
+                              "$field": "request.category"
+                            },
+                            {
+                              "$field": "request.street"
+                            },
+                            {
+                              "$field": "request.borough"
+                            }
+                          ],
+                          "empty": "Nothing is waiting"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "tone": "muted",
+                      "text": "Source: NYC Open Data, 311 Service Requests. One in 100 requests about streets, trees and parks opened between October 27, 2026 and December 24, 2026. Not affiliated with or endorsed by the City of New York."
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

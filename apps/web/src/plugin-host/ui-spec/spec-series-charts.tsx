@@ -116,6 +116,7 @@ const SmallMultiples = ({ node, rows }: { node: UiNodeOf<"smallMultiples">; rows
     return {
       categories,
       max: Math.max(0, ...valuesOf(rows, node.y).map((value) => value ?? 0)),
+      min: Math.min(0, ...valuesOf(rows, node.y).map((value) => value ?? 0)),
       panels: groups.map((group, index) => ({
         group,
         series: [
@@ -149,6 +150,7 @@ const SmallMultiples = ({ node, rows }: { node: UiNodeOf<"smallMultiples">; rows
             height={120}
             kind={node.kind ?? "area"}
             max={panels.max}
+            min={panels.min}
             series={panel.series}
           />
         </div>

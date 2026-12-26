@@ -1,0 +1,756 @@
+{
+  "bindings": {
+    "launch": "launches",
+    "launch.launched_at": "launched_at",
+    "launch.mission": "mission",
+    "launch.operator": "operator",
+    "launch.orbit": "orbit",
+    "launch.outcome": "outcome",
+    "launch.payload_t": "payload_t",
+    "launch.rocket": "rocket",
+    "launch.site": "site",
+    "operator": "operators",
+    "site": "sites",
+    "site.latitude": "latitude",
+    "site.launches": "launches",
+    "site.longitude": "longitude",
+    "site.name": "name"
+  },
+  "document": {
+    "format": 1,
+    "objects": [
+      {
+        "object": {
+          "$object": "launch"
+        },
+        "icon": "rocket"
+      },
+      {
+        "object": {
+          "$object": "operator"
+        },
+        "icon": "building-2"
+      },
+      {
+        "object": {
+          "$object": "site"
+        },
+        "icon": "map-pin"
+      }
+    ],
+    "fields": [
+      {
+        "object": {
+          "$object": "launch"
+        },
+        "field": {
+          "$field": "launch.outcome"
+        },
+        "type": "select",
+        "config": {
+          "options": [
+            {
+              "color": "green",
+              "label": "Success",
+              "value": "success"
+            },
+            {
+              "color": "amber",
+              "label": "Partial",
+              "value": "partial"
+            },
+            {
+              "color": "red",
+              "label": "Failure",
+              "value": "failure"
+            }
+          ]
+        }
+      },
+      {
+        "object": {
+          "$object": "launch"
+        },
+        "field": {
+          "$field": "launch.orbit"
+        },
+        "type": "select",
+        "config": {
+          "options": [
+            {
+              "color": "blue",
+              "label": "Low Earth orbit",
+              "value": "low"
+            },
+            {
+              "color": "amber",
+              "label": "Sun-synchronous",
+              "value": "sun_synchronous"
+            },
+            {
+              "color": "purple",
+              "label": "Space station",
+              "value": "space_station"
+            },
+            {
+              "color": "teal",
+              "label": "Medium Earth orbit",
+              "value": "medium"
+            },
+            {
+              "color": "green",
+              "label": "Geostationary",
+              "value": "geostationary"
+            },
+            {
+              "color": "pink",
+              "label": "High orbit and beyond",
+              "value": "high"
+            }
+          ]
+        }
+      },
+      {
+        "object": {
+          "$object": "launch"
+        },
+        "field": {
+          "$field": "launch.launched_at"
+        },
+        "label": "Launched"
+      },
+      {
+        "object": {
+          "$object": "launch"
+        },
+        "field": {
+          "$field": "launch.payload_t"
+        },
+        "label": "Payload (t)"
+      }
+    ],
+    "views": [
+      {
+        "name": "Launch calendar",
+        "object": {
+          "$object": "launch"
+        },
+        "type": "calendar/month",
+        "options": {
+          "dateField": {
+            "$field": "launch.launched_at"
+          }
+        }
+      },
+      {
+        "name": "By orbit",
+        "object": {
+          "$object": "launch"
+        },
+        "type": "kanban/board",
+        "options": {
+          "groupBy": {
+            "$field": "launch.orbit"
+          },
+          "hideEmptyGroups": true
+        },
+        "config": {
+          "sorts": [
+            {
+              "field": {
+                "$field": "launch.launched_at"
+              },
+              "direction": "desc"
+            }
+          ]
+        }
+      },
+      {
+        "name": "What went wrong",
+        "object": {
+          "$object": "launch"
+        },
+        "type": "table",
+        "config": {
+          "columns": [
+            {
+              "field": {
+                "$field": "launch.mission"
+              }
+            },
+            {
+              "field": {
+                "$field": "launch.outcome"
+              }
+            },
+            {
+              "field": {
+                "$field": "launch.rocket"
+              }
+            },
+            {
+              "field": {
+                "$field": "launch.operator"
+              }
+            },
+            {
+              "field": {
+                "$field": "launch.site"
+              }
+            },
+            {
+              "field": {
+                "$field": "launch.launched_at"
+              }
+            }
+          ],
+          "filter": {
+            "conditions": [
+              {
+                "field": {
+                  "$field": "launch.outcome"
+                },
+                "operator": "ne",
+                "value": "success"
+              }
+            ],
+            "join": "and"
+          },
+          "sorts": [
+            {
+              "field": {
+                "$field": "launch.launched_at"
+              },
+              "direction": "desc"
+            }
+          ]
+        }
+      }
+    ],
+    "plugins": [
+      {
+        "format": 1,
+        "id": "ws-space-launches",
+        "name": "Space launches",
+        "icon": "rocket",
+        "description": "Every rocket sent to orbit since 2024: who launched it, from where, and whether it got there.",
+        "pages": [
+          {
+            "id": "log",
+            "title": "Launch log",
+            "icon": "rocket",
+            "description": "Who launches, from where, how much, and what failed.",
+            "body": {
+              "kind": "spec",
+              "spec": {
+                "data": {
+                  "now": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "launch"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "launch.launched_at"
+                            },
+                            "operator": "isBetween",
+                            "value": ["2026-01-01", "2026-12-23"]
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "count"
+                        },
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "launch.payload_t"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "before": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "launch"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "launch.launched_at"
+                            },
+                            "operator": "isBetween",
+                            "value": ["2025-01-01", "2025-12-23"]
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "count"
+                        },
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "launch.payload_t"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "failed": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "launch"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "launch.launched_at"
+                            },
+                            "operator": "isBetween",
+                            "value": ["2026-01-01", "2026-12-23"]
+                          },
+                          {
+                            "field": {
+                              "$field": "launch.outcome"
+                            },
+                            "operator": "eq",
+                            "value": "failure"
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "failedBefore": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "launch"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "launch.launched_at"
+                            },
+                            "operator": "isBetween",
+                            "value": ["2025-01-01", "2025-12-23"]
+                          },
+                          {
+                            "field": {
+                              "$field": "launch.outcome"
+                            },
+                            "operator": "eq",
+                            "value": "failure"
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "byMonth": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "launch"
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "launch.launched_at"
+                          },
+                          "bucket": "month"
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "count"
+                        },
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "launch.payload_t"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "sites": {
+                    "procedure": "records.list",
+                    "input": {
+                      "object": {
+                        "$object": "site"
+                      },
+                      "sorts": [
+                        {
+                          "field": {
+                            "$field": "site.launches"
+                          },
+                          "direction": "desc"
+                        }
+                      ],
+                      "limit": 50
+                    }
+                  },
+                  "operators": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "launch"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "launch.launched_at"
+                            },
+                            "operator": "isBetween",
+                            "value": ["2026-01-01", "2026-12-23"]
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "launch.operator"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ],
+                      "sort": {
+                        "by": "measure",
+                        "direction": "desc"
+                      }
+                    }
+                  },
+                  "byOrbit": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "launch"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "launch.launched_at"
+                            },
+                            "operator": "isBetween",
+                            "value": ["2026-01-01", "2026-12-23"]
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "launch.orbit"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ],
+                      "sort": {
+                        "by": "measure",
+                        "direction": "desc"
+                      }
+                    }
+                  },
+                  "rockets": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "launch"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "launch.launched_at"
+                            },
+                            "operator": "isBetween",
+                            "value": ["2026-01-01", "2026-12-23"]
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "launch.rocket"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "launch.payload_t"
+                          }
+                        },
+                        {
+                          "fn": "count"
+                        }
+                      ],
+                      "sort": {
+                        "by": "measure",
+                        "direction": "desc"
+                      }
+                    }
+                  },
+                  "failures": {
+                    "procedure": "records.list",
+                    "input": {
+                      "object": {
+                        "$object": "launch"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "launch.outcome"
+                            },
+                            "operator": "ne",
+                            "value": "success"
+                          }
+                        ]
+                      },
+                      "sorts": [
+                        {
+                          "field": {
+                            "$field": "launch.launched_at"
+                          },
+                          "direction": "desc"
+                        }
+                      ],
+                      "limit": 8
+                    }
+                  }
+                },
+                "root": {
+                  "type": "stack",
+                  "gap": "lg",
+                  "children": [
+                    {
+                      "type": "kpis",
+                      "items": [
+                        {
+                          "label": "Launches in 2026",
+                          "value": {
+                            "$data": "now",
+                            "path": "rows.0.measure1"
+                          },
+                          "previous": {
+                            "$data": "before",
+                            "path": "rows.0.measure1"
+                          },
+                          "trend": {
+                            "data": "byMonth",
+                            "x": "group1",
+                            "y": "measure1"
+                          }
+                        },
+                        {
+                          "label": "Tonnes to orbit",
+                          "value": {
+                            "$data": "now",
+                            "path": "rows.0.measure2"
+                          },
+                          "previous": {
+                            "$data": "before",
+                            "path": "rows.0.measure2"
+                          },
+                          "format": "number",
+                          "trend": {
+                            "data": "byMonth",
+                            "x": "group1",
+                            "y": "measure2"
+                          }
+                        },
+                        {
+                          "label": "Failed launches",
+                          "value": {
+                            "$data": "failed",
+                            "path": "rows.0.measure1"
+                          },
+                          "previous": {
+                            "$data": "failedBefore",
+                            "path": "rows.0.measure1"
+                          },
+                          "goodWhen": "down"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "tone": "muted",
+                      "text": "Compared with January 1 to December 23, 2025."
+                    },
+                    {
+                      "type": "card",
+                      "title": "Launch sites",
+                      "description": "Sized by launches since 2024",
+                      "children": [
+                        {
+                          "type": "pointMap",
+                          "data": "sites",
+                          "latitude": {
+                            "$field": "site.latitude"
+                          },
+                          "longitude": {
+                            "$field": "site.longitude"
+                          },
+                          "label": {
+                            "$field": "site.name"
+                          },
+                          "size": {
+                            "$field": "site.launches"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "grid",
+                      "columns": 3,
+                      "children": [
+                        {
+                          "type": "card",
+                          "title": "Launches by month",
+                          "span": 2,
+                          "children": [
+                            {
+                              "type": "timeSeries",
+                              "data": "byMonth",
+                              "x": "group1",
+                              "kind": "area",
+                              "series": [
+                                {
+                                  "column": "measure1",
+                                  "label": "Launches"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "card",
+                          "title": "Where they went in 2026",
+                          "children": [
+                            {
+                              "type": "donut",
+                              "data": "byOrbit",
+                              "category": {
+                                "$field": "launch.orbit"
+                              },
+                              "value": "measure1",
+                              "total": "Launches"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "grid",
+                      "columns": 2,
+                      "children": [
+                        {
+                          "type": "card",
+                          "title": "Who launched in 2026",
+                          "children": [
+                            {
+                              "type": "leaderboard",
+                              "data": "operators",
+                              "label": "group1",
+                              "value": "measure1",
+                              "limit": 10
+                            }
+                          ]
+                        },
+                        {
+                          "type": "card",
+                          "title": "Tonnes by rocket",
+                          "description": "What each carried in 2026",
+                          "children": [
+                            {
+                              "type": "bars",
+                              "data": "rockets",
+                              "category": "group1",
+                              "series": [
+                                {
+                                  "column": "measure1",
+                                  "label": "Tonnes"
+                                }
+                              ],
+                              "format": "number",
+                              "limit": 12
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "card",
+                      "title": "What went wrong",
+                      "description": "Failures and partial failures, latest first",
+                      "children": [
+                        {
+                          "type": "recordTable",
+                          "data": "failures",
+                          "columns": [
+                            {
+                              "$field": "launch.outcome"
+                            },
+                            {
+                              "$field": "launch.rocket"
+                            },
+                            {
+                              "$field": "launch.operator"
+                            },
+                            {
+                              "$field": "launch.site"
+                            },
+                            {
+                              "$field": "launch.launched_at"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "tone": "muted",
+                      "text": "Source: Jonathan McDowell's General Catalog of Artificial Space Objects (planet4589.org, CC BY 4.0). Every orbital launch attempt from January 1, 2024 to December 23, 2026. Tonnes leave out Starship, whose test flights the catalog counts as 120 t of ship."
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

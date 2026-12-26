@@ -1,7 +1,7 @@
 ---
 title: Data sources
 description: Connect your Postgres or try a demo. What Dataembed does to your database (rows, never the schema), and what it stores.
-modified: 2026-12-20
+modified: 2026-12-26
 ---
 
 A data source is a **Postgres** database a workspace works on: your own, or a **demo**. Yours is **in the cloud**, where Dataembed connects to it, or **on a computer**: a local source, whose statements run on that computer. Every table of it is an object, its rows records and its columns fields. Connecting, changing and disconnecting are for owners and admins, in **Settings → Data sources**.
@@ -86,12 +86,16 @@ A source shows its state, each failure with its fix: **Connected**, **Syncing**,
 
 ## Demo databases
 
-**Try a demo** builds one of four databases in a schema and role of the workspace's own on Dataembed's server, with **Read and write** access, and installs its [template](./customize.mdx#copy-a-workspaces-setup) for everyone:
+**Try a demo** builds one of six databases of real, public data in a schema and role of the workspace's own on Dataembed's server, with **Read and write** access, and installs its [template](./customize.mdx#copy-a-workspaces-setup) for everyone:
 
-- **Support desk**: customers and tickets, a **Queue** board and a **Queue health** page.
-- **Order ops**: an online shop's customers, products and orders, a **Fulfilment** board and page.
-- **Sales**: companies, people and deals, a **Pipeline** board, a **Pipeline review** page and an **Account overview** each account opens.
-- **Dealflow**: a fund's startups, founders and deals, a **Pipeline** board and a **Dealflow** page.
+- **Power projects**: large US power plants planned, being built or finished this year, who builds them and each change of plan. A **Build board**, a **Grid pipeline** page and a page each project opens. From the U.S. Energy Information Administration, compiled by [PUDL](https://catalyst.coop/pudl/) (Catalyst Cooperative, CC BY 4.0).
+- **City requests**: one in 100 of eight weeks' requests about New York's streets, trees and parks. A **Queue** board, a **Tree crew** list and a **Response** page. From [NYC Open Data](https://opendata.cityofnewyork.us/), 311 Service Requests; not affiliated with or endorsed by the City of New York.
+- **Food recalls**: this year's US food recalls, their firms and products. A **Case board**, a **Recall watch** page and a page each recall opens. From [openFDA](https://open.fda.gov/) (CC0). Don't rely on it to decide what is safe to eat.
+- **Startup funding**: research grants to startups, with a **Shortlist** board and a **Scout** page. From the U.S. National Science Foundation. The **Review** column is ours, for you to fill in.
+- **Space launches**: orbital launches since 2024, their operators and sites. A **Launch calendar** and a **Launch log** page. From [Jonathan McDowell's General Catalog of Artificial Space Objects](https://planet4589.org/space/gcat/) (CC BY 4.0).
+- **World economy**: 217 economies and the G20's history since 1960. A **World** page and a page each country opens. From the [World Bank](https://data.worldbank.org/)'s World Development Indicators (CC BY 4.0).
+
+Each is a snapshot from December 2026, trimmed and with some values reworded or worked out by us, so check the source before you rely on a number.
 
 A workspace holds one demo at a time. Edit its rows as you like. It stays when you connect your own database; disconnecting it drops it, and then you can try another.
 

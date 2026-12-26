@@ -6,10 +6,12 @@ import { ShaderPanel } from "#/components/site/shader-panel.tsx";
 import { siteButtonVariants } from "#/components/site/site-button.ts";
 import { Text, TwoTone } from "#/components/site/text.tsx";
 
-import dealflow from "../_assets/demo-dealflow.webp";
-import orderOps from "../_assets/demo-order-ops.webp";
-import sales from "../_assets/demo-sales.webp";
-import supportDesk from "../_assets/demo-support-desk.webp";
+import cityRequests from "../_assets/demo-city-requests.webp";
+import foodRecalls from "../_assets/demo-food-recalls.webp";
+import powerProjects from "../_assets/demo-power-projects.webp";
+import spaceLaunches from "../_assets/demo-space-launches.webp";
+import startupAwards from "../_assets/demo-startup-awards.webp";
+import worldEconomy from "../_assets/demo-world-economy.webp";
 import { AppShot } from "./app-shot.tsx";
 import { Grid } from "./grid.tsx";
 import { Wrapper } from "./wrapper.tsx";
@@ -23,33 +25,46 @@ interface Example {
 
 const EXAMPLES: Example[] = [
   {
-    alt: "The Support desk demo: tickets on a board in New, Open and Pending columns, each card with its priority, channel, customer and assignee",
+    alt: "The Power projects demo: power plants on a board in Planned, Permits pending and Approved columns, each card with its technology, capacity, online date and developer",
     description:
-      "Tickets on a board by status, and a page on how long the queue is and who holds it.",
-    shot: supportDesk,
-    title: "Support desk",
+      "Large US power plants on a board by stage, with a page on what's being built and how late it runs.",
+    shot: powerProjects,
+    title: "Power projects",
   },
   {
-    alt: "The Order ops demo: a Fulfilment page with revenue, orders, average order and orders to ship, a chart of revenue by week and orders by status",
-    description: "What came in, what still has to ship and what's running low, for an online shop.",
-    shot: orderOps,
-    title: "Order ops",
+    alt: "The City requests demo: a page with requests, how many are closed and the days it takes, a dot for each on a map of New York colored by borough, and requests by week",
+    description:
+      "Problems New Yorkers reported, as a map, a queue to work through and a crew's own list.",
+    shot: cityRequests,
+    title: "City requests",
   },
   {
-    alt: "The Sales demo: deals on a board in Lead, Qualified and Proposal columns, each card with its amount, close date, owner and company",
-    description: "Deals on a board by stage, a pipeline review and a page for every account.",
-    shot: sales,
-    title: "Sales",
+    alt: "The Food recalls demo: a page with recalls and products recalled this year, a chart of recalls by month and tiles of what went wrong",
+    description: "This year's US food recalls: what went wrong, how serious it is, what's ongoing.",
+    shot: foodRecalls,
+    title: "Food recalls",
   },
   {
-    alt: "The Dealflow demo: a page with deals in play, new deals and money invested, a chart of deals by status and where deals come from",
-    description: "A venture fund's deals, from sourced to invested, with the founders behind them.",
-    shot: dealflow,
-    title: "Dealflow",
+    alt: "The Startup funding demo: a page with money awarded, the average grant, bars of money by topic and a chart of awards by month",
+    description: "Startups with a federal research grant, and a board to shortlist them on.",
+    shot: startupAwards,
+    title: "Startup funding",
+  },
+  {
+    alt: "The Space launches demo: a calendar of December 2026 with each day's rocket launches",
+    description: "Every orbital launch since 2024 on a calendar, by orbit, and what went wrong.",
+    shot: spaceLaunches,
+    title: "Space launches",
+  },
+  {
+    alt: "The World economy demo: a page with people, life expectancy and unemployment, and a world map shaded by life expectancy",
+    description: "Income, prices and life expectancy on a map, with a page for every country.",
+    shot: worldEconomy,
+    title: "World economy",
   },
 ];
 
-/** The four demos, as proof that one set of pieces makes very different apps. */
+/** The demos, as proof that one set of pieces makes very different apps. */
 export const Examples = () => (
   <section id="examples">
     <Wrapper className="py-24">
@@ -63,8 +78,9 @@ export const Examples = () => (
         </Text>
         <div className="col-span-12 lg:col-span-4 lg:col-start-9">
           <Text className="text-muted-foreground text-pretty">
-            Four demos, all made from the same views, charts and pages you get. Open one in your
-            workspace, edit its records, and ask the copilot to change anything about it.
+            Six demos on real public data, all made from the same views, charts and pages you get.
+            Open one in your workspace, edit its records, and ask the copilot to change anything
+            about it.
           </Text>
           <Link
             href="/docs/data-sources#demo-databases"
@@ -76,16 +92,13 @@ export const Examples = () => (
       </Grid>
       <Grid tag="ul" className="mt-12 gap-y-12">
         {EXAMPLES.map((example, index) => (
-          <li key={example.title} className="col-span-12 md:col-span-6">
-            <ShaderPanel
-              seed={index + 14}
-              className="h-72 items-start justify-start pr-0 pb-0 sm:h-96"
-            >
+          <li key={example.title} className="col-span-12 md:col-span-6 lg:col-span-4">
+            <ShaderPanel seed={index + 14} className="h-72 items-start justify-start pr-0 pb-0">
               <AppShot
                 src={example.shot}
                 alt={example.alt}
-                sizes="(min-width: 48rem) 60vw, 120vw"
-                className="relative h-auto w-[130%] max-w-none rounded-r-none rounded-b-none"
+                sizes="(min-width: 64rem) 46vw, (min-width: 48rem) 65vw, 130vw"
+                className="relative h-auto w-[130%] max-w-none rounded-r-none rounded-b-none lg:w-[140%]"
               />
             </ShaderPanel>
             <Text tag="h3" className="text-foreground mt-6">

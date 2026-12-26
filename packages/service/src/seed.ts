@@ -42,7 +42,7 @@ const seed = async () => {
 
   const { dataSource } = await connectDemo(
     sessionWorkspace({ id: userId, name: DEV_NAME }, workspace.id, "owner"),
-    "demos/sales",
+    "demos/power-projects",
   );
 
   console.log(`  ✓ demo database "${dataSource.name}"`);

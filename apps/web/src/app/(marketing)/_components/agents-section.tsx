@@ -29,10 +29,15 @@ const Terminal = () => (
       <McpCommand />
     </pre>
     <div className="bg-muted text-muted-foreground mt-4 rounded-lg p-3 leading-relaxed">
-      <p className="text-foreground">&gt; Which deals closing this month have no next step?</p>
-      <p className="mt-2">● dataembed - records_list (object: deals)</p>
-      <p>{"● dataembed - records_update (object: deals, records: [{ recordId: 18, … }])"}</p>
-      <p className="mt-2">Two deals had no next step; I added one to Globex renewal.</p>
+      <p className="text-foreground">
+        &gt; Which plants due online this month aren&apos;t half built?
+      </p>
+      <p className="mt-2">● dataembed - records_list (object: projects)</p>
+      <p>{'● dataembed - plugins_create (manifest: { id: "ws-due-this-month", … })'}</p>
+      <p className="mt-2">
+        Three: Maricopa Solar, Mammoth Central II and Sunfish Solar 2. They have a page now, Due
+        this month.
+      </p>
     </div>
   </div>
 );

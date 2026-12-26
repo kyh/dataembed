@@ -299,7 +299,7 @@ const demosOffered = () =>
 
 /**
  * One per workspace: asking again for the same demo, or racing another call, returns the one it has;
- * asking for another is refused until it is disconnected. Its template
+ * asking for another is refused until it is disconnected, even when we no longer ship the one it has. Its template
  * comes with the sync that creates its objects (`prepareFirstObjects`), whichever sync that is.
  */
 export const connectDemo = async (workspace: WorkspaceContext, demoId: string) => {
@@ -309,9 +309,11 @@ export const connectDemo = async (workspace: WorkspaceContext, demoId: string) =
   if (existing) {
     const held = demoOfSource(existing);
 
-    if (held && held.id !== demoId) {
+    if (held?.id !== demoId) {
+      const has = held ? `the ${held.declaration.title} demo` : `a demo, "${existing.name}"`;
+
       throw conflict(
-        `This workspace already has the ${held.declaration.title} demo, and holds one at a time: disconnect it to try another.`,
+        `This workspace already has ${has}, and holds one at a time: disconnect it to try another.`,
       );
     }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { salesWorkspace } from "@repo/contract/plugin/sales-workspace";
+import { projectsWorkspace } from "@repo/contract/plugin/projects-workspace";
 import type { WorkspacePluginDetail } from "@repo/contract/plugin/workspace-plugin-schema";
 import {
   previewPluginInput,
@@ -23,12 +23,12 @@ import { orpc } from "#/orpc/client.ts";
 
 const example = {
   bindings: {
-    company: "companies",
-    "company.name": "name",
-    deal: "deals",
-    "deal.amount": "amount",
+    developer: "developers",
+    "developer.name": "name",
+    project: "projects",
+    "project.capacity": "capacity_mw",
   },
-  manifest: salesWorkspace,
+  manifest: projectsWorkspace,
 };
 
 const parseDraft = (text: string) => {

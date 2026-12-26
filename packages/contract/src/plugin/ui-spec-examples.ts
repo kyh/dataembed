@@ -9,23 +9,35 @@ import type { DataBinding, UiNodeType, UiSpec } from "./ui-spec.ts";
 import { uiNodeSchema } from "./ui-spec.ts";
 
 /**
- * A spec that shows one node of the catalog at work, over the Sales demo's companies,
- * people and deals. A record page's example shows on a record of `object`.
+ * A spec that shows one node of the catalog at work, over the Power projects demo's projects,
+ * developers and monthly reports. A record page's example shows on a record of `object`.
  */
 export type UiSpecExample =
   | { object: string; place: "record.side" | "record.tabs"; spec: UiSpec }
   | { place: Exclude<PlaceId, "record.side" | "record.tabs">; spec: UiSpec };
 
-const deals = {
-  input: { limit: 5, object: "deals" },
+const projects = {
+  input: { limit: 5, object: "projects" },
   procedure: "records.list",
 } satisfies DataBinding;
 
-const dealsOfThisCompany = {
+const projectsAt = (stage: string) =>
+  ({
+    input: {
+      filter: { conditions: [{ field: "stage", operator: "eq", value: stage }] },
+      limit: 5,
+      object: "projects",
+    },
+    procedure: "records.list",
+  }) satisfies DataBinding;
+
+const projectsOfThisDeveloper = {
   input: {
-    filter: { conditions: [{ field: "company", operator: "eq", value: { $context: "recordId" } }] },
+    filter: {
+      conditions: [{ field: "developer", operator: "eq", value: { $context: "recordId" } }],
+    },
     limit: 5,
-    object: "deals",
+    object: "projects",
   },
   procedure: "records.list",
 } satisfies DataBinding;
@@ -35,7 +47,7 @@ const thisRecord = {
   procedure: "records.get",
 } satisfies DataBinding;
 
-const DEMO = "Sales demo";
+const DEMO = "Power projects demo";
 
 const sql = (text: string, params?: JsonValue[]) => {
   const input: JsonObject =
@@ -46,26 +58,26 @@ const sql = (text: string, params?: JsonValue[]) => {
   return { input, procedure: "sql.query" } satisfies DataBinding;
 };
 
-const dealsByMonth = sql(
-  "SELECT to_char(date_trunc('month', created_at), 'YYYY-MM') AS month, count(*) AS deals, sum(amount) AS value FROM deals GROUP BY 1 ORDER BY 1",
+const changesByMonth = sql(
+  "SELECT to_char(reported_on, 'YYYY-MM') AS month, count(*) AS changes FROM project_updates WHERE reported_on >= '2025-01-01' GROUP BY 1 ORDER BY 1",
 );
 
-const wonIn = (from: PeriodPart, to: PeriodPart) =>
+const changesIn = (from: PeriodPart, to: PeriodPart) =>
   sql(
-    "SELECT coalesce(sum(amount), 0) AS value FROM deals WHERE stage = 'won' AND ($1::date IS NULL OR close_date >= $1::date) AND ($2::date IS NULL OR close_date <= $2::date)",
+    "SELECT count(*) AS value FROM project_updates WHERE ($1::date IS NULL OR reported_on >= $1::date) AND ($2::date IS NULL OR reported_on <= $2::date)",
     [
       { $filter: "period", at: from },
       { $filter: "period", at: to },
     ],
   );
 
-const closedIn = (from: PeriodPart, to: PeriodPart) =>
+const reportedIn = (from: PeriodPart, to: PeriodPart) =>
   ({
     input: {
       filter: {
         conditions: [
           {
-            field: "close_date",
+            field: "reported_on",
             operator: "isBetween",
             value: [
               { $filter: "period", at: from },
@@ -74,8 +86,7 @@ const closedIn = (from: PeriodPart, to: PeriodPart) =>
           },
         ],
       },
-      measures: [{ field: "amount", fn: "sum" }],
-      object: "deals",
+      object: "project_updates",
     },
     procedure: "records.aggregate",
   }) satisfies DataBinding;
@@ -83,11 +94,11 @@ const closedIn = (from: PeriodPart, to: PeriodPart) =>
 const home = (root: UiSpec["root"], data?: UiSpec["data"]) =>
   ({ place: "home", spec: data ? { root, data } : { root } }) satisfies UiSpecExample;
 
-const amountByStage = {
+const capacityByStage = {
   input: {
     groupBy: [{ field: "stage" }],
-    measures: [{ field: "amount", fn: "sum" }],
-    object: "deals",
+    measures: [{ field: "capacity_mw", fn: "sum" }],
+    object: "projects",
   },
   procedure: "records.aggregate",
 } satisfies DataBinding;
@@ -100,23 +111,23 @@ const boundExample = (
 /** One for every node, or this doesn't compile: a node joins the catalog with its example. */
 export const UI_SPEC_EXAMPLES = {
   ask: home({
-    placeholder: "Ask about the pipeline",
-    prompts: ["Which deals are stuck?", "Who should I call this week?"],
+    placeholder: "Ask about the projects",
+    prompts: ["Which projects slipped the most?", "What comes online next in Texas?"],
     type: "ask",
   }),
   badge: home({ text: "Beta", type: "badge", variant: "secondary" }),
   bars: boundExample(
     {
       category: "stage",
-      data: "valueByStage",
-      format: "currencyCompact",
-      series: [{ column: "measure1", label: "Value" }],
+      data: "capacityByStage",
+      format: "compact",
+      series: [{ column: "measure1", label: "MW" }],
       type: "bars",
     },
-    amountByStage,
+    capacityByStage,
   ),
   button: {
-    object: "deals",
+    object: "projects",
     place: "record.side",
     spec: {
       root: {
@@ -124,310 +135,320 @@ export const UI_SPEC_EXAMPLES = {
           call: "records.update",
           input: {
             object: { $context: "object" },
-            records: [{ recordId: { $context: "recordId" }, values: { stage: "won" } }],
+            records: [{ recordId: { $context: "recordId" }, values: { stage: "operating" } }],
           },
         },
-        label: "Mark as won",
+        label: "Mark as operating",
         type: "button",
         variant: "outline",
       },
     },
   },
   callout: home({
-    text: "Deals with no close date don't count toward the forecast.",
-    title: "Forecast",
+    text: "Only units of 300 MW or more are here, so totals aren't the whole US.",
+    title: "Coverage",
     tone: "warning",
     type: "callout",
   }),
   card: home(
     {
-      children: [{ columns: ["stage", "amount"], data: "deals", type: "recordTable" }],
-      description: "The five newest",
-      title: "Deals",
+      children: [{ columns: ["stage", "capacity_mw"], data: "projects", type: "recordTable" }],
+      description: "Five of them",
+      title: "Projects",
       type: "card",
     },
-    { deals },
+    { projects },
   ),
   cohorts: boundExample(
     {
       cohort: "cohort",
-      data: "wonByCohort",
-      period: "months",
+      data: "startedByCohort",
+      period: "years",
       type: "cohorts",
-      value: "won",
+      value: "started",
     },
-    "SELECT to_char(date_trunc('month', created_at), 'YYYY-MM') AS cohort, (date_part('year', age(close_date, created_at)) * 12 + date_part('month', age(close_date, created_at)))::int AS months, count(*) AS won FROM deals WHERE stage = 'won' GROUP BY 1, 2 ORDER BY 1, 2",
+    "SELECT to_char(p.first_reported_on, 'YYYY') AS cohort, date_part('year', age(u.started_on, p.first_reported_on))::int AS years, count(*) AS started FROM projects p JOIN (SELECT project, min(reported_on) AS started_on FROM project_updates WHERE stage IN ('under_construction', 'over_half_built', 'completed', 'operating') GROUP BY project) u ON u.project = p.id GROUP BY 1, 2 ORDER BY 1, 2",
   ),
   distribution: boundExample(
     {
       bins: 8,
-      data: "dealSizes",
-      format: "currencyCompact",
+      data: "sizes",
+      format: "number",
       type: "distribution",
-      value: "amount",
+      value: "capacity_mw",
     },
-    "SELECT amount, stage FROM deals WHERE amount IS NOT NULL",
+    "SELECT capacity_mw, technology FROM projects",
   ),
   donut: boundExample(
     {
-      category: "industry",
-      data: "companiesByIndustry",
-      total: "Companies",
+      category: "technology",
+      data: "projectsByTechnology",
+      total: "Projects",
       type: "donut",
       value: "count",
     },
     {
-      input: { groupBy: [{ field: "industry" }], object: "companies" },
+      input: { groupBy: [{ field: "technology" }], object: "projects" },
       procedure: "records.aggregate",
     },
   ),
   dumbbell: boundExample(
     {
-      category: "owner",
-      data: "sizeByOwner",
-      format: "currencyCompact",
-      from: { column: "open", label: "Open deals" },
-      to: { column: "won", label: "Won deals" },
+      category: "technology",
+      data: "monthsByTechnology",
+      format: "number",
+      from: { column: "first", label: "Months in the first plan" },
+      to: { column: "now", label: "Months in the plan now" },
       type: "dumbbell",
     },
-    "SELECT owner, avg(amount) FILTER (WHERE stage NOT IN ('won', 'lost')) AS open, avg(amount) FILTER (WHERE stage = 'won') AS won FROM deals GROUP BY owner ORDER BY owner",
+    "SELECT initcap(replace(technology, '_', ' ')) AS technology, avg(first_online_on - first_reported_on) / 30.4 AS first, avg(online_on - first_reported_on) / 30.4 AS now FROM projects GROUP BY 1 ORDER BY 1",
   ),
   flow: boundExample(
     {
-      data: "industryToStage",
-      format: "currencyCompact",
-      source: "industry",
+      data: "technologyToStage",
+      format: "compact",
+      source: "technology",
       target: "stage",
       type: "flow",
-      value: "value",
+      value: "mw",
     },
-    "SELECT initcap(replace(c.industry, '_', ' ')) AS industry, initcap(d.stage) AS stage, sum(d.amount) AS value FROM deals d JOIN companies c ON c.id = d.company GROUP BY 1, 2",
+    "SELECT initcap(replace(technology, '_', ' ')) AS technology, initcap(replace(stage, '_', ' ')) AS stage, sum(capacity_mw) AS mw FROM projects GROUP BY 1, 2",
   ),
   funnel: boundExample(
     { data: "reached", stage: "stage", type: "funnel", value: "reached" },
-    "SELECT stage, reached FROM (VALUES ('Lead', 1, ARRAY['lead', 'qualified', 'proposal', 'won']), ('Qualified', 2, ARRAY['qualified', 'proposal', 'won']), ('Proposal', 3, ARRAY['proposal', 'won']), ('Won', 4, ARRAY['won'])) AS steps (stage, step, stages) CROSS JOIN LATERAL (SELECT count(*) AS reached FROM deals WHERE deals.stage = ANY (steps.stages)) AS counted ORDER BY step",
+    "SELECT stage, reached FROM (VALUES ('Planned', 1, ARRAY['planned', 'permits_pending', 'approved', 'under_construction', 'over_half_built', 'completed', 'operating']), ('Approved', 2, ARRAY['approved', 'under_construction', 'over_half_built', 'completed', 'operating']), ('Building', 3, ARRAY['under_construction', 'over_half_built', 'completed', 'operating']), ('Operating', 4, ARRAY['operating'])) AS steps (stage, step, stages) CROSS JOIN LATERAL (SELECT count(*) AS reached FROM projects WHERE projects.stage = ANY (steps.stages)) AS counted ORDER BY step",
   ),
   geoMap: boundExample(
     {
-      data: "revenueByCountry",
-      format: "currencyCompact",
-      region: "country",
+      data: "capacityByState",
+      format: "compact",
+      region: "state",
+      scope: "us",
       type: "geoMap",
-      value: "revenue",
+      value: "mw",
     },
-    "SELECT country, sum(annual_revenue) AS revenue FROM companies GROUP BY country ORDER BY revenue DESC",
+    "SELECT state, sum(capacity_mw) AS mw FROM projects GROUP BY state ORDER BY mw DESC",
   ),
   grid: home(
     {
       children: [
-        { label: "Deals", type: "kpi", value: { $data: "deals", path: "total.count" } },
-        { label: "Quota", type: "progress", value: 64 },
+        { label: "Projects", type: "kpi", value: { $data: "projects", path: "total.count" } },
+        {
+          label: "Operating",
+          max: { $data: "projects", path: "total.count" },
+          type: "progress",
+          value: { $data: "operating", path: "total.count" },
+        },
       ],
       columns: 2,
       type: "grid",
     },
-    { deals },
+    { operating: projectsAt("operating"), projects },
   ),
-  heading: home({ level: 2, text: "This quarter", type: "heading" }),
+  heading: home({ level: 2, text: "This year", type: "heading" }),
   heatmap: boundExample(
     {
-      data: "dealsByIndustryAndStage",
+      data: "projectsByTechnologyAndStage",
       type: "heatmap",
-      value: "deals",
+      value: "projects",
       x: "stage",
-      y: "industry",
+      y: "technology",
     },
-    "SELECT initcap(replace(c.industry, '_', ' ')) AS industry, initcap(d.stage) AS stage, count(*) AS deals FROM deals d JOIN companies c ON c.id = d.company GROUP BY 1, 2",
+    "SELECT initcap(replace(technology, '_', ' ')) AS technology, initcap(replace(stage, '_', ' ')) AS stage, count(*) AS projects FROM projects GROUP BY 1, 2",
   ),
   intervals: boundExample(
     {
-      category: "industry",
+      category: "technology",
       data: "sizeRange",
-      format: "currencyCompact",
+      format: "number",
       high: "largest",
       low: "smallest",
       type: "intervals",
       value: "median",
     },
-    "SELECT initcap(replace(c.industry, '_', ' ')) AS industry, min(d.amount) AS smallest, max(d.amount) AS largest, percentile_cont(0.5) WITHIN GROUP (ORDER BY d.amount) AS median FROM deals d JOIN companies c ON c.id = d.company GROUP BY 1 ORDER BY 1",
+    "SELECT initcap(replace(technology, '_', ' ')) AS technology, min(capacity_mw) AS smallest, max(capacity_mw) AS largest, percentile_cont(0.5) WITHIN GROUP (ORDER BY capacity_mw) AS median FROM projects GROUP BY 1 ORDER BY 1",
   ),
   keyValues: home(
     {
       items: [
-        { label: "Deals", value: { $data: "deals", path: "rows.0.deals" } },
+        { label: "Projects", value: { $data: "projects", path: "rows.0.projects" } },
         {
-          format: "currency",
-          label: "Average deal",
-          value: { $data: "deals", path: "rows.0.average" },
+          format: "number",
+          label: "Average size (MW)",
+          value: { $data: "projects", path: "rows.0.average" },
         },
-        { label: "Sales cycle target", value: "45 days" },
+        { label: "Smallest listed", value: "300 MW" },
       ],
       type: "keyValues",
     },
-    { deals: sql("SELECT count(*) AS deals, avg(amount) AS average FROM deals") },
+    { projects: sql("SELECT count(*) AS projects, avg(capacity_mw) AS average FROM projects") },
   ),
   kpi: home(
     {
       children: [
-        { default: "90d", name: "period", type: "periodFilter" },
+        { default: "12m", name: "period", type: "periodFilter" },
         {
-          format: "currencyCompact",
-          label: "Won",
-          previous: { $data: "wonBefore", path: "rows.0.value" },
-          trend: { data: "dealsByMonth", x: "month", y: "value" },
+          goodWhen: "down",
+          label: "Plans changed",
+          previous: { $data: "changesBefore", path: "rows.0.value" },
+          trend: { data: "changesByMonth", x: "month", y: "changes" },
           type: "kpi",
-          value: { $data: "won", path: "rows.0.value" },
+          value: { $data: "changes", path: "rows.0.value" },
         },
       ],
       type: "stack",
     },
     {
-      dealsByMonth,
-      won: wonIn("start", "end"),
-      wonBefore: wonIn("previousStart", "previousEnd"),
+      changes: changesIn("start", "end"),
+      changesBefore: changesIn("previousStart", "previousEnd"),
+      changesByMonth,
     },
   ),
   kpis: home(
     {
       items: [
-        { label: "Open deals", value: { $data: "totals", path: "rows.0.open" } },
+        { label: "Being built", value: { $data: "totals", path: "rows.0.building" } },
         {
-          format: "currencyCompact",
-          label: "Pipeline",
-          value: { $data: "totals", path: "rows.0.pipeline" },
+          format: "compact",
+          label: "Capacity (MW)",
+          value: { $data: "totals", path: "rows.0.mw" },
         },
         {
           format: "percent",
-          label: "Win rate",
-          value: { $data: "totals", path: "rows.0.win_rate" },
+          label: "Running late",
+          value: { $data: "totals", path: "rows.0.late" },
         },
       ],
       type: "kpis",
     },
     {
       totals: sql(
-        "SELECT count(*) FILTER (WHERE stage NOT IN ('won', 'lost')) AS open, sum(amount) FILTER (WHERE stage NOT IN ('won', 'lost')) AS pipeline, round(count(*) FILTER (WHERE stage = 'won')::numeric / nullif(count(*) FILTER (WHERE stage IN ('won', 'lost')), 0), 3) AS win_rate FROM deals",
+        "SELECT count(*) FILTER (WHERE stage IN ('under_construction', 'over_half_built', 'completed')) AS building, sum(capacity_mw) AS mw, round(count(*) FILTER (WHERE months_late > 0)::numeric / nullif(count(*), 0), 3) AS late FROM projects",
       ),
     },
   ),
   leaderboard: boundExample(
     {
-      data: "wonByOwner",
-      detail: "deals",
-      format: "currency",
-      label: "owner",
+      data: "capacityByDeveloper",
+      detail: "projects",
+      format: "number",
+      label: "developer",
       type: "leaderboard",
-      value: "won",
+      value: "mw",
     },
-    "SELECT owner, sum(amount) AS won, count(*) || ' deals' AS deals FROM deals WHERE stage = 'won' GROUP BY owner ORDER BY won DESC",
+    "SELECT d.name AS developer, sum(p.capacity_mw) AS mw, count(*) || ' projects' AS projects FROM projects p JOIN developers d ON d.id = p.developer GROUP BY d.id HAVING count(*) > 1 ORDER BY mw DESC LIMIT 8",
   ),
-  link: home({ label: "All deals", to: { object: "deals" }, type: "link" }),
+  link: home({ label: "All projects", to: { object: "projects" }, type: "link" }),
   periodFilter: home(
     {
       children: [
         {
-          default: "30d",
-          label: "Closing",
+          default: "12m",
+          label: "Reported",
           name: "period",
-          presets: ["7d", "30d", "90d", "qtd"],
+          presets: ["90d", "6m", "12m", "all"],
           type: "periodFilter",
         },
         {
-          format: "currencyCompact",
-          label: "Value closing",
-          previous: { $data: "closedBefore", path: "rows.0.measure1" },
+          goodWhen: "down",
+          label: "Plans changed",
+          previous: { $data: "changedBefore", path: "rows.0.measure1" },
           type: "kpi",
-          value: { $data: "closed", path: "rows.0.measure1" },
+          value: { $data: "changed", path: "rows.0.measure1" },
         },
       ],
       type: "stack",
     },
     {
-      closed: closedIn("start", "end"),
-      closedBefore: closedIn("previousStart", "previousEnd"),
+      changed: reportedIn("start", "end"),
+      changedBefore: reportedIn("previousStart", "previousEnd"),
     },
   ),
   pointMap: boundExample(
     {
-      data: "offices",
-      format: "currencyCompact",
+      data: "sites",
+      format: "number",
       label: "name",
       latitude: "latitude",
       longitude: "longitude",
-      size: "annual_revenue",
+      scope: "us",
+      size: "capacity_mw",
       type: "pointMap",
     },
-    "SELECT name, city, latitude, longitude, annual_revenue FROM companies",
+    "SELECT name, state, latitude, longitude, capacity_mw FROM projects WHERE stage IN ('under_construction', 'over_half_built')",
   ),
   progress: home(
     {
-      label: "Deals toward 50",
+      label: "Operating toward 50",
       max: 50,
       type: "progress",
-      value: { $data: "deals", path: "total.count" },
+      value: { $data: "operating", path: "total.count" },
     },
-    { deals },
+    { operating: projectsAt("operating") },
   ),
   recordFields: {
-    object: "deals",
+    object: "projects",
     place: "record.side",
     spec: {
-      data: { deal: thisRecord },
-      root: { data: "deal", fields: ["stage", "amount", "close_date"], type: "recordFields" },
+      data: { project: thisRecord },
+      root: {
+        data: "project",
+        fields: ["stage", "capacity_mw", "online_on"],
+        type: "recordFields",
+      },
     },
   },
   recordList: {
-    object: "companies",
+    object: "developers",
     place: "record.side",
     spec: {
-      data: { deals: dealsOfThisCompany },
-      root: { data: "deals", empty: "No deals with this company", type: "recordList" },
+      data: { projects: projectsOfThisDeveloper },
+      root: { data: "projects", empty: "No projects by this developer", type: "recordList" },
     },
   },
   recordTable: boundExample(
-    { columns: ["stage", "amount", "close_date"], data: "deals", type: "recordTable" },
-    deals,
+    { columns: ["stage", "capacity_mw", "online_on"], data: "projects", type: "recordTable" },
+    projects,
   ),
   scatter: boundExample(
     {
-      by: "industry",
-      data: "companySizes",
+      by: "technology",
+      data: "sizeAndDelay",
       label: "name",
       trend: true,
       type: "scatter",
-      x: { column: "employees", label: "Employees" },
-      y: { column: "annual_revenue", label: "Revenue" },
-      yFormat: "currencyCompact",
+      x: { column: "capacity_mw", label: "Capacity (MW)" },
+      y: { column: "months_late", label: "Months late" },
     },
-    "SELECT name, initcap(replace(industry, '_', ' ')) AS industry, employees, annual_revenue FROM companies",
+    "SELECT name, initcap(replace(technology, '_', ' ')) AS technology, capacity_mw, months_late FROM projects WHERE months_late IS NOT NULL",
   ),
   section: home(
     {
       children: [
         {
-          data: "dealsByMonth",
+          data: "changesByMonth",
           kind: "bar",
-          series: [{ column: "deals", label: "Deals" }],
+          series: [{ column: "changes", label: "Changes" }],
           type: "timeSeries",
           x: "month",
         },
       ],
-      description: "Deals created each month, from the first one on.",
-      title: "New business",
+      description: "Stages and dates changed in each monthly report, since January 2025.",
+      title: "Changed plans",
       type: "section",
     },
-    { dealsByMonth },
+    { changesByMonth },
   ),
   segmentedBar: boundExample(
     {
       category: "stage",
-      colors: { lost: "red", won: "green" },
-      data: "dealsByStage",
+      colors: { operating: "green", planned: "gray" },
+      data: "projectsByStage",
       type: "segmentedBar",
       value: "count",
     },
     {
-      input: { groupBy: [{ field: "stage" }], object: "deals" },
+      input: { groupBy: [{ field: "stage" }], object: "projects" },
       procedure: "records.aggregate",
     },
   ),
@@ -435,31 +456,37 @@ export const UI_SPEC_EXAMPLES = {
     {
       children: [
         {
-          default: ["proposal"],
-          label: "Stage",
+          default: ["solar"],
+          label: "Technology",
           multiple: true,
-          name: "stages",
+          name: "technologies",
           options: [
-            { label: "Lead", value: "lead" },
-            { label: "Qualified", value: "qualified" },
-            { label: "Proposal", value: "proposal" },
-            { label: "Won", value: "won" },
+            { label: "Solar", value: "solar" },
+            { label: "Battery", value: "battery" },
+            { label: "Gas", value: "gas" },
+            { label: "Wind", value: "wind" },
           ],
           style: "chips",
           type: "selectFilter",
         },
-        { columns: ["stage", "amount"], data: "dealsInStages", type: "recordTable" },
+        {
+          columns: ["technology", "capacity_mw"],
+          data: "projectsOfThem",
+          type: "recordTable",
+        },
       ],
       type: "stack",
     },
     {
-      dealsInStages: {
+      projectsOfThem: {
         input: {
           filter: {
-            conditions: [{ field: "stage", operator: "inArray", value: { $filter: "stages" } }],
+            conditions: [
+              { field: "technology", operator: "inArray", value: { $filter: "technologies" } },
+            ],
           },
           limit: 5,
-          object: "deals",
+          object: "projects",
         },
         procedure: "records.list",
       },
@@ -475,14 +502,14 @@ export const UI_SPEC_EXAMPLES = {
     type: "stack",
   }),
   smallMultiples: boundExample(
-    { by: "owner", data: "createdByOwner", type: "smallMultiples", x: "month", y: "deals" },
-    "SELECT owner, to_char(date_trunc('month', created_at), 'YYYY-MM') AS month, count(*) AS deals FROM deals GROUP BY 1, 2 ORDER BY 1, 2",
+    { by: "technology", data: "capacityByYear", type: "smallMultiples", x: "year", y: "mw" },
+    "SELECT initcap(technology) AS technology, to_char(online_on, 'YYYY') AS year, sum(capacity_mw) AS mw FROM projects WHERE technology IN ('solar', 'battery', 'gas', 'wind') GROUP BY 1, 2 ORDER BY 1, 2",
   ),
   stack: home({
     children: [
-      { color: "green", text: "Won", type: "tag" },
-      { color: "amber", text: "Proposal", type: "tag" },
-      { text: "Lost", type: "tag" },
+      { color: "green", text: "Operating", type: "tag" },
+      { color: "amber", text: "Permits pending", type: "tag" },
+      { text: "Planned", type: "tag" },
     ],
     direction: "horizontal",
     gap: "sm",
@@ -491,82 +518,75 @@ export const UI_SPEC_EXAMPLES = {
   table: boundExample(
     {
       columns: [
-        { column: "owner", label: "Owner" },
-        { column: "deals", label: "Deals" },
-        { column: "value", format: "currency", label: "Pipeline", show: "bar" },
-        { column: "won", format: "currency", label: "Won" },
+        { column: "state", label: "State" },
+        { column: "projects", label: "Projects" },
+        { column: "mw", format: "number", label: "Capacity (MW)", show: "bar" },
+        { column: "late", format: "number", label: "Average months late" },
       ],
-      data: "byOwner",
+      data: "byState",
       type: "table",
     },
-    "SELECT owner, count(*) AS deals, sum(amount) AS value, sum(amount) FILTER (WHERE stage = 'won') AS won FROM deals GROUP BY owner ORDER BY value DESC",
+    "SELECT state, count(*) AS projects, sum(capacity_mw) AS mw, avg(months_late) AS late FROM projects GROUP BY state ORDER BY mw DESC LIMIT 8",
   ),
   tabs: home(
     {
       tabs: [
-        { content: { data: "openDeals", type: "recordList" }, label: "Newest" },
-        { content: { data: "won", empty: "Nothing won yet", type: "recordList" }, label: "Won" },
+        { content: { data: "approved", type: "recordList" }, label: "Approved" },
+        {
+          content: { data: "operating", empty: "Nothing runs yet", type: "recordList" },
+          label: "Operating",
+        },
       ],
       type: "tabs",
     },
-    {
-      openDeals: deals,
-      won: {
-        input: {
-          filter: { conditions: [{ field: "stage", operator: "eq", value: "won" }] },
-          limit: 5,
-          object: "deals",
-        },
-        procedure: "records.list",
-      },
-    },
+    { approved: projectsAt("approved"), operating: projectsAt("operating") },
   ),
-  tag: home({ color: "blue", text: "Key account", type: "tag" }),
-  text: home({ text: "Deals close at the end of each month.", tone: "muted", type: "text" }),
+  tag: home({ color: "blue", text: "Offshore", type: "tag" }),
+  text: home({ text: "Developers report their plans every month.", tone: "muted", type: "text" }),
   timeSeries: boundExample(
     {
-      data: "dealsByMonth",
-      format: "currencyCompact",
+      data: "capacityByMonth",
+      format: "compact",
       kind: "area",
-      references: [{ label: "Monthly target", value: 100_000 }],
-      series: [{ column: "value", label: "Created value" }],
+      references: [{ label: "One large reactor", value: 1100 }],
+      series: [{ column: "mw", label: "MW coming online" }],
       type: "timeSeries",
       x: "month",
     },
-    dealsByMonth,
+    "SELECT to_char(online_on, 'YYYY-MM') AS month, sum(capacity_mw) AS mw FROM projects WHERE online_on < '2029-01-01' GROUP BY 1 ORDER BY 1",
   ),
   timeline: boundExample(
     {
-      data: "openDeals",
-      end: "close_date",
+      data: "building",
+      end: "online_on",
       lane: "name",
-      start: "created_at",
+      start: "first_reported_on",
       status: "stage",
       type: "timeline",
     },
-    "SELECT name, created_at, close_date, initcap(stage) AS stage FROM deals WHERE stage NOT IN ('won', 'lost') ORDER BY close_date LIMIT 8",
+    "SELECT name, first_reported_on, online_on, initcap(replace(stage, '_', ' ')) AS stage FROM projects WHERE stage IN ('under_construction', 'over_half_built') ORDER BY capacity_mw DESC LIMIT 8",
   ),
   treemap: boundExample(
     {
       category: "name",
-      data: "revenue",
-      format: "currencyCompact",
-      group: "industry",
+      data: "capacity",
+      format: "number",
+      group: "technology",
       type: "treemap",
-      value: "annual_revenue",
+      value: "capacity_mw",
     },
-    "SELECT name, initcap(replace(industry, '_', ' ')) AS industry, annual_revenue FROM companies",
+    "SELECT name, initcap(replace(technology, '_', ' ')) AS technology, capacity_mw FROM projects ORDER BY capacity_mw DESC LIMIT 24",
   ),
   waterfall: boundExample(
     {
       category: "step",
       data: "bridge",
-      format: "currencyCompact",
-      total: "Still open",
+      format: "compact",
+      total: "Being built",
       type: "waterfall",
       value: "change",
     },
-    "SELECT step, change FROM (VALUES (1, 'Created', (SELECT sum(amount) FROM deals)), (2, 'Lost', -(SELECT coalesce(sum(amount), 0) FROM deals WHERE stage = 'lost')), (3, 'Won', -(SELECT coalesce(sum(amount), 0) FROM deals WHERE stage = 'won'))) AS steps (position, step, change) ORDER BY position",
+    "SELECT step, change FROM (VALUES (1, 'All projects', (SELECT sum(capacity_mw) FROM projects)), (2, 'Not started', -(SELECT coalesce(sum(capacity_mw), 0) FROM projects WHERE stage IN ('planned', 'permits_pending', 'approved'))), (3, 'Operating', -(SELECT coalesce(sum(capacity_mw), 0) FROM projects WHERE stage = 'operating'))) AS steps (position, step, change) ORDER BY position",
   ),
 } satisfies Record<UiNodeType, UiSpecExample>;
 

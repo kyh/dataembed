@@ -85,6 +85,19 @@ export const regionIdOf = (
   );
 };
 
+const COUNTRY_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
+
+/** What a feature `regionIdOf` found is called: a country or a state by name, never its code. */
+export const regionNameOf = (
+  id: string,
+  scope: GeoScope,
+  nameById: ReadonlyMap<string, string>,
+) => {
+  const alpha2 = scope === "world" ? countries.numericToAlpha2(id) : undefined;
+
+  return (alpha2 === undefined ? undefined : COUNTRY_NAMES.of(alpha2)) ?? nameById.get(id) ?? null;
+};
+
 /** The lookup `regionIdOf` reads names with: each feature's lowercased name to its id. */
 export const idByNameOf = (features: readonly { id: string; name: string }[]) =>
   new Map(features.map((feature) => [normalized(feature.name), feature.id]));

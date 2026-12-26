@@ -3,15 +3,19 @@ import type { DemoServerBinding } from "@repo/plugin-sdk/contributions/demos";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
-import { SQL as DEALFLOW } from "./dealflow/sql.ts";
-import dealflowTemplate from "./dealflow/template.json" with { type: "json" };
+import { SQL as CITY_REQUESTS } from "./city-requests/sql.ts";
+import cityRequestsTemplate from "./city-requests/template.json" with { type: "json" };
+import { SQL as FOOD_RECALLS } from "./food-recalls/sql.ts";
+import foodRecallsTemplate from "./food-recalls/template.json" with { type: "json" };
 import { manifest } from "./manifest.ts";
-import { SQL as ORDER_OPS } from "./order-ops/sql.ts";
-import orderOpsTemplate from "./order-ops/template.json" with { type: "json" };
-import { SQL as SALES } from "./sales/sql.ts";
-import salesTemplate from "./sales/template.json" with { type: "json" };
-import { SQL as SUPPORT_DESK } from "./support-desk/sql.ts";
-import supportDeskTemplate from "./support-desk/template.json" with { type: "json" };
+import { SQL as POWER_PROJECTS } from "./power-projects/sql.ts";
+import powerProjectsTemplate from "./power-projects/template.json" with { type: "json" };
+import { SQL as SPACE_LAUNCHES } from "./space-launches/sql.ts";
+import spaceLaunchesTemplate from "./space-launches/template.json" with { type: "json" };
+import { SQL as STARTUP_AWARDS } from "./startup-awards/sql.ts";
+import startupAwardsTemplate from "./startup-awards/template.json" with { type: "json" };
+import { SQL as WORLD_ECONOMY } from "./world-economy/sql.ts";
+import worldEconomyTemplate from "./world-economy/template.json" with { type: "json" };
 
 const demoTemplateSchema = z.strictObject({
   bindings: z.record(z.string(), z.string()),
@@ -20,9 +24,26 @@ const demoTemplateSchema = z.strictObject({
 
 export default definePluginServer(manifest, {
   demos: {
-    dealflow: { sql: DEALFLOW, template: demoTemplateSchema.parse(dealflowTemplate) },
-    "order-ops": { sql: ORDER_OPS, template: demoTemplateSchema.parse(orderOpsTemplate) },
-    sales: { sql: SALES, template: demoTemplateSchema.parse(salesTemplate) },
-    "support-desk": { sql: SUPPORT_DESK, template: demoTemplateSchema.parse(supportDeskTemplate) },
+    "city-requests": {
+      sql: CITY_REQUESTS,
+      template: demoTemplateSchema.parse(cityRequestsTemplate),
+    },
+    "food-recalls": { sql: FOOD_RECALLS, template: demoTemplateSchema.parse(foodRecallsTemplate) },
+    "power-projects": {
+      sql: POWER_PROJECTS,
+      template: demoTemplateSchema.parse(powerProjectsTemplate),
+    },
+    "space-launches": {
+      sql: SPACE_LAUNCHES,
+      template: demoTemplateSchema.parse(spaceLaunchesTemplate),
+    },
+    "startup-awards": {
+      sql: STARTUP_AWARDS,
+      template: demoTemplateSchema.parse(startupAwardsTemplate),
+    },
+    "world-economy": {
+      sql: WORLD_ECONOMY,
+      template: demoTemplateSchema.parse(worldEconomyTemplate),
+    },
   } satisfies Record<string, DemoServerBinding>,
 });

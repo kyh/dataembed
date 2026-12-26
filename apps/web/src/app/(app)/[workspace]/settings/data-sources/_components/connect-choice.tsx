@@ -160,8 +160,8 @@ export const ConnectChoice = ({ onConnect }: { onConnect: () => void }) => {
             )
           }
         >
-          A support desk, an online shop, a sales pipeline or a fund&apos;s dealflow, in a database
-          of this workspace&apos;s own, set up with its template. It stays when you connect yours.
+          Real public data, such as power plants, city requests or rocket launches, in a database of
+          this workspace&apos;s own, set up with its template. It stays when you connect yours.
         </ChoiceCard>
       </div>
       {mayConnect ? null : (

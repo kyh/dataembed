@@ -1,0 +1,1064 @@
+{
+  "bindings": {
+    "recall": "recalls",
+    "recall.classification": "classification",
+    "recall.classified_on": "classified_on",
+    "recall.distribution": "distribution",
+    "recall.firm": "firm",
+    "recall.hazard": "hazard",
+    "recall.name": "name",
+    "recall.products": "products",
+    "recall.reason": "reason",
+    "recall.reported_on": "reported_on",
+    "recall.started_on": "started_on",
+    "recall.state": "state",
+    "recall.status": "status",
+    "recall.terminated_on": "terminated_on",
+    "firm": "firms",
+    "product": "recalled_products",
+    "product.description": "description",
+    "product.quantity": "quantity",
+    "product.recall": "recall"
+  },
+  "document": {
+    "format": 1,
+    "objects": [
+      {
+        "object": {
+          "$object": "recall"
+        },
+        "icon": "megaphone"
+      },
+      {
+        "object": {
+          "$object": "firm"
+        },
+        "icon": "store"
+      },
+      {
+        "object": {
+          "$object": "product"
+        },
+        "icon": "package"
+      }
+    ],
+    "fields": [
+      {
+        "object": {
+          "$object": "recall"
+        },
+        "field": {
+          "$field": "recall.status"
+        },
+        "type": "select",
+        "config": {
+          "options": [
+            {
+              "color": "amber",
+              "label": "Ongoing",
+              "value": "ongoing"
+            },
+            {
+              "color": "blue",
+              "label": "Completed",
+              "value": "completed"
+            },
+            {
+              "color": "green",
+              "label": "Closed by the FDA",
+              "value": "terminated"
+            }
+          ]
+        }
+      },
+      {
+        "object": {
+          "$object": "recall"
+        },
+        "field": {
+          "$field": "recall.classification"
+        },
+        "type": "select",
+        "label": "Risk",
+        "description": "Class I may cause serious harm or death, Class II may cause temporary harm, Class III is unlikely to.",
+        "config": {
+          "options": [
+            {
+              "color": "red",
+              "label": "Class I",
+              "value": "Class I"
+            },
+            {
+              "color": "amber",
+              "label": "Class II",
+              "value": "Class II"
+            },
+            {
+              "color": "blue",
+              "label": "Class III",
+              "value": "Class III"
+            },
+            {
+              "color": "gray",
+              "label": "Not yet classified",
+              "value": "Not Yet Classified"
+            }
+          ]
+        }
+      },
+      {
+        "object": {
+          "$object": "recall"
+        },
+        "field": {
+          "$field": "recall.hazard"
+        },
+        "type": "select",
+        "config": {
+          "options": [
+            {
+              "color": "purple",
+              "label": "Undeclared allergen",
+              "value": "undeclared_allergen"
+            },
+            {
+              "color": "red",
+              "label": "Salmonella",
+              "value": "salmonella"
+            },
+            {
+              "color": "orange",
+              "label": "Listeria",
+              "value": "listeria"
+            },
+            {
+              "color": "pink",
+              "label": "E. coli",
+              "value": "e_coli"
+            },
+            {
+              "color": "red",
+              "label": "Botulism risk",
+              "value": "botulism"
+            },
+            {
+              "color": "orange",
+              "label": "Other pathogen",
+              "value": "other_pathogen"
+            },
+            {
+              "color": "blue",
+              "label": "Foreign object",
+              "value": "foreign_object"
+            },
+            {
+              "color": "gray",
+              "label": "Heavy metal",
+              "value": "heavy_metal"
+            },
+            {
+              "color": "indigo",
+              "label": "Toxin",
+              "value": "toxin"
+            },
+            {
+              "color": "teal",
+              "label": "Unapproved ingredient",
+              "value": "unapproved_ingredient"
+            },
+            {
+              "color": "amber",
+              "label": "Mislabeled",
+              "value": "mislabeled"
+            },
+            {
+              "color": "green",
+              "label": "Spoilage",
+              "value": "spoilage"
+            },
+            {
+              "color": "amber",
+              "label": "Insanitary conditions",
+              "value": "insanitary"
+            },
+            {
+              "color": "gray",
+              "label": "Other",
+              "value": "other"
+            }
+          ]
+        }
+      },
+      {
+        "object": {
+          "$object": "recall"
+        },
+        "field": {
+          "$field": "recall.reason"
+        },
+        "type": "long_text"
+      },
+      {
+        "object": {
+          "$object": "recall"
+        },
+        "field": {
+          "$field": "recall.distribution"
+        },
+        "type": "long_text"
+      },
+      {
+        "object": {
+          "$object": "recall"
+        },
+        "field": {
+          "$field": "recall.products"
+        },
+        "label": "Products"
+      },
+      {
+        "object": {
+          "$object": "recall"
+        },
+        "field": {
+          "$field": "recall.started_on"
+        },
+        "label": "Started"
+      },
+      {
+        "object": {
+          "$object": "recall"
+        },
+        "field": {
+          "$field": "recall.reported_on"
+        },
+        "label": "Reported"
+      },
+      {
+        "object": {
+          "$object": "recall"
+        },
+        "field": {
+          "$field": "recall.classified_on"
+        },
+        "label": "Classified"
+      },
+      {
+        "object": {
+          "$object": "recall"
+        },
+        "field": {
+          "$field": "recall.terminated_on"
+        },
+        "label": "Closed"
+      },
+      {
+        "object": {
+          "$object": "product"
+        },
+        "field": {
+          "$field": "product.description"
+        },
+        "type": "long_text"
+      }
+    ],
+    "views": [
+      {
+        "name": "Case board",
+        "object": {
+          "$object": "recall"
+        },
+        "type": "kanban/board",
+        "options": {
+          "groupBy": {
+            "$field": "recall.status"
+          },
+          "hideEmptyGroups": true
+        },
+        "config": {
+          "columns": [
+            {
+              "field": {
+                "$field": "recall.name"
+              }
+            },
+            {
+              "field": {
+                "$field": "recall.classification"
+              }
+            },
+            {
+              "field": {
+                "$field": "recall.hazard"
+              }
+            },
+            {
+              "field": {
+                "$field": "recall.firm"
+              }
+            },
+            {
+              "field": {
+                "$field": "recall.products"
+              }
+            },
+            {
+              "field": {
+                "$field": "recall.reported_on"
+              }
+            },
+            {
+              "field": {
+                "$field": "recall.reason"
+              }
+            }
+          ],
+          "sorts": [
+            {
+              "field": {
+                "$field": "recall.reported_on"
+              },
+              "direction": "desc"
+            }
+          ]
+        }
+      },
+      {
+        "name": "Serious and ongoing",
+        "object": {
+          "$object": "recall"
+        },
+        "type": "table",
+        "config": {
+          "columns": [
+            {
+              "field": {
+                "$field": "recall.name"
+              }
+            },
+            {
+              "field": {
+                "$field": "recall.hazard"
+              }
+            },
+            {
+              "field": {
+                "$field": "recall.firm"
+              }
+            },
+            {
+              "field": {
+                "$field": "recall.products"
+              }
+            },
+            {
+              "field": {
+                "$field": "recall.reported_on"
+              }
+            },
+            {
+              "field": {
+                "$field": "recall.reason"
+              }
+            }
+          ],
+          "filter": {
+            "conditions": [
+              {
+                "field": {
+                  "$field": "recall.classification"
+                },
+                "operator": "eq",
+                "value": "Class I"
+              },
+              {
+                "field": {
+                  "$field": "recall.status"
+                },
+                "operator": "eq",
+                "value": "ongoing"
+              }
+            ],
+            "join": "and"
+          },
+          "sorts": [
+            {
+              "field": {
+                "$field": "recall.reported_on"
+              },
+              "direction": "desc"
+            }
+          ]
+        }
+      },
+      {
+        "name": "Reported by day",
+        "object": {
+          "$object": "recall"
+        },
+        "type": "calendar/month",
+        "options": {
+          "dateField": {
+            "$field": "recall.reported_on"
+          }
+        }
+      }
+    ],
+    "plugins": [
+      {
+        "format": 1,
+        "id": "ws-food-recalls",
+        "name": "Food recalls",
+        "icon": "megaphone",
+        "description": "A year of US food recalls: what went wrong, how serious it is and what's still ongoing.",
+        "pages": [
+          {
+            "id": "watch",
+            "title": "Recall watch",
+            "icon": "megaphone",
+            "description": "What was recalled this year, why, and what's still ongoing.",
+            "body": {
+              "kind": "spec",
+              "spec": {
+                "data": {
+                  "all": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "recall"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "recall.classification"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "risk"
+                            }
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "count"
+                        },
+                        {
+                          "fn": "sum",
+                          "field": {
+                            "$field": "recall.products"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "ongoing": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "recall"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "recall.status"
+                            },
+                            "operator": "eq",
+                            "value": "ongoing"
+                          },
+                          {
+                            "field": {
+                              "$field": "recall.classification"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "risk"
+                            }
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "serious": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "recall"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "recall.classification"
+                            },
+                            "operator": "eq",
+                            "value": "Class I"
+                          },
+                          {
+                            "field": {
+                              "$field": "recall.status"
+                            },
+                            "operator": "eq",
+                            "value": "ongoing"
+                          },
+                          {
+                            "field": {
+                              "$field": "recall.classification"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "risk"
+                            }
+                          }
+                        ]
+                      },
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "byMonth": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "recall"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "recall.classification"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "risk"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "recall.reported_on"
+                          },
+                          "bucket": "month"
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "byRisk": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "recall"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "recall.classification"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "risk"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "recall.classification"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "byHazard": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "recall"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "recall.classification"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "risk"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "recall.hazard"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ],
+                      "sort": {
+                        "by": "measure",
+                        "direction": "desc"
+                      }
+                    }
+                  },
+                  "flow": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "recall"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "recall.classification"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "risk"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "recall.hazard"
+                          }
+                        },
+                        {
+                          "field": {
+                            "$field": "recall.classification"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  "byState": {
+                    "procedure": "records.aggregate",
+                    "input": {
+                      "object": {
+                        "$object": "recall"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "recall.classification"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "risk"
+                            }
+                          }
+                        ]
+                      },
+                      "groupBy": [
+                        {
+                          "field": {
+                            "$field": "recall.state"
+                          }
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "fn": "count"
+                        }
+                      ],
+                      "sort": {
+                        "by": "measure",
+                        "direction": "desc"
+                      }
+                    }
+                  },
+                  "latest": {
+                    "procedure": "records.list",
+                    "input": {
+                      "object": {
+                        "$object": "recall"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "recall.classification"
+                            },
+                            "operator": "eq",
+                            "value": "Class I"
+                          },
+                          {
+                            "field": {
+                              "$field": "recall.status"
+                            },
+                            "operator": "eq",
+                            "value": "ongoing"
+                          },
+                          {
+                            "field": {
+                              "$field": "recall.classification"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$filter": "risk"
+                            }
+                          }
+                        ]
+                      },
+                      "sorts": [
+                        {
+                          "field": {
+                            "$field": "recall.reported_on"
+                          },
+                          "direction": "desc"
+                        }
+                      ],
+                      "limit": 8
+                    }
+                  }
+                },
+                "root": {
+                  "type": "stack",
+                  "gap": "lg",
+                  "children": [
+                    {
+                      "type": "stack",
+                      "direction": "horizontal",
+                      "gap": "sm",
+                      "children": [
+                        {
+                          "type": "selectFilter",
+                          "name": "risk",
+                          "label": "Risk",
+                          "style": "chips",
+                          "options": [
+                            {
+                              "label": "Class I",
+                              "value": "Class I"
+                            },
+                            {
+                              "label": "Class II",
+                              "value": "Class II"
+                            },
+                            {
+                              "label": "Class III",
+                              "value": "Class III"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "kpis",
+                      "items": [
+                        {
+                          "label": "Recalls",
+                          "value": {
+                            "$data": "all",
+                            "path": "rows.0.measure1"
+                          }
+                        },
+                        {
+                          "label": "Products recalled",
+                          "value": {
+                            "$data": "all",
+                            "path": "rows.0.measure2"
+                          },
+                          "format": "number"
+                        },
+                        {
+                          "label": "Still ongoing",
+                          "value": {
+                            "$data": "ongoing",
+                            "path": "rows.0.measure1"
+                          }
+                        },
+                        {
+                          "label": "Ongoing Class I",
+                          "value": {
+                            "$data": "serious",
+                            "path": "rows.0.measure1"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "segmentedBar",
+                      "data": "byRisk",
+                      "category": {
+                        "$field": "recall.classification"
+                      },
+                      "value": "measure1"
+                    },
+                    {
+                      "type": "grid",
+                      "columns": 3,
+                      "children": [
+                        {
+                          "type": "card",
+                          "title": "Reported by month",
+                          "children": [
+                            {
+                              "type": "timeSeries",
+                              "data": "byMonth",
+                              "x": "group1",
+                              "kind": "bar",
+                              "series": [
+                                {
+                                  "column": "measure1",
+                                  "label": "Recalls"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "card",
+                          "title": "What went wrong",
+                          "span": 2,
+                          "children": [
+                            {
+                              "type": "treemap",
+                              "data": "byHazard",
+                              "category": {
+                                "$field": "recall.hazard"
+                              },
+                              "value": "measure1"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "card",
+                      "title": "From hazard to risk",
+                      "description": "How serious the FDA found each kind",
+                      "children": [
+                        {
+                          "type": "flow",
+                          "data": "flow",
+                          "source": "group1",
+                          "target": "group2",
+                          "value": "measure1"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "card",
+                      "title": "Where the firms are",
+                      "description": "Recalls by the firm's state",
+                      "children": [
+                        {
+                          "type": "geoMap",
+                          "data": "byState",
+                          "scope": "us",
+                          "region": "group1",
+                          "value": "measure1"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "card",
+                      "title": "Ongoing Class I recalls",
+                      "description": "The most serious ones, latest first",
+                      "children": [
+                        {
+                          "type": "recordTable",
+                          "data": "latest",
+                          "columns": [
+                            {
+                              "$field": "recall.hazard"
+                            },
+                            {
+                              "$field": "recall.firm"
+                            },
+                            {
+                              "$field": "recall.products"
+                            },
+                            {
+                              "$field": "recall.reported_on"
+                            }
+                          ],
+                          "open": {
+                            "page": "recall",
+                            "param": "recall"
+                          },
+                          "empty": "None at this risk"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "tone": "muted",
+                      "text": "Source: openFDA food enforcement reports (CC0), reported between January 7, 2026 and December 16, 2026. The hazard is read from the wording of each reason, not given by the FDA. Sexual enhancement products are left out. Not for decisions about what is safe to eat."
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "recall",
+            "title": "Recall",
+            "icon": "file-text",
+            "description": "One recall: its reason, its firm and every product in it.",
+            "params": {
+              "recall": {
+                "description": "A recall's record id"
+              }
+            },
+            "body": {
+              "kind": "spec",
+              "spec": {
+                "data": {
+                  "recall": {
+                    "procedure": "records.get",
+                    "input": {
+                      "object": {
+                        "$object": "recall"
+                      },
+                      "recordId": {
+                        "$param": "recall"
+                      }
+                    }
+                  },
+                  "products": {
+                    "procedure": "records.list",
+                    "input": {
+                      "object": {
+                        "$object": "product"
+                      },
+                      "filter": {
+                        "conditions": [
+                          {
+                            "field": {
+                              "$field": "product.recall"
+                            },
+                            "operator": "eq",
+                            "value": {
+                              "$param": "recall"
+                            }
+                          }
+                        ]
+                      },
+                      "limit": 200
+                    }
+                  }
+                },
+                "root": {
+                  "type": "stack",
+                  "gap": "lg",
+                  "children": [
+                    {
+                      "type": "link",
+                      "label": "← Recall watch",
+                      "to": {
+                        "page": "watch"
+                      }
+                    },
+                    {
+                      "type": "card",
+                      "title": "Recall",
+                      "children": [
+                        {
+                          "type": "recordFields",
+                          "data": "recall",
+                          "fields": [
+                            {
+                              "$field": "recall.name"
+                            },
+                            {
+                              "$field": "recall.status"
+                            },
+                            {
+                              "$field": "recall.classification"
+                            },
+                            {
+                              "$field": "recall.hazard"
+                            },
+                            {
+                              "$field": "recall.reason"
+                            },
+                            {
+                              "$field": "recall.firm"
+                            },
+                            {
+                              "$field": "recall.distribution"
+                            },
+                            {
+                              "$field": "recall.started_on"
+                            },
+                            {
+                              "$field": "recall.reported_on"
+                            },
+                            {
+                              "$field": "recall.terminated_on"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "card",
+                      "title": "Products",
+                      "children": [
+                        {
+                          "type": "recordTable",
+                          "data": "products",
+                          "columns": [
+                            {
+                              "$field": "product.quantity"
+                            }
+                          ],
+                          "empty": "No products listed"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "tone": "muted",
+                      "text": "Source: openFDA food enforcement reports (CC0), reported between January 7, 2026 and December 16, 2026. The hazard is read from the wording of each reason, not given by the FDA. Sexual enhancement products are left out. Not for decisions about what is safe to eat."
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

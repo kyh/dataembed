@@ -10,8 +10,8 @@ export interface DemoContribution extends ContributionBase {
 /** Bound on the server only, so the SQL never ships to a browser. */
 export interface DemoServerBinding {
   /**
-   * Builds the declared tables, unqualified, in an empty schema on the search path. Literal ids and
-   * dates relative to `current_date` give every build the same records, as fresh.
+   * Builds the declared tables, unqualified, in an empty schema on the search path. Real, public
+   * records with literal ids and dates, so every build is the same; its plugin says how they refresh.
    */
   sql: string;
   /**

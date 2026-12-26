@@ -39,7 +39,7 @@ export const dataSourceContract = {
   connectDemo: workspaceProcedure({
     summary: "Use a demo database",
     description:
-      "Gives the workspace a demo (data_sources_list lists them: a support desk, order ops, a sales pipeline, a VC's dealflow): its own schema on dataembed's demo server, its rows writable, with the demo's template installed over it. One demo per workspace: it stays after the workspace connects its own database, until disconnected. Calling again with the same demo returns it; another fails until the first is disconnected. It fails with no demo server here. If its first sync failed (no objects), data_sources_sync sets it up.",
+      "Gives the workspace a demo of real public data (data_sources_list lists them): its own schema on dataembed's demo server, its rows writable, with the demo's template installed over it. One demo per workspace: it stays after the workspace connects its own database, until disconnected. Calling again with the same demo returns it; another fails until the first is disconnected. It fails with no demo server here. If its first sync failed (no objects), data_sources_sync sets it up.",
     access: agentWrite("admin", [...SOURCE_READS, "plugins"], { idempotent: true }),
   })
     .input(connectDemoInput)

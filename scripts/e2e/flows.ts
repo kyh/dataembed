@@ -8,7 +8,7 @@ import type { Person } from "../../apps/web/scripts/smoke/people.ts";
 import { api, browserFetch } from "../../apps/web/scripts/smoke/people.ts";
 import type { SurfaceName } from "./surfaces.ts";
 
-/** The account `pnpm db:seed` makes, whose workspace has the Sales demo. */
+/** The account `pnpm db:seed` makes, whose workspace has the Power projects demo. */
 export const SEEDED_EMAIL = "dev@dataembed.local";
 
 interface FlowContext {
@@ -46,15 +46,15 @@ const APP = "apps/web/src/app/(app)/[workspace]";
 
 const keyTokenSchema = z.object({ apiKey: z.object({ id: z.string() }), token: z.string() });
 
-const newCompany = async (
+const newProject = async (
   { person, slug, tidy }: Pick<FlowContext, "person" | "slug" | "tidy">,
   values: Record<string, string>,
 ) => {
   const {
     records: [record],
   } = await api(person).records.create({
-    object: "companies",
-    records: [{ values }],
+    object: "projects",
+    records: [{ values: { capacity_mw: "300", stage: "planned", technology: "solar", ...values } }],
     workspace: slug,
   });
 
@@ -64,7 +64,7 @@ const newCompany = async (
 
   tidy(async () => {
     await api(person).records.delete({
-      object: "companies",
+      object: "projects",
       recordIds: [record.id],
       workspace: slug,
     });
@@ -139,7 +139,7 @@ export const FLOWS = {
     run: async (context) => {
       const { baseUrl, page, person, slug, stamp } = context;
       const label = `Agent ${stamp}`;
-      const recordId = await newCompany(context, { name: `Doomed ${stamp}` });
+      const recordId = await newProject(context, { name: `Doomed ${stamp}` });
 
       const { apiKey, token } = keyTokenSchema.parse(
         await api(person).apiKeys.create({ name: label, scope: "write", workspace: slug }),
@@ -152,7 +152,7 @@ export const FLOWS = {
       const agent = await connectAgent(baseUrl, token);
 
       try {
-        await agent.call("records_delete", { object: "companies", recordIds: [recordId] });
+        await agent.call("records_delete", { object: "projects", recordIds: [recordId] });
       } finally {
         await agent.close();
       }
@@ -181,7 +181,7 @@ export const FLOWS = {
       await openHydrated(page, `${baseUrl}/${slug}/settings/data-sources`);
 
       return [
-        await see(page, "Sales demo"),
+        await see(page, "Power projects demo"),
         await see(page, "Not paired: use this Mac to serve the databases only it reaches."),
       ];
     },
@@ -225,17 +225,17 @@ export const FLOWS = {
       "apps/web/src/components/records/record-grid.tsx",
       "apps/web/src/components/records/use-record-list.ts",
     ],
-    route: "/<slug>/objects/companies",
+    route: "/<slug>/objects/developers",
     run: async ({ baseUrl, page, person, slug, stamp, tidy }) => {
       const name = `E2E ${stamp}`;
 
-      await openHydrated(page, `${baseUrl}/${slug}/objects/companies`);
-      await page.getByRole("button", { name: "Add company" }).click();
-      const dialog = page.getByRole("dialog", { name: "New company" });
+      await openHydrated(page, `${baseUrl}/${slug}/objects/developers`);
+      await page.getByRole("button", { name: "Add developer" }).click();
+      const dialog = page.getByRole("dialog", { name: "New developer" });
       await dialog.getByRole("textbox", { name: "Name" }).fill(name);
       tidy(async () => {
         const { results } = await api(person).records.search({
-          object: "companies",
+          object: "developers",
           query: name,
           workspace: slug,
         });
@@ -243,13 +243,13 @@ export const FLOWS = {
         const recordIds = results.map(({ id }) => id);
 
         if (recordIds.length > 0) {
-          await api(person).records.delete({ object: "companies", recordIds, workspace: slug });
+          await api(person).records.delete({ object: "developers", recordIds, workspace: slug });
         }
       });
-      await dialog.getByRole("button", { name: "Add company" }).click();
+      await dialog.getByRole("button", { name: "Add developer" }).click();
       await dialog.waitFor({ state: "hidden", timeout: SEEN_WITHIN_MS });
-      await page.getByRole("textbox", { name: "Search companies" }).fill(name);
-      const others = page.getByRole("gridcell", { name: "Acme Corp" });
+      await page.getByRole("textbox", { name: "Search developers" }).fill(name);
+      const others = page.getByRole("gridcell", { name: "1000 Mile Solar, LLC" });
       await others.waitFor({ state: "hidden", timeout: SEEN_WITHIN_MS });
       await page.getByRole("gridcell", { name }).waitFor({ timeout: SEEN_WITHIN_MS });
 
@@ -257,7 +257,7 @@ export const FLOWS = {
     },
     signsInItself: false,
     surface: "web",
-    summary: "Add a company to the customer's table and find it in the grid",
+    summary: "Add a developer to the customer's table and find it in the grid",
   },
   "record-edit-undo": {
     files: [
@@ -265,29 +265,29 @@ export const FLOWS = {
       `${APP}/_components/use-record-editor.ts`,
       "apps/web/src/components/activity/use-undo.ts",
     ],
-    route: "/<slug>/objects/companies/<record id>",
+    route: "/<slug>/objects/projects/<record id>",
     run: async (context) => {
       const { baseUrl, page, slug, stamp } = context;
 
-      const recordId = await newCompany(context, { city: "Lisbon", name: `Edited ${stamp}` });
+      const recordId = await newProject(context, { county: "Lisbon", name: `Edited ${stamp}` });
 
-      await openHydrated(page, `${baseUrl}/${slug}/objects/companies/${recordId}`);
-      const city = page.getByRole("textbox", { name: "City" });
-      await city.fill("Porto");
-      await city.press("Enter");
-      const saved = await see(page, "Company updated");
+      await openHydrated(page, `${baseUrl}/${slug}/objects/projects/${recordId}`);
+      const county = page.getByRole("textbox", { name: "County" });
+      await county.fill("Porto");
+      await county.press("Enter");
+      const saved = await see(page, "Project updated");
       await page
         .getByRole("region", { name: /^Notifications/u })
         .getByRole("button", { name: "Undo" })
         .click();
       const undone = await see(page, "undid an edit");
-      const value = await city.inputValue();
+      const value = await county.inputValue();
 
       if (value !== "Lisbon") {
-        throw new Error(`the undo left City at "${value}", not "Lisbon"`);
+        throw new Error(`the undo left County at "${value}", not "Lisbon"`);
       }
 
-      return [saved, undone, `City: ${value}`];
+      return [saved, undone, `County: ${value}`];
     },
     signsInItself: false,
     surface: "web",
@@ -329,7 +329,7 @@ export const FLOWS = {
       await openHydrated(page, `${baseUrl}/${slug}/sql`);
       await page.getByRole("textbox", { name: "Query" }).click();
       await page.keyboard.press("ControlOrMeta+a");
-      await page.keyboard.insertText(`select upper('e2e-${stamp}') as said from companies limit 1`);
+      await page.keyboard.insertText(`select upper('e2e-${stamp}') as said from projects limit 1`);
       await page.getByRole("button", { name: /^Run (?:Ctrl|⌘)/u }).click();
       await page.getByText(answer, { exact: true }).first().waitFor({ timeout: SEEN_WITHIN_MS });
 
