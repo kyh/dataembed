@@ -12,6 +12,7 @@ import { GetStarted } from "./_components/get-started.tsx";
 import { Hero } from "./_components/hero.tsx";
 import { HowItWorks } from "./_components/how-it-works.tsx";
 import { Stats } from "./_components/stats.tsx";
+import { Tailored } from "./_components/tailored.tsx";
 
 export const metadata = pageMetadata({
   description:
@@ -24,6 +25,7 @@ const Page = () => (
   <>
     <JsonLd node={HOME_GRAPH} />
     <Hero />
+    <Tailored />
     <Stats />
     <Examples />
     <Features />
