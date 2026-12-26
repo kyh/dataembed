@@ -327,6 +327,9 @@ catalogs:
     eve:
       specifier: 1.20.0
       version: 1.20.0
+    hyparquet:
+      specifier: ^1.35.3
+      version: 1.35.3
     ipaddr.js:
       specifier: 2.5.0
       version: 2.5.0
@@ -1598,7 +1601,7 @@ importers:
         specifier: 'catalog:'
         version: 26.6.12
       hyparquet:
-        specifier: ^1.35.3
+        specifier: 'catalog:'
         version: 1.35.3
       typescript:
         specifier: 'catalog:'

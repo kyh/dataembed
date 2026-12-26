@@ -125,12 +125,15 @@ const siteOf = (row: Row) => row.get("Launch_Site") ?? "";
 const used = (ids: readonly (string | null)[]) =>
   [...new Set(ids.filter(isPresent))].toSorted((a, b) => (a < b ? -1 : 1));
 
+const isStarship = (row: Row) => (row.get("LV_Type") ?? "").startsWith("Starship");
+
 /**
  * Jonathan McDowell's General Catalog of Artificial Space Objects, its orbital launches of the last
  * three years: https://planet4589.org/space/gcat. Its launch code is `OS` for reaching orbit, `OF`
  * or `OE` (lost on the pad) for not, and a digit for how much of it worked. It keeps a code for each
  * division and pad complex, merged here by name, and state codes of its own, made ISO here. A launch
- * whose time is unknown is at the start of its day.
+ * whose time is unknown is at the start of its day. It counts a Starship test flight as 120 t of
+ * payload, the ship itself, so those have none here.
  */
 export const spaceLaunches = async () => {
   const [launchText, siteText, organizationText] = await Promise.all([
@@ -165,7 +168,7 @@ export const spaceLaunches = async () => {
       operator: operatorIds.get(agencyOf(row)) ?? null,
       orbit: ORBITS.get(category) ?? null,
       outcome: outcomeOf(row.get("LaunchCode") ?? ""),
-      payload_t: Number(row.get("OrbPay") ?? "0") || null,
+      payload_t: isStarship(row) ? null : Number(row.get("OrbPay") ?? "0") || null,
       rocket: row.get("LV_Type") ?? null,
       site: siteIds.get(siteOf(row)) ?? null,
     };

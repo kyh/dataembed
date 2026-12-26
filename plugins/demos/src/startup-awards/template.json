@@ -22,7 +22,7 @@
         "object": {
           "$object": "award"
         },
-        "icon": "rocket"
+        "icon": "lightbulb"
       },
       {
         "object": {
@@ -380,13 +380,13 @@
         "format": 1,
         "id": "ws-startup-awards",
         "name": "Startup funding",
-        "icon": "rocket",
+        "icon": "lightbulb",
         "description": "Startups the US government just funded: who got what, for which idea, and whose grant runs out next.",
         "pages": [
           {
             "id": "scout",
             "title": "Scout",
-            "icon": "rocket",
+            "icon": "lightbulb",
             "description": "Who was funded, in what, and whose grant runs out next.",
             "body": {
               "kind": "spec",
@@ -813,12 +813,17 @@
                           "title": "Money by topic",
                           "children": [
                             {
-                              "type": "treemap",
+                              "type": "bars",
                               "data": "byTopic",
                               "category": {
                                 "$field": "award.topic"
                               },
-                              "value": "measure1",
+                              "series": [
+                                {
+                                  "column": "measure1",
+                                  "label": "Awarded"
+                                }
+                              ],
                               "format": "currencyCompact"
                             }
                           ]
@@ -826,7 +831,7 @@
                         {
                           "type": "card",
                           "title": "Awarded by month",
-                          "description": "Months without an award are left out",
+                          "description": "The NSF made none from October 2025 to April 2026",
                           "children": [
                             {
                               "type": "timeSeries",
@@ -867,7 +872,8 @@
                         },
                         {
                           "type": "card",
-                          "title": "Most funded",
+                          "title": "Most funded companies",
+                          "description": "Each one's grants, added up",
                           "children": [
                             {
                               "type": "leaderboard",
@@ -891,6 +897,9 @@
                           "data": "ending",
                           "columns": [
                             {
+                              "$field": "award.ends_on"
+                            },
+                            {
                               "$field": "award.company"
                             },
                             {
@@ -901,9 +910,6 @@
                             },
                             {
                               "$field": "award.amount"
-                            },
-                            {
-                              "$field": "award.ends_on"
                             },
                             {
                               "$field": "award.review"

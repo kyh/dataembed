@@ -591,7 +591,7 @@
                           }
                         },
                         {
-                          "label": "Failures",
+                          "label": "Failed launches",
                           "value": {
                             "$data": "failed",
                             "path": "rows.0.measure1"
@@ -742,7 +742,7 @@
                     {
                       "type": "text",
                       "tone": "muted",
-                      "text": "Source: Jonathan McDowell's General Catalog of Artificial Space Objects (planet4589.org, CC BY 4.0). Every orbital launch attempt from January 1, 2024 to December 23, 2026."
+                      "text": "Source: Jonathan McDowell's General Catalog of Artificial Space Objects (planet4589.org, CC BY 4.0). Every orbital launch attempt from January 1, 2024 to December 23, 2026. Tonnes leave out Starship, whose test flights the catalog counts as 120 t of ship."
                     }
                   ]
                 }

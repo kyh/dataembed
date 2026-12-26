@@ -558,7 +558,7 @@
                     }
                   },
                   "map": {
-                    "procedure": "records.list",
+                    "procedure": "records.aggregate",
                     "input": {
                       "object": {
                         "$object": "country"
@@ -582,15 +582,26 @@
                           }
                         ]
                       },
-                      "sorts": [
+                      "groupBy": [
                         {
                           "field": {
-                            "$field": "country.population"
-                          },
-                          "direction": "desc"
+                            "$field": "country.id"
+                          }
                         }
                       ],
-                      "limit": 200
+                      "measures": [
+                        {
+                          "fn": "avg",
+                          "field": {
+                            "$field": "country.life_expectancy"
+                          }
+                        }
+                      ],
+                      "sort": {
+                        "by": "measure",
+                        "direction": "desc"
+                      },
+                      "limit": 300
                     }
                   },
                   "richest": {
@@ -891,7 +902,7 @@
                           "format": "compact"
                         },
                         {
-                          "label": "Life expectancy",
+                          "label": "Life expectancy (years)",
                           "value": {
                             "$data": "typical",
                             "path": "rows.0.measure1"
@@ -916,10 +927,8 @@
                         {
                           "type": "geoMap",
                           "data": "map",
-                          "region": "id",
-                          "value": {
-                            "$field": "country.life_expectancy"
-                          },
+                          "region": "group1",
+                          "value": "measure1",
                           "format": "number"
                         }
                       ]

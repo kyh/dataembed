@@ -452,7 +452,7 @@
             "id": "response",
             "title": "Response",
             "icon": "map-pin",
-            "description": "What's open, what waits longest, and how fast requests close.",
+            "description": "One in 100 requests about New York's streets, trees and parks: what's open and what waits longest.",
             "body": {
               "kind": "spec",
               "spec": {
@@ -862,7 +862,7 @@
                           }
                         },
                         {
-                          "label": "Still open",
+                          "label": "Not closed yet",
                           "value": {
                             "$data": "open",
                             "path": "rows.0.measure1"
@@ -1010,19 +1010,19 @@
                           "data": "waiting",
                           "columns": [
                             {
-                              "$field": "request.category"
+                              "$field": "request.opened_at"
                             },
                             {
                               "$field": "request.status"
+                            },
+                            {
+                              "$field": "request.category"
                             },
                             {
                               "$field": "request.street"
                             },
                             {
                               "$field": "request.borough"
-                            },
-                            {
-                              "$field": "request.opened_at"
                             }
                           ],
                           "empty": "Nothing is waiting"

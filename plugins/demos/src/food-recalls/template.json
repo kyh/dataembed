@@ -825,7 +825,7 @@
                     },
                     {
                       "type": "grid",
-                      "columns": 2,
+                      "columns": 3,
                       "children": [
                         {
                           "type": "card",
@@ -848,6 +848,7 @@
                         {
                           "type": "card",
                           "title": "What went wrong",
+                          "span": 2,
                           "children": [
                             {
                               "type": "treemap",

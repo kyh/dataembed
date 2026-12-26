@@ -536,7 +536,7 @@
             "id": "pipeline",
             "title": "Grid pipeline",
             "icon": "zap",
-            "description": "What's waiting, what's being built, and how late it runs.",
+            "description": "US power plants of 300 MW or more: what's waiting, what's being built, and how late it runs.",
             "body": {
               "kind": "spec",
               "spec": {
@@ -1019,7 +1019,7 @@
                           "format": "compact"
                         },
                         {
-                          "label": "Online this year (MW)",
+                          "label": "Running since January (MW)",
                           "value": {
                             "$data": "running",
                             "path": "rows.0.measure1"
@@ -1097,7 +1097,7 @@
                           "type": "card",
                           "title": "Capacity by year",
                           "span": 2,
-                          "description": "In MW, by the date each says it comes online",
+                          "description": "In MW, by the date each gives. This year's bar has what runs already and what's still due",
                           "children": [
                             {
                               "type": "timeSeries",

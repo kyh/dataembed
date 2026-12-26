@@ -32,8 +32,9 @@ const EXAMPLES: Example[] = [
     title: "Power projects",
   },
   {
-    alt: "The City requests demo: reported street problems on a board in Open, Assigned and In progress columns, each card with its street, borough and agency",
-    description: "Problems New Yorkers reported, as a queue to work through and a crew's own list.",
+    alt: "The City requests demo: a page with requests, how many are closed and the days it takes, a dot for each on a map of New York colored by borough, and requests by week",
+    description:
+      "Problems New Yorkers reported, as a map, a queue to work through and a crew's own list.",
     shot: cityRequests,
     title: "City requests",
   },
@@ -44,7 +45,7 @@ const EXAMPLES: Example[] = [
     title: "Food recalls",
   },
   {
-    alt: "The Startup funding demo: a page with money awarded, the average grant, tiles of money by topic and a chart of awards by month",
+    alt: "The Startup funding demo: a page with money awarded, the average grant, bars of money by topic and a chart of awards by month",
     description: "Startups with a federal research grant, and a board to shortlist them on.",
     shot: startupAwards,
     title: "Startup funding",
@@ -96,8 +97,8 @@ export const Examples = () => (
               <AppShot
                 src={example.shot}
                 alt={example.alt}
-                sizes="(min-width: 64rem) 55vw, (min-width: 48rem) 65vw, 130vw"
-                className="relative h-auto w-[130%] max-w-none rounded-r-none rounded-b-none lg:w-[170%]"
+                sizes="(min-width: 64rem) 46vw, (min-width: 48rem) 65vw, 130vw"
+                className="relative h-auto w-[130%] max-w-none rounded-r-none rounded-b-none lg:w-[140%]"
               />
             </ShaderPanel>
             <Text tag="h3" className="text-foreground mt-6">

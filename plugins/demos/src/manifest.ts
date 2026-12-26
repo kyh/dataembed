@@ -31,7 +31,7 @@ export const manifest = definePluginManifest({
       {
         description:
           "471 grants to 465 startups, with a board to shortlist them on. From the U.S. National Science Foundation.",
-        icon: "rocket",
+        icon: "lightbulb",
         id: "startup-awards",
         tables: ["companies", "awards"],
         title: "Startup funding",
