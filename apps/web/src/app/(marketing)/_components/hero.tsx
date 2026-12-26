@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { PaintShader } from "#/components/site/paint-shader.tsx";
 import { siteButtonVariants } from "#/components/site/site-button.ts";
-import { Text, TwoTone } from "#/components/site/text.tsx";
+import { Text } from "#/components/site/text.tsx";
 import { AtRequestTime } from "#/lib/at-request-time.tsx";
 import { siteConfig } from "#/lib/site-config.ts";
 
@@ -51,21 +51,16 @@ export const Hero = () => (
   <section>
     <Wrapper className="pt-15 pb-3 lg:h-svh">
       <Grid className="h-full gap-y-12 pt-3">
-        <div className="col-span-12 flex flex-col justify-between gap-y-24 lg:col-span-5 lg:py-12">
-          <Text tag="h1" variant="displayMD" className="font-medium tracking-tight text-balance">
-            <TwoTone
-              lead="Malleable software on your own data."
-              rest="Ask for the app you want to work in."
-            />
-          </Text>
+        <div className="col-span-12 flex flex-col justify-between lg:col-span-5 lg:py-12">
           <div>
-            <Text className="text-muted-foreground max-w-md text-pretty">
-              Open source. Connect your Postgres and every table is ready to work in. Then ask for
-              the rest: a board for the queue, a dashboard for Monday, a page only you need. It
-              reads and writes your own rows, and you can change any of it by asking.
+            <Text tag="h1" variant="displayLG" className="font-medium tracking-tight text-balance">
+              Tailored Software
             </Text>
-            <AtRequestTime fallback={CTA_SHELL}>{HeroCta}</AtRequestTime>
+            <Text variant="textLG" className="text-muted-foreground mt-4 max-w-md text-pretty">
+              Connect your data and generate an app that fits the way you work.
+            </Text>
           </div>
+          <AtRequestTime fallback={CTA_SHELL}>{HeroCta}</AtRequestTime>
         </div>
         <ScrollWindow className="bg-muted relative col-span-12 h-96 overflow-hidden rounded-xl lg:col-span-7 lg:h-full">
           <PaintShader seed={1} className="absolute inset-0 size-full" />

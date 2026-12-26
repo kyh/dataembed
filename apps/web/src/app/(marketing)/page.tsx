@@ -15,9 +15,9 @@ import { Stats } from "./_components/stats.tsx";
 
 export const metadata = pageMetadata({
   description:
-    "Open source. Connect your Postgres and ask for the app you want to work in: boards, pages and live dashboards on your own rows. Edit records with Undo, and reshape any of it, for yourself or your team.",
+    "Connect your data and generate an app that fits the way you work. Boards, pages and live dashboards on your own rows: edit records with Undo, and reshape any of it, for yourself or your team. Open source.",
   path: "/",
-  title: "Malleable software on your own data",
+  title: "Tailored Software",
 });
 
 const Page = () => (

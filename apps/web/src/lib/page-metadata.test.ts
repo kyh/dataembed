@@ -17,7 +17,7 @@ describe("pageMetadata", () => {
     assert.equal(metadata.openGraph?.locale, "en_US");
     assert.deepEqual(metadata.openGraph?.images, [
       {
-        alt: "Dataembed — Malleable software on your own data",
+        alt: "Dataembed — Tailored Software",
         height: 630,
         url: "/opengraph-image",
         width: 1200,
