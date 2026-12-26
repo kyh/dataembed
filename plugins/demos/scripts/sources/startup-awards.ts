@@ -3,11 +3,10 @@ import { z } from "zod";
 import type { DemoTables } from "../source.ts";
 import { fetchJson, shortened, titled } from "../source.ts";
 
-/** The National Science Foundation's awards, those of its seed fund: https://resources.research.gov/common/webapi/awardapisearch-v1.htm */
 const AWARDS_URL = "https://api.nsf.gov/services/v1/awards.json";
 
 const SINCE = "01/01/2025";
-const PAGE = 25;
+const MOST = 1000;
 
 const PHASES = new Map([
   ["SBIR Phase I", "phase_1"],
@@ -41,28 +40,27 @@ const answerSchema = z.object({
 type Award = z.infer<typeof awardSchema>;
 
 const awardsIn = async (fund: string) => {
-  const pageAt = async (offset: number): Promise<Award[]> => {
-    const query = new URLSearchParams({
-      dateStart: SINCE,
-      fundProgramName: `"${fund}"`,
-      offset: String(offset),
-      printFields: Object.keys(awardSchema.shape).join(","),
-      rpp: String(PAGE),
-    });
+  const query = new URLSearchParams({
+    dateStart: SINCE,
+    fundProgramName: `"${fund}"`,
+    printFields: Object.keys(awardSchema.shape).join(","),
+    rpp: String(MOST),
+  });
 
-    const { response } = await fetchJson(`${AWARDS_URL}?${query.toString()}`, answerSchema);
+  const { response } = await fetchJson(`${AWARDS_URL}?${query.toString()}`, answerSchema);
 
-    return offset + PAGE <= response.metadata.totalCount
-      ? [...response.award, ...(await pageAt(offset + PAGE))]
-      : response.award;
-  };
+  if (response.award.length < response.metadata.totalCount) {
+    throw new Error(
+      `${fund} has ${String(response.metadata.totalCount)} awards, more than one answer holds`,
+    );
+  }
 
-  return await pageAt(1);
+  return response.award;
 };
 
-const dayOf = (american: string) => american.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/u, "$3-$1-$2");
+const dayOf = (american: string) =>
+  american.replace(/^(?<month>\d{2})\/(?<day>\d{2})\/(?<year>\d{4})$/u, "$<year>-$<month>-$<day>");
 
-/** NSF names a topic in shorthand, one spelling per program office: the same topic, named once. */
 const TOPICS = [
   ["ai", /ARTIFICIAL INTELL|MACHINE LEARN/iu],
   ["biomedical", /BIOMED|HEALTH|MEDIC|PHARMA|DIAGNOS/iu],
@@ -82,14 +80,12 @@ const topicOf = (program: string | undefined) =>
 
 const WORDS = ["3D", "AI", "II", "III", "LLC", "LP", "NMR", "PLLC", "RF", "USA", "XR"];
 
-/** What the money is for: the title past its program and phase. */
 const subjectOf = (title: string) => {
   const subject = title.replace(/^.*?Phase (?:II|I|1|2)\b[^:]*:\s*/iu, "").trim();
 
   return subject === subject.toUpperCase() ? titled(subject, WORDS) : subject;
 };
 
-/** The abstract's first sentence that says what is being built. */
 const summaryOf = (abstract: string) => {
   const sentences = abstract
     .replaceAll(/\s+/gu, " ")
@@ -99,13 +95,21 @@ const summaryOf = (abstract: string) => {
   return shortened(sentences.slice(0, 2).join(" "), 420);
 };
 
-/** An award in a founder's own name ("Doe, Jane"), before the company exists: left out. */
 const isPerson = ({ awardeeName }: Award) =>
   /^[a-z'’ -]+, [a-z'’ -]+$/iu.test(awardeeName) &&
   !/, (?:inc|incorporated|llc|ltd|limited|corp|corporation|co|company|pbc|pllc|lp)\b/iu.test(
     awardeeName,
   );
 
+const companyKeyOf = (award: Award) => award.awardeeName.replaceAll(/[^A-Z0-9]/gu, "");
+
+/**
+ * The National Science Foundation's seed fund awards since 2025:
+ * https://resources.research.gov/common/webapi/awardapisearch-v1.htm. An award in a founder's own
+ * name ("Doe, Jane"), before the company exists, is left out. NSF names a topic in shorthand, one
+ * spelling per program office: the same topic is named once here. A summary is the abstract's first
+ * two sentences. Its pages overlap, in no fixed order, so each fund is read in one answer.
+ */
 export const startupAwards = async () => {
   const byPhase = await Promise.all(
     [...PHASES].map(async ([fund, phase]) => {
@@ -120,8 +124,6 @@ export const startupAwards = async () => {
   ]
     .filter(({ award }) => !isPerson(award))
     .toSorted((a, b) => a.award.id.localeCompare(b.award.id));
-
-  const companyKeyOf = (award: Award) => award.awardeeName.replaceAll(/[^A-Z0-9]/gu, "");
 
   const companies = new Map(
     awards

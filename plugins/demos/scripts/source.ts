@@ -1,6 +1,6 @@
 import type { z } from "zod";
 
-export type Cell = boolean | number | string | null;
+type Cell = boolean | number | string | null;
 
 /** A demo's rows by table, in the order its foreign keys need them. */
 export type DemoTables = Record<string, Record<string, Cell>[]>;
@@ -50,9 +50,8 @@ const LOWER = new Set(["and", "at", "by", "for", "from", "in", "of", "on", "or",
 
 /** UTF-8 that its publisher read as Latin-1 on the way, put right. */
 export const mended = (text: string) =>
-  /â\u0080/u.test(text) ? Buffer.from(text, "latin1").toString("utf8") : text;
+  /â\u0080/u.test(text) ? Buffer.from(text, "latin1").toString("utf-8") : text;
 
-/** Too short to be a word and with no vowel to say it by: an initialism, but for these. */
 const INITIALS = /^(?!inc$|ltd$|st$|mt$|dr$|ft$|mr$|ms$|co$)[b-df-hj-np-tv-xz]{2,4}$/u;
 
 /** SHOUTED text in title case; `keep` are the words written another way (LLC, AI). */
@@ -64,7 +63,7 @@ export const titled = (text: string, keep: readonly string[] = []) => {
     .split(/\s+/u)
     .filter((word) => word !== "")
     .map((word, at) => {
-      const [bare = ""] = word.match(/[a-z0-9&'’]+(?:\.[a-z0-9]+)*/u) ?? [];
+      const [bare = ""] = /[a-z0-9&'’]+(?:\.[a-z0-9]+)*/u.exec(word) ?? [];
       const written = kept.get(bare) ?? (INITIALS.test(bare) ? bare.toUpperCase() : undefined);
 
       if (written !== undefined) {

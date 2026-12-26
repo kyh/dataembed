@@ -3,7 +3,6 @@ import { z } from "zod";
 import type { DemoTables } from "../source.ts";
 import { fetchJson } from "../source.ts";
 
-/** The World Bank's World Development Indicators: https://databank.worldbank.org/source/world-development-indicators */
 const API = "https://api.worldbank.org/v2";
 
 const INDICATORS = {
@@ -38,7 +37,6 @@ const ROUNDING = {
   unemployment: 2,
 } satisfies Record<Measure, number>;
 
-/** The G20's member countries, whose every year since 1960 the demo keeps. */
 const G20 = "ARG;AUS;BRA;CAN;CHN;DEU;FRA;GBR;IDN;IND;ITA;JPN;KOR;MEX;RUS;SAU;TUR;USA;ZAF";
 
 const named = z.object({ value: z.string() });
@@ -92,6 +90,11 @@ const measured = async (countries: string, range: string) => {
     Object.fromEntries(read.map(([measure, values]) => [measure, values.get(key) ?? null]));
 };
 
+/**
+ * The World Bank's World Development Indicators, the latest of each for every economy and every year
+ * since 1960 for the G20's member countries:
+ * https://databank.worldbank.org/source/world-development-indicators
+ */
 export const worldEconomy = async () => {
   const [, listed] = await fetchJson(`${API}/country?format=json&per_page=400`, countriesSchema);
 

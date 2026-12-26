@@ -3,15 +3,12 @@ import { z } from "zod";
 import type { DemoTables } from "../source.ts";
 import { daysBefore, fetchJson, mended, shortened, titled, today } from "../source.ts";
 
-/** NYC Open Data, 311 Service Requests: https://data.cityofnewyork.us/d/erm2-nwe9 */
 const REQUESTS_URL = "https://data.cityofnewyork.us/resource/erm2-nwe9.json";
 
 const DAYS = 60;
 
-/** One in a hundred, by the last digits of a request's number. */
 const SAMPLE = "%37";
 
-/** Reports about public places only: nothing here is about someone's home. */
 const CATEGORIES = [
   "Curb Condition",
   "Damaged Tree",
@@ -71,9 +68,13 @@ const instantOf = (local: string) =>
 
 const streetOf = (street: string | undefined) => (street === undefined ? null : titled(street));
 
-/** About a block, so a point never names a building. */
 const nearby = (degrees: string) => Math.round(Number(degrees) * 1000) / 1000;
 
+/**
+ * NYC Open Data's 311 Service Requests of the last 60 days, one in a hundred by the last digits of
+ * its number: https://data.cityofnewyork.us/d/erm2-nwe9. Only reports about public places, nothing
+ * about someone's home, each placed to about a block so a point never names a building.
+ */
 export const cityRequests = async () => {
   const query = new URLSearchParams({
     $limit: "5000",

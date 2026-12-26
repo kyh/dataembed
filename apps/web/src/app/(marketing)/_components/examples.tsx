@@ -96,8 +96,8 @@ export const Examples = () => (
               <AppShot
                 src={example.shot}
                 alt={example.alt}
-                sizes="(min-width: 64rem) 45vw, (min-width: 48rem) 65vw, 130vw"
-                className="relative h-auto w-[130%] max-w-none rounded-r-none rounded-b-none"
+                sizes="(min-width: 64rem) 55vw, (min-width: 48rem) 65vw, 130vw"
+                className="relative h-auto w-[130%] max-w-none rounded-r-none rounded-b-none lg:w-[170%]"
               />
             </ShaderPanel>
             <Text tag="h3" className="text-foreground mt-6">

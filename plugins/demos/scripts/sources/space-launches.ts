@@ -1,7 +1,6 @@
 import type { DemoTables } from "../source.ts";
 import { fetchText, isPresent } from "../source.ts";
 
-/** Jonathan McDowell's General Catalog of Artificial Space Objects: https://planet4589.org/space/gcat */
 const CATALOG = "https://planet4589.org/space/gcat/tsv";
 
 const YEARS = 3;
@@ -29,7 +28,6 @@ type Row = ReturnType<typeof tableOf>[number];
 
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 
-/** `2026 Dec 21 2113:57`, in UTC; a launch whose time is unknown is at the start of its day. */
 const instantOf = (written: string) => {
   const [year = "", month = "", day = "", time = "0000"] = written
     .replaceAll("?", "")
@@ -40,7 +38,6 @@ const instantOf = (written: string) => {
   return `${year}-${String(at).padStart(2, "0")}-${day.padStart(2, "0")}T${time.slice(0, 2)}:${time.slice(2, 4)}:00Z`;
 };
 
-/** The catalog's state codes that aren't a country's ISO code. */
 const COUNTRIES = new Map([
   ["D", "DE"],
   ["F", "FR"],
@@ -59,7 +56,6 @@ const countryOf = (code: string | undefined) =>
 const nameOf = (row: Row | undefined) =>
   row?.get("ShortEName") ?? row?.get("EName") ?? row?.get("ShortName") ?? row?.get("Name") ?? null;
 
-/** The catalog's own short names that only its readers know, said in full. */
 const OPERATOR_NAMES = new Map([
   ["CACL", "CASC Commercial Rocket"],
   ["CALT", "CALT (Long March)"],
@@ -96,7 +92,6 @@ const ORBITS = new Map([
   ["STO", "geostationary"],
 ]);
 
-/** `OS` reached orbit and `OF` or `OE` (lost on the pad) didn't; a number is how much of it worked. */
 const outcomeOf = (code: string) => {
   if (/\d/u.test(code)) {
     return "partial";
@@ -105,7 +100,6 @@ const outcomeOf = (code: string) => {
   return code === "OS" ? "success" : "failure";
 };
 
-/** The catalog keeps a code for each division and each pad complex: one per name here. */
 const namedOnce = (
   codes: readonly string[],
   rows: ReadonlyMap<string, Row>,
@@ -124,6 +118,20 @@ const namedOnce = (
   );
 };
 
+const agencyOf = (row: Row) => (row.get("Agency") ?? "").split("/")[0] ?? "";
+
+const siteOf = (row: Row) => row.get("Launch_Site") ?? "";
+
+const used = (ids: readonly (string | null)[]) =>
+  [...new Set(ids.filter(isPresent))].toSorted((a, b) => (a < b ? -1 : 1));
+
+/**
+ * Jonathan McDowell's General Catalog of Artificial Space Objects, its orbital launches of the last
+ * three years: https://planet4589.org/space/gcat. Its launch code is `OS` for reaching orbit, `OF`
+ * or `OE` (lost on the pad) for not, and a digit for how much of it worked. It keeps a code for each
+ * division and pad complex, merged here by name, and state codes of its own, made ISO here. A launch
+ * whose time is unknown is at the start of its day.
+ */
 export const spaceLaunches = async () => {
   const [launchText, siteText, organizationText] = await Promise.all([
     fetchText(`${CATALOG}/launch/launch.tsv`),
@@ -144,11 +152,8 @@ export const spaceLaunches = async () => {
       (row.get("Launch_Date") ?? "").slice(0, 4) >= from,
   );
 
-  const agencyOf = (row: Row) => (row.get("Agency") ?? "").split("/")[0] ?? "";
-  const siteOf = (row: Row) => row.get("Launch_Site") ?? "";
   const operatorIds = namedOnce(orbital.map(agencyOf), organizationRows, operatorNameOf);
   const siteIds = namedOnce(orbital.map(siteOf), siteRows, nameOf);
-  const used = <T>(ids: readonly T[]) => [...new Set(ids)].toSorted();
 
   const launches = orbital.map((row) => {
     const category = (row.get("Category") ?? "").split(" ")[1] ?? "";
@@ -167,7 +172,7 @@ export const spaceLaunches = async () => {
   });
 
   return {
-    operators: used(launches.map((launch) => launch.operator).filter(isPresent)).map((id) => {
+    operators: used(launches.map((launch) => launch.operator)).map((id) => {
       const row = organizationRows.get(id);
 
       return {
@@ -177,7 +182,7 @@ export const spaceLaunches = async () => {
         name: operatorNameOf(row) ?? id,
       };
     }),
-    sites: used(launches.map((launch) => launch.site).filter(isPresent)).map((id) => {
+    sites: used(launches.map((launch) => launch.site)).map((id) => {
       const row = siteRows.get(id);
 
       return {

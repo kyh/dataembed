@@ -3,7 +3,6 @@ import { z } from "zod";
 import type { DemoTables } from "../source.ts";
 import { fetchJson, isPresent, shortened, today } from "../source.ts";
 
-/** openFDA, food enforcement reports: https://open.fda.gov/apis/food/enforcement/ */
 const REPORTS_URL = "https://api.fda.gov/food/enforcement.json";
 
 const PAGE = 1000;
@@ -37,9 +36,8 @@ const answerSchema = z.object({
 const dayOf = (compact: string | undefined) =>
   compact === undefined || compact === ""
     ? null
-    : compact.replace(/^(\d{4})(\d{2})(\d{2})$/u, "$1-$2-$3");
+    : compact.replace(/^(?<year>\d{4})(?<month>\d{2})(?<day>\d{2})$/u, "$<year>-$<month>-$<day>");
 
-/** What the reason says went wrong, by its words: the first that matches. */
 const HAZARDS = [
   [
     "unapproved_ingredient",
@@ -75,7 +73,6 @@ const HAZARDS = [
 const hazardOf = (reason: string) =>
   HAZARDS.find(([, words]) => words.test(reason))?.[0] ?? "other";
 
-/** A list's number, or a catalog's, before a product's name: "1) ", "Item # 010851 ", "001165: ". */
 const LEADING_CODE =
   /^(?:[\s,.-]+|\d{1,2}\)\s*|\d{1,2}[.:]\s+|[a-z]\.\)\s*|\d+\/[\d.]+\s*(?:oz|ct|lb)\b\s*|\d{4,}:\s*|items?\s*(?:#|no\.?|\d)\s*[\w-]*[:\s]*)+/iu;
 
@@ -86,7 +83,6 @@ const productNameOf = (description: string, firm: string) => {
   return name.length < 4 ? `${firm}: ${shortened(named, 50)}` : shortened(name, 70);
 };
 
-/** Pills sold for sex with a drug hidden in them: true, but nothing a demo should open on. */
 const isSexualEnhancer = (report: Report) =>
   /\bsex|sildenafil|tadalafil|erectile|libido|rhino/iu.test(
     `${report.product_description} ${report.reason_for_recall}`,
@@ -95,20 +91,34 @@ const isSexualEnhancer = (report: Report) =>
 const reportsSince = async (day: string) => {
   const search = `search=report_date:%5B${day.replaceAll("-", "")}+TO+${today().replaceAll("-", "")}%5D`;
 
-  const pageAt = async (skip: number): Promise<Report[]> => {
-    const answer = await fetchJson(
+  const pageAt = async (skip: number) => {
+    const { meta, results } = await fetchJson(
       `${REPORTS_URL}?${search}&sort=report_date:asc&limit=${String(PAGE)}&skip=${String(skip)}`,
       answerSchema,
     );
 
-    return skip + PAGE < answer.meta.results.total
-      ? [...answer.results, ...(await pageAt(skip + PAGE))]
-      : answer.results;
+    return { reports: results, total: meta.results.total };
   };
 
-  return await pageAt(0);
+  const first = await pageAt(0);
+
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(Math.ceil(first.total / PAGE) - 1, 0) }, async (_page, at) => {
+      const { reports } = await pageAt((at + 1) * PAGE);
+
+      return reports;
+    }),
+  );
+
+  return [first.reports, ...rest].flat();
 };
 
+/**
+ * This year's food enforcement reports of openFDA: https://open.fda.gov/apis/food/enforcement/. A
+ * recall is an event, with a product per report. Its hazard is the first whose words its reason
+ * matches. Its name is its first product's, without a list or catalog number before it. Pills sold
+ * for sex with a drug hidden in them are left out: true, but nothing a demo should open on.
+ */
 export const foodRecalls = async () => {
   const reported = await reportsSince(`${today().slice(0, 4)}-01-01`);
   const reports = reported.filter((report) => !isSexualEnhancer(report));

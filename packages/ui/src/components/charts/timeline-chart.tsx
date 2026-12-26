@@ -19,11 +19,13 @@ export interface ChartSpan {
 }
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+
 const MONTH = new Intl.DateTimeFormat(undefined, {
   month: "short",
   timeZone: "UTC",
   year: "numeric",
 });
+
 const FULL_DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 const DAY_MS = 86_400_000;
 
@@ -51,7 +53,6 @@ export const TimelineChart = ({
 
   const lanes = useMemo(() => [...new Set(spans.map((span) => span.lane))], [spans]);
 
-  /** Past a year or so a day alone doesn't say which: the axis reads months and years. */
   const tick = useMemo(() => {
     const from = Math.min(...spans.map((span) => span.start));
     const to = Math.max(...spans.map((span) => span.end));

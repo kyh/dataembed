@@ -6,10 +6,6 @@ import { z } from "zod";
 import type { DemoTables } from "../source.ts";
 import { fetchBytes, isPresent, titled } from "../source.ts";
 
-/**
- * The US Energy Information Administration's Form EIA-860M, each generator's every monthly change,
- * as Catalyst Cooperative's PUDL publishes it: https://docs.catalyst.coop/pudl/
- */
 const CHANGELOG_URL =
   "https://s3.us-west-2.amazonaws.com/pudl.catalyst.coop/stable/core_eia860m__changelog_generators.parquet";
 
@@ -62,17 +58,13 @@ const changeSchema = z.object({
   valid_until_date: isoDay,
 });
 
-const changeOf = (row: unknown) => {
-  const change = changeSchema.parse(row);
-
-  return {
-    ...change,
-    key: `${String(change.plant_id_eia)}-${change.generator_id}`,
-    onlineOn: change.current_planned_generator_operating_date ?? change.generator_operating_date,
-    reportedOn: change.report_date ?? "",
-    stage: STAGES.get(change.operational_status_code ?? "") ?? null,
-  };
-};
+const changeOf = (change: z.infer<typeof changeSchema>) => ({
+  ...change,
+  key: `${String(change.plant_id_eia)}-${change.generator_id}`,
+  onlineOn: change.current_planned_generator_operating_date ?? change.generator_operating_date,
+  reportedOn: change.report_date ?? "",
+  stage: STAGES.get(change.operational_status_code ?? "") ?? null,
+});
 
 type Change = ReturnType<typeof changeOf>;
 
@@ -84,14 +76,12 @@ const countyOf = (county: string | null | undefined) => {
   return county === county.toUpperCase() ? titled(county) : county;
 };
 
-/** What a monthly report goes by: "July 2015". */
 const REPORT_MONTH = new Intl.DateTimeFormat("en-US", {
   month: "long",
   timeZone: "UTC",
   year: "numeric",
 });
 
-/** What changed since the report before: a stage, or a date moved. */
 const stepsOf = (changes: readonly Change[]) =>
   changes.filter((change, at) => {
     const before = changes[at - 1];
@@ -102,6 +92,12 @@ const stepsOf = (changes: readonly Change[]) =>
     );
   });
 
+/**
+ * The US Energy Information Administration's Form EIA-860M, every monthly change of each generator,
+ * as Catalyst Cooperative's PUDL publishes it: https://docs.catalyst.coop/pudl/. The units of 300 MW
+ * or more still planned or being built, and those that came online in the latest report's year. An
+ * update is a report that changed a unit's stage or date.
+ */
 export const powerProjects = async () => {
   const file = await fetchBytes(CHANGELOG_URL);
 
@@ -111,7 +107,11 @@ export const powerProjects = async () => {
     file,
   });
 
-  const changes = read.map(changeOf).toSorted((a, b) => a.reportedOn.localeCompare(b.reportedOn));
+  const changes = z
+    .array(changeSchema)
+    .parse(read)
+    .map(changeOf)
+    .toSorted((a, b) => a.reportedOn.localeCompare(b.reportedOn));
 
   const lastReport = changes.at(-1)?.reportedOn ?? "";
   const histories = Map.groupBy(changes, (change) => change.key);

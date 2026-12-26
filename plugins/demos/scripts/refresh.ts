@@ -19,7 +19,6 @@ const SOURCES = new Map<string, () => Promise<DemoTables>>([
   ["world-economy", worldEconomy],
 ]);
 
-/** A record a line, so a refresh reads as the records it changed. */
 const written = (tables: DemoTables) =>
   `{\n${Object.entries(tables)
     .map(
