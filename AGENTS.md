@@ -51,7 +51,8 @@ elsewhere in this repo wins.
 1. **The customer's Postgres is the one truth.** Values live only in source columns. Our database
    holds config, credentials and an activity log, never a copy of a row.
 2. **Parity by construction.** Anything a person can do, an agent can: a procedure declares who may
-   call it, and that alone makes it a copilot tool, an MCP tool and an OpenAPI operation.
+   call it, and that alone makes it a copilot tool, an MCP tool, an OpenAPI operation and a
+   command.
 3. **Undo first, approve what can't be undone.** A reversible write runs at once and offers Undo.
    An irreversible one from anything but a person's own session waits for an admin.
 4. **Layers, not forks.** Defaults, then Everyone, then Just me, for views, layouts and workspace
@@ -115,13 +116,35 @@ change to the environment. Cloud sessions then read and write the live store. Th
 that name another repo, so a new repo made from `kyh/init` never writes to init's store: replace all
 four values, or delete the lines. Never add them where this guide's own rules forbid it.
 
+## Surface parity
+
+The same text in every kyh repo with more than one way in, up to the list of surfaces: change it in
+`kyh/init` first, then copy it out.
+
+- **A capability ships on every surface in the same change.** A surface is a way in to the product:
+  an app, a command, a tool, an API, a published package. Adding, renaming or removing something, go
+  through the list below and say in the PR what changed on each.
+- **Define it once, in the contract**: input, output, permission, errors. A command and a tool for
+  the same thing share its name and field names.
+- **The words move too**: docs, skills, tool descriptions, `--help`, `/llms.txt`.
+- **A gap needs its reason in the list.** Fix one your change caused; report any other.
+
+The surfaces here:
+
+- **Agents and scripts**: `callers: "agents"` in a procedure's `access` meta makes it a copilot tool,
+  an MCP tool, an `/api/v1` operation and a `dataembed` command (`apps/cli`), with no work per
+  surface. `callers: "people"` keeps it to the web app and must carry its `reason`.
+- **The Mac app** shows the web app. `apps/bridge` only relays a database.
+
+What else a change has to reach is in [Hit every surface](#hit-every-surface).
+
 ## Hit every surface
 
 The usual defect is a change that works where you tried it and is missing elsewhere. Before
 calling work done, walk this list and say which entries applied.
 
 - **Callers.** A procedure is called by the web app, the copilot (in process), outside agents
-  (MCP) and scripts (`/api/v1`). Its `access` meta decides which; a new capability a person has is
+  (MCP) and scripts (`/api/v1`, the `dataembed` command). Its `access` meta decides which; a new capability a person has is
   usually one an agent should have.
 - **Credentials.** A session, an API key, a connected app (OAuth) and an agent session each
   resolve to a role and a scope (read < write < admin). Check the least one that should pass and
@@ -254,6 +277,7 @@ apps/web/src/plugin-host/ the registry, the in-app views, plugin actions, worksp
 apps/web/scripts/        smoke · agent-smoke
 scripts/e2e/           pnpm e2e: the flows, and the surfaces they run on
 apps/desktop/            the Mac app: an Electron shell (windows, navigation, menu, updater; the bridge's relay in a utility process)
+apps/cli/                the `dataembed` command: a command per agent operation, over /api/v1
 apps/bridge/             the command-line bridge (`pnpm bridge`): relays a database only its computer reaches
 packages/contract/       the oRPC contract: schemas, access meta, the agent catalog, layers, layouts
 packages/service/        implements it: a folder per contract domain, its router beside its code; postgres/ the customer database
