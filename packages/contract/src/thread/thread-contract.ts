@@ -48,10 +48,6 @@ export const threadContract = {
     .input(threadRefInput)
     .output(asyncIteratorObject(threadStreamEventSchema)),
 
-  get: workspaceProcedure({ summary: "Get a copilot thread", access: threadAccess("read") })
-    .input(threadRefInput)
-    .output(threadOutput),
-
   interrupt: workspaceProcedure({
     summary: "Stop the copilot",
     description: "Stops what the copilot is doing in the thread; it waits for a message then.",

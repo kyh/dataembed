@@ -7,6 +7,7 @@ import { formatPinnedDate } from "@repo/datagrid/lib/data-grid-values";
 import { useSuspenseQuery } from "@tanstack/react-query";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { formatCents } from "#/lib/format.ts";
 import { orpc } from "#/orpc/client.ts";
 
 type UsageFeature = AiUsage["byFeature"][number]["feature"];
@@ -22,10 +23,6 @@ const FEATURES = {
   thread: { label: "Copilot threads", unit: "thread" },
 } as const satisfies Record<UsageFeature, { label: string; unit: string }>;
 
-const usd = new Intl.NumberFormat("en-US", { currency: "USD", style: "currency" });
-
-const dollars = (cents: number) => usd.format(cents / 100);
-
 /** This calendar month's AI spend, in total and by feature: what every member may see. */
 export const UsageThisMonth = () => {
   const workspace = useWorkspaceSlug();
@@ -34,7 +31,7 @@ export const UsageThisMonth = () => {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-0.5">
-        <span className="text-2xl font-semibold tabular-nums">{dollars(data.totalCents)}</span>
+        <span className="text-2xl font-semibold tabular-nums">{formatCents(data.totalCents)}</span>
         <span className="text-xs text-muted-foreground">
           Since {formatPinnedDate(data.from)} (UTC)
         </span>
@@ -50,7 +47,7 @@ export const UsageThisMonth = () => {
               className="flex flex-col gap-0.5 rounded-card border bg-fill-hover p-3"
             >
               <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="font-medium tabular-nums">{dollars(used?.costCents ?? 0)}</dd>
+              <dd className="font-medium tabular-nums">{formatCents(used?.costCents ?? 0)}</dd>
               <dd className="text-xs text-muted-foreground">{pluralize(used?.uses ?? 0, unit)}</dd>
             </div>
           );

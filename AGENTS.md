@@ -127,14 +127,20 @@ The same text in every kyh repo with more than one way in, up to the list of sur
 - **Define it once, in the contract**: input, output, permission, errors. A command and a tool for
   the same thing share its name and field names.
 - **The words move too**: docs, skills, tool descriptions, `--help`, `/llms.txt`.
-- **A gap needs its reason in the list.** Fix one your change caused; report any other.
+- **A gap needs its reason, in the surface's parity test.** The test fails on a capability the
+  surface lacks, or has alone, without one. Fix a gap your change caused; report any other.
 
 The surfaces here:
 
 - **Agents and scripts**: `callers: "agents"` in a procedure's `access` meta makes it a copilot tool,
   an MCP tool, an `/api/v1` operation and a `dataembed` command (`apps/cli`), with no work per
-  surface. `callers: "people"` keeps it to the web app and must carry its `reason`.
-- **The Mac app** shows the web app. `apps/bridge` only relays a database.
+  surface: `agent-surface.test.ts`, `openapi-spec.test.ts` and `command.test.ts` hold them to it.
+  `callers: "people"` keeps it to the web app and must carry its `reason`.
+- **The web app**, built by hand: `apps/web/src/surface-parity.test.ts` fails on a procedure no page
+  calls, on what a page does past the contract (better-auth's client, a service module), and on a
+  tool only the copilot has.
+- **The Mac app** shows the web app; `apps/desktop/src/surface-parity.test.ts` has the reason for
+  each command its shell adds. `apps/bridge` only relays a database.
 
 What else a change has to reach is in [Hit every surface](#hit-every-surface).
 

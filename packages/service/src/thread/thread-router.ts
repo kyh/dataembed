@@ -4,7 +4,6 @@ import { os, requireWorkspace } from "../orpc.ts";
 import { followThread } from "./relay.ts";
 import {
   deleteThread,
-  getThread,
   interruptThread,
   listThreads,
   sendThreadMessage,
@@ -24,9 +23,6 @@ export const threadRouter = {
         signal,
       }),
   ),
-  get: inWorkspace.get.handler(async ({ context, input }) => ({
-    thread: await getThread(context.workspace, input.threadId),
-  })),
   interrupt: inWorkspace.interrupt.handler(async ({ context, input }) => ({
     thread: await interruptThread(deploymentAgentRuntime(), context.workspace, input.threadId),
   })),

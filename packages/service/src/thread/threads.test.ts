@@ -34,7 +34,6 @@ import { sessionWorkspace } from "../workspace/workspace-context.ts";
 import { threadHistory } from "./thread-archive.ts";
 import {
   deleteThread,
-  getThread,
   interruptThread,
   listThreads,
   sendThreadMessage,
@@ -412,8 +411,14 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
   test("a thread that spent its budget takes no more messages, and says so", async () => {
     const row = await startedRow();
-    const fresh = await getThread(fixture.workspace, row.id);
-    assert.equal(fresh.spent, false);
+
+    const spentInList = async () => {
+      const listed = await listThreads(fixture.workspace);
+
+      return listed.find((thread) => thread.id === row.id)?.spent;
+    };
+
+    assert.equal(await spentInList(), false);
 
     const spentWith = async (values: Partial<typeof agentSessions.$inferInsert>) => {
       await db.update(agentSessions).set(values).where(eq(agentSessions.id, row.id));
@@ -421,10 +426,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
         sendThreadMessage(runtime, fixture.workspace, { message: "More?", threadId: row.id }),
         hasCode("CONFLICT", THREAD_OUT_OF_BUDGET),
       );
-      const spent = await getThread(fixture.workspace, row.id);
-      assert.equal(spent.spent, true);
-      const listed = await listThreads(fixture.workspace);
-      assert.equal(listed.find((thread) => thread.id === row.id)?.spent, true);
+      assert.equal(await spentInList(), true);
     };
 
     await spentWith({ copyCostCents: { copy: 1 }, costCents: THREAD_BUDGET_CENTS - 1 });
@@ -460,7 +462,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       assert.equal(fake.session(row.eveSessionId).sent.length, 1, "nothing reached the agent");
       await interruptThread(runtime, fixture.workspace, row.id);
       await deleteThread(runtime, fixture.workspace, row.id);
-      assert.equal(await codeOf(getThread(fixture.workspace, row.id)), "NOT_FOUND");
+      assert.equal(await codeOf(interruptThread(runtime, fixture.workspace, row.id)), "NOT_FOUND");
     } finally {
       await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "copilot" });
     }
@@ -474,7 +476,6 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     assert.ok(tombstoned?.deletedAt, "tombstoned");
     const listed = await listThreads(fixture.workspace);
     assert.ok(!listed.some((thread) => thread.id === row.id));
-    assert.equal(await codeOf(getThread(fixture.workspace, row.id)), "NOT_FOUND");
     assert.equal(await codeOf(deleteThread(runtime, fixture.workspace, row.id)), "NOT_FOUND");
     assert.equal(fake.session(row.eveSessionId).ended, false, "nothing ended yet");
 
@@ -489,14 +490,16 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     const other = sessionWorkspace({ id: otherId, name: "Otto" }, fixture.workspaceId, "member");
     const othersList = await listThreads(other);
     assert.ok(!othersList.some((thread) => thread.id === row.id));
-    assert.equal(await codeOf(getThread(other, row.id)), "NOT_FOUND");
     assert.equal(
       await codeOf(sendThreadMessage(runtime, other, { message: "Hi", threadId: row.id })),
       "NOT_FOUND",
     );
     assert.equal(await codeOf(interruptThread(runtime, other, row.id)), "NOT_FOUND");
     assert.equal(await codeOf(deleteThread(runtime, other, row.id)), "NOT_FOUND");
-    assert.equal(await codeOf(getThread(fixture.workspace, randomUUID())), "NOT_FOUND");
+    assert.equal(
+      await codeOf(interruptThread(runtime, fixture.workspace, randomUUID())),
+      "NOT_FOUND",
+    );
   });
 
   test("with AI off nothing starts, and the list says why", async () => {
