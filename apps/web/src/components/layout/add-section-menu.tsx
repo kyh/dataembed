@@ -41,7 +41,7 @@ export const AddSectionMenu = ({ place }: { place: PlaceId }) => {
       <DropdownMenuTrigger
         render={
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
             className="self-start"
             disabled={candidates.length === 0}

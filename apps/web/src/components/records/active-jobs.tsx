@@ -169,7 +169,7 @@ export const ActiveJobs = ({ object }: { object: DataObject }) => {
   return (
     <Popover>
       <PopoverTrigger
-        render={<Button variant="outline" size="sm" className="gap-1.5 font-normal" />}
+        render={<Button variant="secondary" size="sm" className="gap-1.5 font-normal" />}
       >
         {atWork ? <LoaderCircleIcon className="animate-spin" /> : <OutcomeIcon jobs={shown} />}
         <span className="max-w-48 truncate">{summary}</span>

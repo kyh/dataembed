@@ -64,7 +64,7 @@ const RenameForm = ({
 
   return (
     <form
-      className="flex flex-col gap-4 rounded-card border bg-fill-hover p-4"
+      className="flex flex-col gap-4 raised p-4"
       onSubmit={(event) => {
         event.preventDefault();
         void form.handleSubmit();
@@ -102,7 +102,7 @@ const RenameForm = ({
 };
 
 const ReadOnlyName = ({ workspace }: { workspace: Workspace }) => (
-  <div className="flex flex-col gap-3 rounded-card border bg-fill-hover p-4">
+  <div className="flex flex-col gap-3 raised p-4">
     <div className="flex flex-col gap-1">
       <span className="text-sm font-medium">Workspace name</span>
       <span className="text-sm [overflow-wrap:anywhere]">{workspace.name}</span>
@@ -123,7 +123,7 @@ const DangerZone = ({
   return (
     <section
       aria-labelledby="delete-workspace"
-      className="flex min-h-14 flex-wrap items-center justify-between gap-3 rounded-card border bg-fill-hover px-4 py-2.5"
+      className="flex min-h-14 flex-wrap items-center justify-between gap-3 raised px-4 py-2.5"
     >
       <div className="min-w-0">
         <h3 id="delete-workspace" className="text-(length:--ui-text) font-medium">

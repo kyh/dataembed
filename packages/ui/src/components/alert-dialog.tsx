@@ -13,28 +13,24 @@ const AlertDialogContent = ({ ...props }: AlertDialogPrimitive.Popup.Props) => (
   <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal">
     <AlertDialogPrimitive.Backdrop
       data-slot="alert-dialog-overlay"
-      className="fixed inset-0 isolate z-50 bg-black/20 duration-150 dark:bg-black/45 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
+      className="fixed inset-0 isolate z-50 bg-black/16 duration-200 dark:bg-black/50 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:duration-160 data-closed:fade-out-0"
     />
     <AlertDialogPrimitive.Popup
       data-slot="alert-dialog-content"
-      className="fixed top-1/2 left-1/2 z-50 grid w-full max-w-xs min-w-0 -translate-x-1/2 -translate-y-1/2 max-h-[calc(100dvh-2rem)] overflow-y-auto gap-4 rounded-xl border border-input bg-popover p-4.5 text-popover-foreground shadow-pop duration-150 ease-enter outline-none sm:max-w-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+      className="fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] min-w-0 -translate-x-1/2 -translate-y-1/2 gap-1 overflow-y-auto rounded-2xl bg-popover p-5 text-(length:--ui-text) text-popover-foreground shadow-overlay duration-240 ease-enter outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-open:slide-in-from-bottom-1.5 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0 data-closed:zoom-out-98 sm:max-w-100 max-sm:top-auto max-sm:bottom-0 max-sm:max-w-none max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] max-sm:duration-320 max-sm:data-open:zoom-in-100 max-sm:data-open:slide-in-from-bottom max-sm:data-closed:zoom-out-100 max-sm:data-closed:slide-out-to-bottom"
       {...props}
     />
   </AlertDialogPrimitive.Portal>
 );
 
 const AlertDialogHeader = ({ ...props }: React.ComponentProps<"div">) => (
-  <div
-    data-slot="alert-dialog-header"
-    className="grid min-w-0 grid-rows-[auto_1fr] place-items-center gap-1.5 text-center sm:place-items-start sm:text-left"
-    {...props}
-  />
+  <div data-slot="alert-dialog-header" className="min-w-0" {...props} />
 );
 
 const AlertDialogFooter = ({ ...props }: React.ComponentProps<"div">) => (
   <div
     data-slot="alert-dialog-footer"
-    className="flex min-w-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end"
+    className="flex min-w-0 flex-wrap items-center justify-end gap-2 pt-4 max-sm:*:flex-1"
     {...props}
   />
 );
@@ -42,7 +38,7 @@ const AlertDialogFooter = ({ ...props }: React.ComponentProps<"div">) => (
 const AlertDialogTitle = ({ ...props }: AlertDialogPrimitive.Title.Props) => (
   <AlertDialogPrimitive.Title
     data-slot="alert-dialog-title"
-    className="font-heading text-title leading-5 font-semibold wrap-anywhere"
+    className="font-heading text-[length:calc(var(--ui-text)+0.125rem)] leading-5.5 font-medium wrap-anywhere"
     {...props}
   />
 );
@@ -50,7 +46,7 @@ const AlertDialogTitle = ({ ...props }: AlertDialogPrimitive.Title.Props) => (
 const AlertDialogDescription = ({ ...props }: AlertDialogPrimitive.Description.Props) => (
   <AlertDialogPrimitive.Description
     data-slot="alert-dialog-description"
-    className="text-[12.5px] leading-normal text-balance wrap-anywhere text-muted-foreground md:text-pretty *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground"
+    className="leading-5 text-pretty wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground"
     {...props}
   />
 );
@@ -207,7 +203,7 @@ const AlertBody = ({ prompt, running }: Shown) => (
     )}
     <AlertDialogFooter>
       <Button
-        variant="ghost"
+        variant="secondary"
         onClick={() => {
           hide(prompt);
         }}

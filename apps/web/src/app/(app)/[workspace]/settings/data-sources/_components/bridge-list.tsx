@@ -208,7 +208,7 @@ const ConfirmPairingDialog = ({
       }
     >
       <FieldGroup>
-        <p className="rounded-md border bg-muted/30 px-3 py-3 text-center font-mono text-2xl font-semibold tracking-widest">
+        <p className="rounded-md bg-fill-hover px-3 py-3 text-center font-mono text-2xl font-semibold tracking-widest">
           {pairingCodeOfKey(pairingKey)}
         </p>
         <form.AppField name="name" validators={{ onChange: computerName }}>
@@ -274,7 +274,7 @@ const BridgeRow = ({
   onRevoke: () => void;
 }) => (
   <li className="flex flex-wrap items-center gap-3 px-4 py-3">
-    <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40">
+    <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-fill-hover">
       <CableIcon className="size-4 text-muted-foreground" />
     </span>
     <span className="min-w-0 flex-1">
@@ -290,7 +290,7 @@ const BridgeRow = ({
       </span>
     </span>
     <span className="flex gap-1">
-      <Button type="button" variant="outline" size="xs" onClick={onPair}>
+      <Button type="button" variant="secondary" size="xs" onClick={onPair}>
         Pair again<span className="sr-only"> {bridge.name}</span>
       </Button>
       {bridge.status.state === "revoked" && bridge.dataSources.length > 0 ? null : (
@@ -356,7 +356,7 @@ export const BridgeList = ({ origin }: { origin: string }) => {
         <Button
           type="button"
           size="sm"
-          variant="outline"
+          variant="secondary"
           onClick={() => {
             setAdding({ again: null });
           }}
@@ -372,7 +372,7 @@ export const BridgeList = ({ origin }: { origin: string }) => {
           pnpm bridge there. Then connect a database it reaches: paste its URL, On a computer.
         </EmptyNote>
       ) : (
-        <ul className="divide-y rounded-card border bg-fill-hover">
+        <ul className="divide-y raised">
           {list.map((bridge) => (
             <BridgeRow
               key={bridge.id}

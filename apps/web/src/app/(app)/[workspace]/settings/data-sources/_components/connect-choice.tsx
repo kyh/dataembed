@@ -59,7 +59,7 @@ const ChoiceCard = ({
   icon: IconName;
   title: string;
 }) => (
-  <div className="flex flex-col gap-4 rounded-card border bg-fill-hover p-5 text-card-foreground">
+  <div className="flex flex-col gap-4 raised p-5 text-card-foreground">
     <span className="flex size-9 items-center justify-center rounded-md bg-muted text-muted-foreground">
       <Icon name={icon} className="size-4" />
     </span>
@@ -98,7 +98,7 @@ export const TryDemoMenu = ({
     <DropdownMenu>
       <DropdownMenuTrigger
         disabled={!mayUse}
-        render={<Button variant="outline" size={size} loading={connect.isPending} />}
+        render={<Button variant="secondary" size={size} loading={connect.isPending} />}
       >
         Try a demo
         <ChevronDownIcon />

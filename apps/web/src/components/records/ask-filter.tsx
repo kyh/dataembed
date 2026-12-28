@@ -79,7 +79,7 @@ export const AskFilter = ({ flush, objectId, viewId }: AskFilterProps) => {
         />
         <Button
           type="submit"
-          size="sm"
+          className="h-8"
           variant="secondary"
           loading={ask.isPending}
           disabled={request.trim() === ""}

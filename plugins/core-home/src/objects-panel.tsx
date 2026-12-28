@@ -60,7 +60,7 @@ export const ObjectsPanel = () => {
   }
 
   return (
-    <div className="overflow-hidden rounded-card border bg-fill-hover">
+    <div className="overflow-hidden raised">
       <div className="-me-px -mb-px flex flex-wrap">
         {listed.map((object) => (
           <Link

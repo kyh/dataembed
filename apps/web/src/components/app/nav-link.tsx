@@ -22,15 +22,15 @@ interface NavLinkProps {
 }
 
 const navLinkClassName =
-  "flex h-7 shrink-0 items-center gap-1.5 rounded-md pr-1.5 pl-1.75 touch:h-10 text-(length:--ui-text) font-medium text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-subtle-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:[&_svg]:text-foreground";
+  "flex h-7 shrink-0 items-center gap-2 rounded-(--control-radius) px-1.5 text-(length:--ui-text) text-foreground transition-colors duration-90 outline-none touch:h-10 hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:[&_svg]:text-foreground";
 
-/** In the rail: the icon alone, the label kept for screen readers and named by a tooltip. */
+/** In the rail, a link or a button: the icon alone, the label kept for screen readers and named by a tooltip. */
 export const railLinkClassName =
-  "relative flex size-7 items-center justify-center rounded-md touch:size-10 text-[0px] text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5 [&_svg]:shrink-0 aria-[current=page]:bg-fill-strong aria-[current=page]:text-foreground";
+  "relative flex size-7 shrink-0 items-center justify-center rounded-(--control-radius) text-[0px] text-muted-foreground transition-[background-color,color,scale] duration-140 ease-enter outline-none hover:bg-fill-hover hover:text-foreground active:scale-94 focus-visible:ring-2 focus-visible:ring-ring/50 touch:size-10 [&_svg]:size-3.75 [&_svg]:shrink-0 aria-[current]:bg-fill-selected aria-[current]:text-foreground";
 
 /** In the `tabs` frame's bar: the icon and the label, the page's tab raised like a card. */
 export const tabLinkClassName =
-  "flex h-8 items-center gap-1.5 rounded-md px-2.5 text-(length:--ui-text) text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-xs";
+  "flex h-8 items-center gap-1.5 rounded-(--control-radius) px-2.5 text-(length:--ui-text) font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-(--edge)";
 
 const NavLinkAnchor = ({
   active,

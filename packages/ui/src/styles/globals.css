@@ -64,8 +64,9 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  /* Yoji's corners on an 8px base: 5 for what sits inside a control, 7 for a control and a row,
-     8 for a tab and the page's card, 10 for a card in the page, 11 for what floats. */
+  /* Affect UI's corners on an 8px base: 5 for what sits inside a control, 7 for a field, 8 for a
+     menu's row, 10 for a card. A button's 6 and what floats' 12 are `--control-radius` and
+     `--pop-radius`. */
   --text-title: calc(var(--ui-text) + 0.0625rem);
   --text-title--line-height: 1.25rem;
   --text-title--letter-spacing: -0.02em;
@@ -78,14 +79,13 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
 
-  /* What floats (a menu, a popover, a dialog), a card that lifts a little, and a toast. */
+  /* What floats beside its trigger (a menu, a popover), and what covers the page (a dialog). */
   --shadow-pop: var(--pop-shadow);
   --shadow-overlay: var(--overlay-shadow);
-  --shadow-lift: var(--lift-shadow);
 
-  /* One motion scale, after Yoji's: standard moves and resizes, enter brings in, exit takes out. */
+  /* One motion scale: standard moves and resizes, enter (Affect UI's) brings in, exit takes out. */
   --ease-standard: cubic-bezier(0.35, 0.67, 0.04, 0.98);
-  --ease-enter: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 
   /* The pixel-grid loader's per-cell pulse (components/ai/loading-state). Its label's and the
@@ -93,6 +93,15 @@
   --animate-ai-pixel: ai-pixel 650ms ease-in-out infinite;
   /* The caret in an empty cell of components/otp-input. */
   --animate-otp-caret: otp-caret-blink 1.1s linear infinite;
+  /* The light that crosses components/skeleton. */
+  --animate-sheen: sheen 1.6s var(--ease-enter) infinite;
+
+  @keyframes sheen {
+    60%,
+    100% {
+      translate: 100% 0;
+    }
+  }
 
   @keyframes otp-caret-blink {
     0%,
@@ -180,14 +189,30 @@
   --field: var(--card);
   /* Text a step under muted: a section's label, a count, a placeholder. */
   --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 88%, var(--background));
-  /* The lit top edge of a card and of what floats, and their shadows. */
-  --highlight: oklch(100% 0 0 / 70%);
+  --control-radius: calc(var(--radius) * 0.75);
+  --pop-radius: calc(var(--radius) * 1.5);
+  /* Affect UI (Clean) draws the outline of a card, a button and a field as a hairline shadow in
+     place of a border: at rest, on hover, focused or open, and invalid. */
+  --hairline: 0.5px;
+  --edge:
+    0 0 0 var(--hairline) color-mix(in oklab, var(--foreground) 14%, transparent),
+    0 1px 1px -1px oklch(0% 0 0 / 10%), 0 1px 2px 0 oklch(0% 0 0 / 5%);
+  --edge-hover:
+    0 0 0 var(--hairline) color-mix(in oklab, var(--foreground) 22%, transparent),
+    0 1px 1px -1px oklch(0% 0 0 / 12%), 0 1px 3px 0 oklch(0% 0 0 / 7%);
+  --edge-focus:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 28%, transparent),
+    0 1px 2px 0 oklch(0% 0 0 / 6%);
+  --edge-invalid:
+    0 0 0 1px color-mix(in oklab, var(--destructive) 55%, transparent),
+    0 1px 2px 0 oklch(0% 0 0 / 5%);
   --pop-shadow:
-    inset 0 1px 0 var(--highlight), 0 12px 32px oklch(0% 0 0 / 12%), 0 3px 8px oklch(0% 0 0 / 6%),
-    0 1px 1px oklch(0% 0 0 / 4%);
+    0 0 0 0.5px color-mix(in oklab, var(--foreground) 12%, transparent),
+    0 12px 32px -8px oklch(0% 0 0 / 16%);
   --overlay-shadow:
-    0 3px 8px oklch(0% 0 0 / 6%), 0 2px 5px oklch(0% 0 0 / 5%), 0 1px 1px oklch(0% 0 0 / 4%);
-  --lift-shadow: 0 1px 2px oklch(0% 0 0 / 5%);
+    0 0 0 0.5px color-mix(in oklab, var(--foreground) 12%, transparent),
+    0 24px 48px -12px oklch(0% 0 0 / 22%), 0 4px 12px -4px oklch(0% 0 0 / 6%);
+  --sheen: oklch(100% 0 0 / 70%);
   --sidebar: color-mix(in oklab, var(--foreground) 2.5%, var(--background));
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--foreground);
@@ -232,13 +257,22 @@
   --fill-strong: color-mix(in oklab, var(--foreground) 12%, transparent);
   --field: color-mix(in oklab, var(--foreground) 4.5%, transparent);
   --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 90%, var(--background));
-  --highlight: oklch(100% 0 0 / 4%);
+  --edge:
+    0 0 0 var(--hairline) color-mix(in oklab, var(--foreground) 18%, transparent),
+    0 1px 2px 0 oklch(0% 0 0 / 40%);
+  --edge-hover:
+    0 0 0 var(--hairline) color-mix(in oklab, var(--foreground) 26%, transparent),
+    0 1px 2px 0 oklch(0% 0 0 / 40%);
+  --edge-focus:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 30%, transparent),
+    0 1px 2px 0 oklch(0% 0 0 / 40%);
   --pop-shadow:
-    inset 0 1px 0 var(--highlight), 0 16px 40px oklch(0% 0 0 / 38%), 0 3px 8px oklch(0% 0 0 / 18%),
-    0 1px 1px oklch(0% 0 0 / 13%);
+    0 0 0 0.5px color-mix(in oklab, var(--foreground) 16%, transparent),
+    0 12px 32px -8px oklch(0% 0 0 / 60%);
   --overlay-shadow:
-    0 3px 8px oklch(0% 0 0 / 13%), 0 2px 5px oklch(0% 0 0 / 13%), 0 1px 1px oklch(0% 0 0 / 13%);
-  --lift-shadow: 0 1px 2px oklch(0% 0 0 / 18%);
+    0 0 0 0.5px color-mix(in oklab, var(--foreground) 16%, transparent),
+    0 24px 48px -12px oklch(0% 0 0 / 60%);
+  --sheen: oklch(100% 0 0 / 6%);
   --sidebar: color-mix(in oklab, var(--foreground) 4.5%, var(--background));
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--foreground);
@@ -249,9 +283,70 @@
   --sidebar-ring: var(--ring);
 }
 
-/* In the app a field is a well: the window's ground, under the page and its cards. */
-:root:has([data-frame]) {
-  --field: var(--shell-frame);
+/* Half a pixel vanishes on a screen that has no half pixels. */
+@media (resolution < 1.5dppx) {
+  :root {
+    --hairline: 1px;
+  }
+}
+
+/* Affect UI's card: a white surface on a hairline edge. */
+@utility raised {
+  border-radius: calc(var(--radius) * 1.25);
+  background-color: var(--card);
+  box-shadow: var(--edge);
+}
+
+/* Affect UI's menu highlight: one wash that slides to the row under the pointer or the keyboard,
+   behind the rows of the list this is on. Between two rows the pointer leaves one before the menu
+   marks the next, so a hovered row counts until it does, and the wash slides instead of jumping. A
+   row lights up in place where anchors aren't supported. */
+@utility glide {
+  position: relative;
+  isolation: isolate;
+
+  @supports (anchor-scope: --glide) {
+    anchor-scope: --glide;
+
+    & :is([data-highlighted], [cmdk-item][data-selected="true"]),
+    &:not(:has([data-highlighted])) :is([role="option"], [role^="menuitem"]):hover {
+      anchor-name: --glide;
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      position-anchor: --glide;
+      inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+      border-radius: var(--glide-radius, var(--radius));
+      background: var(--fill-selected);
+      opacity: 0;
+      pointer-events: none;
+      transition:
+        inset 180ms var(--ease-enter),
+        background-color 120ms;
+    }
+
+    &:has(
+        [data-highlighted],
+        [cmdk-item][data-selected="true"],
+        [role="option"]:hover,
+        [role^="menuitem"]:hover
+      )::before {
+      opacity: 1;
+    }
+
+    &:has([data-highlighted][data-variant="destructive"])::before {
+      background: color-mix(in oklab, var(--destructive) 9%, transparent);
+    }
+  }
+
+  @supports not (anchor-scope: --glide) {
+    & :is([data-highlighted], [cmdk-item][data-selected="true"]) {
+      background: var(--fill-hover);
+    }
+  }
 }
 
 @layer base {
@@ -262,21 +357,20 @@
     @apply bg-background text-foreground;
   }
 
-  /* The app, and what it floats over the page: Yoji's text, a step heavier than regular and a
-     little tight. Code and keys keep their own spacing. */
-  /* A button's and a field's height: roomier on the site, Yoji's 28 and 30 in the app, and a
-     finger's on a touch screen. */
+  /* A button's and a field's height: Affect UI's 28 and 32 in the app, a button roomier on the
+     site, and both a finger's on a touch screen. */
   :root {
     --control: 2rem;
     --field-height: 2rem;
   }
+  /* The app, and what it floats over the page: text a step heavier than regular and a little
+     tight. Code and keys keep their own spacing. */
   :root:has([data-frame]) {
     --font-weight-normal: 450;
     --font-weight-semibold: 560;
     /* One size for the app's text, the theme's; a title is a pixel over it (`text-title`). */
     --text-sm: var(--ui-text);
     --control: 1.75rem;
-    --field-height: 1.875rem;
     --text-sm--line-height: calc(var(--ui-text) + 0.3125rem);
   }
   @media (pointer: coarse), (width < 48rem) {

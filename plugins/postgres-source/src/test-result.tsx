@@ -15,7 +15,7 @@ export const Warning = ({ children }: { children: ReactNode }) => (
 
 const AskCopilot = ({ onAsk }: { onAsk: () => void }) =>
   useMayCallOnceKnown(["threads", "start"]) ? (
-    <Button type="button" variant="outline" size="xs" className="shrink-0" onClick={onAsk}>
+    <Button type="button" variant="secondary" size="xs" className="shrink-0" onClick={onAsk}>
       <SparklesIcon data-icon="inline-start" />
       Ask the copilot
     </Button>

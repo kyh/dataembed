@@ -1,3 +1,4 @@
+import { EmptyState } from "@repo/ui/components/empty-state";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -16,7 +17,7 @@ export const SettingsTable = ({
   children: ReactNode;
   columns: readonly SettingsTableColumn[];
 }) => (
-  <div className="relative min-w-0 overflow-x-auto rounded-card border bg-fill-hover px-4 pt-3 pb-0.5">
+  <div className="relative min-w-0 overflow-x-auto raised px-4 pt-3 pb-0.5">
     <table className="w-full min-w-[40rem] text-left text-(length:--ui-text)">
       <thead className="border-b text-xs text-subtle-foreground">
         <tr>
@@ -40,8 +41,5 @@ export const SettingsTable = ({
 
 /** What a settings list shows while it has nothing in it. */
 export const EmptyNote = ({ children, icon: Icon }: { children: ReactNode; icon: LucideIcon }) => (
-  <div className="flex flex-col items-center gap-2 rounded-card border bg-fill-hover px-4 py-7 text-center text-(length:--ui-text) text-subtle-foreground">
-    <Icon className="size-5" aria-hidden="true" />
-    {children}
-  </div>
+  <EmptyState icon={<Icon />} text={children} />
 );

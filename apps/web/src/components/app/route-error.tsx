@@ -27,7 +27,7 @@ export const PageFailure = ({
     actions={
       read.kind === "failed" ? (
         <Button
-          variant="outline"
+          variant="secondary"
           size="sm"
           onClick={() => {
             read.retry();

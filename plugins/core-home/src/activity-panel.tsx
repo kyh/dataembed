@@ -4,9 +4,11 @@ import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import { changedPluginName } from "@repo/contract/plugin/workspace-plugin-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { ActivityUndo, RecordLink, TimeAgo, useHost, useObjects } from "@repo/plugin-sdk/app";
+import { EmptyState } from "@repo/ui/components/empty-state";
 import { Icon } from "@repo/ui/components/icon";
 import { Tile } from "@repo/ui/components/tile";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { HistoryIcon } from "lucide-react";
 
 type LayerEntry = Extract<ActivityEntry, { kind: "layer_updated" }>;
 
@@ -216,11 +218,7 @@ export const ActivityPanel = () => {
   const objectsById = new Map(objects.map((object) => [object.id, object]));
 
   if (rows.length === 0) {
-    return (
-      <p className="rounded-card border bg-fill-hover px-4 py-7 text-center text-sm text-subtle-foreground">
-        Edits, new records and notes show up here.
-      </p>
-    );
+    return <EmptyState icon={<HistoryIcon />} text="Edits, new records and notes show up here." />;
   }
 
   return (

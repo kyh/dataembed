@@ -9,7 +9,7 @@ import type { ToasterProps } from "sonner";
 const toastStyle: React.CSSProperties & Record<`--${string}`, string> = {
   "--border-radius": "var(--radius-card)",
   "--normal-bg": "var(--popover)",
-  "--normal-border": "var(--border)",
+  "--normal-border": "transparent",
   "--normal-text": "var(--popover-foreground)",
 };
 

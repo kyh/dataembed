@@ -53,7 +53,7 @@ const OwnSkills = ({ plugin }: { plugin: WorkspacePluginDetail | null }) => {
   return (
     <div className="flex flex-col gap-3">
       {skills.length === 0 ? null : (
-        <ul className="flex flex-col divide-y rounded-md border">
+        <ul className="flex flex-col divide-y raised">
           {skills.map((skill) => (
             <li key={skill.id} className="flex items-start gap-3 px-3 py-2.5">
               <div className="flex min-w-0 flex-1 flex-col gap-1">

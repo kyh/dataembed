@@ -165,7 +165,7 @@ const GeneralForm = ({ fields, object }: { fields: Field[]; object: DataObject }
 
   return (
     <form
-      className="flex flex-col gap-4 rounded-card border bg-fill-hover p-4"
+      className="flex flex-col gap-4 raised p-4"
       onSubmit={(event) => {
         event.preventDefault();
         void form.handleSubmit();
@@ -178,7 +178,7 @@ const GeneralForm = ({ fields, object }: { fields: Field[]; object: DataObject }
               const isInvalid = taken !== undefined || showsError(field.state.meta);
 
               return (
-                <FormField data-invalid={isInvalid}>
+                <FormField data-invalid={isInvalid} className="gap-1">
                   <FieldLabel htmlFor={`${id}-plural`}>Name (plural)</FieldLabel>
                   <div className="flex gap-2">
                     <form.Field name="icon">
@@ -261,7 +261,7 @@ const VisibilityForm = ({ object }: { object: DataObject }) => {
   const id = useId();
 
   return (
-    <FormField orientation="horizontal" className="rounded-card border bg-fill-hover p-4">
+    <FormField orientation="horizontal" className="raised p-4">
       <ObjectVisibilitySwitch id={id} object={object} />
       <div className="flex flex-col gap-1">
         <FieldLabel htmlFor={id}>Show in the sidebar, home and search</FieldLabel>
@@ -303,7 +303,7 @@ const FieldsTable = ({ fields, object }: { fields: Field[]; object: DataObject }
           Columns of the table. Add one in its database, then sync the data source.
         </p>
       </div>
-      <div className="relative min-w-0 overflow-x-auto rounded-card border bg-fill-hover">
+      <div className="relative min-w-0 overflow-x-auto raised">
         <table className="w-full min-w-xl text-sm">
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
@@ -424,7 +424,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
       actions={
         <Link
           href={objectHref(workspace, object.slug)}
-          className={buttonVariants({ size: "sm", variant: "outline" })}
+          className={buttonVariants({ size: "sm", variant: "secondary" })}
         >
           Open records
         </Link>
@@ -443,7 +443,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
         }}
         className="min-w-0 gap-4"
       >
-        <TabsList variant="line" className="max-w-full justify-start overflow-x-auto">
+        <TabsList className="max-w-full justify-start overflow-x-auto">
           {OBJECT_TABS.map(({ id, label }) => (
             <TabsTrigger key={id} value={id} className="flex-none">
               {label}

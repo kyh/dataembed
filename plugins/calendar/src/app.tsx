@@ -63,7 +63,7 @@ const CalendarView = ({
               {month.label}
             </h2>
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => {
                 setNow(new Date().toISOString());

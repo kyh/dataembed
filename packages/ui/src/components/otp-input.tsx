@@ -54,12 +54,12 @@ const idleTone = (selected: boolean, active: boolean) => {
 };
 
 const CELL_TONE = {
-  active: "border-ring bg-input/40 text-foreground ring-3 ring-ring/50",
-  error: "border-destructive/50 bg-input/40 text-destructive",
-  idle: "border-input bg-input/40 text-foreground",
-  selected: "border-input bg-primary/25 text-foreground",
-  success: "border-emerald-500/60 bg-emerald-500/10 text-emerald-500",
-  verifying: "border-input bg-input/40 text-foreground",
+  active: "bg-field text-foreground shadow-(--edge-focus)",
+  error: "bg-field text-destructive shadow-(--edge-invalid)",
+  idle: "bg-field text-foreground shadow-(--edge)",
+  selected: "bg-primary/25 text-foreground shadow-(--edge)",
+  success: "bg-emerald-500/10 text-emerald-500 shadow-(--edge)",
+  verifying: "bg-field text-foreground shadow-(--edge)",
 } satisfies Record<"idle" | "active" | "selected" | VerifyState, string>;
 
 const glyphMotion = (state: VerifyState, index: number) =>
@@ -290,8 +290,8 @@ const OTPInput = <TAccepted,>({
               <div
                 key={index}
                 className={cn(
-                  "flex h-[var(--otp-cell-h)] w-[var(--otp-cell-w)] items-center justify-center overflow-hidden rounded-lg border font-mono text-lg font-medium tabular-nums backdrop-blur-sm",
-                  "transition-[border-color,background-color,color,box-shadow] duration-150",
+                  "flex h-[var(--otp-cell-h)] w-[var(--otp-cell-w)] items-center justify-center overflow-hidden rounded-lg font-mono text-lg font-medium tabular-nums",
+                  "transition-[background-color,color,box-shadow] duration-150",
                   group && index === groupAt && "ml-3",
                   CELL_TONE[tone],
                 )}

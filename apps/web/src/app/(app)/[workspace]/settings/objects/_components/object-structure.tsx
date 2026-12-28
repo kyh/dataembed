@@ -72,7 +72,7 @@ const Part = ({
 );
 
 const Rows = ({ children }: { children: ReactNode }) => (
-  <ul className="divide-y rounded-card border bg-fill-hover text-sm">{children}</ul>
+  <ul className="divide-y raised text-sm">{children}</ul>
 );
 
 const Row = ({ children }: { children: ReactNode }) => (
@@ -302,7 +302,7 @@ const ChangeElsewhere = ({ object }: { object: DataObject }) => {
   const sync = useSyncDataSource();
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border bg-fill-hover p-3 text-sm">
+    <div className="flex flex-wrap items-center justify-between gap-3 raised p-3 text-sm">
       <p className="min-w-0 flex-1 text-pretty text-subtle-foreground">
         Read-only here. Change columns, indexes and constraints in your own tools (a migration,{" "}
         <code className="font-mono text-xs">psql</code>), then sync to pick them up.{" "}
@@ -315,7 +315,7 @@ const ChangeElsewhere = ({ object }: { object: DataObject }) => {
       </p>
       {maySync ? (
         <Button
-          variant="outline"
+          variant="secondary"
           size="sm"
           loading={sync.isPending}
           onClick={() => {
@@ -355,7 +355,7 @@ export const ObjectStructure = ({ object }: { object: DataObject }) => {
       </div>
       <ChangeElsewhere object={object} />
       {object.missing ? (
-        <p className="rounded-card border bg-fill-hover p-4 text-sm text-subtle-foreground">
+        <p className="raised p-4 text-sm text-subtle-foreground">
           The table is gone from its database, so there is no structure to read until a sync finds
           it again.
         </p>

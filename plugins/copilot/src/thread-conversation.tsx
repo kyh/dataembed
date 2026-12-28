@@ -67,14 +67,14 @@ const ThreadMessage = ({ item }: { item: MessageItem }) =>
   );
 
 const NewThreadButton = ({ onNew }: { onNew: () => void }) => (
-  <Button type="button" variant="outline" size="xs" className="w-fit" onClick={onNew}>
+  <Button type="button" variant="secondary" size="xs" className="w-fit" onClick={onNew}>
     <PlusIcon />
     New thread
   </Button>
 );
 
 const Notice = ({ children, onNew }: { children: ReactNode; onNew?: () => void }) => (
-  <div className="flex flex-col gap-2 rounded-card border bg-fill-hover p-3 text-sm">
+  <div className="flex flex-col gap-2 raised p-3 text-sm">
     <p className="flex items-start gap-2">
       <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
       <span className="min-w-0 wrap-break-word">{children}</span>

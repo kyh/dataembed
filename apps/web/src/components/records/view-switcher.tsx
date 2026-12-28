@@ -111,7 +111,7 @@ const RenameInput = ({
     <input
       autoFocus
       aria-label="View name"
-      className="h-6.5 w-36 rounded-md border border-input bg-field px-2 text-[12.5px] font-medium outline-none focus-visible:border-ring"
+      className="h-6.5 w-36 rounded-(--control-radius) bg-field px-2 text-(length:--ui-text) font-medium shadow-(--edge-focus) outline-none"
       value={name}
       maxLength={80}
       onChange={(event) => {
@@ -319,10 +319,10 @@ export const ViewSwitcher = ({
     return (
       <div
         className={cn(
-          "group/tab relative flex h-6.5 shrink-0 items-center rounded-md touch:h-9",
+          "group/tab relative flex h-7 shrink-0 items-center rounded-(--control-radius) transition-colors duration-90 touch:h-9",
           isActive
             ? "bg-fill-selected text-foreground"
-            : "text-subtle-foreground hover:bg-fill-hover hover:text-foreground",
+            : "text-muted-foreground hover:bg-fill-hover hover:text-foreground",
         )}
       >
         {mayReorder ? (
@@ -342,7 +342,7 @@ export const ViewSwitcher = ({
                 }
               : undefined
           }
-          className="text-inherit group-data-[variant=line]/tabs-list:h-full group-data-[variant=line]/tabs-list:hover:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent"
+          className="text-inherit"
         >
           <Icon name={viewType?.declaration.icon ?? "table"} className="size-3.5" />
           <span className="max-w-40 truncate">{name}</span>
@@ -474,7 +474,7 @@ export const ViewSwitcher = ({
             <TabsList
               variant="line"
               aria-label={`${object.labelPlural} views`}
-              className="min-w-0 justify-start gap-0.5 overflow-x-auto p-0 group-data-horizontal/tabs:h-auto"
+              className="min-w-0 justify-start overflow-x-auto *:data-[slot=tabs-indicator]:hidden group-data-horizontal/tabs:h-auto"
               onKeyDown={(event) => {
                 if (!(event.target instanceof Element && event.target.matches('[role="tab"]'))) {
                   event.preventBaseUIHandler();

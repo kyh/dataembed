@@ -75,7 +75,7 @@ export const CodeSnippet = ({
   /** Names the snippet for the copy button ("Copy the Claude Code command"). */
   label: string;
 }) => (
-  <div className={cn("flex min-w-0 items-start gap-1 rounded-md border bg-muted/50", className)}>
+  <div className={cn("flex min-w-0 items-start gap-1 rounded-md bg-fill-hover", className)}>
     <pre className="min-w-0 flex-1 overflow-x-auto py-2.5 pr-2 pl-3 font-mono text-xs leading-relaxed">
       <code>{code}</code>
     </pre>

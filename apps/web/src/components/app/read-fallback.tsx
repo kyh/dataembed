@@ -46,7 +46,7 @@ export const ReadFallback = ({ className, loading, read }: ReadFallbackProps) =>
         >
           {read.failure.message}
           <Button
-            variant="outline"
+            variant="secondary"
             size="xs"
             onClick={() => {
               read.retry();

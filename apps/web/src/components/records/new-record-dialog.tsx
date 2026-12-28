@@ -55,7 +55,7 @@ const DraftField = ({
         <Icon name={host.fields.type(field.type)?.icon} className="size-3.5 shrink-0" />
         <span className="truncate">{field.label}</span>
       </dt>
-      <dd className="min-w-0 rounded-md border">
+      <dd className="min-w-0 rounded-md bg-field shadow-(--edge) transition-shadow duration-140 hover:shadow-(--edge-hover)">
         <FieldInput
           field={{ ...field, writable: { ...field.writable, update: true } }}
           context={fieldContext}

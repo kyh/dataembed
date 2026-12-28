@@ -610,7 +610,13 @@ export const ConnectionForm = ({ onClose, onSaved, pasted, source }: DataSourceF
       ) : null}
       {outcome.kind === "problem" ? <FieldError>{outcome.message}</FieldError> : null}
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={runTest} loading={testing} disabled={busy}>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={runTest}
+          loading={testing}
+          disabled={busy}
+        >
           Test connection
         </Button>
         <Button type="submit" loading={busy && !testing} disabled={busy}>

@@ -28,7 +28,7 @@ const BarCell = ({ max, text, value }: { max: number; text: string; value: numbe
 export const SpecTable = ({ node }: { node: UiNodeOf<"table"> }) => (
   <RowsFrame empty={node.empty} height="h-32" limit={node.limit} read={useBoundRows(node.data)}>
     {(rows) => (
-      <div className="overflow-x-auto rounded-card border bg-fill-hover">
+      <div className="overflow-x-auto raised">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-xs text-muted-foreground">
             <tr>

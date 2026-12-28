@@ -5,12 +5,16 @@ import type { VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
 const buttonClasses = cva(
-  "group/button relative inline-flex shrink-0 items-center justify-center rounded-md border border-transparent text-(length:--ui-text) font-medium whitespace-nowrap transition-colors duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button relative inline-flex shrink-0 items-center justify-center rounded-(--control-radius) text-(length:--ui-text) font-medium whitespace-nowrap transition-[background-color,color,box-shadow,scale,opacity] duration-140 ease-enter outline-none select-none focus-visible:ring-2 focus-visible:ring-ring active:scale-97 disabled:pointer-events-none disabled:opacity-40 data-disabled:pointer-events-none data-disabled:opacity-40 aria-invalid:shadow-(--edge-invalid) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     compoundVariants: [
-      { className: "[&>:first-child]:text-primary-foreground", loading: true, variant: "default" },
+      {
+        className:
+          "[&>:first-child]:text-primary-foreground disabled:bg-primary data-disabled:bg-primary",
+        loading: true,
+        variant: "default",
+      },
       { className: "[&>:first-child]:text-destructive", loading: true, variant: "destructive" },
-      { className: "[&>:first-child]:text-foreground", loading: true, variant: "outline" },
       { className: "[&>:first-child]:text-foreground", loading: true, variant: "secondary" },
       { className: "[&>:first-child]:text-foreground", loading: true, variant: "ghost" },
       { className: "[&>:first-child]:text-primary", loading: true, variant: "link" },
@@ -25,28 +29,25 @@ const buttonClasses = cva(
       },
       size: {
         default:
-          "h-(--control) gap-1.5 px-2.5 in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        icon: "size-(--control)",
-        "icon-lg": "size-10",
-        "icon-sm":
-          "size-7 touch:size-(--control) rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-md",
-        "icon-xs":
-          "size-6 rounded-[min(var(--radius-md),8px)] in-data-[slot=button-group]:rounded-md [&_svg:not([class*='size-'])]:size-3",
-        lg: "h-10 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        sm: "h-7 touch:h-(--control) gap-1.5 rounded-[min(var(--radius-md),10px)] px-2.5 text-(length:--ui-text) in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
-        xs: "h-6 gap-1 rounded-[min(var(--radius-md),8px)] px-2 text-xs in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
+          "h-(--control) gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
+        icon: "size-(--control) active:scale-94",
+        "icon-lg": "size-10 active:scale-94",
+        "icon-sm": "size-7 active:scale-94 touch:size-(--control)",
+        "icon-xs": "size-6 active:scale-94 [&_svg:not([class*='size-'])]:size-3.5",
+        lg: "h-10 gap-1.5 px-3",
+        sm: "h-7 gap-1.5 px-2.5 touch:h-(--control) has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-3.5",
+        xs: "h-6 gap-1 px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
       },
       variant: {
         default:
-          "bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-fill-strong disabled:text-muted-foreground data-disabled:bg-fill-strong data-disabled:text-muted-foreground",
-        destructive: "bg-fill-selected text-destructive hover:bg-destructive/12",
+          "bg-primary text-primary-foreground hover:bg-primary/91 disabled:bg-fill-strong disabled:text-muted-foreground disabled:opacity-100 data-disabled:bg-fill-strong data-disabled:text-muted-foreground data-disabled:opacity-100",
+        destructive:
+          "bg-destructive/8 text-destructive hover:bg-destructive/12 dark:bg-destructive/14 dark:hover:bg-destructive/20",
         ghost:
-          "text-muted-foreground hover:bg-fill-hover hover:text-foreground aria-expanded:bg-fill-hover aria-expanded:text-foreground",
+          "text-muted-foreground hover:bg-fill-hover hover:text-foreground aria-expanded:bg-fill-hover aria-expanded:text-foreground aria-pressed:bg-fill-selected aria-pressed:text-foreground",
         link: "text-primary underline-offset-4 hover:underline",
-        outline:
-          "border-border bg-transparent text-foreground hover:border-input hover:bg-fill-hover disabled:text-muted-foreground aria-expanded:bg-fill-hover data-disabled:text-muted-foreground",
         secondary:
-          "bg-fill-selected text-foreground hover:bg-fill-strong disabled:text-muted-foreground aria-expanded:bg-fill-strong data-disabled:text-muted-foreground",
+          "bg-card text-foreground dark:bg-muted shadow-(--edge) hover:shadow-(--edge-hover) aria-expanded:shadow-(--edge-focus)",
       },
     },
   },
@@ -86,7 +87,7 @@ const Button = ({
     {...props}
   >
     {loading === true && (
-      <span className="pointer-events-none absolute inset-0 grid place-items-center rounded-md">
+      <span className="pointer-events-none absolute inset-0 grid place-items-center">
         <Spinner className="size-4" />
       </span>
     )}

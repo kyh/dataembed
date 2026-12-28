@@ -102,7 +102,7 @@ const MappingRow = ({
 const Failures = ({ failures, total }: { failures: readonly ImportFailure[]; total: number }) => (
   <div className="grid gap-2">
     <p className="font-medium text-destructive">{pluralize(total, "row")} can&apos;t be imported</p>
-    <ul className="max-h-48 overflow-y-auto rounded-md border text-xs">
+    <ul className="max-h-48 overflow-y-auto raised text-xs">
       {failures.map((failure) => (
         <li key={failure.index} className="flex gap-2 border-b px-3 py-1.5 last:border-b-0">
           <span className="shrink-0 text-muted-foreground tabular-nums">

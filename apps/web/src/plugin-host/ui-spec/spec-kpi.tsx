@@ -108,7 +108,7 @@ const KpiBody = ({ item }: { item: KpiFields }) => {
   const { format } = formatsOf(item.format, item.currency);
 
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 rounded-card border bg-fill-hover p-3">
+    <div className="flex min-w-0 flex-col gap-1.5 raised p-3">
       <span className="truncate text-xs text-muted-foreground">{item.label}</span>
       {read.kind === "ready" ? (
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -127,7 +127,7 @@ const KpiBody = ({ item }: { item: KpiFields }) => {
           )}
         </div>
       ) : (
-        <ReadFallback read={read} loading={<Skeleton className="h-7 w-24" />} />
+        <ReadFallback read={read} loading={<Skeleton className="h-7 w-24 max-w-full" />} />
       )}
       {item.trend === undefined ? null : <Trend trend={item.trend} />}
     </div>
@@ -136,31 +136,13 @@ const KpiBody = ({ item }: { item: KpiFields }) => {
 
 export const SpecKpi = ({ node }: { node: UiNodeOf<"kpi"> }) => <KpiBody item={node} />;
 
-const KPI_COLUMNS = {
-  1: "sm:grid-cols-1",
-  2: "sm:grid-cols-2",
-  3: "sm:grid-cols-3",
-  4: "sm:grid-cols-2 lg:grid-cols-4",
-  5: "sm:grid-cols-3 lg:grid-cols-5",
-  6: "sm:grid-cols-3 lg:grid-cols-6",
-} as const;
-
-export const SpecKpis = ({ node }: { node: UiNodeOf<"kpis"> }) => {
-  const count = Math.min(Math.max(node.items.length, 1), 6);
-
-  const columns =
-    count === 1 || count === 2 || count === 3 || count === 4 || count === 5
-      ? KPI_COLUMNS[count]
-      : KPI_COLUMNS[6];
-
-  return (
-    <div className={cn("grid grid-cols-2 gap-3", columns)}>
-      {node.items.map((item, index) => (
-        <KpiBody key={index} item={item} />
-      ))}
-    </div>
-  );
-};
+export const SpecKpis = ({ node }: { node: UiNodeOf<"kpis"> }) => (
+  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3">
+    {node.items.map((item, index) => (
+      <KpiBody key={index} item={item} />
+    ))}
+  </div>
+);
 
 const KeyValue = ({ item }: { item: UiNodeOf<"keyValues">["items"][number] }) => {
   const shown = useShown(item.value);

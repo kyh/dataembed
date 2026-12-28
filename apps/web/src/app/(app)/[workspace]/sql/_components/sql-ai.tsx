@@ -124,7 +124,7 @@ export const SqlDiff = ({
             <CheckIcon />
             Accept
           </Button>
-          <Button size="sm" variant="outline" onClick={onReject}>
+          <Button size="sm" variant="secondary" onClick={onReject}>
             <XIcon />
             Reject
           </Button>
