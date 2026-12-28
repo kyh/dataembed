@@ -1,4 +1,4 @@
-/* oxlint-disable landmines-structure/colocated-tests -- a router test: it reaches the router through testing/router-client, which this rule takes for its subject */
+/* oxlint-disable landmines/colocated-tests -- a router test: it reaches the router through testing/router-client, which this rule takes for its subject */
 import "./testing/test-env.ts";
 
 import assert from "node:assert/strict";

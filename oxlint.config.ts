@@ -118,7 +118,7 @@ export default defineConfig({
     "dataembed/no-unexplained-effect": "error",
     "dataembed/require-suppression-reason": "error",
     "import/extensions": ["error", "always", { checkTypeImports: true, ignorePackages: true }],
-    "landmines-testing/no-fixed-sleep": [
+    "landmines/no-fixed-sleep": [
       "error",
       {
         allow: {
@@ -128,7 +128,7 @@ export default defineConfig({
         },
       },
     ],
-    "landmines-testing/no-flake-masking": [
+    "landmines/no-flake-masking": [
       "error",
       {
         allow: {

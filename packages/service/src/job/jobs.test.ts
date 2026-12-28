@@ -1,4 +1,5 @@
 import "../testing/test-env.ts";
+import "../automation/automation-runs.ts";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";

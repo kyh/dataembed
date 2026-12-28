@@ -1,4 +1,4 @@
-/* oxlint-disable landmines-structure/colocated-tests -- it tests the patched postgres driver in patches/, outside src, through testing/pg-proxy */
+/* oxlint-disable landmines/colocated-tests -- it tests the patched postgres driver in patches/, outside src, through testing/pg-proxy */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { Readable } from "node:stream";

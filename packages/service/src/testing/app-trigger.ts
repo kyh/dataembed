@@ -1,5 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { setTimeout as sleep } from "node:timers/promises";
 
 import { db } from "@repo/db/drizzle-client";
 import { getTableName } from "drizzle-orm";
@@ -32,7 +31,6 @@ export const alterSharedTable = async (statements: string) => {
     }
   }
 
-  await sleep(20);
   await alterSharedTable(statements);
 };
 
