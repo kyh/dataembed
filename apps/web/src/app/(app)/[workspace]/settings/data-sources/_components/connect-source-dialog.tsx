@@ -84,7 +84,7 @@ export const ConnectSourceDialog = ({
         {choices.map((choice) => (
           <Button
             key={choice.id}
-            variant="outline"
+            variant="secondary"
             onClick={() => {
               setChosen(choice.id);
             }}

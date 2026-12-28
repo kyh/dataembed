@@ -17,7 +17,7 @@ export const RecordsEmptyState = ({ filtered, object, onClearFilters }: RecordsE
     <div className="flex flex-col items-center gap-2">
       <span>{filtered ? `No ${plural} match this view.` : `No ${plural} yet.`}</span>
       {filtered ? (
-        <Button variant="outline" size="xs" onClick={onClearFilters}>
+        <Button variant="secondary" size="xs" onClick={onClearFilters}>
           Clear filters
         </Button>
       ) : null}

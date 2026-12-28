@@ -2,6 +2,7 @@
 
 import { isListed } from "@repo/contract/object/object-schema";
 import { Link, useHost, useMayCall, useObjects } from "@repo/plugin-sdk/app";
+import { buttonVariants } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { tileVariants } from "@repo/ui/components/tile";
 import { useSuspenseQuery } from "@tanstack/react-query";
@@ -28,9 +29,7 @@ const StepCard = ({ step }: { step: Step }) => (
         Done
       </span>
     ) : (
-      <span className="flex h-7 items-center rounded-md border border-input bg-background px-2.5 text-(length:--ui-text) font-medium transition-colors duration-150 group-hover/tile:border-foreground/25 touch:h-(--control)">
-        {step.action}
-      </span>
+      <span className={buttonVariants({ size: "sm", variant: "secondary" })}>{step.action}</span>
     )}
   </Link>
 );

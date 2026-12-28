@@ -156,7 +156,7 @@ const OptionsValue = ({ condition, field, inputId, onValueChange }: FilterValueP
           <Button
             id={inputId}
             aria-label={`${field.label} filter values`}
-            variant="outline"
+            variant="secondary"
             size="sm"
             className="w-full font-normal"
           />
@@ -286,7 +286,7 @@ const DateValue = ({ condition, field, inputId, onValueChange }: FilterValueProp
           <Button
             id={inputId}
             aria-label={`${field.label} date`}
-            variant="outline"
+            variant="secondary"
             size="sm"
             className={cn("w-full justify-start font-normal", !label && "text-muted-foreground")}
           />

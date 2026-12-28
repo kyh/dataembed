@@ -51,7 +51,7 @@ export const DataGridRowHeightMenu = <TData extends RowData>({
         <SelectTrigger
           size="sm"
           aria-label="Row height"
-          className="border-transparent bg-transparent font-medium text-muted-foreground hover:border-transparent hover:bg-fill-hover hover:text-foreground [&>svg:last-child]:hidden"
+          className="bg-transparent font-medium text-muted-foreground shadow-none hover:bg-fill-hover hover:text-foreground hover:shadow-none data-popup-open:bg-fill-hover data-popup-open:text-foreground data-popup-open:shadow-none [&>svg:last-child]:hidden"
         >
           <SelectValue placeholder="Row height">
             <Rows3Icon />

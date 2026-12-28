@@ -61,7 +61,7 @@ export const HomeSkeleton = () => (
           </div>
         </SectionSkeleton>
         <SectionSkeleton>
-          <div className="divide-y rounded-card border bg-fill-hover">
+          <div className="divide-y raised">
             {FEED_ROWS.map((row) => (
               <div key={row} className="px-3 py-2">
                 <Skeleton className="h-6" />

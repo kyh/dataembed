@@ -9,6 +9,7 @@ import { valueText } from "@repo/contract/value/value-text";
 import { LoadMore, ViewRecords } from "@repo/plugin-sdk/app";
 import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 import { Button } from "@repo/ui/components/button";
+import { EmptyState } from "@repo/ui/components/empty-state";
 import { ChevronsDownUpIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -29,7 +30,7 @@ const DocumentCard = ({
   title: string;
 }) => (
   <li>
-    <details open={open} className="group rounded-card border bg-fill-hover">
+    <details open={open} className="group raised">
       <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/50">
         <span className="truncate">{title}</span>
         <span className="ms-auto shrink-0 font-mono text-xs text-muted-foreground group-open:hidden">
@@ -52,7 +53,7 @@ export const DocumentsView = ({ fields, Header, object, query }: DocumentsViewPr
     <>
       <Header>
         <Button
-          variant="outline"
+          variant="secondary"
           size="sm"
           onClick={() => {
             setExpanded((previous) => !previous);
@@ -70,9 +71,7 @@ export const DocumentsView = ({ fields, Header, object, query }: DocumentsViewPr
                 <p className="mb-2 text-sm text-muted-foreground">{countLabel(total)}</p>
               ) : null}
               {rows.length === 0 ? (
-                <p className="rounded-card border bg-fill-hover px-4 py-7 text-center text-sm text-subtle-foreground">
-                  No {object.labelPlural.toLowerCase()} match this view.
-                </p>
+                <EmptyState text={`No ${object.labelPlural.toLowerCase()} match this view.`} />
               ) : (
                 <ul className="grid gap-2" aria-label={`${object.labelPlural} as documents`}>
                   {rows.map((row, index) => (

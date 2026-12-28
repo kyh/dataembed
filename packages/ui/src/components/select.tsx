@@ -1,6 +1,7 @@
 "use client";
 
 import { Select as SelectPrimitive } from "@base-ui/react/select";
+import { LIST_POPUP, LIST_ROW } from "@repo/ui/lib/popup";
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import * as React from "react";
@@ -10,7 +11,7 @@ const Select = SelectPrimitive.Root;
 const SelectGroup = ({ className, ...props }: SelectPrimitive.Group.Props) => (
   <SelectPrimitive.Group
     data-slot="select-group"
-    className={cn("scroll-my-1 p-1", className)}
+    className={cn("scroll-my-1", className)}
     {...props}
   />
 );
@@ -35,14 +36,16 @@ const SelectTrigger = ({
     data-slot="select-trigger"
     data-size={size}
     className={cn(
-      "flex w-fit items-center justify-between gap-1.5 rounded-md border border-input bg-field py-2 pr-2 pl-2.5 text-(length:--ui-text) whitespace-nowrap transition-[color,border-color,box-shadow] duration-150 outline-none hover:border-foreground/25 focus-visible:border-foreground/25 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-subtle-foreground data-[size=default]:h-(--field-height) data-[size=sm]:h-7 touch:data-[size=sm]:h-(--control) data-[size=sm]:text-(length:--ui-text) *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 hover:bg-border dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+      "group/select-trigger flex h-(--field-height) w-fit items-center justify-between gap-2 rounded-md bg-field pr-2 pl-2.5 text-(length:--ui-text) whitespace-nowrap shadow-(--edge) transition-shadow duration-140 outline-none hover:shadow-(--edge-hover) focus-visible:shadow-(--edge-focus) disabled:cursor-not-allowed disabled:opacity-55 aria-invalid:shadow-(--edge-invalid) data-placeholder:text-subtle-foreground data-popup-open:shadow-(--edge-focus) data-[size=sm]:h-7 data-[size=sm]:rounded-(--control-radius) data-[size=sm]:pr-1.5 data-[size=sm]:pl-2 touch:data-[size=sm]:h-(--control) *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
       className,
     )}
     {...props}
   >
     {children}
     <SelectPrimitive.Icon
-      render={<ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />}
+      render={
+        <ChevronDownIcon className="pointer-events-none size-4 text-subtle-foreground transition-transform duration-240 ease-enter group-data-popup-open/select-trigger:rotate-180" />
+      }
     />
   </SelectPrimitive.Trigger>
 );
@@ -106,7 +109,8 @@ const SelectContent = ({
         data-slot="select-content"
         data-align-trigger={alignItemWithTrigger}
         className={cn(
-          "relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-xl border border-input bg-popover text-popover-foreground shadow-pop duration-100 data-[align-trigger=true]:animate-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          LIST_POPUP,
+          "w-(--anchor-width) min-w-36 rounded-card data-[align-trigger=true]:animate-none [--glide-radius:var(--control-radius)]",
           className,
         )}
         {...props}
@@ -123,7 +127,8 @@ const SelectItem = ({ className, children, ...props }: SelectPrimitive.Item.Prop
   <SelectPrimitive.Item
     data-slot="select-item"
     className={cn(
-      "relative flex w-full cursor-default items-center gap-2 min-h-7.5 rounded-md py-1 pr-8 pl-2 text-(length:--ui-text) text-foreground outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+      LIST_ROW,
+      "w-full gap-2 rounded-(--control-radius) pr-8 pl-2 data-selected:font-medium *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
       className,
     )}
     {...props}

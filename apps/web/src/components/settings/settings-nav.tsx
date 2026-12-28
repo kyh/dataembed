@@ -11,7 +11,7 @@ import { useSidebar } from "#/components/app/sidebar-provider.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 
 const TAB_CLASS_NAME =
-  "flex h-6.5 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium text-subtle-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 touch:h-9 [&_svg]:size-3.5 aria-[current=page]:bg-fill-selected aria-[current=page]:text-foreground";
+  "flex h-7 shrink-0 items-center gap-1.5 rounded-(--control-radius) px-2.5 text-(length:--ui-text) font-medium text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 touch:h-9 [&_svg]:size-3.5 aria-[current=page]:bg-fill-selected aria-[current=page]:text-foreground";
 
 const WaitingApprovals = () => {
   const waiting = useWaitingApprovals();

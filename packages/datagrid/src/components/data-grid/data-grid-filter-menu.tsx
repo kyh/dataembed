@@ -461,7 +461,7 @@ export const DataGridFilterMenu = ({
               Add filter
             </Button>
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={onAddSql}
               disabled={conditions.length >= MAX_FILTER_CONDITIONS}
@@ -470,7 +470,7 @@ export const DataGridFilterMenu = ({
               Write a SQL condition
             </Button>
             {hasConditions && (
-              <Button variant="outline" size="sm" onClick={onReset}>
+              <Button variant="secondary" size="sm" onClick={onReset}>
                 Reset filters
               </Button>
             )}

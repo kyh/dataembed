@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
  * button, so it is announced as a link.
  */
 export const HomeButton = () => (
-  <Link href={APP_ENTRY_PATH} className={buttonVariants({ variant: "outline" })}>
+  <Link href={APP_ENTRY_PATH} className={buttonVariants({ variant: "secondary" })}>
     Go to your workspace
   </Link>
 );

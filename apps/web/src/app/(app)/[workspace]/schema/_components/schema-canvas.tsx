@@ -28,10 +28,7 @@ const TableBox = ({ data }: NodeProps<TableNode>) => {
 
   return (
     <div
-      className={cn(
-        "rounded-card border bg-fill-hover text-card-foreground shadow-sm",
-        (table.missing || table.hidden) && "opacity-60",
-      )}
+      className={cn("raised text-card-foreground", (table.missing || table.hidden) && "opacity-60")}
       style={{ width: TABLE_WIDTH }}
     >
       <Handle

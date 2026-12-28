@@ -13,11 +13,11 @@ const Progress = ({ children, className, ...props }: ProgressPrimitive.Root.Prop
     {children}
     <ProgressPrimitive.Track
       data-slot="progress-track"
-      className="relative flex h-1.5 w-full items-center overflow-x-hidden rounded-full bg-muted"
+      className="relative flex h-1.5 w-full items-center overflow-x-hidden rounded-full bg-fill-selected"
     >
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
-        className="h-full bg-primary transition-all data-indeterminate:w-1/3 data-indeterminate:animate-pulse data-indeterminate:bg-primary/60"
+        className="h-full rounded-full bg-primary transition-all duration-300 ease-enter data-indeterminate:w-1/3 data-indeterminate:animate-pulse data-indeterminate:bg-primary/60"
       />
     </ProgressPrimitive.Track>
   </ProgressPrimitive.Root>

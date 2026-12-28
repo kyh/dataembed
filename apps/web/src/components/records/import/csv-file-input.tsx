@@ -34,7 +34,7 @@ export const CsvFileInput = ({
   return (
     <div className="grid justify-items-start gap-2">
       <label
-        className={buttonVariants({ variant: "outline" })}
+        className={buttonVariants({ variant: "secondary" })}
         data-disabled={blocked ? "" : undefined}
       >
         {read.isPending ? <Spinner /> : <UploadIcon />}

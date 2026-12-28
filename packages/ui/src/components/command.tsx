@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@repo/ui/components/dialog";
 import { InputGroup, InputGroupAddon } from "@repo/ui/components/input-group";
+import { LIST_ROW } from "@repo/ui/lib/popup";
 import { Command as CommandPrimitive } from "cmdk";
 import { cn } from "cn";
 import { CheckIcon, SearchIcon } from "lucide-react";
@@ -17,7 +18,7 @@ const Command = ({ className, ...props }: React.ComponentProps<typeof CommandPri
   <CommandPrimitive
     data-slot="command"
     className={cn(
-      "flex size-full flex-col overflow-hidden rounded-xl! bg-popover text-popover-foreground",
+      "flex size-full flex-col overflow-hidden rounded-[inherit] bg-popover text-popover-foreground",
       className,
     )}
     {...props}
@@ -42,7 +43,7 @@ const CommandDialog = ({
   <Dialog {...props}>
     <DialogContent
       className={cn(
-        "top-[15vh] translate-y-0 gap-0 overflow-hidden rounded-xl! p-0 sm:max-w-[600px]!",
+        "top-[15vh] translate-y-0 gap-0 overflow-hidden p-0 max-sm:top-2 max-sm:bottom-auto max-sm:max-w-[calc(100%-1rem)] max-sm:rounded-2xl max-sm:p-0 sm:max-w-150!",
         className,
       )}
       showCloseButton={showCloseButton}
@@ -61,7 +62,7 @@ const CommandInput = ({
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input>) => (
   <div data-slot="command-input-wrapper" className="border-b">
-    <InputGroup className="h-12! rounded-none! border-0! bg-transparent! ring-0! *:data-[slot=input-group-addon]:pl-4.5!">
+    <InputGroup className="h-12! rounded-none! bg-transparent! shadow-none! *:data-[slot=input-group-addon]:pl-3.5!">
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(
@@ -84,7 +85,7 @@ const CommandList = ({
   <CommandPrimitive.List
     data-slot="command-list"
     className={cn(
-      "no-scrollbar max-h-97.5 scroll-py-1.5 overflow-x-hidden overflow-y-auto pt-1.5 pb-2 outline-none",
+      "glide no-scrollbar max-h-97.5 scroll-py-1.5 overflow-x-hidden overflow-y-auto pt-1.5 pb-2 outline-none",
       className,
     )}
     {...props}
@@ -109,7 +110,7 @@ const CommandGroup = ({
   <CommandPrimitive.Group
     data-slot="command-group"
     className={cn(
-      "overflow-hidden px-1.5 text-foreground **:[[cmdk-group-heading]]:px-3.5 **:[[cmdk-group-heading]]:pt-2.5 **:[[cmdk-group-heading]]:pb-1.25 **:[[cmdk-group-heading]]:text-[11.5px] **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-subtle-foreground",
+      "overflow-hidden px-1 text-foreground **:[[cmdk-group-heading]]:px-2.5 **:[[cmdk-group-heading]]:pt-2.5 **:[[cmdk-group-heading]]:pb-1.25 **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-subtle-foreground",
       className,
     )}
     {...props}
@@ -150,7 +151,8 @@ const CommandItem = ({
   <CommandPrimitive.Item
     data-slot="command-item"
     className={cn(
-      "group/command-item relative flex min-h-9 cursor-default items-center gap-2.5 rounded-md py-1 pr-2.5 pl-3 text-(length:--ui-text) text-muted-foreground outline-hidden select-none in-data-[slot=popover-content]:min-h-7.5 in-data-[slot=popover-content]:gap-2 in-data-[slot=popover-content]:px-2 data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-selected:bg-fill-selected data-selected:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-subtle-foreground",
+      LIST_ROW,
+      "group/command-item min-h-9 text-muted-foreground in-data-[slot=popover-content]:min-h-8 in-data-[slot=popover-content]:gap-2 data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-40 data-selected:text-foreground [&_svg:not([class*='text-'])]:text-subtle-foreground data-selected:[&_svg:not([class*='text-'])]:text-foreground",
       className,
     )}
     {...props}

@@ -49,7 +49,7 @@ const ActionBar = ({ onOpenChange, ...props }: ActionBarProps) => {
     <ActionBarContext value={context}>
       <ToolbarPrimitive.Root
         data-slot="action-bar"
-        className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-input bg-popover px-2 py-1.5 text-(length:--ui-text) text-popover-foreground shadow-pop duration-200 animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-4"
+        className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-(--pop-radius) bg-popover p-1.5 text-(length:--ui-text) text-popover-foreground shadow-pop duration-220 ease-enter animate-in fade-in-0 zoom-in-96 slide-in-from-bottom-4"
         {...props}
       />
     </ActionBarContext>,
@@ -61,7 +61,7 @@ const ActionBar = ({ onOpenChange, ...props }: ActionBarProps) => {
 const ActionBarSelection = ({ children }: React.PropsWithChildren) => (
   <div
     data-slot="action-bar-selection"
-    className="flex items-center gap-1.5 rounded-md border px-2 py-1 text-sm font-medium whitespace-nowrap tabular-nums"
+    className="flex items-center gap-1.5 rounded-(--control-radius) bg-fill-hover px-2 py-1 text-sm font-medium whitespace-nowrap tabular-nums"
   >
     {children}
   </div>

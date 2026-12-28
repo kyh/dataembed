@@ -110,7 +110,7 @@ export const SchemaDiagram = () => {
         actions={
           <Link
             href={settingsHref(workspace, "objects")}
-            className={buttonVariants({ size: "sm", variant: "outline" })}
+            className={buttonVariants({ size: "sm", variant: "secondary" })}
           >
             Objects
           </Link>

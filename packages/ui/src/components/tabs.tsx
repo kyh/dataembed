@@ -16,15 +16,15 @@ const Tabs = ({ className, orientation = "horizontal", ...props }: TabsPrimitive
 );
 
 const tabsListVariants = cva(
-  "group/tabs-list inline-flex w-fit items-center justify-center gap-0.5 rounded-lg text-subtle-foreground group-data-horizontal/tabs:h-7 group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col",
+  "group/tabs-list relative isolate inline-flex w-fit items-center justify-center text-muted-foreground group-data-horizontal/tabs:h-7 group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col touch:group-data-horizontal/tabs:h-(--control)",
   {
     defaultVariants: {
       variant: "default",
     },
     variants: {
       variant: {
-        default: "bg-fill-hover p-0.5",
-        line: "bg-transparent",
+        default: "rounded-lg bg-fill-hover p-0.5",
+        line: "gap-0.5",
       },
     },
   },
@@ -33,6 +33,7 @@ const tabsListVariants = cva(
 const TabsList = ({
   className,
   variant = "default",
+  children,
   ...props
 }: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants>) => (
   <TabsPrimitive.List
@@ -40,16 +41,20 @@ const TabsList = ({
     data-variant={variant}
     className={cn(tabsListVariants({ variant }), className)}
     {...props}
-  />
+  >
+    {children}
+    <TabsPrimitive.Indicator
+      data-slot="tabs-indicator"
+      className="absolute top-0 left-0 -z-1 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) translate-y-(--active-tab-top) rounded-(--control-radius) transition-[translate,width] duration-200 ease-enter group-data-[variant=default]/tabs-list:bg-card group-data-[variant=default]/tabs-list:shadow-(--edge) group-data-[variant=line]/tabs-list:bg-fill-selected dark:group-data-[variant=default]/tabs-list:bg-muted"
+    />
+  </TabsPrimitive.List>
 );
 
 const TabsTrigger = ({ className, ...props }: TabsPrimitive.Tab.Props) => (
   <TabsPrimitive.Tab
     data-slot="tabs-trigger"
     className={cn(
-      "relative inline-flex h-full flex-1 items-center justify-center gap-1.5 px-2.5 text-xs font-medium whitespace-nowrap text-subtle-foreground transition-colors duration-150 outline-none group-data-vertical/tabs:h-6 group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-active:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
-      "group-data-[variant=default]/tabs-list:rounded-[6px] group-data-[variant=default]/tabs-list:data-active:bg-fill-strong",
-      "group-data-[variant=line]/tabs-list:h-6.5 group-data-[variant=line]/tabs-list:flex-none group-data-[variant=line]/tabs-list:rounded-md group-data-[variant=line]/tabs-list:text-[12.5px] group-data-[variant=line]/tabs-list:hover:bg-fill-hover group-data-[variant=line]/tabs-list:data-active:bg-fill-selected",
+      "relative inline-flex h-full flex-1 items-center justify-center gap-1.5 rounded-(--control-radius) px-2.5 text-(length:--ui-text) font-medium whitespace-nowrap transition-colors duration-90 outline-none group-data-vertical/tabs:h-6 group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start group-data-[variant=line]/tabs-list:flex-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-40 aria-disabled:pointer-events-none aria-disabled:opacity-40 data-active:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
       className,
     )}
     {...props}

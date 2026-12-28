@@ -360,7 +360,7 @@ const getIsBusy = (body: GridBody) =>
 const RetryButton = ({ read }: { read: ReadFailure }) =>
   read.kind === "failed" ? (
     <Button
-      variant="outline"
+      variant="secondary"
       size="xs"
       onClick={() => {
         read.retry();
@@ -698,7 +698,7 @@ const DataGridViewport = <TData extends RowData>({
       ref={dataGridRef}
       className={cn(
         "relative isolate grid overflow-auto select-none focus:outline-none",
-        !bleed && "rounded-md border",
+        !bleed && "raised",
       )}
       style={{ maxHeight: `${height}px` }}
       onContextMenu={preventDefault}

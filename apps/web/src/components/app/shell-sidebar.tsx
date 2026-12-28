@@ -17,14 +17,12 @@ import { SHORTCUTS } from "#/lib/shortcuts.ts";
 
 import { SidebarEditor, SidebarSectionsSkeleton } from "./app-sidebar.tsx";
 import { useOpenCommandMenu } from "./command-menu.tsx";
+import { railLinkClassName } from "./nav-link.tsx";
 import { NavStyleContext } from "./nav-style-context.ts";
 import { useSidebar } from "./sidebar-provider.tsx";
 
 const SHELL_SIDEBAR_COLUMN =
   "hidden w-66 shrink-0 overflow-hidden text-sidebar-foreground transition-[margin-left,opacity] duration-250 ease-standard md:flex data-collapsed:invisible data-collapsed:-ml-66 data-collapsed:opacity-0";
-
-const RAIL_BUTTON =
-  "flex size-7 shrink-0 items-center justify-center rounded-md touch:size-10 text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5 [&_svg]:shrink-0 aria-[current=true]:bg-fill-strong aria-[current=true]:text-foreground";
 
 const RAIL = "flex w-10 touch:w-12 shrink-0 flex-col items-center bg-fill-hover dark:bg-black/35";
 
@@ -53,7 +51,12 @@ const SearchButton = () => {
 
   return (
     <RailTip title="Search" hint={useHotkeyLabel(SHORTCUTS.commandMenu.defaultHotkey)}>
-      <button type="button" aria-label="Search" onClick={openCommandMenu} className={RAIL_BUTTON}>
+      <button
+        type="button"
+        aria-label="Search"
+        onClick={openCommandMenu}
+        className={railLinkClassName}
+      >
         <SearchIcon />
       </button>
     </RailTip>
@@ -75,7 +78,7 @@ const SidebarButton = ({
       aria-label={section.title}
       aria-current={open ? "true" : undefined}
       onClick={onSelect}
-      className={RAIL_BUTTON}
+      className={railLinkClassName}
     >
       <Icon name={section.icon} />
     </button>
@@ -116,11 +119,7 @@ const Rail = ({ layout, user }: { layout: Layout; user: ReactNode }) => {
         ))}
       </nav>
       <div className="flex flex-col items-center gap-0.75">
-        <CustomizeButton
-          label="Customize sidebar"
-          iconOnly
-          className="size-7 rounded-md text-muted-foreground hover:bg-fill-hover hover:text-foreground [&_svg]:size-3.5"
-        />
+        <CustomizeButton label="Customize sidebar" iconOnly className="[&_svg]:size-3.75!" />
         <SearchButton />
       </div>
     </div>
@@ -144,7 +143,7 @@ const OpenSidebar = () => {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <div className={cn(HEAD_ROW, "px-3")}>
-        <h2 className="min-w-0 flex-1 truncate text-title font-[560]">{title}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-title font-medium">{title}</h2>
       </div>
       {editing ? <SidebarEditor /> : list}
     </div>

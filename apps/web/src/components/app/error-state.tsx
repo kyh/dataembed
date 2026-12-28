@@ -1,6 +1,7 @@
 import type { Failure } from "@repo/contract/failure";
 import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 import { buttonVariants } from "@repo/ui/components/button";
+import { EmptyState } from "@repo/ui/components/empty-state";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -29,18 +30,21 @@ export const backHome = (workspace: string) => ({
 export const ErrorState = ({ actions, back, message, title, withHeader }: ErrorStateProps) => (
   <>
     {withHeader ? <PageHeader title={title} /> : null}
-    <div className="flex flex-col items-center gap-3 p-12 text-center text-sm text-muted-foreground">
-      {withHeader ? null : <p className="font-medium text-foreground">{title}</p>}
-      <p className="max-w-md text-balance">{message}</p>
-      <div className="flex items-center gap-2">
-        {actions}
-        {back === null ? null : (
-          <Link href={back.href} className={buttonVariants({ size: "sm", variant: "outline" })}>
-            {back.label}
-          </Link>
-        )}
-      </div>
-    </div>
+    <EmptyState
+      bare
+      title={withHeader ? null : title}
+      text={message}
+      action={
+        <>
+          {actions}
+          {back === null ? null : (
+            <Link href={back.href} className={buttonVariants({ size: "sm", variant: "secondary" })}>
+              {back.label}
+            </Link>
+          )}
+        </>
+      }
+    />
   </>
 );
 

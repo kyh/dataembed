@@ -50,7 +50,7 @@ export const PluginSetupNotice = ({ plugins }: { plugins: PluginNeedingSetup[] }
         <div className="flex justify-end gap-2">
           <Link
             href={settingsHref(workspace, "plugins")}
-            className={buttonVariants({ size: "xs", variant: "outline" })}
+            className={buttonVariants({ size: "xs", variant: "secondary" })}
           >
             Plugin settings
           </Link>

@@ -34,7 +34,7 @@ export const CHART_THEME = {
 
 /** The tooltip's surface, styled like the app's popovers. */
 export const TOOLTIP_CLASS =
-  "rounded-md border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md";
+  "rounded-lg bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-pop";
 
 /** A share of the largest value (0 to 1), for shading: 0 when every value is 0 or less. */
 export const shareOf = (value: number, max: number) => (max > 0 ? Math.max(0, value / max) : 0);

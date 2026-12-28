@@ -26,7 +26,7 @@ export const CopilotError = ({
       <div className="flex flex-wrap gap-2">
         {children}
         {onRetry ? (
-          <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+          <Button type="button" variant="secondary" size="xs" onClick={onRetry}>
             <RotateCcwIcon />
             Try again
           </Button>

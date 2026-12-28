@@ -80,7 +80,7 @@ const ImportDialog = ({
         className={buttonVariants({
           className: "justify-self-start",
           size: "sm",
-          variant: "outline",
+          variant: "secondary",
         })}
         data-disabled={read.isPending || install.isPending ? "" : undefined}
       >
@@ -143,7 +143,7 @@ export const WorkspaceDocumentSection = ({ workspace }: { workspace: Workspace }
   return (
     <section
       aria-labelledby="workspace-setup"
-      className="flex min-h-14 flex-wrap items-center justify-between gap-3 rounded-card border bg-fill-hover px-4 py-2.5"
+      className="flex min-h-14 flex-wrap items-center justify-between gap-3 raised px-4 py-2.5"
     >
       <div className="min-w-0">
         <h3 id="workspace-setup" className="text-(length:--ui-text) font-medium">
@@ -157,7 +157,7 @@ export const WorkspaceDocumentSection = ({ workspace }: { workspace: Workspace }
       <div className="flex gap-2">
         <Button
           size="sm"
-          variant="outline"
+          variant="secondary"
           loading={exported.isPending}
           onClick={() => {
             exported.mutate();
@@ -168,7 +168,7 @@ export const WorkspaceDocumentSection = ({ workspace }: { workspace: Workspace }
         {mayInstall ? (
           <Button
             size="sm"
-            variant="outline"
+            variant="secondary"
             onClick={() => {
               setImporting(true);
             }}

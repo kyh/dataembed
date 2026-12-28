@@ -290,7 +290,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
         render={<section aria-label="Approval required" />}
         variant="outline"
         size="sm"
-        className="border-destructive/40 bg-card text-card-foreground shadow-xs"
+        className="text-card-foreground"
       >
         <ItemMedia variant="icon" className="text-destructive">
           <ShieldQuestionIcon />
@@ -305,7 +305,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
         <ItemFooter className="flex-wrap justify-end">
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             disabled={answering}
             loading={responding === "deny"}
@@ -317,7 +317,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             disabled={answering}
             loading={responding === "alwaysAllow"}
@@ -354,7 +354,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
         {approval.status === "pending" && approval.decide.reject.ok ? (
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             disabled={responding !== null}
             loading={responding === "deny"}
