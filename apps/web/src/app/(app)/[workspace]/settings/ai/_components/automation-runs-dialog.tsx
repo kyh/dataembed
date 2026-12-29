@@ -35,7 +35,7 @@ const RunRow = ({ run }: { run: Job }) => {
       {run.status === "running" && run.canCancel ? (
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           size="xs"
           loading={cancel.isPending}
           onClick={() => {
