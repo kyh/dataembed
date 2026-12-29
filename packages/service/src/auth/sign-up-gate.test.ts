@@ -3,7 +3,7 @@ import "../testing/invite-only-env.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { after, describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import { inArray } from "@repo/db";
@@ -84,13 +84,20 @@ describe("the sign-up gate", () => {
     );
   });
 
-  test("a server on Vercel with no operator listed says so when it boots, and only then", () => {
-    const unlisted = bootLog({ OPERATOR_EMAILS: "", VERCEL: "1" });
-    assert.ok(unlisted.includes(UNLISTED_ON_VERCEL));
-    const listed = bootLog({ VERCEL: "1" });
-    assert.ok(!listed.includes(UNLISTED_ON_VERCEL));
-    const local = bootLog({ OPERATOR_EMAILS: "" });
-    assert.ok(!local.includes(UNLISTED_ON_VERCEL));
+  describe("when a server boots", () => {
+    const logs = { listed: "", local: "", unlisted: "" };
+
+    before(() => {
+      logs.listed = bootLog({ VERCEL: "1" });
+      logs.local = bootLog({ OPERATOR_EMAILS: "" });
+      logs.unlisted = bootLog({ OPERATOR_EMAILS: "", VERCEL: "1" });
+    });
+
+    test("one on Vercel with no operator listed says so, and only then", () => {
+      assert.ok(logs.unlisted.includes(UNLISTED_ON_VERCEL));
+      assert.ok(!logs.listed.includes(UNLISTED_ON_VERCEL));
+      assert.ok(!logs.local.includes(UNLISTED_ON_VERCEL));
+    });
   });
 });
 

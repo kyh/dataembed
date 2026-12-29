@@ -12,8 +12,12 @@ interface Cancellable {
   cancel: () => Promise<void> | void;
 }
 
-const cancelQuietly = (query: Cancellable) => {
-  void Promise.resolve(query.cancel()).catch(() => null);
+const cancelQuietly = async (query: Cancellable) => {
+  try {
+    await query.cancel();
+  } catch (error) {
+    console.error("[side-console] could not cancel a statement", error);
+  }
 };
 
 const cellsOf = (row: readonly (Buffer | null)[], chars: number | undefined) => {
@@ -65,7 +69,7 @@ export const sideConsole = (sql: DataSourceSql) => {
       running = query;
 
       if (cancelled) {
-        cancelQuietly(query);
+        void cancelQuietly(query);
       }
 
       return query;
@@ -200,7 +204,7 @@ export const sideConsole = (sql: DataSourceSql) => {
         cancelled = true;
 
         if (running) {
-          cancelQuietly(running);
+          void cancelQuietly(running);
         }
       },
       close: async () => {

@@ -1,6 +1,7 @@
 import "@repo/service/testing/test-env";
 
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
@@ -27,6 +28,10 @@ describe("REST endpoint with a workspace API key", { skip: dbSuiteSkip }, async 
   const { createApiKey, revokeApiKey } = await import("@repo/service/api-key/api-keys");
   const fixtures = await import("@repo/service/testing/workspace.fixture");
   const { generateOpenAPISpec } = await import("#/orpc/openapi-spec.ts");
+  const { eq } = await import("@repo/db");
+  const { db } = await import("@repo/db/drizzle-client");
+  const { rateLimits } = await import("@repo/db/drizzle-schema-auth");
+  const { rateLimitKey, RATE_LIMITS } = await import("@repo/service/rate-limit");
 
   let fixture: Awaited<ReturnType<typeof fixtures.createTestWorkspace>>;
 
@@ -159,12 +164,6 @@ describe("REST endpoint with a workspace API key", { skip: dbSuiteSkip }, async 
   });
 
   test("a key past its request limit gets 429 until the minute is over", async () => {
-    const { randomUUID } = await import("node:crypto");
-    const { eq } = await import("@repo/db");
-    const { db } = await import("@repo/db/drizzle-client");
-    const { rateLimits } = await import("@repo/db/drizzle-schema-auth");
-    const { rateLimitKey, RATE_LIMITS } = await import("@repo/service/rate-limit");
-
     const { apiKey, token } = await createApiKey(fixture.workspace, {
       name: "Busy script",
       scope: "read",

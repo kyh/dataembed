@@ -3,7 +3,7 @@ import "../testing/test-env.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { after, describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
 import { inArray } from "@repo/db";
@@ -38,7 +38,9 @@ const refusingWorkspaces = async <T>(prefix: string, work: () => Promise<T>) =>
   );
 
 describe("a deployment that sends no email", () => {
-  test("refuses a code before one is minted, since better-auth would answer success for a sender that threw", () => {
+  let answer = "";
+
+  before(() => {
     const { status, stderr, stdout } = spawnSync(
       process.execPath,
       [
@@ -54,7 +56,11 @@ describe("a deployment that sends no email", () => {
     );
 
     assert.equal(status, 0, stderr);
-    assert.equal(stdout.trim().split("\n").at(-1), "EMAIL_DISABLED");
+    answer = stdout.trim().split("\n").at(-1) ?? "";
+  });
+
+  test("refuses a code before one is minted, since better-auth would answer success for a sender that threw", () => {
+    assert.equal(answer, "EMAIL_DISABLED");
   });
 });
 

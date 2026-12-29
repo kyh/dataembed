@@ -239,7 +239,7 @@ Most changes need no internal doc change: agents read the code.
   the source doesn't show. Before adding a paragraph, ask what someone would get wrong without it.
   If reading the code answers it, leave it out. Don't enumerate fields, narrate control flow or keep
   file catalogs.
-- The code carries no prose comments (`landmines-style/no-comments`). A reason the code can't show
+- The code carries no prose comments (`landmines/no-comments`). A reason the code can't show
   goes in the commit or PR; a suppression's reason is its directive's `-- reason`; a dangerous,
   recurring footgun gets one single-line `// WARNING: …`. TSDoc stays only on exported API.
 - When a documented rule changes, rewrite or delete its text; don't append the new account under

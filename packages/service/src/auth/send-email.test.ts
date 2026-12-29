@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { describe, test } from "node:test";
+import { before, describe, test } from "node:test";
 
 import { parseEnv } from "../env.ts";
 import { inheritedEnv } from "../testing/env.ts";
@@ -75,19 +75,26 @@ describe("the boot warning", () => {
     assert.match(warningOf({}, true) ?? "", /sends no email/u);
   });
 
-  test("a server sending from the test sender says so when it boots", () => {
-    const log = bootLog({ RESEND_API_KEY: "re_test" });
-    assert.ok(log.includes(warningOf({ RESEND_API_KEY: "re_test" }) ?? "?"));
-  });
+  describe("when a server boots", () => {
+    const logs = { keyless: "", ownDomain: "", testSender: "" };
 
-  test("one sending from its own domain doesn't", () => {
-    const log = bootLog({ EMAIL_FROM: VERIFIED, RESEND_API_KEY: "re_test" });
-    assert.ok(!log.includes("resend.dev"));
-  });
+    before(() => {
+      logs.keyless = bootLog({ NODE_ENV: "production" });
+      logs.ownDomain = bootLog({ EMAIL_FROM: VERIFIED, RESEND_API_KEY: "re_test" });
+      logs.testSender = bootLog({ RESEND_API_KEY: "re_test" });
+    });
 
-  test("production without a key says it sends no email", () => {
-    const log = bootLog({ NODE_ENV: "production" });
-    assert.ok(log.includes(warningOf({}, true) ?? "?"));
+    test("one sending from the test sender says so", () => {
+      assert.ok(logs.testSender.includes(warningOf({ RESEND_API_KEY: "re_test" }) ?? "?"));
+    });
+
+    test("one sending from its own domain doesn't", () => {
+      assert.ok(!logs.ownDomain.includes("resend.dev"));
+    });
+
+    test("production without a key says it sends no email", () => {
+      assert.ok(logs.keyless.includes(warningOf({}, true) ?? "?"));
+    });
   });
 });
 
