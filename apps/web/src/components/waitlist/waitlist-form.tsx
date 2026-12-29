@@ -43,7 +43,10 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
 
   return (
     <form
-      className={cn("[--field-height:2.25rem] touch:[--field-height:2.75rem]", className)}
+      className={cn(
+        "[--field-height:2.25rem] touch:[--field-height:2.75rem] [&_input]:pt-0 [&_input]:pb-0.5 [&_input]:leading-5",
+        className,
+      )}
       onSubmit={(event) => {
         event.preventDefault();
 
@@ -67,9 +70,8 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
             endAddon={
               <InputGroupButton
                 type="submit"
-                variant="default"
                 size="icon-sm"
-                className="size-7 touch:size-9"
+                className="size-7 text-subtle-foreground group-has-[input:not(:placeholder-shown)]/input-group:text-foreground hover:text-foreground focus-visible:text-foreground touch:-mr-1 touch:size-9"
                 aria-label="Join the waitlist"
                 title="Join the waitlist"
                 loading={join.isPending}
